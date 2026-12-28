@@ -47,7 +47,7 @@ internal fun ConversationController.discardOptimisticSend(
         pendingMessageEditHandoff.abandon(pendingEditKey(tempId))
         optimisticEdits.remove(tempId)
     }
-    optimisticMessages.remove(optimisticKey)
+    val row = optimisticMessages.remove(optimisticKey)
     durableAcceptanceCallbacks.remove(optimisticKey)
     messageById.remove(tempId)
     readAnchoredAtSeconds.remove(tempId)
@@ -55,6 +55,10 @@ internal fun ConversationController.discardOptimisticSend(
     val discarded = retainedMediaUploads.get(optimisticKey)
     val ownedDraftAttachments = discarded != null && discarded.draftAttachmentIds.isNotEmpty()
     retainedMediaUploads.remove(optimisticKey)
+    // The upload budget may have evicted the upload already, but its row still says that it carried attachments.
+    val rowTags = row?.record?.tags.orEmpty()
+    val carriedMedia = rowTags.any { it.values.firstOrNull() == "_media_pending" }
+    if (discarded != null || carriedMedia) removeWithdrawnSendCopies(tempId)
     activeUploadKeys.remove(optimisticKey)
     // The draft still holds what a discarded send was built from, so the shelf it was hidden from reads it again.
     if (ownedDraftAttachments) recordStoredDraftConsumption()
@@ -77,6 +81,14 @@ internal fun ConversationController.discardOptimisticSend(
         appState.dismissSendFailureNotice(sendFailureAttempt(optimisticKey))
     }
     publishTimelineFromIndexes()
+}
+
+/** Deletes the copies of a dropped send's attachments that another app received, as deleting a message does. */
+private fun ConversationController.removeWithdrawnSendCopies(tempId: String) {
+    val account = conversationAccountRef ?: return
+    appState.mutationsScope.launchDeletedMessageCleanup {
+        appState.purgeRemovedMessagePlayback(account, group.groupIdHex, setOf(tempId))
+    }
 }
 
 /** Clears optimistic tracking and superseded temporary read/retention anchors once a send reconciles. */
@@ -120,29 +132,38 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         optimisticKeyOverride
             ?: optimisticSendKey(message)
             ?: return Result.failure(IllegalStateException("Message is no longer locally cancellable"))
+    // Waiting for the lock here would queue behind the send itself, and withdraw it only after it went out.
+    if (optimisticSendPhases[optimisticKey] == OptimisticSendPhase.WAITING) {
+        return withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
+    }
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
     retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
     return appState.withGroupCommitLock(account, group.groupIdHex) {
-        val current = optimisticMessages[optimisticKey]
-        val tempId = current?.record?.messageIdHex ?: message.messageIdHex
         val phase = optimisticSendPhases[optimisticKey]
         when {
             phase == OptimisticSendPhase.CANCELLED -> Result.success(Unit)
-            current?.status == MessageStatus.Failed || phase == OptimisticSendPhase.PRE_ACCEPTANCE -> {
-                if (!beforeWithdrawal()) {
-                    return@withGroupCommitLock Result.failure(IllegalStateException("Send ownership changed"))
-                }
-                val retryInFlight = current?.status == MessageStatus.Pending
-                optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
-                optimisticCancellationGeneration.value += 1
-                if (retryInFlight) discardedDuringRetry.add(optimisticKey)
-                removeCancelledOptimisticSend(optimisticKey, tempId)
-                if (!retryInFlight) trimCancelledSendTombstones()
-                Result.success(Unit)
-            }
+            optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
+                withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
             else -> Result.failure(IllegalStateException("Message is already owned by MarmotKit"))
         }
     }
+}
+
+/** Takes back a send MDK does not hold and removes its row. A send still in flight then ends as cancelled. */
+private fun ConversationController.withdrawUnadmittedSend(
+    optimisticKey: String,
+    messageId: String,
+    beforeWithdrawal: () -> Boolean,
+): Result<Unit> {
+    if (!beforeWithdrawal()) return Result.failure(IllegalStateException("Send ownership changed"))
+    val current = optimisticMessages[optimisticKey]
+    val inFlight = current?.status == MessageStatus.Pending
+    optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
+    optimisticCancellationGeneration.value += 1
+    if (inFlight) discardedDuringRetry.add(optimisticKey)
+    removeCancelledOptimisticSend(optimisticKey, current?.record?.messageIdHex ?: messageId)
+    if (!inFlight) trimCancelledSendTombstones()
+    return Result.success(Unit)
 }
 
 /**

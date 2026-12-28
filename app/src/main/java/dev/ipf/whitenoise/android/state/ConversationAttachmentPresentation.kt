@@ -128,16 +128,25 @@ internal class ConversationAttachmentPresentation(
         val canEnqueueDurable = retainedPlaintext == null && reference.sourceEpoch != 0uL && account != null
         val automaticAllowed =
             priority != AttachmentDownloadPriority.Automatic || automaticNetworkHold(messageIdHex) == null
-        if (canEnqueueDurable && automaticAllowed) {
+        if (priority == AttachmentDownloadPriority.Interactive) {
+            val running = transfers.markTapped(key)
+            if (canEnqueueDurable) {
+                appState.enqueueAttachmentDownload(
+                    attachmentRequest(account, messageIdHex, attachmentIndex),
+                    priority,
+                )
+                if (running) promoteRunningDownload(messageIdHex, attachmentIndex)
+            }
+        } else if (canEnqueueDurable && automaticAllowed) {
             appState.enqueueAttachmentDownload(
                 attachmentRequest(account, messageIdHex, attachmentIndex),
                 priority,
             )
-            val running = priority == AttachmentDownloadPriority.Interactive && transfers.markTapped(key)
-            if (running) promoteRunningDownload(account, messageIdHex, attachmentIndex)
         }
         return transfers.request(
             key = key,
+            automatic = priority == AttachmentDownloadPriority.Automatic,
+            referenceKey = "${reference.sourceEpoch}:${reference.ciphertextSha256}",
             load = {
                 retainedPlaintext
                     ?: downloadAttachment(messageIdHex, attachmentIndex, reference, priority) {
@@ -157,11 +166,11 @@ internal class ConversationAttachmentPresentation(
      * the app's scope, so it survives leaving the chat, and its native request runs in the attachment's Cancel/Retry
      * lane, so a Cancel either drops it or waits for it. A transfer still probing its caches acquires as the tap's.
      */
-    private fun promoteRunningDownload(
-        account: String,
+    internal fun promoteRunningDownload(
         messageIdHex: String,
         attachmentIndex: Int,
     ) {
+        val account = accountRef ?: return
         val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
         if (!appState.hasActiveAttachmentAcquisition(cacheKey)) return
         val request = attachmentRequest(account, messageIdHex, attachmentIndex)
@@ -267,6 +276,7 @@ internal class ConversationAttachmentPresentation(
     ): ByteArray {
         val account = accountRef ?: error("no active account")
         val request = attachmentRequest(account, messageIdHex, attachmentIndex)
+        transfers.supersedeNativeOutcomeRead(attachmentTransferSlotKey(messageIdHex, attachmentIndex))
         // A tap that joins this load while it probes the caches makes the acquisition the tap's own.
         return withContext(AttachmentTapSignal(tapped)) {
             appState.downloadAttachmentPlaintext(
@@ -317,20 +327,18 @@ internal class ConversationAttachmentPresentation(
     }
 
     /** Cache a decoded thumbnail so re-renders / re-entry skip the decode. */
+    @Suppress("LongParameterList")
     fun cacheThumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int,
+        bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
-    ) {
-        val account = accountRef ?: return
-        appState.cacheMediaThumbnail(
-            mediaCacheKey(account, messageIdHex, attachmentIndex),
-            bitmap,
-            maxEdgePx,
-            durationMs,
-        )
+    ): Boolean {
+        val account = accountRef ?: return false
+        val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
+        return appState.cacheMediaThumbnail(cacheKey, bitmap, maxEdgePx, bodyToken, durationMs)
     }
 
     private companion object {
@@ -338,3 +346,27 @@ internal class ConversationAttachmentPresentation(
         const val ATTACHMENT_REFERENCE_RESOLVE_BACKOFF_MILLIS = 150L
     }
 }
+
+/** Captures a pre-read body token from [request], or from the bound account only when [request] is absent. */
+internal fun ConversationController.captureThumbnailBodyToken(request: DisplayThumbnailRequest?) =
+    if (request != null) {
+        request.generation.bodyToken
+    } else {
+        boundAccountRef?.let(dev.ipf.whitenoise.android.media.AttachmentBodyFence::capture)
+    }
+
+/** Caches a persisted display thumbnail, with a video poster's length, using the body token captured with [request]. */
+internal fun ConversationController.cachePersistedThumbnail(
+    messageIdHex: String,
+    attachmentIndex: Int,
+    persisted: dev.ipf.whitenoise.android.media.MediaThumbnail,
+    request: DisplayThumbnailRequest,
+): Boolean =
+    cacheThumbnail(
+        messageIdHex,
+        attachmentIndex,
+        persisted.bitmap,
+        persisted.maxEdgePx,
+        request.generation.bodyToken,
+        persisted.durationMs,
+    )

@@ -58,7 +58,7 @@ internal class NativeAttachmentProgressReducer {
 
 /** Observes presentation without requesting, restarting or cancelling acquisition. */
 internal fun WhiteNoiseAppState.nativeProgress(request: AttachmentTransferRequest): Flow<NativeAttachmentProgress?> =
-    nativeAttachmentProgressFlow {
+    nativeAttachmentProgressFlow(onBecameReady = ::bumpMediaCacheRevision) {
         if (hasHostCachedAttachmentAfterHydration(request)) {
             null
         } else {
@@ -67,10 +67,13 @@ internal fun WhiteNoiseAppState.nativeProgress(request: AttachmentTransferReques
     }
 
 /** Clears the previous source on replacement and drops stale phases when its observer ends or fails. */
-internal fun nativeAttachmentProgressFlow(open: suspend () -> NativeTransferFeed?): Flow<NativeAttachmentProgress?> =
+internal fun nativeAttachmentProgressFlow(
+    onBecameReady: () -> Unit = {},
+    open: suspend () -> NativeTransferFeed?,
+): Flow<NativeAttachmentProgress?> =
     flow<NativeAttachmentProgress?> {
         emit(null)
-        observeNativeAttachmentProgress(open = open) { emit(it) }
+        observeNativeAttachmentProgress(open = open, onBecameReady = onBecameReady) { emit(it) }
         emit(null)
     }.catch { failure ->
         if (failure is CancellationException) throw failure
@@ -81,12 +84,13 @@ internal fun nativeAttachmentProgressFlow(open: suspend () -> NativeTransferFeed
 /** Installs ownership even if cancellation races subscription creation, and closes the handle off the main thread. */
 internal suspend fun observeNativeAttachmentProgress(
     open: suspend () -> NativeTransferFeed?,
+    onBecameReady: () -> Unit = {},
     publish: suspend (NativeAttachmentProgress) -> Unit,
 ) {
     var owned: NativeTransferFeed? = null
     try {
         withContext(NonCancellable) { owned = open() }
-        owned?.let { observeNativeAttachmentProgress(it, publish = publish) }
+        owned?.let { observeNativeAttachmentProgress(it, onBecameReady = onBecameReady, publish = publish) }
     } finally {
         withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
     }
@@ -96,6 +100,7 @@ internal suspend fun observeNativeAttachmentProgress(
 internal suspend fun observeNativeAttachmentProgress(
     feed: NativeTransferFeed,
     nowNanos: () -> Long = System::nanoTime,
+    onBecameReady: () -> Unit = {},
     publish: suspend (NativeAttachmentProgress) -> Unit,
 ) {
     val reducer = NativeAttachmentProgressReducer()
@@ -104,7 +109,14 @@ internal suspend fun observeNativeAttachmentProgress(
     while (true) {
         val snapshot = feed.next() ?: return
         val status = snapshot.items.singleOrNull() ?: throw IOException("native attachment progress target missing")
+        val previousPhase = displayed?.phase
         val update = reducer.update(status)
+        if (previousPhase != null &&
+            previousPhase != AttachmentTransferStateFfi.READY &&
+            update.phase == AttachmentTransferStateFfi.READY
+        ) {
+            onBecameReady()
+        }
         val now = nowNanos()
         if (displayed?.copy(received = update.received) != update ||
             now - lastPublished >= PROGRESS_REDRAW_INTERVAL_NANOS

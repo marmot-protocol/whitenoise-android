@@ -19,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -191,6 +192,8 @@ class TtsVoiceResolverTest {
                 val resolver =
                     TtsEngineResolver(
                         context,
+                        setupOn = Executor(Runnable::run),
+                        shutdownOn = Executor(Runnable::run),
                         ttsFactory = factory,
                         engineCatalog =
                             FakeTtsEngineCatalog(
@@ -261,6 +264,8 @@ class TtsVoiceResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         UnverifiedTtsEngineCatalog(

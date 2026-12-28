@@ -28,14 +28,6 @@
         ]
       },
       {
-        "surface": "EmojiSetHostDisclosure",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "fun EmojiSetHostDisclosure(",
-        "test_ids": [
-          "SET-076"
-        ]
-      },
-      {
         "surface": "EmojiSetInstallProgress",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
         "anchor": "fun EmojiSetInstallProgress(",
@@ -111,22 +103,6 @@
         ]
       },
       {
-        "surface": "setting:emoji_sets_image_hosts",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.plurals.emoji_sets_image_hosts",
-        "test_ids": [
-          "SET-076"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_image_hosts_unknown",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.emoji_sets_image_hosts_unknown",
-        "test_ids": [
-          "SET-076"
-        ]
-      },
-      {
         "surface": "setting:emoji_sets_install",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
         "anchor": "R.string.emoji_sets_install",
@@ -162,14 +138,6 @@
         "surface": "setting:emoji_sets_load_emoji",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
         "anchor": "R.string.emoji_sets_load_emoji",
-        "test_ids": [
-          "SET-076"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_more_hosts",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.plurals.emoji_sets_more_hosts",
         "test_ids": [
           "SET-076"
         ]

@@ -22,6 +22,15 @@
           "CON-035",
           "SET-024"
         ]
+      },
+      {
+        "surface": "Scrim reads as a Dismiss button",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/KeyboardSafePopup.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "AXY-025",
+          "CON-035"
+        ]
       }
     ],
     "source_coverage": [

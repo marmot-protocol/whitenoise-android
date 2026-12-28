@@ -48,11 +48,11 @@ class PendingCameraCaptureFilesTest {
         val app = conversationAppState("account")
         val group = conversationTimelineTestGroup()
         val process = MainShellProcessState(app)
-        process.conversationController("chat", "account", 0, 1) {
+        process.conversationController("chat", "account", 0) {
             ConversationController(appState = app, initialGroup = group)
         }
         val current =
-            process.conversationController("chat", "account", 0, 2) {
+            process.conversationController("chat", "account", 1) {
                 ConversationController(appState = app, initialGroup = group)
             }
         val file = temporary.newFile("capture.jpg").apply { writeText("capture") }

@@ -74,6 +74,11 @@ internal class AppReadAloud(
     internal var ttsLanguageRecheckPending by mutableStateOf(false)
         private set
 
+    /** Counts finished engine searches, so starts that waited for the same failed search share its answer. */
+    internal var ttsSearches = 0
+        private set
+    private var ttsLatestSearchFailed = false
+
     /** Reports whether the connected engine still requires playback consent. */
     internal fun ttsEngineNeedsAcknowledgment(): Boolean = ttsPlaybackTrust.needsAcknowledgment()
 
@@ -528,23 +533,39 @@ internal class AppReadAloud(
         }
     }
 
-    /** Discovers a connection, keeping a healthy same-package handle, and its speech, when its voice report matches. */
+    /**
+     * True when no search has answered yet, a language recheck is due, or search number [failedSearch] was the latest
+     * one and found no connection. Engines that wait for the user's choice are an answer, not a failure.
+     */
+    private fun engineSearchIsDue(failedSearch: Int?): Boolean {
+        val stillWithoutEngine = ttsLatestSearchFailed && ttsResolution?.handle == null
+        return !ttsDiscoveryComplete || ttsLanguageRecheckPending || (stillWithoutEngine && failedSearch == ttsSearches)
+    }
+
+    /**
+     * Discovers a connection, keeping a healthy same-package handle, and its speech, when its voice report matches.
+     * With [onlyIfUnresolved] an earlier answer stands, even a failed one, unless [engineSearchIsDue].
+     */
     suspend fun refreshTtsAvailability(
         onlyIfUnresolved: Boolean = false,
+        failedSearch: Int? = null,
         canPublish: () -> Boolean = { true },
     ) = ttsRefreshMutex.withLock {
-        if (onlyIfUnresolved && ttsDiscoveryComplete && !ttsLanguageRecheckPending) return@withLock
+        if (onlyIfUnresolved && !engineSearchIsDue(failedSearch)) return@withLock
         val previousHandle = ttsResolution?.handle
         val candidateHandles = mutableListOf<TtsEngineHandle>()
         var adoptedHandle: TtsEngineHandle? = null
         var replacementPublished = false
         try {
-            val (replacement, choiceRequired) = resolveReplacement(candidateHandles)
+            val (replacement, choiceRequired) =
+                ttsEngineResolver.findEngine(ttsEnginePreferences.selectedEngine(), candidateHandles)
+            ttsSearches++
             val previousRouteIsCurrent =
                 previousHandle != null && withContext(Dispatchers.IO) { previousHandle.providerRouteIsCurrent() }
             val recheckFailed = languageRecheckFailed(replacement, choiceRequired)
             if ((recheckFailed && previousRouteIsCurrent) || !canPublish()) return@withLock
             ttsLanguageRecheckPending = recheckFailed
+            ttsLatestSearchFailed = replacement.handle == null && !choiceRequired
             val keepPrevious = previousRouteIsCurrent && keepsPreviousHandle(previousHandle, replacement)
             val refreshedVoices = if (keepPrevious) replacement.handle?.voiceResolution else null
             val published = if (keepPrevious) replacement.copy(handle = previousHandle) else replacement
@@ -559,28 +580,6 @@ internal class AppReadAloud(
                 runCatching { previousHandle?.release() }
             }
         }
-    }
-
-    private suspend fun resolveReplacement(handles: MutableList<TtsEngineHandle>): Pair<TtsResolutionResult, Boolean> {
-        val bootstrap = resolveTtsOnDispatcher { ttsEngineResolver.resolve(enginePackage = null) }
-        bootstrap.handle?.let(handles::add)
-        val preferredPackage =
-            ttsEngineResolver.preferredEnginePackage(
-                engines = bootstrap.engines,
-                defaultPackage = bootstrap.defaultEnginePackage,
-                selectedOverride = ttsEnginePreferences.selectedEngine(),
-            )
-        val replacement =
-            when {
-                preferredPackage == null -> bootstrap.copy(handle = null)
-                preferredPackage == bootstrap.handle?.enginePackage -> bootstrap
-                else -> {
-                    val selected = resolveTtsOnDispatcher { ttsEngineResolver.resolve(preferredPackage) }
-                    selected.handle?.let(handles::add)
-                    if (selected.handle?.enginePackage == preferredPackage) selected else bootstrap.copy(handle = null)
-                }
-            }
-        return replacement to (preferredPackage == null && bootstrap.hasUsableEngine)
     }
 
     /** Keeps a healthy same-package handle and its speech when its voice availability matches. */

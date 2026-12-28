@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-060"
         ]
+      },
+      {
+        "surface": "A saved draft or a read mark leaves the transcript as it is",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/TimelineRowReplacement.kt",
+        "anchor": "fun ConversationController.publicationIsCurrent(",
+        "test_ids": [
+          "CON-002"
+        ]
       }
     ]
   },

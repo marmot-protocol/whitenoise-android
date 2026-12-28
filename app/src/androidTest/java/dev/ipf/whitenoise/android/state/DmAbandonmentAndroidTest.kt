@@ -84,7 +84,7 @@ class DmAbandonmentAndroidTest {
                 // Old-group delivery: the peer joins the old group and writes into it. Each step must really happen,
                 // or the owner's empty state below would prove nothing.
                 val publishedAfterForget = relay.publicationAttempts(MLS_GROUP_EVENT_KIND).size
-                whenWorkerIdle { native.acceptGroupInvite(peer.label, groupIdHex) }
+                acceptWelcome(native, peer, groupIdHex)
                 whenWorkerIdle { native.sendText(peer.label, groupIdHex, OLD_GROUP_TEXT) }
                 assertTrue("the peer itself reads the message it sent", peerReads(native, peer, groupIdHex))
                 assertTrue(
@@ -126,6 +126,21 @@ class DmAbandonmentAndroidTest {
             delay(POLL_MS)
         }
         return groupIdHex
+    }
+
+    /**
+     * Accepts the invite once [peer] has received it. The owner can forget the chat before the invite reaches the peer,
+     * and accepting too early fails with [MarmotKitException.UnknownGroup].
+     */
+    private suspend fun acceptWelcome(
+        native: Marmot,
+        peer: AccountSummaryFfi,
+        groupIdHex: String,
+    ) {
+        withTimeout(ESTABLISH_TIMEOUT_MS) {
+            while (native.chatListRow(peer.label, groupIdHex) == null) delay(POLL_MS)
+        }
+        whenWorkerIdle { native.acceptGroupInvite(peer.label, groupIdHex) }
     }
 
     /**
@@ -195,25 +210,13 @@ class DmAbandonmentAndroidTest {
         peer: AccountSummaryFfi,
     ) = WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(NoDrafts),
+        draftStore = DraftStore(NoOpDraftPersistence),
         accountIdHexResolver = { owner.accountIdHex },
         accounts = listOf(owner, peer),
         activeAccountRef = owner.label,
         initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, native),
         preferences = context.getSharedPreferences(root.name, Context.MODE_PRIVATE),
     )
-
-    /** Keeps the fixture's draft cleanup in memory instead of the installed app's draft store. */
-    private object NoDrafts : DraftPersistence {
-        /** Starts every fixture app state with no drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards draft writes, so cleanup never reaches the installed app's drafts. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     /** Loopback relays are allowed only in this fixture's native configuration. */
     private fun loopbackOptions() =

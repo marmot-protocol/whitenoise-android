@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.state.markPagingEvent
 import dev.ipf.whitenoise.android.state.parkFollowingWindowAt
 import dev.ipf.whitenoise.android.state.returnParkedWindowToLatest
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
 /**
@@ -54,27 +53,28 @@ internal suspend fun collectNewerPagingRequests(
     scrollCoordinator: ConversationScrollCoordinator,
 ) {
     val pagingRows = ConversationPagingRows(controller)
-    snapshotFlow {
-        val anchored = seededTailState.initialTimelineAnchored.value
-        newestEdgeRequest(timelineViewport, controller, anchored, scrollCoordinator, pagingRows)
-    }.distinctUntilChanged()
-        .collect { request ->
-            when (request) {
-                NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
-                // Both wait for the window's lock, so each asks again under it whether the reader still wants it.
-                is NewestEdgeRequest.ReturnToLatest ->
-                    controller.returnParkedWindowToLatest(request.revision) {
-                        newestMessageOnScreen(timelineViewport, controller, pagingRows)
-                    }
-                // Parks at the row it was asked for, and only if that is still the reader's newest row under the lock.
-                is NewestEdgeRequest.Park ->
-                    controller.parkFollowingWindowAt(request.target, request.revision) {
-                        settledInHistory(scrollCoordinator, timelineViewport) &&
-                            parkTarget(timelineViewport, controller) == request.target
-                    }
-                NewestEdgeRequest.None -> Unit
-            }
+    collectNewestEdgeRequests(
+        readDemand = {
+            val anchored = seededTailState.initialTimelineAnchored.value
+            newestEdgeRequest(timelineViewport, controller, anchored, scrollCoordinator, pagingRows)
+        },
+    ) { request ->
+        when (request) {
+            is NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
+            // Both wait for the window's lock, so each asks again under it whether the reader still wants it.
+            is NewestEdgeRequest.ReturnToLatest ->
+                controller.returnParkedWindowToLatest(request.revision) {
+                    newestMessageOnScreen(timelineViewport, controller, pagingRows)
+                }
+            // Parks at the row it was asked for, and only if that is still the reader's newest row under the lock.
+            is NewestEdgeRequest.Park ->
+                controller.parkFollowingWindowAt(request.target, request.revision) {
+                    settledInHistory(scrollCoordinator, timelineViewport) &&
+                        parkTarget(timelineViewport, controller) == request.target
+                }
+            NewestEdgeRequest.None -> Unit
         }
+    }
 }
 
 /**
@@ -126,7 +126,7 @@ internal suspend fun collectOlderPagingRequests(
             recoveryGeneration = controller.olderPagingRecoveryGeneration,
         )
     }.collect { demand ->
-        val edgeMessageId = controller.timeline.firstOrNull(::conversationTimelineRowVisible)?.id
+        val edgeMessageId = controller.timeline.firstOrNull(controller::isVisibleConversationRow)?.id
         // MDK places a replacement relative to the window's anchor, so tell it which row the
         // reader is actually on before paging. Without this an upward page is placed against
         // whatever the read pointer last reported, which only ever moves towards newer
@@ -267,7 +267,7 @@ private fun olderPageLandingRunway(
     listState: LazyListState,
     edgeItemKey: String?,
 ): Int? {
-    val rendered = controller.timeline.filter(::conversationTimelineRowVisible)
+    val rendered = controller.visibleConversationTimeline()
     val edgeTimelineIndex = rendered.indexOfFirst { it.id == edgeItemKey }
     if (edgeItemKey == null || edgeTimelineIndex <= 0) return null
     val oldestVisibleKey =

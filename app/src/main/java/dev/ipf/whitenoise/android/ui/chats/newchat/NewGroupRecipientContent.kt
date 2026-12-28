@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -28,6 +26,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
+import dev.ipf.whitenoise.android.ui.common.LocalInvitePictureHold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
@@ -44,7 +43,7 @@ internal data class NewGroupRecipientActions(
     val confirm: () -> Unit,
     val scan: () -> Unit,
     val pasteRejected: () -> Unit,
-    val retry: () -> Unit,
+    val lookup: RecipientLookupActions,
     val toggle: (RecipientSearch.Candidate) -> Unit,
     val profile: (RecipientSearch.Candidate, Rect?) -> Unit,
 )
@@ -56,12 +55,9 @@ internal fun NewGroupRecipientContent(
     query: TextFieldState,
     people: List<NewMessagePerson>,
     selected: List<NewMessagePerson>,
-    searching: Boolean,
-    failed: Boolean,
-    incomplete: Boolean,
+    lookup: RecipientLookupFeedback,
     actions: NewGroupRecipientActions,
     isValidNpub: (String) -> Boolean,
-    addressLookupFailed: Boolean = false,
     startingAs: StartingAccount? = null,
     listState: LazyListState = rememberLazyListState(),
     selectedFilter: MutableState<Boolean> =
@@ -119,23 +115,17 @@ internal fun NewGroupRecipientContent(
                     newGroupPersonRows(selected, selectedIds, actions)
                     return@WhiteNoiseLazyColumn
                 }
-                newGroupSearchFeedback(addressLookupFailed, searching, failed, incomplete, actions.retry)
-                val searchComplete = !searching && !failed && !incomplete
-                if (browseRows.isEmpty() && searchComplete) {
+                newGroupPersonRows(browseRows, selectedIds, actions)
+                if (query.text.isNotBlank()) {
+                    item { RecipientLookupSection(lookup, actions.lookup, browseRows.isEmpty(), enabled = true) }
+                } else if (browseRows.isEmpty()) {
                     item {
                         WhiteNoiseEmptyState(
                             stringResource(R.string.no_matches),
-                            stringResource(
-                                if (query.text.isBlank()) {
-                                    R.string.recipient_search_empty_hint
-                                } else {
-                                    R.string.search_people_hint
-                                },
-                            ),
+                            stringResource(R.string.recipient_search_empty_hint),
                         )
                     }
                 }
-                newGroupPersonRows(browseRows, selectedIds, actions)
             }
         }
     }
@@ -163,42 +153,27 @@ private fun rememberNewGroupBrowseRows(
     return selectedIds to browseRows
 }
 
-/** Both kinds of search failures keep the existing retry actions above the results. */
-private fun LazyListScope.newGroupSearchFeedback(
-    addressLookupFailed: Boolean,
-    searching: Boolean,
-    failed: Boolean,
-    incomplete: Boolean,
-    retry: () -> Unit,
-) {
-    if (addressLookupFailed) item { RecipientAddressLookupFeedback(false, retry) }
-    if (searching) item { UserSearchStatusRow(R.string.user_search_searching, showProgress = true) }
-    if (failed || incomplete) {
-        item {
-            UserSearchStatusRow(
-                if (failed) R.string.user_search_failed else R.string.user_search_incomplete,
-            )
-            TextButton(retry, Modifier.padding(horizontal = 16.dp).testTag("new_group.retry")) {
-                Text(stringResource(R.string.retry))
-            }
-        }
-    }
-}
-
-/** One checked-or-unchecked row per person; a tap toggles them and a long press opens their profile. */
+/**
+ * One checked-or-unchecked row per person; a tap toggles them and a long press opens their profile. On a page started
+ * from an unanswered invitation, its person's profile still belongs to that invitation (#6279).
+ */
 private fun LazyListScope.newGroupPersonRows(
     people: List<NewMessagePerson>,
     selectedIds: Set<String>,
     actions: NewGroupRecipientActions,
 ) {
     itemsIndexed(people, key = { _, person -> person.candidate.accountIdHex }) { index, person ->
+        val hold = LocalInvitePictureHold.current
         GroupCreationPersonRow(
             person,
             index,
             people.size,
             selected = person.candidate.accountIdHex.lowercase(Locale.ROOT) in selectedIds,
             onClick = { actions.toggle(person.candidate) },
-            onLongClick = { origin -> actions.profile(person.candidate, origin) },
+            onLongClick = { origin ->
+                val open = { actions.profile(person.candidate, origin) }
+                hold?.openingProfile(person.candidate.accountIdHex, open) ?: open()
+            },
         )
     }
 }

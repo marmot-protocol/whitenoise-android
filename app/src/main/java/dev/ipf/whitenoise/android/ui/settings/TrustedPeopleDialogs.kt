@@ -12,7 +12,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,12 +24,11 @@ import dev.ipf.whitenoise.android.state.TrustedFetchLoadStatus
 import dev.ipf.whitenoise.android.state.TrustedFetchPolicySnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.clearTrustedFetchSenders
-import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.normalizeTrustedSenderHex
 import dev.ipf.whitenoise.android.state.profileDisplayName
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.setTrustedFetchSender
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import kotlinx.coroutines.CoroutineStart
@@ -41,6 +39,8 @@ internal data class TrustedPeopleUiData(
     val snapshot: TrustedFetchPolicySnapshot,
     val trustedEntries: List<TrustedPersonEntry>,
     val suggestionEntries: List<TrustedPersonEntry>,
+    /** Reads the suggestions again; null unless part of them could not be read. */
+    val retrySuggestions: (() -> Unit)?,
 )
 
 /** Collects the account's trusted-fetch snapshot, trusted rows, and opt-in DM/follow suggestions. */
@@ -61,31 +61,21 @@ internal fun rememberTrustedPeopleUiData(
         } else {
             TrustedFetchPolicySnapshot(accountRef = accountRef, status = TrustedFetchLoadStatus.Loading)
         }
-    val loadedFollows =
-        produceState(Triple<String?, Int, List<String>>(null, -1, emptyList()), accountRef, runtimeGeneration) {
-            value = Triple(null, -1, emptyList())
-            val loaded =
-                if (accountRef == null || appState.marmotOrNull() == null) {
-                    emptyList()
-                } else {
-                    runCatchingCancellable {
-                        appState.marmotIo { accountFollows(accountRef) }
-                    }.getOrDefault(emptyList())
-                }
-            value = Triple(accountRef, runtimeGeneration, loaded)
-        }.value
-    val followIds =
-        loadedFollows.third
-            .takeIf { loadedFollows.first == accountRef && loadedFollows.second == runtimeGeneration }
-            .orEmpty()
-    val forwardTargets = appState.forwardTargets()
+    val sources = rememberTrustedSuggestionSources(appState, accountRef, runtimeGeneration)
     val allTrustedEntries =
         remember(snapshot.trustedSenders, appState.profileRevision) {
             snapshot.trustedSenders.sorted().map { appState.toTrustedPersonEntry(it) }
         }
     val allSuggestionEntries =
-        remember(snapshot.trustedSenders, followIds, forwardTargets, blockSnapshot, selfHex, appState.profileRevision) {
-            trustedSuggestionHexes(appState, followIds, selfHex, snapshot.trustedSenders)
+        remember(
+            snapshot.trustedSenders,
+            sources.followIds,
+            sources.chats,
+            blockSnapshot,
+            selfHex,
+            appState.profileRevision,
+        ) {
+            trustedSuggestionHexes(appState, sources.followIds, sources.chats, selfHex, snapshot.trustedSenders)
                 .map { appState.toTrustedPersonEntry(it) }
         }
     val trustedEntries =
@@ -96,7 +86,12 @@ internal fun rememberTrustedPeopleUiData(
         remember(allSuggestionEntries, query) {
             if (query.isBlank()) allSuggestionEntries else allSuggestionEntries.filter { it.matches(query) }
         }
-    return TrustedPeopleUiData(snapshot, trustedEntries, suggestionEntries)
+    return TrustedPeopleUiData(
+        snapshot = snapshot,
+        trustedEntries = trustedEntries,
+        suggestionEntries = suggestionEntries,
+        retrySuggestions = sources.retry.takeIf { sources.failed },
+    )
 }
 
 /** Resolves a user-entered npub or 64-character hex public key to canonical lowercase hex, or null. */
@@ -147,7 +142,6 @@ internal fun WhiteNoiseAppState.toTrustedPersonEntry(pubkeyHex: String): Trusted
 
 /** Hosts the add-by-key, confirm-trust, and confirm-clear-all dialogs for [TrustedPeopleScreen] (#3375). */
 @Composable
-@Suppress("LongParameterList")
 internal fun TrustedPeopleDialogs(
     appState: WhiteNoiseAppState,
     accountRef: String?,
@@ -206,7 +200,6 @@ private fun isTrustedCandidateEligible(
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun ConfirmTrustedCandidateHost(
     appState: WhiteNoiseAppState,
     accountRef: String?,
@@ -272,6 +265,7 @@ private fun AddTrustedKeyDialog(
                 label = { Text(stringResource(R.string.trusted_people_add_key_label)) },
                 supportingText = errorRes?.let { res -> { Text(stringResource(res)) } },
                 errorMessage = errorRes?.let { stringResource(it) },
+                keyboardOptions = ExactTextKeyboard,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth().testTag("trusted_people.add_key_input"),
             )

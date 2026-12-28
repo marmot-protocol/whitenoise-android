@@ -85,6 +85,15 @@ internal suspend fun WhiteNoiseAppState.readLocalSendStatus(
         }
     }
 
+/** True only when MDK answers that it never took [clientToken] or has refused it for good. */
+internal suspend fun WhiteNoiseAppState.isLocalSendKnownUnsent(
+    account: String,
+    group: String,
+    clientToken: String,
+): Boolean =
+    readLocalSendStatus(account, group, clientToken)
+        .fold(onSuccess = { it == null || it.isTerminalLocalSendFailure }, onFailure = { false })
+
 /** Polls MDK's local-send ledger off-lock until the engine owns or rejects a queued notification reply. */
 internal suspend fun WhiteNoiseAppState.awaitNotificationReplyEngineOwnership(
     account: String,

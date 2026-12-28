@@ -5,10 +5,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.cacheUploadedAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -85,23 +86,11 @@ class AttachmentFixturePublicationDeviceTest {
     private fun fixtureState(context: Context): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyPublicationDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = emptyList(),
             activeAccountRef = "",
             preferences = context.getSharedPreferences("fixture-publication", Context.MODE_PRIVATE),
             marmotRuntimeFactory = { error("Publication proof must not open a native runtime") },
         )
-}
-
-/** The publication probe never reads or persists user drafts. */
-private object EmptyPublicationDrafts : DraftPersistence {
-    /** The synthetic fixture has no persisted draft. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Only the disposable fixture can call this no-op persistence seam. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

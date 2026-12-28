@@ -1,14 +1,17 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.RelayCapabilitiesSummaryFfi
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayListPresenceFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
+import dev.ipf.marmotkit.RelayNip11StatusFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayStatusFfi
@@ -27,8 +30,61 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** How Relays reads MDK's relay health: row statuses, matching, the offered repair and the inbox check. */
+/** How Relays reads MDK's relay health: row statuses, matching and the inbox check. */
 class RelayHealthTest {
+    /** The hub shows confirmed critical and warning states, while healthy and notice-only states stay quiet. */
+    @Test fun inboxWarningSubtitleUsesTheMostSevereCurrentWarning() {
+        val notice = warning(RelayWarningKindFfi.SINGLE_INBOX_RELAY, RelayWarningSeverityFfi.NOTICE)
+        val failing = warning()
+        val critical = warning(RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningSeverityFfi.CRITICAL)
+        assertNull(health().inboxWarningTitleRes())
+        assertNull(health(warnings = listOf(notice)).inboxWarningTitleRes())
+        assertEquals(R.string.relay_health_failing_title, health(warnings = listOf(failing)).inboxWarningTitleRes())
+        assertEquals(
+            R.string.relay_health_unreachable_title,
+            health(warnings = listOf(failing, critical)).inboxWarningTitleRes(),
+        )
+    }
+
+    /** MarmotKit 0.25.0's warnings title the hub; every inbox relay offline reads as unreachable. */
+    @Test fun newWarningKindsTitleTheHub() {
+        val offline = warning(RelayWarningKindFfi.ALL_INBOX_RELAYS_UNREACHABLE, RelayWarningSeverityFfi.CRITICAL)
+        val pow = warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW)
+        val many = warning(RelayWarningKindFfi.TOO_MANY_RELAYS, RelayWarningSeverityFfi.NOTICE)
+        val critical = health(warnings = listOf(pow, offline))
+        assertEquals(R.string.relay_health_unreachable_title, critical.inboxWarningTitleRes())
+        assertEquals(R.string.relay_health_pow_title, health(warnings = listOf(many, pow)).inboxWarningTitleRes())
+        assertNull(health(warnings = listOf(many)).inboxWarningTitleRes())
+    }
+
+    /** Tiered warnings use distinct titles and details for warning vs notice severities. */
+    @Test fun tieredWarningsUseDistinctCopyPerSeverity() {
+        val sizeWarn =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.WARNING).warningCopy()
+        val sizeNotice =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.NOTICE).warningCopy()
+        assertEquals(R.string.relay_health_size_limit_title, sizeWarn.titleRes)
+        assertEquals(R.string.relay_health_size_limit_notice_title, sizeNotice.titleRes)
+        assertTrue(sizeWarn.titleRes != sizeNotice.titleRes)
+        assertTrue(sizeWarn.detailRes != sizeNotice.detailRes)
+
+        val powWarn =
+            warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW, RelayWarningSeverityFfi.WARNING).warningCopy()
+        val powNotice =
+            warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW, RelayWarningSeverityFfi.NOTICE).warningCopy()
+        assertEquals(R.string.relay_health_pow_title, powWarn.titleRes)
+        assertEquals(R.string.relay_health_pow_notice_title, powNotice.titleRes)
+        assertTrue(powWarn.titleRes != powNotice.titleRes)
+        assertTrue(powWarn.detailRes != powNotice.detailRes)
+    }
+
+    /** An in-progress check can finish without a health change event, so the prior verdict stays visible. */
+    @Test fun inboxWarningSubtitleKeepsTheLastVerdictDuringARecheck() {
+        val row = healthRow(state = RelayHealthStateFfi.FAILING, checkedAtUnix = CHECKED_AT, checking = true)
+        val report = health(rows = listOf(row), warnings = listOf(warning(relays = listOf(row.url))))
+        assertEquals(R.string.relay_health_failing_title, report.inboxWarningTitleRes())
+    }
+
     /** A relay MDK has not checked shows only its connection state. */
     @Test fun uncheckedRowShowsItsConnection() {
         assertEquals(listOf(R.string.relay_health_connected), healthRow().statusLines())
@@ -46,6 +102,21 @@ class RelayHealthTest {
             listOf(R.string.relay_health_connected, R.string.relay_health_checking),
             refused.copy(checking = true).statusLines(),
         )
+    }
+
+    /**
+     * A relay outside the inbox list never reads as an inbox verdict or check in the list, whatever state MDK gives
+     * it, so the row agrees with its page, which says the relay is not in the inbox list.
+     */
+    @Test fun nonInboxRowShowsNoInboxVerdict() {
+        val profileOnly = healthRow(state = RelayHealthStateFfi.HEALTHY, roles = listOf(RelayRoleFfi.WRITE))
+        assertEquals(listOf(R.string.relay_health_connected), profileOnly.statusLines())
+        assertEquals(listOf(R.string.relay_health_connected), profileOnly.copy(checking = true).statusLines())
+        assertEquals(
+            listOf(R.string.relay_health_connected),
+            profileOnly.copy(state = RelayHealthStateFfi.FAILING).statusLines(),
+        )
+        assertEquals(listOf(RelayStatusText(R.string.relay_health_delivery_not_inbox)), profileOnly.deliveryLines())
     }
 
     /** A relay this device refuses says so once: retired always, otherwise only when the address is not flagged. */
@@ -140,31 +211,11 @@ class RelayHealthTest {
         assertEquals("relay.example.com", relayNames(listOf("wss://relay.example.com"), null))
     }
 
-    /**
-     * A list entry spelled differently from MDK's canonical row URL still finds its row and its removal entry, while a
-     * slash after a path still names a different endpoint.
-     */
-    @Test fun rowsAndInboxEntriesMatchOnTheCanonicalAddress() {
+    /** A list entry spelled differently from MDK's canonical row URL still finds its row. */
+    @Test fun rowsMatchOnTheCanonicalAddress() {
         val health = health(rows = listOf(healthRow(url = "wss://inbox.example.com")))
         assertEquals("wss://inbox.example.com", health.rowFor("WSS://Inbox.Example.com/")?.url)
         assertNull(health.rowFor("wss://other.example.com"))
-        val endpoints = listOf("wss://r.example.com/inbox", "wss://r.example.com/inbox/")
-        val paths = relayLists(nip65 = emptyList(), inbox = endpoints)
-        assertEquals(listOf("wss://r.example.com/inbox"), inboxEntriesFor(paths, listOf("wss://r.example.com/inbox")))
-        val inbox = listOf("WSS://Inbox.Example.com/", "wss://kept.example.com")
-        val lists = relayLists(nip65 = emptyList(), inbox = inbox)
-        assertEquals(listOf("WSS://Inbox.Example.com/"), inboxEntriesFor(lists, listOf("wss://inbox.example.com")))
-    }
-
-    /** When MDK lists both repairs the screen offers the addition, which never empties the inbox list. */
-    @Test fun bothRepairsOfferTheAdditionFirst() {
-        val both = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY, RelayRepairActionFfi.ADD_INBOX_RELAY)
-        assertEquals(RelayRepairActionFfi.ADD_INBOX_RELAY, warning(actions = both).offeredRepair())
-        assertEquals(
-            RelayRepairActionFfi.REMOVE_INBOX_RELAY,
-            warning(actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY)).offeredRepair(),
-        )
-        assertNull(warning(actions = emptyList()).offeredRepair())
     }
 
     /** The check's answer, as MDK then reads it, replaces the shown health, and checking ends with it. */
@@ -192,6 +243,28 @@ class RelayHealthTest {
             assertFalse(state.checkFailed)
             assertSame(current, state.health)
             assertTrue(state.checking)
+        }
+
+    /** A check asked for while one runs about the old lists starts once that one ends, and only then. */
+    @Test fun checkAgainWaitsForARunningCheck() =
+        runTest {
+            val old = CompletableDeferred<AccountRelayHealthFfi>()
+            val answer = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
+            var checks = 0
+            val inboxCheck = suspend { if (checks++ == 0) old.await() else answer }
+            val state = AccountRelayHealthState(ACCOUNT, read = { answer }, inboxCheck = inboxCheck)
+            val first = launch { state.check() }
+            runCurrent()
+            val again = launch { state.checkAgain() }
+            runCurrent()
+            assertEquals(1, checks)
+            old.complete(health())
+            Snapshot.sendApplyNotifications()
+            first.join()
+            Snapshot.sendApplyNotifications()
+            again.join()
+            assertEquals(2, checks)
+            assertSame(answer, state.health)
         }
 
     /** Any other check failure is reported, keeping the health MDK still answers. */
@@ -318,6 +391,26 @@ internal fun healthRow(
         liveness = liveness,
         checkedAtUnix = checkedAtUnix,
         checking = checking,
+        lastHealthyUnix = null,
+        unhealthySinceUnix = null,
+        consecutiveFailures = 0u,
+        capabilities = UNKNOWN_CAPABILITIES,
+    )
+
+/** No NIP-11 document fetched yet, so MDK knows no limit or restriction for the relay. */
+private val UNKNOWN_CAPABILITIES =
+    RelayCapabilitiesSummaryFfi(
+        nip11Status = RelayNip11StatusFfi.UNKNOWN,
+        effectiveMaxEventBytes = null,
+        maxContentLength = null,
+        minPowDifficulty = null,
+        authRequired = false,
+        paymentRequired = false,
+        restrictedWrites = false,
+        supportsNegentropy = false,
+        name = null,
+        software = null,
+        version = null,
     )
 
 /** One inbox warning with the given repairs. */
@@ -326,7 +419,18 @@ internal fun warning(
     severity: RelayWarningSeverityFfi = RelayWarningSeverityFfi.WARNING,
     relays: List<String> = emptyList(),
     actions: List<RelayRepairActionFfi> = emptyList(),
-): AccountRelayWarningFfi = AccountRelayWarningFfi(kind = kind, severity = severity, relays = relays, actions = actions)
+): AccountRelayWarningFfi =
+    AccountRelayWarningFfi(
+        kind = kind,
+        severity = severity,
+        relays = relays,
+        actions = actions,
+        observedValue = null,
+        recommendedValue = null,
+        dismissed = false,
+        affectedRelaysFingerprint = "${kind.name}:${relays.joinToString(",")}",
+        dismissedUntilUnix = null,
+    )
 
 /** MDK's relay health for a published inbox list. */
 internal fun health(
@@ -339,6 +443,7 @@ internal fun health(
         warnings = warnings,
         highestSeverity = warnings.firstOrNull()?.severity,
         fallsBackToDefaults = false,
+        activeHighestSeverity = warnings.firstOrNull()?.severity,
     )
 
 /** One relay's liveness entry, as a snapshot from MDK's liveness stream carries it. */

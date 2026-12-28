@@ -37,14 +37,6 @@
         ]
       },
       {
-        "surface": "EmojiSetStatus",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
-        "anchor": "fun EmojiSetStatus(",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
         "surface": "EmojiSetsAccountTitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
         "anchor": "fun EmojiSetsAccountTitle(",
@@ -71,30 +63,6 @@
         ]
       },
       {
-        "surface": "setting:emoji_sets_cancelled",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
-        "anchor": "R.string.emoji_sets_cancelled",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_changed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
-        "anchor": "R.string.emoji_sets_changed",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_discovery_incomplete",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
-        "anchor": "R.string.emoji_sets_discovery_incomplete",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
         "surface": "setting:emoji_sets_empty",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
         "anchor": "R.string.emoji_sets_empty",
@@ -103,25 +71,9 @@
         ]
       },
       {
-        "surface": "setting:emoji_sets_error",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
-        "anchor": "R.string.emoji_sets_error",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
         "surface": "setting:emoji_sets_find",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
         "anchor": "R.string.emoji_sets_find",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_not_found",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
-        "anchor": "R.string.emoji_sets_not_found",
         "test_ids": [
           "SET-051"
         ]
@@ -146,14 +98,6 @@
         "surface": "setting:emoji_sets_section_installed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
         "anchor": "R.string.emoji_sets_section_installed",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_skipped",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
-        "anchor": "R.plurals.emoji_sets_skipped",
         "test_ids": [
           "SET-051"
         ]

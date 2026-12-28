@@ -46,7 +46,6 @@ import java.time.LocalDate
  * choice that the current [availableDays] no longer contains cannot be confirmed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun CivilDatePickerDialog(
     title: String,
@@ -117,7 +116,6 @@ internal fun CivilDatePickerDialog(
 
 /** Material's headline stays on one line and clips at large text sizes; a chosen date wraps here instead. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 private fun CivilDateHeadline(
     state: DatePickerState,

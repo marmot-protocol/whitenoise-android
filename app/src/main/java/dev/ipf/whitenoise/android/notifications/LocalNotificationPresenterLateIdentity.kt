@@ -16,7 +16,7 @@ import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.dismi
 /**
  * The card's final pictures once at least one it was drawn without has arrived, or null when none has. Nothing is
  * fetched while previews are hidden, and a picture the card already showed is never fetched again. A stored
- * conversation picture with the same pixels as the one the card shows changes nothing.
+ * picture with the same pixels as the one the card shows changes nothing.
  */
 internal suspend fun LocalNotificationPresenter.arrivedPictures(
     sources: NotificationIdentityPictureSources,
@@ -27,8 +27,9 @@ internal suspend fun LocalNotificationPresenter.arrivedPictures(
     } else {
         resolveAvatars(sources, update).takeIf { (conversation, sender) ->
             val shown = sources.conversationBitmap
+            val shownSender = sources.senderBitmap
             (conversation !== shown && !DisplayBitmaps.pixelsSameAs(conversation, shown)) ||
-                sender !== sources.senderBitmap
+                (sender !== shownSender && !DisplayBitmaps.pixelsSameAs(sender, shownSender))
         }
     }
 

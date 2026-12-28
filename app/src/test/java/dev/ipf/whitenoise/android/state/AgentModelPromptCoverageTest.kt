@@ -1,9 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRequestProgressTest.ModelChat
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelSendCheck
+import dev.ipf.whitenoise.android.ui.conversation.composer.composerModelSendCheckFor
 import dev.ipf.whitenoise.android.ui.markdownDocumentPromptProfileReferenceBech32s
 import dev.ipf.whitenoise.android.ui.mdCode
 import dev.ipf.whitenoise.android.ui.mdCodeBlock
@@ -18,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,6 +78,53 @@ class AgentModelPromptCoverageTest {
             assertFalse(progress.awaitingLiveModel(change.copy(status = AgentModelChangeStatus.Unconfirmed)))
             observer.cancelAndJoin()
             assertFalse(progress.awaitingLiveModel(change))
+        }
+
+    /**
+     * A Stop sent while the chat listens for replies keeps the read that confirms a model to the newest page, even
+     * unanswered in a long chat. After a stream gap, the Stop goes back to the full read, which finds an older reply.
+     */
+    @Test
+    fun anUnansweredStopCannotWidenTheReadThatConfirmsAModel() =
+        runTest {
+            val chat = ModelChat(progress = AgentRequestProgress { 0L })
+            val progress = chat.progress
+            val turn = AgentRequestTarget("turn", chat.agent)
+            progress.begin(turn.rowId, turn.agent)
+            progress.completeAdmission(turn.rowId, AgentRequestAdmission("stop"))
+            val stop =
+                chat.request.copy(
+                    messageIdHex = "stop",
+                    tags =
+                        listOf(
+                            MessageTagFfi(listOf("p", chat.agent)),
+                            MessageTagFfi(listOf("e", turn.rowId)),
+                            MessageTagFfi(listOf("details", """{"action":"interrupt"}""")),
+                        ),
+                )
+            val refusal = chat.row.record.copy(kind = 9uL, tags = listOf(MessageTagFfi(listOf("settles", "stop"))))
+            val history = listOf(refusal) + List(10_000) { chat.row.record } + chat.receipt
+            val targets = listOf(chat.target, turn)
+            val reads = mutableListOf<UInt>()
+            val recover: suspend () -> Unit = {
+                val revision = progress.historyRevision
+                val native =
+                    readAgentRequestHistory(listOf(chat.request, stop), targets, progress.requestReplay()) { limit ->
+                        reads += limit
+                        history.takeLast(limit.toInt())
+                    }
+                progress.reconcileHistory(native, targets, revision)
+            }
+
+            recover()
+            assertEquals(listOf(32u), reads)
+            assertEquals(AgentModelChangeStatus.Confirmed, progress.modelChange(chat.agent)?.status)
+            assertEquals(AgentRequestStatus.AwaitingAgent, progress.status(turn.rowId))
+
+            progress.watchSettlementStream { error("Failed to open") }
+            recover()
+            assertEquals(AgentRequestStatus.Idle, progress.status(turn.rowId))
+            assertTrue(progress.admittedEventIds.isEmpty())
         }
 
     /** Keeps an unrelated group recipient available while the selected agent waits. */
@@ -218,8 +270,12 @@ class AgentModelPromptCoverageTest {
         assertTrue("request.rejectDetachedSend()" in detached)
         assertTrue("onDispatchRejectedBeforeTransport()" in admission.functionBody("rejectDetachedSend"))
         assertTrue("allowFollowUp = false" in detached)
-        val recipientCheck = composer.indexOf("recipientPreview.allowsSubmission(outgoing)")
+        // A known model refusal ends the tap before it can wait for recipients, so Use cannot release a refused draft
+        // later. A check still reading the recipients is not a refusal: that tap waits, then submits through the check.
+        val refusal = composer.indexOf("modelCheck.refuses(outgoing)")
+        val recipientCheck = composer.indexOf("modelCheck.admitsTap(outgoing")
         val composerCheck = composer.indexOf("modelCheck.submissionFor(outgoing")
+        assertTrue(refusal in 0 until recipientCheck)
         assertTrue(recipientCheck in 0 until composerCheck)
         assertTrue(composerCheck in 0 until composer.indexOf("onSendWithPresentation(prompt"))
         assertTrue("else submitMessage()" in composer)
@@ -257,12 +313,13 @@ class AgentModelPromptCoverageTest {
         assertTrue(media.indexOf("admitComposerMediaAgentPrompt(") in 0 until media.indexOf("admitRetainedMedia("))
     }
 
-    /** Both a recovered Send and a fresh Retry check the actual model inside the publication boundary. */
+    /** A fresh Retry checks the actual model inside the publication boundary. */
     @Test
     fun textRetryUsesTheLiveModelGateAgain() {
         val source = appModuleSource("$MAIN/state/ConversationControllerSend.kt")
         val send = source.functionBody("publishTextWithRetry")
-        assertTrue("expectedModelChoices != null || retrying" in send)
+        assertTrue("if (retrying) {" in send)
+        assertTrue("admitComposerTextModel(account, trimmed, replyTarget)" in send)
         assertTrue(send.indexOf("commitLockUnless(") in 0 until send.indexOf("publishAdmittedComposerText("))
         val publication =
             appModuleSource("$MAIN/state/ConversationControllerTextSend.kt").functionBody("publishAdmittedComposerText")
@@ -272,6 +329,128 @@ class AgentModelPromptCoverageTest {
         assertTrue(emoji.indexOf("withGroupCommitLock(") in 0 until emoji.indexOf("checkModel?.let"))
         assertTrue(emoji.indexOf("checkModel?.let") in 0 until emoji.indexOf("publish()"))
     }
+
+    /**
+     * No send path keeps a draft for an unconfirmed model or sends one on a recovery. Enter and the Send button run one
+     * submit, whose model check carries only the outgoing text and whether the draft's choices allow a prompt, and the
+     * prompt it hands on carries no release. That check and native admission both decide with
+     * [AgentModelChange.allowsPrompt]. Accepting the agent's current model only confirms it, so the recovery only ever
+     * reads "Use" and the person sends the draft with a separate Send.
+     */
+    @Test
+    fun noSendPathKeepsADraftForAnUnconfirmedModel() {
+        val progress = AgentRequestProgress()
+        val change = selection()
+        progress.beginModelChange(change)
+        progress.observeModelSession(change, null, now = 0L)
+        val unconfirmed = requireNotNull(progress.modelChange(AGENT))
+        assertFalse(unconfirmed.allowsPrompt(currentSession(), allowFollowUp = false))
+        val reported = currentSession().copy(model = "current-model")
+        progress.useCurrentModel(unconfirmed, reported)
+        assertTrue(requireNotNull(progress.modelChange(AGENT)).allowsPrompt(reported, allowFollowUp = false))
+        assertEquals("Use is counted, so it ends a Send waiting for its recipients", 1L, progress.modelAnswers)
+        val dismissed = AgentRequestProgress()
+        dismissed.beginModelChange(change)
+        dismissed.observeModelSession(change, null, now = 0L)
+        dismissed.dismissModelChange(requireNotNull(dismissed.modelChange(AGENT)))
+        assertNull(dismissed.modelChange(AGENT))
+        assertEquals("Dismiss is counted like Use", 1L, dismissed.modelAnswers)
+        val blocked = ComposerModelSendCheck("hello", allowed = false)
+        assertNull("Enter refuses the draft the disabled Send button refuses", blocked.submission("hello"))
+        assertEquals("hola", blocked.submission("hola")?.text)
+        assertTrue("a known refusal never waits", blocked.refuses("hello"))
+        val reading = composerModelSendCheckFor("hello", mentions = null, modelAnswers = 0L) { true }
+        assertFalse("a check still reading the recipients is no refusal, so Send waits", reading.refuses("hello"))
+        assertNull("a waiting Send is sent only after a recheck", reading.submission("hello"))
+        assertTrue(composerModelSendCheckFor("hello", emptySet(), modelAnswers = 0L) { false }.refuses("hello"))
+
+        val composer = appModuleSource("$MAIN/ui/conversation/composer/ComposerBar.kt").functionBody("ComposerBar")
+        assertTrue("the Send button submits", "onSend = { submitMessage() }" in composer)
+        assertTrue("Enter submits the same way", "else submitMessage()" in composer)
+        assertTrue("the Send button is enabled by the same check", "modelCheck.allowed &&" in composer)
+        val check = appModuleSource("$MAIN/ui/conversation/composer/ComposerModelSendCheck.kt")
+        // No field can hold a draft for later: the count only ends a Send that waits for its recipients, and the
+        // capture only tells whether the draft that Send was pressed on has changed.
+        assertEquals(
+            listOf("outgoing", "allowed", "modelAnswers", "recipientsKnown", "captureTap"),
+            check.constructorFields("data class ComposerModelSendCheck("),
+        )
+        val prompt = appModuleSource("$MAIN/state/AgentModelChange.kt")
+        assertEquals(
+            listOf("text", "recipientPreviewIsCurrent", "draftText", "exactText"),
+            prompt.constructorFields("data class ComposerAgentPrompt("),
+        )
+        val gate = appModuleSource("$MAIN/ui/conversation/agent/ComposerAgentChrome.kt")
+        assertTrue("allowsPrompt(" in gate.functionBody("buildComposerModelGate"))
+        val admission = appModuleSource("$MAIN/state/AgentModelPromptSend.kt")
+        assertTrue("allowsPrompt(" in admission.functionBody("admitAgentModelPrompt"))
+        val notice = appModuleSource("$MAIN/ui/conversation/agent/AgentModelComposerNotice.kt")
+        val labels = Regex("""R\.string\.agent_model_\w+_current""").findAll(notice).map { it.value }.toSet()
+        assertEquals("the recovery only accepts the model", setOf("R.string.agent_model_use_current"), labels)
+        assertTrue("Dismiss is counted as an answer", "progress.dismissModelChange(selected)" in notice)
+    }
+
+    /**
+     * Blank-caption targeted attachments and follow-up multi-file chunks keep agent addressing, while current-session
+     * settings stay editable on joined and ended sessions with rights enforced and own actions still gated.
+     */
+    @Test
+    fun followUpAttachmentChunksKeepAgentAddressingAndJoinedSessionSettingsStayEditable() {
+        val targetSend = appModuleSource("$MAIN/state/AgentMessageTargetSend.kt")
+        val captionSend = targetSend.functionBody("sendAgentAddressedCaption")
+        assertTrue("attachment captions allow blank targeted sends", "allowBlank = true" in captionSend)
+
+        val launch = appModuleSource("$MAIN/ui/conversation/AttachmentCollectionLaunch.kt")
+        val start = launch.functionBody("startCollectionSend")
+        val plan = launch.functionBody("planCollectionOperation")
+        assertTrue("collection send resolves follow-up agent mentions", "resolveFollowUpAgentMentions(" in start)
+        assertTrue("planned operation records follow-up agent mentions", "followUpAgentMentions" in plan)
+
+        val restore = appModuleSource("$MAIN/ui/conversation/AttachmentCollectionRestore.kt")
+        val seed = restore.functionBody("seedPreparedChunk")
+        assertTrue("follow-up chunks carry operation.followUpCaption", "operation.followUpCaption" in seed)
+
+        val overview = appModuleSource("$MAIN/ui/conversation/agent/AgentOverview.kt")
+        val overviewSection = overview.functionBody("AgentOverviewSection")
+        assertTrue(
+            "overview settings use actions rather than sessionActions",
+            "AgentSettingsGroup(body.settings, rights, viewer, actions)" in overviewSection,
+        )
+        assertTrue(
+            "overview own actions stay gated on sessionActions",
+            "canRunOwnActions = rights.allowsPrompt(viewer) && sessionActions.canSend" in overviewSection,
+        )
+
+        val sessionContent = appModuleSource("$MAIN/ui/conversation/agent/AgentSessionContent.kt")
+        val controls = sessionContent.functionBody("AgentSessionControls")
+        assertTrue(
+            "activity session controls allow settings without sessionCanSend",
+            "val allowed = actions.enabled && rights.allowsChange(setting, viewer)" in controls,
+        )
+        assertTrue(
+            "activity session own actions stay gated on sessionCanSend",
+            "val canRunOwnActions = canPrompt && sessionCanSend" in controls,
+        )
+
+        val selectorModel = appModuleSource("$MAIN/ui/conversation/agent/AgentSelectorModel.kt")
+        val selectorSettings = selectorModel.functionBody("agentSelectorSettings")
+        assertFalse("selector settings do not require sessionCanSend", "sessionCanSend" in selectorSettings)
+        assertTrue("selector settings enforce rights", "allowsChange(setting, viewerPubkeyHex)" in selectorSettings)
+
+        val requests = appModuleSource("$MAIN/state/ConversationControllerAgentRequests.kt")
+        val currentSessionCheck = requests.functionBody("isCurrentAgentSession")
+        assertTrue(
+            "native session check accepts Set on current session",
+            "request is AgentRequest.Set" in currentSessionCheck,
+        )
+    }
+
+    /** The `val` parameters of the class whose declaration starts with [header], in order. */
+    private fun String.constructorFields(header: String): List<String> =
+        Regex("""^\s+val (\w+):""", RegexOption.MULTILINE)
+            .findAll(substringAfter(header).substringBefore("\n)"))
+            .map { it.groupValues[1] }
+            .toList()
 
     /** Creates a pending change with a fixed timeout relative to the test clock. */
     private fun selection(): AgentModelChange =

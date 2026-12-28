@@ -118,7 +118,6 @@ private fun EmojiSetTile(
 }
 
 /** The tile's square and its long-press tooltip. */
-@Suppress("LongParameterList")
 @Composable
 private fun EmojiSetTileContent(
     shortcode: String,

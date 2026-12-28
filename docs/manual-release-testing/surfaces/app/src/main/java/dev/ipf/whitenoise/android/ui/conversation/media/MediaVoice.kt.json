@@ -82,16 +82,6 @@
         "test_ids": [
           "MED-062"
         ]
-      },
-      {
-        "surface": "Voice playback copies use randomized ephemeral files tracked in memory for purge",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt",
-        "anchor": "publishEphemeralPlaybackSource(",
-        "test_ids": [
-          "GRP-017",
-          "MSG-008",
-          "MED-030"
-        ]
       }
     ]
   },

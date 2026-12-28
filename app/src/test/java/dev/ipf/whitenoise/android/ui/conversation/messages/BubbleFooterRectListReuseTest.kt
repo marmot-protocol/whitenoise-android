@@ -36,6 +36,7 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.conversation.LazyListConversationScrollWriter
+import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -279,15 +280,12 @@ class BubbleFooterRectListReuseTest {
         // row has the same total line count; only which paragraph is longer alternates by row.
         const val SENTENCE = "Synthetic filler sentence for a long chat message that wraps across many lines. "
 
+        /** Alternates paragraph lengths while keeping the same total number of wrapped lines. */
         fun twoParagraphDocument(id: Int): MarkdownDocumentFfi {
             val long = SENTENCE.repeat(3) + "Row $id."
             val short = SENTENCE.repeat(2) + "Row $id."
             val paragraphs = if (id % 2 == 0) listOf(long, short) else listOf(short, long)
-            return MarkdownDocumentFfi(
-                blocks = paragraphs.map { MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(it))) },
-                truncated = false,
-                blankLinesBefore = ByteArray(0),
-            )
+            return mdDoc(blocks = paragraphs.map { MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(it))) })
         }
     }
 }

@@ -75,7 +75,6 @@ private fun restoreViewportDataset(saved: List<Any>): ChatListDatasetKey? =
  * [datasetKey], so delayed Messages rows preserve a user-owned keyed anchor.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatListSearchTopResetEffect(
     listState: LazyListState,
     datasetKey: ChatListDatasetKey,

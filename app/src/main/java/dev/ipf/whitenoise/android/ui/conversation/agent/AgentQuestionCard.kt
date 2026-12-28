@@ -56,20 +56,24 @@ internal fun AgentQuestionCard(
     modifier: Modifier = Modifier,
 ) {
     val question = item.body as? AgentItemBody.Question ?: return
-    val selections = rememberQuestionSelections(item.rowId, question)
+    val draft = actions.questionDraft ?: remember(item.rowId) { AgentQuestionDraft() }
+    draft.reconcile(question, item.version)
+    val selections = rememberQuestionSelections(item.rowId, question, draft)
     val selected = selections.selected
-    val fields = rememberQuestionFields(item.rowId, question)
+    val fields = rememberQuestionFields(item.rowId, question, draft)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val mode = agentQuestionCardMode(question, actions)
     if (mode.hasSecretTextInput) SecureSecretSurface()
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
     val words = rememberAnswerWords()
-    val send = { given: List<AgentQuestionAnswer> ->
+    val sendNow = { given: List<AgentQuestionAnswer> ->
         val sent = sendAnswers(question, given, words, actions, fields)
         val secretQuestion = question.questions.any { it.secret }
         secretRefused = secretQuestion && !sent && validQuestionAnswers(question.questions, given)
     }
+    val owner = listOf(item.rowId, item.version, actions.viewerPubkeyHex, mode.answerable && actions.canSend)
+    val send = confirmSecretKeyBeforeSend(owner, question, selections, fields, sendNow)
     AgentWaitingCard(modifier) {
         AgentCutNoteLines(item)
         question.questions.forEach { asked ->

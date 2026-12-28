@@ -200,7 +200,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
     /** Exercise each production chooser with a controlled native preflight and a live controller update. */
     private fun checkNewMember(keepHistory: Boolean) {
         runBlocking {
-            val request = PendingChatDeparture(emptyList(), chats, state, GroupTitleCopy("", "", "Group"))
+            val request = PendingChatDeparture(emptyList(), chats, state, GroupTitleCopy("", { "" }, "Group"))
             val choose =
                 if (keepHistory) {
                     bulkLeaveCallbacks(chats, departure, { true }, { false }).choose

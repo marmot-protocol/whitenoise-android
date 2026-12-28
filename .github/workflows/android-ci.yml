@@ -97,6 +97,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
           ref: ${{ github.sha }}
 
@@ -195,7 +196,7 @@ jobs:
         run: python3 -B scripts/check_marmotkit_stable_promotion.py --if-stable
 
       - name: Test conservative CI classification
-        run: python3 -m unittest scripts/test_check_ci_changes.py
+        run: python3 -m unittest scripts/test_check_ci_changes.py scripts/test_affected_jvm_tests.py
 
   tooling-contracts:
     needs: changes
@@ -377,7 +378,7 @@ jobs:
         run: python3 -m unittest scripts.test_invite_failure_localization scripts.test_media_latency_report scripts.test_product_analytics_config scripts.test_tooling_tests_are_wired
 
       - name: Test media A/V decoder, sandbox and report tooling
-        run: python3 -m unittest scripts.test_check_media_av_paced_report scripts.test_media_seccomp_filter scripts.test_media_video_geometry scripts.test_prepare_media_decoder scripts.test_summarize_media_av_capability
+        run: python3 -m unittest scripts.test_check_media_av_paced_report scripts.test_media_seccomp_filter scripts.test_media_video_geometry scripts.test_prepare_media_decoder scripts.test_stop_starting_decoder scripts.test_summarize_media_av_capability
 
       - name: Select native video scratch replay
         id: video-replay
@@ -482,6 +483,7 @@ jobs:
           python3 -m unittest scripts/test_outbound_share_visibility.py
           python3 -m unittest scripts/test_select_android_cmdline_tools.py
           python3 -m unittest scripts/test_check_instrumented_required_cases.py
+          python3 -m unittest scripts/test_report_instrumented_failures.py
           python3 -m unittest scripts/test_select_instrumented_lanes.py
 
       - name: Fail on touched-function KDoc or English sentence case
@@ -545,7 +547,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          fetch-depth: 2
 
       - name: Configure MarmotKit cache directory
         shell: bash
@@ -684,7 +686,7 @@ jobs:
             exit 0
           fi
           if [[ "$status" != 1 ]]; then
-            echo "::error title=Baseline Profile drift check::The check could not read the APK or the profile. See this step's log."
+            echo "::error title=Baseline Profile drift check::The check could not read its inputs, or a rule in app/src/main/baseline-prof.txt matches no method. See this step's log."
             exit "$status"
           fi
           message="More than 10% of the app's method rules in the committed Baseline Profile name no method in devZapstoreBenchmarkRelease. See this step's summary, then regenerate the profiles as described in docs/performance.md."
@@ -772,6 +774,18 @@ jobs:
             exit 1
           fi
           printf 'path=%s\n' "${matches[0]}" >> "$GITHUB_OUTPUT"
+
+      # Android ignores an install-time profile that does not match the final R8 DEX files.
+      - name: Verify the shipping APK Baseline Profile
+        if: endsWith(matrix.phase, 'ZapstoreRelease')
+        env:
+          PROFILE_APK_PATH: ${{ steps.shipping_apk.outputs.path }}
+          SHIPPING_VARIANT: ${{ matrix.phase }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          merged="app/build/intermediates/merged_art_profile/$SHIPPING_VARIANT/merge${SHIPPING_VARIANT^}ArtProfile/baseline-prof.txt"
+          bash scripts/verify-baseline-profile.sh "$PROFILE_APK_PATH" "$merged"
 
       # Never continue on error: a violation or an input error fails the required check.
       - name: Enforce shipping post-R8 DEX method budget
@@ -1114,6 +1128,8 @@ jobs:
           touch "$RUNNER_TEMP/compile-started"
           UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import time; print(time.monotonic() + 25 * 60)')"
           export UNIT_TEST_DEADLINE_MONOTONIC
+          # Most compiles finish sooner. The ones that time out are still in main Kotlin here.
+          export SLOW_BUILD_RECORD_AFTER_SECONDS=900
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
             ./gradlew "${tasks[@]}" -I scripts/compile-task-timings.init.gradle \
               --max-workers=1 --build-cache --profile --no-daemon --stacktrace \

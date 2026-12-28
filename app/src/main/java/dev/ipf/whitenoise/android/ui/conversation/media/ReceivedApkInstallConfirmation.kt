@@ -129,6 +129,7 @@ internal fun rememberInstallWarningAttachmentOpener(senderDisplayName: String? =
                     open(source, mediaType, fileName, persistence, dispatchGuard)
                 } else {
                     // A declined warning leaves the reader where they were, with nothing to report.
+                    source.releaseHandoffIfUndispatched()
                     OpenAttachmentResult.DestinationNotVisible
                 }
             }

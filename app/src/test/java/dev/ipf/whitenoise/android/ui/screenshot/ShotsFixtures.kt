@@ -7,19 +7,17 @@ import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /** Records the screenshot tests render; vary the rarer fields with `copy`. */
@@ -43,12 +41,7 @@ internal object ShotsFixtures {
 
     /** The v1 encrypted-media component; a null [blobBaseUrl] offers no locator or endpoint. */
     fun encryptedMedia(blobBaseUrl: String? = "https://blossom.example") =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
+        StateRecords.encryptedMedia(
             allowedLocatorKinds = if (blobBaseUrl == null) emptyList() else listOf("blossom-v1"),
             defaultBlobEndpoints =
                 blobBaseUrl?.let { listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = it)) }.orEmpty(),
@@ -61,37 +54,12 @@ internal object ShotsFixtures {
         admins: List<String>,
         nostrGroupIdHex: String,
         encryptedMedia: AppGroupEncryptedMediaComponentFfi = encryptedMedia(),
-    ) = AppGroupRecordFfi(
+    ) = StateRecords.groupRecord(
         groupIdHex = groupIdHex,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
-        profilePresent = false,
         name = name,
-        description = "",
         admins = admins,
-        relays = emptyList(),
         nostrGroupIdHex = nostrGroupIdHex,
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia = encryptedMedia,
-        disappearingMessageSecs = 0uL,
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        selfMembership = SelfMembershipFfi.MEMBER,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
     )
 
     /** An app state backed by [NoDrafts] and the given [accounts] and [activeAccountRef]. */

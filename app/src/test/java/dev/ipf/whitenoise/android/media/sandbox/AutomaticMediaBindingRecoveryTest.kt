@@ -17,6 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Controlled callbacks exercise the real owner; these tests do not attest Android process death. */
@@ -707,6 +708,46 @@ internal class AutomaticMediaBindingRecoveryTest : AutomaticMediaBindingTestBase
             assertTrue(next.result.get() is MediaProbe)
             assertEquals(2, context.bindings.size)
         } finally {
+            calls.forEach { it.interruptAndJoin() }
+            context.dieAll()
+            transport.close()
+            file.delete()
+        }
+    }
+
+    /**
+     * The worker is gone and unbound while the RETIRE call to it has not ended yet, which is when the operation ahead
+     * returns. The next request holds its turn until that call ends instead of being refused.
+     */
+    @Test
+    fun theNextRequestWaitsForTheRetireCallToAWorkerThatIsAlreadyGone() {
+        val context = BindingFixture(ApplicationProvider.getApplicationContext(), reply = false)
+        val transport =
+            IsolatedAutomaticAvTransport(context, "automatic_av", processWitnessFactory = context::processWitness)
+        val file = java.io.File.createTempFile("av-retire-call-", ".bin")
+        val calls = mutableListOf<AutomaticCall>()
+        val retireCall = CountDownLatch(1)
+        try {
+            file.writeBytes(byteArrayOf(1))
+            val first = startAutomatic { transport.probe(file, 1, false) }.also { calls += it }
+            val worker = context.next()
+            worker.remote.beforeRetire.set {
+                worker.remote.retired.countDown()
+                check(retireCall.await(10, TimeUnit.SECONDS))
+            }
+            deliverAutomaticReply(worker, success = true)
+            first.join()
+            assertTrue(first.result.get() is MediaProbe)
+            val next = startAutomatic { transport.probe(file, 1, false) }.also { calls += it }
+            assertNull("The RETIRE call still owns automatic admission", context.poll(250))
+            assertTrue("The next request must hold its turn, not be refused", next.thread.isAlive)
+            retireCall.countDown()
+            deliverAutomaticReply(context.next(), success = true)
+            next.join()
+            assertTrue(next.result.get() is MediaProbe)
+            assertEquals(2, context.bindings.size)
+        } finally {
+            retireCall.countDown()
             calls.forEach { it.interruptAndJoin() }
             context.dieAll()
             transport.close()

@@ -81,11 +81,19 @@
         ]
       },
       {
+        "surface": "A group still being created is not created again",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupScreen.kt",
-        "surface": "Conversation open from the native committed chat row",
-        "anchor": "loadCreatedGroupForOwner(",
+        "anchor": "R.string.group_create_still_running",
         "test_ids": [
-          "NCH-002"
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "Leaving New group while its group is being created",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupScreen.kt",
+        "anchor": "fun leave()",
+        "test_ids": [
+          "NCH-015"
         ]
       }
     ]

@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Reveal the key and its measured height together. A restored key starts fully expanded. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun SettingsExpandedProfileKey(
     npub: String,
     expanded: Boolean,
@@ -70,7 +69,6 @@ internal fun SettingsExpandedProfileKey(
 
 /** QR glyph and chevron on the Settings profile row. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun SettingsProfileTrailing() {
     Row(
         verticalAlignment = Alignment.CenterVertically,

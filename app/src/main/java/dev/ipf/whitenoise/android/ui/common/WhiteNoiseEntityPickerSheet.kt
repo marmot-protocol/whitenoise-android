@@ -35,6 +35,8 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -49,7 +51,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * [onSelect] alone a row is chosen and the caller closes; without it the rows only read. [onDone] pins a Done button.
  * Items that carry a [WhiteNoisePickerItem.chat] draw the chat list's own row through [appState].
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun WhiteNoiseEntityPickerSheet(
     title: String,
@@ -88,7 +89,6 @@ fun WhiteNoiseEntityPickerSheet(
 /** Shared search and dismissal for both title-filtered entities and pre-ranked member rows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming")
 internal fun WhiteNoiseEntityPickerSheet(
     search: MutableState<String>,
     title: String,
@@ -150,7 +150,6 @@ internal fun WhiteNoiseEntityPickerSheet(
 }
 
 /** The scrolling rows of the sheet; a single choice reports the chosen id immediately while closing the sheet. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun ColumnScope.WhiteNoiseEntityPickerList(
     visible: List<WhiteNoisePickerItem>,
@@ -194,7 +193,6 @@ private fun ColumnScope.WhiteNoiseEntityPickerList(
 }
 
 /** A chat item with [appState] draws the chat list's current row; any other item draws a [WhiteNoisePickerRow]. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun WhiteNoiseEntityPickerItemRow(
     item: WhiteNoisePickerItem,
@@ -227,7 +225,6 @@ private fun WhiteNoiseEntityPickerItemRow(
  * One full-width row with, for multi-select, a leading checkbox, then an avatar and title. Shared by this sheet and by
  * pages that list people inline, such as the smart-folder people filter, so both rows read and toggle alike.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoisePickerRow(
     item: WhiteNoisePickerItem,
@@ -250,23 +247,31 @@ internal fun WhiteNoisePickerRow(
                 )
             else -> Modifier.toggleable(value = false, enabled = item.enabled, role = Role.Button) { onSelect(item.id) }
         }
-    PersonRow(
-        index = index,
-        count = count,
-        title = item.title,
-        subtitle = null,
-        avatarSeed = item.avatarSeed,
-        officialAccount = item.officialAccount,
-        avatarUrl = item.avatarUrl,
-        allowRemoteAvatarFetch = item.allowRemoteAvatarFetch,
-        avatarDomain = MediaTrustDomain.Unique,
-        modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
-        enabled = item.enabled,
-        selectionIndicator = if (multiple && onSelect != null) ToggleableState(checked) else null,
-    )
+    WithPicturePermission(item.pictures) {
+        PersonRow(
+            index = index,
+            count = count,
+            title = item.title,
+            subtitle = null,
+            avatarSeed = item.avatarSeed,
+            officialAccount = item.officialAccount,
+            avatarUrl = item.avatarUrl,
+            allowRemoteAvatarFetch =
+                item.allowRemoteAvatarFetch && item.pictures?.mayRequest(item.officialAccount) != false,
+            // A person's published picture loads for the account that looks at it, or MDK would not be asked at all.
+            avatarDomain =
+                if (item.officialAccount != null) AvatarImageLoader.publicProfiles() else MediaTrustDomain.Unique,
+            modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
+            enabled = item.enabled,
+            selectionIndicator = if (multiple && onSelect != null) ToggleableState(checked) else null,
+        )
+    }
 }
 
-/** One selectable entity: a stable id, its display title and an avatar identity. */
+/**
+ * One selectable entity: a stable id, its display title and an avatar identity. [pictures] is the permission for a
+ * person who is listed because of a chat. Its row asks it what to draw, so the item needs no copy of the answer.
+ */
 data class WhiteNoisePickerItem(
     val id: String,
     val title: String,
@@ -278,6 +283,7 @@ data class WhiteNoisePickerItem(
     val officialAccount: String? = null,
     val allowRemoteAvatarFetch: Boolean = true,
     val searchNpub: String? = null,
+    val pictures: PicturePermission? = null,
 ) {
     companion object {
         /** A person has an explicit account even when the selection ID uses a different case. */
@@ -288,6 +294,7 @@ data class WhiteNoisePickerItem(
             id: String = accountIdHex,
             allowRemoteAvatarFetch: Boolean = true,
             searchNpub: String? = null,
+            pictures: PicturePermission? = null,
         ): WhiteNoisePickerItem =
             WhiteNoisePickerItem(
                 id = id,
@@ -297,6 +304,7 @@ data class WhiteNoisePickerItem(
                 officialAccount = accountIdHex,
                 allowRemoteAvatarFetch = allowRemoteAvatarFetch,
                 searchNpub = searchNpub,
+                pictures = pictures,
             )
     }
 }

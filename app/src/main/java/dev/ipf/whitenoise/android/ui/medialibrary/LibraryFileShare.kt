@@ -13,12 +13,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.conversation.media.acquireAttachmentHandoffForShare
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
+import dev.ipf.whitenoise.android.ui.conversation.media.requireShareAccountRef
 import dev.ipf.whitenoise.android.ui.conversation.media.shareAttachmentExternally
+import dev.ipf.whitenoise.android.ui.conversation.media.sharedAttachmentOwnership
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -96,13 +101,23 @@ internal fun rememberLibraryFileShares(
             runCatchingCancellable {
                 shareLibraryFile(
                     context = context,
-                    accountRef = checkNotNull(controller.conversationAccountRef),
+                    accountRef = controller.requireShareAccountRef(),
                     row = row,
                     chooserTitle = chooserTitle,
+                    ownership = controller.sharedAttachmentOwnership(row.messageIdHex),
                     currentRow = {
                         val owned = { controller.ownsRetainedForegroundPresentation }
                         val resolve = currentResolver
                         if (resolve == null) row.takeIf { owned() } else resolve(row)?.takeIf { owned() }
+                    },
+                    acquireHandoff = {
+                        acquireAttachmentHandoffForShare(
+                            controller = controller,
+                            messageIdHex = row.messageIdHex,
+                            attachmentIndex = row.attachmentIndex,
+                            reference = row.reference,
+                            mine = row.mine,
+                        )
                     },
                 ) {
                     attachmentSource(controller, row.messageIdHex, row.attachmentIndex, row.reference, row.mine)
@@ -123,6 +138,8 @@ internal suspend fun shareLibraryFile(
     row: SharedMediaRow,
     chooserTitle: String,
     currentRow: suspend () -> SharedMediaRow?,
+    acquireHandoff: (suspend () -> OwnedAttachmentHandoff?)? = null,
+    ownership: SharedMediaOwnership? = null,
     source: suspend () -> AttachmentPlaintext,
 ) = shareAttachmentExternally(
     context = context,
@@ -132,5 +149,7 @@ internal suspend fun shareLibraryFile(
     chooserTitle = chooserTitle,
     isCurrent = { currentRow()?.attachmentKey() == row.attachmentKey() },
     messageIdHex = row.messageIdHex,
+    acquireHandoff = acquireHandoff,
+    ownership = ownership,
     plaintext = source,
 )

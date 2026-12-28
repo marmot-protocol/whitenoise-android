@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFileRequestFfi
 import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
+import dev.ipf.whitenoise.android.media.editor.InlineBodies
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.RevisionedMessageDraft
@@ -102,7 +103,9 @@ private suspend fun preparedAfterStaging(
         when (admission) {
             is MessageDraftMutationResult.Success -> RevisionedMessageDraft(null, admission.draft)
             MessageDraftMutationResult.DuplicateAttachment ->
-                drafts.files.revisioned(target.accountRef, target.groupIdHex).getOrNull()
+                drafts.files
+                    .revisioned(target.accountRef, target.groupIdHex, InlineBodies.Only(setOf(target.attachmentId)))
+                    .getOrNull()
             else -> null
         }
     val storedBytes =

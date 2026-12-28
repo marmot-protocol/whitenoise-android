@@ -1,8 +1,12 @@
+@file:Suppress("MatchingDeclarationName") // The picker composable and its small presentation state share one file.
+
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -14,41 +18,90 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.shouldAutoDownloadRemoteGiphy
+import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.GiphySearchSheet
 
-/** Owns the transient picker and returns its launcher only while this conversation can send GIFs. */
+/** Route-presentation state governing when [GiphySearchSheet] may open or stay mounted. */
+internal data class GiphyPickerPresentation(
+    val transcriptRoutedAway: Boolean = false,
+    val freezeRoutePresentation: Boolean = false,
+)
+
+/**
+ * Whether the composer may show the GIPHY launcher in the attachment menu or toolbar. Uses [composerGate] rather
+ * than `canSendMessages` or route-transition freeze so Search GIFs renders on frame 1 alongside sibling actions
+ * instead of popping in after roster verification, block-mirror hydration, or route settle (#5860).
+ */
+internal fun giphyPickerLauncherAvailable(
+    apiKeyConfigured: Boolean,
+    composerGate: ComposerGate,
+    ownsForegroundPresentation: Boolean,
+    editing: Boolean,
+    windowAllowsSend: Boolean,
+): Boolean =
+    apiKeyConfigured &&
+        composerGate == ComposerGate.COMPOSER &&
+        ownsForegroundPresentation &&
+        !editing &&
+        windowAllowsSend
+
+/** Owns the transient picker and returns its launcher whenever this conversation's composer can offer GIF search. */
 @Composable
 internal fun rememberConversationGiphyPicker(
     controller: ConversationController,
     attachmentOrigin: String,
     composerGate: ComposerGate,
-    presentationAvailable: Boolean,
+    presentation: GiphyPickerPresentation,
     onAccepted: () -> Unit,
+    apiKey: String = BuildConfig.WHITENOISE_GIPHY_API_KEY,
 ): (() -> Unit)? {
     var open by remember(attachmentOrigin) { mutableStateOf(false) }
-    val available =
-        composerGate == ComposerGate.COMPOSER &&
-            controller.ownsRetainedForegroundPresentation &&
-            controller.canSendMessages &&
-            controller.editingMessageId == null &&
-            presentationAvailable
-    LaunchedEffect(available) {
-        if (!available) open = false
+    var nextSendToken by remember(attachmentOrigin) { mutableIntStateOf(0) }
+    var activeSendToken by remember(attachmentOrigin) { mutableIntStateOf(0) }
+    val routeTarget = LocalControlHandoffEndpointCurrent.current
+    val launcherAvailable =
+        giphyPickerLauncherAvailable(
+            apiKeyConfigured = apiKey.isNotBlank(),
+            composerGate = composerGate,
+            ownsForegroundPresentation = controller.ownsRetainedForegroundPresentation,
+            editing = controller.editingMessageId != null,
+            windowAllowsSend = controller.window.allowsSend,
+        )
+    val canHoldOpen = launcherAvailable && routeTarget && !presentation.transcriptRoutedAway
+    val sheetAvailable = canHoldOpen && !presentation.freezeRoutePresentation
+    val resetPicker = {
+        open = false
+        activeSendToken = 0
     }
-    if (open && available) {
+    SideEffect { if (!canHoldOpen) resetPicker() }
+    LaunchedEffect(canHoldOpen, presentation.freezeRoutePresentation) { if (!sheetAvailable) resetPicker() }
+    if (open && sheetAvailable) {
         GiphySearchSheet(
-            apiKey = BuildConfig.WHITENOISE_GIPHY_API_KEY,
-            onDismiss = { open = false },
+            apiKey = apiKey,
+            onDismiss = resetPicker,
             onSend = { wireText ->
-                if (open) {
-                    open = false
-                    sendPickedGiphy(controller, wireText, onAccepted)
+                if (open && activeSendToken == 0) {
+                    val token = ++nextSendToken
+                    activeSendToken = token
+                    sendPickedGiphy(
+                        controller = controller,
+                        wireText = wireText,
+                        onAccepted = {
+                            if (activeSendToken == token) resetPicker()
+                            onAccepted()
+                        },
+                        onSettled = { if (activeSendToken == token) activeSendToken = 0 },
+                    )
                 }
             },
         )
     }
-    return if (BuildConfig.WHITENOISE_GIPHY_API_KEY.isNotBlank() && available) ({ open = true }) else null
+    return if (launcherAvailable) {
+        { if (canHoldOpen) open = true }
+    } else {
+        null
+    }
 }
 
 /** Observes per-account remote GIPHY consent and session approvals so retained rows react to changes. */
@@ -94,27 +147,36 @@ internal fun approveSessionGiphyIfOwned(
 }
 
 /**
- * Sends the picked GIPHY envelope in [controller] on the app mutation scope after re-checking ownership and send
- * state, approving its URL for this chat first.
+ * Sends the picked GIPHY envelope in [controller] on the app mutation scope after re-checking ownership, edit, and
+ * window-send state, approving its URL for this chat only when [ConversationController.send] accepts the message.
  */
-private fun sendPickedGiphy(
+internal fun sendPickedGiphy(
     controller: ConversationController,
     wireText: String,
     onAccepted: () -> Unit,
+    onSettled: () -> Unit = {},
 ) {
     controller.appState.launchMutation {
-        if (controller.ownsRetainedForegroundPresentation &&
-            controller.canSendMessages &&
-            controller.editingMessageId == null
-        ) {
-            RemoteGiphyMedia.parse(wireText)?.let {
-                RemoteGiphyAutoLoadSession.approve(
-                    controller.boundAccountRef,
-                    controller.group.groupIdHex,
-                    it.url,
-                )
+        try {
+            if (!controller.ownsRetainedForegroundPresentation ||
+                controller.editingMessageId != null ||
+                !controller.window.allowsSend
+            ) {
+                return@launchMutation
             }
-            controller.send(wireText, onAccepted = onAccepted, consumeReply = false)
+            controller.send(
+                wireText,
+                onAccepted = {
+                    RemoteGiphyMedia.parse(wireText)?.let {
+                        approveSessionGiphyIfOwned(controller, it.url)
+                    }
+                    onAccepted()
+                },
+                consumeReply = false,
+                allowEdit = false,
+            )
+        } finally {
+            onSettled()
         }
     }
 }

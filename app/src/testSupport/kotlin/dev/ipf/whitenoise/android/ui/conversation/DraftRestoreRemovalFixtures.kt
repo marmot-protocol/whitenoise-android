@@ -8,8 +8,8 @@ import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 
@@ -45,16 +45,6 @@ internal object EmptyRestoreEditorStrings : EditorStringStore {
     override fun clear() = Unit
 }
 
-/** Keeps unrelated text draft storage entirely in memory. */
-private object EmptyRestoreDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
 /** Hosts disposable drafts without opening a native runtime. */
 internal fun createDraftRestoreTestApp(
     context: Context,
@@ -63,7 +53,7 @@ internal fun createDraftRestoreTestApp(
 ): WhiteNoiseAppState =
     WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(EmptyRestoreDraftPersistence),
+        draftStore = DraftStore(NoOpDraftPersistence),
         accountIdHexResolver = { null },
         accounts = emptyList(),
         activeAccountRef = accountRef,

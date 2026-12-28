@@ -403,7 +403,7 @@ class ConversationWindowHandleTest {
             fake.failNextCommandWith = MarmotKitException.ConversationWindowNotReady()
             val outcome = handle.paginateBackwards(50u)
             assertEquals(ConversationWindowUnchangedReason.NOT_READY, (outcome as TimelinePageOutcome.Unchanged).reason)
-            assertTrue(fake.pageCalls.isEmpty())
+            assertEquals(listOf(1uL to ConversationPageDirectionFfi.OLDER), fake.pageCalls)
         }
 
     /** A superseded page reports SUPERSEDED and hands back the same installed page instance. */
@@ -419,6 +419,92 @@ class ConversationWindowHandleTest {
             val unchanged = outcome as TimelinePageOutcome.Unchanged
             assertEquals(ConversationWindowUnchangedReason.SUPERSEDED, unchanged.reason)
             assertSame(paged, unchanged.current)
+        }
+
+    /** A full window with its anchor at the oldest row can move forward from the retained raw tail. */
+    @Test
+    fun forwardPageMovesPastTheSaturatedAnchor() =
+        runTest {
+            val ids = List(CONVERSATION_WINDOW_MAX_ROWS.toInt()) { "m$it" }
+            val initial =
+                snapshot(sequence = 1uL, messageIds = ids).copy(
+                    hasMoreAfter = true,
+                    anchor = ConversationAnchorOutcomeFfi(ConversationAnchorKindFfi.RETAINED, 0u),
+                )
+            val fake = FakeConversationWindow(initial)
+            val handle = FfiConversationWindowHandle(fake, release = fake::release)
+            handle.snapshot()
+
+            fake.beforeCommandReply = { replacement ->
+                fake.emit(replacement)
+                handle.nextWindow()
+            }
+
+            val next = handle.paginateForwards(50u) as TimelinePageOutcome.Advanced
+            val messageIds = next.page.messages.map { it.messageIdHex }
+
+            assertEquals(listOf(1uL to ids.last()), fake.anchorCalls)
+            assertEquals(listOf(2uL to ConversationPageDirectionFfi.NEWER), fake.pageCalls)
+            assertEquals(ids.drop(50), messageIds.take(150))
+            assertEquals("new-49", messageIds.last())
+        }
+
+    /** An unavailable anchor command keeps the original response and does not issue a second command. */
+    @Test
+    fun forwardPagePreservesAnchorFailure() =
+        runTest {
+            val ids = List(CONVERSATION_WINDOW_MAX_ROWS.toInt()) { "m$it" }
+            val fake =
+                FakeConversationWindow(
+                    snapshot(sequence = 1uL, messageIds = ids).copy(
+                        hasMoreAfter = true,
+                        anchor = ConversationAnchorOutcomeFfi(ConversationAnchorKindFfi.RETAINED, 0u),
+                    ),
+                )
+            val handle = FfiConversationWindowHandle(fake, release = fake::release)
+            val initial = handle.snapshot()
+            fake.failNextCommandWith = MarmotKitException.ConversationWindowNotReady()
+
+            val outcome = handle.paginateForwards(50u) as TimelinePageOutcome.Unchanged
+
+            assertEquals(ConversationWindowUnchangedReason.NOT_READY, outcome.reason)
+            assertSame(initial, outcome.current)
+            assertEquals(listOf(1uL to ids.last()), fake.anchorCalls)
+            assertTrue(fake.pageCalls.isEmpty())
+        }
+
+    /** A retry after the second command stalls can reuse the same window and its completed anchor move. */
+    @Test
+    fun forwardPageRetryKeepsTheCompletedAnchor() =
+        runTest {
+            val ids = List(CONVERSATION_WINDOW_MAX_ROWS.toInt()) { "m$it" }
+            val fake =
+                FakeConversationWindow(
+                    snapshot(sequence = 1uL, messageIds = ids).copy(
+                        hasMoreAfter = true,
+                        anchor = ConversationAnchorOutcomeFfi(ConversationAnchorKindFfi.RETAINED, 0u),
+                    ),
+                )
+            val handle = FfiConversationWindowHandle(fake, release = fake::release)
+            handle.snapshot()
+            val original = checkNotNull(handle.latestInstalledWindow())
+            fake.beforeCommandReply = {
+                fake.failNextCommandWith = MarmotKitException.ConversationWindowNotReady()
+                fake.beforeCommandReply = {}
+            }
+
+            val failed = handle.paginateForwards(50u) as TimelinePageOutcome.Unchanged
+            assertEquals(ConversationWindowUnchangedReason.NOT_READY, failed.reason)
+            assertTrue(original.sameWindowPosition(handle.latestInstalledWindow()))
+
+            val paged = handle.paginateForwards(50u) as TimelinePageOutcome.Advanced
+            val messages = paged.page.messages
+            assertEquals("new-49", messages.last().messageIdHex)
+            assertEquals(listOf(1uL to ids.last()), fake.anchorCalls)
+            assertEquals(
+                List(2) { 2uL to ConversationPageDirectionFfi.NEWER },
+                fake.pageCalls,
+            )
         }
 
     /** The page-shaped call keeps returning the installed page for every unchanged outcome. */
@@ -440,6 +526,7 @@ private class FakeConversationWindow(
 ) : ConversationWindowSubscriptionInterface {
     private val updates = Channel<ConversationWindowSnapshotFfi>(Channel.UNLIMITED)
     val pageCalls = mutableListOf<Pair<ULong, ConversationPageDirectionFfi>>()
+    val anchorCalls = mutableListOf<Pair<ULong, String>>()
     var failNextCommandWith: Throwable? = null
     var beforeCommandReply: suspend (ConversationWindowSnapshotFfi) -> Unit = {}
     var failNextReceiveWith: Throwable? = null
@@ -472,10 +559,16 @@ private class FakeConversationWindow(
         count: UInt,
         timeoutMs: UInt,
     ): ConversationWindowSnapshotFfi {
-        throwScriptedFailure()
         pageCalls += revision.sequence to direction
+        throwScriptedFailure()
         val existing = current.messages.map { it.timeline.messageIdHex }
-        val ids = existing + "${existing.first()}-older"
+        val ids =
+            if (direction == ConversationPageDirectionFfi.NEWER && current.hasMoreAfter) {
+                val shift = minOf(count, current.anchor.index ?: 0u).toInt()
+                existing.drop(shift) + List(shift) { "new-$it" }
+            } else {
+                existing + "${existing.first()}-older"
+            }
         current = snapshot(sequence = revision.sequence + 1uL, messageIds = ids)
         beforeCommandReply(current)
         return current
@@ -486,9 +579,19 @@ private class FakeConversationWindow(
         messageIdHex: String,
         timeoutMs: UInt,
     ): ConversationWindowSnapshotFfi {
+        anchorCalls += revision.sequence to messageIdHex
         throwScriptedFailure()
         val existing = current.messages.map { it.timeline.messageIdHex }
-        current = snapshot(sequence = revision.sequence + 1uL, messageIds = existing)
+        val anchor = existing.indexOf(messageIdHex)
+        current =
+            if (anchor >= 0 && current.hasMoreAfter) {
+                current.copy(
+                    revision = revision.copy(sequence = revision.sequence + 1uL),
+                    anchor = ConversationAnchorOutcomeFfi(ConversationAnchorKindFfi.RETAINED, anchor.toUInt()),
+                )
+            } else {
+                snapshot(sequence = revision.sequence + 1uL, messageIds = existing)
+            }
         beforeCommandReply(current)
         return current
     }
@@ -526,6 +629,12 @@ private class FakeConversationWindow(
         failNextCommandWith = null
         throw failure
     }
+}
+
+/** The frame of an empty window whose prepared header has [title]. */
+internal fun windowFrameTitled(title: PresentationTextFfi): ConversationWindowFrame {
+    val frame = snapshot(sequence = 1uL, messageIds = emptyList()).toFrame()
+    return frame.copy(header = frame.header.copy(selected = frame.header.selected.copy(title = title)))
 }
 
 private fun snapshot(

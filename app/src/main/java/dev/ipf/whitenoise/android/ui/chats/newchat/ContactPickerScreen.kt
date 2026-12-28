@@ -20,7 +20,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +31,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -102,6 +100,7 @@ internal fun ContactPickerScreen(
     // A picker that overlays a chat and returns to it, like Share user, leads with Close; pushed steps keep Back.
     navigation: WhiteNoiseTopBarNavigation = WhiteNoiseTopBarNavigation.Back,
 ) {
+    val selection = eligibleContactSelection(selected, excludeAccountIdHexes)
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     var showScanner by remember { mutableStateOf(false) }
@@ -111,9 +110,9 @@ internal fun ContactPickerScreen(
     val ownReview =
         remember(appState.activeAccountRef, appState.runtimeGeneration, reviewGroup?.id) { mutableStateOf(false) }
     var reviewingSelection by (reviewOpen ?: ownReview)
-    var searchRetry by remember { mutableIntStateOf(0) }
-    val resolution = rememberRecipientResolution(query, appState, searchRetry)
-    val addressQuery = ChatListIdentifierSearch.classify(query) is ChatListIdentifierSearch.Identifier.Nip05
+    val lookup = rememberRecipientLookup(query, appState)
+    val resolution = lookup.resolution
+    val addressQuery = recipientAddressDomain(query) != null
 
     // Installed unconditionally: a disabled handler would let back fall
     // through to the Activity while a mutation is mid-flight.
@@ -128,7 +127,7 @@ internal fun ContactPickerScreen(
 
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
-            members = selected,
+            members = selection,
             appState = appState,
             busy = busy,
             onBack = { reviewingSelection = false },
@@ -150,14 +149,14 @@ internal fun ContactPickerScreen(
         GroupMembersReviewDialog(
             appState = appState,
             groups = listOf(reviewGroup),
-            members = selected,
+            members = selection,
             busy = busy,
             onDismiss = { reviewingSelection = false },
             onConfirm = {
                 reviewingSelection = false
                 onConfirm()
             },
-            confirmLabel = stringResource(groupReviewAddMembersLabel(selected.size)),
+            confirmLabel = stringResource(groupReviewAddMembersLabel(selection.size)),
             initialAdminIds = initialAdminIds,
             onInitialAdminChange = onInitialAdminChange,
             description = reviewDescription,
@@ -170,10 +169,8 @@ internal fun ContactPickerScreen(
             deriveRecipientCandidates(appState, activeHex)
         }
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
-    val directoryQuery = query.takeIf { resolution.resolvedHex == null }.orEmpty()
-    val userSearch by rememberRecipientUserSearchState(directoryQuery, appState, searchRetry)
-    val discovered = userSearch.candidates
-    val followedIds = userSearch.followedAccountIds
+    val discovered = lookup.search.candidates
+    val followedIds = lookup.search.followedAccountIds
     val directory =
         remember(query, resolution.resolvedHex, candidates, discovered, followedIds, activeHex, excludeAccountIdHexes) {
             recipientDirectoryMatches(
@@ -187,17 +184,16 @@ internal fun ContactPickerScreen(
                 accountIdHex = appState::accountIdHexForMention,
             )
         }
-    val selection = selected.toList()
     val (selectedHexes, pinSelection, matches) = rememberContactPickerMatches(selection, directory, query)
-    val canConfirm = (allowEmptyConfirm || selected.isNotEmpty()) && !busy
+    val canConfirm = (allowEmptyConfirm || selection.isNotEmpty()) && !busy
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
     var showSelectedFilter by rememberSelectedFilterState(
         appState.activeAccountRef,
         appState.runtimeGeneration,
-        selectedCount = selected.size,
+        selectedCount = selection.size,
         query = query,
     )
-    val showingSelected = showSelectedFilter && selected.isNotEmpty()
+    val showingSelected = showSelectedFilter && selection.isNotEmpty()
 
     val listState = rememberLazyListState()
     val addingMembers = reviewGroup != null
@@ -239,7 +235,7 @@ internal fun ContactPickerScreen(
         bottomBar = {
             WhiteNoiseSelectionConfirmBar(
                 label = confirmLabel,
-                count = selected.size,
+                count = selection.size,
                 enabled = canConfirm,
                 busy = busy,
                 icon = confirmIcon,
@@ -276,7 +272,7 @@ internal fun ContactPickerScreen(
                 modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceSm),
             )
             WhiteNoiseSelectedFilter(
-                selectedCount = selected.size,
+                selectedCount = selection.size,
                 showingSelected = showingSelected,
                 onShowSelected = { queryState.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
                 tagPrefix = "contact_picker.filter",
@@ -290,14 +286,12 @@ internal fun ContactPickerScreen(
                     contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)
                     if (showingSelected || matches.isEmpty()) return@ContactPickerList
                 }
-                if (recipientAddressLookupFailed(query, resolution.state)) {
-                    item { RecipientAddressLookupFeedback(busy) { searchRetry++ } }
-                }
                 // A pasted/scanned self identifier is dropped like the browse
                 // list drops the active account, landing on "No matches".
                 val resolvedHex =
                     resolution.resolvedHex?.takeUnless { it.equals(activeHex, ignoreCase = true) }
-                if (identifierQuery && resolution.state == RecipientPreviewState.Resolving && matches.isEmpty()) {
+                val decodingKey = !addressQuery && resolution.state == RecipientPreviewState.Resolving
+                if (identifierQuery && decodingKey && matches.isEmpty()) {
                     item { ResolvingContactRow() }
                 } else if (identifierQuery && resolvedHex != null) {
                     item {
@@ -313,6 +307,7 @@ internal fun ContactPickerScreen(
                                 accountIdHex = resolvedAccountIdHex,
                                 displayName = appState.displayName(resolvedAccountIdHex),
                                 npub = appState.npubForDisplay(resolvedAccountIdHex),
+                                isLookedUp = true,
                             )
                         if (
                             shouldAutoSelectResolvedIdentifier(
@@ -329,14 +324,14 @@ internal fun ContactPickerScreen(
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
                         RecipientPersonRow(
                             person =
-                                NewMessagePerson(
-                                    candidate.copy(npub = appState.npubForDisplay(resolvedAccountIdHex)),
+                                listedPerson(
+                                    appState,
+                                    candidate,
                                     if (alreadyMember) {
                                         stringResource(R.string.add_member_already_in_group, candidate.displayName)
                                     } else {
                                         appState.shortNpub(resolvedAccountIdHex).takeIf { it.isNotBlank() }
                                     },
-                                    appState.contactAvatarSource(resolvedAccountIdHex),
                                 ),
                             modifier = profileModifier,
                             followedAccount = resolvedAccountIdHex,
@@ -350,7 +345,7 @@ internal fun ContactPickerScreen(
                         )
                     }
                 } else if (matches.isEmpty()) {
-                    contactPickerEmptyState(userSearch, query.isBlank())
+                    if (query.isBlank()) contactPickerEmptyState()
                 } else {
                     item { SectionHeader(stringResource(R.string.contacts)) }
                     itemsIndexed(matches, key = { _, person -> person.accountIdHex }) { index, candidate ->
@@ -365,11 +360,10 @@ internal fun ContactPickerScreen(
                             }
                         RecipientPersonRow(
                             person =
-                                NewMessagePerson(
+                                listedPerson(
+                                    appState,
                                     candidate.copy(npub = appState.npubForDisplay(candidate.accountIdHex)),
                                     subtitle,
-                                    appState.contactAvatarSource(candidate.accountIdHex)
-                                        ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
                                 ),
                             modifier = profileModifier,
                             index = index,
@@ -382,15 +376,11 @@ internal fun ContactPickerScreen(
                             onLongClick = profileClick,
                         )
                     }
-                    if (userSearch.isSearching || resolution.state == RecipientPreviewState.Resolving) {
-                        item { UserSearchStatusRow(R.string.user_search_searching, showProgress = true) }
-                    } else if (userSearch.failed || userSearch.isIncomplete) {
-                        item {
-                            UserSearchStatusRow(
-                                if (userSearch.failed) R.string.user_search_failed else R.string.user_search_incomplete,
-                            )
-                        }
-                    }
+                }
+                if (query.isNotBlank()) {
+                    val lookupActions = lookup.actions.guardedBy { queryState.text.toString() == query }
+                    val nobodyListed = matches.isEmpty() && resolvedHex == null
+                    item { RecipientLookupSection(lookup.feedback, lookupActions, nobodyListed, !busy) }
                 }
             }
             footer?.invoke()
@@ -402,7 +392,6 @@ internal fun ContactPickerScreen(
 
 /** Keep the same lazy list and selection while its account's trusted references refresh. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ContactPickerList(
     appState: WhiteNoiseAppState,
     listState: LazyListState,
@@ -421,7 +410,6 @@ private fun ContactPickerList(
 
 /** Hosts the contact picker's QR scanner with lifecycle, account, and latest-scan guards. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ContactPickerQrScanner(
     showScanner: Boolean,
     appState: WhiteNoiseAppState,
@@ -471,6 +459,17 @@ private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppS
     return copy(displayName = name.orEmpty())
 }
 
+/** Returns the staged rows that the current picker can still confirm. */
+private fun eligibleContactSelection(
+    selected: List<RecipientSearch.Candidate>,
+    excludedIds: Set<String>,
+): List<RecipientSearch.Candidate> =
+    if (excludedIds.isEmpty()) {
+        selected.toList()
+    } else {
+        selected.filter { member -> excludedIds.none { it.equals(member.accountIdHex, ignoreCase = true) } }
+    }
+
 /** Memoizes normalized selected hexes and directory rows excluding pinned picks when browsing. */
 @Composable
 private fun rememberContactPickerMatches(
@@ -494,23 +493,13 @@ private fun rememberContactPickerMatches(
 private fun List<RecipientSearch.Candidate>.withoutPickedMembers(selectedHexes: Set<String>) =
     filterNot { it.accountIdHex.lowercase(Locale.ROOT) in selectedHexes }
 
-/** Show search status only when neither a selection nor a result is visible. */
-private fun LazyListScope.contactPickerEmptyState(
-    userSearch: RecipientUserSearchState,
-    blankQuery: Boolean,
-) {
+/** Says how to add someone new when the untouched picker has nobody to suggest. */
+private fun LazyListScope.contactPickerEmptyState() {
     item {
-        when {
-            userSearch.isSearching ->
-                UserSearchStatusRow(R.string.user_search_searching, showProgress = true)
-            userSearch.failed -> UserSearchStatusRow(R.string.user_search_failed)
-            userSearch.isIncomplete -> UserSearchStatusRow(R.string.user_search_incomplete)
-            else ->
-                WhiteNoiseEmptyState(
-                    stringResource(R.string.no_matches),
-                    if (blankQuery) stringResource(R.string.recipient_search_empty_hint) else null,
-                )
-        }
+        WhiteNoiseEmptyState(
+            stringResource(R.string.no_matches),
+            stringResource(R.string.recipient_search_empty_hint),
+        )
     }
 }
 

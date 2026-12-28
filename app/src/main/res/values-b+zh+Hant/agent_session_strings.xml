@@ -25,7 +25,9 @@
     <string name="agent_tool_exit_code">結束代碼 %1$d</string>
     <string name="agent_item_running">執行中</string>
     <string name="agent_tool_cwd">位於 %1$s</string>
-    <string name="agent_tool_output_cut">輸出已縮短。完整長度：%1$d 個字元。</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="other">輸出已縮短。完整長度：%1$d 個字元。</item>
+    </plurals>
     <string name="agent_tool_input">輸入</string>
     <string name="agent_tool_output">輸出</string>
     <string name="agent_approval_answered">已回答：%1$s</string>
@@ -78,6 +80,7 @@
     <string name="agent_selector_details">代理詳細資料</string>
     <string name="agent_selector_more_settings">更多設定</string>
     <string name="agent_selector_loading">載入中…</string>
+    <string name="agent_selector_model_not_reported">尚未回報模型</string>
     <string name="agent_selector_description_unknown">%1$s。代理選項</string>
     <string name="composer_agent_commands">代理命令</string>
     <string name="agent_command_insert">插入命令</string>

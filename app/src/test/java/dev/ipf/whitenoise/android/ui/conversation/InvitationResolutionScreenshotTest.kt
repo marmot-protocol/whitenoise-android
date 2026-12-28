@@ -2,21 +2,16 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
+import dev.ipf.whitenoise.android.ui.screenshot.setScaledSurface
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -28,23 +23,18 @@ class InvitationResolutionScreenshotTest : ShotsComposeTest() {
 
     @Test fun failedInvitationDarkLargeRtl() = capture(dark = true, rtl = true, state = GroupRosterLoadState.FAILED)
 
+    /** Renders the invitation resolution banner under the requested look and checks action gating. */
     private fun capture(
         dark: Boolean,
         rtl: Boolean,
         state: GroupRosterLoadState,
     ) {
         var retries = 0
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(1f, if (rtl) 1.5f else 1f),
-            ) {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    Surface(Modifier.fillMaxSize()) {
-                        Column { InviteAcceptanceResolutionStatus(state = state, onRetry = { retries += 1 }) }
-                    }
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme = dark, fontScale = if (rtl) 1.5f else 1f, rtl = rtl),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Column { InviteAcceptanceResolutionStatus(state = state, onRetry = { retries += 1 }) }
         }
         composeRule.onNodeWithText("Accept").assertDoesNotExist()
         composeRule.onNodeWithText("Decline").assertDoesNotExist()

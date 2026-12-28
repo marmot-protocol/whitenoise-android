@@ -44,7 +44,7 @@ class PlaybackPlaintextPurgeCoverageTest {
                 "state/ManageStorageCaches.kt",
                 "ui/conversation/composer/VoiceReviewComposer.kt",
                 "ui/conversation/media/MediaVideoCache.kt",
-                "ui/conversation/media/MediaVoice.kt",
+                "ui/conversation/media/MediaVoiceCache.kt",
                 "ui/conversation/media/VideoExport.kt",
             ),
             users,
@@ -54,7 +54,7 @@ class PlaybackPlaintextPurgeCoverageTest {
     /** Playback writers allocate randomized ephemeral names without message metadata, and purge/sweep reach them. */
     @Test
     fun playbackWritersUseRandomizedEphemeralFilesWithoutMetadata() {
-        listOf("ui/conversation/media/MediaVoice.kt", "ui/conversation/media/MediaVideoCache.kt").forEach { path ->
+        listOf("ui/conversation/media/MediaVoiceCache.kt", "ui/conversation/media/MediaVideoCache.kt").forEach { path ->
             val source = appModuleSource("$root/$path")
             assertFalse("$path must not write metadata-bearing filenames", "playbackPlaintextFileName(" in source)
             assertTrue("$path tracks ephemeral copies in EphemeralPlaybackStore", "EphemeralPlaybackStore." in source)
@@ -102,7 +102,7 @@ class PlaybackPlaintextPurgeCoverageTest {
                 "EphemeralPlaybackStore.retireIfTracked(file)" in videoLifecycle,
         )
         listOf(
-            "voice rows" to "$root/ui/conversation/media/MediaVoice.kt",
+            "voice rows" to "$root/ui/conversation/media/MediaVoiceCache.kt",
             "video surfaces" to "$root/ui/conversation/media/MediaVideoCache.kt",
             "media library voice rows" to "$root/ui/medialibrary/MediaLibraryVoiceTab.kt",
         ).forEach { (surface, path) ->
@@ -153,7 +153,7 @@ class PlaybackPlaintextPurgeCoverageTest {
             "single-flight materialization retires abandoned ephemeral outputs",
             "retireAbandonedEphemeralMaterialization" in videoCache &&
                 "retireAbandonedEphemeralMaterialization" in
-                appModuleSource("$root/ui/conversation/media/MediaVoice.kt"),
+                appModuleSource("$root/ui/conversation/media/MediaVoiceCache.kt"),
         )
         assertTrue(
             "transcription uses a dedicated lease that retires rematerialized copies",
@@ -186,14 +186,17 @@ class PlaybackPlaintextPurgeCoverageTest {
         )
         val background =
             appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("runAdmittedRetentionSweep")
+        val backgroundAdmitted = background.substringAfter("withContext(NonCancellable)", missingDelimiterValue = "")
         assertTrue(
             "an admitted background sweep survives cancellation",
-            "withContext(NonCancellable) { runRetentionSweep(" in background,
+            "runRetentionSweep(" in backgroundAdmitted,
         )
 
-        val retention =
-            appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("processRetentionSweepOutcome")
-        assertTrue("closed-group retention sweep purges", "purgeRemovedMessagePlayback(" in retention)
+        val sweepSource = appModuleSource("$root/state/AppStateRetentionSweep.kt")
+        val outcomes = sweepSource.functionBody("applyRetentionSweepOutcomes")
+        assertTrue("closed-group retention sweep evicts expired media", "evictExpiredRetentionMedia(" in outcomes)
+        val eviction = sweepSource.functionBody("evictExpiredRetentionMedia")
+        assertTrue("closed-group retention sweep purges", "purgeRemovedMessagePlayback(" in eviction)
 
         val remoteDelete =
             appModuleSource("$root/state/AppStateNotificationContent.kt").functionBody("handleNotificationContentEvent")

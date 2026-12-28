@@ -86,6 +86,7 @@ internal class NativeManageStorageAccess(
     private val appState: WhiteNoiseAppState,
     private val owns: () -> Boolean,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val requestDrain: suspend () -> Unit = { appState.requestAttachmentRemovalDrain(account) },
 ) : ManageStorageAccess {
     private val native = NativeStorageCalls(runtime, dispatcher, owns)
 
@@ -151,7 +152,7 @@ internal class NativeManageStorageAccess(
 
     /** Saves the window and drops every decrypted copy when anything was removed. */
     override suspend fun setKeepMedia(period: KeepMediaPeriod): Long =
-        admitted {
+        admitted(scheduleDrain = true) {
             // A bulk removal that returns only a count names no attachments, so every decrypted copy goes.
             native { setAttachmentKeepMedia(account, period.ffi).toSaturatedLong() }
                 .also { if (it > 0) appState.clearDecryptedAttachmentCopies() }
@@ -162,7 +163,7 @@ internal class NativeManageStorageAccess(
         receivedBeforeSeconds: Long,
         groupIdHex: String?,
     ): Long =
-        admitted {
+        admitted(scheduleDrain = true) {
             val before = receivedBeforeSeconds.coerceAtLeast(0).toULong()
             native { removeAttachmentsOlderThan(account, before, groupIdHex).toSaturatedLong() }.also {
                 when {
@@ -178,7 +179,7 @@ internal class NativeManageStorageAccess(
 
     /** Removes one chat's attachments and evicts that chat's decrypted copies. */
     override suspend fun removeChat(groupIdHex: String): Long =
-        admitted {
+        admitted(scheduleDrain = true) {
             native { removeChatAttachments(account, groupIdHex).toSaturatedLong() }.also {
                 if (it > 0) {
                     appState.evictGroupMediaCaches(account, groupIdHex)
@@ -192,7 +193,7 @@ internal class NativeManageStorageAccess(
      * part way still evicts what was already removed, and fails the action only when nothing was.
      */
     override suspend fun removeAttachments(items: List<StoredAttachment>): Long =
-        admitted {
+        admitted(scheduleDrain = true) {
             val removed = mutableListOf<StoredAttachment>()
             val failure =
                 try {
@@ -228,9 +229,18 @@ internal class NativeManageStorageAccess(
      * Admits [block] once the owner is current, then runs its native call and cache eviction as one unit that leaving
      * the screen or switching accounts cannot interrupt, so no removed attachment keeps a decrypted copy.
      */
-    private suspend fun <T> admitted(block: suspend () -> T): T {
+    private suspend fun <T> admitted(
+        scheduleDrain: Boolean = false,
+        block: suspend () -> T,
+    ): T {
         if (!isCurrent()) throw CancellationException("Manage Storage owner retired")
-        return withContext(NonCancellable) { block() }
+        return withContext(NonCancellable) {
+            try {
+                block()
+            } finally {
+                if (scheduleDrain) withContext(NonCancellable) { requestDrain() }
+            }
+        }
     }
 }
 

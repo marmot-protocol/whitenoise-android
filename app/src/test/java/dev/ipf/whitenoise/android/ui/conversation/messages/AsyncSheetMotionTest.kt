@@ -78,7 +78,7 @@ class AsyncSheetMotionTest {
                 AddRelaySheet(
                     existing = emptyList(),
                     busy = busy.value,
-                    rejectedUrl = null,
+                    rejectedUrls = emptyList(),
                     onDismiss = {
                         dismissals++
                         shown.value = false

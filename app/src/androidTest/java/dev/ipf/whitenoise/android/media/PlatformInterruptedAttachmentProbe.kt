@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.attachmentDownloadWorkName
 import dev.ipf.whitenoise.android.state.attachmentIntentStore
 import dev.ipf.whitenoise.android.state.nativeProgress
 import dev.ipf.whitenoise.android.state.openNativeAttachment
+import dev.ipf.whitenoise.android.state.stopNotificationListenerForAccountTeardown
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

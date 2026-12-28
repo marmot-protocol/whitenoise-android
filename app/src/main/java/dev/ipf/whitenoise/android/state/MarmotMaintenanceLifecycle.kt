@@ -44,7 +44,6 @@ internal class MarmotMaintenanceLifecycle(
     private class AccountSlot {
         var applied: AppliedState = AppliedState.RESUMED
         var job: Job? = null
-        var operationWakes = 0
         val postLink = PostLinkWake()
     }
 
@@ -71,7 +70,9 @@ internal class MarmotMaintenanceLifecycle(
 
     /** Account-specific work can keep this account awake without changing idle siblings. */
     private fun shouldPause(slot: AccountSlot): Boolean =
-        !appInForeground && activeWakeLeases.isEmpty() && slot.operationWakes == 0 && slot.postLink.expiry == null
+        !appInForeground &&
+            activeWakeLeases.isEmpty() &&
+            slot.postLink.expiry == null
 
     /** Updates foreground visibility and reconciles all eligible running accounts off-main. */
     fun setAppInForeground(foreground: Boolean) {
@@ -193,50 +194,6 @@ internal class MarmotMaintenanceLifecycle(
                 owner to ++owner.readSequence
             }
         return { joining, receiving -> recordPostLinkActivity(accountRef, owner, sequence, joining, receiving) }
-    }
-
-    /**
-     * Keeps a scheduled native operation awake for this account and waits for resume to reach MDK before admission.
-     * Returns null if the account/runtime retired or the resume failed. The caller owns the operation timeout.
-     */
-    @Suppress("ReturnCount") // Both admission failures must leave the account wake count untouched.
-    suspend fun <T : Any> withResumedAccount(
-        runtime: MarmotInterface,
-        accountRef: String,
-        block: suspend () -> T,
-    ): T? {
-        val (slot, generation, jobs) =
-            synchronized(stateLock) {
-                if (currentRuntime !== runtime || !currentRuntimeStarted) return null
-                val slot = slots[accountRef] ?: return null
-                slot.operationWakes++
-                Triple(slot, currentRuntimeGeneration, scheduleLocked())
-            }
-        return try {
-            jobs.forEach(Job::start)
-            synchronized(stateLock) { slot.job }?.join()
-            withContext(ioDispatcher) {
-                val resumed =
-                    synchronized(stateLock) {
-                        slots[accountRef] === slot &&
-                            currentRuntimeGeneration == generation &&
-                            currentRuntimeStarted &&
-                            slot.applied == AppliedState.RESUMED
-                    }
-                if (resumed) block() else null
-            }
-        } finally {
-            val jobsToStart =
-                synchronized(stateLock) {
-                    if (slots[accountRef] !== slot) {
-                        emptyList()
-                    } else {
-                        slot.operationWakes--
-                        scheduleLocked()
-                    }
-                }
-            jobsToStart.forEach(Job::start)
-        }
     }
 
     /** Applies the two reads together. An inconclusive pair leaves the last definitive report in effect. */

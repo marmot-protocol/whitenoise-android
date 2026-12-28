@@ -214,4 +214,33 @@ class AttachmentCollectionPlanTest {
         )
         assertEquals(2, accepted.published)
     }
+
+    /** Follow-up agent mentions normalize, deduplicate, and survive chunk transitions including overflow splits. */
+    @Test
+    fun followUpAgentMentionsFormatAndSurviveTransitions() {
+        val base = operation()
+        assertEquals(null, base.followUpCaption)
+
+        val addressed =
+            base.copy(
+                followUpAgentMentions =
+                    listOf(
+                        "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "@npub1agentbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                        "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        " ",
+                    ),
+            )
+        assertEquals(
+            "@npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa " +
+                "@npub1agentbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            addressed.followUpCaption,
+        )
+        val skipped = addressed.skipItems(setOf("d0"), 1L)
+        assertEquals(addressed.followUpAgentMentions, skipped.followUpAgentMentions)
+        val resumed = addressed.copy(paused = true).resumedWithout(setOf("d1"), generation = 1, nowMs = 2L)
+        assertEquals(addressed.followUpAgentMentions, resumed.followUpAgentMentions)
+        val replanned = addressed.replanned(addressed.chunks[1].id, 3L)
+        assertEquals(addressed.followUpAgentMentions, replanned.followUpAgentMentions)
+    }
 }

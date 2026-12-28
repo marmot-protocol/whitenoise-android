@@ -35,11 +35,12 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
-internal const val PICKER_ZOOM = 16.0
+private const val PICKER_ZOOM = 16.0
 
-// Null Island, a neutral mid-ocean fallback when no fix is available yet, so
-// the map is never centered on a misleading real place before a locate.
-private val FALLBACK_CENTER = LatLng(0.0, 0.0)
+// The start view before a fix: the widest practical world view, around the neutral point 0,0. It lets the user
+// find any city by hand and never opens on a misleading real place.
+private const val START_ZOOM = 1.0
+private val START_CENTER = LatLng(0.0, 0.0)
 
 /** Camera access for the picker. MapLibre types stay inside this file and [PickerMap]. */
 internal class PickerMapController {
@@ -111,25 +112,28 @@ private fun pickerMapPalette(): PickerMapPalette {
     )
 }
 
+/** Opens on the start view and allows only pan and zoom gestures. */
+internal fun pickerMapOptions(context: Context): MapLibreMapOptions =
+    MapLibreMapOptions
+        .createFromAttributes(context)
+        // A TextureView composes correctly inside the picker's dialog window.
+        .textureMode(true)
+        .camera(
+            CameraPosition
+                .Builder()
+                .target(START_CENTER)
+                .zoom(START_ZOOM)
+                .build(),
+        ).attributionEnabled(false)
+        .logoEnabled(false)
+        .compassEnabled(false)
+        .rotateGesturesEnabled(false)
+        .tiltGesturesEnabled(false)
+
+/** Creates the picker's native map view. */
 private fun createPickerMapView(context: Context): MapView {
     ensurePickerMapRuntime(context)
-    val options =
-        MapLibreMapOptions
-            .createFromAttributes(context)
-            // A TextureView composes correctly inside the picker's dialog window.
-            .textureMode(true)
-            .camera(
-                CameraPosition
-                    .Builder()
-                    .target(FALLBACK_CENTER)
-                    .zoom(PICKER_ZOOM)
-                    .build(),
-            ).attributionEnabled(false)
-            .logoEnabled(false)
-            .compassEnabled(false)
-            .rotateGesturesEnabled(false)
-            .tiltGesturesEnabled(false)
-    return MapView(context, options).apply { onCreate(null) }
+    return MapView(context, pickerMapOptions(context)).apply { onCreate(null) }
 }
 
 /**

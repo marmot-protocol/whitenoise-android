@@ -38,6 +38,23 @@ class ShareImportStatusScreenshotTest : ShotsComposeTest() {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/share_import_interrupted_dark.png")
     }
 
+    /** Captures a share with one refused link, whose message says how to send the file instead. */
+    @Test fun refusedLinkLight() {
+        composeRule.setThemedContent {
+            ShareImportStatus(
+                false,
+                null,
+                ShareRequest(
+                    SharePayload(null, emptyList(), null, true, listOf(ShareImportError.Scheme), 1),
+                    shortcutId = null,
+                    requestId = "refused",
+                ),
+                {},
+            ) { }
+        }
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/share_import_refused_link_light.png")
+    }
+
     /** Captures partial recovery at large font scale and RTL with both rejection explanations visible. */
     @Test fun partialFailureLargeFontRtl() {
         composeRule.setThemedContent(ShotsLook(fontScale = 1.8f, rtl = true)) {

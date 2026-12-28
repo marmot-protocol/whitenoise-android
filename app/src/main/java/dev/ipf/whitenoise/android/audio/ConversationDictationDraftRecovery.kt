@@ -8,8 +8,8 @@ internal const val DICTATION_DRAFT_WRITE_ATTEMPTS = 2
 
 /** One logical recording owns only the draft write it installed, never later editor changes. */
 internal class ConversationDictationDraftRecovery(
-    private val read: (String, String) -> ConversationDictationDraftSnapshot,
-    private val write: (String, String, Long, TextFieldValue) -> Long?,
+    private val read: (ConversationDictationTarget) -> ConversationDictationDraftSnapshot?,
+    private val write: (ConversationDictationTarget, Long, TextFieldValue) -> Long?,
 ) {
     private data class Receipt(
         val session: Long,
@@ -90,7 +90,7 @@ internal class ConversationDictationDraftRecovery(
         transcript: String,
     ) {
         deferredRestoration = null
-        val current = runCatching { read(target.accountRef, target.groupIdHex) }.getOrNull()
+        val current = runCatching { read(target) }.getOrNull()
         val snapshot = current ?: ConversationDictationDraftSnapshot(TextFieldValue(""), Long.MIN_VALUE)
         receipt =
             Receipt(
@@ -188,6 +188,7 @@ internal class ConversationDictationDraftRecovery(
         val revision: Long,
     )
 
+    /** Plans one recovery write, or none when the text is already there or its target cannot be read. */
     private fun recoverAttempt(
         session: Long,
         target: ConversationDictationTarget,
@@ -197,7 +198,7 @@ internal class ConversationDictationDraftRecovery(
         run {
             val previous = receipt?.takeIf { it.session == session && it.target == target }
             val current =
-                runCatching { read(target.accountRef, target.groupIdHex) }.getOrNull()
+                runCatching { read(target) }.getOrNull()
                     ?: return@run RecoveryAttempt.Unavailable
             if (previous?.transcript == text && previous.emptiedRevision == null && !options.restoreCapturedPrefix) {
                 return@run if (sameDictationRecoveryDraft(previous.draft, current)) {
@@ -209,7 +210,7 @@ internal class ConversationDictationDraftRecovery(
             val insertion = planInsertion(previous, current, text, options) ?: return@run RecoveryAttempt.Unavailable
             val value = insertionValue(target, text, insertion)
             val revision =
-                runCatching { write(target.accountRef, target.groupIdHex, current.revision, value) }.getOrNull()
+                runCatching { write(target, current.revision, value) }.getOrNull()
                     ?: return@run RecoveryAttempt.Retry
             receipt =
                 recoveryReceipt(
@@ -324,7 +325,7 @@ internal class ConversationDictationDraftRecovery(
         return if (saved == null) {
             target
         } else {
-            val current = runCatching { read(target.accountRef, target.groupIdHex) }.getOrNull()
+            val current = runCatching { read(target) }.getOrNull()
             val eligible =
                 if (honorEdits) {
                     // An unrestored dispatch clear means the earlier payload's fate is still open.

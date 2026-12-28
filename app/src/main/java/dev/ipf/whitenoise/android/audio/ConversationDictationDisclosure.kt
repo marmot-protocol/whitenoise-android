@@ -75,6 +75,19 @@ internal object ConversationDictationDisclosureStore {
             .apply()
     }
 
+    /** True once the user accepted the notice for verified on-device dictation. */
+    fun isOfflineAccepted(context: Context): Boolean {
+        val key = ConversationDictationController.OFFLINE_DISCLOSURE_ACCEPTED_KEY
+        return preferences(context).getBoolean(key, false)
+    }
+
+    /** Records acceptance of the notice for verified on-device dictation. */
+    fun markOfflineAccepted(context: Context) =
+        preferences(context)
+            .edit()
+            .putBoolean(ConversationDictationController.OFFLINE_DISCLOSURE_ACCEPTED_KEY, true)
+            .apply()
+
     private fun preferences(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(CONVERSATION_DICTATION_PREFERENCES_NAME, Context.MODE_PRIVATE)
 }

@@ -53,6 +53,16 @@
           "NTF-058"
         ]
       }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Quick Settings tile text in the app language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationProfileTileService.kt",
+        "anchor": "override fun getResources(",
+        "test_ids": [
+          "SET-129"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

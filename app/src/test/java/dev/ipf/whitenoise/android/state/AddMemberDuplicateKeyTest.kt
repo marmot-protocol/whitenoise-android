@@ -28,17 +28,6 @@ class AddMemberDuplicateKeyTest {
     }
 
     @Test
-    fun friendlyDuplicateMessageNamesTheResolvedMember() {
-        // The plain-language replacement for the raw enum path (#899): names the
-        // person and explains the two real causes (already a member / key
-        // collision) without leaking CreateCommitError(...).
-        assertEquals(
-            "Couldn't add Alice. They're already a member, or their signing key conflicts with an existing member.",
-            ConversationControllerCopy().couldntAddMemberDuplicate("Alice"),
-        )
-    }
-
-    @Test
     fun duplicateKeyDisplayNameUsesFirstRefForListInvites() {
         assertEquals(
             "Alice",

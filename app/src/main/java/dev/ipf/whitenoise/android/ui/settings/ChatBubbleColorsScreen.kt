@@ -46,7 +46,6 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
  * The device's bubble colours, from Appearance. Accounts and chats without their own colours follow them; Default
  * here is the theme's own fills.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatBubbleColorsScreen(
     appState: WhiteNoiseAppState,
@@ -70,7 +69,6 @@ internal fun ChatBubbleColorsScreen(
  * One level's bubble colours for the current theme. Key the page by theme so a recreated window restores only a
  * draft for the theme it is showing.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun BubbleColorsPage(
     request: ScopedSettingEditRequest<BubbleColors>,
@@ -84,7 +82,7 @@ internal fun BubbleColorsPage(
 }
 
 /** Saving picked colours changes this theme's pair. Saving Default clears this level's colours for every theme. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 private fun ThemeBubbleColorsPage(
     theme: BubbleTheme,
@@ -175,7 +173,6 @@ private fun ThemeBubbleColorsPage(
 }
 
 /** Saving the inherited color choice clears the saved colors for all themes at this scope. */
-@Suppress("FunctionNaming")
 @Composable
 private fun BubbleColorsDefaultRow(
     request: ScopedSettingEditRequest<BubbleColors>,
@@ -208,7 +205,6 @@ private fun bubbleColorsDetail(theme: BubbleTheme): String =
     }
 
 /** Received bubble at the start, then the sent bubble at the end, coloured exactly as a real chat would. */
-@Suppress("FunctionNaming")
 @Composable
 private fun BubblePreview(
     theme: BubbleTheme,
@@ -237,7 +233,6 @@ private fun BubblePreview(
 }
 
 /** Preview bubble in the editor. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun PreviewBubble(
     text: String,

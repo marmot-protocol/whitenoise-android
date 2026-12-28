@@ -230,7 +230,7 @@ internal class AgentChatMotionFixture(
             key(selected) {
                 AgentOverviewSection(
                     overview = sessions.first { it.agentPubkeyHex == selected },
-                    people = AgentOverviewPeople(null, name(selected), null, false, name),
+                    people = AgentOverviewPeople(null, name(selected), null, false, nameOf = name),
                     actions = AgentItemActions(name(selected), enabled = true, onSend = { error("Unexpected action") }),
                 )
             }

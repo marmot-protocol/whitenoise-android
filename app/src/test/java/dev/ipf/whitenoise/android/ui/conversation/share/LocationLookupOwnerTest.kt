@@ -33,7 +33,7 @@ class LocationLookupOwnerTest {
             runCurrent()
 
             assertTrue(published.isEmpty())
-            assertFalse(owner.locating)
+            assertEquals(LocationLookupState.Idle, owner.state)
         }
 
     /** When two requests finish in reverse order, the older result is dropped and the newer one is kept. */
@@ -55,7 +55,7 @@ class LocationLookupOwnerTest {
             runCurrent()
 
             assertEquals(listOf(B), published)
-            assertFalse(owner.locating)
+            assertEquals(LocationLookupState.Idle, owner.state)
         }
 
     /** A retired request cannot clear the progress of the request that replaced it. */
@@ -73,13 +73,13 @@ class LocationLookupOwnerTest {
             first.complete(null)
             runCurrent()
 
-            assertTrue("the replacement is still looking", owner.locating)
-            second.complete(null)
+            assertEquals("the replacement is still looking", LocationLookupState.Locating, owner.state)
+            second.complete(B)
             runCurrent()
-            assertFalse(owner.locating)
+            assertEquals(LocationLookupState.Idle, owner.state)
         }
 
-    /** A current lookup publishes its fix and ends its progress; a null fix only ends progress. */
+    /** A current lookup publishes its fix and ends its progress; a null fix ends progress as not found. */
     @Test
     fun currentLookupPublishesAndSettles() =
         runTest {
@@ -88,11 +88,12 @@ class LocationLookupOwnerTest {
 
             owner.start(lookup = { A }, publish = published::add)
             runCurrent()
+            assertEquals(LocationLookupState.Idle, owner.state)
             owner.start(lookup = { null }, publish = published::add)
             runCurrent()
 
             assertEquals(listOf(A), published)
-            assertFalse(owner.locating)
+            assertEquals(LocationLookupState.NotFound, owner.state)
         }
 
     /** A lookup that throws ends its progress without publishing, instead of leaving the spinner running. */
@@ -106,7 +107,7 @@ class LocationLookupOwnerTest {
             runCurrent()
 
             assertTrue(published.isEmpty())
-            assertFalse(owner.locating)
+            assertEquals(LocationLookupState.NotFound, owner.state)
         }
 
     /** Location permission callbacks in ConversationScreen stay origin-guarded across chat/account switches (#5136). */

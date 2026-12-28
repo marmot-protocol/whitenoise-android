@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -18,6 +17,7 @@ import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
@@ -100,6 +100,7 @@ internal fun SwipeTestBubbleHost(
     }
 }
 
+/** Seeds the projected row for swipe cases that vary ownership, reactions, and file attachments. */
 internal fun swipeTestProjectedRecord(
     reacted: Boolean,
     mine: Boolean,
@@ -114,10 +115,7 @@ internal fun swipeTestProjectedRecord(
             fileName = SWIPE_TEST_FILE_NAME,
             mediaType = "application/pdf",
         )
-    return TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
+    return StateRecords.timelineRecord(
         messageIdHex = SWIPE_TEST_MESSAGE_ID,
         sourceMessageIdHex = SWIPE_TEST_MESSAGE_ID,
         direction = if (mine) "sent" else "received",
@@ -125,31 +123,11 @@ internal fun swipeTestProjectedRecord(
         sender = if (mine) SWIPE_TEST_ACCOUNT_ID else SWIPE_TEST_SENDER_ID,
         plaintext = if (media) "" else SWIPE_TEST_MESSAGE_BODY,
         contentTokens = emptyMarkdownDocument(),
-        kind = 9uL,
-        tags = emptyList(),
         timelineAt = 1uL,
         receivedAt = 1uL,
-        replyToMessageIdHex = null,
-        replyPreview = null,
-        mediaJson = null,
         media = MessageAttachments.acceptedOutcomes(if (media) listOf(reference) else emptyList()),
-        thread = null,
-        poll = null,
-        groupSystem = null,
         reactions = swipeTestReactions(reacted),
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
-        invalidationStatus = null,
-        hasReports = false,
-        edit = null,
         sourceEpoch = if (media) 1uL else null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        sticker = null,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
     )
 }
 

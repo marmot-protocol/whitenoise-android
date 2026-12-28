@@ -22,6 +22,8 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
+import dev.ipf.whitenoise.android.notifications.renameChannel
+import dev.ipf.whitenoise.android.state.AppLanguageService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,7 +56,7 @@ import kotlinx.coroutines.launch
  * backgrounded.
  */
 @Suppress("TooManyFunctions") // Service callbacks + one builder per surface share this lifecycle owner.
-class TtsPlaybackForegroundService : Service() {
+class TtsPlaybackForegroundService : AppLanguageService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
     private var observeJob: Job? = null
@@ -509,7 +511,7 @@ class TtsPlaybackForegroundService : Service() {
     companion object {
         private const val SESSION_TAG = "whitenoise-read-aloud"
         private const val LOG_TAG = "TtsPlaybackService"
-        private const val CHANNEL_ID = "read_aloud_playback"
+        internal const val CHANNEL_ID = "read_aloud_playback"
         internal const val NOTIFICATION_ID = 0x77A1
         internal const val ACTION_PLAY = "dev.ipf.whitenoise.android.tts.PLAY"
         internal const val ACTION_PAUSE = "dev.ipf.whitenoise.android.tts.PAUSE"
@@ -564,19 +566,16 @@ class TtsPlaybackForegroundService : Service() {
             }.getOrDefault(false)
 
         // Idempotence comes from the manager itself, not a process-static
-        // flag: createNotificationChannel is a no-op for an existing id, and a
-        // static flag would leak across application instances (tests included).
+        // flag: an existing channel is at most renamed after a language change, and
+        // a static flag would leak across application instances (tests included).
         private fun ensureChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            val name = context.getString(R.string.notification_channel_read_aloud)
+            val description = context.getString(R.string.notification_channel_read_aloud_description)
+            if (manager.renameChannel(CHANNEL_ID, name, description)) return
             manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    context.getString(R.string.notification_channel_read_aloud),
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description =
-                        context.getString(R.string.notification_channel_read_aloud_description)
+                NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
+                    this.description = description
                     setShowBadge(false)
                 },
             )

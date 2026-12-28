@@ -70,7 +70,7 @@
     <string name="explanation_organize_hub_dictation">開啟聽寫設定。聽寫會在訊息框中將你的語音轉成文字，你可以在這裡選擇由哪個語音提供者來處理。</string>
     <string name="explanation_organize_hub_translation">開啟翻譯設定。你可以選擇如何將訊息翻譯成你閱讀的語言。</string>
     <string name="explanation_organize_hub_help">開啟說明頁面，包含使用應用程式的指南和應用程式的相關資訊。</string>
-    <string name="explanation_organize_hub_support">開啟一個入口，讓你從目前帳號與支援團隊開始聊天。開始新的支援聊天需要一個接收中繼站（將訊息送達給你的伺服器）。</string>
+    <string name="explanation_organize_hub_support">開啟一個入口，讓你從目前帳號與支援團隊開始聊天。開始新的支援聊天需要一個收件匣中繼站（將訊息送達給你的伺服器）。</string>
     <string name="explanation_organize_hub_donate">開啟捐贈頁面。捐贈是自願的，有助於資助應用程式的開發。</string>
     <string name="explanation_organize_hub_developer">開啟為開發和測試而設的工具，例如金鑰套件和診斷畫面。日常使用不需要這些工具。</string>
     <string name="explanation_organize_emoji_find">在你的中繼站（轉送訊息的伺服器）上搜尋與你輸入內容相符的表情符號組。如果你貼上了表情符號組連結，則會直接開啟該組。在你選擇安裝之前，不會安裝任何內容。</string>
@@ -92,9 +92,9 @@
     <string name="explanation_organize_help_developer">開啟開發者工具。它們用於測試和疑難排解，因為開發者模式已開啟，所以才會顯示在這裡。</string>
     <string name="explanation_organize_help_licenses">開啟 White Noise 所包含的開放原始碼軟體清單，以及各專案的授權聲明。它在應用程式內顯示。</string>
     <string name="explanation_organize_help_privacy">在瀏覽器中開啟 White Noise 隱私權政策。它說明應用程式如何處理你的資料。</string>
-    <string name="explanation_organize_support_relays">開啟你的中繼站設定。中繼站是轉送訊息的伺服器，支援聊天至少需要一個接收中繼站，回覆才能送達你。請在這裡檢查，然後返回開始聊天。</string>
-    <string name="explanation_organize_support_retry">在無法讀取你的中繼站設定後，再次檢查它。如果找到接收中繼站，你就可以開始支援聊天。</string>
-    <string name="explanation_organize_support_start">從你目前的帳號開始與支援團隊聊天，或開啟你已有的那個聊天。如果你還沒有支援聊天，它會先顯示支援個人檔案供你查看。在設定好接收中繼站之前無法使用。</string>
+    <string name="explanation_organize_support_relays">開啟你的中繼站設定。中繼站是轉送訊息的伺服器，支援聊天至少需要一個收件匣中繼站，回覆才能送達你。請在這裡檢查，然後返回開始聊天。</string>
+    <string name="explanation_organize_support_retry">在無法讀取你的中繼站設定後，再次檢查它。如果找到收件匣中繼站，你就可以開始支援聊天。</string>
+    <string name="explanation_organize_support_start">從你目前的帳號開始與支援團隊聊天，或開啟你已有的那個聊天。如果你還沒有支援聊天，它會先顯示支援個人檔案供你查看。在設定好收件匣中繼站之前無法使用。</string>
     <string name="explanation_organize_license_notice">開啟此軟體的授權聲明。你可以選取並複製文字。返回即可回到清單。</string>
     <string name="explanation_organize_donate_open">在瀏覽器中開啟捐贈頁面。捐贈是自願的，應用程式中沒有任何功能依賴它。應用程式不會將你的任何資料傳送到該頁面。</string>
     <string name="explanation_organize_share_menu">開啟選單，列出將你的個人檔案傳給他人的方式：連結、個人檔案卡片圖片，或將卡片儲存到你的相簿。在你選擇之前，不會分享任何內容。</string>

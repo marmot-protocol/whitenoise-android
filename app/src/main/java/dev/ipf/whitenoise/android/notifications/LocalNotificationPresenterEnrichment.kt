@@ -105,11 +105,12 @@ private suspend fun LocalNotificationPresenter.resolveMessagingAvatars(
  * Resolves both picture slots concurrently off the main thread, keeping a present bitmap and never fetching it.
  * The conversation slot first reads MDK's stored copy of the picture the chat list draws (#3635), so a picture
  * already on the device never depends on the network, and it replaces a picture the first post drew from
- * elsewhere, which stays when the store has none. A missing picture then comes from the slot's loader, or from
- * its raw URL only when the slot has no loader, as on the first post. Loaders run only in the late refresh, after
- * the enrichment permit is released, so they get a longer bound than a URL picture and a slow network or a newly
- * started decoder still gets the picture. A loader that stops behind the app lock or fails is never followed by
- * a URL fetch (#3635). A loader that fails yields no picture for its slot without cancelling the other.
+ * elsewhere, which stays when the store has none. A direct chat's sender slot does the same (#6081).
+ * A missing picture then comes from the slot's loader, or from its raw URL only when the slot has no loader, as on
+ * the first post. Loaders run only in the late refresh, after the enrichment permit is released, so they get a longer
+ * bound than a URL picture and a slow network or a newly started decoder still gets the picture. A loader that stops
+ * behind the app lock or fails is never followed by a raw URL fetch (#3635). A loader that fails yields no picture
+ * for its slot without cancelling the other.
  */
 internal suspend fun LocalNotificationPresenter.resolveAvatars(
     sources: NotificationIdentityPictureSources,
@@ -133,9 +134,10 @@ internal suspend fun LocalNotificationPresenter.resolveAvatars(
                 }
             val senderAvatar =
                 async {
-                    sources.senderBitmap
+                    sources.storedSenderLoader?.let { boundedIdentityLoad(it) }
+                        ?: sources.senderBitmap
                         ?: sources.senderLoader?.let { boundedIdentityLoad(it) }
-                        ?: sources.senderUrl.takeIf { sources.senderLoader == null }?.let { url ->
+                        ?: sources.senderUrl.takeUnless { sources.hasSenderLoader }?.let { url ->
                             resolveNotificationAvatarBitmap(url, sources.senderDomain, update.sender.accountIdHex)
                         }
                 }
@@ -159,7 +161,9 @@ private suspend fun LocalNotificationPresenter.resolveNotificationAvatarBitmap(
         val restricted = restrictNotificationAvatarSource(url, allowed)
         if (!allowed) {
             return@withContext if (restricted != null && PrivateContactAvatarLoader.isPrivate(restricted)) {
-                PrivateContactAvatarLoader.load(restricted, profileOwner = owner)?.asAndroidBitmap()
+                PrivateContactAvatarLoader
+                    .load(restricted, profileOwner = owner, allowRemoteFetch = { false })
+                    ?.asAndroidBitmap()
             } else {
                 AvatarImageLoader.peekBitmap(url)
             }
@@ -272,6 +276,7 @@ private fun LocalNotificationPresenter.postEnrichedAvatarCard(
 ) {
     val enriched = cardContent.enrichedIdentityNotification(active, sender, identity) ?: return
     val manager = NotificationManagerCompat.from(context)
+    var posted = enriched
     if (
         publisher.postNotificationSafely(
             manager,
@@ -279,13 +284,9 @@ private fun LocalNotificationPresenter.postEnrichedAvatarCard(
             content.notificationId,
             enriched,
             mustBeLive = true,
+            onOutgoingBuilt = { posted = it },
         ) == NotificationCardWriteResult.WRITTEN
     ) {
-        publisher.retainPostedCardUnlessDismissed(
-            showToken,
-            manager,
-            content.notificationTag,
-            content.notificationId,
-        )
+        publisher.retainPostedCardUnlessDismissed(showToken, manager, posted)
     }
 }

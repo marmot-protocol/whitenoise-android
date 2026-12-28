@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -69,8 +70,7 @@ internal fun rememberMarkdownBodyTextHighlightModifier(
     tracker: MarkdownTextLayoutTracker,
     readHighlightLayoutVersion: () -> Int,
 ): Modifier {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val highlight = remember(highlightResolver, leafId, leafText) { highlightResolver?.invoke(leafId, leafText) }
+    val highlight = rememberTtsLeafHighlight(leafId, leafText)
     val searchHighlight = LocalMessageSearchHighlight.current
     val searchRanges =
         remember(searchHighlight?.needle, leafText) {
@@ -84,7 +84,8 @@ internal fun rememberMarkdownBodyTextHighlightModifier(
     var modifier: Modifier = Modifier
     if (highlight != null) {
         val highlightStyle = LocalTtsReadAloudHighlightStyle.current ?: rememberMarkdownFallbackHighlightStyle()
-        modifier = modifier.ttsReadAloudHighlight(layout, highlight, highlightStyle)
+        // Its own layer keeps each spoken word from redrawing the rest of a long document (#5955).
+        modifier = modifier.graphicsLayer().ttsReadAloudHighlight(layout, highlight, highlightStyle)
     }
     if (hasSearchHighlight) {
         modifier = modifier.messageSearchHighlight(layout, searchRanges, searchHighlight)
@@ -126,8 +127,15 @@ internal fun rememberMarkdownBodyTextAccessibilityModifier(
     if (rowActions.isNotEmpty()) {
         ForwardTextActionsToMessageRow(rowActions, markdownRowActionKeys(speech.row, linkDestinations, linkActions))
     }
-    return if (leafActions.isNotEmpty()) Modifier.semantics { customActions = leafActions } else Modifier
+    return leafActionsModifier(leafActions)
 }
+
+/**
+ * Exposes [actions] when there are any. Not composable, because Compose keeps a lambda written inside a branch as a
+ * group, which every leaf would swap when its actions arrive (#5955).
+ */
+private fun leafActionsModifier(actions: List<CustomAccessibilityAction>): Modifier =
+    if (actions.isEmpty()) Modifier else Modifier.semantics { customActions = actions }
 
 /** Each layout consumer keeps its own lifetime; link-free leaves avoid allocating disposal effects. */
 @Composable

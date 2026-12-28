@@ -7,7 +7,6 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -40,7 +39,7 @@ internal class AppProfilePresentations(
     private val host: AppProfilePresentationHost,
 ) {
     internal val accounts: List<AccountSummaryFfi> get() = host.accounts
-    private val activeAccountRef: String? get() = host.activeAccountRef
+    internal val activeAccountRef: String? get() = host.activeAccountRef
     internal val profileScope: CoroutineScope get() = host.profileScope
     internal val profileCacheLifetime: StalenessGuard get() = host.profileCacheLifetime
 
@@ -66,6 +65,7 @@ internal class AppProfilePresentations(
             maxEntries = BoundedNpubCache.DEFAULT_MAX_ENTRIES,
         )
 
+    internal val defaultPseudonyms = DefaultPseudonymCache(registry)
     internal val revisions = ProfileRevisions(MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
     internal val profileRevision: Int get() = revisions.global
@@ -180,7 +180,7 @@ internal class AppProfilePresentations(
     // Bounds lazy local reads so a bind over hundreds of groups cannot park hundreds of FFI calls at once.
     internal val profileMaterializationGate = Semaphore(PROFILE_MATERIALIZATION_FANOUT)
 
-    private val profileRefreshGate = ProfileRefreshPolicy.createGate()
+    private val profileRefreshGate = ProfileRefreshPolicy.createGate(::isCurrentRefresh)
 
     suspend fun loadUserProfile(accountIdHex: String): UserProfileMetadataFfi? {
         val hostAttempt = beginHostPerformance(HostPerformanceOperationFfi.PROFILE_READ)
@@ -245,16 +245,12 @@ internal class AppProfilePresentations(
         // Always materialize the local SQLite record independently of relay freshness.
         // This only schedules off-main binding work; render/timeline callers stay non-blocking.
         ensureProfileMaterialized(id, includeMissingIdentity = true)
-        if (!profileRefreshGate.tryStart(id, System.currentTimeMillis())) return
-        // Snapshot the cache epoch now, before the job is queued. A switch or
-        // sign-out can clear the caches in the gap before this coroutine starts,
-        // so the staleness check must compare against the epoch at request time,
-        // not whatever it has become by the time the body runs.
-        val requestEpoch = profileCacheLifetime.capture()
+        // Captured before the job is queued: an account switch or sign-out before it starts makes it stale, and its
+        // lookup must not reach the next account's relays.
+        val owner = refreshOwner(profileCacheLifetime.capture())
+        if (!profileRefreshGate.tryStart(id, System.currentTimeMillis(), owner)) return
         profileScope.launch {
-            profileRefreshFanoutGate.withPermit {
-                refreshProfile(id, requestEpoch)
-            }
+            profileRefreshFanoutGate.withPermit { refreshProfile(id, owner) }
         }
     }
 
@@ -295,11 +291,13 @@ internal class AppProfilePresentations(
         }
     }
 
-    /** Publishes refreshed profile data only inside the active account-cache lifetime. */
+    /** Asks [owner]'s relays, and only while it is current. Publishes only inside its account-cache lifetime. */
     suspend fun refreshProfile(
         accountIdHex: String,
-        epoch: Long = profileCacheLifetime.capture(),
+        owner: ProfileRefreshOwner = refreshOwner(profileCacheLifetime.capture()),
     ) {
+        val epoch = owner.epoch
+        var asked = true
         var hydrated = false
         var completedNormally = false
         val profile =
@@ -311,16 +309,7 @@ internal class AppProfilePresentations(
                             profileReader.invoke(accountIdHex)
                         } else {
                             marmotIo {
-                                val activeAccountRelays =
-                                    activeAccountRef
-                                        ?.let { runCatchingCancellable { accountNip65Relays(it) }.getOrNull() }
-                                        .orEmpty()
-                                val relays =
-                                    profileLookupRelays(
-                                        bootstrapRelays = MarmotClient.bootstrapRelays,
-                                        activeAccountRelays = activeAccountRelays,
-                                    )
-                                refreshProfile(accountIdHex, relays)
+                                asked = refreshProfileFor(owner, accountIdHex) { isCurrentRefresh(owner) }
                                 userProfile(accountIdHex)
                             }
                         }
@@ -336,10 +325,12 @@ internal class AppProfilePresentations(
                     nowMillis = System.currentTimeMillis(),
                     hydrated = hydrated,
                     failed = !completedNormally,
+                    owner = owner,
+                    asked = asked,
                 )
             }
         val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
-        val canonicalNpub = readNpubPresentation(accountIdHex, epoch)
+        val canonicalNpub = readRefreshedIdentityPresentation(accountIdHex, epoch, rawDisplayName, profile)
         val hasProfileData = profile != null || rawDisplayName != null
         if (hasProfileData || canonicalNpub != null) {
             // Drop the result if an account switch / sign-out cleared the caches
@@ -443,7 +434,9 @@ internal class AppProfilePresentations(
         synchronized(lock) {
             val running = profileMaterializations[id]
             val needsIdentity =
-                includeMissingIdentity && npubs.get(id) == null && profilePresentations[id]?.displayName.isNullOrBlank()
+                includeMissingIdentity &&
+                    needsUnnamedIdentityWarm(id) &&
+                    profilePresentations[id]?.displayName.isNullOrBlank()
             when {
                 running != null -> ProfileMaterializationReservation(running, ownsRead = false)
                 profilePresentations.containsKey(id) && !needsIdentity -> null
@@ -491,7 +484,7 @@ internal class AppProfilePresentations(
         val seed = if (hasProfile) null else loadAccountSwitchProfileSeed(id)
         val localName =
             seed?.displayName ?: synchronized(lock) { profilePresentations[id]?.displayName }
-        val canonicalNpub = if (localName.isNullOrBlank()) readNpubPresentation(id, epoch) else null
+        val canonicalNpub = if (localName.isNullOrBlank()) readUnnamedIdentityPresentation(id, epoch) else null
         withContext(Dispatchers.Main.immediate) {
             if (profileCacheLifetime.isCurrent(epoch)) {
                 publishNpubPresentation(id, canonicalNpub)

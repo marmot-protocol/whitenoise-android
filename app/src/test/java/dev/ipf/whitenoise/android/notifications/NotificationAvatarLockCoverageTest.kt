@@ -111,6 +111,13 @@ class NotificationAvatarLockCoverageTest {
             "appLockAllowsNotifications = appLock.notificationActionsAllowed" in policy,
         )
         assertTrue("fails closed on read failure", ".getOrDefault(false)" in policy)
+        assertTrue(
+            "the late refresh tells the coordinator whether MDK stores the sender's picture (#6081)",
+            "preWarmNotificationPictures(update, firstPost.engineMuted, storedSender.held)" in
+                mainSource("state/AppStateNotificationContent.kt").functionBody("prepareLateNotificationIdentity") &&
+                "preWarm(update, engineMuted, senderStored, notificationPicturePermission(update))" in
+                mainSource("state/NotificationPictureHold.kt"),
+        )
 
         val appLock = mainSource("state/AppLockController.kt").functionBody("isNotificationActionsAllowedAt")
         assertTrue(
@@ -136,8 +143,8 @@ class NotificationAvatarLockCoverageTest {
             "if (target == null || !target.preWarmRemoteImages) return" in preWarm,
         )
         assertTrue(
-            "preWarm rechecks lock before and after permit admission",
-            "allowRemoteFetch = { !remoteAvatarFetchLocked() }" in preWarmHelper,
+            "preWarm rechecks lock and chat before and after permit admission",
+            "allowRemoteFetch = { !remoteAvatarFetchLocked() && mayRequest() }" in preWarmHelper,
         )
     }
 
@@ -146,33 +153,42 @@ class NotificationAvatarLockCoverageTest {
     fun notificationAvatarPermitBoundariesGateOnDeviceAndAppLock() {
         val skipsFetch = mainSource("core/AvatarImageLoader.kt").functionBody("skipsFetch")
         assertTrue(
-            "AvatarImageLoader rechecks allowRemoteFetch inside skipsFetch after permit acquisition",
-            "allowRemoteFetch?.invoke() == false" in skipsFetch,
+            "AvatarImageLoader asks every caller again inside skipsFetch after permit acquisition",
+            "request.callers.allRefuse(lock)" in skipsFetch,
         )
 
         val groupLoader = mainSource("core/GroupAvatarImageLoader.kt")
         assertTrue(
-            "GroupAvatarImageLoader rechecks allowRemoteFetch before and after acquiring loadPermits",
-            "!allowRemoteFetch()" in groupLoader.functionBody("load") &&
-                "!allowRemoteFetch()" in groupLoader.functionBody("fetchAndDecodeGroupAvatar"),
+            "GroupAvatarImageLoader asks its callers before and after acquiring loadPermits",
+            "allowRemoteFetch?.invoke() == false" in groupLoader.functionBody("load") &&
+                "!mayStart()" in groupLoader.functionBody("fetchAndDecodeGroupAvatar"),
         )
 
         val content = mainSource("state/AppStateNotificationContent.kt")
-        val lateLoader =
-            content
-                .substringAfter("private fun WhiteNoiseAppState.latePictureLoader(")
-                .substringBefore("\n\n")
-        assertTrue("latePictureLoader passes lock gate", "::notificationRemoteAvatarFetchAllowed" in lateLoader)
+        val lateLoader = content.functionBody("latePictureLoader")
+        val hold = mainSource("state/NotificationPictureHold.kt")
+        assertTrue(
+            "the gate holds a picture for a lock and for a chat that withholds it",
+            "notificationRemoteAvatarFetchAllowed() &&" in hold &&
+                "notificationRowAllowsPictures(update)) &&" in hold &&
+                "runtime.chatListRow(update.accountRef, update.groupIdHex)" in hold &&
+                "!original.isWithheld()" in hold &&
+                "conversationControllers.newestMatching(account, group)" in hold,
+        )
         val encrypted = content.functionBody("encryptedGroupIdentityLoader")
         assertTrue("peeks cached group URL bitmap", "::cachedGroupUrlNotificationBitmap" in encrypted)
-        assertTrue("passes lock gate into group loader", "::notificationRemoteAvatarFetchAllowed" in encrypted)
-        val downloadBlock = encrypted.substringAfter("GroupAvatarImageLoader")
-        val marmotIndex = downloadBlock.indexOf("marmotTransfer")
-        val recheckIndex = downloadBlock.indexOf("notificationRemoteAvatarFetchAllowed()", marmotIndex)
-        val downloadIndex = downloadBlock.indexOf("downloadGroupBlossomImage(")
+        listOf(lateLoader, encrypted).forEach { loader ->
+            assertTrue("captures the chat gate", "val mayRequest = notificationPicturePermission(update" in loader)
+            assertTrue("passes it into the loader", "allowRemoteFetch = mayRequest" in loader)
+        }
+        val screen = mainSource("ui/common/GroupAvatar.kt").functionBody("rememberEncryptedGroupAvatar")
+        assertTrue("shared download gate", listOf(screen, encrypted).all { "downloadGroupPicture(" in it })
+        val transfer = mainSource("state/GroupPictureDownload.kt").substringAfter("marmotTransfer {", "")
+        val recheck = transfer.indexOf("if (mayStart())")
         assertTrue(
-            "rechecks lock inside marmotTransfer immediately before downloadGroupBlossomImage",
-            recheckIndex in 0 until downloadIndex,
+            "asks again inside marmotTransfer immediately before downloadGroupBlossomImage",
+            transfer.indexOf("pictureRow(account, groupId)") in 0 until recheck &&
+                recheck in 0 until transfer.indexOf("downloadGroupBlossomImage("),
         )
     }
 
@@ -191,6 +207,10 @@ class NotificationAvatarLockCoverageTest {
         val warmMedia = mainSource("state/ChatListPhotoThumbnailWarm.kt").functionBody("warmVisibleChatListMedia")
         assertTrue("warmVisibleChatListMedia checks lock once", "notificationRemoteAvatarFetchAllowed()" in warmMedia)
         assertTrue("warmVisibleChatListMedia passes lockChecked = true", "lockChecked = true" in warmMedia)
+
+        val warmAgain =
+            mainSource("state/ChatListStoredPictureWarm.kt").functionBody("warmStoredPicturesOfCurrentChats")
+        assertTrue("later warm triggers check lock", "!notificationRemoteAvatarFetchAllowed()) return" in warmAgain)
 
         val profileHost = mainSource("state/AppProfilePresentationHost.kt")
         assertTrue(
@@ -218,6 +238,20 @@ class NotificationAvatarLockCoverageTest {
             assertEquals(SENDER_URL, warmed.senderAvatarUrl)
             awaitFetched(SENDER_URL)
             assertTrue("real coordinator fetched sender avatar when unlocked", SENDER_URL in fetchedUrls)
+        }
+
+    /** #6081: with MDK's copy stored, the real coordinator resolves the sender's address but never contacts it. */
+    @Test
+    fun storedSenderPictureIsNeverDownloadedByWebAddress() =
+        runBlocking {
+            val state = testAppState(freshPrefs(requireUnlock = false))
+            assertTrue(state.notificationRemoteAvatarFetchAllowed())
+
+            val warmed =
+                state.notificationAvatarCoordinator.preWarm(dmUpdate(), engineMuted = false, senderStored = true)
+            delay(150L)
+            assertEquals("kept as the fallback for a failed read", SENDER_URL, warmed.senderAvatarUrl)
+            assertEquals(emptyList<String>(), fetchedUrls.toList())
         }
 
     /** Cold-start process with App Lock enabled (before UI mounts) blocks all remote avatar pre-warming. */

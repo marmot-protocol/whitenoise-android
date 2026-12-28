@@ -58,7 +58,7 @@
     <string name="explanation_privacy_audit_refresh">重新检查审计日志投递的当前状态。</string>
     <string name="explanation_privacy_audit_retention">选择审计日志在此设备上保留多久。选择更短的期限会先请你确认，然后删除此设备上更早的日志，包括仍在等待上传的日志。</string>
     <string name="explanation_privacy_blocked_unblock">取消屏蔽此人。点按该行只会取消屏蔽这一个人。</string>
-    <string name="explanation_privacy_conversation_mute">将此对话中的普通消息提醒静音。直接提及仍可能通知你。关闭后会再次收到普通提醒。</string>
+    <string name="explanation_privacy_conversation_mute">将此对话的所有提醒静音，包括提及。关闭后会再次收到提醒。如果只想收到提及提醒，请保持关闭，并只开启“提及”。</string>
     <string name="explanation_privacy_conversation_vibration">打开此对话中新消息的振动模式选项。选择之前，你可以先试用每种模式一次。</string>
     <string name="explanation_privacy_conversation_alert">在此设备上为此对话开启或关闭这一提醒类别。下方一行会说明 Android 何时阻止该类别，或聊天已静音。</string>
     <string name="explanation_privacy_conversation_category">打开 Android 中此对话里该类别的声音和通知设置。下方一行显示此聊天有自己的设置还是使用全局默认值。</string>

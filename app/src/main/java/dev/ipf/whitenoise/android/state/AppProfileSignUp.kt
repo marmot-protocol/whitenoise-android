@@ -4,16 +4,19 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpController
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpOwner
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
 import dev.ipf.whitenoise.android.ui.onboarding.profileMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -45,10 +48,14 @@ internal class AppProfileSignUp(
         return appState.runtimeGeneration == owner.epoch && appState.marmot() === owner.native
     }
 
-    /** Creates under the captured runtime and selection; a form [initialProfile] is the first published profile. */
+    /**
+     * Creates under the captured runtime and selection; a form [initialProfile] is the first published profile.
+     * [selectedRelaysOnly] is the person's choice to keep the new account off public indexers.
+     */
     private suspend fun createOwnedIdentity(
         expectedOwner: SignUpOwner,
         initialProfile: UserProfileMetadataFfi? = null,
+        selectedRelaysOnly: Boolean = false,
     ): AccountSummaryFfi {
         val owner = CreatingRuntime(appState.marmot(), appState.runtimeGeneration)
         return appState.withCurrentAccountLifetime {
@@ -61,8 +68,10 @@ internal class AppProfileSignUp(
                 throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
             }
             val knownAccounts = appState.accounts.mapTo(HashSet(), AccountSummaryFfi::label)
-            val receipt = initialProfile?.let { appState.marmotIo { createNamedIdentity(initialProfile) } }
-            val created = receipt?.account ?: appState.marmotIo { createIdentityWithBootstrapRelays() }
+            val receipt =
+                initialProfile?.let { appState.marmotIo { createNamedIdentity(initialProfile, selectedRelaysOnly) } }
+            val created =
+                receipt?.account ?: appState.marmotIo { createIdentityWithBootstrapRelays(selectedRelaysOnly) }
             created.requireNewAccount(knownAccounts).also {
                 creatingRuntimes[it] = owner.copy(initialProfile = receipt?.profile)
                 // Sign up made this key here and nowhere else, so Chats reminds the user to save it (#4279).
@@ -90,8 +99,11 @@ internal class AppProfileSignUp(
     val forPresentation: SignUpController?
         get() = pending?.takeIf { it.canPresent() }
 
-    /** Opens a draft without native work, preserving busy or still-owned existing attempts. */
-    fun begin() {
+    /**
+     * Opens a draft without native work, preserving busy or still-owned existing attempts. Every creation attempt the
+     * draft makes, retries included, carries [selectedRelaysOnly].
+     */
+    fun begin(selectedRelaysOnly: Boolean = false) {
         val existing = pending
         if (existing != null && (existing.stage.busy || existing.canPresent())) return
         pending =
@@ -108,7 +120,7 @@ internal class AppProfileSignUp(
                 create = { owner, profile ->
                     profileIdentityCoordinator.createOrReuse(owner) {
                         runCatchingCancellable {
-                            createOwnedIdentity(owner, profile)
+                            createOwnedIdentity(owner, profile, selectedRelaysOnly)
                         }.onFailure {
                             appState.presentFailure(R.string.toast_couldnt_create_identity, "IDENTITY_CREATE", it)
                         }.getOrThrow()
@@ -123,44 +135,23 @@ internal class AppProfileSignUp(
                     }.getOrThrow()
                 },
                 accept = ::accept,
-                upload = { account, image ->
-                    runCatchingCancellable {
-                        appState.marmotTransfer { uploadProfileImage(account, image.plaintext, image.mediaType, null) }
-                    }.onFailure {
-                        appState.presentFailure(R.string.toast_couldnt_upload_profile_image, "PROFILE_IMAGE_UPLOAD", it)
-                    }.getOrThrow()
-                },
-                publish = { account, metadata ->
-                    val owned = { appState.activeAccountRef == account && ownerAvailable() }
-                    if (owned()) {
-                        runCatchingCancellable {
-                            awaitOwnedNetworkReadiness(account)
-                        }.onFailure {
-                            appState.presentFailure(R.string.toast_couldnt_publish_profile, "ACCOUNT_SETUP_WAIT", it)
-                        }.getOrThrow()
-                        // The last readiness read can suspend across an account switch or teardown.
-                        val accepted = pending?.acceptedIdentity?.takeIf { it.label == account }
-                        val initialProfile = accepted?.let { creatingRuntimes[it]?.initialProfile }
-                        // NetworkReady confirms MDK already published its initial profile.
-                        owned() && (initialProfile == metadata || appState.publishProfile(metadata))
-                    } else {
-                        false
-                    }
-                },
                 finish = ::finish,
             )
     }
 
-    /** Creates a policy-qualified identity for the legacy no-profile action without duplicating a retained receipt. */
+    /**
+     * Creates a policy-qualified identity for the legacy no-profile action without duplicating a retained receipt.
+     * [selectedRelaysOnly] keeps the new account off public indexers.
+     */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun createIdentityWithoutProfile() {
+    suspend fun createIdentityWithoutProfile(selectedRelaysOnly: Boolean = false) {
         val requestedSelection = appState.accountSession.handoff.capture()
         val requestedOwner = SignUpOwner(appState.runtimeGeneration, appState.activeAccountRef, requestedSelection)
         val startedAt = SystemClock.elapsedRealtime()
         try {
             val summary =
                 directIdentityQualification.createQualifyAndAccept(
-                    create = { createOwnedIdentity(requestedOwner) },
+                    create = { createOwnedIdentity(requestedOwner, selectedRelaysOnly = selectedRelaysOnly) },
                     qualify = { account ->
                         qualifyOwnedIdentity(account)
                     },
@@ -181,17 +172,20 @@ internal class AppProfileSignUp(
         }
     }
 
-    /** The account whose last setup wait expired; its next wait first resumes MDK's stalled setup. */
-    private var stalledSetupAccount: String? = null
-
-    /** Uses the same native setup boundary as sign-up, without opening the profile form. */
-    suspend fun createFirstRunIdentity(nickname: String) {
+    /**
+     * Uses the same native setup boundary as sign-up, without opening the profile form. [selectedRelaysOnly] keeps
+     * the new account off public indexers.
+     */
+    suspend fun createFirstRunIdentity(
+        nickname: String,
+        selectedRelaysOnly: Boolean = false,
+    ) {
         val selection = appState.accountSession.handoff.capture()
         val owner = SignUpOwner(appState.runtimeGeneration, null, selection)
         val profile = SignUpProfileDraft(name = nickname, about = "").profileMetadata(picture = null)
         val summary =
             firstRunIdentityQualification.createQualifyAndAccept(
-                create = { createOwnedIdentity(owner, profile) },
+                create = { createOwnedIdentity(owner, profile, selectedRelaysOnly) },
                 qualify = { account -> qualifyOwnedIdentity(account, nickname) },
                 accept = { account ->
                     if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {
@@ -203,35 +197,64 @@ internal class AppProfileSignUp(
         launchIdentityPostCreateWarmup(summary)
     }
 
-    /** How long the profile stage waits for relay setup before offering Retry; tests shorten it. */
+    /** How long one wait for relay setup lasts before the setup is restarted; tests shorten it. */
     internal var setupWaitTimeoutMillis = ACCOUNT_NETWORK_READY_TIMEOUT_MILLIS
 
-    /**
-     * The profile creation call returns at local readiness while MDK publishes relay lists and the KeyPackage in
-     * the background. Wait for that before the profile save, without holding the account lifetime, and recheck
-     * the form's owner on every read. A failure is a retryable publication stage that keeps the accepted account,
-     * and Continue without profile still leaves the form. After an expired wait, Retry restarts MDK's setup
-     * through `start()`, as the iOS client does. That restart also replaces MDK's product worker and records one
-     * more AppStart telemetry sample, which is not a cold start.
-     */
-    private suspend fun awaitOwnedNetworkReadiness(account: String) {
-        val resume: (suspend () -> Unit)? =
-            if (stalledSetupAccount == account) {
-                { appState.marmotIo { start() } }
-            } else {
-                null
-            }
-        try {
-            awaitAccountNetworkReady(account, setupWaitTimeoutMillis, resume) { ref ->
-                if (appState.activeAccountRef != ref || !ownerAvailable()) {
-                    throw kotlinx.coroutines.CancellationException("Sign-up owner changed")
-                }
+    /** Publishes what a closed form left over, and restarts a setup that stalled, whichever account is active. */
+    val delivery = SignUpProfileDelivery(appState.mutationsScope, appState.preferences, DeliveryBackend())
+
+    private inner class DeliveryBackend : SignUpProfileBackend {
+        /** Whether [account] is still signed in on this device. */
+        override fun holds(account: AccountSummaryFfi): Boolean {
+            val stored = appState.accounts.find { it.label == account.label }
+            return stored != null && !stored.signedOut
+        }
+
+        /**
+         * Reads readiness without holding the account lifetime. MDK resumes background setup only from `start()`,
+         * which also replaces MDK's product worker and records one more AppStart telemetry sample that is not a cold
+         * start.
+         */
+        override suspend fun awaitSetup(
+            account: AccountSummaryFfi,
+            restart: Boolean,
+        ) {
+            val resume: (suspend () -> Unit)? = if (restart) suspend { appState.marmotIo { start() } } else null
+            awaitAccountNetworkReady(account.label, setupWaitTimeoutMillis, resume) { ref ->
+                awaitTurn(account)
                 appState.marmotIo { accountSetupReadiness(ref) }
             }
-            stalledSetupAccount = null
-        } catch (expired: MarmotKitException.AccountSetupRetryRequired) {
-            stalledSetupAccount = account
-            throw expired
+        }
+
+        /** Uploads the photo for [account] and returns its address. */
+        override suspend fun upload(
+            account: AccountSummaryFfi,
+            photo: ImageUploadDraft,
+        ): String {
+            awaitTurn(account)
+            return appState.marmotTransfer { uploadProfileImage(account.label, photo.plaintext, photo.mediaType, null) }
+        }
+
+        /** Publishes on the relays of [account] and refreshes shown profiles, taking turns with Edit Profile. */
+        override suspend fun updateProfile(
+            account: AccountSummaryFfi,
+            change: (UserProfileMetadataFfi?) -> UserProfileMetadataFfi?,
+        ) {
+            awaitTurn(account)
+            appState.profileSave.exclusively(account.accountIdHex) {
+                val changed = change(appState.marmotIo { userProfile(account.accountIdHex) })
+                if (changed != null) {
+                    awaitTurn(account)
+                    appState.marmotIo { publishUserProfileUsingAccountRelays(account.label, changed) }
+                    appState.profiles.notifyProfilesChanged()
+                }
+            }
+        }
+
+        /** Nothing new starts while an account is being signed out or wiped, nor for [account] once it is gone. */
+        private suspend fun awaitTurn(account: AccountSummaryFfi) {
+            snapshotFlow { ownerAvailable() }.first { it }
+            check(holds(account)) { "The account left this device" }
         }
     }
 
@@ -260,16 +283,19 @@ internal class AppProfileSignUp(
             }
         }
 
-    /** Only the accepted identity in the original runtime may complete the form and enter Ready. */
+    /** Only the accepted identity in the original runtime may end the form, which then leaves [draft] to [delivery]. */
     private fun finish(
         summary: AccountSummaryFfi,
         owner: SignUpOwner,
+        draft: SignUpProfileDraft,
     ): Boolean {
         val ownsAccepted = appState.runtimeGeneration == owner.runtime && appState.activeAccountRef == summary.label
         return if (ownsAccepted && ownerAvailable()) {
             markReady()
             appState.presentTransient(R.string.toast_identity_created)
             launchIdentityPostCreateWarmup(summary)
+            val initialProfile = creatingRuntimes[summary]?.initialProfile
+            delivery.start(summary, draft, initialProfile ?: draft.profileMetadata(picture = null))
             true
         } else {
             false

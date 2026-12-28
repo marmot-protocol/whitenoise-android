@@ -62,9 +62,21 @@ internal suspend fun ChatsController.resolveChatListActionRow(
     }
 }
 
+/** Reprojects a committed command for the same session even if its original view has retired. */
+internal fun ChatsController.refreshChatListActionProjection(
+    owner: ChatListActionOwner,
+    groupIdHex: String,
+) {
+    if (chatListActionSessionIsCurrent(owner)) reprojectAfterAction(groupIdHex)
+}
+
 /** Updates retained native rows without inserting an off-window command result into the bounded list. */
 internal fun ChatsController.applyChatListActionRow(row: ChatListRowFfi?) {
-    if (row != null && containsGroup(row.groupIdHex)) applyChatListRow(row) else scheduleRecompute()
+    when {
+        row == null -> reprojectAfterAction(groupIdHex = null)
+        containsGroup(row.groupIdHex) -> applyChatListRow(row)
+        else -> reprojectAfterAction(row.groupIdHex)
+    }
 }
 
 /**
@@ -119,6 +131,15 @@ internal suspend fun <T> ChatsController.runAdmittedChatListAction(
     }.onFailure {
         if (BuildConfig.DEBUG) Log.w("DMChatsController", "$label failed", it)
     }.getOrDefault(false)
+
+/** Shows the user's finished pin or unpin of [groupIdHex], whether or not the chat has a loaded row. */
+internal fun ChatsController.applyPinAction(
+    state: ChatPinStateFfi,
+    groupIdHex: String,
+) {
+    applyPinState(state)
+    reprojectAfterAction(groupIdHex)
+}
 
 /**
  * Fold the engine's normalized pin order into the held rows so the list

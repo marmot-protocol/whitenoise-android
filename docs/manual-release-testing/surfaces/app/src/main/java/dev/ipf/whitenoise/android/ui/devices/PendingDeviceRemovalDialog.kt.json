@@ -1,0 +1,81 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PendingDeviceRemovalDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "fun PendingDeviceRemovalDialog(",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Pending removal title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "R.string.device_action_link_pending",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Pending removal with the approver unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "R.string.device_link_pending_approver_unknown",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Pending removal with this device approving",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "R.string.device_link_pending_approver_here",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Pending removal naming an unlabeled approver",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "R.string.linked_devices_unnamed",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Pending removal naming another approving device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "R.string.device_link_pending_approver_named",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Pending removal cleanup eligibility",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "R.string.device_link_pending_cleanup_window",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Pending removal recovery steps",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "R.string.device_link_pending_next_step",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Dismiss pending removal guidance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+        "anchor": "R.string.ok",
+        "test_ids": [
+          "SET-064"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

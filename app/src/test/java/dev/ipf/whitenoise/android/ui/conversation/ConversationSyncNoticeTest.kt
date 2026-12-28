@@ -4,7 +4,9 @@ import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.GroupSyncIndicator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Which single sync line a conversation shows for its recovery facts and live sync activity. */
@@ -15,17 +17,27 @@ class ConversationSyncNoticeTest {
         assertNull(notice())
     }
 
-    /** A parked chat outranks live activity, offers Details for the card, and carries the activity into the sheet. */
+    /** A confirmed sync stall can explain itself even without a recovery card. */
+    @Test
+    fun stalledChatOffersDetailsWithoutARecoveryCard() {
+        val stalled = checkNotNull(notice(activity = GroupSyncIndicator.Stalled))
+        assertEquals(R.string.group_sync_stalled, stalled.message)
+        assertEquals(GroupSyncIndicator.Stalled, stalled.activity)
+        assertTrue(stalled.hasDetails)
+        assertFalse(stalled.showRecoveryCard)
+    }
+
+    /** A parked chat outranks a stall, offers Details for the card, and keeps the stall in the sheet. */
     @Test
     fun parkedChatOutranksActivityAndOffersDetails() {
         assertEquals(
             ConversationSyncNotice(
                 R.string.group_convergence_parked,
                 GroupSyncIndicator.MayBeMissing,
-                details = true,
-                activity = GroupSyncIndicator.Delayed,
+                showRecoveryCard = true,
+                activity = GroupSyncIndicator.Stalled,
             ),
-            notice(activity = GroupSyncIndicator.Delayed, parked = true, cardVisible = true),
+            notice(activity = GroupSyncIndicator.Stalled, parked = true, cardVisible = true),
         )
     }
 
@@ -56,19 +68,22 @@ class ConversationSyncNoticeTest {
         )
     }
 
-    /** In an empty chat the inline card is already in view, so the line shows only live activity. */
+    /** In an empty chat the inline card is already in view, so Details covers only the stall. */
     @Test
     fun emptyChatLeavesRecoveryToTheInlineCard() {
         assertNull(notice(parked = true, cardVisible = true, transcriptEmpty = true))
-        assertEquals(
-            GroupSyncIndicator.Stalled,
-            notice(
-                activity = GroupSyncIndicator.Stalled,
-                parked = true,
-                cardVisible = true,
-                transcriptEmpty = true,
-            )?.indicator,
-        )
+        val stalled =
+            checkNotNull(
+                notice(
+                    activity = GroupSyncIndicator.Stalled,
+                    parked = true,
+                    cardVisible = true,
+                    transcriptEmpty = true,
+                ),
+            )
+        assertEquals(R.string.group_sync_stalled, stalled.message)
+        assertTrue(stalled.hasDetails)
+        assertFalse(stalled.showRecoveryCard)
     }
 
     /** An unrecoverable chat already explains itself and shows no sync line. */

@@ -3,9 +3,9 @@ name: presentation-modal-trust-upgrade
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: "Dismiss"
+    text: "Stop waiting"
 - tapOn:
-    text: "Dismiss"
+    text: "Stop waiting"
 - assertVisible:
     text: "Stop waiting for this chat\\?"
 - tapOn:
@@ -13,9 +13,9 @@ name: presentation-modal-trust-upgrade
 - assertNotVisible:
     text: "Stop waiting for this chat\\?"
 - assertVisible:
-    text: "Dismiss"
+    text: "Stop waiting"
 - tapOn:
-    text: "Dismiss"
+    text: "Stop waiting"
 - assertVisible:
     text: "Stop waiting for this chat\\?"
 - tapOn:

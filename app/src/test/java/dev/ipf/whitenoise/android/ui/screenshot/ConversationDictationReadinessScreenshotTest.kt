@@ -199,6 +199,49 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
             ConversationDictationFailure.MicrophoneMuted,
         )
 
+    /** A missing speech model says what to set up and offers the speech app instead of a bare retry. */
+    @Test fun missingSpeechModelOffersTheSpeechAppLight() =
+        captureSpeechModelFailure(
+            "dictation_speech_model_needed_light.png",
+            ConversationDictationFailure.SpeechModelNeeded,
+        )
+
+    /** A model that is still downloading asks for patience on pure black. */
+    @Test fun downloadingSpeechModelAmoled() =
+        captureSpeechModelFailure(
+            "dictation_speech_model_downloading_amoled.png",
+            ConversationDictationFailure.SpeechModelDownloading,
+            darkTheme = true,
+            amoled = true,
+        )
+
+    /** An unsupported language keeps its recovery reachable with large mirrored text. */
+    @Test fun unsupportedSpeechLanguageLargeFontRtlDark() =
+        captureSpeechModelFailure(
+            "dictation_speech_language_unsupported_large_font_rtl_dark.png",
+            ConversationDictationFailure.SpeechLanguageUnsupported,
+            fontScale = 2f,
+            rtl = true,
+            darkTheme = true,
+        )
+
+    /** Renders a refused start whose only useful recovery is the installed speech app. */
+    private fun captureSpeechModelFailure(
+        name: String,
+        failure: ConversationDictationFailure,
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
+        darkTheme: Boolean = false,
+        amoled: Boolean = false,
+    ) {
+        val fixture = fixture(appOwned = true)
+        fixture.platform.listener.onError(failure)
+        capture(fixture, name, fontScale, rtl, darkTheme, amoled)
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.dictation_open_speech_service))
+            .assertIsDisplayed()
+    }
+
     private fun captureFailure(
         name: String,
         failure: ConversationDictationFailure,

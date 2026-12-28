@@ -41,7 +41,6 @@ private const val PROGRESS_FILL_ALPHA = 0.6f
  * Where the reader is: a thin track filled to the reader's position, the position as text, the screen list and the
  * next step, which names the screen that follows or reads Done on the last one.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun LearnScreenFooter(
     index: Int,
@@ -87,7 +86,6 @@ internal fun LearnScreenFooter(
 }
 
 /** Draws the position quietly, with the adjacent text carrying the accessible progress value. */
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnScreenProgress(target: Float) {
     val progress by animateFloatAsState(target, label = "learnProgress")

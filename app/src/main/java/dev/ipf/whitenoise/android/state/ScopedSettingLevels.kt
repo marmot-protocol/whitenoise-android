@@ -53,3 +53,23 @@ internal fun <T : Any> WhiteNoiseAppState.updateSettingInChat(
     val owner = settingOwner(accountRef) ?: return
     updateSetting(key, SettingScope.Chat(owner, groupIdHex), value)
 }
+
+/**
+ * Saves like [saveSetting] without blocking the caller; a failed save keeps the old value and says so. Saves commit in
+ * the order they were requested, so the last of several quick edits is the one that stays.
+ */
+internal fun <T : Any> WhiteNoiseAppState.updateSetting(
+    key: SettingKey<T>,
+    at: SettingScope,
+    value: T?,
+) {
+    enqueueSettingSave { saveSetting(key, at, value) }
+}
+
+/** Resolve inside the save queue so a second tap reverses the first even before the UI observes its commit. */
+internal fun WhiteNoiseAppState.toggleSetting(
+    key: SettingKey<Boolean>,
+    at: SettingScope,
+) {
+    enqueueSettingSave { saveSetting(key, at, !resolveSetting(key, at).value) }
+}

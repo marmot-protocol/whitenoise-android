@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -43,8 +44,13 @@ class NativeAttachmentFeedTest {
         }
 
         /** Delivers one complete one-target replacement. */
-        fun deliver(state: AttachmentTransferStateFfi) {
-            deliveries.trySend(Result.success(AttachmentTransferSnapshotFfi(listOf(status(state)))))
+        fun deliver(
+            state: AttachmentTransferStateFfi,
+            policyBlockReason: PolicyBlockReasonFfi? = null,
+        ) {
+            deliveries.trySend(
+                Result.success(AttachmentTransferSnapshotFfi(listOf(status(state, policyBlockReason)))),
+            )
         }
 
         /** Makes the next read fail with the engine's own typed error. */
@@ -269,17 +275,98 @@ class NativeAttachmentFeedTest {
             assertEquals(AttachmentTransferStateFfi.READY, states.last())
         }
 
+    /** Policy-block reasons from immediate demand refusal, active feeds, and paused exits survive on the exception. */
+    @Test
+    fun `policy block reason is preserved across immediate demand, queued feed, and paused exit`() =
+        runBlocking {
+            val demandFeed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+            val demandFailure =
+                assertThrows(NativeAttachmentTerminalException::class.java) {
+                    runBlocking {
+                        awaitNativeAttachment(
+                            open = { demandFeed },
+                            demandPolicyBlockReason = { PolicyBlockReasonFfi.UNTRUSTED_HOST },
+                        ) { AttachmentTransferStateFfi.POLICY_BLOCKED }
+                    }
+                }
+            assertEquals(AttachmentTransferStateFfi.POLICY_BLOCKED, demandFailure.state)
+            assertEquals(PolicyBlockReasonFfi.UNTRUSTED_HOST, demandFailure.policyBlockReason)
+            assertTrue(demandFeed.closed.get())
+
+            val queuedFeed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+            queuedFeed.deliver(AttachmentTransferStateFfi.POLICY_BLOCKED, PolicyBlockReasonFfi.SIZE_LIMIT)
+            val queuedFailure =
+                assertThrows(NativeAttachmentTerminalException::class.java) {
+                    runBlocking {
+                        awaitNativeAttachment(feed = queuedFeed) { AttachmentTransferStateFfi.QUEUED }
+                    }
+                }
+            assertEquals(PolicyBlockReasonFfi.SIZE_LIMIT, queuedFailure.policyBlockReason)
+            assertTrue(queuedFeed.closed.get())
+
+            val pausedFeed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+            pausedFeed.deliver(AttachmentTransferStateFfi.POLICY_BLOCKED, PolicyBlockReasonFfi.UNTRUSTED_SENDER)
+            val pausedFailure =
+                assertThrows(NativeAttachmentTerminalException::class.java) {
+                    runBlocking {
+                        awaitNativeAttachment(open = { pausedFeed }) { AttachmentTransferStateFfi.PAUSED }
+                    }
+                }
+            assertEquals(PolicyBlockReasonFfi.UNTRUSTED_SENDER, pausedFailure.policyBlockReason)
+            assertTrue(pausedFeed.closed.get())
+        }
+
+    /** A typed PAUSED grace timeout preserves its policy reason, while PAUSED -> FAILED drops the old reason. */
+    @Test
+    fun `paused timeout preserves typed policy block reason and later failed clears it`() =
+        runBlocking {
+            val timeoutFeed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+            val pausedTimeout =
+                assertThrows(NativeAttachmentPausedException::class.java) {
+                    runBlocking {
+                        awaitNativeAttachment(
+                            open = { timeoutFeed },
+                            pausedGraceMillis = PAUSE_GRACE_MILLIS,
+                            demandPolicyBlockReason = { PolicyBlockReasonFfi.UNTRUSTED_SENDER },
+                        ) { AttachmentTransferStateFfi.PAUSED }
+                    }
+                }
+            assertEquals(PolicyBlockReasonFfi.UNTRUSTED_SENDER, pausedTimeout.policyBlockReason)
+            assertEquals(PolicyBlockReasonFfi.UNTRUSTED_SENDER, pausedTimeout.nativePolicyBlockReason())
+            assertTrue(timeoutFeed.closed.get())
+
+            val failedFeed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+            failedFeed.deliver(AttachmentTransferStateFfi.PAUSED, PolicyBlockReasonFfi.UNTRUSTED_SENDER)
+            failedFeed.deliver(AttachmentTransferStateFfi.FAILED, policyBlockReason = null)
+            val failedAfterPause =
+                assertThrows(NativeAttachmentTerminalException::class.java) {
+                    runBlocking {
+                        awaitNativeAttachment(
+                            open = { failedFeed },
+                            demandPolicyBlockReason = { PolicyBlockReasonFfi.UNTRUSTED_SENDER },
+                        ) { AttachmentTransferStateFfi.PAUSED }
+                    }
+                }
+            assertEquals(AttachmentTransferStateFfi.FAILED, failedAfterPause.state)
+            assertEquals(null, failedAfterPause.policyBlockReason)
+            assertEquals(null, failedAfterPause.nativePolicyBlockReason())
+            assertTrue(failedFeed.closed.get())
+        }
+
     private companion object {
-        fun status(state: AttachmentTransferStateFfi) =
-            AttachmentTransferStatusFfi(
-                reference = null,
-                state = state,
-                policyBlockReason = null,
-                attempt = 0u,
-                received = 0u,
-                total = null,
-                retryAt = null,
-            )
+        /** Builds one native status with an optional typed policy-block reason. */
+        fun status(
+            state: AttachmentTransferStateFfi,
+            policyBlockReason: PolicyBlockReasonFfi? = null,
+        ) = AttachmentTransferStatusFfi(
+            reference = null,
+            state = state,
+            policyBlockReason = policyBlockReason,
+            attempt = 0u,
+            received = 0u,
+            total = null,
+            retryAt = null,
+        )
 
         const val WAIT_MILLIS = 5_000L
         const val PAUSE_GRACE_MILLIS = 200L

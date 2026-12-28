@@ -94,7 +94,6 @@ internal fun speechRateChoices(
             onClick = onCustom,
         )
 
-@Suppress("FunctionNaming")
 @Composable
 internal fun TtsCustomRateEditor(
     initialRate: Float,

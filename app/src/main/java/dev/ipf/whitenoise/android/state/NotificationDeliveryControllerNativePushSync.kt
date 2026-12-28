@@ -39,9 +39,15 @@ internal suspend fun NotificationDeliveryController.syncNativePushRegistration(
         false
     }
 
-/** Retains required sign-out cleanup while permission loss pauses registration and fallback mutation. */
+/**
+ * Retains required sign-out cleanup while hidden notifications pause registration and fallback mutation: a lost
+ * permission, or below Android 13 the app's switch off. A running Keep connected stops, since it may not run without
+ * notifications, but the choice stays so it returns with them (#6381). Only delivery reconciliation and a switch read
+ * while the app is open reach this, and a background service start does neither, so a push wake cannot stop itself.
+ */
 internal suspend fun NotificationDeliveryController.pauseNotificationDeliveryReconciliation(): Boolean {
     nativePushFallback.invalidateAll()
+    if (backgroundConnectionEnabled) nativePushFallbackPlatform.stopBackgroundConnection()
     return nativePushSyncMutex.withLock {
         settlingFcmAutoInitOnCancel {
             drainPendingPushClears()
@@ -63,13 +69,7 @@ internal suspend fun NotificationDeliveryController.isAlreadySyncedForCurrentTok
         if (accountRefs.isEmpty()) return@withLock false
         val config = pushServerConfigProvider() ?: return@withLock false
         if (!nativePushCapability(config).isAvailable) return@withLock false
-        val expected =
-            PushFingerprint(
-                platform = PushPlatformFfi.FCM,
-                token = token,
-                serverPubkeyHex = config.serverPubkeyHex,
-                relayHint = config.relayHint,
-            )
+        val expected = fcmPushFingerprint(token, config)
         accountRefs.all { account -> perAccountSyncedFingerprints[account] == expected }
     }
 
@@ -112,16 +112,13 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationIfE
     val config = pushServerConfigProvider()
     val capability = nativePushCapability(config)
     if (!capability.isAvailable) {
+        var reconciled = false
         try {
-            return reconcileUnavailableNativePushFallback(capability, accountRefs)
+            reconciled = reconcileUnavailableNativePushFallback(capability, accountRefs)
+            return reconciled
         } finally {
-            // Once the fallback has moved every account off native push, Firebase must stop refreshing a
-            // token. A cancelled fallback may already have committed a native disable, so this always runs.
-            // Unreadable demand records a pending sync retry since the fallback may have cleared the marker.
-            withContext(NonCancellable) {
-                val demand = disableFcmAutoInitWithoutNativeDemand(accountRefs)
-                if (demand == NativePushDemand.Unknown || demand == null) recordPendingRegistrationSync()
-            }
+            // A cancelled fallback may already have committed a native disable, so this always runs.
+            withContext(NonCancellable) { settleUnavailableNativePushSync(accountRefs, reconciled) }
         }
     }
     config ?: return false
@@ -132,6 +129,7 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationIfE
 
 /**
  * The caller holds the sync mutex through every account and the atomic pending-marker acknowledgement.
+ * Every account is tried even when an earlier one fails, and the marker is kept until all are done (#6353).
  * No token is read unless at least one account still needs native delivery (#4081).
  */
 @Suppress("ReturnCount")
@@ -169,8 +167,9 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationFor
             ) &&
             operationIsCurrent()
     }
-    return tokenIsCurrent() &&
-        accountRefs.all { account -> syncPushForAccount(account, config, token, tokenIsCurrent) } &&
+    if (!tokenIsCurrent()) return false
+    val unregistered = accountRefs.filterNot { account -> syncPushForAccount(account, config, token, tokenIsCurrent) }
+    return unregistered.isEmpty() &&
         tokenIsCurrent() &&
         acknowledgeRegistrationSyncUnlessUnsettled(token, autoInitDeferred, operationIsCurrent) &&
         retryStored
@@ -242,30 +241,25 @@ private suspend fun NotificationDeliveryController.syncPushForAccount(
     withContext(pushWakeStorageDispatcher) {
         pushTokenStore.syncOutcomeBeforeRegistration(account, settings.nativePushEnabled)
     }?.let { return it }
-    val fingerprint =
-        PushFingerprint(
-            platform = PushPlatformFfi.FCM,
-            token = token,
-            serverPubkeyHex = config.serverPubkeyHex,
-            relayHint = config.relayHint,
-        )
+    val fingerprint = fcmPushFingerprint(token, config)
     if (perAccountSyncedFingerprints[account] == fingerprint) return true
     return runCatching {
         val syncResult =
             host.marmotIo {
                 if (!pushTokenStore.registrationAllowed() || !tokenIsCurrent()) throw PushTokenStorageException()
-                upsertPushRegistration(
+                upsertPushRegistrationV2(
                     accountRef = account,
                     platform = PushPlatformFfi.FCM,
                     rawToken = token,
                     serverPubkeyHex = config.serverPubkeyHex,
+                    serverKemPk = config.serverKemPublicKeyBytes(),
                     relayHint = config.relayHint,
                 )
             }
         logPushRegistrationShareOutcome("upsert", account, syncResult.share)
         // Re-read settings: a concurrent `setNativePushEnabled(false)` or
         // sign-out could have flipped the flag (and cleared the cache)
-        // while upsertPushRegistration was suspended. If push is no
+        // while upsertPushRegistrationV2 was suspended. If push is no
         // longer enabled, do NOT write the fingerprint back — otherwise
         // the cache restores a stale entry and the next enable
         // short-circuits without re-registering. Roll back instead.

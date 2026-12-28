@@ -91,7 +91,7 @@ class PersonGroupsMembershipLifetimeTest {
     @Test fun committedRemovalRefreshesParentAfterChildRetiresWithoutChildFeedback() =
         runTest {
             val state = MembershipVisitState(PersonProfileOwner { true })
-            state.busy = true
+            state.removingGroupId = "group"
             state.owner.dispose()
             var refreshes = 0
             var feedback = 0

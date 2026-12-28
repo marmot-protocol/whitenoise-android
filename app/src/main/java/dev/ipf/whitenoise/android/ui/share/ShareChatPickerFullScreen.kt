@@ -37,7 +37,6 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.SharePayload
-import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ErrorPresentation
@@ -132,18 +131,18 @@ private fun ShareChatPickerScaffold(
     onOpenEmojiSet: ((String) -> Unit)?,
 ) {
     val filter = remember(requestId, pickerState.selectedAccountRef) { DestinationFolderFilterState() }
-    val folders = rememberShareChatPickerFolders(pickerState)
+    val folders = rememberShareChatPickerFolders(pickerState, filter.folderId)
     val activeSelected = if (filter.reviewingSelected) pickerState.selected else emptyList()
     val filteredTargets =
         remember(
             presentedTargets,
             pickerState.query,
-            folders,
+            folders.rows,
             filter.folderId,
             filter.reviewingSelected,
             activeSelected,
         ) {
-            filter.filterTargets(pickerState.filtered(presentedTargets), folders, activeSelected) {
+            filter.filterTargets(pickerState.filtered(presentedTargets), folders.rows, activeSelected) {
                 it.item.group.groupIdHex
             }
         }
@@ -191,16 +190,21 @@ private fun ShareChatPickerScaffold(
     }
 }
 
-/** Reads the current sending account's folders and eligible destination rows. */
+/** Reads the current sending account's folders and completeness from the picker's own controller. */
 @Composable
-private fun rememberShareChatPickerFolders(pickerState: ShareChatPickerState) =
-    rememberDestinationFolderRows(
-        pickerState.appState,
-        pickerState.targets,
-        pickerState.selectedAccountRef,
-        pickerState.selectedAccountIdHex,
-        pickerState.memberSnapshotsRevision,
-    )
+private fun rememberShareChatPickerFolders(
+    pickerState: ShareChatPickerState,
+    folderId: String?,
+) = rememberDestinationFolderBundle(
+    appState = pickerState.appState,
+    targets = pickerState.targets,
+    accountRef = pickerState.selectedAccountRef,
+    accountIdHex = pickerState.selectedAccountIdHex,
+    memberRevision = pickerState.memberSnapshotsRevision,
+    folderId = folderId,
+    targetsComplete = pickerState.targetsComplete,
+    controller = pickerState.accountController,
+)
 
 @Composable
 private fun rememberShareChatPickerPresentations(
@@ -258,20 +262,11 @@ private fun rememberShareChatPickerPresentations(
 private fun ShareChatPickerContent(
     pickerState: ShareChatPickerState,
     filteredTargets: List<ShareChatPickerTargetPresentation>,
-    folders: List<Pair<ChatFolder, List<String>>>,
+    folders: DestinationFolderBundle,
     filter: DestinationFolderFilterState,
     listState: LazyListState,
     padding: PaddingValues,
 ) {
-    val folderComplete =
-        pickerState.targetsComplete &&
-            destinationFolderInputsComplete(
-                pickerState.appState,
-                pickerState.targets,
-                pickerState.selectedAccountRef,
-                filter.folderId,
-                folders,
-            )
     // Choose the header layout before the footer's IME padding reduces the scrollable viewport.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compactHeight = maxHeight < 480.dp
@@ -281,7 +276,7 @@ private fun ShareChatPickerContent(
             pickerState = pickerState,
             filteredTargets = filteredTargets,
             browsingFiltered = filter.folderId != null || filter.reviewingSelected,
-            targetsComplete = folderComplete,
+            targetsComplete = folders.complete,
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
             listState = listState,
         ) {
@@ -326,7 +321,7 @@ private fun ShareChatPickerContent(
                     query = pickerState.query,
                     onQueryChange = { pickerState.query = it },
                     placeholder = R.string.share_search_chats,
-                    folders = folders,
+                    folders = folders.rows,
                     filter = filter,
                     selected = pickerState.selected,
                     horizontal = horizontalFilters,
@@ -457,7 +452,7 @@ private class ShareChatPickerState(
     val error: ErrorPresentation?,
     val memberSnapshotsRevision: Long,
     private val selectedAccountRefState: MutableState<String?>,
-    private val accountController: ChatsController?,
+    val accountController: ChatsController?,
     private val retryLoadAction: () -> Unit,
     val previewText: String,
     val attachmentCount: Int,

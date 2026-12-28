@@ -11,6 +11,14 @@
           "MSG-046",
           "SYS-016"
         ]
+      },
+      {
+        "surface": "One add or remove at a time per sticker pack",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/Stickers.kt",
+        "anchor": "suspend fun changeOnce(",
+        "test_ids": [
+          "MSG-046"
+        ]
       }
     ]
   },

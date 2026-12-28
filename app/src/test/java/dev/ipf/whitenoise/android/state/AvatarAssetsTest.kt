@@ -105,6 +105,28 @@ class AvatarAssetsTest {
         assertTrue(missing(AvatarAcquisitionStateFfi.RETRY_SCHEDULED).wantsAcquisition())
     }
 
+    /**
+     * A picture MDK holds has nothing to draw or cache but is still asked for, so an engine that starts to allow its
+     * host can store it. Once stored it draws and is asked for no more (#6081).
+     */
+    @Test
+    fun aHeldPictureIsAskedForUntilItIsReleasedAndStored() {
+        val held =
+            asset(
+                AvatarAvailabilityFfi.MISSING,
+                reference = null,
+                acquisition = AvatarAcquisitionStateFfi.HELD_FOR_POLICY,
+            )
+        assertFalse(held.isRenderable())
+        assertNull(held.cacheKey("acct"))
+        assertTrue(held.wantsAcquisition())
+
+        val released = asset(AvatarAvailabilityFfi.READY, revision = 2uL)
+        assertTrue(released.isRenderable())
+        assertEquals("marmot-avatar:acct:ref-1@2", released.cacheKey("acct"))
+        assertFalse(released.wantsAcquisition())
+    }
+
     private fun missing(acquisition: AvatarAcquisitionStateFfi): AvatarAssetFfi {
         val availability = AvatarAvailabilityFfi.MISSING
         return asset(availability, acquisition = acquisition)

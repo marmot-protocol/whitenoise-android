@@ -70,8 +70,8 @@ internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
     return try {
         val hiddenIds =
             withContext(Dispatchers.IO) {
-                hiddenMessageIdsInGroup(context.accountRef, context.groupIdHex)
-            }
+                hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex)
+            } ?: return ProfileGroupLastMessageResult.Unavailable
         readLatestGroupMemberMessage(
             groupIdHex = context.groupIdHex,
             senderIdHex = sender,

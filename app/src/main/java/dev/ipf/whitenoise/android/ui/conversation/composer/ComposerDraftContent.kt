@@ -47,7 +47,10 @@ internal fun ComposerDraftEditor(
     content(field, generation, emoji)
 }
 
-/** Subscribes the translation preview owner to draft changes without invalidating composer controls. */
+/**
+ * Subscribes the translation preview owner to draft changes without invalidating composer controls. The text of a
+ * sent message being edited is not the draft, so it never reaches the translation.
+ */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ComposerDraftTranslationSync(
@@ -55,6 +58,7 @@ internal fun ComposerDraftTranslationSync(
     textState: ComposerTextState,
     dictating: Boolean,
 ) {
+    if (textState.editOwnerId != null) return
     ComposerTranslationSync(translation, textState.valueState.value.text, dictating)
 }
 

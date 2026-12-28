@@ -44,7 +44,21 @@ object RecipientSearch {
         /** The profile field live discovery matched, so an engine key hit ranks as a key. */
         val searchMatchedField: MatchedFieldFfi? = null,
         val isFollowing: Boolean = false,
+        /** False for a generated display label; published aliases still receive name tiers. */
+        val displayNameIsRealName: Boolean = true,
+        /** True for someone a requested directory search added, who lists below everyone already shown. */
+        val isDirectoryOnly: Boolean = false,
+        /** True when the active account gave this person a private nickname. */
+        val hasNickname: Boolean = false,
+        /** True when the user looked this person up in the directory or by their key, known before or not. */
+        val isLookedUp: Boolean = false,
     ) {
+        /**
+         * Someone the user has a chat or group with, follows or nicknamed. MDK keeps the profiles a directory
+         * search finds, so being on this device does not by itself mean the user knows the person.
+         */
+        internal val isKnownPerson: Boolean get() = source != null || isFollowing || hasNickname
+
         @Volatile
         @Transient
         private var cachedSearchIndex: CandidateSearchIndex? = null
@@ -66,7 +80,9 @@ object RecipientSearch {
                     names.add(f)
                 }
             }
-            addLabel(displayName)
+            if (displayNameIsRealName || PeoplePickerRanking.isKeyLabel(displayName, npub, accountIdHex)) {
+                addLabel(displayName)
+            }
             addLabel(searchProfile?.displayName)
             addLabel(searchProfile?.name)
             val nip05 = searchProfile?.nip05?.let(::folded)
@@ -103,6 +119,8 @@ object RecipientSearch {
      *   four characters, or an engine match, ranked by [PeoplePickerRanking]:
      *   exact name, name or username prefix, name or username substring, other
      *   directory matches, then key-only rows (stable within each tier, #4480).
+     *   People the user knows come before everyone else, except that a key-only
+     *   match never passes a name match.
      */
     fun browse(
         query: String,
@@ -128,7 +146,7 @@ object RecipientSearch {
             }
         }
         if (needle.isEmpty()) return eligible
-        return PeoplePickerRanking.ranked(eligible) { candidate ->
+        return PeoplePickerRanking.ranked(eligible, isPreferred = { it.isKnownPerson }) { candidate ->
             val index = candidate.searchIndex()
             matchTier(candidate, index, needle, preMatched.isNotEmpty() && index.normalizedAccountIdHex in preMatched)
         }
@@ -140,7 +158,7 @@ object RecipientSearch {
      * key and a NIP-05 local part counts as a username. An engine match on profile
      * text ranks as another match and one on a key field as a key; any other engine
      * match ranks as another match only when no local key signal applies, so a name
-     * field whose value is the person's own key still ranks as a key.
+     * field whose value is the person's own key still ranks as a key. Generated labels rank below names.
      */
     private fun matchTier(
         candidate: Candidate,
@@ -157,6 +175,10 @@ object RecipientSearch {
         return when {
             nameTier != null -> nameTier
             index.nip05?.contains(needle) == true || engineTextHit -> PeoplePickerRanking.Tier.OtherMatch
+            !candidate.displayNameIsRealName &&
+                folded(candidate.displayName).contains(needle) &&
+                !PeoplePickerRanking.isKeyLabel(candidate.displayName, candidate.npub, candidate.accountIdHex) ->
+                PeoplePickerRanking.Tier.OtherMatch
             matchesKeySignal(index, needle, engineKeyHit) -> PeoplePickerRanking.Tier.KeyOnly
             preMatched -> PeoplePickerRanking.Tier.OtherMatch
             else -> null
@@ -179,11 +201,18 @@ object RecipientSearch {
         val mergedKnown =
             known.map { candidate ->
                 discoveredById[candidate.accountIdHex.normalized()]?.let { remote ->
+                    val adoptRemoteName =
+                        !candidate.displayNameIsRealName &&
+                            remote.displayNameIsRealName &&
+                            remote.displayName.isNotBlank()
                     candidate.copy(
+                        displayName = if (adoptRemoteName) remote.displayName else candidate.displayName,
+                        displayNameIsRealName = candidate.displayNameIsRealName || adoptRemoteName,
                         searchProfile = remote.searchProfile,
                         searchRadius = remote.searchRadius,
                         searchMatchedField = remote.searchMatchedField,
                         isFollowing = remote.isFollowing,
+                        isLookedUp = remote.isLookedUp,
                     )
                 } ?: candidate
             }
@@ -209,7 +238,10 @@ object RecipientSearch {
             ).map { it.value }
     }
 
-    /** Enrich known people before filtering so discovery-only matches retain local chat provenance. */
+    /**
+     * Enrich known people before filtering so discovery-only matches retain local chat provenance. People only
+     * the public directory returned follow everyone else, so a requested lookup never pushes a known row down.
+     */
     fun mergeAndBrowse(
         query: String,
         known: List<Candidate>,
@@ -224,22 +256,25 @@ object RecipientSearch {
             activeAccountIdHex = activeAccountIdHex,
             excludeAccountIdHexes = excludeAccountIdHexes,
             preMatchedAccountIdHexes = discovered.mapTo(HashSet()) { it.accountIdHex.normalized() },
-        )
+        ).sortedBy { it.isDirectoryOnly }
 
     /** Maps directory matches using the selected searcher's explicit direct-follow flag. */
     fun discoveredCandidates(results: List<UserDirectorySearchResultFfi>): List<Candidate> =
         sortedUniqueResults(results).map { result ->
+            val publishedName =
+                ProfileSanitizer.displayName(result.profile?.displayName)
+                    ?: ProfileSanitizer.displayName(result.profile?.name)
             Candidate(
                 accountIdHex = result.accountIdHex.normalized(),
-                displayName =
-                    ProfileSanitizer.displayName(result.profile?.displayName)
-                        ?: ProfileSanitizer.displayName(result.profile?.name)
-                        ?: IdentityFormatter.short(result.npub),
+                displayName = publishedName ?: IdentityFormatter.short(result.npub),
                 npub = result.npub,
                 searchProfile = result.profile,
                 searchRadius = result.radius,
                 searchMatchedField = result.matchedField,
                 isFollowing = result.isFollowedBySearcher,
+                displayNameIsRealName =
+                    publishedName != null &&
+                        !PeoplePickerRanking.isKeyLabel(publishedName, result.npub, result.accountIdHex),
             )
         }
 
@@ -343,5 +378,9 @@ fun withLocalRecipientDisplayNames(
 ): List<RecipientSearch.Candidate> =
     candidates.map { candidate ->
         val nickname = ProfileSanitizer.displayName(localNickname(candidate.accountIdHex))
-        if (nickname == null || nickname == candidate.displayName) candidate else candidate.copy(displayName = nickname)
+        if (nickname == null) {
+            candidate
+        } else {
+            candidate.copy(displayName = nickname, displayNameIsRealName = true, hasNickname = true)
+        }
     }

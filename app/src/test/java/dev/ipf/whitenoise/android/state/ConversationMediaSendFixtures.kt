@@ -96,13 +96,10 @@ internal suspend fun finishMediaFixture(
     state: WhiteNoiseAppState,
 ) = withContext(NonCancellable) {
     val chats = state.chatsController
-    val controllerScopes = controller?.let(::fixtureScopes).orEmpty()
-    val scopes = controllerScopes + fixtureScopes(state) + chats?.let(::fixtureScopes).orEmpty()
+    val controllerScopes = listOfNotNull<Any>(controller, chats).flatMap(::fixtureScopes)
     controller?.onCleared()
     chats?.onCleared()
-    val jobs = (listOf(state.ttsAutoReadWatcher) + scopes.map { it.coroutineContext.job }).distinct()
-    jobs.forEach { it.cancel() }
-    jobs.forEach { it.join() }
+    cancelAndJoinOwnedScopes(listOf(state), controllerScopes.map { it.coroutineContext.job })
 }
 
 /** Builds a single account owner with process-local drafts and no real relay connection. */
@@ -117,6 +114,18 @@ internal fun scriptedMediaSendAppState(
     marmotIoDispatcher: CoroutineDispatcher,
     marmot: MarmotInterface,
 ) = mediaSendAppState(marmotIoDispatcher, marmot)
+
+/** Minimal native boundary reporting an empty draft for file-backed reply queue tests. */
+internal fun emptyDraftMarmot(): MarmotInterface {
+    val empty = SelectedMessageDraftFfi(mediaReplyRevisionStub(), null)
+    return nativeBoundary { method, _ ->
+        when (method) {
+            "selectedMessageDraft" -> empty
+            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            else -> error("Unexpected call: $method")
+        }
+    }
+}
 
 /** One account owner with process-local drafts, whose native calls reach [marmot] or fail without one. */
 private fun mediaSendAppState(
@@ -399,7 +408,8 @@ internal object ConversationMediaSendFixtures {
         cancelBeforeUpload: Boolean = false,
         replyTarget: String? = null,
     ) = runTest {
-        val calls = mutableListOf<String>()
+        // Background profile lookups reach this fake from IO threads while the test reads it.
+        val calls = CopyOnWriteArrayList<String>()
         var uploadedRequest: MediaUploadRequestFfi? = null
         lateinit var controller: ConversationController
         val reference = mediaReference().copy(fileName = fileName, mediaType = mediaType)

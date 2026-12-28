@@ -1,18 +1,32 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.chatsControllerFiles
-import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerFiles
-import dev.ipf.whitenoise.android.conversationControllerSource
-import dev.ipf.whitenoise.android.mainSourceFile
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.notificationDeliveryControllerFiles
-import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class StalenessGuardCoverageTest {
+    /** A pending commit read must retain both latest-wins and conversation ownership before publication. */
+    @Test
+    fun pendingCommitReadsFenceTheirPublication() {
+        val source = productionSource("GroupPendingCommitWatch.kt")
+        val body = source.functionSection("readOnce")
+        assertTrue("pending reads must use the shared primitive", "private val reads = StalenessGuard()" in source)
+        val read = body.indexOf("val result = read()")
+        val owner = body.indexOf("if (!owns())", (read + 1).coerceAtLeast(0))
+        val guard = body.indexOf("reads.runIfCurrent(captured)")
+        assertTrue("capture the read lifetime before suspending", body.indexOf("reads.capture()") in 0 until read)
+        assertTrue(
+            "recheck ownership after the read and before publication",
+            read >= 0 && owner > read && guard > owner,
+        )
+        val guarded = body.kotlinBlockFrom(body.indexOf('{', guard), "pending read publication")
+        assertTrue("the shared guard must enclose publication", "pending = result.record" in guarded)
+    }
+
     /** Keeps the audited atomic guard as the only owner of latest-wins counters. */
     @Test
     fun latestWinsStateUsesTheSharedPrimitive() {
@@ -52,6 +66,7 @@ class StalenessGuardCoverageTest {
                 "ConversationCardPostSynchronizer.kt" to listOf("dismissals", "shows"),
                 "TtsPaceTracker.kt" to listOf("engineQueueLifetime"),
                 "MessageDraftLocks.kt" to listOf("lifetimes"),
+                "GroupPendingCommitWatch.kt" to listOf("reads.capture()", "reads.runIfCurrent"),
             )
         migratedOwners.forEach { (fileName, owners) ->
             val source = sources.getValue(fileName)
@@ -80,6 +95,7 @@ class StalenessGuardCoverageTest {
         val chats = productionSource("ChatsController.kt")
         val memberFetches = productionSource("ChatsControllerMemberFetches.kt")
         val conversation = productionSource("ConversationController.kt")
+        val managementSnapshot = productionSource("ManagementSnapshotRead.kt")
         val nativePushFallback = productionSource("NativePushFallbackRuntime.kt")
         val directChatResolution = productionSource("DirectChatResolution.kt")
         val timelineSession = productionSource("ConversationTimelineSession.kt")
@@ -112,8 +128,29 @@ class StalenessGuardCoverageTest {
                     listOf("accountListLifetime.isCurrent", "stillCurrent = accountListIsCurrent"),
                 "AppLauncherShortcuts.kt:refreshPinnedConversationPresentation" to
                     listOf("isPublicationCurrent(publicationGeneration)", "runtimeGeneration == runtime"),
+                "AppProfileFollows.kt:confirm" to
+                    listOf(
+                        "follow.wanted != null || revision != appState.relationshipRevision",
+                        "!overtaken && appState.ownsHostPerformanceRuntimeOwner(runtime)",
+                    ),
+                // The two checks sendWanted relies on are pinned below, so neither can be emptied behind its name.
+                "AppProfileFollows.kt:sendWanted" to
+                    listOf("&& canSend(sending)", "!isOnCurrentRuntime(sending) -> Unit"),
+                "AppProfileFollows.kt:canSend" to
+                    listOf(
+                        "return isOnCurrentRuntime(sending) &&",
+                        "copyLifetimes.isCurrent(account, sending.copy) &&",
+                        "appState.signedInAccountEligible(account)",
+                    ),
+                "AppProfileFollows.kt:isOnCurrentRuntime" to
+                    listOf(
+                        "val current = appState.captureHostPerformanceRuntimeOwner()?.runtime",
+                        "return current === sending.runtime",
+                    ),
                 "AppProfilePresentations.kt:refreshProfile" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
+                "AppProfilePresentations.kt:requestProfile" to
+                    listOf("refreshOwner(profileCacheLifetime.capture())", "refreshProfile(id, owner)"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppStateNotificationContent.kt:processNotificationUpdate" to
@@ -216,7 +253,9 @@ class StalenessGuardCoverageTest {
                     ),
                 "ConversationController.kt:performMediaUpload" to
                     listOf("appState.trackInFlightMediaUpload", "currentCoroutineContext().ensureActive()"),
-                "ConversationController.kt:refreshManagementState" to
+                "ConversationControllerGroupManagement.kt:refreshManagementState" to
+                    listOf("refreshListedSnapshot(forMutation = false)"),
+                "ManagementSnapshotRead.kt:readManagementSnapshot" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
                 "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to
                     listOf(
@@ -255,6 +294,7 @@ class StalenessGuardCoverageTest {
                     "NotificationDeliveryController.kt" -> notificationDelivery
                     "NativePushFallbackRuntime.kt" -> nativePushFallback
                     "DirectChatResolution.kt" -> directChatResolution
+                    "ManagementSnapshotRead.kt" -> managementSnapshot
                     else -> productionSource(fileName)
                 }
             val body = source.functionSection(functionName)
@@ -340,8 +380,6 @@ class StalenessGuardCoverageTest {
                     "lock-owned authoritative settings command with rollback",
                 // The durable attempted flag makes this a one-shot orchestration, not a refresh race.
                 "AppState.kt:enableDefaultNotificationsIfReady" to "durable one-shot orchestration",
-                // Follow/unfollow is an accepted server mutation; the revision only notifies Compose afterward.
-                "AppState.kt:setProfileFollowing" to "authoritative relationship command result",
                 // Search returns a value to its caller and does not publish shared controller state.
                 "ChatsController.kt:searchOneChat" to "pure returned search result",
                 // Both leave entry points serialize the engine mutation through the group commit lock.
@@ -367,6 +405,8 @@ class StalenessGuardCoverageTest {
                 // Delete rollback is conditional on its optimistic tombstone and the commit is group-serialized.
                 "ConversationController.kt:deleteMessageResult" to
                     "serialized optimistic command with conditional rollback",
+                "ConversationController.kt:commitPreparedBatchDelete" to
+                    "single batch owner, group-serialized commit, and post-commit runtime and account ownership checks",
                 // Retry resumes one retained optimistic mutation; media retries also recheck the account session.
                 "ConversationController.kt:retryFailedSend" to "retained optimistic command ownership",
                 // Sends retain identity across routes; locked admission and caller tokens settle them.
@@ -378,6 +418,8 @@ class StalenessGuardCoverageTest {
                 "ConversationController.kt:setArchived" to "serialized command with identity reconciliation",
                 // The conversation mutation mutex serializes this group profile command.
                 "ConversationController.kt:updateGroupAvatarUrl" to "conversation mutation mutex",
+                // The conversation mutation mutex serializes group media-server commits with owner/epoch checks.
+                "ConversationController.kt:replaceGroupMediaServers" to "conversation mutation mutex",
                 // The conversation mutation mutex serializes public/encrypted image replacement.
                 "ConversationController.kt:updateGroupImage" to "conversation mutation mutex",
                 // Runs inside updateGroupImage's mutation mutex. Native entry rechecks the captured viewer owner.
@@ -405,6 +447,7 @@ class StalenessGuardCoverageTest {
         val candidates =
             asyncPublicationCandidates("AppState.kt", appState) +
                 asyncPublicationCandidates("AppProfilePresentations.kt", profilePresentations) +
+                asyncPublicationCandidates("AppProfileFollows.kt", productionSource("AppProfileFollows.kt")) +
                 asyncPublicationCandidates("AppLauncherShortcuts.kt", launcherShortcuts) +
                 asyncPublicationCandidates("AppContactDetails.kt", contactDetails) +
                 asyncPublicationCandidates("AppIdentityImport.kt", identityImport) +
@@ -428,6 +471,11 @@ class StalenessGuardCoverageTest {
                     "ConversationController.kt",
                     conversation,
                     controllerFunctionSections(conversationControllerFiles()),
+                ) +
+                asyncPublicationCandidates(
+                    "ManagementSnapshotRead.kt",
+                    conversation,
+                    managementSnapshot.functionSections(indentation = ""),
                 ) +
                 asyncPublicationCandidates("ConversationControllerGroupRecovery.kt", groupRecovery) +
                 asyncPublicationCandidates("DirectChatResolution.kt", directChatResolution) +
@@ -539,130 +587,5 @@ class StalenessGuardCoverageTest {
         assertFalse((source.replace(guard, "") + nextHelper).hasPinMoveSettlementFence())
         val publish = "applyPinState(ChatPinStateFfi(confirmed))"
         assertFalse(source.replace("$guard\n    $publish", "$publish\n    $guard").hasPinMoveSettlementFence())
-    }
-
-    private fun String.hasPinMoveSettlementFence(): Boolean {
-        val body = functionSection("movePinnedSelection")
-        val write = body.indexOf("setPinnedChatOrder(owner.accountRef, next)")
-        val read = body.indexOf("val confirmed =", write.coerceAtLeast(0))
-        val publish = body.indexOf("applyPinState(ChatPinStateFfi(confirmed))", read.coerceAtLeast(0))
-        if (write < 0 || read < write || publish < read) return false
-        val guard =
-            Regex(
-                "if\\s*\\(\\s*confirmed\\s*==\\s*null\\s*\\|\\|\\s*" +
-                    "!controller\\.chatListActionIsCurrent\\(owner\\)\\s*\\)\\s*\\{\\s*" +
-                    "return@runExclusive\\s+ChatListPinMoveResult\\.UNCONFIRMED",
-            )
-        return guard.containsMatchIn(body.substring(read, publish))
-    }
-
-    /** Finds suspended functions that later assign mutable state owned by their class. */
-    private fun asyncPublicationCandidates(
-        fileName: String,
-        source: String,
-        sections: List<Pair<String, String>> = source.functionSections(),
-    ): Set<String> {
-        val mutableFields =
-            Regex("""(?m)^ {4}(?:(?:private|internal|public|protected)\s+)?(?:lateinit\s+)?var\s+(\w+)""")
-                .findAll(source)
-                .map { it.groupValues[1] }
-                .toSet()
-        return sections.mapNotNullTo(mutableSetOf()) { (name, body) ->
-            if ("suspend" !in body.substringBefore('(')) {
-                return@mapNotNullTo null
-            }
-            val suspensionIndex =
-                listOf(
-                    "withContext(",
-                    ".await()",
-                    "awaitAll()",
-                    "delay(",
-                    "marmotIo {",
-                    "marmotTransfer {",
-                    "marmotTransfer(",
-                ).map(body::indexOf)
-                    .filter { it >= 0 }
-                    .minOrNull()
-                    ?: return@mapNotNullTo null
-            val afterSuspension = body.substring(suspensionIndex)
-            val writesSharedField =
-                mutableFields.any { field ->
-                    Regex("""\b${Regex.escape(field)}\s*(?:=|\+=|-=|\+\+|--)""")
-                        .containsMatchIn(afterSuspension)
-                }
-            if (writesSharedField) "$fileName:$name" else null
-        }
-    }
-
-    /** Splits class members, plus the top-level extension functions of each controller topic file. */
-    private fun controllerFunctionSections(files: List<File>): List<Pair<String, String>> {
-        val (classFile, topicFiles) = files.first() to files.drop(1)
-        return classFile.readText().functionSections() +
-            topicFiles.flatMap { it.readText().functionSections(indentation = "") }
-    }
-
-    /** Splits functions at one declaration indentation into bounded source-policy windows. */
-    private fun String.functionSections(indentation: String = "    "): List<Pair<String, String>> {
-        val declarations =
-            Regex(
-                """(?m)^${Regex.escape(indentation)}(?:(?:private|internal|public|protected)\s+)?""" +
-                    """(?:(?:suspend|inline|operator|override|open)\s+)*fun\s+(?:\w+\.)?(\w+)\s*\(""",
-            ).findAll(this).toList()
-        return declarations.mapIndexed { index, match ->
-            val end = declarations.getOrNull(index + 1)?.range?.first ?: length
-            match.groupValues[1] to substring(match.range.first, end)
-        }
-    }
-
-    /** Finds the named class member or top-level helper without borrowing the next helper's guards. */
-    private fun String.functionSection(functionName: String): String =
-        (functionSections() + functionSections(indentation = "")).firstOrNull { it.first == functionName }?.second
-            ?: error("Missing function $functionName")
-
-    /** Loads the production files that own audited latest-wins paths. */
-    private fun productionSources(): Map<String, String> =
-        listOf(
-            "StalenessGuard.kt",
-            "AppState.kt",
-            "AppProfilePresentations.kt",
-            "AppLauncherShortcuts.kt",
-            "AppContactDetails.kt",
-            "AppIdentityImport.kt",
-            "NotificationDeliveryController.kt",
-            "ChatsController.kt",
-            "ConversationController.kt",
-            "ConversationTimelineSession.kt",
-            "ConversationMutationPresentation.kt",
-            "AccountUnreadStore.kt",
-            "AttachmentOpenCoordinator.kt",
-            "AttachmentTransferCoordinator.kt",
-            "ConversationInitialPresentationWarm.kt",
-            "ConversationCardPostSynchronizer.kt",
-            "TtsController.kt",
-            "TtsPaceTracker.kt",
-            "MessageDraftLocks.kt",
-            "MessageForwarding.kt",
-            "DirectChatResolution.kt",
-        ).associateWith(::productionSource)
-
-    /** Loads one production source; split controllers include their topic files. */
-    private fun productionSource(fileName: String): String =
-        when (fileName) {
-            "ChatsController.kt" -> chatsControllerSource()
-            "ConversationController.kt" -> conversationControllerSource()
-            "NotificationDeliveryController.kt" -> notificationDeliveryControllerSource()
-            else -> packageSource(fileName)
-        }
-
-    /** Locates one production source from either the module or repository working directory. */
-    private fun packageSource(fileName: String): String {
-        val packages = listOf("state", "audio/tts", "core", "media/editor", "notifications")
-        val root = mainSourceFile()
-        return packages
-            .asSequence()
-            .map { packageName -> File(root, "$packageName/$fileName") }
-            .firstOrNull(File::isFile)
-            ?.readText()
-            ?: error("Missing production source $fileName")
     }
 }

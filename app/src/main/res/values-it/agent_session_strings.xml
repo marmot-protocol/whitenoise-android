@@ -25,7 +25,10 @@
     <string name="agent_tool_exit_code">Codice di uscita %1$d</string>
     <string name="agent_item_running">In esecuzione</string>
     <string name="agent_tool_cwd">Cartella: %1$s</string>
-    <string name="agent_tool_output_cut">Output accorciato. Lunghezza completa: %1$d caratteri.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Output accorciato. Lunghezza completa: %1$d carattere.</item>
+        <item quantity="other">Output accorciato. Lunghezza completa: %1$d caratteri.</item>
+    </plurals>
     <string name="agent_tool_input">Input ricevuto</string>
     <string name="agent_tool_output">Output prodotto</string>
     <string name="agent_approval_answered">Risposta: %1$s</string>
@@ -80,6 +83,7 @@
     <string name="agent_selector_details">Dettagli dell’agente</string>
     <string name="agent_selector_more_settings">Altre impostazioni</string>
     <string name="agent_selector_loading">Caricamento…</string>
+    <string name="agent_selector_model_not_reported">Modello non ancora comunicato</string>
     <string name="agent_selector_description_unknown">%1$s. Opzioni dell’agente</string>
     <string name="composer_agent_commands">Comandi dell’agente</string>
     <string name="agent_command_insert">Inserisci comando</string>

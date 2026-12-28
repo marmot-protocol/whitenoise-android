@@ -12,6 +12,16 @@
           "CHL-052"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "The relay warning outlives the route that shows it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ShellRelayNotices.kt",
+        "anchor": "fun MainShellStateHolder.accountUiLocals(",
+        "test_ids": [
+          "ONB-003"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

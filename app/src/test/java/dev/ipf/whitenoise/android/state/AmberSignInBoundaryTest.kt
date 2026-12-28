@@ -54,7 +54,7 @@ class AmberSignInBoundaryTest {
         Nip55.clearAllSignerPackages(ApplicationProvider.getApplicationContext())
     }
 
-    /** A newer accepted selection during the signer UI retires the original Amber action before native I/O. */
+    /** A newer accepted selection during the signer UI retires the original Amber action before native sign-in work. */
     @Test
     fun newerSelectionDuringSignerWaitPreventsNativeAmberWork() =
         runBlocking {
@@ -71,7 +71,7 @@ class AmberSignInBoundaryTest {
             }
             val result = runCatching { fixture.state.loginWithAmber() }
             assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
-            assertTrue(fixture.calls.isEmpty())
+            assertEquals(listOf("listAccounts"), fixture.calls.toList())
             assertNull(fixture.state.amberSignInStage)
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
         }
@@ -90,6 +90,10 @@ class AmberSignInBoundaryTest {
 
             fixture.state.loginWithAmber()
 
+            assertEquals(
+                listOf("listAccounts", "accountIdHex", "beginExternalSignerOnboarding"),
+                fixture.calls.toList(),
+            )
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
         }
 
@@ -350,7 +354,7 @@ class AmberSignInBoundaryTest {
             assertEquals(AppText.Resource(R.string.toast_amber_sign_in_cancelled), fixture.state.transientNotice?.title)
             assertNull(fixture.state.toast)
             assertNull(fixture.state.amberSignInStage)
-            assertTrue(fixture.calls.isEmpty())
+            assertEquals(listOf("listAccounts"), fixture.calls.toList())
         }
 
     /** Unrelated failures retain the generic retry detail and privacy-safe report. */
@@ -366,7 +370,7 @@ class AmberSignInBoundaryTest {
             assertTrue(fixture.state.toast?.copyable == true)
             assertEquals(null, fixture.state.transientNotice)
             assertNull(fixture.state.amberSignInStage)
-            assertTrue(fixture.calls.isEmpty())
+            assertEquals(listOf("listAccounts"), fixture.calls.toList())
         }
 
     /** Verifies both failure paths never reach any account or conversation mutation. */
@@ -376,9 +380,9 @@ class AmberSignInBoundaryTest {
             fixture.state.loginWithAmber()
             val expectedCalls =
                 if (legacyFallback) {
-                    listOf("accountIdHex", "beginExternalSignerOnboarding", "loginExternalSigner")
+                    listOf("listAccounts", "accountIdHex", "beginExternalSignerOnboarding", "loginExternalSigner")
                 } else {
-                    listOf("accountIdHex", "beginExternalSignerOnboarding")
+                    listOf("listAccounts", "accountIdHex", "beginExternalSignerOnboarding")
                 }
             assertEquals(expectedCalls, fixture.calls.toList())
             assertEquals("existing", fixture.state.activeAccountRef)
@@ -407,7 +411,7 @@ class AmberSignInBoundaryTest {
         val account = AccountSummaryFfi("existing", ACCOUNT_ID, true, false, false, true, false)
         val calls = ConcurrentLinkedQueue<String>()
         val registeredSigner = AtomicReference<ExternalAccountSignerFfi?>()
-        val marmot = fakeMarmot(legacyFallback, calls, registeredSigner)
+        val marmot = fakeMarmot(account, legacyFallback, calls, registeredSigner)
         val runtime = AppMarmotRuntime(rootPath = "test", marmot = marmot)
         val state =
             WhiteNoiseAppState(
@@ -424,6 +428,7 @@ class AmberSignInBoundaryTest {
     }
 
     private fun fakeMarmot(
+        account: AccountSummaryFfi,
         legacyFallback: Boolean,
         calls: ConcurrentLinkedQueue<String>,
         registeredSigner: AtomicReference<ExternalAccountSignerFfi?>,
@@ -433,6 +438,7 @@ class AmberSignInBoundaryTest {
             arrayOf(MarmotInterface::class.java),
         ) { proxy, method, arguments ->
             when (method.name) {
+                "listAccounts" -> listOf(account).also { calls.add(method.name) }
                 "accountIdHex" -> ACCOUNT_ID.also { calls.add(method.name) }
                 "beginExternalSignerOnboarding" -> {
                     calls.add(method.name)

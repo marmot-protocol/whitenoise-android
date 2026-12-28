@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * any name at the current text size, so names wrap only between words and the grid drops to fewer columns as the
  * font grows. The grid follows the layout direction.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AgentHarnessGrid(modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
@@ -74,7 +73,6 @@ internal fun harnessColumns(
 ): Int = (MAX_COLUMNS downTo 2).firstOrNull { (availablePx - spacingPx * (it - 1)) / it >= cellPx } ?: 1
 
 /** A harness mark over its name, read by TalkBack as one item. The mark is decorative; the name is what it reads. */
-@Suppress("FunctionNaming")
 @Composable
 private fun AgentHarnessCell(
     harness: AgentHarness,

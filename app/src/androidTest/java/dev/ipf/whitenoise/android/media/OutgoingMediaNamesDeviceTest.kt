@@ -9,8 +9,8 @@ import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.ConversationAttachmentReader
 import org.junit.After
@@ -33,21 +33,12 @@ class OutgoingMediaNamesDeviceTest {
     /** Builds the production reader over the app process's real content resolver. */
     @Before
     fun setUp() {
-        val persistence =
-            object : DraftPersistence {
-                override fun read(): Map<String, String> = emptyMap()
-
-                override fun write(
-                    key: String,
-                    value: String?,
-                ) = Unit
-            }
         lateinit var state: WhiteNoiseAppState
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             state =
                 WhiteNoiseAppState(
                     context,
-                    DraftStore(persistence),
+                    DraftStore(NoOpDraftPersistence),
                     { null },
                     emptyList(),
                     null,

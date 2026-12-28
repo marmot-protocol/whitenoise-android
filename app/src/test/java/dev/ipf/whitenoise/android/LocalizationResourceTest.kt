@@ -26,6 +26,104 @@ class LocalizationResourceTest {
         assertTrue("User-visible strings use login/logout terminology: $offendingKeys", offendingKeys.isEmpty())
     }
 
+    /** Guards Support and inbox guidance against retired receiving-relay phrasing across shipped locales. */
+    @Test
+    fun defaultAndItalianStringsAvoidRetiredReceivingRelayTerminology() {
+        val resDir =
+            listOf(File("src/main/res"), File("app/src/main/res"))
+                .first { it.exists() }
+        val retiredEnglish = Regex("\\breceiving relays?\\b", RegexOption.IGNORE_CASE)
+        val englishStrings = parseStringsResource(File(resDir, "values")).strings
+        val offendingEnglish = englishStrings.filterValues { retiredEnglish.containsMatchIn(it) }.keys
+        assertTrue(
+            "Default English strings use retired receiving-relay phrasing: $offendingEnglish",
+            offendingEnglish.isEmpty(),
+        )
+        val publishNewLabel = englishStrings.getValue("developer_publish_new")
+        assertTrue(
+            "no_key_packages_found_help must cite developer_publish_new ($publishNewLabel)",
+            englishStrings.getValue("no_key_packages_found_help").contains(publishNewLabel),
+        )
+        val retiredItalian = Regex("\\brelay di ricezione\\b", RegexOption.IGNORE_CASE)
+        val offendingItalian =
+            parseStringsResource(File(resDir, "values-it"))
+                .strings
+                .filterValues { retiredItalian.containsMatchIn(it) }
+                .keys
+        assertTrue(
+            "Italian strings use retired receiving-relay phrasing: $offendingItalian",
+            offendingItalian.isEmpty(),
+        )
+        assertLocalizedSupportRelayTerminology(resDir)
+        assertChineseKeyAndSignInTerminology(resDir)
+    }
+
+    /** Ensures Support relay strings stay internally consistent with each locale's relay term. */
+    private fun assertLocalizedSupportRelayTerminology(resDir: File) {
+        val supportRelayKeys =
+            listOf(
+                "support_relays_attention",
+                "support_open_relays",
+                "support_relays_review",
+                "support_receiving_relay_required",
+                "support_relays_loading",
+                "support_relays_unavailable",
+            )
+        val spanishStrings = parseStringsResource(File(resDir, "values-es")).strings
+        val spanishRelays = Regex("\\brelays?\\b", RegexOption.IGNORE_CASE)
+        val spanishRetired = Regex("recepci", RegexOption.IGNORE_CASE)
+        val spanishRele = Regex("(?<!\\p{L})relés?(?!\\p{L})", RegexOption.IGNORE_CASE)
+        listOf("support_relays_review", "support_receiving_relay_required").forEach { key ->
+            val value = spanishStrings.getValue(key)
+            assertTrue("Spanish $key must use relé/relés: $value", !spanishRelays.containsMatchIn(value))
+            assertTrue("Spanish $key must name relé/relés: $value", spanishRele.containsMatchIn(value))
+            assertTrue("Spanish $key must avoid recepción: $value", !spanishRetired.containsMatchIn(value))
+            assertTrue("Spanish $key must cite bandeja de entrada: $value", value.contains("bandeja de entrada", true))
+        }
+        val forbiddenByLocale =
+            listOf(
+                Triple("values-pt", Regex("relés?", RegexOption.IGNORE_CASE), "Portuguese Support must use relays"),
+                Triple("values-ru", Regex("ретранслятор", RegexOption.IGNORE_CASE), "Russian Support must use реле"),
+                Triple("values-zh", Regex("中继(?!器)"), "Simplified Chinese Support must use 中继器"),
+                Triple("values-b+zh+Hant", Regex("中繼(?!站)"), "Traditional Chinese Support must use 中繼站"),
+            )
+        forbiddenByLocale.forEach { (localeDir, forbidden, message) ->
+            val strings = parseStringsResource(File(resDir, localeDir)).strings
+            supportRelayKeys.forEach { key ->
+                val value = strings.getValue(key)
+                assertTrue("$message ($key): $value", !forbidden.containsMatchIn(value))
+            }
+        }
+    }
+
+    /** Ensures Chinese key-package and Traditional Chinese sign-in copy match locale terminology. */
+    private fun assertChineseKeyAndSignInTerminology(resDir: File) {
+        val zhStrings = parseStringsResource(File(resDir, "values-zh")).strings
+        listOf("support_relays_review", "support_receiving_relay_required").forEach { key ->
+            val value = zhStrings.getValue(key)
+            assertTrue("Simplified Chinese $key must use 收件箱中继器: $value", value.contains("收件箱中继器"))
+        }
+        assertTrue(
+            "Simplified Chinese no_key_packages_found_help must cite developer_publish_new",
+            zhStrings.getValue("no_key_packages_found_help").contains(zhStrings.getValue("developer_publish_new")),
+        )
+        val zhHantStrings = parseStringsResource(File(resDir, "values-b+zh+Hant")).strings
+        listOf("support_relays_review", "support_receiving_relay_required").forEach { key ->
+            val value = zhHantStrings.getValue(key)
+            assertTrue("Traditional Chinese $key must use 收件匣中繼站: $value", value.contains("收件匣中繼站"))
+        }
+        assertTrue(
+            "Traditional Chinese no_key_packages_found_help must cite developer_publish_new",
+            zhHantStrings
+                .getValue("no_key_packages_found_help")
+                .contains(zhHantStrings.getValue("developer_publish_new")),
+        )
+        listOf("onboarding_enter_private_key", "sign_in_secret_key_help").forEach { key ->
+            val value = zhHantStrings.getValue(key)
+            assertTrue("Traditional Chinese $key must use 私鑰 instead of 私密金鑰: $value", !value.contains("私密金鑰"))
+        }
+    }
+
     @Test
     fun localizedStringFilesHaveTheSameKeysAsDefaultEnglish() {
         val resDir =
@@ -239,7 +337,7 @@ class LocalizationResourceTest {
         )
     }
 
-    /** Keeps protocol jargon out of UI copy except the explicitly named NIP-05 profile address fields. */
+    /** Keeps protocol jargon out of user-visible UI copy. */
     @Test
     fun userVisibleStringsDoNotExposeRawNipIdentifiers() {
         val resDir =
@@ -261,19 +359,52 @@ class LocalizationResourceTest {
         val offenders =
             resourceFiles.flatMap { file ->
                 userVisibleValues(file)
-                    .filter { (key, value) ->
-                        forbiddenNipPattern.findAll(value).any { match ->
-                            key != "nip_05" || match.value != "NIP-05"
-                        }
-                    }.map { (key, value) -> "${file.path}: $key=\"$value\"" }
+                    .filter { (_, value) -> forbiddenNipPattern.containsMatchIn(value) }
+                    .map { (key, value) -> "${file.path}: $key=\"$value\"" }
             }
 
         assertTrue(
-            "User-visible string values must not expose raw NIP identifiers " +
-                "(except NIP-05 in the two profile address labels). Replace other identifiers with a " +
+            "User-visible string values must not expose raw NIP identifiers. Replace other identifiers with a " +
                 "human-readable description (see #381). Offenders:\n" +
                 offenders.joinToString("\n"),
             offenders.isEmpty(),
+        )
+    }
+
+    /** Refused-invite guidance must quote the exact localized Check inbox relays button label in every locale. */
+    @Test
+    fun refusedInviteInstructionsQuoteLocalizedCheckInboxRelaysLabel() {
+        val resDir =
+            listOf(File("src/main/res"), File("app/src/main/res"))
+                .first { it.exists() }
+        val dirs =
+            buildList {
+                add(File(resDir, "values"))
+                resDir
+                    .listFiles()
+                    .orEmpty()
+                    .filter { it.isDirectory && it.name.startsWith("values-") && File(it, "strings.xml").exists() }
+                    .sortedBy { it.name }
+                    .forEach(::add)
+            }
+        val mismatches =
+            dirs.mapNotNull { dir ->
+                val strings = parseStringsResource(dir).strings
+                val checkLabel =
+                    strings["relay_health_check"]
+                        ?: return@mapNotNull "${dir.name}: missing relay_health_check"
+                val instructions =
+                    strings["group_invite_inbox_instructions_refused_terminal"]
+                        ?: return@mapNotNull "${dir.name}: missing group_invite_inbox_instructions_refused_terminal"
+                if (checkLabel !in instructions) {
+                    "${dir.name}: \"$checkLabel\" not found in \"$instructions\""
+                } else {
+                    null
+                }
+            }
+        assertTrue(
+            "Refused-invite instructions mismatch relay_health_check:\n${mismatches.joinToString("\n")}",
+            mismatches.isEmpty(),
         )
     }
 
@@ -494,6 +625,11 @@ class LocalizationResourceTest {
                 "smart_folder_group_summary",
                 // A rule's label and value, joined by a colon that only French and Chinese write differently.
                 "smart_folder_condition_summary",
+                // A widget row's account and chat names, joined by a colon that only French and Chinese write
+                // differently.
+                "widget_row_account_chat",
+                // A member name and translated device warning use the same locale-specific colon.
+                "group_member_device_warning_description",
                 // The mention control and its unread count, joined by a comma that only the Chinese locales change.
                 "conversation_jump_to_mention_label",
                 // The list separator for the people a group change affects; only the Chinese locales use "、".
@@ -554,7 +690,6 @@ class LocalizationResourceTest {
                 "message",
                 "message_info_status",
                 "mls",
-                "nip_05",
                 "no",
                 "notification_channel_messages",
                 // "Mentions" is the same word in French as in English.
@@ -665,6 +800,7 @@ class LocalizationResourceTest {
                         "about_version",
                         // "Details" is also the standard German label for additional information.
                         "setup_details",
+                        "peer_key_details",
                         // "Album" is the German word for "album", and the
                         // counted-preview format is punctuation-only here.
                         "media_album",
@@ -692,6 +828,8 @@ class LocalizationResourceTest {
                         "storage_document_destination_downloads",
                         // "Minute" is the German word for the time-picker minute field label.
                         "composer_timestamp_minute_label",
+                        // "Standard" is the standard German word for the non-quantum badge.
+                        "classical_badge",
                     ),
                 "values-es" to
                     setOf(
@@ -767,6 +905,8 @@ class LocalizationResourceTest {
                         "download_audio",
                         // "Photos" is the same word in French.
                         "download_photos",
+                        // "Standard" is the same word in French.
+                        "classical_badge",
                     ),
                 "values-it" to
                     setOf(
@@ -799,6 +939,10 @@ class LocalizationResourceTest {
                         "group_image_source_emoji",
                         // "Audio" is the same word in this locale.
                         "download_audio",
+                        // "Standard" is the same word in Italian.
+                        "classical_badge",
+                        // "Account" is the standard Italian loan word used across account labels.
+                        "group_action_account_role",
                     ),
                 "values-pt" to
                     setOf(

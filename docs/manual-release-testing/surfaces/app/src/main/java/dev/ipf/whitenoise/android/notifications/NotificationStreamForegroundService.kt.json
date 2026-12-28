@@ -6,9 +6,35 @@
       {
         "surface": "Push-wake exhaustion hands off queued Keep Connected, capability-fallback, and native-push sync work",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
-        "anchor": "NotificationBootstrapCoordinator(bootstrapHost(appState, recoveryGeneration)).run(",
+        "anchor": "NotificationBootstrapCoordinator(bootstrapHost(appState)).run(",
         "test_ids": [
           "NTF-003"
+        ]
+      },
+      {
+        "surface": "A kept connection that cannot start is retried and reported",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
+        "anchor": "override fun onConnectionStalled(",
+        "test_ids": [
+          "NTF-077"
+        ]
+      },
+      {
+        "surface": "A sticky restart ends at once while White Noise's notifications are not allowed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
+        "anchor": "canKeepConnected(keepConnectedAtStart)",
+        "test_ids": [
+          "NTF-079"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Background connection card redrawn after an app language change",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
+        "anchor": "internal var activeHost:",
+        "test_ids": [
+          "SET-129"
         ]
       }
     ]

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -24,9 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -56,8 +53,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
@@ -76,9 +71,6 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
-import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarOverlay
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IdentityImageCropFlow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.rememberAvatarPreparationRecovery
@@ -87,15 +79,12 @@ import dev.ipf.whitenoise.android.ui.group.ImagePreviewPresentation
 import dev.ipf.whitenoise.android.ui.group.ImageSearchSheet
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal const val PROFILE_BANNER_CONTROL_TAG = "profile_banner_control"
 internal const val PROFILE_HERO_LOADING_TAG = "profile_hero_loading"
-internal const val PROFILE_HEADER_AVATAR_TAG = "profile_header_avatar"
-internal const val PROFILE_HEADER_NAME_TAG = "profile_header_name"
 private const val PROFILE_BANNER_ASPECT_RATIO = 2f
 
 @Suppress("FunctionNaming", "LongMethod")
@@ -108,7 +97,7 @@ internal fun ProfileBannerControl(
     showValidationError: Boolean = true,
     owner: String? = null,
     imageLoader: suspend (String, Int) -> ImageBitmap? = { url, width ->
-        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles(), owner)
+        loadEditedBanner(url, width, owner)
     },
     onClick: () -> Unit,
 ) {
@@ -223,192 +212,6 @@ internal fun ProfileBannerControl(
     }
 }
 
-/** Own-profile banner and avatar header; a GIF avatar animates over its first frame under the shared policy. */
-@Composable
-@Suppress("FunctionNaming", "LongMethod")
-internal fun ProfileHeroHeader(
-    title: String,
-    seed: String,
-    npub: String,
-    pictureUrl: String?,
-    bannerUrl: String?,
-    bannerValid: Boolean,
-    bannerUploading: Boolean,
-    contentReady: Boolean = true,
-    avatarImageAvailable: Boolean,
-    pictureInvalid: Boolean,
-    onEditBanner: () -> Unit,
-    onOpenPicture: () -> Unit,
-    onEditPicture: () -> Unit,
-    onCopyNpub: () -> Unit,
-) {
-    var avatarImage by remember(pictureUrl, seed) { mutableStateOf(AvatarImageLoader.peek(pictureUrl)) }
-    var avatarLoadFinished by
-        remember(pictureUrl, seed) { mutableStateOf(pictureUrl == null || avatarImage != null) }
-    LaunchedEffect(pictureUrl, seed, contentReady) {
-        if (contentReady && avatarImage == null && pictureUrl != null) {
-            avatarImage = AvatarImageLoader.load(pictureUrl, AvatarImageLoader.publicProfiles(), seed)
-            avatarLoadFinished = true
-        }
-    }
-    val avatarImageAlpha =
-        animateFloatAsState(
-            targetValue = if (avatarImage != null) 1f else 0f,
-            animationSpec = tween(durationMillis = 220),
-            label = "profile avatar image",
-        )
-    val contentAlpha =
-        animateFloatAsState(
-            targetValue = if (contentReady) 1f else 0f,
-            animationSpec = tween(durationMillis = 180),
-            label = "profile hero reveal",
-        )
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = contentAlpha.value },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                ProfileBannerControl(
-                    bannerUrl = bannerUrl,
-                    isValid = bannerValid,
-                    isUploading = bannerUploading,
-                    isProfileLoaded = contentReady,
-                    showValidationError = false,
-                    owner = seed,
-                    onClick = onEditBanner,
-                )
-                val editPictureLabel = stringResource(R.string.profile_picture_edit)
-                Box(
-                    modifier =
-                        Modifier
-                            .offset(y = 58.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Clicks inside the Surface, whose own clip shapes the highlight without cutting its shadow away.
-                    Surface(shape = CircleShape, shadowElevation = WhiteNoiseElevation.ProfileAvatar) {
-                        Box(
-                            Modifier
-                                .testTag(PROFILE_HEADER_AVATAR_TAG)
-                                .clip(CircleShape)
-                                .clickable(
-                                    enabled = contentReady,
-                                    onClickLabel =
-                                        stringResource(
-                                            if (avatarImageAvailable) {
-                                                R.string.profile_view_picture
-                                            } else {
-                                                R.string.profile_picture_edit
-                                            },
-                                        ),
-                                    role = Role.Button,
-                                    onClick = onOpenPicture,
-                                ).padding(4.dp),
-                        ) {
-                            Box {
-                                Avatar(
-                                    title = if (avatarLoadFinished && avatarImage == null) title else "",
-                                    seed = seed,
-                                    size = 108.dp,
-                                )
-                                val image = avatarImage
-                                if (image != null) {
-                                    // Apply alpha once on the wrapper so GIF overlays do not double-composite.
-                                    Box(
-                                        Modifier
-                                            .size(108.dp)
-                                            .clip(CircleShape)
-                                            .graphicsLayer { alpha = avatarImageAlpha.value },
-                                    ) {
-                                        Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                        AnimatedProfileAvatarOverlay(pictureUrl, image, Modifier.fillMaxSize())
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .offset(x = 4.dp, y = 4.dp)
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color.Transparent)
-                                .clickable(
-                                    enabled = contentReady,
-                                    onClickLabel = editPictureLabel,
-                                    role = Role.Button,
-                                    onClick = onEditPicture,
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_camera),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.size(66.dp))
-            EmojiLabel(
-                title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag(PROFILE_HEADER_NAME_TAG),
-            )
-            Text(
-                npub,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier =
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .clickable(
-                            enabled = contentReady,
-                            onClickLabel = stringResource(R.string.copy),
-                            role = Role.Button,
-                            onClick = onCopyNpub,
-                        ).padding(horizontal = Dimens.spaceLg),
-                maxLines = 1,
-            )
-            if (pictureInvalid) {
-                Text(
-                    stringResource(R.string.profile_picture_invalid),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-                )
-            }
-            if (!bannerValid) {
-                Text(
-                    stringResource(R.string.profile_banner_invalid),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-                )
-            }
-        }
-        if (!contentReady) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(PROFILE_BANNER_ASPECT_RATIO)
-                        .testTag(PROFILE_HERO_LOADING_TAG),
-            ) {}
-        }
-    }
-}
-
 /**
  * The profile's primary Save action. Progress replaces the label with [busyLabel] inside the shared task button, so
  * the relay-publish mechanics stay out of the copy and only the failure surface names them (#834).
@@ -440,7 +243,7 @@ internal fun ProfileEditScreen(
     onBack: () -> Unit,
     cachedProfile: (String) -> UserProfileMetadataFfi? = appState::userProfileCached,
     loadProfile: suspend (String) -> UserProfileMetadataFfi? = appState::loadUserProfile,
-    publishProfile: suspend (UserProfileMetadataFfi) -> Boolean = appState::publishProfile,
+    publishProfile: (suspend (UserProfileMetadataFfi) -> UserProfileMetadataFfi?)? = null,
     resolveAddress: suspend (String) -> String? = { Nip05Resolver.resolve(it) },
     resolveLightning: suspend (String) -> Boolean = { Lud16Resolver.resolve(it) },
     openPictureActionsOnEntry: Boolean = false,
@@ -448,51 +251,58 @@ internal fun ProfileEditScreen(
 ) {
     val active = appState.activeAccount
     val activeAccountId = active?.accountIdHex
+    val profileSave = appState.profileSave
+    val saveOwner = profileSave.owner
+    val saved = profileSave.presentation
     val cachedDraft =
-        remember(appState, activeAccountId) {
-            activeAccountId?.let(cachedProfile)?.let(::profileEditDraft)
+        remember(appState, saveOwner) {
+            saved?.confirmed ?: activeAccountId?.let(cachedProfile)?.let(::profileEditDraft)
         }
     val initialDraft = cachedDraft ?: ProfileEditDraft()
+    val opensInEditMode = openPictureActionsOnEntry && saved?.pending != true
+    val entryDraft = remember(appState, saveOwner) { saved?.draft?.takeIf { opensInEditMode } ?: initialDraft }
+    val fields = rememberProfileEditFields(appState, saveOwner, cachedDraft, entryDraft)
     val saveState =
-        remember(appState, activeAccountId) {
+        remember(appState, saveOwner) {
             ProfileEditSaveState().apply {
                 beginLoad(activeAccountId)
-                if (activeAccountId != null && cachedDraft != null) {
-                    completeLoad(activeAccountId, cachedDraft.metadata())
+                fields.loaded?.let { loaded ->
+                    if (activeAccountId != null) completeLoad(activeAccountId, loaded.metadata())
                 }
             }
         }
-    val fields = remember(appState, activeAccountId) { ProfileEditFields(initialDraft) }
-    val displayName = fields.name.text.toString()
-    val about = fields.about.text.toString()
-    var baselineDraft by remember(appState, activeAccountId) { mutableStateOf(initialDraft) }
-    var isEditing by rememberSaveable(activeAccountId) { mutableStateOf(openPictureActionsOnEntry) }
-    var editRevision by remember(appState, activeAccountId) { mutableIntStateOf(0) }
-    var acceptedSaveRevision by remember(appState, activeAccountId) { mutableIntStateOf(0) }
-    var imageDrafts by rememberProfileImageDrafts(activeAccountId, cachedDraft?.picture, cachedDraft?.banner)
+    val baselineDraft = saved?.confirmed ?: fields.baseline
+    var isEditing by rememberProfileEditMode(appState, saveOwner, opensInEditMode)
+    var editRevision by remember(appState, saveOwner) { mutableIntStateOf(0) }
+    var imageDrafts by
+        rememberProfileImageDrafts(
+            saveOwner,
+            baselineDraft.picture,
+            baselineDraft.banner,
+            ProfileImageDrafts(entryDraft.picture, entryDraft.banner, initialDraft.picture, initialDraft.banner),
+        )
     val picture = imageDrafts.picture
     val banner = imageDrafts.banner
-    val nip05 = fields.address.text.toString()
-    val lud16 = fields.lightning.text.toString()
     // In-flight / failed LNURL-pay resolution of the lud16 field (#795). The
     // error is a string resource id so the inline message can distinguish
     // "doesn't resolve" from "no network"; it clears on every edit.
-    var lud16Checking by remember(activeAccountId) { mutableStateOf(false) }
-    var lud16ResolveError by remember(activeAccountId) { mutableStateOf<Int?>(null) }
+    var lud16Checking by remember(saveOwner) { mutableStateOf(false) }
+    var lud16ResolveError by remember(saveOwner) { mutableStateOf<Int?>(null) }
     val lud16FocusRequester = remember { FocusRequester() }
-    var busy by remember(activeAccountId) { mutableStateOf(false) }
-    var saveFailed by remember(activeAccountId) { mutableStateOf(false) }
-    var pictureUploading by remember(activeAccountId) { mutableStateOf(false) }
-    var pictureUploadJob by remember(activeAccountId) { mutableStateOf<Job?>(null) }
-    var bannerUploading by remember(activeAccountId) { mutableStateOf(false) }
-    var bannerUploadJob by remember(activeAccountId) { mutableStateOf<Job?>(null) }
-    var profileContentReady by remember(appState, activeAccountId) { mutableStateOf(cachedDraft != null) }
+    var validating by remember(appState, saveOwner) { mutableStateOf(false) }
+    val saving = saved?.pending == true
+    val busy = validating || saving
+    var pictureUploading by remember(saveOwner) { mutableStateOf(false) }
+    var pictureUploadJob by remember(saveOwner) { mutableStateOf<Job?>(null) }
+    var bannerUploading by remember(saveOwner) { mutableStateOf(false) }
+    var bannerUploadJob by remember(saveOwner) { mutableStateOf<Job?>(null) }
+    var profileContentReady by remember(appState, saveOwner) { mutableStateOf(fields.loaded != null) }
     // Drives the avatar bottom sheet (pick-from-photos / paste-link / remove).
     // The picture URL no longer lives as a standalone editor row; it's edited
     // exclusively through this control so the editor reads like an app screen,
     // not a developer surface. See #286.
-    var showPictureSheet by remember(activeAccountId) { mutableStateOf(false) }
-    var showBannerSheet by remember(activeAccountId) { mutableStateOf(false) }
+    var showPictureSheet by remember(saveOwner) { mutableStateOf(false) }
+    var showBannerSheet by remember(saveOwner) { mutableStateOf(false) }
     val imageRuntime = appState.runtimeGeneration
     val sheetBusy by rememberUpdatedState(pictureUploading || bannerUploading)
     val pictureSheetState =
@@ -530,26 +340,30 @@ internal fun ProfileEditScreen(
         )
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val safePictureUrl = ProfileSanitizer.protocolImageUrl(picture)
-    val safeBannerUrl = ProfileSanitizer.protocolImageUrl(banner)
+    val draft = fields.shown(picture, banner)
+    val readDraft = saved?.takeIf { it.pending }?.draft ?: baselineDraft
+    val shownDraft = if (isEditing) draft else readDraft
+    val shownFields = if (isEditing) fields else remember(readDraft) { ProfileEditFields(readDraft) }
+    val safePictureUrl = ProfileSanitizer.protocolImageUrl(shownDraft.picture)
+    val safeBannerUrl = ProfileSanitizer.protocolImageUrl(shownDraft.banner)
     val hasPhoto = rememberAvatarImageAvailable(safePictureUrl, AvatarImageLoader.publicProfiles(), activeAccountId)
     val pictureValid = ProfileFieldValidation.isAcceptablePictureUrl(picture)
     val bannerValid = ProfileFieldValidation.isAcceptablePictureUrl(banner)
-    val nip05Valid = ProfileFieldValidation.isAcceptableNip05(nip05)
-    val lud16Valid = ProfileFieldValidation.isAcceptableLud16(lud16)
+    val nip05Valid = ProfileFieldValidation.isAcceptableNip05(draft.nip05)
+    val lud16Valid = ProfileFieldValidation.isAcceptableLud16(draft.lud16)
     var resolvedAddressHex by remember(activeAccountId, baselineDraft.nip05) { mutableStateOf<String?>(null) }
     LaunchedEffect(activeAccountId, baselineDraft.nip05) {
         resolvedAddressHex = baselineDraft.nip05.takeIf { it.isNotBlank() }?.let { resolveAddress(it) }
     }
-    LaunchedEffect(lud16) { lud16ResolveError = null }
+    LaunchedEffect(draft.lud16) { lud16ResolveError = null }
     val addressVerified =
-        nip05 == baselineDraft.nip05 &&
+        shownDraft.nip05 == baselineDraft.nip05 &&
             resolvedAddressHex != null &&
             resolvedAddressHex.equals(
                 activeAccountId,
                 ignoreCase = true,
             )
-    val currentMetadata = ProfileEditDraft(displayName, about, picture, banner, nip05, lud16).metadata(baselineDraft)
+    val currentMetadata = draft.metadata(baselineDraft)
     val saveEnabled =
         isEditing &&
             !busy &&
@@ -562,7 +376,7 @@ internal fun ProfileEditScreen(
             lud16Valid &&
             saveState.canSave(activeAccountId, currentMetadata)
 
-    DisposableEffect(active?.accountIdHex) {
+    DisposableEffect(appState, saveOwner) {
         onDispose {
             editRevision++
             pictureUploadJob?.cancel()
@@ -570,20 +384,22 @@ internal fun ProfileEditScreen(
         }
     }
 
-    /** Restores the draft to the baseline profile. */
-    fun resetDraft() {
+    /** Loads the confirmed profile or the draft from a rejected save into the editable fields. */
+    fun resetDraft(draft: ProfileEditDraft) {
         cropRecovery.settled()
-        saveFailed = false
-        fields.restore(baselineDraft)
-        imageDrafts = ProfileImageDrafts(baselineDraft.picture, baselineDraft.banner)
+        fields.restore(draft)
+        imageDrafts = ProfileImageDrafts(draft.picture, draft.banner, baselineDraft.picture, baselineDraft.banner)
         lud16ResolveError = null
     }
 
     /** Enters edit mode with a fresh draft. */
     fun beginEditing() {
-        if (busy || activeAccountId == null || !profileContentReady) return
+        val accountId = activeAccountId ?: return
+        if (busy || !profileContentReady) return
         editRevision++
-        resetDraft()
+        if (saved != null) saveState.completeLoad(accountId, baselineDraft.metadata())
+        fields.baseline = baselineDraft
+        resetDraft(saved?.draft ?: baselineDraft)
         isEditing = true
     }
 
@@ -594,11 +410,14 @@ internal fun ProfileEditScreen(
             return
         }
         editRevision++
+        validating = false
+        lud16Checking = false
         pictureUploadJob?.cancel()
         bannerUploadJob?.cancel()
         showPictureSheet = false
         showBannerSheet = false
-        resetDraft()
+        profileSave.discardRejectedDraft()
+        resetDraft(baselineDraft)
         isEditing = false
         onPictureActionsOpened()
     }
@@ -608,34 +427,29 @@ internal fun ProfileEditScreen(
 
     /** Saves the draft profile. */
     fun saveProfile() {
-        if (!saveEnabled) return
-        val accountId = activeAccountId ?: return
-        busy = true
-        saveFailed = false
+        if (!saveEnabled || !isEditing || validating) return
+        val intent = profileSave.capture(saveOwner) ?: return
+        validating = true
         lud16ResolveError = null
         // Snapshot the field values now: the mutation outlives this composition,
         // so reading them inside the lambda would publish whatever is on screen
         // when it runs.
         val metadata = currentMetadata
+        val confirmed = baselineDraft
+        val changedLightningAddress = metadata.lud16?.takeUnless { it == confirmed.lud16.trim() }
         val submittedRevision = editRevision
         scope.launch {
-            // A non-blank Lightning address must resolve to a live LNURL-pay
-            // endpoint before it is published (#795); a blank field means "no
-            // address" and skips the check. On failure nothing is saved — the
-            // error surfaces inline and focus returns to the field.
-            val address = metadata.lud16
-            if (address != null) {
+            // Validate new Lightning addresses before publishing (#795).
+            // An unchanged or cleared address needs no network check.
+            if (changedLightningAddress != null) {
                 lud16Checking = true
                 val resolves =
                     try {
-                        resolveLightning(address)
+                        resolveLightning(changedLightningAddress)
                     } finally {
-                        lud16Checking = false
+                        if (submittedRevision == editRevision) lud16Checking = false
                     }
-                if (submittedRevision != editRevision || !isEditing) {
-                    busy = false
-                    return@launch
-                }
+                if (submittedRevision != editRevision || !isEditing) return@launch
                 if (!resolves) {
                     lud16ResolveError =
                         if (appState.hasActiveNetwork()) {
@@ -643,31 +457,16 @@ internal fun ProfileEditScreen(
                         } else {
                             R.string.profile_lightning_no_network
                         }
-                    busy = false
+                    validating = false
                     runCatching { lud16FocusRequester.requestFocus() }
                     return@launch
                 }
             }
-            if (submittedRevision != editRevision || !isEditing) {
-                busy = false
-                return@launch
+            val stillEditing = submittedRevision == editRevision && isEditing
+            if (stillEditing && profileSave.submit(intent, confirmed, draft, metadata, publishProfile)) {
+                isEditing = false
             }
-            appState.launchMutation {
-                try {
-                    if (appState.activeAccount?.accountIdHex != accountId) return@launchMutation
-                    val succeeded = publishProfile(metadata)
-                    if (!succeeded && submittedRevision == editRevision) saveFailed = true
-                    if (saveState.completeSave(accountId, metadata, succeeded)) {
-                        acceptedSaveRevision++
-                        baselineDraft = profileEditDraft(metadata)
-                        imageDrafts = imageDrafts.rebased(baselineDraft.picture, baselineDraft.banner)
-                        if (submittedRevision == editRevision) isEditing = false
-                        if (!isEditing) resetDraft()
-                    }
-                } finally {
-                    busy = false
-                }
-            }
+            validating = false
         }
     }
 
@@ -796,44 +595,27 @@ internal fun ProfileEditScreen(
     }
 
     @Suppress("TooGenericExceptionCaught") // The injected or FFI profile reader can throw any non-cancellation failure.
-    LaunchedEffect(activeAccountId) {
-        val accountId = activeAccountId ?: return@LaunchedEffect
+    LaunchedEffect(appState, saveOwner) {
+        val owner = saveOwner ?: return@LaunchedEffect
         val hostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.PROFILE_LOAD)
-        val loadStartedWith = ProfileEditDraft(displayName, about, picture, banner, nip05, lud16)
-        val loadSaveRevision = acceptedSaveRevision
         try {
-            val profile = loadProfile(accountId)
-            if (appState.activeAccount?.accountIdHex != accountId) {
+            val profile = loadProfile(owner.accountId)
+            if (!profileSave.acceptsLoad(owner, saved)) {
                 hostAttempt.cancel()
                 return@LaunchedEffect
             }
-            // A refresh started before an accepted publication cannot replace its new read/edit baseline.
-            if (loadSaveRevision != acceptedSaveRevision) {
-                hostAttempt.cancel()
-                return@LaunchedEffect
-            }
-            if (profile == null && cachedDraft != null) {
+            if (profile == null && fields.loaded != null) {
                 hostAttempt.unavailable()
                 return@LaunchedEffect
             }
 
             val refreshed = profileEditDraft(profile)
-            val current =
-                ProfileEditDraft(
-                    fields.name.text.toString(),
-                    fields.about.text.toString(),
-                    imageDrafts.picture,
-                    imageDrafts.banner,
-                    fields.address.text.toString(),
-                    fields.lightning.text.toString(),
-                )
-            val merged = current.mergeUntouchedFields(loadStartedWith, refreshed)
-            if (!saveState.completeLoad(accountId, refreshed.metadata())) {
+            if (!saveState.completeLoad(owner.accountId, refreshed.metadata())) {
                 hostAttempt.cancel()
                 return@LaunchedEffect
             }
-            baselineDraft = refreshed
-            fields.restore(merged)
+            profileSave.refresh(saved, refreshed)
+            fields.rebase(refreshed)
             imageDrafts = imageDrafts.rebased(refreshed.picture, refreshed.banner)
             profileContentReady = true
             if (profile == null) hostAttempt.unavailable() else hostAttempt.success()
@@ -841,20 +623,22 @@ internal fun ProfileEditScreen(
             hostAttempt.cancel()
             throw cancelled
         } catch (error: Exception) {
-            hostAttempt.failure()
-            if (appState.activeAccount?.accountIdHex == accountId) {
+            if (profileSave.acceptsLoad(owner, saved)) {
+                hostAttempt.failure()
                 profileContentReady = true
                 appState.presentFailure(
                     R.string.toast_couldnt_load_profile,
                     "PROFILE_EDIT_LOAD",
                     error,
                 )
+            } else {
+                hostAttempt.cancel()
             }
         }
     }
 
     ProfileEditContent(
-        fields = fields,
+        fields = shownFields,
         seed = activeAccountId.orEmpty(),
         hasAccount = active != null,
         editing = isEditing,
@@ -876,7 +660,7 @@ internal fun ProfileEditScreen(
         lightningChecking = lud16Checking,
         lightningError = lud16ResolveError,
         saveEnabled = saveEnabled,
-        saveFailed = saveFailed,
+        saveFailed = isEditing && saved?.draft != null,
         lightningFocusRequester = lud16FocusRequester,
         onBack = ::handleBack,
         onEdit = ::beginEditing,
@@ -887,7 +671,7 @@ internal fun ProfileEditScreen(
             )
         },
         onRestoreName = { fields.name.setTextAndPlaceCursorAtEnd(baselineDraft.displayName) },
-        nameDiffersFromSaved = displayName != baselineDraft.displayName,
+        nameDiffersFromSaved = draft.displayName != baselineDraft.displayName,
         onOpenPicture = { if (hasPhoto) fullPictureOpen = true },
         onEditPicture = { showPictureSheet = true },
         onEditBanner = { showBannerSheet = true },
@@ -922,23 +706,18 @@ internal fun ProfileEditScreen(
 
     if (fullPictureOpen && safePictureUrl != null && hasPhoto) {
         AvatarFullScreenViewer(
-            title = displayName.ifBlank { active?.let { appState.shortNpub(it.accountIdHex) }.orEmpty() },
+            title = shownDraft.displayName.ifBlank { active?.let { appState.shortNpub(it.accountIdHex) }.orEmpty() },
             seed = active?.accountIdHex.orEmpty(),
             pictureUrl = safePictureUrl,
             onDismiss = { fullPictureOpen = false },
+            appState = appState,
             editActionLabel = stringResource(R.string.profile_picture_edit),
             onEditPicture =
-                if (busy) {
-                    null
-                } else {
-                    (
-                        {
-                            fullPictureOpen = false
-                            if (!isEditing) beginEditing()
-                            showPictureSheet = true
-                        }
-                    )
-                },
+                {
+                    fullPictureOpen = false
+                    if (!isEditing) beginEditing()
+                    showPictureSheet = true
+                }.takeUnless { busy },
         )
     }
 
@@ -948,19 +727,14 @@ internal fun ProfileEditScreen(
             seed = activeAccountId.orEmpty(),
             pictureUrl = safeBannerUrl,
             onDismiss = { fullBannerOpen = false },
+            appState = appState,
             editActionLabel = stringResource(R.string.profile_banner_edit),
             onEditPicture =
-                if (busy) {
-                    null
-                } else {
-                    (
-                        {
-                            fullBannerOpen = false
-                            if (!isEditing) beginEditing()
-                            showBannerSheet = true
-                        }
-                    )
-                },
+                {
+                    fullBannerOpen = false
+                    if (!isEditing) beginEditing()
+                    showBannerSheet = true
+                }.takeUnless { busy },
         )
     }
 
@@ -970,7 +744,7 @@ internal fun ProfileEditScreen(
             suppliedTerminal = pictureSheetTerminal,
             initialUrl = picture,
             header = stringResource(R.string.profile_picture_sheet_title),
-            title = displayName.ifBlank { active?.let { appState.shortNpub(it.accountIdHex) }.orEmpty() },
+            title = draft.displayName.ifBlank { active?.let { appState.shortNpub(it.accountIdHex) }.orEmpty() },
             seed = active?.accountIdHex.orEmpty(),
             urlLabel = stringResource(R.string.profile_picture_hint),
             // The profile editor stages edits locally and persists on Publish,
@@ -998,7 +772,7 @@ internal fun ProfileEditScreen(
             initialUrl = banner,
             hasCurrentImage = banner.isNotBlank(),
             header = stringResource(R.string.profile_banner_sheet_title),
-            title = displayName.ifBlank { active?.let { appState.shortNpub(it.accountIdHex) }.orEmpty() },
+            title = draft.displayName.ifBlank { active?.let { appState.shortNpub(it.accountIdHex) }.orEmpty() },
             seed = active?.accountIdHex.orEmpty(),
             urlLabel = stringResource(R.string.profile_banner_url_label),
             applyInFlight = bannerUploading,

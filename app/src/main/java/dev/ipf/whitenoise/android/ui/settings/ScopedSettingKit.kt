@@ -19,8 +19,21 @@ import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.settingForDevice
-import dev.ipf.whitenoise.android.state.updateSetting
+import dev.ipf.whitenoise.android.state.toggleSetting
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
+
+/** The test tag of the reset-to-default button inside a boolean scoped switch row tagged [rowTag]. */
+internal fun scopedSettingResetTag(rowTag: String): String = "$rowTag.reset"
+
+/** State for a direct boolean scoped setting rendered as a one-tap switch with an in-row reset button. */
+internal class ScopedBooleanSwitchState(
+    val checked: Boolean,
+    val parentValue: Boolean,
+    val customizedChats: Int = 0,
+    val enabled: Boolean = true,
+    val onToggle: (Boolean) -> Unit,
+    val onResetToDefault: () -> Unit,
+)
 
 /** The name of [value] in rows and beside Default: its option label, else the editor's name for it. */
 @Composable
@@ -40,6 +53,7 @@ internal class ScopedSettingRowState(
     val source: SettingSource,
     val level: SettingLevel,
     val setHere: Boolean,
+    val booleanState: ScopedBooleanSwitchState? = null,
 )
 
 /** The row state of this setting resolved at one level. */
@@ -47,6 +61,7 @@ internal class ScopedSettingRowState(
 internal fun <T : Any> ScopedSettingSpec<T>.rowState(
     resolved: ResolvedSetting<T>,
     level: SettingLevel,
+    booleanState: ScopedBooleanSwitchState? = null,
 ): ScopedSettingRowState =
     ScopedSettingRowState(
         spec = this,
@@ -54,22 +69,78 @@ internal fun <T : Any> ScopedSettingSpec<T>.rowState(
         source = resolved.source,
         level = level,
         setHere = resolved.explicitValue != null,
+        booleanState = booleanState,
     )
 
-/** A settings row gives its effective value one quiet supporting line and marks only saved overrides. */
+/**
+ * Adds a scoped setting row to a [SettingsGroup]. Direct boolean settings render as a full-row one-tap switch
+ * with a compact reset-to-default button beside the switch while overridden; other settings render as a link row.
+ */
 internal fun SettingsGroupScope.scopedSettingRow(
+    state: ScopedSettingRowState,
+    tag: String,
+    onOpen: () -> Unit,
+) {
+    val toggle = state.booleanState
+    if (toggle != null) {
+        scopedBooleanSwitchRows(state, toggle, tag)
+    } else {
+        scopedLinkRow(state, tag, onOpen)
+    }
+}
+
+/**
+ * A direct on/off scoped setting: one-tap full-row switch. While overridden, a compact reset button sits
+ * just before the switch as its own click target, so restoring the default never toggles the value.
+ */
+private fun SettingsGroupScope.scopedBooleanSwitchRows(
+    state: ScopedSettingRowState,
+    toggle: ScopedBooleanSwitchState,
+    tag: String,
+) {
+    val spec = state.spec
+    row(spec.key.id) { context ->
+        val scope = stringResource(state.scopeLabel)
+        val onOff = state.label
+        // When set here, the merged subtitle already names the scope, so TalkBack reads it once.
+        val inherited = stringResource(state.inheritedLabel)
+        val spokenState =
+            if (state.setHere) onOff else stringResource(R.string.setting_value_with_detail, onOff, inherited)
+        val count = toggle.customizedChats
+        val customized =
+            if (count > 0) {
+                pluralStringResource(R.plurals.setting_customized_in_chats, count, count)
+            } else {
+                null
+            }
+        val details = listOfNotNull(scope.takeIf { state.setHere }, customized)
+        val subtitle = details.takeIf { it.isNotEmpty() }?.joinToString("\n")
+        SettingsSwitch(
+            context = context,
+            title = stringResource(spec.title),
+            // The chooser dialog used to show the description; long press keeps it reachable for switches.
+            explanation = (spec.explanation ?: spec.description)?.let { stringResource(it) },
+            checked = toggle.checked,
+            onCheckedChange = toggle.onToggle,
+            subtitle = subtitle,
+            enabled = toggle.enabled,
+            modifier = Modifier.testTag(tag).semantics { stateDescription = spokenState },
+            leading = { SettingsLeadingIcon(spec.icon) },
+            trailingAction = if (state.setHere) ({ ScopedResetButton(state, toggle, tag) }) else null,
+        )
+    }
+}
+
+/** A settings row gives its effective value one quiet supporting line and marks only saved overrides. */
+private fun SettingsGroupScope.scopedLinkRow(
     state: ScopedSettingRowState,
     tag: String,
     onOpen: () -> Unit,
 ) {
     val spec = state.spec
     row(spec.key.id) { context ->
-        val scopeLabel =
-            if (state.level == SettingLevel.Chat) R.string.setting_this_chat else R.string.setting_this_account
-        val scope = stringResource(scopeLabel)
-        val inheritedFrom =
-            if (state.source == SettingSource.Account) R.string.setting_from_account else R.string.setting_from_device
-        val inheritedLabel = stringResource(inheritedFrom)
+        val scope = stringResource(state.scopeLabel)
+        val inheritedLabel = stringResource(state.inheritedLabel)
         SettingsLink(
             context = context,
             title = stringResource(spec.title),
@@ -87,6 +158,14 @@ internal fun SettingsGroupScope.scopedSettingRow(
     }
 }
 
+/** Names the scope that owns an override. */
+private val ScopedSettingRowState.scopeLabel: Int
+    get() = if (level == SettingLevel.Chat) R.string.setting_this_chat else R.string.setting_this_account
+
+/** Names the scope supplying the effective value when this row follows a default. */
+private val ScopedSettingRowState.inheritedLabel: Int
+    get() = if (source == SettingSource.Account) R.string.setting_from_account else R.string.setting_from_device
+
 /** Shows the device switch whose value accounts and chats inherit. */
 @Composable
 internal fun ScopedDeviceSwitch(
@@ -103,7 +182,7 @@ internal fun ScopedDeviceSwitch(
         checked = appState.settingForDevice(spec.key).value,
         subtitle = subtitle?.let { stringResource(it) },
         modifier = Modifier.testTag(tag),
-        onCheckedChange = { appState.updateSetting(spec.key, SettingScope.Device, it) },
+        onCheckedChange = { appState.toggleSetting(spec.key, SettingScope.Device) },
         leading = { SettingsLeadingIcon(spec.icon) },
     )
 }

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -10,6 +11,8 @@ import android.os.Looper
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.onAppLanguageApplied
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -35,6 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private const val APP_STATE_PATH = "src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"
 private const val DELIVERY_PATH = "src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryController.kt"
+private const val AVAILABILITY_PATH = "src/main/java/dev/ipf/whitenoise/android/state/LocalNotificationAvailability.kt"
 private const val SERVICE_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
 private const val RECORD_PATH = "src/main/java/dev/ipf/whitenoise/android/notifications/ConversationForegroundRecord.kt"
@@ -111,6 +115,44 @@ class BackgroundConnectionResumeCoverageTest {
         assertTrue("a language change must not call startForeground", publishedTypes.isEmpty())
         assertNull(shadowOf(context).nextStartedService)
         assertTrue(service.foreground.connectionPublished)
+    }
+
+    /** The ongoing card says when the connection is down and returns to normal once it runs again (#6352). */
+    @Test
+    fun publishedCardFollowsTheConnectionBeingDown() {
+        val service = publishedConnectionHost()
+        val notifications = shadowOf(context.getSystemService(NotificationManager::class.java))
+        val title = {
+            val card = notifications.getNotification(BackgroundConnectionNotification.NOTIFICATION_ID)
+            card.extras.getString(Notification.EXTRA_TITLE)
+        }
+        publishedTypes.clear()
+
+        service.foreground.showConnectionStalled(true)
+        assertEquals("White Noise is not connected", title())
+
+        service.foreground.showConnectionStalled(false)
+        assertEquals("White Noise is connected", title())
+        assertTrue("a redraw must not call startForeground", publishedTypes.isEmpty())
+    }
+
+    /** Android 11 and 12 report no in-app language change, so the app redraws the published card itself. */
+    @Config(sdk = [30])
+    @Test
+    fun appLanguageChangeBelowAndroid13RedrawsThePublishedCard() {
+        publishedConnectionHost()
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        publishedTypes.clear()
+        try {
+            applyApplicationLanguageTag("de")
+            context.onAppLanguageApplied()
+
+            val card = shadowOf(notifications).getNotification(BackgroundConnectionNotification.NOTIFICATION_ID)
+            assertEquals("White Noise ist verbunden", card.extras.getString(Notification.EXTRA_TITLE))
+            assertTrue("redraw must not call startForeground", publishedTypes.isEmpty())
+        } finally {
+            applyApplicationLanguageTag("")
+        }
     }
 
     @Test
@@ -259,8 +301,12 @@ class BackgroundConnectionResumeCoverageTest {
     fun onlyForegroundReturnUsesTheResumePath() {
         val appState = appModuleSource(APP_STATE_PATH)
         val foreground = appState.functionBody("setAppInForeground")
-        assertTrue("resumeBackgroundConnectionService()" in foreground)
+        assertTrue("resumeBackgroundConnectionWhenShown()" in foreground)
         assertFalse("startBackgroundConnectionService()" in foreground)
+        assertTrue(
+            "notificationDelivery.resumeBackgroundConnectionService()" in
+                appModuleSource(AVAILABILITY_PATH).functionBody("resumeBackgroundConnectionWhenShown"),
+        )
         val delivery = appModuleSource(DELIVERY_PATH)
         assertTrue("startBackgroundConnectionService()" in delivery.functionBody("setBackgroundConnectionEnabled"))
         assertTrue(

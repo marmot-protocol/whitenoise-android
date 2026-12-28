@@ -32,6 +32,8 @@ object MentionComposer {
         val displayName: String,
         val nip05: String? = null,
         val avatarUrl: String? = null,
+        /** False for a generated display label; only authored names receive a name tier. */
+        val displayNameIsRealName: Boolean = true,
     )
 
     /**
@@ -66,6 +68,8 @@ object MentionComposer {
         caret: Int,
     ): ActiveQuery? {
         if (caret < 0 || caret > text.length) return null
+        // Without an `@` there is nothing to walk to, however long an unbroken draft is (#6461).
+        if (text.lastIndexOf('@', caret - 1) < 0) return null
         // Walk left from the caret to find the trigger `@`.
         var i = caret - 1
         while (i >= 0) {
@@ -87,7 +91,7 @@ object MentionComposer {
 
     /**
      * Filter [candidates] by [query] (the text typed after `@`, without the
-     * `@`). Matches, case-insensitively:
+     * `@`). Matches, ignoring case and, in names, accents:
      * - display name contains the query, OR
      * - the NIP-05 local part (before `@`) starts with the query, OR
      * - the npub starts with `npub1` + query (so typing the bech32 body filters).
@@ -105,31 +109,41 @@ object MentionComposer {
     ): List<Candidate> {
         val q = query.trim().lowercase(Locale.ROOT)
         if (q.isEmpty()) return candidates
-        return PeoplePickerRanking.ranked(candidates) { matchTier(it, q) }
+        val nameNeedle = nameSearchNeedle(query).lowercase(Locale.ROOT)
+        return PeoplePickerRanking.ranked(candidates) { matchTier(it, q, nameNeedle) }
     }
 
-    /** The ranking tier [candidate] reaches for [loweredQuery], or null when it does not match. */
+    /**
+     * Authored names outrank generated labels; unmatched [candidate] rows return null. Names and usernames are compared
+     * with [nameNeedle], both without accents, and keys with [loweredQuery].
+     */
     private fun matchTier(
         candidate: Candidate,
         loweredQuery: String,
+        nameNeedle: String,
     ): PeoplePickerRanking.Tier? {
         val name = candidate.displayName.lowercase(Locale.ROOT)
         val nameIsKey = PeoplePickerRanking.isKeyLabel(name, candidate.npub, candidate.accountIdHex)
-        val nip05Local = candidate.nip05?.substringBefore('@')?.lowercase(Locale.ROOT)
-        PeoplePickerRanking
-            .nameTier(
-                needle = loweredQuery,
-                names = if (nameIsKey) emptyList() else listOf(name),
-                usernames = listOfNotNull(nip05Local),
-                matchUsernameSubstrings = false,
-            )?.let { return it }
+        val plainName = withoutAccents(candidate.displayName).lowercase(Locale.ROOT)
+        val nip05Local =
+            candidate.nip05
+                ?.substringBefore('@')
+                ?.let(::withoutAccents)
+                ?.lowercase(Locale.ROOT)
+        val generatedMatch = !candidate.displayNameIsRealName && !nameIsKey && plainName.contains(nameNeedle)
         val npub = candidate.npub.lowercase(Locale.ROOT)
         val keyMatches =
             (nameIsKey && name.contains(loweredQuery)) ||
                 npub.startsWith(loweredQuery) ||
                 // Also allow matching the npub body (what the user types after `npub1`).
                 (npub.startsWith("npub1") && npub.substring(5).startsWith(loweredQuery))
-        return PeoplePickerRanking.Tier.KeyOnly.takeIf { keyMatches }
+        return PeoplePickerRanking.nameTier(
+            needle = nameNeedle,
+            names = if (candidate.displayNameIsRealName && !nameIsKey) listOf(plainName) else emptyList(),
+            usernames = listOfNotNull(nip05Local),
+            matchUsernameSubstrings = false,
+        ) ?: PeoplePickerRanking.Tier.OtherMatch.takeIf { generatedMatch }
+            ?: PeoplePickerRanking.Tier.KeyOnly.takeIf { keyMatches }
     }
 
     /**

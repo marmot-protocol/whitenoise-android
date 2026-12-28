@@ -290,7 +290,7 @@ class NativeStartupDiagnosticDeviceTest {
         val app =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = "",
@@ -348,15 +348,6 @@ class NativeStartupDiagnosticDeviceTest {
         override suspend fun next(): Nothing = awaitCancellation()
 
         override fun close() = Unit
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

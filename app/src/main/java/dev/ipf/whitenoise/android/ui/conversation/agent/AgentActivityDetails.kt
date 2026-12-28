@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.formatAgentToolInputJson
+import dev.ipf.whitenoise.android.ui.common.pluralQuantity
 import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -138,7 +139,7 @@ private fun AgentToolOutput(
         AgentCodeBlock(output.trimEnd())
     }
     item.outputCutLength?.let { length ->
-        AgentMeta(stringResource(R.string.agent_tool_output_cut, length))
+        AgentMeta(pluralStringResource(R.plurals.agent_tool_output_cut, pluralQuantity(length), length))
     }
     tool.error?.let { error ->
         Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

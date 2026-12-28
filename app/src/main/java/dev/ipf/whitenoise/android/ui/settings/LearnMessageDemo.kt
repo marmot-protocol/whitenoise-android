@@ -106,7 +106,6 @@ private fun rememberPracticeMessage(
     }
 
 /** All message state belongs to the practice sheet. No conversation or account is opened. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun LearnMessageDemo() {
     val question = stringResource(R.string.learn_example_question)
@@ -165,7 +164,6 @@ internal fun LearnMessageDemo() {
     }
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun ColumnScope.LearnDemoBubble(
     message: PracticeMessage,
@@ -241,7 +239,6 @@ private fun Modifier.practiceMenuTarget(press: MessageBubblePressState): Modifie
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun ColumnScope.LearnDemoActions(
     message: PracticeMessage,
@@ -278,7 +275,6 @@ private fun MessageBubblePressState.dismissPracticeMenu() {
 }
 
 /** The conversation menu owns labels, ordering, disclosure, preview and reaction controls. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun LearnDemoMenu(
     message: PracticeMessage,
@@ -346,7 +342,6 @@ private fun LearnDemoMenu(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnDemoMessage(message: PracticeMessage) {
     FocusedTextMessagePreview(
@@ -361,7 +356,6 @@ private fun LearnDemoMessage(message: PracticeMessage) {
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun PracticeActionDialog(
     action: PracticeDialog,
@@ -417,7 +411,6 @@ private fun PracticeActionDialog(
 }
 
 /** User edits stay in this composition. Selecting text can only copy the chosen range. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PracticeTextDialog(
     message: PracticeMessage,
@@ -446,7 +439,6 @@ private fun PracticeTextDialog(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun PracticeSelectionDialog(
     message: PracticeMessage,

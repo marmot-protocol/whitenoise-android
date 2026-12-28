@@ -11,6 +11,8 @@ internal fun ConversationDictationController.validateAndDeliverTranscript(
     transcript: String,
 ) {
     completion.recordTranscript(transcript)
+    // Decided before the membership check, which Paste into an open draft does not need.
+    keepForEditedTranslation(target)
     if (usesLocalDraftOnlyDelivery(target)) {
         conversationDictationDiagnostic(
             "event=target_validation phase=delivery result=Available source=draft_only",
@@ -112,8 +114,7 @@ internal fun ConversationDictationController.complete(target: ConversationDictat
                 recognitionIncomplete = true,
                 draftRecovered = true,
             )
-        val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
-        completionRevisions[key] = (completionRevisions[key] ?: 0) + 1
+        publishDraftRevision(target)
         state = failed
         notificationActionGeneration += 1L
         protectRetainedRecovery(failed)
@@ -124,8 +125,7 @@ internal fun ConversationDictationController.complete(target: ConversationDictat
     clearRecognitionSession(cancel = false)
     completion.draftRecovery.reset()
     resetTranscriptSession()
-    val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
-    completionRevisions[key] = (completionRevisions[key] ?: 0) + 1
+    publishDraftRevision(target)
     state = ConversationDictationState.Idle
     if (sent) clearConsumedFollowUpReply(target)
     promoteFollowUp(previousDelivered = true)
@@ -139,6 +139,7 @@ internal fun ConversationDictationController.recoverRecognizedDraft(
     options: ConversationDictationDraftRecovery.Options = ConversationDictationDraftRecovery.Options(),
 ): Boolean = recoverRecognizedDraftResult(sessionId, target, transcript, options).draftRecovered
 
+/** Puts recognized text of the current session into its target and reports what was recovered. */
 @Suppress("ReturnCount")
 internal fun ConversationDictationController.recoverRecognizedDraftResult(
     sessionId: Long,
@@ -166,8 +167,7 @@ internal fun ConversationDictationController.recoverRecognizedDraftResult(
     if (state.sessionId != sessionId) return ConversationDictationDraftRecovery.Result.Unavailable
     val published = result == ConversationDictationDraftRecovery.Result.Written
     if (published) {
-        val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
-        completionRevisions[key] = (completionRevisions[key] ?: 0) + 1
+        publishDraftRevision(target)
     }
     val recovered = result.draftRecovered
     conversationDictationDiagnostic(

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,17 +36,22 @@ internal fun chatListVisibleReturnHead(
 /**
  * Opens chats from the chat list with the list head the return scroll compares against.
  *
- * [rememberChatListNavigation] keys the instance on every value it holds, the visible rows by instance, so a callback
- * still sees the visible rows, flags and callbacks of the composition that created it, and a row lambda that captures
- * it is renewed when the visible rows or callbacks change.
+ * One instance lasts as long as the screen, so a changed chat does not hand every row a new callback. A tap reads
+ * [latest] when it runs: the head it remembers is the head of the list the person tapped, not of an earlier one.
  */
 internal class ChatListNavigation(
-    private val visibleItems: List<ChatListItem>,
-    private val showArchived: Boolean,
-    private val advancedFolder: Boolean,
-    private val onOpenGroup: (ChatListItem, String?, Boolean, visibleActiveListHead: ChatListReturnHead?) -> Unit,
+    private val latest: State<Inputs>,
 ) {
-    private fun visibleReturnHead() = chatListVisibleReturnHead(visibleItems, showArchived, advancedFolder)
+    /** What the screen's latest composition shows and how it opens a chat. */
+    internal class Inputs(
+        private val visibleItems: List<ChatListItem>,
+        private val showArchived: Boolean,
+        private val advancedFolder: Boolean,
+        val onOpenGroup: (ChatListItem, String?, Boolean, visibleActiveListHead: ChatListReturnHead?) -> Unit,
+    ) {
+        /** The head of this list for the return scroll, or null for archived and advanced views. */
+        fun visibleReturnHead() = chatListVisibleReturnHead(visibleItems, showArchived, advancedFolder)
+    }
 
     /** Opens a chat from the visible list, remembering the list head for the return scroll. */
     fun openGroupFromVisibleList(
@@ -54,25 +60,23 @@ internal class ChatListNavigation(
         justCreated: Boolean,
     ) {
         InteractionPerformance.begin(PerformanceInteraction.CHAT_OPEN)
-        onOpenGroup(item, focusMessageId, justCreated, visibleReturnHead())
+        val inputs = latest.value
+        inputs.onOpenGroup(item, focusMessageId, justCreated, inputs.visibleReturnHead())
     }
 }
 
+/** Keeps one navigation holder and hands it the latest list, folder and callbacks. */
 @Composable
 internal fun rememberChatListNavigation(
     visibleItems: List<ChatListItem>,
     showArchived: Boolean,
     advancedFolder: Boolean,
     onOpenGroup: (ChatListItem, String?, Boolean, visibleActiveListHead: ChatListReturnHead?) -> Unit,
-): ChatListNavigation =
-    remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, onOpenGroup) {
-        ChatListNavigation(
-            visibleItems = visibleItems,
-            showArchived = showArchived,
-            advancedFolder = advancedFolder,
-            onOpenGroup = onOpenGroup,
-        )
-    }
+): ChatListNavigation {
+    val latest =
+        rememberUpdatedState(ChatListNavigation.Inputs(visibleItems, showArchived, advancedFolder, onOpenGroup))
+    return remember(latest) { ChatListNavigation(latest) }
+}
 
 /** Live shell and search revisions that a deferred source tap must still own. */
 internal data class SearchNavigationOwner(

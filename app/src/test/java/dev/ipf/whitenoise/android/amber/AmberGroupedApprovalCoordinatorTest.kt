@@ -897,10 +897,13 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
         assertTrue((outcome.get() as AmberActivityCoordinator.Outcome.Completed).resultOk)
     }
 
+    /** Closing the interactive gate after a worker posts its main-thread launch aborts it without launching. */
     @Test
     fun interactiveGateClosingBeforeMainThreadLaunchAbortsSerializedAndGroupedRequests() {
         for (allowGrouping in listOf(false, true)) {
             launches.clear()
+            // Drain earlier work so a non-idle main looper below can only mean this worker's launch post.
+            shadowOf(Looper.getMainLooper()).idle()
             val interactiveAllowed = AtomicBoolean(true)
             AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed.get() }
             val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
@@ -925,7 +928,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
             }.start()
 
             // Wait until the worker has posted its main-thread launch task, then lock before draining main looper.
-            Thread.sleep(25)
+            awaitMainLooperTaskPosted()
             interactiveAllowed.set(false)
             shadowOf(Looper.getMainLooper()).idle()
 

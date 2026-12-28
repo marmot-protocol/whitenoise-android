@@ -127,7 +127,7 @@ class LastAccountDeviceResidueTest {
      */
     @Test
     fun staleCachedInventoryDeletionFailureAppearsInWipeReceiptAndRetries() =
-        runBlocking {
+        runMainLooperTest {
             val dirs = seedAllDeviceDiagnostics()
             val state = appStateWithEmptyPostWipeRuntime(cachedAccounts = listOf(account("leaving"), account("ghost")))
 
@@ -165,7 +165,7 @@ class LastAccountDeviceResidueTest {
      */
     @Test
     fun unreadableJournalOnConfirmedEmptyInventoryStillCleansDiagnosticsAndPreservesRecord() =
-        runBlocking {
+        runMainLooperTest {
             val dirs = seedAllDeviceDiagnostics()
             val journalDir = File(context.noBackupFilesDir, "account-wipe-cleanup")
             val state =
@@ -194,7 +194,7 @@ class LastAccountDeviceResidueTest {
      */
     @Test
     fun unreadableJournalDeletionFailureReportsInReceiptAndRetriesAfterRestart() =
-        runBlocking {
+        runMainLooperTest {
             val dirs = seedAllDeviceDiagnostics()
             val journalDir = File(context.noBackupFilesDir, "account-wipe-cleanup")
             val state =
@@ -246,7 +246,7 @@ class LastAccountDeviceResidueTest {
      */
     @Test
     fun sameProcessRetryAfterUnreadableJournalDeletionFailureCleansDiagnosticsAndPreservesRecord() =
-        runBlocking {
+        runMainLooperTest {
             val dirs = seedAllDeviceDiagnostics()
             val journalDir = File(context.noBackupFilesDir, "account-wipe-cleanup")
             val state =

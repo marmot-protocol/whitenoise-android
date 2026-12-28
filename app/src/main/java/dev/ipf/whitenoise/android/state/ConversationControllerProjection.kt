@@ -46,14 +46,13 @@ private fun ConversationController.prepareForProjection(
     if (localSend) appState.retentionWakes.invalidate()
 }
 
-/** Installs a native row; peer receipts reconcile only exact send ownership, never same-content legacy guesses. */
+/** Installs a native row. Exact send ids settle its bubble on any page, a content guess needs [reconcileOptimistic]. */
 internal fun ConversationController.upsertProjectedRecord(
     record: TimelineMessageRecordFfi,
     reconcileOptimistic: Boolean = false,
     allowDelayedProjection: Boolean = false,
     preparedAction: AppMessageRecordFfi? = null,
 ): AppMessageRecordFfi {
-    val reconcilesSend = reconcileOptimistic || record.recipientConfirmed
     prepareForProjection(record.messageIdHex, reconcileOptimistic)
     // A publish and its echo can emit the same record. Without this guard,
     // the remove-then-reinsert pair below briefly empties the bubble
@@ -93,8 +92,8 @@ internal fun ConversationController.upsertProjectedRecord(
     // — same content, same position.
     val draftAction = preparedAction ?: TimelineProjector.toAppMessageRecord(record)
     val hasOptimistic = optimisticMessages.isNotEmpty()
-    val hasAcceptedPendingTextBridge =
-        reconcilesSend && record.messageIdHex in acceptedPendingTextOptimisticIds
+    // Exact matches compare the send's own ids, so an older page settles them before any receipt (#6388).
+    val hasAcceptedPendingTextBridge = record.messageIdHex in acceptedPendingTextOptimisticIds
     val acceptedPendingTextOptimisticId =
         if (hasAcceptedPendingTextBridge) {
             acceptedPendingTextOptimisticIdForProjection(record.messageIdHex)
@@ -102,13 +101,13 @@ internal fun ConversationController.upsertProjectedRecord(
             null
         }
     val acceptedPendingMediaOptimisticId =
-        if (reconcilesSend) {
+        if (hasOptimistic) {
             acceptedPendingMediaOptimisticIdForProjection(record.messageIdHex)
         } else {
             null
         }
     val acceptedPendingOptimisticId =
-        record.clientToken?.takeIf { reconcilesSend && hasOptimistic && "msg:$it" in optimisticMessages }
+        record.clientToken?.takeIf { hasOptimistic && "msg:$it" in optimisticMessages }
             ?: acceptedPendingTextOptimisticId ?: acceptedPendingMediaOptimisticId
     if (
         shouldDeferLegacyMediaProjection(
@@ -420,9 +419,7 @@ internal fun ConversationController.pruneMessageOverlaysToWindow() {
             optimisticMessageIds = optimisticIds,
             overlayTargetIds = overlayTargets,
         )
-    if (deletedMessageIds.any { it !in retained }) {
-        deletedMessageIds = deletedMessageIds.filterTo(linkedSetOf()) { it in retained }
-    }
+    retainOptimisticDeleteTombstones(retained)
     reactionState.retainOptimisticTargets(retained)
 }
 
@@ -533,6 +530,8 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         publishPending = true
         return
     }
+    // An unreadable "Delete for me" list admits no row not already shown, though expiry still drops rows (#5909).
+    val hiddenIds = appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)
     // Read-anchored local expiry (#797) uses only the policy pinned to each
     // row. The mutable group policy cannot reinterpret projected history.
     // When no row owns a deadline, keep the no-filter-allocation fast path.
@@ -558,12 +557,14 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
                 )
             }
         }
-    val hiddenIds = appState.hiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)
     val visible =
-        if (hiddenIds.isEmpty()) {
-            live
-        } else {
-            live.filter { message -> isTimelineMessageVisible(message.record.messageIdHex, hiddenIds) }
+        when {
+            hiddenIds == null -> {
+                val shown = timeline.mapTo(HashSet()) { it.record.messageIdHex }
+                live.filter { it.record.messageIdHex in shown }
+            }
+            hiddenIds.isEmpty() -> live
+            else -> live.filter { message -> isTimelineMessageVisible(message.record.messageIdHex, hiddenIds) }
         }
     val aggregated = aggregateTimelineEdits()
     pruneConfirmedOptimisticEdits(aggregated)
@@ -571,6 +572,7 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         nextTimeline = orderTimelineMessagesForDisplay(withOptimisticEditOverlays(visible)),
         mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
         mayHaveRetentionExpiries = hasExpiryCandidate,
+        appliedLocalHideIds = hiddenIds,
     )
     if (timelinePresentationIds.isNotEmpty()) {
         timelinePresentationIds.keys.retainAll(timeline.mapTo(HashSet()) { it.record.messageIdHex })

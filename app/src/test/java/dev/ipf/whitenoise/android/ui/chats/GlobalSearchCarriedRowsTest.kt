@@ -35,7 +35,7 @@ class GlobalSearchCarriedRowsTest {
             advanceUntilIdle()
             val next = GlobalSearchResultsQuery(needle = "hell")
             assertEquals(listOf("g1:m1", "g1:m2"), keys(controller.shownState(next)))
-            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(next, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             val carried = controller.shownState(next)
             assertTrue(carried!!.showsCarried)
             assertEquals(listOf("g1:m1", "g1:m2"), keys(carried))
@@ -53,7 +53,7 @@ class GlobalSearchCarriedRowsTest {
             controller.search(GlobalSearchResultsQuery(needle = "he"))
             advanceUntilIdle()
             val next = GlobalSearchResultsQuery(needle = "hex")
-            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(next, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             assertTrue(controller.shownState(next)!!.showsCarried)
             advanceUntilIdle()
             val landed = controller.shownState(next)!!
@@ -70,11 +70,11 @@ class GlobalSearchCarriedRowsTest {
             controller.search(GlobalSearchResultsQuery(needle = "he"))
             advanceUntilIdle()
             val next = GlobalSearchResultsQuery(needle = "hel")
-            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(next, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             controller.detach()
             assertTrue(controller.state.carried.isEmpty())
             assertNull(controller.shownState(next))
-            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(next, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             assertTrue(controller.shownState(next)!!.shownRows.isEmpty())
         }
 
@@ -91,7 +91,7 @@ class GlobalSearchCarriedRowsTest {
             assertNull(controller.shownState(GlobalSearchResultsQuery(needle = "hel")))
             val scoped = GlobalSearchResultsQuery(needle = "hel", groups = setOf("g1"), constraints = filters)
             assertNull(controller.shownState(scoped))
-            controller.search(cleared, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(cleared, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             val shown = controller.shownState(cleared)
             assertFalse(shown!!.showsCarried)
             assertTrue(shown.results.isEmpty())
@@ -107,7 +107,7 @@ class GlobalSearchCarriedRowsTest {
             assertEquals(3, controller.state.results.size)
             val typed = GlobalSearchResultsQuery(needle = "h", constraints = filters)
             assertNull(controller.shownState(typed))
-            controller.search(typed, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(typed, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             val shown = controller.shownState(typed)
             assertFalse(shown!!.showsCarried)
             assertTrue(shown.results.isEmpty())
@@ -122,7 +122,7 @@ class GlobalSearchCarriedRowsTest {
             controller.detach()
             val next = GlobalSearchResultsQuery(needle = "hel")
             assertNull(controller.shownState(next))
-            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(next, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             assertTrue(controller.shownState(next)!!.results.isEmpty())
         }
 
@@ -135,7 +135,7 @@ class GlobalSearchCarriedRowsTest {
             controller.search(GlobalSearchResultsQuery(needle = "he"))
             advanceUntilIdle()
             val next = GlobalSearchResultsQuery(needle = "hex")
-            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(next, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             assertTrue(controller.shownState(next)!!.showsCarried)
             advanceUntilIdle()
             val failed = controller.shownState(next)!!
@@ -151,7 +151,7 @@ class GlobalSearchCarriedRowsTest {
             val controller = controller(store())
             controller.search(GlobalSearchResultsQuery(needle = "he"))
             advanceUntilIdle()
-            controller.search(GlobalSearchResultsQuery(needle = "hel"), debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.search(GlobalSearchResultsQuery(needle = "hel"), CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
             val withdrawn = GlobalSearchResultsReducer.withdraw(controller.state, setOf("g1:m1"))
             assertEquals(listOf("g1:m2"), withdrawn.shownRows.map { it.key })
         }

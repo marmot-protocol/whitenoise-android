@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaySetupWait.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Chats and Support wait for a new account's relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaySetupWait.kt",
+        "anchor": "internal suspend fun watchReceivingRelays(",
+        "test_ids": [
+          "ONB-003"
+        ]
+      },
+      {
+        "surface": "A failed read keeps the relay warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaySetupWait.kt",
+        "anchor": "fun SupportRelayState.needsAnotherRead(",
+        "test_ids": [
+          "ONB-003"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

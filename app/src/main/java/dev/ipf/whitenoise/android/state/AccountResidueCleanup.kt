@@ -25,6 +25,17 @@ import kotlinx.coroutines.withContext
 private const val DEVICE_RESIDUE_FAILURE_REASON =
     "Some local diagnostics or notification cache files could not be removed"
 
+/**
+ * Plain sign-out keeps the account's nicknames, notes, contact pictures and chat folders for signing back in, as the
+ * sign-out sheet promises (#6382). It only drops stored avatar pixels and invalidates display revisions, and Sign out
+ * & wipe deletes the data itself.
+ */
+internal suspend fun WhiteNoiseAppState.resetContactDisplayAfterSignOut() {
+    withContext(Dispatchers.IO) { AvatarImageLoader.clearStoredAvatars() }
+    contactDetails.bumpContactNicknameRevision()
+    profiles.revisions.resetAccounts()
+}
+
 /** Clears process-wide image and web image-search caches at account boundaries. */
 internal fun clearProcessImageCaches() {
     AvatarImageLoader.clearStoredAvatars()
@@ -50,7 +61,9 @@ internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef:
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     cancelNotificationActionsFor(accountRef)
-    return wipeSignedOutMedia(accountRef)
+    val cursorCleared = clearAttachmentRemovalAccount(accountRef)
+    val mediaCleared = wipeSignedOutMedia(accountRef)
+    return cursorCleared && mediaCleared
 }
 
 /**
@@ -136,9 +149,17 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
     scheduleScopedSettingsMigration(accounts, accountListToken)
     val absent = AccountResidueMatch.absentFrom(accounts)
     mutationsScope.launch(Dispatchers.IO) {
+        attemptResidueCleanup("signed-out attachment cursor") {
+            clearSignedOutAttachmentRemovalCursors(accounts, accountListToken)
+        }
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice retention") {
-                accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
+                val outsideLock = store.removeAccountsIfCurrent
+                if (outsideLock != null) {
+                    outsideLock(absent) { accountListLifetime.isCurrent(accountListToken) }
+                } else {
+                    accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
+                }
             }
         }
         // Outside runIfCurrent: holding its monitor while waiting for the commit lock could deadlock Main.

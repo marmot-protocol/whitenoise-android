@@ -27,7 +27,6 @@ import dev.ipf.whitenoise.android.R
  * Shared group-name input chrome; picker ownership stays with each screen. The screen passes the same
  * [emojiAnchor] to its picker sheet so the sheet opens underneath this field.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun GroupNameEmojiField(
     state: TextFieldState,
@@ -62,7 +61,6 @@ internal fun GroupNameEmojiField(
  * Containers still own their picker lifecycle (inline for the composer and a
  * sheet for forms), while this pins the visual and accessibility contract.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun TextEntryEmojiAction(
     pickerOpen: Boolean,

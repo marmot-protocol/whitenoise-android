@@ -51,6 +51,14 @@
         "test_ids": [
           "SEC-002"
         ]
+      },
+      {
+        "surface": "Notification reply that is not sent is kept as a draft in its chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationReplyWorker.kt",
+        "anchor": "R.string.notification_reply_saved_as_draft",
+        "test_ids": [
+          "NTF-016"
+        ]
       }
     ]
   },

@@ -20,7 +20,6 @@ internal fun WhiteNoiseAppState.refreshRetentionAndKeys(
 ) {
     peerKeyChanges.invalidate()
     retentionWakes.invalidate()
-    HistoryBackupScheduleSignals.invalidate()
     stream.launch(Dispatchers.IO) {
         authoritativeAccounts
             .map { rows ->

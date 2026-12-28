@@ -71,15 +71,16 @@ internal fun searchableTimelineRecord(
 internal fun searchableAttachments(record: TimelineMessageRecordFfi): List<MediaAttachmentReferenceFfi> =
     MessageAttachments.shared(record.tags, MessageAttachments.accepted(record.media)).map { it.value }
 
-/** Needle searches highlight the hit; filter-only searches show the leading body or attachment label. */
+/** Highlights needle hits while preserving allowed body mentions, or shows the leading text for a filter-only hit. */
 internal fun messageSearchSnippet(
     match: ChatListMessageSearch.SearchableRecord,
     needle: String,
+    allowedMentionBech32s: Set<String>? = emptySet(),
 ): SnippetHighlight? =
     if (needle.isEmpty()) {
         ChatListMessageSearch.buildFilteredSnippet(match.plaintext, match.mediaLabels)
     } else {
-        ChatListMessageSearch.buildSnippet(match.plaintext, needle)
+        ChatListMessageSearch.buildSnippet(match.plaintext, needle, allowedMentionBech32s = allowedMentionBech32s)
             ?: match.attachmentNames.firstNotNullOfOrNull { ChatListMessageSearch.buildSnippet(it, needle) }
             ?: match.webLinks.orEmpty().firstNotNullOfOrNull { ChatListMessageSearch.buildSnippet(it, needle) }
     }

@@ -89,7 +89,6 @@ private val HeaderShortcutDraftSaver =
     )
 
 /** Shows the inherited choice and the shortcuts in the draft or inherited list being previewed. */
-@Suppress("LongParameterList")
 @Composable
 private fun HeaderShortcutsPage(
     request: ScopedSettingEditRequest<List<HeaderShortcut>>,

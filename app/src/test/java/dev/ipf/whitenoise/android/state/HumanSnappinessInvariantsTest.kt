@@ -282,7 +282,7 @@ class HumanSnappinessInvariantsTest {
                         awaitOverlapBarrier(metadataEntered, metadataOverlapped)
                         GroupRecoveryStatusFfi(GROUP_A, false, 0u, 0u, emptyList())
                     },
-                    groupConvergenceParkedReader = { _, _ -> false },
+                    groupConvergenceReader = { _, _ -> GroupConvergenceState(parked = false) },
                 )
             controller.start()
             withTimeout(5_000L) {

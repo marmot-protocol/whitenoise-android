@@ -1,8 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.state.StateRecords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -99,22 +98,15 @@ class MessageSearchTest {
         kind: ULong = 9uL,
         tags: List<MessageTagFfi> = emptyList(),
         at: UInt = 1u,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = StateRecords.messageRecord(
         messageIdHex = id,
         direction = direction,
-        groupIdHex = "group",
         sender = sender,
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         kind = kind,
         tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
         recordedAt = at.toULong(),
         receivedAt = at.toULong(),
-        sticker = null,
     )
 
     private fun withDefaultLocale(

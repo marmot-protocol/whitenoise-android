@@ -12,14 +12,15 @@ import dev.ipf.whitenoise.android.state.isRetired
 
 /**
  * Native membership facts keep disband, removal, voluntary leave, pending leave and a removed device distinct.
- * A [SelfMembershipFfi.DEVICE_REMOVED] copy is not a removal of the account, so it never reads as one.
+ * A [SelfMembershipFfi.DEVICE_REMOVED] copy is not a removal of the account, so it never reads as one. Whether a leave
+ * is held back is read from the row's group, which already holds the word of the native record that counts.
  */
 @StringRes
 internal fun chatRowMembershipStatus(
     item: ChatListItem,
     accountIdHex: String?,
 ): Int? {
-    val leaveBlocked = item.projection?.leaveBlocked ?: item.group.leaveBlocked
+    val leaveBlocked = item.group.leaveBlocked
     if (accountIdHex.isNullOrBlank() || (!item.removedFromGroup(accountIdHex) && !item.groupEnding(leaveBlocked))) {
         return null
     }
@@ -49,7 +50,7 @@ private fun ChatListItem.hasSelfMembership(state: SelfMembershipFfi): Boolean =
 private fun chatRowTerminalGroupStatus(item: ChatListItem): Int? =
     when {
         item.group.reinitialized || item.projection?.lifecycleState == GroupLifecycleStateFfi.REINITIALIZED ->
-            R.string.group_upgrade_history
+            R.string.group_upgrade_event
         item.group.disbanded || item.projection?.lifecycleState == GroupLifecycleStateFfi.DISBANDED ->
             R.string.conversation_disbanded_notice
         item.group.disbanding || item.projection?.disbanding == true -> R.string.conversation_disbanding_notice

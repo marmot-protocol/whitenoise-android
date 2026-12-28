@@ -180,6 +180,8 @@ internal class ChatListLiveSubscriptions(
     val revalidateChatListQueryIds: (
         suspend (account: String, query: ChatListViewQueryFfi, groupIds: List<String>) -> List<String>
     )? = null,
+    /** Account-wide MLS group IDs with queued or unpublished sends, regardless of preview (#5968). */
+    val folderPendingSends: (suspend (account: String) -> List<String>)? = null,
 ) {
     companion object {
         /** Binds the seam to the production MarmotKit runtime. */
@@ -234,6 +236,9 @@ internal class ChatListLiveSubscriptions(
                     appState.marmotIo(MarmotTraceSection.CHAT_LIST_READ) {
                         revalidateChatListQueryIds(account, query, groupIds)
                     }
+                },
+                folderPendingSends = { account ->
+                    appState.marmotIo(MarmotTraceSection.CHAT_LIST_READ) { folderPendingSends(account) }
                 },
             )
     }

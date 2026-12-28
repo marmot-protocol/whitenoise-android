@@ -48,6 +48,7 @@ internal data class ChatFolderEditFormState(
     val showWhenEmpty: Boolean = false,
     val sort: ChatFolderSort = ChatFolderSort.RECENT,
     val includeAll: Boolean = false,
+    val pendingSendsHydrated: Boolean = false,
 )
 
 /** Everything an existing folder autosaves, compared with what the store last accepted. */
@@ -62,7 +63,6 @@ internal data class FolderDraft(
 
 /** Save for a new folder; existing folders autosave instead. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatFolderSaveAction(
     enabled: Boolean,
     onSave: () -> Unit,
@@ -82,7 +82,6 @@ internal fun ChatFolderSaveAction(
  * error-coloured destructive action and dismissing keeps editing.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatFolderDiscardDialog(
     onDiscard: () -> Unit,
     onKeepEditing: () -> Unit,

@@ -1,0 +1,59 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupPendingCommitNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
+        "anchor": "fun GroupPendingCommitNotice(",
+        "test_ids": [
+          "GRP-068"
+        ]
+      },
+      {
+        "surface": "GroupPendingCommitNoticeHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
+        "anchor": "fun GroupPendingCommitNoticeHost(",
+        "test_ids": [
+          "GRP-068"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Pending group change: R.string.group_pending_commit_sending_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
+        "anchor": "R.string.group_pending_commit_sending_title",
+        "test_ids": [
+          "GRP-068"
+        ]
+      },
+      {
+        "surface": "Pending group change: R.string.group_pending_commit_sending_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
+        "anchor": "R.string.group_pending_commit_sending_body",
+        "test_ids": [
+          "GRP-068"
+        ]
+      },
+      {
+        "surface": "Pending group change: R.string.group_pending_commit_stuck_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
+        "anchor": "R.string.group_pending_commit_stuck_title",
+        "test_ids": [
+          "GRP-068"
+        ]
+      },
+      {
+        "surface": "Pending group change: R.string.group_pending_commit_stuck_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupPendingCommitNotice.kt",
+        "anchor": "R.string.group_pending_commit_stuck_body",
+        "test_ids": [
+          "GRP-068"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

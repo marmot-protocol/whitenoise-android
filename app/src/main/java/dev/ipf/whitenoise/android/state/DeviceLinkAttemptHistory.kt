@@ -19,7 +19,7 @@ private const val MILLIS_PER_SECOND = 1_000L
 internal class DeviceLinkRequestRecords(
     context: Context,
 ) {
-    val unanswered = DeviceLinkRequestHistory(context)
+    val refused = DeviceLinkRequestHistory(context)
     val attempts = DeviceLinkAttemptHistory(context)
 }
 

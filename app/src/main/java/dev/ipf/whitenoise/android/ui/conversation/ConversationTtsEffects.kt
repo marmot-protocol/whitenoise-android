@@ -423,10 +423,9 @@ private suspend fun resolveFollowTargetRow(
     if (!isCurrentTarget()) return null
     withFrameNanos { }
     if (!isCurrentTarget()) return null
-    return controller.timeline
-        .asSequence()
-        .filter(::conversationTimelineRowVisible)
-        .firstOrNull { it.record.messageIdHex == target.messageIdHex }
+    return controller.timeline.firstOrNull {
+        it.record.messageIdHex == target.messageIdHex && controller.isVisibleConversationRow(it)
+    }
 }
 
 /** True when a resolved row has been deleted or invalidated and cannot be followed. */

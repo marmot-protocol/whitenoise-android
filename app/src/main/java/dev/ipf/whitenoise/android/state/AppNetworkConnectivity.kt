@@ -35,7 +35,6 @@ internal class AppNetworkConnectivity(
     private val host: AppNetworkConnectivityHost,
     private val recoveryScope: CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default + appStateScopeExceptionHandler()),
-    private val reportHistoryBackupConditions: () -> Unit = HistoryBackupConditions::report,
     private val monotonicClock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     /**
@@ -515,7 +514,6 @@ internal class AppNetworkConnectivity(
                 if (identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
                 hasActiveNetworkSnapshot = isOnline
                 activeNetworkTypesSnapshot = types
-                if (backupNetworkInputsChanged(previousTypes, types)) reportHistoryBackupConditions()
                 noteUsableValidatedInternetSnapshot()
                 // A reachable route can drain pending pushes even if it never remains OS-validated.
                 val routeRestoredOrChanged = isOnline && (!wasOnline || identityChanged)

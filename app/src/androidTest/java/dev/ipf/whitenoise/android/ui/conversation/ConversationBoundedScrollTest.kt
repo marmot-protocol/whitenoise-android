@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -20,12 +22,26 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MESSAGE_EDIT_EVENT_KIND
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.TimelinePageOutcome
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -40,6 +56,66 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ConversationBoundedScrollTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    /** Forward pages containing only edits must not consume the next request while the list stands still. */
+    @Test
+    fun manualScrollContinuesThroughHiddenNewerPages() {
+        val records = forwardPagingRecords()
+        val forwardPages: List<TimelinePageOutcome> =
+            (2 * FORWARD_PAGE_SIZE..records.size step FORWARD_PAGE_SIZE).map { end ->
+                val start = (end - FORWARD_WINDOW_SIZE).coerceAtLeast(0)
+                val page = timelinePage(*records.subList(start, end).toTypedArray())
+                TimelinePageOutcome.Advanced(page.copy(hasMoreBefore = start > 0, hasMoreAfter = end < records.size))
+            }
+        val window =
+            ScriptedConversationTimelineSubscription(
+                snapshotPage = timelinePage(*records.take(FORWARD_PAGE_SIZE).toTypedArray()).copy(hasMoreAfter = true),
+                forwardsOutcomes = forwardPages.toMutableList(),
+            )
+        val releaseFinalPage = CompletableDeferred<Unit>()
+        window.beforeForwardsReply = {
+            if (window.forwardsCallCount == forwardPages.size) releaseFinalPage.await()
+        }
+        val group = conversationTimelineTestGroup()
+        val live = ScriptedConversationLiveSubscriptions(listOf(window), group)
+        val appState = conversationTimelineTestAppState(live.subscriptions)
+        val controller =
+            composeRule.runOnUiThread {
+                ConversationController(
+                    appState,
+                    group,
+                    initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                    groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                    startOnConstruction = true,
+                )
+            }
+        val anchored = ConversationSeededTailState(initialTimelineAnchored = false, initialCommitted = true)
+        try {
+            composeRule.setContent { ForwardPagingFixtureList(controller, anchored) }
+            composeRule.waitUntil(10_000) {
+                composeRule.runOnUiThread { controller.hasMoreAfterTimeline }
+            }
+            val list = composeRule.onNodeWithTag("forward-list")
+            list.performScrollToIndex(35)
+            composeRule.runOnIdle { anchored.initialTimelineAnchored.value = true }
+            composeRule.waitForIdle()
+            assertEquals(0, window.forwardsCallCount)
+            list.performScrollToIndex(0)
+            composeRule.waitUntil(10_000) { window.forwardsCallCount >= forwardPages.size }
+            composeRule.onNodeWithTag("msg:${records[FORWARD_PAGE_SIZE - 1].messageIdHex}").assertIsDisplayed()
+            releaseFinalPage.complete(Unit)
+            composeRule.waitUntil(10_000) {
+                composeRule.runOnUiThread { !controller.hasMoreAfterTimeline }
+            }
+            list.performScrollToIndex(0)
+            composeRule.onNodeWithTag("msg:${records.last().messageIdHex}").assertIsDisplayed()
+            assertEquals(forwardPages.size, window.forwardsCallCount)
+            assertEquals(0, window.jumpCallCount)
+        } finally {
+            composeRule.runOnUiThread { controller.onCleared() }
+            releaseFinalPage.complete(Unit)
+        }
+    }
 
     /** A tap with an unread count reaches the bottom of an oversized latest row on the next frame. */
     @Test
@@ -367,7 +443,57 @@ class ConversationBoundedScrollTest {
         }
     }
 
+    /** Mounts the conversation paging effect on a reversed list that measures each publication. */
+    @Composable
+    private fun ForwardPagingFixtureList(
+        controller: ConversationController,
+        anchored: ConversationSeededTailState,
+    ) {
+        val listState = rememberLazyListState()
+        val viewport = remember(listState) { ConversationTimelineViewport(listState) }
+        val coordinator =
+            remember(listState) { ConversationScrollCoordinator(LazyListConversationScrollWriter(listState)) }
+        val publication = controller.timeline
+        val rows = publication.filter(::conversationTimelineRowVisible)
+        LaunchedEffect(controller, viewport) {
+            collectNewerPagingRequests(viewport, controller, anchored, coordinator)
+        }
+        LazyColumn(
+            state = listState,
+            reverseLayout = true,
+            modifier =
+                Modifier
+                    .height(240.dp)
+                    .testTag("forward-list")
+                    .measureConversationTimelinePadding(viewport, 0.dp, 0.dp, publication),
+        ) {
+            items(rows.size, key = { rows[rows.lastIndex - it].presentationId }) { index ->
+                val row = rows[rows.lastIndex - index]
+                Text(
+                    row.record.plaintext.orEmpty(),
+                    Modifier
+                        .height(40.dp)
+                        .testTag(row.presentationId),
+                )
+            }
+        }
+    }
+
+    /** Only the first page and the final record contribute visible rows. */
+    private fun forwardPagingRecords(): List<TimelineMessageRecordFfi> =
+        (1..FORWARD_FIXTURE_SIZE).map { number ->
+            val row = timelineRecord(number.toString(16).padStart(64, '0'), number.toULong(), "Message $number")
+            if (number in (FORWARD_PAGE_SIZE + 1) until FORWARD_FIXTURE_SIZE) {
+                row.copy(kind = MESSAGE_EDIT_EVENT_KIND)
+            } else {
+                row
+            }
+        }
+
     private companion object {
+        const val FORWARD_FIXTURE_SIZE = 300
+        const val FORWARD_PAGE_SIZE = 50
+        const val FORWARD_WINDOW_SIZE = 200
         const val ITEM_COUNT = 2_000
         const val TARGET_INDEX = 1_900
     }

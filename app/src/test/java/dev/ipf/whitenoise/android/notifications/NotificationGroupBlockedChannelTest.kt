@@ -49,6 +49,7 @@ class NotificationGroupBlockedChannelTest {
         runTest { verifyBlockedSummary(blockGroup = true) }
     }
 
+    /** A blocked summary channel or group takes no write slot, and the summary returns once it is unblocked. */
     private suspend fun TestScope.verifyBlockedSummary(blockGroup: Boolean) {
         val fixture = GroupFixture(context, backgroundScope)
         fixture.coordinator.close()
@@ -56,7 +57,12 @@ class NotificationGroupBlockedChannelTest {
         setBlocked(blockGroup, true)
         var sleeps = 0
         var posts = 0
-        val pacer = NotificationPostPacer(burstCapacity = 1, nowMillis = { 0L }, sleep = { sleeps++ })
+        var pacerNow = 0L
+        val pacer =
+            NotificationPostPacer(burstCapacity = 1, nowMillis = { pacerNow }, sleep = {
+                sleeps++
+                pacerNow += it
+            })
         val coordinator =
             NotificationGroupReconciler(
                 context,

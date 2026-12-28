@@ -13,7 +13,8 @@ name: groups-notifications-back
       text: "Chat settings"
     direction: DOWN
 - tapOn: "Chat settings"
-- assertVisible: "Chat settings"
+- assertVisible:
+    id: "chat_settings.screen"
 - scrollUntilVisible:
     element:
       text: "Notifications"
@@ -27,41 +28,92 @@ name: groups-notifications-back
 - assertVisible:
     id: "conversation-mute-switch-row"
 - back
-- assertVisible: "Chat settings"
-- tapOn: "Wide group messages"
-- assertVisible: "Hide sender photos beside group messages for extra width."
-- assertVisible: "Use account default.*"
-- assertVisible: "On"
-- assertVisible: "Off"
-- back
-- assertVisible: "Chat settings"
+- assertVisible:
+    id: "chat_settings.screen"
 - scrollUntilVisible:
     element:
-      text: "Collapse long messages"
+      id: "chat_info.collapse_long_messages"
     direction: DOWN
-- tapOn: "Collapse long messages"
-- assertVisible: "Show a preview of long messages."
-- assertVisible: "Use account default.*"
-- assertVisible: "On"
-- assertVisible: "Off"
-- back
-- assertVisible: "Chat settings"
+- assertVisible:
+    id: "chat_info.collapse_long_messages"
+    checked: true
+- assertNotVisible:
+    id: "chat_info.collapse_long_messages.reset"
+- tapOn:
+    id: "chat_info.collapse_long_messages"
+- assertVisible:
+    id: "chat_info.collapse_long_messages"
+    checked: false
 - scrollUntilVisible:
     element:
-      text: "Chat header shortcuts"
+      id: "chat_info.collapse_long_messages.reset"
     direction: DOWN
-- tapOn: "Chat header shortcuts"
+# Matching the parent leaves an explicit chat choice until reset.
+- tapOn:
+    id: "chat_info.collapse_long_messages"
+- assertVisible:
+    id: "chat_info.collapse_long_messages"
+    checked: true
+- assertVisible:
+    id: "chat_info.collapse_long_messages.reset"
+- tapOn:
+    id: "chat_info.collapse_long_messages.reset"
+- assertNotVisible:
+    id: "chat_info.collapse_long_messages.reset"
+- assertVisible:
+    id: "chat_info.collapse_long_messages"
+    checked: true
+- scrollUntilVisible:
+    element:
+      id: "chat_info.wide_group_messages"
+    direction: DOWN
+- assertVisible:
+    id: "chat_info.wide_group_messages"
+    checked: false
+- assertNotVisible:
+    id: "chat_info.wide_group_messages.reset"
+- tapOn:
+    id: "chat_info.wide_group_messages"
+- assertVisible:
+    id: "chat_info.wide_group_messages"
+    checked: true
+- scrollUntilVisible:
+    element:
+      id: "chat_info.wide_group_messages.reset"
+    direction: DOWN
+- assertVisible:
+    id: "chat_info.wide_group_messages.reset"
+- tapOn:
+    id: "chat_info.wide_group_messages.reset"
+- assertNotVisible:
+    id: "chat_info.wide_group_messages.reset"
+- assertVisible:
+    id: "chat_info.wide_group_messages"
+    checked: false
+- scrollUntilVisible:
+    element:
+      id: "chat_info.header.shortcuts"
+    direction: DOWN
+- tapOn:
+    id: "chat_info.header.shortcuts"
 - assertVisible: "Save"
 - assertVisible:
     id: "chatHeader.search"
 - back
-- assertVisible: "Chat settings"
-- tapOn: "Composer"
+- assertVisible:
+    id: "chat_settings.screen"
+- scrollUntilVisible:
+    element:
+      id: "chat_info.composer.toolbar"
+    direction: DOWN
+- tapOn:
+    id: "chat_info.composer.toolbar"
 - assertVisible: "Use account default.*"
 - assertVisible:
     id: "composer.customize"
 - back
-- assertVisible: "Chat settings"
+- assertVisible:
+    id: "chat_settings.screen"
 - back
 - assertVisible:
     id: "chat_info.list"

@@ -17,6 +17,7 @@
     <string name="setting_this_account">Этот аккаунт</string>
     <string name="setting_use_account_default">Как в аккаунте</string>
     <string name="setting_use_device_default">Как на устройстве</string>
+    <string name="setting_reset_to_default_cd">%1$s для «%2$s» (%3$s)</string>
     <string name="setting_use_theme_colors">Использовать цвета темы</string>
     <string name="chat_settings_reading_appearance">Чтение и оформление</string>
     <string name="chat_settings_controls">Элементы управления</string>

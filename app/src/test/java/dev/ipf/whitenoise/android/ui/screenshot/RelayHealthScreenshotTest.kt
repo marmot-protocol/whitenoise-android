@@ -1,19 +1,28 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRepairModeFfi
+import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.ui.settings.AccountRelay
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
+import dev.ipf.whitenoise.android.ui.settings.RELAY_COUNT_GUIDANCE_TAG
+import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_HELD_BACK_TAG
+import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_MANUAL_TAG
+import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_TAG
 import dev.ipf.whitenoise.android.ui.settings.RelayDetailsScreen
 import dev.ipf.whitenoise.android.ui.settings.RelayHealthView
 import dev.ipf.whitenoise.android.ui.settings.RelaysContent
@@ -27,17 +36,59 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 /**
- * Relays with MDK's relay health: inbox warnings with their repairs and the check, row statuses, and a relay's
+ * Relays with MDK's relay health: inbox warnings with Fix setup and the check, row statuses, and a relay's
  * connection and invitation delivery.
  */
 @Config(qualifiers = "en-w360dp-h1300dp-mdpi")
 class RelayHealthScreenshotTest : ShotsComposeTest() {
     @get:Rule val clock = ShotsClockRule()
 
-    /** A refused inbox relay beside a working one: its warning, Remove, and each row's status, in light. */
+    /** A refused inbox relay beside a working one: its warning, Fix setup, and each row's status, in light. */
     @Test fun warningsLight() = captureList(name = "relay_health_warnings_light.png")
 
-    /** No inbox relay works: the critical warning offers Add, and the check row shows its progress. */
+    /** Four displayed relays, one in both lists, with the total above and guidance below the list. */
+    @Test fun relayCountGuidanceLight() = captureCount("relay_count_guidance_light.png", ShotsLook.Light)
+
+    /** The same count and guidance right to left at twice the font size, wrapping without clipping. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
+    fun relayCountGuidanceRtlLargeFont() = captureCount("relay_count_guidance_rtl_large_font.png", ShotsLook.LargeRtl)
+
+    /**
+     * MarmotKit 0.25.0's warnings: an offline inbox relay, both size-limit tiers at once, and warnings about the
+     * account's relays as a whole. One Fix setup, below the inbox warnings, stands for all of them.
+     */
+    @Test fun newWarningKindsLight() {
+        captureList(name = "relay_health_new_warning_kinds_light.png", view = NEW_KINDS_VIEW)
+        composeRule.onNodeWithTag("relay-warnings.toggle.relay-warning.INBOX_RELAY_UNREACHABLE").performClick()
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING").assertExists()
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE").assertExists()
+        composeRule.onAllNodesWithTag(RELAY_REPAIR_TAG).assertCountEquals(1)
+    }
+
+    /** MDK leaves the repair to the person: a text says so where Fix setup would be. */
+    @Test fun manualReviewLight() {
+        captureList(
+            name = "relay_health_manual_review_light.png",
+            view = DEFAULT_VIEW.copy(repair = RelayRepairModeFfi.MANUAL_REVIEW),
+        )
+        composeRule.onNodeWithTag(RELAY_REPAIR_MANUAL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(RELAY_REPAIR_TAG).assertDoesNotExist()
+    }
+
+    /** The only repair would drop working posting relays: a text says so where Fix setup would be. */
+    @Test fun heldBackRepairLight() {
+        val small = warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, relays = listOf(WORKING))
+        val health = health(rows = listOf(healthRow(url = WORKING)), warnings = listOf(small))
+        captureList(
+            name = "relay_health_held_back_light.png",
+            view = RelayHealthView(health = health, repairHeldBack = true),
+        )
+        composeRule.onNodeWithTag(RELAY_REPAIR_HELD_BACK_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(RELAY_REPAIR_TAG).assertDoesNotExist()
+    }
+
+    /** No inbox relay works: the critical warning leads to Fix setup, and the check row shows its progress. */
     @Test fun unreachableWhileChecking() =
         captureList(
             name = "relay_health_unreachable_checking_light.png",
@@ -69,6 +120,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                                 ),
                         ),
                     checking = true,
+                    repair = RelayRepairModeFfi.APPLICABLE,
                 ),
             inbox = listOf(FAILING),
         )
@@ -102,7 +154,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("relays.restore").assertDoesNotExist()
     }
 
-    /** One healthy inbox relay: Add backup inbox relay is the primary action. */
+    /** One healthy inbox relay: a notice, with Fix setup to add another. */
     @Test fun oneHealthyRelay() =
         captureList(
             name = "relay_health_one_healthy_light.png",
@@ -120,11 +172,12 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                                 ),
                             ),
                     ),
+                    repair = RelayRepairModeFfi.APPLICABLE,
                 ),
             inbox = listOf(WORKING),
         )
 
-    /** A relay that refuses invitations beside two working ones: the removal names the relay it takes out. */
+    /** A relay that refuses invitations beside two working ones: the warning names it above Fix setup. */
     @Test fun refusingRelay() =
         captureList(
             name = "relay_health_refusing_light.png",
@@ -145,6 +198,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                                 ),
                             ),
                     ),
+                    repair = RelayRepairModeFfi.APPLICABLE,
                 ),
             inbox = listOf(WORKING, BACKUP, FAILING),
         )
@@ -161,6 +215,17 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 ),
         )
 
+    /** A healthy relay only in Profile relays shows just its connection, never an inbox verdict, in light. */
+    @Test fun postingOnlyRelayLight() = capturePostingOnly("relay_health_posting_only_light.png", ShotsLook.Light)
+
+    /** The same posting-only row in dark. */
+    @Test fun postingOnlyRelayDark() = capturePostingOnly("relay_health_posting_only_dark.png", ShotsLook.Dark)
+
+    /** The same posting-only row right to left at twice the font size. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
+    fun postingOnlyLargeRtl() = capturePostingOnly("relay_health_posting_only_rtl_large_font.png", ShotsLook.LargeRtl)
+
     /** A relay's page: connected, yet refusing invitations, with why and when it was checked. */
     @Test fun relayStatus() = captureDetails(FAILING_ROW, "relay_health_details_light.png")
 
@@ -174,6 +239,24 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1300dp-mdpi")
     fun relayStatusRtlLargeFont() {
         captureDetails(FAILING_ROW, "relay_health_details_rtl_large_font.png", ShotsLook.LargeRtl)
+    }
+
+    /** A switch still publishing shows the state it was set to, says so, and leaves the other switch usable. */
+    @Test fun profileRolePublishing() {
+        val lists = relayLists(nip65 = listOf(WORKING, FAILING), inbox = listOf(WORKING, FAILING))
+        composeRule.setScaledContent(ShotsLook.Light) {
+            RelayDetailsScreen(
+                relay = AccountRelay(FAILING, AccountRelayRole.entries.toSet()),
+                lists = lists,
+                busy = false,
+                onBack = {},
+                onSetRole = { _, _ -> },
+                onRemove = {},
+                health = FAILING_ROW,
+                pendingRoles = setOf(AccountRelayRole.Profile),
+            )
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/relay_health_details_profile_publishing_light.png")
     }
 
     private fun captureDetails(
@@ -216,10 +299,57 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }
 
+    /** Relays with a healthy inbox relay beside a relay MDK reports healthy that is only in Profile relays. */
+    private fun capturePostingOnly(
+        name: String,
+        look: ShotsLook,
+    ) {
+        val postingOnly =
+            healthRow(
+                url = POSTING,
+                state = RelayHealthStateFfi.HEALTHY,
+                checkedAtUnix = CHECKED_AT,
+                roles = listOf(RelayRoleFfi.WRITE),
+            )
+        composeRule.setScaledContent(look) {
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = listOf(WORKING, POSTING), inbox = listOf(WORKING))),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = RelayHealthView(health(rows = listOf(WORKING_ROW, postingOnly))),
+            )
+        }
+        composeRule.onNodeWithTag("relays.row.$POSTING").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
+    }
+
+    private fun captureCount(
+        name: String,
+        look: ShotsLook,
+    ) {
+        val urls = List(4) { index -> "wss://relay-${index + 1}.example.com" }
+        composeRule.setScaledContent(look) {
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = urls, inbox = urls.take(1))),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+            )
+        }
+        composeRule.onNodeWithTag(RELAY_COUNT_GUIDANCE_TAG).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
+    }
+
     private companion object {
         const val WORKING = "wss://relay.example.com"
         const val FAILING = "wss://paid.example.com"
         const val BACKUP = "wss://backup.example.com"
+        const val POSTING = "wss://posting.example.com"
         const val CHECKED_AT = 1_764_500_000uL
         val FAILING_ROW =
             healthRow(
@@ -230,6 +360,55 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
             )
         val WORKING_ROW = healthRow(url = WORKING, state = RelayHealthStateFfi.HEALTHY, checkedAtUnix = CHECKED_AT)
         val BACKUP_ROW = healthRow(url = BACKUP, state = RelayHealthStateFfi.HEALTHY, checkedAtUnix = CHECKED_AT)
+        val NEW_KINDS_VIEW =
+            RelayHealthView(
+                health(
+                    rows =
+                        listOf(
+                            FAILING_ROW,
+                            WORKING_ROW,
+                            healthRow(
+                                url = POSTING,
+                                state = RelayHealthStateFfi.HEALTHY,
+                                roles = listOf(RelayRoleFfi.WRITE),
+                            ),
+                        ),
+                    warnings =
+                        listOf(
+                            warning(
+                                kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE,
+                                relays = listOf(FAILING),
+                                actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY),
+                            ),
+                            warning(
+                                kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                                relays = listOf(WORKING, POSTING),
+                                actions =
+                                    listOf(
+                                        RelayRepairActionFfi.REMOVE_INBOX_RELAY,
+                                        RelayRepairActionFfi.REMOVE_NIP65_RELAY,
+                                    ),
+                            ),
+                            warning(
+                                kind = RelayWarningKindFfi.NIP65_RELAYS_NOT_ALLOWED,
+                                relays = listOf(POSTING),
+                                actions = listOf(RelayRepairActionFfi.REMOVE_NIP65_RELAY),
+                            ),
+                            warning(
+                                kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                                severity = RelayWarningSeverityFfi.NOTICE,
+                                relays = listOf(FAILING),
+                                actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY),
+                            ),
+                            warning(
+                                kind = RelayWarningKindFfi.TOO_MANY_RELAYS,
+                                severity = RelayWarningSeverityFfi.NOTICE,
+                                actions = listOf(RelayRepairActionFfi.TRIM_RELAYS),
+                            ),
+                        ),
+                ),
+                repair = RelayRepairModeFfi.APPLICABLE,
+            )
         val DEFAULT_VIEW =
             RelayHealthView(
                 health(
@@ -252,6 +431,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                             ),
                         ),
                 ),
+                repair = RelayRepairModeFfi.APPLICABLE,
             )
     }
 }

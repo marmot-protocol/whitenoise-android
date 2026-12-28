@@ -7,6 +7,7 @@ internal object DictationDiagnosticSchema {
     private val events =
         setOf(
             "account_unavailable",
+            "app_locked_after_finish",
             "app_record_audio_access",
             "app_record_audio_permission",
             "app_visibility",
@@ -51,6 +52,7 @@ internal object DictationDiagnosticSchema {
             "caller_audio_write_stalled",
             "completion_action",
             "create_recognizer",
+            "failure_reason",
             "failure_recovery",
             "finish_timing",
             "foreground_notification_closed",
@@ -65,6 +67,7 @@ internal object DictationDiagnosticSchema {
             "microphone_lease",
             "microphone_lease_released",
             "microphone_preflight",
+            "model_readiness",
             "origin_visibility",
             "paste_write",
             "platform_cancel",
@@ -181,6 +184,7 @@ internal object DictationDiagnosticSchema {
             "speech_seen",
             "same_provider",
             "acquired",
+            "reserved",
         )
     private val categories =
         setOf(
@@ -210,6 +214,7 @@ internal object DictationDiagnosticSchema {
             "SendBlocked",
             "Interrupted",
             "audio_focus_lost",
+            "app_locked",
             "PasteIntoDraft",
             "SendOnFinish",
             "Done",
@@ -246,6 +251,9 @@ internal object DictationDiagnosticSchema {
             "durably_accepted",
             "terminal_failure",
             "rejected_before_transport",
+            "handed_over",
+            "recalled",
+            "send_prepared",
             "app_background",
             "task_removed",
             "service_destroyed",
@@ -257,6 +265,7 @@ internal object DictationDiagnosticSchema {
             "recognizer_start",
             "provider_readiness",
             "caller_audio_probe",
+            "model_readiness",
             "capture",
             "delivery",
             "provider_result",
@@ -280,6 +289,7 @@ internal object DictationDiagnosticSchema {
             "failure",
             "draft_conflict",
             "dispatch_unavailable",
+            "edited_translation",
             "write_rejected",
             "write_retries_exhausted",
             "interrupted",
@@ -289,6 +299,7 @@ internal object DictationDiagnosticSchema {
             "buffer_full",
             "stopped",
             "stop_capture",
+            "skip_quiet",
             "read_failed",
             "requeue",
             "IOException",
@@ -333,7 +344,9 @@ internal object DictationDiagnosticSchema {
             ConversationDictationTargetValidation.entries.flatMap { listOf(it.name, "target_${it.name}") } +
             ConversationDictationMicrophoneAccess.entries.map { it.name } +
             ConversationDictationCallerAudioRequirement.entries.map { it.name } +
-            ConversationDictationReadinessPhase.entries.map { it.name }
+            ConversationDictationReadinessPhase.entries.map { it.name } +
+            OfflineSpeechModelReadiness.entries.map { it.name } +
+            OfflineSpeechFailureReason.entries.map { it.name }
 
     /** Unknown fields and free-form values are counted and dropped, never copied into the export. */
     fun fields(event: String): Map<String, Any>? = parse(event)?.fields

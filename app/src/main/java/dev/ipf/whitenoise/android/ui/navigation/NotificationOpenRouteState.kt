@@ -274,12 +274,13 @@ internal interface NotificationOpenShell {
 
 /**
  * Runs one notification-open pass whenever the tap, the account, the runtime or the chat-list state it
- * decides on changes. Every key matches the effect MainShell used to own, so the pass re-fires exactly
- * when it did before.
+ * decides on changes. While [accountResetPending] is true, a fresh tap waits for the old account's
+ * navigation cleanup. A tap that already owns the switch can still finish on the activation frame.
  */
 @Composable
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 internal fun NotificationOpenRouteEffect(
+    accountResetPending: Boolean,
     router: NotificationOpenRouter,
     inboundTarget: NotificationTarget?,
     inboundRequestId: Long,
@@ -287,6 +288,7 @@ internal fun NotificationOpenRouteEffect(
     val appState = router.appState
     val chats = router.chats
     val route = router.state
+    if (accountResetPending && inboundTarget != null && inboundRequestId != route.armedRequestId) return
     LaunchedEffect(
         inboundTarget,
         inboundRequestId,

@@ -17,15 +17,21 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.state.SignInListState
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_DETAIL_REMOVE_TAG
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_DETAIL_RENAME_TAG
-import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_REPAIR_TAG
+import dev.ipf.whitenoise.android.ui.devices.FIXTURE_LINKED_AT
+import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_STALLED_TAG
 import dev.ipf.whitenoise.android.ui.devices.LinkedDeviceDetailContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesHealth
+import dev.ipf.whitenoise.android.ui.devices.PendingDeviceRemovalDialog
+import dev.ipf.whitenoise.android.ui.devices.RejectSignInDialog
 import dev.ipf.whitenoise.android.ui.devices.RepairDeviceLinkDialog
-import dev.ipf.whitenoise.android.ui.devices.SignInReviewDialog
+import dev.ipf.whitenoise.android.ui.devices.SignInReviewActions
+import dev.ipf.whitenoise.android.ui.devices.SignInReviewPage
 import dev.ipf.whitenoise.android.ui.devices.SignInReviewState
 import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
+import dev.ipf.whitenoise.android.ui.devices.fixtureRoster
 import dev.ipf.whitenoise.android.ui.devices.fixtureRosterState
+import dev.ipf.whitenoise.android.ui.devices.pendingDeviceRemovalAdvice
 import dev.ipf.whitenoise.android.ui.devices.signIn
 import org.junit.Rule
 import org.junit.Test
@@ -84,66 +90,59 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_expired_attempt_light.png")
     }
 
-    /** The roster with a security warning, a stalled device, an overdue refresh, chat counts and sign-ins. */
+    /** The roster with all top alert strips, chat counts and sign-ins status in light theme. */
     @Test
-    @Config(qualifiers = "en-rUS-w360dp-h2600dp-mdpi")
+    @Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
     fun rosterWithEverythingLight() {
-        show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything()) }
+        show(dark = false) {
+            LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything(), onOpenSignInReview = {})
+        }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_light.png")
     }
 
-    /** Reviewing a new sign-in: Not now, Mine, don't link and This wasn't me. */
-    @Test fun signInReviewNewLight() {
-        show(dark = false) { SignInReviewDialog(signIn("a"), onAnswer = {}, onClose = {}) }
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_new_light.png")
-    }
-
-    /** The warning and primary action for a sign-in with a missing or different security key. */
-    @Test fun signInReviewOtherKeyLight() {
-        val other = signIn("a").copy(otherPqKey = true)
-        show(dark = false) { SignInReviewDialog(other, onAnswer = {}, onClose = {}) }
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_other_key_light.png")
-    }
-
-    /** The security warning and all choices remain readable in right-to-left layouts at double font scale. */
+    /** The roster with all top alert strips, chat counts and sign-ins status on pure-black AMOLED. */
     @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1800dp-mdpi")
-    fun signInReviewOtherKeyRtlLargeFont() {
-        val other = signIn("a").copy(otherPqKey = true)
-        show(dark = true, amoled = true, rtl = true) {
-            SignInReviewDialog(other, onAnswer = {}, onClose = {})
+    @Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
+    fun rosterWithEverythingAmoled() {
+        show(dark = true, amoled = true) {
+            LinkedDevicesContent(
+                fixtureRosterState(),
+                onBack = {},
+                health = everything(),
+                onShowChatSyncInfo = {},
+                onOpenSignInReview = {},
+            )
         }
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_other_key_rtl_large.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_amoled.png")
     }
 
-    /** Reviewing a sign-in from before this device, with the missing-link note and I don't recognize this. */
-    @Test fun signInReviewBeforeDark() {
-        val before = signIn("a", beforeThisDevice = true).copy(previouslyLinkedHere = true)
-        show(dark = true) { SignInReviewDialog(before, onAnswer = {}, onClose = {}, linkHere = true) }
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_before_dark.png")
+    /** The two questions, a sign-in the user called theirs, and one settled on another device. */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h1400dp-mdpi")
+    fun signInRowsDark() {
+        show(dark = true, amoled = true) { SignInRows() }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_rows_dark.png")
     }
 
-    /** With another sibling already linked, the earlier device must initiate linking. */
-    @Test fun signInReviewBeforeLinkedLight() {
-        val before = signIn("a", beforeThisDevice = true)
-        show(dark = false) { SignInReviewDialog(before, onAnswer = {}, onClose = {}) }
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_before_linked_light.png")
+    /** The questions and their answers stay readable right to left at double font scale. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2600dp-mdpi")
+    fun signInRowsRtlLargeFont() {
+        show(dark = true, amoled = true, rtl = true) { SignInRows() }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_rows_rtl_large.png")
     }
 
-    /** A sign-in another device rejected, which can only be dismissed here. */
-    @Test fun signInReviewRejectedElsewhereLight() {
-        val rejected = signIn("a").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE)
-        show(dark = false) { SignInReviewDialog(rejected, onAnswer = {}, onClose = {}) }
-        composeRule
-            .onNode(isDialog())
-            .captureRoboImage("src/test/snapshots/sign_in_review_rejected_elsewhere_light.png")
+    /** Saying No asks once more, with what it means. */
+    @Test fun rejectSignInLight() {
+        show(dark = false) { RejectSignInDialog(onReject = {}, onDismiss = {}) }
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_reject_light.png")
     }
 
-    /** An uncertain discard keeps the repair explanation and its action together on an otherwise healthy roster. */
+    /** An uncertain discard keeps the repair explanation and its action together in the top alert strip. */
     @Test fun repairNeedsConfirmation() {
         val health = LinkedDevicesHealth(repairNeedsConfirmation = true)
         show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
-        composeRule.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).performScrollTo()
+        composeRule.onNodeWithTag(LINKED_DEVICES_STALLED_TAG).performScrollTo()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_repair_needs_confirmation.png")
     }
 
@@ -152,9 +151,26 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/linked_devices_repair_light.png")
     }
 
+    /** A recent link approved on a different device, on a narrow phone at 200% font size. */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h720dp-mdpi", fontScale = 2f)
+    fun pendingRemovalLargeFont() {
+        val roster = fixtureRoster()
+        val pending = fixtureDevice("tablet").copy(linkedBySlotIdHex = "laptop")
+        val named = roster.copy(others = listOf(pending, fixtureDevice("laptop", label = "Laptop")))
+        val advice = pendingDeviceRemovalAdvice(named, "tablet", FIXTURE_LINKED_AT + 900)
+        composeRule.setThemedContent(ShotsLook(darkTheme = true, amoled = true)) {
+            PendingDeviceRemovalDialog(advice, onDismiss = {})
+        }
+        val dialog = composeRule.onNode(isDialog())
+        val dialogNode = dialog.fetchSemanticsNode()
+        check(dialogNode.layoutInfo.density.fontScale == 2f) { "Dialog must use 200% font size" }
+        dialog.captureRoboImage("src/test/snapshots/linked_device_pending_removal_large_font.png")
+    }
+
     /**
      * Every standing notice at once: warning, stalled, overdue, both counts, a failed check and three sign-ins, one of
-     * them marked Mine, don't link.
+     * them the user's own.
      */
     private fun everything(): LinkedDevicesHealth {
         val warning = CompromiseWarningItemFfi(CompromiseWarningReasonFfi.REJECTED_SIGN_IN, "slot", null, 1u)
@@ -167,6 +183,17 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
             stalled = true,
             review = SignInReviewState(list = list, warning = listOf(warning), startedFresh = true, mine = setOf("c")),
         )
+    }
+
+    /** The focused Sign-ins review sub-page with one sign-in in each state a row can show. */
+    @Composable
+    private fun SignInRows() {
+        val mine = signIn("c").copy(state = UnrecognizedSignInStateFfi.NOT_NOW, otherPqKey = true)
+        val settled = signIn("d").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE)
+        val before = signIn("b", beforeThisDevice = true).copy(previouslyLinkedHere = true)
+        val list = SignInListState(listOf(signIn("a"), before, mine, settled), loaded = true)
+        val state = SignInReviewState(list = list, mine = setOf("c"))
+        SignInReviewPage(state = state, actions = SignInReviewActions(), onBack = {})
     }
 
     /** Renders [content] in the light, dark or AMOLED theme, right to left at double font scale when [rtl]. */

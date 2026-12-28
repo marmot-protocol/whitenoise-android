@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListViewQueryFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,12 +76,76 @@ class ChatFolderWindowLifecycleTest {
             assertTrue(fixture.plainHandles.none { it.closes.get() > 0 })
         }
     }
+
+    /** Builds a single-condition smart folder query for [field] with hydrated [pendingSends]. */
+    private fun smartQuery(
+        field: FolderField,
+        pendingSends: List<String>,
+    ): ChatFolderQuery {
+        val rule =
+            ChatFolderRule(
+                smartFilter =
+                    SmartFolderCodec.encode(
+                        SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(field))),
+                    ),
+            )
+        return requireNotNull(chatFolderQuery(rule, emptySet(), emptySet(), SmartFolderAccountFacts.of(pendingSends)))
+    }
+
+    /**
+     * Mentions queries ignore pending-send changes, and Pending Sends refreshes keep open windows alive until
+     * the replacement windows are installed.
+     */
+    @Test
+    fun hydratedPendingSendChangePreservesMentionsAndKeepsPendingWindowsUntilReplaced() {
+        val mentionsBefore = smartQuery(FolderField.MENTIONS, listOf("aa"))
+        val mentionsAfter = smartQuery(FolderField.MENTIONS, listOf("aa", "bb"))
+        assertEquals(mentionsBefore, mentionsAfter)
+
+        val pendingFirst = smartQuery(FolderField.PENDING_SEND, listOf("aa"))
+        val pendingSecond = smartQuery(FolderField.PENDING_SEND, listOf("aa", "bb"))
+        val replacementGate = CompletableDeferred<Unit>()
+        FolderLifecycleFixture(
+            gateOpen = { query -> if (query.filter == pendingSecond.filter) replacementGate else null },
+        ).use { fixture ->
+            fixture.start()
+            awaitFolderCondition { fixture.controller.hasLoadedLocalSnapshot }
+
+            // Open Mentions folder: changing hydrated pending-send IDs emits an identical query -> zero churn.
+            fixture.controller.folderSource.folder.value = mentionsBefore
+            awaitFolderCondition { fixture.controller.hasFolderWindows() }
+            val mentionHandles = fixture.folderHandles.toList()
+            fixture.controller.folderSource.folder.value = mentionsAfter
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+            assertTrue(mentionHandles.all { it.closes.get() == 0 })
+
+            // Open Pending Sends folder, then refresh hydrated IDs with replacement opening gated.
+            fixture.controller.folderSource.folder.value = pendingFirst
+            awaitFolderCondition { fixture.folderOpens.any { it.filter == pendingFirst.filter } }
+            awaitFolderCondition { mentionHandles.all { it.closes.get() == 1 } }
+            awaitFolderCondition { fixture.controller.hasFolderWindows() }
+            val firstPendingHandles = fixture.folderHandles.drop(mentionHandles.size)
+            assertEquals(pendingFirst.views.size, firstPendingHandles.size)
+
+            fixture.controller.folderSource.folder.value = pendingSecond
+            awaitFolderCondition { fixture.folderOpens.any { it.filter == pendingSecond.filter } }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+            // Replacement is still opening: previous Pending Sends windows must stay open and installed.
+            assertTrue(fixture.controller.hasFolderWindows())
+            assertTrue(firstPendingHandles.all { it.closes.get() == 0 })
+
+            replacementGate.complete(Unit)
+            awaitFolderCondition { firstPendingHandles.all { it.closes.get() == 1 } }
+            assertTrue(fixture.controller.hasFolderWindows())
+        }
+    }
 }
 
 /** One synthetic account whose plain and folder windows are empty and count their opens and closes. */
 private class FolderLifecycleFixture(
     private val notReadyOpens: Int = 0,
     private val refuse: Boolean = false,
+    private val gateOpen: (ChatListViewQueryFfi) -> CompletableDeferred<Unit>? = { null },
 ) : AutoCloseable {
     val plainOpens = AtomicInteger()
     val plainHandles = CopyOnWriteArrayList<LifecycleWindow>()
@@ -97,6 +162,7 @@ private class FolderLifecycleFixture(
             openChats = { _, _ -> LifecycleGroups() },
             openChatListQueryWindow = { _, query ->
                 folderOpens += query
+                gateOpen(query)?.await()
                 when {
                     refuse -> throw MarmotKitException.InvalidChatListQuery(ChatListQueryErrorFfi.TOO_MANY_NODES)
                     folderOpens.size <= notReadyOpens -> throw MarmotKitException.ChatPresentationNotReady()

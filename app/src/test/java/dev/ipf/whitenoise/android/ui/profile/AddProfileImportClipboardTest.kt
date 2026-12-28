@@ -40,6 +40,7 @@ class AddProfileImportClipboardTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val key = "nsec1" + "q".repeat(58)
+    private val account = UiOtherFixtures.account("alice", "11".repeat(32))
 
     /** Closing and reopening while native begin is held must preserve a newly copied different private value. */
     @Test fun lateSuccessfulImportPreservesReplacementClipboard() = acceptedImport(replaceAfterDismissal = true)
@@ -59,6 +60,7 @@ class AddProfileImportClipboardTest {
                 arrayOf(MarmotInterface::class.java),
             ) { proxy, method, args ->
                 when (method.name) {
+                    "listAccounts" -> listOf(account)
                     "beginOnboarding" -> {
                         assertEquals(key, args!![0])
                         entered.countDown()
@@ -73,7 +75,6 @@ class AddProfileImportClipboardTest {
                     else -> throw UnsupportedOperationException("Unused native test call: ${method.name}")
                 }
             } as MarmotInterface
-        val account = UiOtherFixtures.account("alice", "11".repeat(32))
         val app =
             WhiteNoiseAppState(
                 context,

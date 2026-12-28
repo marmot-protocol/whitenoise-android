@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
@@ -54,7 +56,7 @@ internal const val SMART_FOLDER_PEOPLE_PAGE_TAG = "folder.peoplePage"
  * the condition. Back leaves the folder draft untouched, and asks before discarding a changed condition.
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // One staged form with its people list.
+@Suppress("LongMethod", "CyclomaticComplexMethod") // One staged form with its people list.
 internal fun SmartFolderPeopleConditionPage(
     initial: SmartFolderFilter.Condition,
     people: FolderPeople,
@@ -75,7 +77,7 @@ internal fun SmartFolderPeopleConditionPage(
     val condition = SmartFolderFilter.Condition(FolderField.PARTICIPANTS, mode, keys.toSet(), not)
     val valid = SmartFolderCodec.valid(SmartFolderFilter.Group(children = listOf(condition)))
     val changed = condition != initial
-    val rows = remember(people.rows, keys) { peopleConditionRows(people.rows, keys) }
+    val rows = rememberPeopleConditionRows(people, keys)
     val visible = rememberEntityPickerRows(rows, query, null, people.appState)
     val title = stringResource(fieldLabel(FolderField.PARTICIPANTS))
     MeasuredPlaybackDialog(
@@ -131,12 +133,7 @@ internal fun SmartFolderPeopleConditionPage(
                             onNegatedChange = { not = it },
                         )
                         if (optionsExpanded) {
-                            WhiteNoiseTextField(
-                                state = publicKey,
-                                label = { Text(stringResource(R.string.smart_folder_key)) },
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            FolderPublicKeyField(publicKey)
                             TextButton(
                                 enabled = !resolving && keys.size < SmartFolderCodec.MAX_VALUES,
                                 modifier =
@@ -231,6 +228,16 @@ internal fun SmartFolderPeopleConditionPage(
     }
 }
 
+/** The page's rows, with people from every chat of the account while the page is open. */
+@Composable
+private fun rememberPeopleConditionRows(
+    people: FolderPeople,
+    keys: List<String>,
+): List<WhiteNoisePickerItem> {
+    val known = people.all()
+    return remember(known, keys) { peopleConditionRows(known, keys) }
+}
+
 /** Known people first, then every chosen key that is not one of them, shown by a short prefix. */
 internal fun peopleConditionRows(
     people: List<WhiteNoisePickerItem>,
@@ -243,3 +250,15 @@ internal fun isPubkeyHex(hex: String?): Boolean =
 
 private val PEOPLE_MODES = listOf(FolderMode.ANY_OF, FolderMode.ALL_OF, FolderMode.EXCLUDES)
 private const val KEY_ROW_PREFIX_LENGTH = 16
+
+/** The field that adds a person by public key. */
+@Composable
+private fun FolderPublicKeyField(state: TextFieldState) {
+    WhiteNoiseTextField(
+        state = state,
+        label = { Text(stringResource(R.string.smart_folder_key)) },
+        keyboardOptions = ExactTextKeyboard,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

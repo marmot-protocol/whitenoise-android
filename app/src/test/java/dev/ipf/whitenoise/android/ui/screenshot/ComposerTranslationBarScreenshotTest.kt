@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.translation.ComposerTranslationBar
+import dev.ipf.whitenoise.android.translation.ComposerTranslationEditing
 import dev.ipf.whitenoise.android.translation.TranslationFailure
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -23,7 +24,7 @@ class ComposerTranslationBarScreenshotTest : ShotsComposeTest() {
     private var chosen = 0
     private var retried = 0
 
-    /** The language chip opens the picker; the translated line is shown as text, not as an editor. */
+    /** The language chip opens the picker, not the editor of the translated text beside it. */
     @Test fun languageChipOpensThePicker() {
         render()
         composeRule.onNodeWithText(TRANSLATED).assertIsDisplayed()
@@ -60,6 +61,28 @@ class ComposerTranslationBarScreenshotTest : ShotsComposeTest() {
             Appearance(outgoing = null, failure = TranslationFailure.DETECTION),
         )
 
+    @Test fun editedLight() = capture("composer_translation_edited_light.png", EDITED)
+
+    @Test fun editedDark() = capture("composer_translation_edited_dark.png", EDITED.copy(dark = true))
+
+    @Test fun editedLargeRtl() = capture("composer_translation_edited_large_rtl.png", EDITED.largeRtl())
+
+    @Test fun outdatedLight() = capture("composer_translation_outdated_light.png", OUTDATED)
+
+    @Test fun outdatedDark() = capture("composer_translation_outdated_dark.png", OUTDATED.copy(dark = true))
+
+    @Test fun outdatedLargeRtl() = capture("composer_translation_outdated_large_rtl.png", OUTDATED.largeRtl())
+
+    /** Translating again failed: the edit stays, with the problem and both ways out below it. */
+    @Test fun outdatedFailure() =
+        capture(
+            "composer_translation_outdated_failure.png",
+            OUTDATED.copy(failure = TranslationFailure.CONNECTION),
+        )
+
+    /** A cleared translation offers a new one instead of the original. */
+    @Test fun cleared() = capture("composer_translation_cleared.png", Appearance(outgoing = null, edited = ""))
+
     private data class Appearance(
         val dark: Boolean = false,
         val amoled: Boolean = false,
@@ -68,7 +91,12 @@ class ComposerTranslationBarScreenshotTest : ShotsComposeTest() {
         val outgoing: String? = TRANSLATED,
         val pending: Boolean = false,
         val failure: TranslationFailure? = null,
-    )
+        val edited: String? = null,
+        val outdated: Boolean = false,
+    ) {
+        /** The same state at 200% text and right to left. */
+        fun largeRtl() = copy(scale = 2f, rtl = true)
+    }
 
     private fun capture(
         name: String,
@@ -96,6 +124,7 @@ class ComposerTranslationBarScreenshotTest : ShotsComposeTest() {
                             onChooseLanguage = { chosen += 1 },
                             onRetry = { retried += 1 },
                             onOpenEngine = { true },
+                            editing = ComposerTranslationEditing(appearance.edited, appearance.outdated),
                         )
                     }
                 }
@@ -106,5 +135,8 @@ class ComposerTranslationBarScreenshotTest : ShotsComposeTest() {
 
     private companion object {
         const val TRANSLATED = "Ich bin in zehn Minuten da, bring bitte den Schlüssel mit."
+        const val CHANGED = "Bin in zehn Minuten da, bring bitte den Schlüssel mit!"
+        val EDITED = Appearance(outgoing = CHANGED, edited = CHANGED)
+        val OUTDATED = Appearance(outgoing = null, edited = CHANGED, outdated = true)
     }
 }

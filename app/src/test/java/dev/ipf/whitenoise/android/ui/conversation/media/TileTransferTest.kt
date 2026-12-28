@@ -16,6 +16,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCancellationState
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
@@ -341,6 +344,156 @@ class TileTransferTest {
     fun theTargetStaysAtLeast48DpInRtl() {
         render(transfer(AttachmentTransferState.Downloading, progress(received = 4, total = 8)), fontScale = 1.6f)
         composeRule.onNode(hasClickAction()).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+    }
+
+    /** Untrusted-host blocks surface a calm "External server" caption and route one-tap to explicit download. */
+    @Test
+    fun untrustedHostAndSizeLimitBlocksSurfaceDistinctCaptionsAndRouteOneTapDownload() {
+        val hostBlocked =
+            TileTransfer(
+                state = AttachmentTransferState.Resolving,
+                progress = null,
+                cancellation = AttachmentCancellationState.None,
+                suppressed = false,
+                idleRemoteReady = true,
+                localPolicyBlockReason = PolicyBlockReasonFfi.UNTRUSTED_HOST,
+                onCancel = {},
+            )
+        assertTrue(hostBlocked.visible && hostBlocked.policyBlocked && !hostBlocked.failed)
+        assertFalse(hostBlocked.untrustedSender || hostBlocked.needsDeliberateRetry)
+        var downloads = 0
+        var retries = 0
+        composeRule.setThemed {
+            TileTransferControl(
+                hostBlocked,
+                onRetry = { retries += 1 },
+                showCaption = true,
+                onDownloadOnce = { downloads += 1 },
+            )
+        }
+        composeRule.onNodeWithText(string(R.string.media_download_external_server)).assertExists()
+        composeRule
+            .onNodeWithContentDescription(string(R.string.media_download_untrusted_host))
+            .assertHasClickAction()
+            .performClick()
+        assertEquals(1, downloads)
+        assertEquals(0, retries)
+    }
+
+    /** Generic policy holds, unsettled probes, and available files stay off the policy-block overlay. */
+    @Test
+    fun genericPolicyHoldsAndAvailableStatesDoNotSurfacePolicyBlock() {
+        for (nonActionable in listOf(PolicyBlockReasonFfi.NETWORK_OR_CATEGORY, PolicyBlockReasonFfi.DISABLED)) {
+            val idle =
+                TileTransfer(
+                    state = AttachmentTransferState.Remote,
+                    progress = null,
+                    cancellation = AttachmentCancellationState.None,
+                    suppressed = false,
+                    localPolicyBlockReason = nonActionable,
+                    onCancel = {},
+                )
+            assertFalse("$nonActionable must keep ordinary idle affordance", idle.visible)
+            assertNull(idle.policyBlock)
+        }
+        val probing =
+            TileTransfer(
+                state = AttachmentTransferState.Resolving,
+                progress = null,
+                cancellation = AttachmentCancellationState.None,
+                suppressed = false,
+                idleRemoteReady = false,
+                localPolicyBlockReason = PolicyBlockReasonFfi.UNTRUSTED_HOST,
+                onCancel = {},
+            )
+        assertFalse("unsettled probes must not flash policy block", probing.visible)
+        val available =
+            TileTransfer(
+                state = AttachmentTransferState.Available,
+                progress = null,
+                cancellation = AttachmentCancellationState.None,
+                suppressed = false,
+                localPolicyBlockReason = PolicyBlockReasonFfi.UNTRUSTED_HOST,
+                onCancel = {},
+            )
+        assertFalse("available attachments must never show policy block", available.visible)
+    }
+
+    /** Size-limit routes calm one-tap download via explicit promotion across visual tiles and voice actions. */
+    @Test
+    fun sizeLimitRoutesViaExplicitDownloadOnTileAndVoice() {
+        val sizeBlocked =
+            TileTransfer(
+                state = AttachmentTransferState.Remote,
+                progress = null,
+                cancellation = AttachmentCancellationState.None,
+                suppressed = false,
+                localPolicyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                onCancel = {},
+            )
+        assertTrue(sizeBlocked.visible && sizeBlocked.policyBlocked && !sizeBlocked.failed)
+        assertFalse("SIZE_LIMIT must promote explicitly, not download again", sizeBlocked.needsDeliberateRetry)
+        var tileDownloads = 0
+        var tileRetries = 0
+        var voiceDownloads = 0
+        var voiceRetries = 0
+        var voiceActionHandler: (() -> Unit)? = null
+        var voiceDescription = ""
+        composeRule.setThemed {
+            TileTransferControl(
+                sizeBlocked,
+                onRetry = { tileRetries += 1 },
+                showCaption = true,
+                onDownloadOnce = { tileDownloads += 1 },
+            )
+            val voice =
+                voiceAction(
+                    transfer = sizeBlocked,
+                    visual = VoiceActionVisual.DOWNLOAD,
+                    onActionClick = { voiceDownloads += 1 },
+                    onRetryTransfer = { voiceRetries += 1 },
+                )
+            voiceActionHandler = voice.onClick
+            voiceDescription = voice.description
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.media_download_large_file)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.media_download_size_limit)).performClick()
+        assertEquals(1, tileDownloads)
+        assertEquals(0, tileRetries)
+        assertEquals(string(R.string.media_download_size_limit), voiceDescription)
+        voiceActionHandler!!.invoke()
+        assertEquals(1, voiceDownloads)
+        assertEquals(0, voiceRetries)
+    }
+
+    /** File cards surface untrusted-host metadata and accessible descriptions calmly without Retry styling. */
+    @Test
+    fun fileCardSurfacesUntrustedHostCalmly() {
+        val fileRef =
+            MediaAttachmentReferenceFfi(
+                locators = emptyList(),
+                ciphertextSha256 = "aa".repeat(32),
+                plaintextSha256 = "bb".repeat(32),
+                nonceHex = "00".repeat(12),
+                fileName = "archive.zip",
+                mediaType = "application/zip",
+                version = EncryptedMediaVersionFfi.V1,
+                sourceEpoch = 1uL,
+                dim = null,
+                thumbhash = null,
+            )
+        composeRule.setThemed {
+            MediaFileBubbleContent(
+                reference = fileRef,
+                presentation = resolveAttachmentPresentation(fileRef.mediaType, fileRef.fileName),
+                transferState = AttachmentTransferState.Remote,
+                policyBlockReason = PolicyBlockReasonFfi.UNTRUSTED_HOST,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.media_download_external_server)).assertExists()
+        composeRule.onNodeWithContentDescription(string(R.string.media_download_untrusted_host)).assertExists()
     }
 
     private fun assertOneRetryingTap(

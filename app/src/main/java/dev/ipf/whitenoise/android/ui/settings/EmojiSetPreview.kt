@@ -2,8 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
-import android.icu.text.ListFormatter
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,20 +46,17 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import java.util.Locale
 
 /** The set preview's Load emoji action. */
 internal const val EMOJI_SET_LOAD_TEST_TAG = "emoji_sets.load"
 
 private val CoverSize = 72.dp
 private val CoverArtSize = 56.dp
-private const val MAX_NAMED_HOSTS = 3
 
 /**
  * One set version: who it is, what installing does, and its emoji as a grid. Remote previews require the user
  * to load them; an installed snapshot of this version renders from the device at once.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun EmojiSetPreview(
     state: EmojiSetsState,
@@ -180,7 +175,6 @@ private fun EmojiSetCover(images: EmojiSetImages?) {
  * Install, update, check or remove; during an install, only its measured progress and Cancel. Remove confirms first,
  * since getting the set back means downloading it again.
  */
-@Suppress("LongParameterList")
 @Composable
 private fun EmojiSetActions(
     state: EmojiSetsState,
@@ -289,7 +283,7 @@ internal fun ConfirmEmojiSetRemoval(
 
 /** MDK's measured install progress with its Cancel action. */
 @Composable
-private fun EmojiSetInstallProgress(
+internal fun EmojiSetInstallProgress(
     state: EmojiSetsState,
     onCancel: () -> Unit,
 ) {
@@ -348,36 +342,6 @@ private fun EmojiSetLoadAction(
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(stringResource(R.string.emoji_sets_load_emoji))
     }
-}
-
-/** Names the image hosts, so the user knows who would see their IP address before any image loads. */
-@Composable
-private fun EmojiSetHostDisclosure(set: EmojiSetFfi) {
-    val hosts =
-        remember(set) {
-            (listOfNotNull(set.imageUrl) + set.emoji.map { it.url })
-                .mapNotNull {
-                    val host = Uri.parse(it).host?.trim()
-                    host?.lowercase(Locale.ROOT)?.takeIf(String::isNotEmpty)
-                }.distinct()
-        }
-    val text =
-        if (hosts.isEmpty()) {
-            stringResource(R.string.emoji_sets_image_hosts_unknown)
-        } else {
-            val shown = hosts.take(MAX_NAMED_HOSTS)
-            val more = hosts.size - shown.size
-            val names =
-                if (more > 0) shown + pluralStringResource(R.plurals.emoji_sets_more_hosts, more, more) else shown
-            val formattedHosts = ListFormatter.getInstance().format(names)
-            pluralStringResource(R.plurals.emoji_sets_image_hosts, hosts.size, formattedHosts)
-        }
-    Text(
-        text,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 /** Adds the long-press explanation for an action titled [title]. */

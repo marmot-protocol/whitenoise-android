@@ -39,6 +39,11 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadHandle
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadResult
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedAssetFileDescriptor
+import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
 
 private val ITEM_LIST_MAX_HEIGHT = 240.dp
 private val SHOW_ITEMS = R.string.attachment_collection_show_items
@@ -52,14 +57,41 @@ internal class AttachmentCollectionPanelActions(
     val onDiscard: () -> Unit,
 )
 
-/** Whether a journaled URI can still be opened for reading; call off the main thread. */
+/** Whether a journaled URI can still be opened for reading using an active watchdog [handle]; call off Main. */
 internal fun canReadCollectionUri(
     context: android.content.Context,
     uri: String,
+    handle: ProviderReadHandle? = ProviderReadHandle.current(),
 ): Boolean =
     runCatching {
-        context.contentResolver.openAssetFileDescriptor(android.net.Uri.parse(uri), "r")?.use { true } ?: false
+        val parsed = android.net.Uri.parse(uri)
+        val opened =
+            if (handle != null) {
+                context.contentResolver.openBoundedAssetFileDescriptor(parsed, handle)?.use { true }
+            } else {
+                context.contentResolver.openAssetFileDescriptor(parsed, "r")?.use { true }
+            }
+        opened == true
     }.getOrDefault(false)
+
+/** Checks whether a collection URI is confirmed unreadable behind the stall watchdog, never hanging on wedged IPC. */
+internal suspend fun isCollectionUriUnreadableBounded(
+    context: android.content.Context,
+    uri: String,
+    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+): Boolean {
+    val authority =
+        runCatching {
+            android.net.Uri
+                .parse(uri)
+                .authority
+        }.getOrNull()
+    val read =
+        runBoundedProviderRead(providerReadTimeoutMs, authority = authority) { handle ->
+            canReadCollectionUri(context, uri, handle)
+        }
+    return read == ProviderReadResult.Completed(false)
+}
 
 /**
  * Details and recovery actions for a collection. The progress bar and item list keep

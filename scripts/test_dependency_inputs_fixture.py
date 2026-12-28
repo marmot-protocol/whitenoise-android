@@ -69,13 +69,16 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='dependency-inputs-fixture-') as temporary:
         project = Path(temporary)
-        repository = project / 'repository'
+        served = project / 'repository'
+        # Gradle caches module metadata by repository URL. CI keeps that cache between runs, so a
+        # reused port alone would return an earlier run's POMs and write the wrong initial lock.
+        repository = served / project.name
         publish(repository, 'first')
         publish(repository, 'second')
         publish(repository, 'tool')
         pom, _ = publish(repository, 'root', dependency='first')
         (project / 'android-sdk.jar').write_bytes(b'Synthetic SDK file input')
-        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(FixtureRepository, directory=str(repository)))
+        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(FixtureRepository, directory=str(served)))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -88,13 +91,13 @@ def main():
             (project / 'build.gradle').write_text('''
 buildscript {
     repositories { maven {
-        url = uri('http://127.0.0.1:PORT/')
+        url = uri('http://127.0.0.1:PORT/RUN/')
         allowInsecureProtocol = true
     } }
     dependencies { classpath 'fixture:tool:1.0' }
 }
 repositories { maven {
-    url = uri('http://127.0.0.1:PORT/')
+    url = uri('http://127.0.0.1:PORT/RUN/')
     allowInsecureProtocol = true // Synthetic loopback repository, never a production supplier.
 } }
 configurations { fixtureRuntime }
@@ -112,7 +115,7 @@ tasks.register('resolveLateSdkFixture') {
 tasks.register('resolveFixture') {
     doLast { assert configurations.fixtureRuntime.resolve().size() == 2 }
 }
-'''.replace('PORT', str(server.server_port)))
+'''.replace('PORT', str(server.server_port)).replace('RUN', project.name))
             invoke(args.gradle, project, 'resolveLateSdkFixture', '--write-locks', '--write-verification-metadata', 'sha256')
             invoke(args.gradle, project, task='resolveLateSdkFixture')
             invoke(args.gradle, project, '-PfixtureUnreviewedSdkModule=true', task='resolveLateSdkFixture',

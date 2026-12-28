@@ -7,7 +7,6 @@ import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
@@ -30,11 +29,12 @@ import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.registerVisibleCollectionHandoff
 import dev.ipf.whitenoise.android.state.releaseCollectionResume
 import dev.ipf.whitenoise.android.state.replanned
+import dev.ipf.whitenoise.android.state.resolveFollowUpAgentMentions
 import dev.ipf.whitenoise.android.state.resumedWithout
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
-import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withChunkState
+import dev.ipf.whitenoise.android.state.withoutFailedItems
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.queryContentSize
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 
-/** What one Send hands to a collection operation; [caption] is already trimmed and null when blank. */
+/** What one Send hands to a collection operation; [caption] goes out as it is and is null when blank. */
 internal data class CollectionSendRequest(
     val imageSlots: List<PendingMediaSlot>,
     val documentUris: List<Uri>,
@@ -52,9 +52,14 @@ internal data class CollectionSendRequest(
     val preparedDocuments: Map<Uri, PendingAttachment> = emptyMap(),
     val draftClear: DraftSendClearToken? = null,
     val keepPdfMetadata: Set<Uri> = emptySet(),
-    val releasedModelChoices: AgentModelPromptChoices? = null,
-    val canQueue: () -> Boolean = { true },
-)
+    /** The declared types of the photos Send took before the composer prepared them, by slot id. */
+    val unpreparedPhotos: Map<String, String> = emptyMap(),
+    val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
+    val followUpAgentMentions: List<String> = emptyList(),
+) {
+    /** The slot ids of [unpreparedPhotos]. */
+    val unpreparedPhotoIds: Set<String> get() = unpreparedPhotos.keys
+}
 
 /** The PDF sources this request still needs, so a resume asks only about those. */
 private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOperation): Set<Uri> =
@@ -63,7 +68,7 @@ private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOpe
         .filter { (originalUri, _) -> originalUri in keepPdfMetadata }
         .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) }
 
-/** Keeps prepared inputs and a held model on the first run, while a recovered run rebuilds from the journal. */
+/** Keeps prepared inputs on the first run, while a recovered run rebuilds from the journal. */
 private fun CollectionSendRequest.startRun(
     operation: AttachmentCollectionOperation,
     epoch: Long,
@@ -78,7 +83,6 @@ private fun CollectionSendRequest.startRun(
         preparedDocuments.withoutStoredFiles(),
         draftClear,
         keepPdfMetadata = keptPdfUris(operation),
-        releasedModelChoices = releasedModelChoices,
     )
 
 /** What MDK knows about a chunk token after the process that recorded it ended. */
@@ -145,22 +149,38 @@ internal fun ConversationMediaSender.startCollectionSend(
                     // Without the lease, stale cleanup could delete private sources before their chunk is read.
                     return@launchMutation appState.present(R.string.share_import_storage)
                 }
+            val followUpMentions =
+                request.followUpAgentMentions.ifEmpty {
+                    appState.resolveFollowUpAgentMentions(controller, request.caption) ?: return@launchMutation
+                }
+            val resolvedRequest = request.copy(followUpAgentMentions = followUpMentions)
+            val shared = SharedReadDeadline(providerReadTimeoutMs)
+            val sizes = resolveCollectionItemSizes(context, resolvedRequest, shared.forSizes(resolvedRequest).leftMs)
             val operation =
                 withContext(Dispatchers.IO) {
-                    val plan = planCollectionOperation(context, account, groupIdHex, request, registry.now())
+                    val sizing = CollectionSizing(appState.mediaQuality, sizes)
+                    val plan =
+                        planCollectionOperation(
+                            context,
+                            account,
+                            groupIdHex,
+                            resolvedRequest,
+                            registry.now(),
+                            sizing,
+                        )
                     stagedOperation = plan
-                    appState.copyStoredCollectionSources(context, plan, request, permit)
+                    val copied = appState.copyStoredCollectionSources(context, plan, resolvedRequest, permit)
+                    holdEarlyPhotos(context, copied, resolvedRequest, permit, shared)
                 }
             // Keep Main-confined route/caption checks on Main before and after the IO journal handoff.
-            val outcome =
-                appState.admitCollectionOperation(account, sessionEpoch, operation, admission, request.canQueue)
+            val outcome = appState.admitCollectionOperation(resolvedRequest, operation, sessionEpoch, admission)
             if (outcome == CollectionAdmissionResult.STORAGE_FAILED) appState.present(R.string.share_import_storage)
             started = outcome == CollectionAdmissionResult.ADMITTED
             if (!started) return@launchMutation
             completion.accept()
             controller.registerVisibleCollectionHandoff(operation.id, startedAtElapsedMs)
             onAfterSend()
-            val run = request.startRun(operation, sessionEpoch)
+            val run = resolvedRequest.startRun(operation, sessionEpoch)
             val held = lease.also { lease = null }
             AttachmentCollectionSender { latestCollectionSender(account, groupIdHex) ?: original }.drive(run, held)
         } catch (_: UnverifiedStoredDraftPdf) {
@@ -183,23 +203,35 @@ internal fun ConversationMediaSender.startCollectionSend(
     }
 }
 
-/** Builds the journaled operation: stable item ids in shelf order, and a byte-bounded deterministic chunk plan. */
+/**
+ * Builds the journaled operation: stable item ids in shelf order, and a byte-bounded deterministic chunk plan. A photo
+ * nobody prepared yet counts with the size it is expected to have at the [sizing] quality.
+ */
+@Suppress("LongParameterList") // The operation's owner, its picks, the clock and how its picks are sized.
 internal fun planCollectionOperation(
     context: Context,
     accountRef: String,
     groupIdHex: String,
     request: CollectionSendRequest,
     nowMs: Long,
+    sizing: CollectionSizing = CollectionSizing(),
 ): AttachmentCollectionOperation {
     val resolver = context.contentResolver
     val sized = { prepared: PendingAttachment?, uri: Uri ->
-        prepared?.byteCount ?: queryContentSize(resolver, uri).takeIf { it >= 0L }
+        prepared?.byteCount
+            ?: if (sizing.sizes != null) {
+                sizing.sizes[uri]
+            } else {
+                queryContentSize(resolver, uri).takeIf { it >= 0L }
+            }
     }
     val documentIds = collectionDocumentIds(request.documentUris.map(Uri::toString))
     val media =
         request.imageSlots.map { slot ->
-            CollectionItem(slot.id, slot.uri.toString(), CollectionItemKind.MEDIA) to
-                sized(request.preparedImages[slot.id], slot.uri)
+            val size = sized(request.preparedImages[slot.id], slot.uri)
+            val type = request.unpreparedPhotos[slot.id]
+            val planned = if (type == null) size else estimatedPreparedPhotoBytes(size, type, sizing.quality)
+            CollectionItem(slot.id, slot.uri.toString(), CollectionItemKind.MEDIA) to planned
         }
     val documents =
         request.documentUris.mapIndexed { index, uri ->
@@ -216,12 +248,16 @@ internal fun planCollectionOperation(
         chunks = planAttachmentChunks(id, all.map { (item, size) -> PlannedCollectionItem(item.id, item.kind, size) }),
         createdAtMs = nowMs,
         updatedAtMs = nowMs,
+        followUpAgentMentions = request.followUpAgentMentions,
     )
 }
 
-/** Whether MDK accepted no chunk yet, so the composer's native draft still owns the selection and caption. */
+/**
+ * Whether MDK accepted no chunk yet, so the composer's native draft still owns the selection and caption. A send that
+ * took photos early owns them itself: the draft never held them, so dropping the operation would lose them.
+ */
 internal val AttachmentCollectionOperation.ownedByComposerDraft: Boolean
-    get() = chunks.none { it.state == CollectionChunkState.ACCEPTED }
+    get() = !sentEarly && chunks.none { it.state == CollectionChunkState.ACCEPTED }
 
 /** MDK's answer for each recorded token of an unsettled chunk not queued here; a failed probe is unresolved. */
 internal suspend fun collectionTokenStatuses(
@@ -352,7 +388,10 @@ internal suspend fun ConversationController.retryCollectionChunk(
     }
 }
 
-/** Removes a failed chunk's unsent items from the operation so later chunks can go; its bubble is discarded. */
+/**
+ * Removes a failed chunk's unsent items from the operation so later chunks can go; its bubble is discarded. When only
+ * some photos of the chunk could not be prepared, just those are removed and the rest of the message is sent.
+ */
 internal suspend fun ConversationController.skipCollectionChunk(
     operationId: String,
     chunkId: String,
@@ -366,7 +405,7 @@ internal suspend fun ConversationController.skipCollectionChunk(
     chunk.clientToken?.let { token -> timeline.firstOrNull { it.id == collectionChunkKey(token) } }?.let {
         discardFailedSend(it)
     }
-    registry.update(operationId) { it.skipItems(chunk.itemIds.toSet(), registry.now()) }
+    registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
 }
 
 /**

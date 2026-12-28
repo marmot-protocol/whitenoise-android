@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.EmojiSetFfi
 import dev.ipf.marmotkit.EmojiSetSyncResultFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.InstalledCustomEmojiAssetFfi
 import dev.ipf.marmotkit.InstalledCustomEmojiFfi
@@ -28,6 +29,7 @@ import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.marmotkit.StickerSyncResultFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.UserEmojiListFfi
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import java.lang.reflect.Proxy
 import java.util.Base64
@@ -55,6 +57,7 @@ internal object MarmotTransferTestFixtures {
             "parseMarkdown",
             "markTimelineMessageRead",
             "recordHostTiming",
+            "chatListRow",
             "groupDetails",
             "emojiSets",
             "emojiSet",
@@ -70,6 +73,7 @@ internal object MarmotTransferTestFixtures {
             "uploadProfileImage",
             "catchUpAccounts",
             "syncEmojiSets",
+            "userEmojiList",
             "fetchEmojiSet",
             "fetchEmojiSetCover",
             "fetchEmojiSetAsset",
@@ -194,6 +198,7 @@ internal object MarmotTransferTestFixtures {
                 MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
             "markTimelineMessageRead" -> null
             "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            "chatListRow" -> stateBChatRow()
             "groupDetails" -> fixtureGroupDetails()
             "emojiSets", "stickerPacks" -> emptyList<Any>()
             "emojiSet" -> fixtureEmojiSet()
@@ -233,6 +238,7 @@ internal object MarmotTransferTestFixtures {
             "uploadProfileImage" -> "https://blossom.example/avatar.png"
             "catchUpAccounts", "uninstallStickerPack" -> Unit
             "syncEmojiSets" -> EmojiSetSyncResultFfi(0u, 0u, complete = true)
+            "userEmojiList" -> UserEmojiListFfi(null, null, null, emptyList(), emptyList(), complete = true)
             "fetchEmojiSet" -> fixtureEmojiSet()
             "fetchEmojiSetCover" ->
                 EmojiSetCoverFfi("30030:$SELF_HEX:sample", "image/png", 1u, 1u, 1u, "77".repeat(32), TINY_PNG)
@@ -282,6 +288,7 @@ internal object MarmotTransferTestFixtures {
                     disbanding = false,
                     disbandingBlockers = emptyList(),
                     disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                 ),
         )
     }

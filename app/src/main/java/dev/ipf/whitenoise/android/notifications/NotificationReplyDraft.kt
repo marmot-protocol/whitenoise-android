@@ -156,12 +156,24 @@ class NotificationInboundState(
                 ?.getString(SIGN_IN_ALERT_ACCOUNT_KEY)
                 ?.takeIf(String::isNotBlank)
 
+    /** Whether the saved unfinished sign-in alert tap originated from the Review notification. */
+    internal val pendingSignInAlertOpenReview: Boolean
+        get() =
+            savedState
+                .get<Bundle>(PENDING_SIGN_IN_ALERT_KEY)
+                ?.takeIf { it.getLong(SIGN_IN_ALERT_GENERATION_KEY, -1L) == routeGeneration }
+                ?.getBoolean(SIGN_IN_ALERT_OPEN_REVIEW_KEY, false) == true
+
     /** Persists an unfinished warm sign-in alert tap for process-death restoration behind App Lock. */
-    internal fun rememberPendingSignInAlertAccount(accountRef: String) {
+    internal fun rememberPendingSignInAlertAccount(
+        accountRef: String,
+        openReview: Boolean = false,
+    ) {
         savedState[PENDING_SIGN_IN_ALERT_KEY] =
             Bundle().apply {
                 putLong(SIGN_IN_ALERT_GENERATION_KEY, routeGeneration)
                 putString(SIGN_IN_ALERT_ACCOUNT_KEY, accountRef)
+                putBoolean(SIGN_IN_ALERT_OPEN_REVIEW_KEY, openReview)
             }
     }
 
@@ -240,6 +252,7 @@ private const val NOTIFICATION_KIND_KEY = "kind"
 private const val PENDING_SIGN_IN_ALERT_KEY = "inbound_pending_sign_in_alert"
 private const val SIGN_IN_ALERT_GENERATION_KEY = "generation"
 private const val SIGN_IN_ALERT_ACCOUNT_KEY = "account"
+private const val SIGN_IN_ALERT_OPEN_REVIEW_KEY = "open_review"
 
 internal const val NOTIFICATION_BOUND_ROUTE_QUERY = "bound"
 

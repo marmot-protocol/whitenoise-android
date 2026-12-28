@@ -71,6 +71,12 @@ internal class AutomaticPagingGuard(
         if (consecutiveFailures < budget) consecutiveFailures += 1
     }
 
+    /** Reoffers an interrupted request at the same edge within the existing automatic attempt budget. */
+    fun recordInterruptedRequest() {
+        recordFailure()
+        if (!blocked) recoveryGeneration += 1L
+    }
+
     /** A queued echo of the failed attempt cannot release its own block. */
     fun onWindowApplied(revision: ConversationWindowRevisionFfi?) {
         val failed = failedRevision
@@ -89,8 +95,8 @@ internal class AutomaticPagingGuard(
     }
 
     /** Releases the block after a page in this direction advances the window. */
-    fun reset() {
-        if (consecutiveFailures > 0) recoveryGeneration += 1L
+    fun reset(renewDemand: Boolean = true) {
+        if (renewDemand && consecutiveFailures > 0) recoveryGeneration += 1L
         consecutiveFailures = 0
         failedRevision = null
         requiresReplacement = false
@@ -117,17 +123,17 @@ internal class AutomaticPagingGuards {
         }
     }
 
-    /** A rebuilt window lets prefetch try again from a new place in history (#2727). */
+    /** A rebuilt window or a changed forward paging position lets prefetch try again (#2727). */
     fun onPageApplied(
         replaceWindow: Boolean,
-        mode: WindowApplyMode,
         revision: ConversationWindowRevisionFfi?,
+        renewNewerDemand: Boolean,
     ) {
         if (replaceWindow) {
             reset()
         } else {
             older.onWindowApplied(revision)
-            if (mode == WindowApplyMode.REPLACE) newer.reset()
+            if (renewNewerDemand) newer.reset()
         }
     }
 

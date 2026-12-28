@@ -33,8 +33,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -43,6 +46,7 @@ import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.isForConversation
 import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
 /** The region that holds the temporary banners of the slot that currently owns them. */
 internal const val TOP_NOTICE_REGION_TAG = "top-notice-region"
@@ -187,6 +191,25 @@ internal fun rememberTopNoticeSlot(overlayInformation: Boolean = false): TopNoti
     }
 }
 
+/** Adds spoken detail to the one live region without affecting the notice's layout. */
+internal fun Modifier.transientNoticeAnnouncement(
+    notice: TransientNotice,
+    tag: String,
+    context: Context,
+    mergeDescendants: Boolean = false,
+): Modifier =
+    if (notice.announcementDetail == null) {
+        semantics(mergeDescendants = mergeDescendants) { liveRegion = LiveRegionMode.Polite }.testTag(tag)
+    } else {
+        val title = notice.title.resolve(context)
+        val detail = notice.announcementDetail.resolve(context)
+        clearAndSetSemantics {
+            semanticsTestTag = tag
+            liveRegion = LiveRegionMode.Polite
+            text = AnnotatedString("$title · $detail")
+        }
+    }
+
 private const val SNACKBAR_RESIZE_MILLIS = 160
 
 /** Move the screen with a lone snackbar. Keep inline notices and retained errors at their full height. */
@@ -198,23 +221,26 @@ private fun Modifier.animateSnackbarHeight(enabled: Boolean): Modifier =
         this
     }
 
-/** Measures actionable/status notices and layers a compact confirmation above the destination. */
+/** Measures actionable notices and persistent content before anchoring compact notices over the destination. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun TopNoticeRegion(
     slot: TopNoticeSlotState,
     modifier: Modifier = Modifier,
     notice: TransientNotice? = slot.hostNotice,
     scope: ConversationNoticeDestination? = LocalTopNoticeScope.current,
     confirmationNeedsStatusInset: Boolean = false,
+    beforeOverlay: (@Composable () -> Unit)? = null,
+    informationBottomOverlap: Dp? = null,
 ) {
-    if (!slot.owns) return
+    val ownedSlot = slot.takeIf { it.owns }
+    if (ownedSlot == null && beforeOverlay == null) return
     val context = LocalContext.current
-    val shown = topNoticeFor(notice, owner = true, scope = scope)
-    val snackbarHostState = slot.snackbarHostState?.takeIf { it.currentSnackbarData != null }
+    val shown = topNoticeFor(notice, owner = ownedSlot != null, scope = scope)
+    val snackbarQueue = ownedSlot?.snackbarHostState
+    val snackbarHostState = snackbarQueue?.takeIf { it.currentSnackbarData != null }
     val inlineNotice = shown?.takeUnless { it.rendersAsAnchoredOverlay(slot.overlayInformation, context) }
     val overlayNotice = shown?.takeIf { it.rendersAsAnchoredOverlay(slot.overlayInformation, context) }
-    val partialNotice = slot.partialNotice(scope)
+    val partialNotice = ownedSlot?.partialNotice(scope)
     val hasInlineNotice = inlineNotice != null || partialNotice != null
     val hasMeasuredNotice = hasInlineNotice || snackbarHostState != null
     val bubbleNeedsInset = confirmationNeedsStatusInset && !hasMeasuredNotice
@@ -233,7 +259,7 @@ internal fun TopNoticeRegion(
         Column(
             Modifier
                 .fillMaxWidth()
-                .animateSnackbarHeight(enabled = !hasInlineNotice && slot.snackbarHostState != null)
+                .animateSnackbarHeight(enabled = !hasInlineNotice && snackbarQueue != null)
                 .then(content),
         ) {
             listOfNotNull(partialNotice, inlineNotice).forEach {
@@ -242,18 +268,22 @@ internal fun TopNoticeRegion(
                 InlineConfirmationNotice(
                     notice = it,
                     onDismiss = if (it.kind == TransientNoticeKind.Partial) ({ slot.dismiss(it) }) else null,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(tag),
+                    modifier = Modifier.transientNoticeAnnouncement(it, tag, context),
                 )
             }
             snackbarHostState?.let { WhiteNoiseSnackbarHost(it) }
         }
-        // Anchor below measured feedback so the bubble never covers its actions.
-        key(scope) {
-            val inset = if (bubbleNeedsInset) Modifier.statusBarsPadding() else Modifier
-            AnchoredConfirmationBubble(
-                notice = overlayNotice,
-                modifier = inset.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-            )
+        beforeOverlay?.invoke()
+        if (ownedSlot != null) {
+            // Anchor below measured feedback so the bubble never covers its actions.
+            key(scope) {
+                val inset = if (bubbleNeedsInset) Modifier.statusBarsPadding() else Modifier
+                AnchoredConfirmationBubble(
+                    notice = overlayNotice,
+                    modifier = inset.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                    informationBottomOverlap = informationBottomOverlap,
+                )
+            }
         }
     }
 }

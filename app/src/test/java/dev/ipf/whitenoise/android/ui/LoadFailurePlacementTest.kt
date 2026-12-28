@@ -86,7 +86,7 @@ class LoadFailurePlacementTest {
         assertTrue("initialTimelineAnchored = initialTimelineAnchored" in transcriptVisibilityOwner)
         assertTrue("seededTailAlignmentCommitted = seededTailAlignmentCommitted" in transcriptVisibilityOwner)
         assertTrue(
-            "transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady," in
+            "transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady" in
                 screen,
         )
         assertTrue(".withheldTranscriptSemantics(withheld = !transcriptReadyToReveal)" in screen)

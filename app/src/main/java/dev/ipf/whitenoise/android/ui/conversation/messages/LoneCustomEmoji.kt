@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
@@ -10,7 +12,7 @@ import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMetrics
 import dev.ipf.whitenoise.android.ui.emojiPlainLabel
-import dev.ipf.whitenoise.android.ui.rememberEmojiArtPainter
+import dev.ipf.whitenoise.android.ui.rememberEmojiArtPainterOrNull
 
 /** The one custom emoji a message consists of, with the artwork it resolved to. */
 internal class LoneCustomEmoji(
@@ -38,7 +40,10 @@ internal object LoneCustomEmojiPresentation {
     }
 }
 
-/** Draws a lone custom emoji at sticker size; bundled pixel art scales up without smoothing. */
+/**
+ * Draws a lone custom emoji at sticker size; bundled pixel art scales up without smoothing. Until a drawable bitmap
+ * exists, and for good when decoding yields none, the shortcode stays visible as text instead of a blank sticker.
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun LoneCustomEmojiImage(
@@ -46,9 +51,14 @@ internal fun LoneCustomEmojiImage(
     modifier: Modifier = Modifier,
 ) {
     val quality = if (emoji.art is EmojiArt.Bundled) FilterQuality.None else FilterQuality.High
-    Image(
-        painter = rememberEmojiArtPainter(emoji.art, quality),
-        contentDescription = emojiPlainLabel(emoji.shortcode),
-        modifier = modifier.size(LoneCustomEmojiPresentation.SIDE_DP.dp),
-    )
+    val painter = rememberEmojiArtPainterOrNull(emoji.art, quality)
+    if (painter == null) {
+        Text(emoji.shortcode, modifier, style = MaterialTheme.typography.bodyLarge)
+    } else {
+        Image(
+            painter = painter,
+            contentDescription = emojiPlainLabel(emoji.shortcode),
+            modifier = modifier.size(LoneCustomEmojiPresentation.SIDE_DP.dp),
+        )
+    }
 }

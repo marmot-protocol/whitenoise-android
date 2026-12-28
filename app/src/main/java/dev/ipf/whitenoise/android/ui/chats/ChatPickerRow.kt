@@ -37,7 +37,6 @@ internal fun chatPickerItem(
  * announced as disabled. [testTag] replaces the chat list's row tag for pickers that tag their choices.
  */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun ChatPickerRow(
     appState: WhiteNoiseAppState,
     item: ChatListItem,

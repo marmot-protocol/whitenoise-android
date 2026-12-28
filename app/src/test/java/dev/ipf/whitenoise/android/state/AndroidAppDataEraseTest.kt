@@ -131,6 +131,48 @@ class AndroidAppDataEraseTest {
             assertEquals(DeviceEraseResult.Requested, accepted)
         }
 
+    /** Cursor files are removed before platform admission; a refusal never claims the OS erased other data. */
+    @Test
+    fun cursorCleanupPrecedesRefusedPlatformClear() =
+        runBlocking {
+            useTestWorkManager(context)
+            val owner = AttachmentRemovalOwner("account", "aabb")
+            val cursors = AttachmentRemovalCursorStore(context.noBackupFilesDir)
+            cursors.commit(owner, "checkpoint")
+            var invoked = false
+            val result =
+                clearAndroidAppData(context, hasWindowFocus = { true }) {
+                    invoked = true
+                    assertEquals(null, cursors.read(owner))
+                    false
+                }
+            assertTrue(invoked)
+            assertEquals(DeviceEraseResult.Refused, result)
+        }
+
+    /** An undeletable cursor entry never turns a user-requested platform erase into Refused. */
+    @Test
+    fun undeletableCursorDoesNotAbortPlatformStorageClear() =
+        runBlocking {
+            useTestWorkManager(context)
+            val cursorDir = java.io.File(context.noBackupFilesDir, "attachment-removal-cursors-v1").apply { mkdirs() }
+            val obstructed = java.io.File(cursorDir, "stuck.cursor").apply { mkdirs() }
+            val blocker = java.io.File(obstructed, "busy").apply { writeText("lock") }
+            try {
+                var storageCleared = false
+                val result =
+                    clearAndroidAppData(context, hasWindowFocus = { true }) {
+                        storageCleared = true
+                        true
+                    }
+                assertTrue(storageCleared)
+                assertEquals(DeviceEraseResult.Requested, result)
+            } finally {
+                blocker.delete()
+                obstructed.delete()
+            }
+        }
+
     /** An empty clipboard with no pending cleanup does not delay a focused erase. */
     @Test
     fun emptyClipboardAllowsStorageClear() =

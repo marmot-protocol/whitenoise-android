@@ -11,6 +11,8 @@ import android.media.ExifInterface
 import android.net.Uri
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadHandle
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -175,7 +177,7 @@ object MediaPipeline {
     /** Max longer-edge (px) for animated GIF/WebP decodes in chat attachments. */
     const val ANIMATED_IMAGE_MAX_EDGE_PX: Int = 1080
 
-    /** Bounded prefix used to prove whether a picked image is static or animated. */
+    /** Prefix that shows whether a picked image is static or animated, unless it is a PNG with a longer start. */
     internal const val ANIMATED_SNIFF_MAX_BYTES: Int = 4096
     private const val WEBP_ANIMATION_FLAG: Int = 0x02
     private const val WEBP_FIRST_CHUNK_OFFSET: Int = 12
@@ -204,7 +206,7 @@ object MediaPipeline {
     ): String? {
         val header =
             try {
-                contentResolver.openInputStream(uri)?.use { stream ->
+                contentResolver.openBoundedInputStream(uri, ProviderReadHandle.current())?.use { stream ->
                     readPrefixBytes(stream, IMAGE_SIGNATURE_SNIFF_MAX_BYTES)
                 }
             } catch (_: java.io.IOException) {
@@ -331,34 +333,27 @@ object MediaPipeline {
     }
 
     /**
-     * Sniff a bounded source prefix. An unreadable, truncated, or unrecognized
-     * source stays indeterminate so callers can fail closed instead of silently
-     * flattening a possibly animated image.
+     * Sniff a bounded start of the source; a PNG is followed to its first pixel data.
+     * An unreadable, truncated, or unrecognized source stays indeterminate so callers can
+     * fail closed instead of silently flattening a possibly animated image.
      */
     internal fun imageAnimationStatus(
         contentResolver: ContentResolver,
         uri: Uri,
     ): ImageAnimationStatus {
-        val header =
+        val status =
             try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    val buffer = ByteArray(ANIMATED_SNIFF_MAX_BYTES)
-                    var total = 0
-                    while (total < buffer.size) {
-                        val read = stream.read(buffer, total, buffer.size - total)
-                        if (read < 0) break
-                        total += read
-                    }
-                    buffer.copyOf(total)
-                }
+                contentResolver
+                    .openBoundedInputStream(uri, ProviderReadHandle.current())
+                    ?.use { stream -> sniffImageAnimationStatus(stream) }
             } catch (_: java.io.IOException) {
                 null
             } catch (_: SecurityException) {
                 null
             } catch (_: RuntimeException) {
                 null
-            } ?: return ImageAnimationStatus.INDETERMINATE
-        return imageAnimationStatus(header)
+            }
+        return status ?: ImageAnimationStatus.INDETERMINATE
     }
 
     /** Preserve anything not positively proven static off the JPEG recompress path. */
@@ -367,32 +362,17 @@ object MediaPipeline {
         uri: Uri,
     ): Boolean = imageAnimationStatus(contentResolver, uri) != ImageAnimationStatus.STATIC
 
+    /** Classifies an image from its first bytes or its whole body; [header] is all that is looked at. */
     internal fun imageAnimationStatus(header: ByteArray): ImageAnimationStatus =
         when {
             isGif(header) -> ImageAnimationStatus.ANIMATED
             isJpeg(header) -> ImageAnimationStatus.STATIC
-            isPng(header) -> pngAnimationStatus(header)
+            isPng(header) -> pngAnimationStatus(header.inputStream(), header.size.toLong())
             isIsoBmff(header) -> isoBmffAnimationStatus(header)
             !isWebp(header) || header.size < WEBP_FIRST_CHUNK_PAYLOAD_OFFSET ->
                 ImageAnimationStatus.INDETERMINATE
             else -> webpAnimationStatus(header)
         }
-
-    @Suppress("ReturnCount") // Chunk sentinels make the bounded parser's terminal states explicit.
-    private fun pngAnimationStatus(header: ByteArray): ImageAnimationStatus {
-        var offset = PNG_SIGNATURE.size
-        while (offset + PNG_CHUNK_HEADER_BYTES <= header.size) {
-            val length = u32be(header, offset)
-            when (ascii(header, offset + PNG_CHUNK_TYPE_OFFSET, PNG_CHUNK_TYPE_BYTES)) {
-                "acTL" -> return ImageAnimationStatus.ANIMATED
-                "IDAT" -> return ImageAnimationStatus.STATIC
-            }
-            val chunkEnd = offset.toLong() + PNG_CHUNK_OVERHEAD + length
-            if (chunkEnd > header.size.toLong()) break
-            offset = chunkEnd.toInt()
-        }
-        return ImageAnimationStatus.INDETERMINATE
-    }
 
     /** Classify only complete ISO BMFF `ftyp` boxes; unknown brands fail closed. */
     internal fun isoBmffAnimationStatus(header: ByteArray): ImageAnimationStatus {
@@ -790,18 +770,17 @@ object MediaPipeline {
         if (maxBytes <= 0) return OriginalImageReadResult.TooLarge
         val sourceBytes =
             try {
-                val stream = contentResolver.openInputStream(uri) ?: return OriginalImageReadResult.Failed
-                stream.use { readBoundedBytes(it, maxBytes) } ?: return OriginalImageReadResult.TooLarge
+                contentResolver
+                    .openBoundedInputStream(uri)
+                    ?.use { readBoundedBytes(it, maxBytes) ?: return OriginalImageReadResult.TooLarge }
+                    ?: return OriginalImageReadResult.Failed
             } catch (_: java.io.IOException) {
                 return OriginalImageReadResult.Failed
             } catch (_: SecurityException) {
                 return OriginalImageReadResult.Failed
             }
-        return prepareOriginalImageForUpload(
-            sourceBytes = sourceBytes,
-            sourceFileName = if (keepProviderName) queryDisplayNameFromResolver(contentResolver, uri) else null,
-            domain = domain,
-        )
+        val fileName = if (keepProviderName) queryDisplayNameFromResolver(contentResolver, uri) else null
+        return prepareOriginalImageForUpload(sourceBytes, fileName, domain)
     }
 
     /**
@@ -1228,17 +1207,14 @@ object MediaPipeline {
         val perFileCap = minOf(VIDEO_MAX_BYTES, remainingBytes.coerceAtLeast(0L))
         if (perFileCap <= 0L) return VideoReadResult.TooLarge
 
-        // MediaMetadataRetriever needs a seekable source. Stream the picked
-        // video straight into a temp file under the wipe-covered video cache
-        // instead of first growing a ByteArrayOutputStream and then copying it
-        // into the file; the final upload ByteArray is allocated once from the
-        // finished file below. If the process dies before the `finally` delete,
-        // sign-out wipe and the startup janitor still reclaim the plaintext.
+        // MediaMetadataRetriever needs a seekable source; stream straight into the wipe-covered video cache
+        // instead of double-buffering in RAM, so sign-out wipe and the startup janitor still reclaim it on crash.
         val tmp = createVideoMetadataTempFile(context.cacheDir) ?: return VideoReadResult.Failed
+        val activeHandle = ProviderReadHandle.current()?.also { it.registerTempFile(tmp) }
         try {
             val copiedWithinCap =
                 runCatching {
-                    resolver.openInputStream(uri)?.use { stream ->
+                    resolver.openBoundedInputStream(uri, activeHandle)?.use { stream ->
                         copyStreamToFileWithinCap(stream, tmp, perFileCap)
                     }
                 }.getOrNull()
@@ -1265,6 +1241,7 @@ object MediaPipeline {
                 ),
             )
         } finally {
+            activeHandle?.unregisterTempFile(tmp)
             releaseVideoMetadataTempFile(tmp)
         }
     }

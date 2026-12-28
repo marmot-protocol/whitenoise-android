@@ -122,13 +122,12 @@ internal fun MessageDeleteDialog(
     )
 }
 
-/** Describes the actual scopes in a bulk selection and blocks dismissal while a delete is submitted. */
+/** Describes the actual scopes in a bulk selection before the user confirms. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun BatchMessageDeleteDialog(
     selectedCount: Int,
     breakdown: BatchDeleteBreakdown,
-    deleteInFlight: Boolean,
     onDeleteForEveryone: () -> Unit,
     onDeleteForMe: () -> Unit,
     onDismissRequest: () -> Unit,
@@ -147,17 +146,16 @@ internal fun BatchMessageDeleteDialog(
                     )
                 else -> stringResource(R.string.batch_delete_scope_choice)
             },
-        deleteInFlight = deleteInFlight,
+        deleteInFlight = false,
         onDeleteForEveryone = onDeleteForEveryone.takeIf { breakdown.canOfferDeleteForEveryone },
         onDeleteForMe = onDeleteForMe,
         onDismissRequest = onDismissRequest,
-        dismissEnabled = { !deleteInFlight },
     )
 }
 
 /** One scope uses the standard Cancel/confirm row. Two scopes stack without squeezing translated labels. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
+@Suppress("FunctionNaming")
 private fun MessageDeleteConfirmationDialog(
     title: String,
     message: String,
@@ -165,12 +163,10 @@ private fun MessageDeleteConfirmationDialog(
     onDeleteForEveryone: (() -> Unit)?,
     onDeleteForMe: (() -> Unit)?,
     onDismissRequest: () -> Unit,
-    dismissEnabled: () -> Boolean = { true },
 ) {
     val stacked = onDeleteForEveryone != null && onDeleteForMe != null
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismissRequest,
-        dismissEnabled = dismissEnabled,
         title = { Text(title, Modifier.semantics { heading() }) },
         text = { Text(message, Modifier.fadingVerticalScroll(rememberScrollState())) },
         dismissButton =

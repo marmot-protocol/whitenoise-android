@@ -3,19 +3,22 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.annotation.StringRes
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
+import dev.ipf.whitenoise.android.media.loadTarget
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
+import dev.ipf.whitenoise.android.media.retainUnlinkedSharedMediaFile
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
 import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
-import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
-import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
@@ -46,22 +49,34 @@ internal suspend fun shareVideo(
     messageFence: Long = AttachmentCachePublication.captureMessageFence(),
     writePermit: SharedPlaintextWrite = captureSharedPlaintextWrite(accountRef),
     beforeLaunch: () -> Unit = {},
+    ownership: SharedMediaOwnership? = null,
+    attachmentIndex: Int = 0,
+    bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(accountRef),
 ): Result<Unit> =
     runCatchingCancellable {
+        val token = bodyToken ?: throw AttachmentBodyRetiredException("shared attachment cleanup is in progress")
+        val shareType = mediaType.ifBlank { "video/mp4" }
         var stagedFile: java.io.File? = null
         try {
             val uri =
                 withSharedPlaintextWrite(writePermit) {
+                    if (!AttachmentBodyFence.isCurrent(token)) {
+                        throw AttachmentBodyRetiredException("shared attachment cleanup retired this read")
+                    }
                     requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
                     val (file, providerUri) =
                         stageSharedVideoFile(
                             context,
                             source,
                             fileName,
+                            shareType,
                             accountRef,
                             messageIdHex,
                             ciphertextSha256,
                             messageFence,
+                            ownership,
+                            attachmentIndex,
+                            token,
                         )
                     stagedFile = file
                     providerUri
@@ -71,7 +86,7 @@ internal suspend fun shareVideo(
             requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
             launchOutboundShare(
                 context,
-                outboundShareIntent(null, listOf(OutboundShareStream(uri, mediaType.ifBlank { "video/mp4" }))),
+                outboundShareIntent(null, listOf(OutboundShareStream(uri, shareType))),
                 chooserTitle,
             ).getOrThrow()
         } catch (failure: Throwable) {
@@ -94,45 +109,50 @@ private fun requireVideoMessageFenceCurrent(
     }
 }
 
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooGenericExceptionCaught")
 private fun stageSharedVideoFile(
     context: android.content.Context,
     source: java.io.File,
     fileName: String,
+    mediaType: String,
     accountRef: String,
     messageIdHex: String?,
     ciphertextSha256: String?,
     messageFence: Long,
+    ownership: SharedMediaOwnership?,
+    attachmentIndex: Int,
+    bodyToken: AttachmentBodyFence.Token,
 ): Pair<java.io.File, Uri> {
-    val dir = java.io.File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
     val safeName = MediaPipeline.safeDisplayName(fileName)
-    val file =
-        java.io.File.createTempFile(
-            "${sharedPlaintextPrefix(context, accountRef)}share_",
-            sharedPlaintextSuffix(safeName),
-            dir,
-        )
-    writeSharedMediaFile(file, source)
+    val file = createSharedAttachmentFile(context, accountRef, "share", safeName)
     try {
+        writeSharedMediaFile(file, source)
         recordSharedMediaMessageFile(
             context = context,
             file = file,
             messageIdHex = messageIdHex,
             ciphertextSha256 = ciphertextSha256,
             messageFenceGeneration = messageFence,
+            attachmentIndex = attachmentIndex,
+            ownership = ownership,
+            bodyToken = bodyToken,
         )
-    } catch (failure: java.io.IOException) {
+    } catch (failure: Throwable) {
         runCatching { file.delete() }
+        if (file.exists()) {
+            retainUnlinkedSharedMediaFile(
+                context,
+                file,
+                messageIdHex,
+                ciphertextSha256,
+                attachmentIndex,
+                messageFence,
+                ownership,
+            )
+        }
         throw failure
     }
-    val uri =
-        androidx.core.content.FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file,
-            safeName,
-        )
-    return file to uri
+    return file to sharedAttachmentUri(context, file, safeName, mediaType)
 }
 
 internal fun launchImageShare(
@@ -164,10 +184,58 @@ internal suspend fun shareMediaViewerAttachment(
     isCurrent: suspend () -> Boolean,
     requireOwner: () -> Unit,
 ) {
-    val accountRef = checkNotNull(controller.conversationAccountRef)
-    if (MediaReferenceSupport.isVideoMedia(request.reference)) {
-        val messageFence = AttachmentCachePublication.captureMessageFence()
-        val writePermit = captureSharedPlaintextWrite(accountRef)
+    val accountRef = controller.requireShareAccountRef()
+    val retainedBytes =
+        retainedMediaFileBytes(controller, request.messageIdHex, request.attachmentIndex, request.mine)
+    if (MediaReferenceSupport.isVideoMedia(request.reference) && retainedBytes != null) {
+        shareRetainedMediaViewerVideo(context, controller, accountRef, request, chooserTitle, requireOwner)
+    } else {
+        shareAttachmentExternally(
+            context = context,
+            accountRef = accountRef,
+            attachmentIndex = request.attachmentIndex,
+            reference = request.reference,
+            chooserTitle = chooserTitle,
+            isCurrent = isCurrent,
+            messageIdHex = request.messageIdHex,
+            acquireHandoff = {
+                acquireAttachmentHandoffForShare(
+                    controller = controller,
+                    messageIdHex = request.messageIdHex,
+                    attachmentIndex = request.attachmentIndex,
+                    reference = request.reference,
+                    mine = request.mine,
+                )
+            },
+            ownership = controller.sharedAttachmentOwnership(request.messageIdHex),
+        ) {
+            attachmentSource(
+                controller,
+                request.messageIdHex,
+                request.attachmentIndex,
+                request.reference,
+                request.mine,
+            )
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun shareRetainedMediaViewerVideo(
+    context: android.content.Context,
+    controller: ConversationController,
+    accountRef: String,
+    request: MediaViewerShareRequest,
+    chooserTitle: String,
+    requireOwner: () -> Unit,
+) {
+    val ownership = controller.sharedAttachmentOwnership(request.messageIdHex)
+    val messageFence = AttachmentCachePublication.captureMessageFence()
+    val writePermit = captureSharedPlaintextWrite(accountRef)
+    val target =
+        ownership.loadTarget(request.messageIdHex, request.attachmentIndex, request.reference.ciphertextSha256)
+    // A cleanup may also delete the materialized file, so a second pass resolves it again.
+    stageShareAcrossCleanup(accountRef, listOf(target)) { bodyToken ->
         withMaterializedVideoFile(
             context,
             controller,
@@ -188,25 +256,10 @@ internal suspend fun shareMediaViewerAttachment(
                 messageFence = messageFence,
                 writePermit = writePermit,
                 beforeLaunch = video.publishGate(requireOwner),
+                ownership = ownership,
+                attachmentIndex = request.attachmentIndex,
+                bodyToken = bodyToken,
             ).getOrThrow()
-        }
-    } else {
-        shareAttachmentExternally(
-            context = context,
-            accountRef = accountRef,
-            attachmentIndex = request.attachmentIndex,
-            reference = request.reference,
-            chooserTitle = chooserTitle,
-            isCurrent = isCurrent,
-            messageIdHex = request.messageIdHex,
-        ) {
-            attachmentSource(
-                controller,
-                request.messageIdHex,
-                request.attachmentIndex,
-                request.reference,
-                request.mine,
-            )
         }
     }
 }
@@ -235,7 +288,9 @@ private fun writeSharedMediaFile(
     try {
         AttachmentPlaintextCache.protectPublicationFile(source)
         sourceProtected = true
-        val sourceBytes = source.takeIf { it.isFile }?.length()?.takeIf { it > 0L } ?: throw java.io.IOException("missing video source")
+        val sourceBytes =
+            source.takeIf { it.isFile }?.length()?.takeIf { it > 0L }
+                ?: throw java.io.IOException("missing video source")
         AttachmentPlaintextCache.requireEntryWithinLimit(file, sourceBytes)
         AttachmentPlaintextCache.protectPublicationFile(file)
         destinationProtected = true

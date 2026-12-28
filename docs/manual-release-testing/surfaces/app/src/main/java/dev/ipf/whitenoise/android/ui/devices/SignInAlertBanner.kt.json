@@ -9,7 +9,8 @@
         "anchor": "fun SignInAlertChatListNotice(",
         "test_ids": [
           "SET-077",
-          "SET-078"
+          "SET-078",
+          "SET-138"
         ]
       },
       {
@@ -61,7 +62,8 @@
         "anchor": "R.string.compromise_warning_dismiss",
         "test_ids": [
           "SET-077",
-          "SET-078"
+          "SET-078",
+          "SET-138"
         ]
       },
       {
@@ -70,14 +72,6 @@
         "anchor": "R.string.compromise_warning_hide_failed",
         "test_ids": [
           "SET-077",
-          "SET-078"
-        ]
-      },
-      {
-        "surface": "Sign-in alerts: R.string.compromise_warning_explainer",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInAlertBanner.kt",
-        "anchor": "R.string.compromise_warning_explainer",
-        "test_ids": [
           "SET-078"
         ]
       },

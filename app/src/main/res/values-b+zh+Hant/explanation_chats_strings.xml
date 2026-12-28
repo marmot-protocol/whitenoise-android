@@ -5,7 +5,7 @@
     <string name="explanation_chat_actions_delete">僅從本裝置移除此聊天及其訊息。對聊天中的其他人沒有任何影響。</string>
     <string name="explanation_chat_actions_abandon_dm">放棄此私訊並將其從本裝置移除。對方不會收到通知。</string>
     <string name="explanation_chat_actions_abandon_group">放棄此群組並將其從本裝置移除。其他成員仍留在群組中。</string>
-    <string name="explanation_chat_info_mute">將此聊天中的一般訊息提醒靜音。直接提及仍可能通知你，你仍會收到所有訊息。</string>
+    <string name="explanation_chat_info_mute">將此聊天的所有提醒靜音，包括提及。你仍會收到所有訊息。如果只想收到提及提醒，請不要將聊天靜音，並在「音效與通知」中只開啟「提及」。</string>
     <string name="explanation_chat_info_copy_peer_public_key">將此人的公開金鑰複製到剪貼簿。其公開金鑰是他人尋找並聯繫對方所用的位址，因此可以安全分享。它絕不包含對方的私密金鑰。</string>
     <string name="explanation_chat_info_unmute">重新開啟此聊天的通知。</string>
     <string name="explanation_chat_info_add_members">開啟成員選擇器，以便邀請他人加入此群組。</string>

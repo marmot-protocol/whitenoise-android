@@ -1,9 +1,8 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.whitenoise.android.state.StateRecords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -206,23 +205,13 @@ class GroupSystemSubjectLinkTest {
 
     /** An engine-synthesized kind-1210 record. */
     private fun systemRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = "11".repeat(32),
             direction = "system",
             groupIdHex = "22".repeat(32),
             sender = ACTOR,
             plaintext = "",
-            contentTokens =
-                MarkdownDocumentFfi(truncated = false, blankLinesBefore = byteArrayOf(), blocks = emptyList()),
             kind = 1210uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
     private companion object {

@@ -62,13 +62,14 @@ internal interface MessageDraftGateway {
     ) = delete(accountRef, groupIdHex)
 
     /**
-     * Read a single revision. Only text edits, merges, and text/delete conflict recovery that retain attachments by
-     * identity may skip [hydrateInline]. Gateways without descriptor support can still return the full draft.
+     * Read a single revision with the inline [bodies] it names. Text edits, merges, attachment mutations and their
+     * conflict recovery read only the bodies they compare and retain the other attachments by identity. Gateways
+     * without descriptor support can still return the full draft.
      */
     fun readRevisioned(
         accountRef: String,
         groupIdHex: String,
-        hydrateInline: Boolean = true,
+        bodies: InlineBodies = InlineBodies.All,
     ): RevisionedMessageDraft =
         RevisionedMessageDraft(
             revision = selected(accountRef, groupIdHex)?.revision,
@@ -121,8 +122,8 @@ internal data class MessageDraftWrite(
 /**
  * A draft read together with the revision its contents describe. A file-backed attachment appears in [draft]
  * with its metadata and an empty body, and is listed in [fileBacked]. A write against this read keeps each of
- * those files by id. For text-only writes, inline attachments also omit their bodies and must be
- * retained by identity. Opening a draft still reads the inline bytes.
+ * those files by id. Text writes and attachment mutations also read inline attachments without their bodies,
+ * except the one a mutation checks, and retain the rest by identity. Opening a draft still reads every inline body.
  */
 internal data class RevisionedMessageDraft(
     val revision: MessageDraftRevisionFfi?,
@@ -229,21 +230,21 @@ internal class MarmotMessageDraftGateway(
     }
 
     /**
-     * Reads the selected draft's descriptors, then each inline body under that same revision. A file-backed
-     * attachment's body stays in MDK's media store; a body that vanished means the draft moved, which
+     * Reads the selected draft's descriptors, then each inline body [bodies] names under that same revision. A
+     * file-backed attachment's body stays in MDK's media store; a body that vanished means the draft moved, which
      * surfaces as `MessageDraftRevisionConflict` so a mutation re-reads.
      */
     override fun readRevisioned(
         accountRef: String,
         groupIdHex: String,
-        hydrateInline: Boolean,
+        bodies: InlineBodies,
     ): RevisionedMessageDraft {
         val marmot = marmot()
         val selected = marmot.selectedMessageDraft(accountRef, groupIdHex)
         val content = selected.draft ?: return RevisionedMessageDraft(selected.revision, null)
         val attachments =
             content.mediaAttachments.map { descriptor ->
-                if (descriptor.fileBacked || !hydrateInline) {
+                if (descriptor.fileBacked || !bodies.includes(descriptor.id)) {
                     descriptor.toDraftAttachment(ByteArray(0))
                 } else {
                     val body =
@@ -334,7 +335,10 @@ internal class MarmotMessageDraftGateway(
     }
 }
 
-/** The hydrated draft a write leaves: what it submitted, with MDK's timestamps. */
+/**
+ * The draft a write leaves: what it submitted, with MDK's timestamps. An attachment the write retained by identity
+ * keeps the body its read had, which is empty unless that read hydrated it.
+ */
 private fun hydratedAfterWrite(
     groupIdHex: String,
     write: MessageDraftWrite,
@@ -352,9 +356,10 @@ private fun hydratedAfterWrite(
 }
 
 /**
- * The draft a stage left, built from the descriptors MarmotKit returned and the inline bodies [base] already read
- * under the lock, so a committed stage never depends on reading the draft again. A stored file gets an empty body;
- * an inline descriptor [base] did not read, which the draft's lock rules out, is left out.
+ * The draft a stage left, built from the descriptors MarmotKit returned and the attachments [base] already read
+ * under the lock, so a committed stage never depends on reading the draft again. A stored file gets an empty body,
+ * an inline attachment keeps what [base] read (body-less, as staging reads no inline bodies), and an inline
+ * descriptor [base] did not hold, which the draft's lock rules out, is left out.
  */
 internal fun stagedDraft(
     base: RevisionedMessageDraft,
@@ -381,26 +386,23 @@ internal fun stagedDraft(
 }
 
 /**
- * Re-reads the authoritative draft after a gateway failure to check whether the write landed.
- * Text and delete recovery pass [hydrateInline] = false so lost revision races never re-read inline bodies.
+ * Re-reads the authoritative draft, with only the inline [bodies] it names, to check whether a write landed or to
+ * find one attachment. Every other inline attachment comes back body-less, so a lost revision race never re-reads
+ * bodies it does not compare. A chat MDK no longer knows has no draft.
  */
 @Suppress("TooGenericExceptionCaught")
 internal fun authoritativeDraft(
     gateway: MessageDraftGateway,
     accountRef: String,
     groupIdHex: String,
-    hydrateInline: Boolean = true,
+    bodies: InlineBodies = InlineBodies.None,
 ): Result<MessageDraftFfi?> =
     try {
         val draft =
-            if (hydrateInline) {
-                gateway.read(accountRef, groupIdHex)
-            } else {
-                try {
-                    gateway.readRevisioned(accountRef, groupIdHex, hydrateInline = false).draft
-                } catch (_: MarmotKitException.UnknownGroup) {
-                    null
-                }
+            try {
+                gateway.readRevisioned(accountRef, groupIdHex, bodies).draft
+            } catch (_: MarmotKitException.UnknownGroup) {
+                null
             }
         Result.success(draft)
     } catch (cancelled: CancellationException) {

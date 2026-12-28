@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 /** Calendar layout stays Material-owned; growth and terminal actions share the app dialog lifetime. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming")
 internal fun AnimatedDatePickerDialog(
     onDismissRequest: () -> Unit,
     confirmButton: @Composable PopupSurfaceMotion.() -> Unit,

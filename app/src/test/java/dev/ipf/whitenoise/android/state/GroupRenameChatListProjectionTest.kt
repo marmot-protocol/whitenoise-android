@@ -2,11 +2,18 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.GroupConversationSnapshotFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.applyChatListSearchAndFilter
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+import dev.ipf.whitenoise.android.core.chatRowTitle
+import dev.ipf.whitenoise.android.ui.conversation.conversationLiveHeaderTitle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,9 +46,42 @@ class GroupRenameChatListProjectionTest {
             assertEquals(listOf(item.id), sortChatListItems(chats.items).map { it.id })
             assertEquals(
                 listOf(item.id),
-                applyChatListSearchAndFilter(chats.items, "Saturday", appState, GroupTitleCopy.Default).map { it.id },
+                searchDefaultCopy(chats.items, "Saturday", appState).map { it.id },
             )
-            assertTrue(applyChatListSearchAndFilter(chats.items, OLD_NAME, appState, GroupTitleCopy.Default).isEmpty())
+            assertTrue(searchDefaultCopy(chats.items, OLD_NAME, appState).isEmpty())
+            chats.onCleared()
+        }
+
+    /** While MDK holds a rename, only the drawn titles are new, and a snapshot from before it changes nothing. */
+    @Test
+    fun aHeldRenameIsShownWithoutTouchingTheConfirmedGroup() =
+        runBlocking {
+            val appState = testAppState()
+            val chats = seededChats(appState)
+            val held = CompletableDeferred<Unit>()
+            val conversation = conversationController(appState) { _, _, _, _ -> held.await() }
+            conversation.openGroupEdit().run {
+                name.setTextAndPlaceCursorAtEnd(NEW_NAME)
+                description.setTextAndPlaceCursorAtEnd("described")
+                conversation.saveGroupEdit(this)
+            }
+            flushChatListRecompute()
+            conversation.applyGroupStateForTest(group(name = OLD_NAME))
+            chats.applyChatListRow(row(groupName = OLD_NAME))
+            flushChatListRecompute()
+
+            val item = chats.items.single()
+            assertEquals(NEW_NAME, chatRowTitle(item, appState, GroupTitleCopy.Default))
+            assertEquals(NEW_NAME, conversationLiveHeaderTitle(appState, conversation, GroupTitleCopy.Default))
+            assertEquals("described", conversation.presentedDescription)
+            assertEquals(OLD_NAME, conversation.group.name)
+            assertEquals(OLD_NAME, item.group.name)
+
+            held.completeExceptionally(IllegalStateException("refused"))
+            flushChatListRecompute()
+            assertEquals(OLD_NAME, chatRowTitle(chats.items.single(), appState, GroupTitleCopy.Default))
+            assertEquals(OLD_NAME, conversationLiveHeaderTitle(appState, conversation, GroupTitleCopy.Default))
+            assertEquals("", conversation.presentedDescription)
             chats.onCleared()
         }
 
@@ -143,6 +183,7 @@ class GroupRenameChatListProjectionTest {
                     rawQuery = "",
                     appState = appState,
                     titleCopy = GroupTitleCopy.Default,
+                    messageCopy = MessageTextCopy.Default,
                     folderChatIds = setOf(GROUP_ID.lowercase()),
                 )
             assertEquals(NEW_NAME, chatListItemDisplayTitle(folderScoped.single(), appState, GroupTitleCopy.Default))
@@ -154,6 +195,80 @@ class GroupRenameChatListProjectionTest {
             )
             chats.onCleared()
         }
+
+    /** A roster has no profile fields of its own and must not acknowledge an edit before native readback. */
+    @Test
+    fun memberAndManagementRefreshKeepLocalProfileUntilANewerRemoteEdit() =
+        runBlocking {
+            val appState = testAppState()
+            val chats = seededChats(appState)
+            val self = listOf(ACCOUNT_ID)
+            val fixture = testGroupMutationResult(self, self, ACCOUNT_ID, ACCOUNT_REF)
+            val old = group(OLD_NAME).copy(description = "Old details")
+            val mlsState = fixture.details.mlsState.copy(groupIdHex = GROUP_ID)
+            val details = fixture.details.copy(group = old, mlsState = mlsState)
+            var snapshot = GroupConversationSnapshotFfi(details, fixture.managementState)
+            val conversation =
+                ConversationController(
+                    appState = appState,
+                    initialGroup = old,
+                    groupProfileUpdater = { _, _, _, _ -> },
+                    groupSnapshotReader = { _, _ -> snapshot },
+                    groupRosterReader = { _, _ ->
+                        GroupRosterFfi(
+                            groupIdHex = GROUP_ID,
+                            members = details.members,
+                            epoch = 1uL,
+                            rosterRevision = 1uL,
+                            selfMembership = old.selfMembership,
+                            memberCount = 1u,
+                            lifecycleState = details.mlsState.lifecycleState,
+                        )
+                    },
+                )
+            assertTrue(conversation.updateGroupProfile(NEW_NAME, "New details"))
+            conversation.refreshMembers()
+            assertTrue(conversation.membersVerified)
+            assertTrue(conversation.refreshManagementState())
+            assertProfile(conversation, chats, NEW_NAME, "New details")
+            assertEquals(snapshot.managementState, conversation.managementState)
+
+            val saved = conversation.group
+            snapshot = snapshot.copy(details = details.copy(group = saved))
+            assertTrue(conversation.refreshManagementState())
+            conversation.applyGroupStateForTest(old)
+            conversation.refreshMembers()
+            assertProfile(conversation, chats, NEW_NAME, "New details")
+
+            // After stream agreement even an intentional remote revert must win.
+            conversation.applyGroupStateForTest(saved)
+            conversation.applyGroupStateForTest(old)
+            conversation.refreshMembers()
+            assertProfile(conversation, chats, OLD_NAME, "Old details")
+
+            // A different remote edit can also supersede a fresh save before stream agreement.
+            assertTrue(conversation.updateGroupProfile(NEW_NAME, "New details"))
+            val remote = old.copy(name = REMOTE_NAME, description = "Remote details")
+            snapshot = snapshot.copy(details = details.copy(group = remote))
+            assertTrue(conversation.refreshManagementState())
+            assertProfile(conversation, chats, REMOTE_NAME, "Remote details")
+            chats.onCleared()
+        }
+
+    /** Checks both surfaces after the chat list has projected the latest conversation update. */
+    private fun assertProfile(
+        conversation: ConversationController,
+        chats: ChatsController,
+        name: String,
+        description: String,
+    ) {
+        flushChatListRecompute()
+        assertEquals(name, conversation.group.name)
+        assertEquals(description, conversation.group.description)
+        val projected = chats.items.single().group
+        assertEquals(name, projected.name)
+        assertEquals(description, projected.description)
+    }
 
     /** A pre-rename snapshot still in flight cannot restore the old name in either surface. */
     @Test
@@ -168,6 +283,31 @@ class GroupRenameChatListProjectionTest {
             flushChatListRecompute()
             assertEquals(NEW_NAME, conversation.group.name)
             assertEquals(NEW_NAME, chatListItemDisplayTitle(chats.items.single(), appState, GroupTitleCopy.Default))
+            chats.onCleared()
+        }
+
+    /** When the save's own update arrives before the save returns, another admin's change back is still shown. */
+    @Test
+    fun remoteChangeBackAfterTheSaveWasAlreadyDeliveredIsShown() =
+        runBlocking {
+            val appState = testAppState()
+            val chats = seededChats(appState)
+            val old = group(OLD_NAME).copy(description = "Old details")
+            val saved = group(NEW_NAME).copy(description = "New details")
+            lateinit var conversation: ConversationController
+            conversation =
+                conversationController(appState, description = old.description) { _, _, _, _ ->
+                    conversation.applyGroupStateForTest(saved)
+                }
+            conversation.applyGroupStateForTest(old)
+            assertTrue(conversation.updateGroupProfile(NEW_NAME, "New details"))
+            assertProfile(conversation, chats, NEW_NAME, "New details")
+
+            chats.applyChatListRow(row(groupName = NEW_NAME))
+            chats.applyChatListRow(row(groupName = OLD_NAME))
+            chats.foldGroupRecordForTest(old)
+            conversation.applyGroupStateForTest(old)
+            assertProfile(conversation, chats, OLD_NAME, "Old details")
             chats.onCleared()
         }
 
@@ -387,7 +527,17 @@ class GroupRenameChatListProjectionTest {
         assertTrue(item.group.name.isBlank())
         assertEquals(null, item.sanitizedNamedTitle)
         assertTrue(chatListItemDisplayTitle(item, appState, GroupTitleCopy.Default) != OLD_NAME)
-        assertTrue(applyChatListSearchAndFilter(chats.items, OLD_NAME, appState, GroupTitleCopy.Default).isEmpty())
+        assertTrue(searchDefaultCopy(chats.items, OLD_NAME, appState).isEmpty())
+    }
+
+    /** Searches [items] for [query] with the default English title and message copy. */
+    private fun searchDefaultCopy(
+        items: List<ChatListItem>,
+        query: String,
+        appState: WhiteNoiseAppState,
+    ): List<ChatListItem> {
+        val messageCopy = MessageTextCopy.Default
+        return applyChatListSearchAndFilter(items, query, appState, GroupTitleCopy.Default, messageCopy)
     }
 
     /** Runs the chat list's one-frame recompute debounce so its projection is current. */

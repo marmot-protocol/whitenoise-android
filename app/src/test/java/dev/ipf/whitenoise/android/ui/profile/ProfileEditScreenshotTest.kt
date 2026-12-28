@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
@@ -39,6 +43,14 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
     @Test fun profileReadDark() = capture("profile_read_dark", dark = true)
 
     @Test fun profileReadAmoled() = capture("profile_read_amoled", dark = true, amoled = true)
+
+    /** A pending save displays the submitted profile and a visible Saving status. */
+    @Test fun profileSavingLight() = capture("profile_saving_light", saving = true)
+
+    /** The wrapped About text and pending Saving status are visible in RTL with twice-sized type. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
+    fun profileSavingRtlLarge() = capture("profile_saving_rtl_large", rtlLarge = true, saving = true)
 
     /** Editing reveals the separate image-source controls and pinned Save. */
     @Test fun profileEditingLight() = capture("profile_editing_light", editing = true)
@@ -100,6 +112,7 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
         suggest: Boolean = false,
         directPictureActions: Boolean = false,
         nip05: String = "alice@example.com",
+        saving: Boolean = false,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val account = "0101010101010101010101010101010101010101010101010101010101010101"
@@ -142,14 +155,20 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
                 {},
                 { cached },
                 { awaitCancellation() },
-                { true },
+                publishProfile = {
+                    if (saving) awaitCancellation()
+                    it
+                },
                 resolveAddress = { account },
                 resolveLightning = { true },
                 openPictureActionsOnEntry = directPictureActions,
             )
         }
-        if (editing) composeRule.onNodeWithTag("profile.edit").performClick()
-        if (rtlLarge) composeRule.onNodeWithTag("profile.restore_name").performScrollTo().assertIsDisplayed()
+        if (editing) {
+            composeRule.onNodeWithTag("profile.edit").performClick()
+            if (rtlLarge) composeRule.onNodeWithTag("profile.restore_name").performScrollTo().assertIsDisplayed()
+        }
+        if (saving) showPendingSave(rtlLarge, context.getString(R.string.profile_saving))
         if (suggest) {
             composeRule.onNodeWithTag("profile.suggest_name").performClick()
             composeRule.onNodeWithText("Quiet Otter").assertExists()
@@ -163,6 +182,23 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
             composeRule.onNodeWithTag("profile.about_field").performScrollTo()
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$file.png")
+    }
+
+    /** Enters read mode while the fixture holds the publication and verifies its visible status. */
+    private fun showPendingSave(
+        rtlLarge: Boolean,
+        savingLabel: String,
+    ) {
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        composeRule.onNodeWithTag("profile.name_field").performScrollTo().performTextReplacement("Alice updated")
+        composeRule.onNodeWithTag("profile.save").performClick()
+        composeRule.onNodeWithTag("profile.edit").assertIsNotEnabled()
+        composeRule.onNodeWithTag("profile.name_field").assertIsEnabled()
+        if (rtlLarge) composeRule.onNodeWithTag("profile.about_field").performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("profile.saving")
+            .assertIsDisplayed()
+            .assertTextContains(savingLabel)
     }
 }
 

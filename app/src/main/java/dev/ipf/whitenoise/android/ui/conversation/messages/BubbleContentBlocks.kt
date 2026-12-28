@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsMentionPresentation
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
@@ -89,7 +91,6 @@ import dev.ipf.whitenoise.android.ui.conversation.share.ReceivedContactActions
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
-import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.openSharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
@@ -97,32 +98,90 @@ import dev.ipf.whitenoise.android.ui.rememberMarkdownCollapsedCut
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
 
-/** Footer frame for visual media: time and status at the trailing edge. */
+/** Keeps the visual tile's native content inside the focused measurement. */
 @Composable
-@Suppress("FunctionNaming") // Compose UI entry point.
-internal fun VisualMediaFooterFrame(
-    showFooter: Boolean,
-    timeText: String,
-    showStatus: Boolean,
-    status: MessageStatus,
-    focusedPreview: Boolean = false,
+@Suppress("FunctionNaming")
+internal fun VisualMediaCanvas(
+    focusedPreview: Boolean,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier = focusedVisualCanvasModifier(focusedPreview)) {
-        content()
-        if (showFooter) {
-            MediaFooterOverlay(
-                timeText = timeText,
-                showStatus = showStatus,
-                status = status,
-            )
+    Box(modifier = focusedVisualCanvasModifier(focusedPreview), content = content)
+}
+
+/** Dispatches one image, video or grid inside its focused canvas. Only a pending single video tracks upload bytes. */
+@Composable
+@NonRestartableComposable
+private fun BubbleVisualAttachments(
+    item: TimelineMessage,
+    visuals: List<IndexedValue<MediaAttachmentReferenceFfi>>,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    onOpen: (ConversationMediaViewerOpenRequest) -> Unit,
+    onLongPress: () -> Unit,
+    mine: Boolean,
+    focusedPreview: Boolean,
+    expandNarrowVisualToStandardWidth: Boolean,
+    pending: Boolean = false,
+) {
+    val uploadFailed = pending && item.status == MessageStatus.Failed
+    val uploading = pending && !uploadFailed
+    if (visuals.size == 1) {
+        val entry = visuals.first()
+        val modifier =
+            if (expandNarrowVisualToStandardWidth) {
+                Modifier.width(ConversationMessageMetrics.RichContentCanvasWidth)
+            } else {
+                Modifier
+            }
+        VisualMediaCanvas(focusedPreview) {
+            if (MediaReferenceSupport.isVideoMedia(entry.value)) {
+                val uploadProgress =
+                    if (pending) {
+                        rememberPendingUploadProgress(controller, item.record.messageIdHex, active = uploading)
+                    } else {
+                        { null }
+                    }
+                val retryUpload: () -> Unit = { appState.launchMutation { controller.retryFailedSend(item) } }
+                MediaVideoBubble(
+                    item = item,
+                    attachmentIndex = entry.index,
+                    reference = entry.value,
+                    controller = controller,
+                    appState = appState,
+                    onOpenConversationMedia = onOpen,
+                    mine = mine,
+                    modifier = modifier,
+                    onLongPress = onLongPress,
+                    uploading = uploading,
+                    uploadFailed = uploadFailed,
+                    onRetryUpload = retryUpload.takeIf { uploadFailed },
+                    uploadProgress = uploadProgress,
+                )
+            } else {
+                MediaImageBubble(
+                    item = item,
+                    reference = entry.value,
+                    attachmentIndex = entry.index,
+                    controller = controller,
+                    appState = appState,
+                    onOpenConversationMedia = onOpen,
+                    mine = mine,
+                    modifier = modifier,
+                    onLongPress = onLongPress,
+                    uploading = uploading,
+                )
+            }
+        }
+    } else {
+        VisualMediaCanvas(focusedPreview) {
+            MediaVisualGridBubble(item, visuals, controller, appState, onOpen, mine, onLongPress, uploading = uploading)
         }
     }
 }
 
 /**
  * Renders the message's media surfaces and assigns timestamp, status, and warning
- * metadata only to the footer owner selected by [fileCardOwnsFooter] or [visualMediaOwnsFooter].
+ * metadata only to the footer owner selected by [fileCardOwnsFooter].
  * Forwards visual-media open requests to the conversation owner, keeping full-screen state
  * outside this potentially lazy-disposed row.
  */
@@ -144,8 +203,6 @@ internal fun ColumnScope.BubbleMediaBlocks(
     deleted: Boolean,
     mine: Boolean,
     showStatus: Boolean,
-    footerOnVisualMedia: Boolean,
-    footerOnPendingVisual: Boolean,
     showPendingPlaceholder: Boolean,
     fileFooterWarning: String?,
     onMediaLongPress: () -> Unit,
@@ -206,70 +263,17 @@ internal fun ColumnScope.BubbleMediaBlocks(
         )
     }
     if (!deleted && bubbleMedia.visuals.isNotEmpty()) {
-        if (bubbleMedia.visuals.size == 1) {
-            val entry = bubbleMedia.visuals.first()
-            VisualMediaFooterFrame(
-                showFooter = footerOnVisualMedia,
-                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                showStatus = mine,
-                status = item.status,
-                focusedPreview = focusedPreview,
-            ) {
-                if (MediaReferenceSupport.isVideoMedia(entry.value)) {
-                    MediaVideoBubble(
-                        item = item,
-                        attachmentIndex = entry.index,
-                        reference = entry.value,
-                        mine = mine,
-                        modifier =
-                            if (expandNarrowVisualToStandardWidth) {
-                                Modifier.width(ConversationMessageMetrics.RichContentCanvasWidth)
-                            } else {
-                                Modifier
-                            },
-                        controller = controller,
-                        appState = appState,
-                        onOpenConversationMedia = onOpenConversationMedia,
-                        onLongPress = onMediaLongPress,
-                    )
-                } else {
-                    MediaImageBubble(
-                        item = item,
-                        reference = entry.value,
-                        attachmentIndex = entry.index,
-                        controller = controller,
-                        appState = appState,
-                        onOpenConversationMedia = onOpenConversationMedia,
-                        mine = mine,
-                        modifier =
-                            if (expandNarrowVisualToStandardWidth) {
-                                Modifier.width(ConversationMessageMetrics.RichContentCanvasWidth)
-                            } else {
-                                Modifier
-                            },
-                        onLongPress = onMediaLongPress,
-                    )
-                }
-            }
-        } else {
-            VisualMediaFooterFrame(
-                showFooter = footerOnVisualMedia,
-                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                showStatus = mine,
-                status = item.status,
-                focusedPreview = focusedPreview,
-            ) {
-                MediaVisualGridBubble(
-                    item = item,
-                    attachments = bubbleMedia.visuals,
-                    controller = controller,
-                    appState = appState,
-                    onOpenConversationMedia = onOpenConversationMedia,
-                    mine = mine,
-                    onLongPress = onMediaLongPress,
-                )
-            }
-        }
+        BubbleVisualAttachments(
+            item = item,
+            visuals = bubbleMedia.visuals,
+            controller = controller,
+            appState = appState,
+            onOpen = onOpenConversationMedia,
+            onLongPress = onMediaLongPress,
+            mine = mine,
+            focusedPreview = focusedPreview,
+            expandNarrowVisualToStandardWidth = expandNarrowVisualToStandardWidth,
+        )
     }
     if (!deleted && bubbleMedia.audio.isNotEmpty()) {
         bubbleMedia.audio.forEach { entry ->
@@ -299,7 +303,6 @@ internal fun ColumnScope.BubbleMediaBlocks(
             fileCardOwnsFooter(
                 deleted = deleted,
                 fileCount = visibleFiles.size,
-                visualOwnsFooter = footerOnVisualMedia,
                 hasCaption = hasCaption,
             )
         val fileTimestamp = if (fileOwnsFooter) rememberedMessageBubbleTime(record.recordedAt) else null
@@ -332,89 +335,24 @@ internal fun ColumnScope.BubbleMediaBlocks(
         PendingVoiceAttachments(item, bubbleMedia.pendingAudio, controller, appState, onMediaLongPress)
     }
     if (!deleted && !bubbleMedia.hasConfirmedMedia && bubbleMedia.pendingVisuals.isNotEmpty()) {
-        val uploadFailed = item.status == MessageStatus.Failed
-        val retryUpload: () -> Unit = {
-            appState.launchMutation { controller.retryFailedSend(item) }
-        }
-        if (bubbleMedia.pendingVisuals.size == 1) {
-            val entry = bubbleMedia.pendingVisuals.first()
-            VisualMediaFooterFrame(
-                showFooter = footerOnPendingVisual,
-                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                showStatus = true,
-                status = item.status,
-                focusedPreview = focusedPreview,
-            ) {
-                if (MediaReferenceSupport.isVideoMedia(entry.value)) {
-                    val uploadProgress =
-                        rememberPendingUploadProgress(controller, record.messageIdHex, active = !uploadFailed)
-                    MediaVideoBubble(
-                        item = item,
-                        attachmentIndex = entry.index,
-                        reference = entry.value,
-                        mine = true,
-                        modifier =
-                            if (expandNarrowVisualToStandardWidth) {
-                                Modifier.width(ConversationMessageMetrics.RichContentCanvasWidth)
-                            } else {
-                                Modifier
-                            },
-                        controller = controller,
-                        appState = appState,
-                        onOpenConversationMedia = onOpenConversationMedia,
-                        onLongPress = onMediaLongPress,
-                        uploading = !uploadFailed,
-                        uploadFailed = uploadFailed,
-                        onRetryUpload = if (uploadFailed) retryUpload else null,
-                        uploadProgress = uploadProgress,
-                    )
-                } else {
-                    MediaImageBubble(
-                        item = item,
-                        reference = entry.value,
-                        attachmentIndex = entry.index,
-                        controller = controller,
-                        appState = appState,
-                        onOpenConversationMedia = onOpenConversationMedia,
-                        mine = true,
-                        modifier =
-                            if (expandNarrowVisualToStandardWidth) {
-                                Modifier.width(ConversationMessageMetrics.RichContentCanvasWidth)
-                            } else {
-                                Modifier
-                            },
-                        onLongPress = onMediaLongPress,
-                        uploading = !uploadFailed,
-                    )
-                }
-            }
-        } else {
-            VisualMediaFooterFrame(
-                showFooter = footerOnPendingVisual,
-                timeText = rememberedMessageBubbleTime(record.recordedAt),
-                showStatus = true,
-                status = item.status,
-                focusedPreview = focusedPreview,
-            ) {
-                MediaVisualGridBubble(
-                    item = item,
-                    attachments = bubbleMedia.pendingVisuals,
-                    controller = controller,
-                    appState = appState,
-                    onOpenConversationMedia = onOpenConversationMedia,
-                    mine = true,
-                    onLongPress = onMediaLongPress,
-                    uploading = !uploadFailed,
-                )
-            }
-        }
+        BubbleVisualAttachments(
+            item = item,
+            visuals = bubbleMedia.pendingVisuals,
+            controller = controller,
+            appState = appState,
+            onOpen = onOpenConversationMedia,
+            onLongPress = onMediaLongPress,
+            mine = true,
+            focusedPreview = focusedPreview,
+            expandNarrowVisualToStandardWidth = expandNarrowVisualToStandardWidth,
+            pending = true,
+        )
     }
     if (showPendingPlaceholder) {
         val pendingFileOwnsFooter =
             fileCardOwnsFooter(
                 deleted = deleted,
                 fileCount = controller.pendingAttachmentsList(record.messageIdHex).size,
-                visualOwnsFooter = footerOnPendingVisual,
                 hasCaption = hasCaption,
             )
         val uploadProgress =
@@ -477,20 +415,17 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     showStatus: Boolean,
     editedLabel: String?,
     onEditedClick: ((Rect?) -> Unit)?,
-    footerOnVisualMedia: Boolean,
-    footerOnPendingVisual: Boolean,
     showTimestamp: Boolean = true,
     invalidationWarning: String?,
     mine: Boolean,
     onExpand: () -> Unit,
     onExpandAt: ((Rect?) -> Unit)? = null,
     statusContainerColor: Color? = null,
-    completedTranscript: String? = null,
+    completedTranscript: dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi? = null,
     // Drawn at the start of a body-less footer row with the time at its end, or under a completed transcript.
     footerLeading: (@Composable () -> Unit)? = null,
 ) {
-    val showOuterMetadata = bodyText != null || (!footerOnVisualMedia && !footerOnPendingVisual)
-    val recoveryInFooter = showTimestamp && showOuterMetadata
+    val recoveryInFooter = showTimestamp
     val failedOwnSend = mine && item.status == MessageStatus.Failed
     // A durable send whose publish failed offers Discard alone, retrying it is out of scope here.
     val discardableSend = failedOwnSend || controller.isDurableFailedSend(item)
@@ -532,18 +467,16 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 warning = invalidationWarning,
                 color = timestampColor,
             ) {
-                if (showOuterMetadata) {
-                    MessageInlineFooter(
-                        timeText = rememberedMessageBubbleTime(record.recordedAt),
-                        color = timestampColor,
-                        showStatus = showStatus,
-                        status = item.status,
-                        editedLabel = editedLabel,
-                        onEditedClick = onEditedClick,
-                        showTime = showTimestamp,
-                        statusContainerColor = statusContainerColor,
-                    )
-                }
+                MessageInlineFooter(
+                    timeText = rememberedMessageBubbleTime(record.recordedAt),
+                    color = timestampColor,
+                    showStatus = showStatus,
+                    status = item.status,
+                    editedLabel = editedLabel,
+                    onEditedClick = onEditedClick,
+                    showTime = showTimestamp,
+                    statusContainerColor = statusContainerColor,
+                )
             }
         }
     }
@@ -650,8 +583,8 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                                 },
                             useDecorativeBackgrounds = !customBubbleColorActive,
                             onNostrProfileTap =
-                                remember(appState) {
-                                    { bech32: String -> appState.presentNostrProfile(bech32) }
+                                remember(controller) {
+                                    { bech32: String -> controller.openMentionedProfile(bech32) }
                                 },
                             onLastTextLayout = { lastLineLayout = it },
                             onSelectableTextLayoutChanged = selectableTextLayoutReporter,
@@ -739,7 +672,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                     resolver = activeEventCardResolver,
                     authorDisplayName = appState::contactDisplayNameCached,
                     mentionDisplayName = appState::mentionDisplayName,
-                    onNostrProfileTap = appState::presentNostrProfile,
+                    onNostrProfileTap = controller::openMentionedProfile,
                     parseMarkdown = appState::parseMarkdownOrEmpty,
                     contentColor = bubbleContentColor,
                     allowAutomaticNetwork = { !controller.automaticMediaBlockedFor(record.sender) },
@@ -833,19 +766,13 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
             Box(Modifier.weight(1f)) {
                 CompositionLocalProvider(LocalContentColor provides bubbleContentColor, footerLeading)
             }
-            if (hasInlineFooter && (showOuterMetadata || invalidationWarning != null)) inlineFooter()
+            if (hasInlineFooter) inlineFooter()
         }
-    } else if (hasInlineFooter && (showOuterMetadata || invalidationWarning != null)) {
+    } else if (hasInlineFooter) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             inlineFooter()
         }
     }
-    // A dedicated file/media clock keeps recovery in the existing parent-level row.
+    // A dedicated file or GIF footer keeps recovery in the existing parent-level row.
     if (!recoveryInFooter) failedSendActions()
 }
-
-/** Footer content of an npub-only bubble: "View profile" beside the time, opening [user]'s profile. */
-internal fun sharedUserFooterAction(
-    user: SharedUser,
-    appState: WhiteNoiseAppState,
-): @Composable () -> Unit = { UserShareViewAction { appState.presentProfile(user.npub) } }

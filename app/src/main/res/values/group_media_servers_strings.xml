@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_media_servers">Media servers</string>
+    <plurals name="group_media_server_count">
+        <item quantity="one">%1$d server</item>
+        <item quantity="other">%1$d servers</item>
+    </plurals>
+    <string name="group_media_servers_none">None</string>
+    <string name="group_media_servers_intro">Encrypted media uploads to these servers in order.</string>
+    <string name="group_media_servers_tap_to_load">Custom servers load only when tapped.</string>
+    <string name="group_media_servers_section">Servers</string>
+    <string name="group_media_server_number">Server %1$d</string>
+    <string name="group_media_servers_text_only">This group was created without media servers, so it can’t share photos or files.</string>
+    <string name="group_media_servers_empty">No media servers configured.</string>
+    <string name="group_media_servers_admin_title">Admins control these servers</string>
+    <string name="group_media_servers_member_detail">Only admins can change media servers.</string>
+    <string name="group_media_servers_edit">Edit servers</string>
+    <string name="group_media_servers_address">Server address</string>
+    <string name="group_media_servers_add">Add server</string>
+    <string name="group_media_servers_remove">Remove server %1$d</string>
+    <string name="group_media_servers_use_defaults">Use default servers</string>
+    <string name="group_media_servers_limit">Up to 16 servers</string>
+    <string name="group_media_servers_last">A group needs at least one server</string>
+    <string name="group_media_servers_saving">Saving…</string>
+    <string name="group_media_servers_error_https">Use an https:// address</string>
+    <string name="group_media_servers_error_invalid">Enter a valid server address</string>
+    <string name="group_media_servers_error_duplicate">This server is already in the list</string>
+    <string name="group_media_servers_announced_added">Added server %1$s</string>
+    <string name="group_media_servers_announced_removed">Removed server %1$s</string>
+    <string name="group_media_servers_confirm_title">Update media servers?</string>
+    <string name="group_media_servers_confirm_message">Applies to new media only. Existing media stays where it is.</string>
+    <string name="group_media_servers_confirm_added">Added: %1$s</string>
+    <string name="group_media_servers_confirm_removed">Removed: %1$s</string>
+    <string name="group_media_servers_confirm_reordered">Server order updated. Uploads will try servers in the new order.</string>
+    <string name="group_media_servers_refused">A server address wasn’t accepted. Check the https:// address and try again.</string>
+    <string name="toast_couldnt_update_group_media_servers">Couldn’t update media servers</string>
+    <string name="explanation_chat_info_media_servers">View or change the Blossom servers that store encrypted media for this group.</string>
+</resources>

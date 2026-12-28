@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -23,10 +24,11 @@ internal class ConversationMutationPresentation(
     var inFlight by mutableStateOf(false)
         private set
 
-    /** Whether the running action is a member invitation. Outlives a recreated screen's own progress state. */
-    var invitationInFlight by mutableStateOf(false)
-        private set
     var error by mutableStateOf<ErrorPresentation?>(null)
+        private set
+
+    /** Counts settled actions, so a start and finish inside one frame still leave an observable edge. */
+    var settledActions by mutableIntStateOf(0)
         private set
     var groupAuthorityEpoch = 0L
         private set
@@ -60,20 +62,23 @@ internal class ConversationMutationPresentation(
         if (archiveIntent === intent) archiveIntent = null
     }
 
+    /** Notifies presented rows that an action finished and transient UI may refresh. */
+    fun actionSettled() {
+        settledActions++
+    }
+
     /** Runs one action immediately, returning [defaultValue] for overlapping calls rather than queueing them. */
     suspend fun <T> runIfIdle(
         defaultValue: T,
-        invitation: Boolean = false,
         block: suspend () -> T,
     ): T {
         if (inFlight) return defaultValue
         inFlight = true
-        invitationInFlight = invitation
         return try {
             block()
         } finally {
             inFlight = false
-            invitationInFlight = false
+            actionSettled()
         }
     }
 }

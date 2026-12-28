@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -27,13 +26,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
+import dev.ipf.whitenoise.android.ui.common.ExactLinkKeyboard
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -47,7 +46,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * returns to AI Agents when that account has no usable public key. A profile opens only while the same account and
  * runtime are still active.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AgentKeyReviewRoute(
     appState: WhiteNoiseAppState,
@@ -87,7 +85,7 @@ internal fun AgentKeyReviewRoute(
 }
 
 /** Checks the public reference locally and shows its complete key before opening the normal profile flow. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AgentKeyReviewScreen(
     ownAccountId: String,
@@ -167,7 +165,7 @@ internal fun AgentKeyReviewScreen(
                     },
                 supportingText = error?.let { message -> { Text(message) } },
                 errorMessage = error,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardOptions = ExactLinkKeyboard.copy(imeAction = ImeAction.Done),
                 onKeyboardAction = { if (raw.isNotEmpty()) check() },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 emojiAction = false,
@@ -187,7 +185,6 @@ internal fun AgentKeyReviewScreen(
 }
 
 /** Clipboard contents are read only when the person explicitly taps Paste. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PasteAgentKey(
     clipboard: ClipboardManager?,

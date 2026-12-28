@@ -3,17 +3,24 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
+import dev.ipf.whitenoise.android.ui.MARKDOWN_CODE_CONTENT_INSET
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.mdCodeBlock
 import dev.ipf.whitenoise.android.ui.mdDoc
@@ -29,9 +36,34 @@ class MarkdownCodePathScreenshotTest : ShotsComposeV2Test() {
     /** Fenced paths keep source line boundaries and expose their complete endings. */
     @Test fun codePathsNarrowLight() = capture("narrow_light")
 
+    /** The edge fade masks code text on a dark background as the source pans. */
+    @Test fun codePathsNarrowDark() = capture("narrow_dark", ShotsLook.Dark)
+
     /** Indented Unicode code remains reachable beside RTL prose at twice the app's font size. */
     @Test fun codePathsNarrowLargeRtl() {
         capture("narrow_large_rtl", ShotsLook.LargeRtl, MarkdownCodeBlockKindFfi.INDENTED)
+    }
+
+    /** A viewport exactly as wide as the measured source and insets needs neither scroll nor fade. */
+    @Test fun codePathJustFits() {
+        val content = "./src/main/Document.kt"
+        composeRule.setThemedSurface(ShotsLook.Light) {
+            val style =
+                MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = FontFamily.Monospace,
+                    textDirection = TextDirection.Ltr,
+                )
+            val textWidth = rememberTextMeasurer().measure(content, style, softWrap = false).size.width
+            val width = with(LocalDensity.current) { (textWidth + 2 * MARKDOWN_CODE_CONTENT_INSET.roundToPx()).toDp() }
+            MarkdownMessageBody(mdDoc(mdCodeBlock(content = content)), Modifier.width(width).testTag("fitting-code"))
+        }
+        composeRule.waitForIdle()
+        val leaf = composeRule.onNodeWithText(content).fetchSemanticsNode()
+        val range = leaf.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)
+        assertEquals(0f, range?.maxValue() ?: 0f, 0.1f)
+        composeRule
+            .onNodeWithTag("fitting-code")
+            .captureRoboImage("src/test/snapshots/markdown_code_paths_just_fits.png")
     }
 
     /** Checks authored text, measured lines and accessible overflow before and after scrolling. */

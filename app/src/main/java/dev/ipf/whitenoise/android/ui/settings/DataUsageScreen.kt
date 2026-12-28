@@ -88,7 +88,6 @@ internal fun DataUsageScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
     onOpenManageStorage: () -> Unit = {},
-    onOpenHistoryBackups: () -> Unit = {},
     onOpenTrustedPeople: () -> Unit = {},
 ) {
     var picker by rememberSaveable { mutableStateOf<MediaAutoDownloadType?>(null) }
@@ -110,16 +109,6 @@ internal fun DataUsageScreen(
                     destination = SettingsDetail.Data,
                     surface = "data-storage",
                 ) {
-                    row("history_backups") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.history_backups),
-                            routeKey = SettingsDetail.HistoryBackups,
-                            explanation = stringResource(R.string.explanation_organize_hub_history_backups),
-                            onClick = onOpenHistoryBackups,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_history) },
-                        )
-                    }
                     row("manage_storage") { context ->
                         SettingsLink(
                             context = context,
@@ -209,8 +198,8 @@ internal fun DataUsageScreen(
                     row("erase_all_app_data") { context ->
                         EraseAllAppDataAction(
                             context = context,
-                            enabled = appState.canStartEraseAllAppData,
-                            onClick = { if (appState.canStartEraseAllAppData) eraseAll.open() },
+                            enabled = appState.canStartDestructiveWipe,
+                            onClick = { if (appState.canStartDestructiveWipe) eraseAll.open() },
                         )
                     }
                 }
@@ -233,7 +222,6 @@ internal fun DataUsageScreen(
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun DataUsageDialogs(
     appState: WhiteNoiseAppState,
     matrix: MediaAutoDownloadMatrix,
@@ -488,7 +476,6 @@ private fun rememberConsentSaves(scope: CoroutineScope): ConsentSaves = remember
  * immediately, then [onSave] persists in the app-lived [saves] scope and a false result shows a save-failed notice.
  */
 @Composable
-@Suppress("LongParameterList")
 private fun DataUsageRemoteToggleRow(
     context: SettingsRowContext,
     appState: WhiteNoiseAppState,

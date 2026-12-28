@@ -18,7 +18,7 @@ import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.CreateGroupOptionsFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
-import dev.ipf.marmotkit.GroupInviteResultFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotInterface
@@ -30,10 +30,12 @@ import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.stopNotificationListenerForAccountTeardown
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import kotlinx.coroutines.CompletableDeferred
@@ -152,14 +154,14 @@ class InvitationAccountSwitchDeviceTest {
             return observe(create)
         }
 
-        override suspend fun inviteMembersDetailedWithInitialAdmins(
+        override suspend fun inviteMembersWithPlan(
             accountRef: String,
             groupIdHex: String,
             memberRefs: List<String>,
             initialAdminRefs: List<String>,
-        ): GroupInviteResultFfi =
+        ): InviteMembersWithPlanResultFfi =
             observe {
-                native.inviteMembersDetailedWithInitialAdmins(accountRef, groupIdHex, memberRefs, initialAdminRefs)
+                native.inviteMembersWithPlan(accountRef, groupIdHex, memberRefs, initialAdminRefs)
             }
 
         /** Delegates unchanged native commands while exposing their start and cancellation/completion boundary. */
@@ -214,7 +216,7 @@ class InvitationAccountSwitchDeviceTest {
                 ?.forEach { it.join() }
         }
         compose.waitForIdle()
-        assertNull("Old account failure must not appear on the replacement account", app.toast)
+        verifyNoticeAfterSwitch(app, accounts[0], group)
         assertEquals(other, app.activeAccountRef)
         assertTrue(native.chatList(other, true).isEmpty())
         assertEquals(before, native.chatList(owner, true).map { it.groupIdHex }.toSet())
@@ -235,6 +237,24 @@ class InvitationAccountSwitchDeviceTest {
         }
         assertTrue(peer.chatList(recipient.label, true).any { it.groupIdHex == acceptedGroup })
         assertTrue(native.chatList(other, true).isEmpty())
+    }
+
+    /** A failed invitation is reported once, naming its group and account. A failed creation shows nothing here. */
+    private suspend fun verifyNoticeAfterSwitch(
+        app: WhiteNoiseAppState,
+        owner: AccountSummaryFfi,
+        group: String?,
+    ) = withContext(Dispatchers.Main.immediate) {
+        if (group == null) {
+            assertNull("Old account failure must not appear on the replacement account", app.toast)
+        } else {
+            val names = listOf("Pixel invitation", app.accountDisplayNameCached(owner.accountIdHex))
+            val notice = requireNotNull(app.toast) { "The failed invitation must be reported" }
+            assertEquals(AppText.Resource(R.string.toast_couldnt_add_members), notice.title)
+            assertEquals(AppText.Resource(R.string.toast_member_change_check_group, names), notice.detail)
+            app.clearToast(notice)
+            assertNull("The failed invitation must be reported once", app.toast)
+        }
     }
 
     /** Selects the synthetic recipient using public Create/Add controls in MainActivity. */

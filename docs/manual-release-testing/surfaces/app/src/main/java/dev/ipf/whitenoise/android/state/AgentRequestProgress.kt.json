@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AgentRequestProgress.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A Stop or answer sent while the chat listens for agent replies does not hold a model confirmation behind a full history read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AgentRequestProgress.kt",
+        "anchor": "fun requestReplay(",
+        "test_ids": [
+          "CON-090"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

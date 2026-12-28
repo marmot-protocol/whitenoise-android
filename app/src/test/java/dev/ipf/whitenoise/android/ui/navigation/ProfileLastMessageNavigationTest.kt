@@ -17,6 +17,18 @@ class ProfileLastMessageNavigationTest {
         )
     }
 
+    /** Reopening an existing direct chat uses the Chats-row reveal while its first history page loads. */
+    @Test fun existingDirectChatUsesChatListReveal() {
+        assertEquals(
+            ConversationOpenContext(chatListOpen = true),
+            profileConversationOpenContext(null, previousFocusRequestId = 7L, existingDirectChat = true),
+        )
+        assertFalse(
+            profileConversationOpenContext("message", previousFocusRequestId = 7L, existingDirectChat = true)
+                .chatListOpen,
+        )
+    }
+
     /** Checks that a profile tap gets a fresh focus request after a search open. */
     @Test fun focusIsCanonicalizedAndContinuesTheOpenContextIdSeries() {
         val first = profileConversationOpenContext("  ABCDEF0123  ", previousFocusRequestId = 4L)
@@ -56,22 +68,22 @@ class ProfileLastMessageNavigationTest {
     @Test fun revealOnlyForSameChatJumpWithDetailsOpen() {
         val target = conversation("account", "group")
         assertEquals(
-            ProfileLastMessageReveal(revealTranscript = true, returnToGroupDetails = true),
-            profileLastMessageReveal(target, target, detailsOpen = true, focusMessageId = "m1"),
+            ProfileConversationReveal(revealTranscript = true, returnToGroupDetails = true),
+            profileConversationReveal(target, target, detailsOpen = true, focusMessageId = "m1"),
         )
         // A bubble profile opens with details closed: nothing to reveal, no return invented.
         assertFalse(
-            profileLastMessageReveal(target, target, detailsOpen = false, focusMessageId = "m1")
+            profileConversationReveal(target, target, detailsOpen = false, focusMessageId = "m1")
                 .revealTranscript,
         )
         // Plain profile opens carry no focus id.
         assertFalse(
-            profileLastMessageReveal(target, target, detailsOpen = true, focusMessageId = null)
+            profileConversationReveal(target, target, detailsOpen = true, focusMessageId = null)
                 .returnToGroupDetails,
         )
         // Another group, another account, or no conversation open yet: a fresh transcript lands.
         assertFalse(
-            profileLastMessageReveal(
+            profileConversationReveal(
                 conversation("account", "other-group"),
                 target,
                 detailsOpen = true,
@@ -79,7 +91,7 @@ class ProfileLastMessageNavigationTest {
             ).revealTranscript,
         )
         assertFalse(
-            profileLastMessageReveal(
+            profileConversationReveal(
                 conversation("other-account", "group"),
                 target,
                 detailsOpen = true,
@@ -87,11 +99,30 @@ class ProfileLastMessageNavigationTest {
             ).revealTranscript,
         )
         assertFalse(
-            profileLastMessageReveal(
+            profileConversationReveal(
                 current = null,
                 target = target,
                 detailsOpen = true,
                 focusMessageId = "m1",
+            ).revealTranscript,
+        )
+    }
+
+    /** A plain Message action must show the current DM's composer even when its details remain mounted. */
+    @Test fun existingDirectChatRevealsItsTranscriptWithoutReturningToDetails() {
+        val current = conversation("account", "dm")
+        val target = current.copy(open = ConversationOpenContext(chatListOpen = true))
+
+        assertEquals(
+            ProfileConversationReveal(revealTranscript = true, returnToGroupDetails = false),
+            profileConversationReveal(current, target, detailsOpen = true, focusMessageId = null),
+        )
+        assertFalse(
+            profileConversationReveal(
+                conversation("other-account", "dm"),
+                target,
+                detailsOpen = true,
+                focusMessageId = null,
             ).revealTranscript,
         )
     }

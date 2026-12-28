@@ -1,0 +1,38 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountRelayEditor.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "string:relay_remove_last_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountRelayEditor.kt",
+        "anchor": "R.string.relay_remove_last_detail",
+        "test_ids": [
+          "SYS-003",
+          "SYS-020"
+        ]
+      },
+      {
+        "surface": "string:toast_relay_update_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountRelayEditor.kt",
+        "anchor": "R.string.toast_relay_update_failed",
+        "test_ids": [
+          "SYS-003",
+          "SYS-020"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "account_relay_role_additions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountRelayEditor.kt",
+        "anchor": "suspend fun addRoles(",
+        "test_ids": [
+          "SYS-003",
+          "SYS-021"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

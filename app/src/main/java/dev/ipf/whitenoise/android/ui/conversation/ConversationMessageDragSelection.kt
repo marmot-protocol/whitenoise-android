@@ -145,9 +145,11 @@ internal class ConversationMessageDragSelection(
         val dragSelectionDensity = LocalDensity.current
         val dragEdgeThresholdPx = with(dragSelectionDensity) { 56.dp.toPx() }
         val dragMaxScrollStepPx = with(dragSelectionDensity) { 18.dp.toPx() }
-        LaunchedEffect(timeline) {
+        val dragAnchorTimeline = timeline.takeIf { dragAnchorTimelineId != null }
+        LaunchedEffect(dragAnchorTimeline) {
+            val activeTimeline = dragAnchorTimeline ?: return@LaunchedEffect
             val anchorId = dragAnchorTimelineId ?: return@LaunchedEffect
-            if (anchorId !in timeline.timelineIdSet || anchorId !in timeline.selectableTimelineIds) {
+            if (anchorId !in activeTimeline.timelineIdSet || anchorId !in activeTimeline.selectableTimelineIds) {
                 finishMessageDrag(clearSelection = true)
             }
         }

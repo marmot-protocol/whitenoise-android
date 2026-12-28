@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">Area di ritaglio</string>
+    <string name="identity_crop_move_left">Sposta l\'immagine a sinistra</string>
+    <string name="identity_crop_move_right">Sposta l\'immagine a destra</string>
+    <string name="identity_crop_move_up">Sposta l\'immagine in alto</string>
+    <string name="identity_crop_move_down">Sposta l\'immagine in basso</string>
+    <string name="identity_crop_moved_left">Spostata a sinistra</string>
+    <string name="identity_crop_moved_right">Spostata a destra</string>
+    <string name="identity_crop_moved_up">Spostata in alto</string>
+    <string name="identity_crop_moved_down">Spostata in basso</string>
+</resources>

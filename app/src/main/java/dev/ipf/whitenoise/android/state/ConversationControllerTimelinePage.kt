@@ -330,7 +330,7 @@ internal fun ConversationController.applyTimelineChanges(changes: List<TimelineM
                 }
                 warmUpsertedRecordIdentities(record)
                 if (record.deleted) {
-                    deletedMessageIds = deletedMessageIds - record.messageIdHex
+                    optimisticDeleteTombstones = optimisticDeleteTombstones - record.messageIdHex
                 }
             }
             is TimelineMessageChangeFfi.Remove -> {

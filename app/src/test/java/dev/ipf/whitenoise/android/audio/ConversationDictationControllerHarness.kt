@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertTrue
 
@@ -70,11 +71,13 @@ open class ConversationDictationControllerHarness {
         ) -> ConversationDictationTranslation? = { _, _ -> null },
         onReadinessEvent: (ConversationDictationReadinessEvent) -> Unit = {},
         onRecoveryExpired: () -> Unit = {},
-        onSendBlocked: () -> Unit = {},
+        onRecoveryElsewhere: (ConversationDictationTarget) -> Boolean = { true },
+        onSendBlocked: (ConversationDictationFailure?) -> Unit = {},
         onDraftRead: () -> Unit = {},
         allowDraftWrite: () -> Boolean = { true },
         appLocked: () -> Boolean = { false },
         appUnlockEvaluationPending: () -> Boolean = { false },
+        mountedEdits: () -> ConversationUnsavedEdits? = { null },
     ): Fixture {
         val scheduler = FakeTimeoutScheduler()
         val drafts = mutableMapOf(key() to draft)
@@ -86,10 +89,8 @@ open class ConversationDictationControllerHarness {
                 microphoneRecoveryAllowed = { !appLocked() && !appUnlockEvaluationPending() },
                 readDraft = { account, group ->
                     onDraftRead()
-                    ConversationDictationDraftSnapshot(
-                        value = drafts.getValue(account to group),
-                        revision = revisions[account to group] ?: 0L,
-                    )
+                    val current = account to group
+                    ConversationDictationDraftSnapshot(drafts.getValue(current), revisions[current] ?: 0L)
                 },
                 writeDraft = { account, group, expectedRevision, value ->
                     dev.ipf.whitenoise.android.state.writeConversationDictationDraftWhenUnlocked(
@@ -109,6 +110,7 @@ open class ConversationDictationControllerHarness {
                             ?: ConversationDictationDraftWrite.Refused
                     }
                 },
+                mountedEdits = { _, _ -> mountedEdits() },
                 targetAvailable = { _, _ -> targetAvailable() },
                 targetReplyAvailable = { _, _, replyToMessageIdHex -> targetReplyAvailable(replyToMessageIdHex) },
                 targetValidator = targetValidator,
@@ -130,6 +132,7 @@ open class ConversationDictationControllerHarness {
                 detachedTranslation = detachedTranslation,
                 onReadinessEvent = onReadinessEvent,
                 onRecoveryExpired = onRecoveryExpired,
+                onRecoveryElsewhere = onRecoveryElsewhere,
                 onSendBlocked = onSendBlocked,
             )
         return Fixture(controller, platform, scheduler, drafts, revisions) { writer.writes }
@@ -186,7 +189,7 @@ open class ConversationDictationControllerHarness {
     }
 
     @Suppress("MaxLineLength")
-    internal class FakePlatform(
+    internal open class FakePlatform(
         var nativeUnblockSupported: Boolean = false,
         var providerPackage: String? = null,
         var providerSignerSha256: String? = null,
@@ -331,6 +334,20 @@ open class ConversationDictationControllerHarness {
             activityReadinessCallback = callback
             if (!deferActivityReadiness) callback(activityAvailable)
             return ConversationDictationTimeoutHandle { readinessCancelled = true }
+        }
+
+        /** Answers the readiness question at once, or leaves it open when null. */
+        var speechModel: OfflineSpeechModelReadiness? = OfflineSpeechModelReadiness.Unknown
+        val speechModelQuestions = mutableListOf<(OfflineSpeechModelReadiness) -> Unit>()
+        var speechModelQuestionsCancelled = 0
+            private set
+
+        /** Records the question so a test can answer it later, twice or never. */
+        @Suppress("MaxLineLength")
+        override fun checkSpeechModel(onAnswer: (OfflineSpeechModelReadiness) -> Unit): ConversationDictationTimeoutHandle {
+            speechModelQuestions += onAnswer
+            speechModel?.let(onAnswer)
+            return ConversationDictationTimeoutHandle { speechModelQuestionsCancelled += 1 }
         }
 
         override fun callerAudioRequirement(): ConversationDictationCallerAudioRequirement = callerAudio
@@ -675,6 +692,9 @@ open class ConversationDictationControllerHarness {
     internal companion object {
         const val ACCOUNT = "account"
         const val GROUP = "group"
+
+        /** A PCM byte that makes samples with a peak of 0.25, well above the level the app counts as speech. */
+        const val AUDIBLE_PCM: Byte = 32
         val REPLY_MESSAGE_ID = "ab".repeat(32)
         const val OTHER_ACCOUNT = "other-account"
         const val OTHER_GROUP = "other-group"

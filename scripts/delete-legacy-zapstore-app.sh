@@ -34,4 +34,6 @@ git -C "$temporary_dir/source" checkout -q --detach FETCH_HEAD
   GOWORK=off go test "$repo_dir/scripts/delete-legacy-zapstore-app.go" "$repo_dir/scripts/delete-legacy-zapstore-app_test.go"
   GOWORK=off go build -o "$temporary_dir/delete-legacy-zapstore-app" "$repo_dir/scripts/delete-legacy-zapstore-app.go"
 )
-"$temporary_dir/delete-legacy-zapstore-app"
+# One processor avoids a go-nostr race that hangs and crashes bunker requests.
+# See offlinePublisherEnvironment in rehearse-zsp.go.
+GOMAXPROCS=1 "$temporary_dir/delete-legacy-zapstore-app"

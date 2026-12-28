@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_media_servers">Mediapalvelimet</string>
+    <plurals name="group_media_server_count">
+        <item quantity="one">%1$d palvelin</item>
+        <item quantity="other">%1$d palvelinta</item>
+    </plurals>
+    <string name="group_media_servers_none">Ei yhtään</string>
+    <string name="group_media_servers_intro">Salattu media ladataan järjestyksessä näille palvelimille.</string>
+    <string name="group_media_servers_tap_to_load">Mukautetut palvelimet latautuvat vasta napautettaessa.</string>
+    <string name="group_media_servers_section">Palvelimet</string>
+    <string name="group_media_server_number">Palvelin %1$d</string>
+    <string name="group_media_servers_text_only">Tämä ryhmä luotiin ilman mediapalvelimia, joten siinä ei voi jakaa kuvia tai tiedostoja.</string>
+    <string name="group_media_servers_empty">Mediapalvelimia ei ole määritetty.</string>
+    <string name="group_media_servers_admin_title">Ylläpitäjät hallitsevat näitä palvelimia</string>
+    <string name="group_media_servers_member_detail">Vain ylläpitäjät voivat muuttaa mediapalvelimia.</string>
+    <string name="group_media_servers_edit">Muokkaa palvelimia</string>
+    <string name="group_media_servers_address">Palvelimen osoite</string>
+    <string name="group_media_servers_add">Lisää palvelin</string>
+    <string name="group_media_servers_remove">Poista palvelin %1$d</string>
+    <string name="group_media_servers_use_defaults">Käytä oletuspalvelimia</string>
+    <string name="group_media_servers_limit">Enintään 16 palvelinta</string>
+    <string name="group_media_servers_last">Ryhmällä on oltava vähintään yksi palvelin</string>
+    <string name="group_media_servers_saving">Tallennetaan…</string>
+    <string name="group_media_servers_error_https">Käytä https://-osoitetta</string>
+    <string name="group_media_servers_error_invalid">Anna kelvollinen palvelimen osoite</string>
+    <string name="group_media_servers_error_duplicate">Tämä palvelin on jo luettelossa</string>
+    <string name="group_media_servers_announced_added">Palvelin %1$s lisätty</string>
+    <string name="group_media_servers_announced_removed">Palvelin %1$s poistettu</string>
+    <string name="group_media_servers_confirm_title">Päivitetäänkö mediapalvelimet?</string>
+    <string name="group_media_servers_confirm_message">Koskee vain uutta mediaa. Aiempi media pysyy entisellä paikallaan.</string>
+    <string name="group_media_servers_confirm_added">Lisätty: %1$s</string>
+    <string name="group_media_servers_confirm_removed">Poistettu: %1$s</string>
+    <string name="group_media_servers_confirm_reordered">Palvelinten järjestys päivitettiin. Lähetykset kokeilevat palvelimia uudessa järjestyksessä.</string>
+    <string name="group_media_servers_refused">Palvelimen osoitetta ei hyväksytty. Tarkista https://-osoite ja yritä uudelleen.</string>
+    <string name="toast_couldnt_update_group_media_servers">Mediapalvelimia ei voitu päivittää</string>
+    <string name="explanation_chat_info_media_servers">Katsele tai muuta Blossom-palvelimia, jotka tallentavat tämän ryhmän salatun median.</string>
+</resources>

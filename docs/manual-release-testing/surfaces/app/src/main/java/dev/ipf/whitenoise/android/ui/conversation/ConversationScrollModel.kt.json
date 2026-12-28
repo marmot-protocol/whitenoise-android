@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-003"
         ]
+      },
+      {
+        "surface": "Row-indexed scroll anchor capture avoids full-timeline ID copies while preserving visible row identity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScrollModel.kt",
+        "anchor": "renderedTimeline: List<TimelineMessage>,",
+        "test_ids": [
+          "CON-003"
+        ]
       }
     ]
   },

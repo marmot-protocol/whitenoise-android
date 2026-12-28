@@ -53,6 +53,14 @@
           "DIC-001",
           "DIC-014"
         ]
+      },
+      {
+        "surface": "Preferred words sent only to the verified speech provider",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt",
+        "anchor": "preferredWordsLimit(selected)",
+        "test_ids": [
+          "DIC-032"
+        ]
       }
     ]
   },

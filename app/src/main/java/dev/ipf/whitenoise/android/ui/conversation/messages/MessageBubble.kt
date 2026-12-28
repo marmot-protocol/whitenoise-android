@@ -75,7 +75,6 @@ import dev.ipf.whitenoise.android.share.presentOutboundShareFailure
 import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.SwipeAction
@@ -90,7 +89,9 @@ import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
+import dev.ipf.whitenoise.android.translation.shownBodyTranslation
 import dev.ipf.whitenoise.android.translation.translateMessage
+import dev.ipf.whitenoise.android.translation.translatedTranscripts
 import dev.ipf.whitenoise.android.translation.translationSourceRevision
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
@@ -259,8 +260,8 @@ internal fun MessageBubble(
             }
         }
     val mine = controller.isMessageMine(record)
-    val deleted =
-        item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
+    val live = rememberMessageBubbleLiveState(controller, record.messageIdHex)
+    val deleted = item.projected?.deleted == true || live.deletedHere
     // The same capability model the controller re-validates on the mutation
     // path; the UI only decides what to OFFER from it, never what to permit.
     val deleteCapability =
@@ -402,7 +403,7 @@ internal fun MessageBubble(
     // The prototype speaks in the first person whenever this account is
     // responsible for the removal — because it authored the message, or because
     // it hid the message locally — and in the passive voice otherwise.
-    val deletedByMe = mine || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
+    val deletedByMe = mine || live.deletedHere
     // An admin removal outranks authorship: the engine carries who actually removed the message, so a
     // message of this account's own that an admin took down must not read as "You deleted this message".
     // A tombstone with no evidence stays UNKNOWN and keeps the passive voice it has always had.
@@ -431,12 +432,11 @@ internal fun MessageBubble(
     // edit is present for this message's id, prefer the latest edited text
     // over the original projection. Keyed on editState so a fresh edit
     // recomposes the bubble in place.
-    val editState = controller.editsByTarget[record.messageIdHex]
-    var translationTarget by remember(controller, record.messageIdHex) { mutableStateOf<String?>(null) }
+    val editState = live.edit
     val audioTranscription = rememberReceivedAudioTranscription(record.messageIdHex, mine)
     val voiceTranscription = LocalVoiceTranscription.current
-    val translationSource =
-        dev.ipf.whitenoise.android.translation.rememberMessageTranslationSource(
+    val translationSources =
+        dev.ipf.whitenoise.android.translation.rememberMessageTranslationSources(
             messageId = record.messageIdHex,
             text =
                 if (record.kind == 9uL && !deleted && !persistedFailure) {
@@ -447,19 +447,19 @@ internal fun MessageBubble(
             account = controller.boundAccountRef,
             group = controller.group.groupIdHex,
             automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, restrictLocalActions),
-            selectedTarget = translationTarget,
             incomingRecordedAt = record.recordedAt.takeUnless { mine || restrictLocalActions },
             sourceRevision = translationSourceRevision(record, editState),
+            transcripts =
+                audioTranscription
+                    ?.takeUnless { deleted || persistedFailure }
+                    ?.shownTranscripts(voiceTranscription, messageAttachments.accepted)
+                    .orEmpty(),
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
     val translationPreferences = dev.ipf.whitenoise.android.translation.LocalTranslationPreferences.current
     val translationNoticeOpenState = remember(record.messageIdHex) { mutableStateOf(false) }
     var translationNoticeOpen by translationNoticeOpenState
-    val translateMessage = {
-        if (translationSource != null && translationSession != null) {
-            translationTarget = translationSession.translateMessage(translationSource).target
-        }
-    }
+    val translateMessage: () -> Unit = { translationSession?.translateMessage(translationSources) }
     if (translationNoticeOpen) {
         dev.ipf.whitenoise.android.translation.MessageTranslationNotice(
             onAccept = {
@@ -470,12 +470,9 @@ internal fun MessageBubble(
             onDismiss = { translationNoticeOpen = false },
         )
     }
-    val visibleTranslation =
-        translationSession
-            ?.renditions
-            ?.get(translationSource)
-            ?.takeIf { it.showTranslation }
-            ?.text
+    val visibleTranslation = translationSession?.shownBodyTranslation(translationSources)
+    audioTranscription?.translations =
+        translationSession?.translatedTranscripts(translationSources).orEmpty()
     val displayedBody =
         remember(item, deleted, messageTextCopy, deletedBodyText, invalidatedBodyText, editState) {
             messageBubbleDisplayedBody(
@@ -566,13 +563,14 @@ internal fun MessageBubble(
             controller,
             appState,
         )
-    val forwardEligibility =
-        if (isActionMenuOpen || surfaces.forwardSheetOpen) forward.eligibility.value else null
-    val openForwardPayload =
-        currentForwardPickerPayload(surfaces, forwardEligibility, localActionsRestricted, onActionMenuOpenChange)
-    val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
+    val forwardOverlay = forward.overlayState(isActionMenuOpen, surfaces, deleted, localActionsRestricted)
+    if (surfaces.forwardSheetOpen && !forwardOverlay.pickerVisible) {
+        LaunchedEffect(Unit) {
+            retireInvalidBubbleForward(appState, surfaces, onActionMenuOpenChange)
+        }
+    }
     val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)
-    val tallies = controller.reactions[record.messageIdHex].orEmpty()
+    val tallies = live.reactions
     val reactionTallies = if (deleted) emptyList() else tallies
     val showReactionSummary = reactionTallies.isNotEmpty()
     val reactionVisibilityState =
@@ -1200,7 +1198,7 @@ internal fun MessageBubble(
                     verticalArrangement = Arrangement.spacedBy(MessageSideDiscSpacing),
                 ) {
                     AudioTranscriptionToggle(audioTranscription, slot)
-                    MessageTranslationToggle(translationSource, slot)
+                    MessageTranslationToggle(translationSources, slot)
                 }
             }
             if (mine && !selectionMode) translationToggle()
@@ -1262,14 +1260,7 @@ internal fun MessageBubble(
                                     mine = mine,
                                     documentSaveFallback = documentSaveFallback,
                                 )
-                            appState.presentAttachmentSaveOutcome(
-                                context = context,
-                                summary = summary,
-                                conversation =
-                                    controller.boundAccountRef?.let { accountRef ->
-                                        ConversationNoticeDestination(accountRef, controller.group.groupIdHex)
-                                    },
-                            )
+                            appState.presentAttachmentSaveOutcome(context = context, summary = summary)
                         } finally {
                             surfaces.attachmentSaveInFlight = false
                         }
@@ -1302,11 +1293,6 @@ internal fun MessageBubble(
                             }
                         }
                 }
-                // An uncaptioned visual-only message carries the footer over the
-                // bottom-right media tile. For an album that is the last visible
-                // image/video; a file card or caption owns the footer instead.
-                // The prototype keeps time and status below the media, inside the bubble, never overlaid on it.
-                val footerOnVisualMedia = false
                 // Share-message recognition (app-side rich rendering). A contact
                 // ships as a text/vcard attachment with a name/phone caption, so
                 // its card draws from the caption without fetching the blob; a
@@ -1365,7 +1351,6 @@ internal fun MessageBubble(
                     fileCardOwnsFooter(
                         deleted = deleted,
                         fileCount = fileAttachments.size - if (sharedContact != null) 1 else 0,
-                        visualOwnsFooter = footerOnVisualMedia,
                         hasCaption = mediaCaption != null,
                     )
                 val sharedLocation =
@@ -1394,12 +1379,10 @@ internal fun MessageBubble(
                     remember(shareBodyText, canRenderStructuredShare) {
                         if (canRenderStructuredShare) RemoteGiphyMedia.parse(shareBodyText) else null
                     }
-                val footerOnPendingVisual = false
                 val pendingFileFooterInCard =
                     fileCardOwnsFooter(
                         deleted = deleted,
                         fileCount = pendingAttachmentsForRecord.size,
-                        visualOwnsFooter = footerOnPendingVisual,
                         hasCaption = mediaCaption != null,
                     ) &&
                         showPendingPlaceholder
@@ -1549,7 +1532,7 @@ internal fun MessageBubble(
                     )
                 val completedTranscript =
                     footerVoice?.let {
-                        audioTranscription?.completedText(voiceTranscription, it.index, it.value.sourceEpoch)
+                        audioTranscription?.completedTranscript(voiceTranscription, it.index, it.value.sourceEpoch)
                     }
                 val soleCaptionedVisual =
                     if (bubbleMedia.hasConfirmedMedia) {
@@ -1574,8 +1557,7 @@ internal fun MessageBubble(
                         )
                 // The footer's time and delivery glyph are secondary metadata: a quiet
                 // gray against the resolved bubble fill, the error pairing for a
-                // persisted failure, and the AMOLED directional accent. Media scrim
-                // footers stay white on black and do not route through here.
+                // persisted failure, and the AMOLED directional accent.
                 val timestampColor =
                     messageBubbleFooterColor(
                         mine = mine,
@@ -1729,7 +1711,7 @@ internal fun MessageBubble(
                         null
                     }
                 val visiblePoll =
-                    item.projected?.poll.takeIf { isPollRecord && !deleted && !persistedFailure }
+                    item.poll.takeIf { isPollRecord && !deleted && !persistedFailure }
                 // A deleted, failed or expired poll takes its open votes sheet down, as the row used to.
                 if (isPollRecord) {
                     val pollVotesHost = LocalPollVotesHost.current
@@ -1759,7 +1741,6 @@ internal fun MessageBubble(
                         PollMessageContent(
                             item,
                             controller,
-                            appState,
                             canVote = !actionsReadOnly && !selectionMode,
                             modifier = Modifier.testTag("poll-message-card"),
                             footer = {
@@ -1869,7 +1850,9 @@ internal fun MessageBubble(
                     ) {
                         senderNameLabel(false)
                         replyPreviewCard(false)
-                        if (bodyOrWarningInsideBubble) {
+                        // Reset the media and footer when switching between caption and footer-only content.
+                        key(bodyOrWarningInsideBubble) {
+                            val footerSharedUser = sharedUser.takeUnless { bodyOrWarningInsideBubble }
                             MediaCaptionFrame(
                                 presentation = bubblePresentation,
                                 highlighted = highlighted,
@@ -1877,7 +1860,12 @@ internal fun MessageBubble(
                                 mentionedSelf = mentionedSelf,
                                 mentionedYouLabel = mentionedYouLabel,
                                 alignEnd = mine,
-                                contentModifier = selectionBounds,
+                                contentModifier =
+                                    if (bodyOrWarningInsideBubble) {
+                                        selectionBounds
+                                    } else {
+                                        Modifier.animateTranscriptFooter(footerVoice != null)
+                                    },
                                 media = {
                                     LookaheadScope {
                                         Column(
@@ -1901,97 +1889,6 @@ internal fun MessageBubble(
                                                 deleted = deleted,
                                                 mine = mine,
                                                 showStatus = showOutgoingStatus,
-                                                footerOnVisualMedia = footerOnVisualMedia,
-                                                footerOnPendingVisual = footerOnPendingVisual,
-                                                showPendingPlaceholder = showPendingPlaceholder,
-                                                fileFooterWarning = fileFooterWarning,
-                                                onMediaLongPress = onMediaLongPress,
-                                                focusedPreview = focusedCapture.measureFocusedMedia,
-                                                hasCaption = mediaCaption != null,
-                                                expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
-                                                audioTranscription = audioTranscription,
-                                            )
-                                        }
-                                    }
-                                },
-                            ) {
-                                BubbleBodyFooterAndRetry(
-                                    item = item,
-                                    record = record,
-                                    controller = controller,
-                                    appState = appState,
-                                    eventCardResolver = eventCardResolver,
-                                    bodyText = bodyTextToRender,
-                                    bodyMarkdownDocument = displayedMarkdownDocument,
-                                    deleted = deleted,
-                                    persistedFailure = persistedFailure,
-                                    textSelectionMode = textSelectionMode,
-                                    customBubbleColorActive = customBubbleColorActive,
-                                    selectableTextLayoutReporter = sendSelectableTextLayoutReporter,
-                                    markdownLinkLayoutReporter = textLayouts.markdownLinkLayoutReporter,
-                                    onCopyMarkdownLink = messageActions::copyMarkdownLink,
-                                    deferMarkdownLinkActivation = deferMarkdownLinkActivation,
-                                    plainTextSelectionModifier = textPlacement,
-                                    onPlainTextLayout = onPlainTextLayout,
-                                    ttsLeafHighlightResolver = ttsLeafHighlightResolver,
-                                    ttsSentenceActions = ttsSentenceActions,
-                                    ttsSentenceLayoutReporter = ttsSentenceLayoutReporter,
-                                    ttsMentionPresentation = queuedTtsPresentation?.mentionPresentation,
-                                    ttsReadAloudProgress = effectiveTtsReadAloudProgress,
-                                    selectionWrapper = selectionWrapper,
-                                    collapsible = collapsible,
-                                    onCollapseEligibilityChanged = { surfaces.bodyExceedsCollapseLimit = it },
-                                    replyPreviewPresent = replyPreview != null,
-                                    hasMedia = hasMedia,
-                                    bubbleBackgroundColor = bubbleBackgroundColor,
-                                    bubbleContentColor = bubbleContentColor,
-                                    timestampColor = timestampColor,
-                                    statusContainerColor = colorFromArgb(bubblePresentation.backgroundArgb),
-                                    showStatus = showOutgoingStatus && !fileFooterInCard && remoteGiphyMedia == null,
-                                    editedLabel = footerLabel.takeIf { remoteGiphyMedia == null },
-                                    onEditedClick = onEditedClick.takeIf { remoteGiphyMedia == null },
-                                    footerOnVisualMedia = footerOnVisualMedia,
-                                    footerOnPendingVisual = footerOnPendingVisual,
-                                    showTimestamp = !fileFooterInCard && remoteGiphyMedia == null,
-                                    invalidationWarning = outerInvalidationWarning,
-                                    mine = mine,
-                                    onExpand = expandBody,
-                                )
-                            }
-                        } else {
-                            MediaCaptionFrame(
-                                presentation = bubblePresentation,
-                                highlighted = highlighted,
-                                mine = mine,
-                                mentionedSelf = mentionedSelf,
-                                mentionedYouLabel = mentionedYouLabel,
-                                alignEnd = mine,
-                                contentModifier = Modifier.animateTranscriptFooter(footerVoice != null),
-                                media = {
-                                    LookaheadScope {
-                                        Column(
-                                            modifier = focusedCapture.mediaModifier,
-                                            horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            BubbleMediaBlocks(
-                                                item = item,
-                                                record = record,
-                                                controller = controller,
-                                                appState = appState,
-                                                onOpenConversationMedia = onOpenConversationMedia,
-                                                bubbleMedia = bubbleMedia,
-                                                sharedLocation = sharedLocation,
-                                                sharedContact = sharedContact,
-                                                sharedUser = sharedUser,
-                                                remoteGiphyMedia = remoteGiphyMedia,
-                                                giphyEditedLabel = footerLabel,
-                                                onGiphyEditedClick = onEditedClick,
-                                                deleted = deleted,
-                                                mine = mine,
-                                                showStatus = showOutgoingStatus,
-                                                footerOnVisualMedia = footerOnVisualMedia,
-                                                footerOnPendingVisual = footerOnPendingVisual,
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
                                                 onMediaLongPress = onMediaLongPress,
@@ -2000,7 +1897,7 @@ internal fun MessageBubble(
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
                                                 audioTranscription = audioTranscription,
                                                 transcriptFooterAttachment = footerVoice?.index,
-                                                sharedUserActionInFooter = sharedUser != null,
+                                                sharedUserActionInFooter = footerSharedUser != null,
                                             )
                                         }
                                     }
@@ -2041,14 +1938,12 @@ internal fun MessageBubble(
                                     showStatus = showOutgoingStatus && !fileFooterInCard && remoteGiphyMedia == null,
                                     editedLabel = footerLabel.takeIf { remoteGiphyMedia == null },
                                     onEditedClick = onEditedClick.takeIf { remoteGiphyMedia == null },
-                                    footerOnVisualMedia = footerOnVisualMedia,
-                                    footerOnPendingVisual = footerOnPendingVisual,
                                     showTimestamp = !fileFooterInCard && remoteGiphyMedia == null,
                                     completedTranscript = completedTranscript,
                                     invalidationWarning = outerInvalidationWarning,
                                     mine = mine,
                                     onExpand = expandBody,
-                                    footerLeading = sharedUser?.let { sharedUserFooterAction(it, appState) },
+                                    footerLeading = footerSharedUser?.let { sharedUserFooterAction(it, controller) },
                                 )
                             }
                         }
@@ -2125,8 +2020,6 @@ internal fun MessageBubble(
                             showStatus = shouldShowMessageStatus(mine, deleted, invalidationPresentation),
                             editedLabel = footerLabel,
                             onEditedClick = onEditedClick,
-                            footerOnVisualMedia = footerOnVisualMedia,
-                            footerOnPendingVisual = footerOnPendingVisual,
                             invalidationWarning = invalidationWarning,
                             mine = mine,
                             onExpand = expandBody,
@@ -2168,7 +2061,7 @@ internal fun MessageBubble(
                             collapsible = collapsible,
                             collapseOverride = collapseOverrideState,
                             onBeforeBodyCollapse = onBeforeBodyCollapse,
-                            translationSource = translationSource,
+                            translationSources = translationSources,
                             translationSession = translationSession,
                             translationPreferences = translationPreferences,
                             translationNoticeOpen = translationNoticeOpenState,
@@ -2183,9 +2076,7 @@ internal fun MessageBubble(
                             canShare = canShareMessage,
                             onShare = ::shareMessage,
                             onSave = ::saveAttachments,
-                            forwardEligibility = forwardEligibility,
-                            openForwardPayload = openForwardPayload,
-                            forwardPickerVisible = forwardPickerVisible,
+                            forwardOverlay = forwardOverlay,
                             reactionTallies = reactionTallies,
                             quickReactionEmojis = quickReactionEmojis,
                             recentEmojis = recentEmojis,
@@ -2204,7 +2095,7 @@ internal fun MessageBubble(
                             replyReceivedEmoji = replyReceivedEmoji,
                             bodyTextToRender = bodyTextToRender,
                             displayedMarkdownDocument = displayedMarkdownDocument,
-                            completedTranscript = completedTranscript,
+                            completedTranscript = completedTranscript?.text,
                             bodyOrWarningInsideBubble = bodyOrWarningInsideBubble,
                             invalidationWarning = invalidationWarning,
                             outerInvalidationWarning = outerInvalidationWarning,

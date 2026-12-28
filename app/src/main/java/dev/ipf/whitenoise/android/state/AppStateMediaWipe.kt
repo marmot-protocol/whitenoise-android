@@ -29,10 +29,12 @@ internal fun WhiteNoiseAppState.createRemoteGiphyAutoLoadPreferences(): PerAccou
 internal suspend fun WhiteNoiseAppState.prepareSharedPlaintextWipe(
     accountRef: String,
     retireSession: Boolean,
-): Boolean =
-    runCatchingCancellable {
+): Boolean {
+    attachmentHandoffs.fenceAccount(accountRef)
+    return runCatchingCancellable {
         recordSharedPlaintextWipe(appContext, accountRef, retireSession)
     }.getOrDefault(false)
+}
 
 /** Keeps the staged files when a definitive native outcome leaves the owning account intact. */
 internal suspend fun WhiteNoiseAppState.discardRejectedSharedPlaintextWipe(
@@ -93,7 +95,10 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
                 .onFailure { onFailure("display avatar cache", it) }
             runCatching { forwardRequestPersistence.removeForAccount(wipedAccountRef) }
                 .onFailure { onFailure("pending forward request", it) }
+            // Ends the links first: the wipe record that refuses them until now is cleared by the next step.
+            attachmentHandoffs.retireAccount(wipedAccountRef)
             wipeSharedPlaintext(appContext, wipedAccountRef, retireSession, onFailure)
+            attachmentHandoffs.retireAccountAndAwait(wipedAccountRef, onFailure)
             val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)
             if (!runCatching { finishAccountWipeCleanup(cleanup, shareFiles()) }.getOrDefault(false)) {
                 failed = true
@@ -117,7 +122,10 @@ internal data class WipedAccountEditorCleanupResult(
     val complete: Boolean get() = sessionsRemoved && sourcesReconciled
 }
 
-/** Removes [wipedRef]'s photo-editor sessions and reconciles remaining source leases on the caller's thread. */
+/**
+ * Removes [wipedRef]'s photo-editor sessions and reconciles remaining source leases on the caller's thread. When no
+ * lease is left, it also deletes the source payloads and retires their keys.
+ */
 internal fun WhiteNoiseAppState.purgeWipedAccountEditorState(wipedRef: String): WipedAccountEditorCleanupResult {
     var sessionsRemoved = false
     var sourcesReconciled = false
@@ -125,7 +133,7 @@ internal fun WhiteNoiseAppState.purgeWipedAccountEditorState(wipedRef: String): 
         sessionsRemoved = editorSessionStore.removeAccount(wipedRef)
         if (sessionsRemoved) {
             val reconciled = editorSessionStore.sourceLeaseReferenceCounts()?.let(editorSourceStore::reconcile)
-            sourcesReconciled = reconciled != null
+            sourcesReconciled = reconciled != null && editorSourceStore.clearIfUnused()
         }
     }.onFailure {
         appStateDebug(it) { "editor purge failed after wipe: ${it.readableMessage()}" }
@@ -141,7 +149,7 @@ internal suspend fun WhiteNoiseAppState.purgeWipedAccountSources(
     wipedShareAccount?.let { id ->
         publicJpegPreviewPreferences.removeAccount(id)
         remoteGiphyAutoLoadPreferences.removeAccount(id)
-        privateKeyReminders.forget(id)
+        forgetWipedAccountLeftovers(id)
         publicJpegPreviewLoader.clearPixels(id)
     }
     dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
@@ -183,7 +191,9 @@ internal suspend fun WhiteNoiseAppState.wipeSignedOutMedia(accountRef: String): 
             appStateDebug { "display avatar cleanup failed: ${failure.javaClass.simpleName}" }
         }
     }
-    return !avatarFailed && wipeDecryptedMediaFromDisk() == null
+    val handoffsCleared = attachmentHandoffs.retireAccountAndAwait(accountRef)
+    val mediaWiped = wipeDecryptedMediaFromDisk() == null
+    return !avatarFailed && handoffsCleared && mediaWiped
 }
 
 /** Replays deferred derivative cleanup only for a successful, still-current native inventory. */

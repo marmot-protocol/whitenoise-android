@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Benim için sil listeniz açılamadığından bazı mesajlar gösterilmiyor.</string>
+    <string name="hidden_list_clear_title">Benim için sil listesi temizlensin mi?</string>
+    <string name="hidden_list_clear_body">Kendiniz için sildiğiniz mesajlar bu cihazdaki tüm sohbetlerde ve profillerde yeniden görünür. Bu işlem geri alınamaz.\n\nWhite Noise listeyi açamadığı için kontrol edemediği mesajları göstermiyor. Cihazınızı yeniden başlatmak, listeyi temizlemeden sorunu çözebilir.</string>
+    <string name="hidden_list_clear">Listeyi temizle</string>
+    <string name="hidden_list_clear_failed">Liste temizlenemedi. Tekrar deneyin.</string>
+</resources>

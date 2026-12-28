@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.text.input.TextFieldValue
@@ -40,6 +41,7 @@ import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticLifecycle
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
@@ -67,9 +69,11 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupPerformanceDiagnostics
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaThumbnail
+import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
@@ -93,6 +97,7 @@ import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
 import dev.ipf.whitenoise.android.share.ShareInboundStager
 import dev.ipf.whitenoise.android.share.ShareStagingStore
 import dev.ipf.whitenoise.android.share.shareResolveMime
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotOwner
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
 import dev.ipf.whitenoise.android.ui.conversation.media.ReceivedVoiceTranscripts
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
@@ -206,16 +211,6 @@ class WhiteNoiseAppState private constructor(
     private val appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val dictationDiagnosticLifecycle = DictationDiagnosticLifecycle()
-
-    /** Interactive imports stay separate from the active account until MDK certifies readiness. */
-    internal val accountSetup by lazy {
-        AccountSetupCoordinator(
-            this,
-            mutationsScope,
-            onPhaseChange = { phase = it },
-            awaitActivationReadiness = ::completeReceiverGatedStartup,
-        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
-    }
 
     /** Process-owned, bounded composer geometry keyed by account and conversation. */
     internal val composerExpansionStateRetention = ComposerExpansionStateRetention()
@@ -364,7 +359,7 @@ class WhiteNoiseAppState private constructor(
     internal val swipePreferences = SwipePreferences(preferences)
     internal val privateKeyReminders = PrivateKeyReminders(preferences)
     internal val conversationDictationPreferences by lazy { ConversationDictationPreferences(appContext) }
-    internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts()
+    internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts { dictatingInApp }
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
     internal val voiceNotesLazy = lazy { createVoiceNoteSessionOwner() }
     internal val voiceNotes get() = voiceNotesLazy.value
@@ -405,25 +400,22 @@ class WhiteNoiseAppState private constructor(
 
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
+                    /** Names only what this chat already keeps in memory. */
+                    override fun preferredSpeechWords(target: ConversationDictationTarget): Sequence<String> =
+                        preferredSpeechWordCandidates(target.accountRef, target.groupIdHex)
+
+                    /** Sends through the mounted chat, whose pending message is the handover. */
                     override suspend fun sendConversationText(
                         controller: ConversationController,
-                        text: String,
-                        onSendSettled: (durablyAccepted: Boolean) -> Unit,
-                        onAccepted: () -> Unit,
-                    ): Boolean =
-                        this@WhiteNoiseAppState.sendConversationText(
-                            controller,
-                            text,
-                            onSendSettled = onSendSettled,
-                            onAccepted = onAccepted,
-                        )
+                        request: ConversationDictationSendRequest,
+                    ): Boolean = this@WhiteNoiseAppState.sendMountedDictationText(controller, request)
 
                     override suspend fun sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean =
                         this@WhiteNoiseAppState.sendDetachedDictationText(request)
 
                     override fun presentMessageTooLong() = present(R.string.toast_message_too_long)
 
-                    override fun presentDictationSendBlocked() = presentTransient(R.string.dictation_send_blocked, kind = TransientNoticeKind.Information)
+                    override val notices: TransientNotices get() = transientNotices
                 },
         )
     internal val conversationDictation: ConversationDictationController
@@ -464,41 +456,29 @@ class WhiteNoiseAppState private constructor(
      * fetched this session. Bounded in bytes; see [dev.ipf.whitenoise.android.media.ByteSizeLruCache].
      * staleness-exempt: this observable cache-mutation version is consumed by attachment UI.
      */
-    private val mediaCacheRevisionState = MutableStateFlow(0L)
+    internal val mediaCacheRevisionState = MutableStateFlow(0L)
     internal val mediaCacheRevision: StateFlow<Long> = mediaCacheRevisionState.asStateFlow()
 
     /** Decoded-thumbnail membership changes independently of plaintext availability. */
-    private val mediaThumbnailRevisionState = MutableStateFlow(0L)
+    internal val mediaThumbnailRevisionState = MutableStateFlow(0L)
     internal val mediaThumbnailRevision: StateFlow<Long> = mediaThumbnailRevisionState.asStateFlow()
 
-    /** Publishes one observable revision for an L1 or encrypted-L2 cache mutation. */
-    private fun bumpMediaCacheRevision() {
+    /** Publishes one observable revision for an L1, encrypted-L2 or native-retained attachment availability change. */
+    internal fun bumpMediaCacheRevision() {
         mediaCacheRevisionState.update { it + 1L }
     }
 
+    /**
+     * Plaintext and decoded-thumbnail L1 caches are private and main-confined.
+     * Evicted bitmaps stay unrecycled while composed bubbles may draw them; GC reclaims unreferenced pixels.
+     */
     private val mediaPlaintextCache =
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, ByteArray>(
             maxBytes = MEDIA_PLAINTEXT_CACHE_MAX_BYTES,
             maxEntryBytes = MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES,
             sizeOf = { it.size },
         )
-
-    /** UI leases prevent trimming a kept card's only decoded pixels; explicit removal still wins. */
     private val mediaThumbnailHolds = mutableMapOf<String, MutableSet<Any>>()
-
-    /**
-     * App-lifetime cache of *decoded* attachment thumbnails (sampled bitmaps),
-     * keyed identically to [mediaPlaintextCache]. Lets a bubble render its
-     * image on the first frame — no decode spinner — for anything already
-     * fetched/sent this session. Bounded by total and per-entry bytes.
-     *
-     * Evicted bitmaps are NOT recycle()'d on purpose: the cached instance is the
-     * same Bitmap the UI draws via `asImageBitmap()` (no copy), so recycling on
-     * evict/clear/replace would crash a still-composed bubble with "trying to
-     * use a recycled bitmap". On the minSdk bitmaps live on the native heap and
-     * are GC-reclaimed once unreferenced, so the caps bound retention and GC
-     * frees the rest — no recycle() needed, and adding one back is unsafe.
-     */
     private val mediaThumbnailCache =
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, dev.ipf.whitenoise.android.media.MediaThumbnail>(
             maxBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
@@ -506,54 +486,59 @@ class WhiteNoiseAppState private constructor(
             sizeOf = ::mediaThumbnailByteCount,
         )
 
+    /** Reads plaintext only while account reconciliation permits cache reads. */
     internal fun cachedMediaPlaintext(cacheKey: String): ByteArray? {
         assertMainThread { "cachedMediaPlaintext" }
-        return mediaPlaintextCache.get(cacheKey)
+        val account = attachmentCacheAccount(cacheKey)
+        return if (AttachmentBodyFence.capture(account) == null) null else mediaPlaintextCache.get(cacheKey)
     }
 
+    /** Publishes under the generation captured before the producer obtained its bytes. */
     internal fun cacheMediaPlaintext(
         cacheKey: String,
         plaintext: ByteArray,
+        bodyToken: AttachmentBodyFence.Token?,
     ): Boolean {
         assertMainThread { "cacheMediaPlaintext" }
-        val previous = mediaPlaintextCache.put(cacheKey, plaintext)
-        val retained = mediaPlaintextCache.get(cacheKey) === plaintext
-        // Rejected oversized entries can still remove a previous value. Only
-        // publish when cache membership actually changed; a no-op rejection
-        // must not restart every visible attachment's availability probe.
-        if (retained || previous != null) bumpMediaCacheRevision()
+        var retained = false
+        AttachmentBodyFence.publishMemoryFor(bodyToken, attachmentCacheAccount(cacheKey)) {
+            val previous = mediaPlaintextCache.put(cacheKey, plaintext)
+            retained = mediaPlaintextCache.get(cacheKey) === plaintext
+            if (retained || previous != null) bumpMediaCacheRevision()
+        }
         return retained
     }
-
-    internal val outgoingAttachmentCachePublications by lazy { OutgoingAttachmentCachePublications(mutationsScope) }
 
     /** Registers encrypted disk publication before a confirmed own-file card can observe an oversized L1 miss. */
     internal fun cacheUploadedAttachment(
         cacheKey: String,
         plaintext: ByteArray,
         ciphertextTag: String?,
+        bodyToken: AttachmentBodyFence.Token?,
     ) {
-        cacheMediaPlaintext(cacheKey, plaintext)
-        // Disk expiry is hash-scoped; an untagged durable entry could outlive its retention window.
+        if (!AttachmentBodyFence.isCurrentFor(bodyToken, attachmentCacheAccount(cacheKey))) return
+        cacheMediaPlaintext(cacheKey, plaintext, bodyToken)
         if (ciphertextTag == null) return
         val token = diskMediaCache.capturePublicationToken()
         outgoingAttachmentCachePublications.publish(cacheKey, listOf(token, ciphertextTag)) {
-            withContext(Dispatchers.IO) { diskMediaCache.put(cacheKey, plaintext, token, ciphertextTag) }
+            withContext(Dispatchers.IO) { diskMediaCache.put(cacheKey, plaintext, token, ciphertextTag, bodyToken) }
         }
     }
 
     /** Returns a placeholder or legacy thumbnail without asserting that it satisfies a larger image request. */
     internal fun cachedMediaThumbnail(cacheKey: String): android.graphics.Bitmap? {
         assertMainThread { "cachedMediaThumbnail" }
-        return mediaThumbnailCache.get(cacheKey)?.bitmap
+        val account = attachmentCacheAccount(cacheKey)
+        return if (AttachmentBodyFence.capture(account) == null) null else mediaThumbnailCache.get(cacheKey)?.bitmap
     }
 
     /** Retains decode provenance so a thumbnail cannot silently satisfy a larger presentation request. */
     internal fun cachedMediaThumbnailEntry(
         cacheKey: String,
         requestedMaxEdgePx: Int,
-    ): MediaThumbnail? {
+    ): dev.ipf.whitenoise.android.media.MediaThumbnail? {
         assertMainThread { "cachedMediaThumbnailEntry" }
+        if (AttachmentBodyFence.capture(attachmentCacheAccount(cacheKey)) == null) return null
         return mediaThumbnailCache.get(cacheKey)?.takeIf { it.satisfies(requestedMaxEdgePx) }
     }
 
@@ -562,41 +547,22 @@ class WhiteNoiseAppState private constructor(
         cacheKey: String,
         thumbnail: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+        bodyToken: AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
-    ) {
+        animated: Boolean? = null,
+    ): Boolean {
         assertMainThread { "cacheMediaThumbnail" }
-        val entry = mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs) ?: return
-        val previous = mediaThumbnailCache.put(cacheKey, entry)
-        if (mediaThumbnailCache.get(cacheKey) === entry || previous != null) {
-            mediaThumbnailRevisionState.update { it + 1L }
+        var retained = false
+        AttachmentBodyFence.publishMemoryFor(bodyToken, attachmentCacheAccount(cacheKey)) {
+            val entry =
+                mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs, animated)
+                    ?: return@publishMemoryFor
+            val previous = mediaThumbnailCache.put(cacheKey, entry)
+            retained = mediaThumbnailCache.get(cacheKey) === entry
+            if (retained || previous != null) mediaThumbnailRevisionState.update { it + 1L }
         }
+        return retained
     }
-
-    /**
-     * Releases expendable L1 references on the main thread. Displayed bitmaps remain valid and existing
-     * transfer/upload owners, retained retry bytes, account fences and durable L2/native media survive.
-     */
-    internal fun trimPresentationMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
-        assertMainThread { "trimPresentationMemory" }
-        val plaintextRemoved = mediaPlaintextCache.trimToSize(targetBytes = 0L)
-        val thumbnailsRemoved =
-            mediaThumbnailCache.trimToSize(
-                targetBytes = mediaThumbnailTrimTargetBytes(trim),
-                keep = mediaThumbnailHolds::containsKey,
-            )
-        if (plaintextRemoved > 0) bumpMediaCacheRevision()
-        if (thumbnailsRemoved > 0) mediaThumbnailRevisionState.update { it + 1L }
-        publicJpegPreviewLoader.trimMemory(trim)
-        stickers.trimMemory(trim)
-        emojiSetLibrary.clearCache()
-        shortcutSwitchWarmCache.trimMemory(trim)
-    }
-
-    /** Every account's sticker packs and images; the images share one budget. Main-confined. */
-    private val stickers = AccountStickerRegistry(this)
-
-    /** The sticker packs and images of [account], shared by its conversations, kept until the account is removed. */
-    internal fun stickersFor(account: String?) = stickers.forAccount(account)
 
     /** Holds an actively displayed kept thumbnail through cache trims, never through explicit invalidation. */
     internal fun retainMediaThumbnail(cacheKey: String): AutoCloseable {
@@ -610,6 +576,7 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
+    /** Drops both presentation tiers and retires matching queued thumbnail work. */
     internal fun removeMediaMemoryCacheEntry(cacheKey: String) {
         assertMainThread { "removeMediaMemoryCacheEntry" }
         displayThumbnails.retirePending(cacheKey)
@@ -624,9 +591,33 @@ class WhiteNoiseAppState private constructor(
         return (mediaPlaintextCache.keysSnapshot() + mediaThumbnailCache.keysSnapshot()).toSet()
     }
 
+    internal val outgoingAttachmentCachePublications by lazy { OutgoingAttachmentCachePublications(mutationsScope) }
+
+    /** Releases expendable L1 references on Main while keeping displayed bitmaps, transfer owners, and L2 media. */
+    internal fun trimPresentationMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
+        assertMainThread { "trimPresentationMemory" }
+        if (mediaPlaintextCache.trimToSize(targetBytes = 0L) > 0) bumpMediaCacheRevision()
+        val target = mediaThumbnailTrimTargetBytes(trim)
+        if (mediaThumbnailCache.trimToSize(target, keep = mediaThumbnailHolds::containsKey) > 0) {
+            mediaThumbnailRevisionState.update { it + 1L }
+        }
+        publicJpegPreviewLoader.trimMemory(trim)
+        stickers.trimMemory(trim)
+        emojiSetLibrary.clearCache()
+        shortcutSwitchWarmCache.trimMemory(trim)
+    }
+
+    /** Every account's sticker packs and images; the images share one budget. Main-confined. */
+    private val stickers = AccountStickerRegistry(this)
+
+    /** The sticker packs and images of [account], shared by its conversations, kept until the account is removed. */
+    internal fun stickersFor(account: String?) = stickers.forAccount(account)
+
     /** Encrypted retained originals, separate from the bounded display derivatives. */
     internal val diskMediaCache = createOriginalMediaCache(appContext, ::bumpMediaCacheRevision)
     internal val displayThumbnails = createDisplayThumbnailCache(appContext)
+    internal val attachmentRemovalCursors by lazy { AttachmentRemovalCursorStore(appContext.noBackupFilesDir) }
+    internal val attachmentRemovalJournal by lazy { createAttachmentRemovalJournal() }
     internal val displayAvatars = createDisplayAvatarCache(appContext)
 
     /** Serializes presentation-owned encoders whose queued bitmap references are weak and cancellable. */
@@ -663,14 +654,15 @@ class WhiteNoiseAppState private constructor(
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) {
+            clearTransientProfileAndRosterActions()
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
         }
-        marmotRuntime = runtime
+        publishMarmotRuntimeWithProfileAttach(coldAttach = marmotRuntime == null) { marmotRuntime = runtime }
+        mutationsScope.launch { friendsOnMarmot.reconcile() }
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
         attachmentPermissionRefresh.invalidateRuntime(runtime)
-        HistoryBackupConditions.attach(appContext, runtime.marmot) { historyBackupFacts() }
         mutationsScope.launch {
             if (marmotRuntime === runtime) refreshNativeAttachmentPermissions()
         }
@@ -679,12 +671,13 @@ class WhiteNoiseAppState private constructor(
     /** Clears only the runtime that failed and immediately fences its permission callbacks. */
     private fun clearMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) return
+        clearTransientProfileAndRosterActions()
         chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
-        HistoryBackupConditions.detach(runtime.marmot)
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
-        marmotRuntime = null
+        publishExternalTreeInviteRuntime { marmotRuntime = null }
+        mutationsScope.launch { friendsOnMarmot.reconcile() }
         network.invalidateRelayHealth()
         attachmentPermissionRefresh.invalidateRuntime(null)
         maintenanceLifecycle.onRuntimeCleared(runtime.marmot)
@@ -899,8 +892,8 @@ class WhiteNoiseAppState private constructor(
 
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
-    internal val accountUnreadStore = AccountUnreadStore(shortcutSwitchWarmCache::invalidate)
-    internal val runtimeMirrors = RuntimeMirrors()
+    internal val accountUnreadStore = AccountUnreadStore(::invalidateShortcutWarmCacheForAccountChange)
+    internal val runtimeMirrors = RuntimeMirrors(preferences, currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))
@@ -1021,7 +1014,11 @@ class WhiteNoiseAppState private constructor(
 
     val languageTag: String get() = settings.languageTag
 
-    var toast by mutableStateOf<ToastMessage?>(null)
+    var toast by mutableStateOf<ToastMessage?>(null, referentialEqualityPolicy())
+        private set
+
+    /** Grows with every notice raised, because raising the one already shown again leaves [toast] unchanged. */
+    internal var raisedToasts by mutableIntStateOf(0)
         private set
 
     /** Group-change notices this process has seen and has on screen. Main thread only. */
@@ -1076,7 +1073,7 @@ class WhiteNoiseAppState private constructor(
         private set
 
     /** Direct identity import, setup recovery and Amber login; account activation stays here. */
-    @Suppress("MaxLineLength")
+    @Suppress("MaxLineLength", "TooManyFunctions")
     internal val identityImport: AppIdentityImport =
         AppIdentityImport(
             identityLoginCalls = identityLoginCalls,
@@ -1088,6 +1085,7 @@ class WhiteNoiseAppState private constructor(
                     override val amberPublicKeyRequest get() = this@WhiteNoiseAppState.amberPublicKeyRequest
                     override val accountSession get() = this@WhiteNoiseAppState.accountSession
                     override val accountSetup get() = this@WhiteNoiseAppState.accountSetup
+                    override val privateKeyReminders get() = this@WhiteNoiseAppState.privateKeyReminders
 
                     override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
 
@@ -1096,6 +1094,8 @@ class WhiteNoiseAppState private constructor(
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
                     override suspend fun <T> withAccountLifetime(block: suspend () -> T): T = this@WhiteNoiseAppState.withAccountLifetime(block)
+
+                    override suspend fun settleInterruptedWipes() = this@WhiteNoiseAppState.settleInterruptedWipes()
 
                     override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
 
@@ -1136,9 +1136,10 @@ class WhiteNoiseAppState private constructor(
 
     val appSelfUpdateState: AppSelfUpdateState get() = updates.appSelfUpdateState
 
-    private var defaultNotificationsEnableAttempted by mutableStateOf(
+    internal var defaultNotificationsEnableAttempted by mutableStateOf(
         preferences.getBoolean(DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY, false),
     )
+        private set
     private var defaultNotificationPermissionPromptInFlight by mutableStateOf(false)
     internal val notificationAskMoment = NotificationAskMoment(preferences)
 
@@ -1160,7 +1161,7 @@ class WhiteNoiseAppState private constructor(
                 object : AppContactDetailsHost {
                     override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
                     override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
-                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
+                    override val appLockCoversApp: Boolean get() = appLock.coversApp
                     override val signOutInProgress: Boolean get() = this@WhiteNoiseAppState.signOutInProgress
                     override val wipeInProgress: Boolean get() = this@WhiteNoiseAppState.wipeInProgress
                     override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
@@ -1299,6 +1300,16 @@ class WhiteNoiseAppState private constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
+
+    /** Keeps imports apart until MDK certifies them. Not lazy: background work can use it before a screen does. */
+    internal val accountSetup =
+        AccountSetupCoordinator(
+            this,
+            mutationsScope,
+            onPhaseChange = { phase = it },
+            awaitActivationReadiness = ::completeReceiverGatedStartup,
+        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
+    internal val friendsOnMarmot by lazy { FriendsOnMarmotOwner(this) }
     private val hostPerformance =
         HostPerformanceRecorder(generation = { runtimeGeneration }).also { recorder ->
             initialMarmotRuntime?.let { runtime ->
@@ -1322,7 +1333,7 @@ class WhiteNoiseAppState private constructor(
                 shortcutSwitchWarmCache.clear()
             },
             presentNotice = { present(it) },
-            resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
+            resumeForegroundWork = { resumeForegroundWorkAfterAppLock() },
             resumeDeferredWork = ::resumePendingInviteNotificationIdentityRefreshes,
             onUnlockSucceeded = { dismissRetainedVisibleConversation ->
                 pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
@@ -1377,12 +1388,11 @@ class WhiteNoiseAppState private constructor(
             enqueue = ::enqueueAttachmentDownload,
             foregroundEligible = { appInForeground && !appLock.screenVisible },
         )
-    internal val forwarding =
-        AppForwarding(
-            scope = mutationsScope,
-            isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
-            buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
-        )
+    internal val forwarding = createAppForwarding(mutationsScope)
+
+    /** App-wide progress for the Add to groups flow. */
+    internal val profileGroupInvites = ProfileGroupInvites(mutationsScope)
+    internal val groupRosterChanges = GroupRosterChangeQueue()
     internal val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,
@@ -1454,7 +1464,9 @@ class WhiteNoiseAppState private constructor(
                     override val wipeInProgress get() = this@WhiteNoiseAppState.wipeInProgress
                     override val pushWakeServiceOwned get() = pushWakeRecovery.pushWakeServiceOwned
                     override val startupAccountListPending get() = !bootstrapCompleted && !accountListLoaded
-                    override val onLocalNotificationsAllowed = { newly: Boolean -> retryHeldBackSignInAlerts(newly) }
+                    override val onNotificationsRead = { read: LocalNotificationRead -> applyNotificationsRead(read) }
+
+                    override fun onExplicitDeliveryModeCommitted() = markDefaultNotificationsEnableAttempted()
 
                     override fun nativePushAccountRefs(): List<String> =
                         accounts
@@ -1584,6 +1596,7 @@ class WhiteNoiseAppState private constructor(
             stateDispatcher = Dispatchers.Main.immediate,
             listenerTeardown = { runtimeListenerTeardownOwner },
             activation = AccountSessionActivation(),
+            handoff = AccountSwitchLocalSnapshotHandoff(),
         )
     }
     internal val maintenanceLifecycle =
@@ -1623,6 +1636,7 @@ class WhiteNoiseAppState private constructor(
     // the epoch moved, so a job that resolves after a switch can't write the
     // old account's data back into the just-cleared caches.
     internal val profileCacheLifetime = StalenessGuard()
+    internal val profileSave = AppProfileSave(this) { marmotRuntime }
     private val mediaUploadSessionLifetime = StalenessGuard()
     internal val notificationJob = NotificationJobSlot()
 
@@ -1908,19 +1922,6 @@ class WhiteNoiseAppState private constructor(
         block: suspend () -> T,
     ): T = groupCommitLocks.withLock("$accountRef|$groupIdHex", block)
 
-    /** The chat list's title for [groupIdHex] while the chat list shows [accountRef], or null when it is not listed. */
-    internal fun chatTitle(
-        accountRef: String,
-        groupIdHex: String,
-    ): String? {
-        val controller = chatsController?.takeIf { it.accountRef == accountRef }
-        val item =
-            controller
-                ?.let { (it.items + it.archivedItems) }
-                ?.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-        return item?.let { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) }
-    }
-
     /** Runs [block] holding this group's commit lock, taking it only when the caller does not hold it already. */
     internal suspend fun <T> withGroupCommitLockHeld(
         accountRef: String,
@@ -2140,6 +2141,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires observation tickets whenever destructive recovery replaces the runtime generation. */
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
+            profileSave.clear()
             AvatarImageLoader.clearStoredAvatars()
             shortcutSwitchWarmCache.clear()
             actionColors.clear()
@@ -2200,11 +2202,6 @@ class WhiteNoiseAppState private constructor(
         networkNotificationRecoverySuppressed = false
         if (restartNotifications) startNotificationListener()
         notificationNetworkRecovery.resumeIfPending()
-    }
-
-    /** Cancels reconnect producers before stopping the passive notification receiver. */
-    internal suspend fun stopNotificationListenerForAccountTeardown() {
-        accountSession.stopListenersForAccountTeardown()
     }
 
     /** Encrypted no-backup persistence for the single unresolved forward request. */
@@ -2273,6 +2270,10 @@ class WhiteNoiseAppState private constructor(
 
     /** Runs short local DB, projection, or control-plane FFI work on [marmotIoDispatcher]. */
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = dispatchMarmot(marmotIoDispatcher, block)
+
+    /** Runs an IO operation only if its native runtime still exists when dispatched. */
+    internal suspend fun <T> marmotIoIfAvailable(block: suspend MarmotInterface.() -> T): T? =
+        withContext(marmotIoDispatcher) { marmotOrNull()?.requireAdmittedGroupChangeRuntime()?.block() }
 
     /** Measures one short FFI attempt on [marmotIoDispatcher] under the current analytics permission. */
     suspend fun <T> marmotIo(
@@ -2377,17 +2378,13 @@ class WhiteNoiseAppState private constructor(
         request: AttachmentTransferRequest,
         onAccepted: () -> Unit,
         onFailure: (Throwable) -> Unit,
-    ): Boolean =
-        attachmentUserActions.retry(
-            key = request.cacheKey(),
-            admit = { requestAttachmentRetry(request) },
-            onAccepted = {
-                attachmentDownloadIntents.restoreAutomatic(request)
-                attachmentDownloadPolicyRevision += 1
-                onAccepted()
-            },
-            onFailure = onFailure,
-        )
+    ): Boolean = startAttachmentDownloadRetry(request, onAccepted, onFailure)
+
+    /** Publishes an accepted Retry so current rows can see that automatic demand is no longer suppressed. */
+    internal fun acknowledgeAttachmentRetry(request: AttachmentTransferRequest) {
+        attachmentDownloadIntents.restoreAutomatic(request)
+        attachmentDownloadPolicyRevision += 1
+    }
 
     /** True while the user's cancel of this exact attachment still blocks automatic work. */
     internal fun automaticAttachmentDownloadSuppressed(request: AttachmentTransferRequest): Boolean {
@@ -2540,6 +2537,7 @@ class WhiteNoiseAppState private constructor(
             }
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
+            scheduleAttachmentRemovalDrain()
             wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
             if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
@@ -2787,7 +2785,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(timeoutMs: Long = NOTIFICATION_PUSH_DRAIN_TIMEOUT_MILLIS): Boolean =
         ensureNotificationPushDrainImpl(timeoutMs)
 
-    private val profileSignUp =
+    internal val profileSignUp =
         AppProfileSignUp(
             this,
             ::activateCreatedIdentity,
@@ -2840,8 +2838,7 @@ class WhiteNoiseAppState private constructor(
     ) = accountSession.publishCreatedIdentity(summary.label) {
         if (!mayPublish()) throw CancellationException("Creating runtime was replaced")
         if (summary.label != activeAccountRef) {
-            clearInMemoryMediaCaches()
-            clearCrossAccountCaches()
+            clearStateForCreatedIdentity(summary.label)
         }
         accountListLifetime.advance {
             accounts = accountSummariesWithCreatedIdentity(accounts, summary)
@@ -2851,6 +2848,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().putString(ACTIVE_ACCOUNT_KEY, summary.label).apply()
         notificationDelivery.localNotificationSettings = null
         settings.reloadMediaAutoDownloadMatrix()
+        scheduleAttachmentRemovalDrain()
     }
 
     /** Runs post-create enrichment without delaying the accepted identity or actionable route. */
@@ -3188,20 +3186,15 @@ class WhiteNoiseAppState private constructor(
     internal fun recordStartupSystemSplashHandoff() = performanceTrace.recordStartupSystemSplashHandoff()
 
     /**
-     * Wipe per-account in-memory media caches on account switch. The
-     * URL-keyed avatar LRU stays put — it is already byte-budgeted, holds
-     * no per-account secret material, and the same URL points at the same
-     * bytes regardless of the active account, so re-fetching every group
-     * and profile picture on every switch is gratuitous network + battery
-     * cost. The L2 disk cache is also deliberately preserved. [endedAccount]
-     * signed out or was wiped. [preserveRetainedAccountRef] is the incoming account
-     * whose early-opened controller keeps its live collections.
+     * Wipes per-account L1 media caches on account switch, keeping the avatar LRU and L2 disk cache.
+     * [endedAccount] signed out or was wiped; [preserveRetainedAccountRef] keeps the incoming account's collections.
      */
     internal fun clearInMemoryMediaCaches(
         endedAccount: String? = null,
         preserveRetainedAccountRef: String? = null,
     ) {
         assertMainThread { "clearInMemoryMediaCaches" }
+        attachmentRemovalJournal.deactivate()
         displayThumbnails.retirePending()
         pendingSendDiagnostics.clear()
         mediaPlaintextCache.clear()
@@ -3239,32 +3232,26 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    // Durable (commit-backed) but off the main thread: the writes must land
-    // before sign-out/wipe completes, and the blocking flush must not stall
-    // the UI. The revision bump stays on the caller's (main) context.
+    // Durable (commit-backed) but off the main thread: the writes must land before the wipe completes,
+    // and the blocking flush must not stall the UI. The revision bump stays on the caller's (main) context.
 
     /**
-     * Commits private-field and picture removal off main before account teardown completes, then invalidates
-     * display revisions.
+     * Commits private-field, picture and folder removal off main before a wipe completes, then invalidates display
+     * revisions. Plain sign-out keeps them (#6382) and runs [resetContactDisplayAfterSignOut] instead.
      */
     private suspend fun clearContactPrivateDetailsForAccount(accountRef: String) {
         val normalized = accountRef.trim()
         if (normalized.isEmpty()) return
         synchronized(contactClearGuard) { contactRefsBeingCleared.add(normalized) }
-        val nicknamesCleared =
-            withContext(Dispatchers.IO) {
-                val cleared =
-                    clearContactPrivateDetails(contactPictureStore.detailsStore, normalized, contactPictureStore)
-                AvatarImageLoader.clearStoredAvatars()
-                // Folder state is account-private UI organization; it must not
-                // survive the account it belongs to.
-                chatFolderPreferences.clearAllForAccount(normalized)
-                cleared
-            }
-        if (nicknamesCleared) {
-            contactDetails.bumpContactNicknameRevision()
-            profiles.revisions.resetAccounts()
+        withContext(Dispatchers.IO) {
+            clearContactPrivateDetails(contactPictureStore.detailsStore, normalized, contactPictureStore)
+            AvatarImageLoader.clearStoredAvatars()
+            // Folder state is account-private UI organization; it must not
+            // survive the account it belongs to.
+            chatFolderPreferences.clearAllForAccount(normalized)
         }
+        contactDetails.bumpContactNicknameRevision()
+        profiles.revisions.resetAccounts()
     }
 
     /** Triggers background Direct Share shortcut hiding off the pre-publish critical path. */
@@ -3301,6 +3288,7 @@ class WhiteNoiseAppState private constructor(
      */
     internal fun clearCrossAccountCaches(interactiveSwitch: Boolean = false) {
         assertMainThread { "clearCrossAccountCaches" }
+        profileSave.clear()
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
         // Revoke decrypted speech and voice playback before another identity can use controls.
@@ -3400,7 +3388,10 @@ class WhiteNoiseAppState private constructor(
                             owned.selectionGeneration,
                             request,
                             beforePrepare = { generation -> !routePendingAccountSetup(request, generation) },
-                            onActivated = { phase = AppPhase.Ready },
+                            onActivated = {
+                                phase = AppPhase.Ready
+                                scheduleAttachmentRemovalDrain(allowDuringTransition = true)
+                            },
                             ownerIsCurrent = { marmotRuntime === runtime && runtimeGeneration == runtimeEpoch },
                         )
                     }
@@ -3465,7 +3456,8 @@ class WhiteNoiseAppState private constructor(
             val selectionGeneration = accountSession.retireSelectionsForSignOut()
             notificationDelivery.notificationDeliveryModeIntent.advance()
             notificationDelivery.nativePushFallback.invalidateAll()
-            return withContext(NonCancellable) {
+            return holdAttachmentSavesForSignOut(account) {
+                withContext(Dispatchers.Main.immediate) { friendsOnMarmot.forget(account) }
                 val attempt =
                     try {
                         admittedNativeSignOutLocked(account, runtime, request.deleteKeyPackages)
@@ -3575,7 +3567,7 @@ class WhiteNoiseAppState private constructor(
             includeUnscopedLegacy = accounts.none { it.label != account && it.isSignedInSigningAccount() },
             knownGroupIds = knownGroupIds,
         )
-        clearContactPrivateDetailsForAccount(account)
+        resetContactDisplayAfterSignOut()
         val refreshed = accountsAfterSignOut(account, knownSignedOut)
         val next = signOutOutcome(refreshed, account, accountSetup::eligible).nextActiveRef
         // Do not advance handoff here: an explicit selection queued after admission must remain newer.
@@ -3597,9 +3589,9 @@ class WhiteNoiseAppState private constructor(
 
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
-        accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        accounts.firstOrNull { it.label == account }?.let { forgetAccountLeftovers(it.accountIdHex) }
         withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
-        runtimeMirrors.groupSync.forgetAccount(account)
+        forgetAccountRuntimeMirrors(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)
         composerExpansionStateRetention.removeAccount(account)
@@ -3659,7 +3651,7 @@ class WhiteNoiseAppState private constructor(
         val wipedAccountId = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex ?: wipedShareAccount
         val retireSession = inView == wipedRef || (inView == null && accounts.none { it.label != wipedRef })
         if (!prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)) return null
-        receivedVoiceTranscripts.forgetAccount(wipedRef)
+        forgetWipedAccountDiscoveryAndVoice(wipedRef)
         stopCaptureOwners(wipedRef)
         if (retireSession) clearInMemoryMediaCaches(endedAccount = wipedRef) else endAccountMediaSends(wipedRef)
         try {
@@ -3673,7 +3665,7 @@ class WhiteNoiseAppState private constructor(
                                 wipedAccountId?.let { rememberRemoteSignerAccount(it, remote = false) }
                                 // Publish native removal before encrypted push cleanup can throw.
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
-                                runtimeMirrors.groupSync.forgetAccount(wipedRef)
+                                forgetAccountRuntimeMirrors(wipedRef)
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
                                 forgetDeviceLinkState(wipedRef, wipedAccountId)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
@@ -3765,9 +3757,7 @@ class WhiteNoiseAppState private constructor(
                 }.apply()
             settings.reloadMediaAutoDownloadMatrix()
             phase = if (next == null) AppPhase.Onboarding else AppPhase.Ready
-            next?.let { label ->
-                refreshedAccounts.firstOrNull { it.label == label }?.accountIdHex?.let { profiles.warmProfile(it) }
-            }
+            activatePostWipeAccount(next, refreshedAccounts)
             networkNotificationRecoverySuppressed = false
             if (restartNotifications) startNotificationListener()
             notificationNetworkRecovery.resumeIfPending()
@@ -3834,50 +3824,6 @@ class WhiteNoiseAppState private constructor(
             }
         }
     }
-
-    /** Gives the diagnostics screen a fresh controller bound to the runtime it opened with. */
-    internal fun auditDiagnosticsSettings(): AuditDiagnosticsSettings {
-        val generation = runtimeGeneration
-        return AuditDiagnosticsSettings(
-            loadRetention = { auditDiagnosticsIo(generation) { auditLogRetention() } },
-            saveRetention = { days, confirmedShortening ->
-                auditDiagnosticsIo(generation) {
-                    val current = auditLogRetention()
-                    check(days >= current.maxAgeDays || confirmedShortening) {
-                        "Audit retention shortening requires confirmation"
-                    }
-                    if (days == current.maxAgeDays) current else setAuditLogRetention(current.copy(maxAgeDays = days))
-                }
-            },
-            loadDelivery = {
-                auditDiagnosticsIo(generation) {
-                    if (auditUploadConsent.granted && auditLogSettings().enabled) {
-                        summarizeAuditDelivery(auditDeliveryStatusV5())
-                    } else {
-                        AuditDeliverySummary(AuditDeliveryState.OFF)
-                    }
-                }
-            },
-            retryDelivery = {
-                auditDiagnosticsIo(generation) {
-                    val sharingEnabled = auditUploadConsent.granted && auditLogSettings().enabled
-                    if (sharingEnabled && auditDeliveryStatusV5().any { it.destinationConfigured && it.paused }) {
-                        postAuditLogTrackerUpdateV5()
-                    }
-                }
-            },
-        )
-    }
-
-    /** Runs against the captured runtime generation so a replaced screen cannot act on its successor. */
-    private suspend fun <T> auditDiagnosticsIo(
-        generation: Int,
-        block: suspend MarmotInterface.() -> T,
-    ): T =
-        marmotIo {
-            if (generation != runtimeGeneration) throw CancellationException("Audit settings runtime changed")
-            block()
-        }
 
     internal fun recordProductEvent(
         event: dev.ipf.marmotkit.ProductEventFfi,
@@ -4042,7 +3988,7 @@ class WhiteNoiseAppState private constructor(
     /** Refresh [connectivitySignals] from relay health. See [AppNetworkConnectivity.refreshRelayConnectivity]. */
     suspend fun refreshRelayConnectivity() = network.refreshRelayConnectivity()
 
-    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag)
+    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag).also { appContext.onAppLanguageApplied() }
 
     /** Applies the Activity visibility boundary immediately and schedules native lifecycle work off-main. */
     fun setAppInForeground(
@@ -4069,23 +4015,14 @@ class WhiteNoiseAppState private constructor(
         if (foreground) {
             // Resolve app lock before any automatic microphone recovery can start capture.
             appLock.onAppForegrounded()
+            scheduleAttachmentRemovalDrain()
             if (appLock.screenVisible) notificationOpenPriority.releaseRoute()
             dictationDiagnosticLifecycle.foreground { conversationDictation }
             NotificationStreamForegroundService.onAppForegrounded(initializedConversationDictation())
             if (dismissRetainedVisibleConversation) {
                 dismissVisibleConversationNotifications()
             }
-            notificationOpenPriority.runOrDeferForegroundMaintenance(mutationsScope, { appInForeground }) {
-                refreshLocalNotificationPermission()
-                localNotificationPresenter.reconcileNotificationGroup()
-                notificationDelivery.refreshNotificationBatteryPolicyInBackground()
-                refillForegroundDisplayAvatars()
-                notificationScope.launch { catchUpAfterForegroundActivation() }
-                scheduleForegroundDisplayThumbnailReconciliation()
-                notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
-                notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
-                refreshAppSelfUpdateInstallPermission()
-            }
+            scheduleForegroundMaintenance()
         } else {
             network.invalidateRelayHealth()
             notificationOpenPriority.onBackgrounded()
@@ -4097,14 +4034,14 @@ class WhiteNoiseAppState private constructor(
             appLock.scheduleTtsStopAtLockBoundary()
         }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
-            notificationDelivery.resumeBackgroundConnectionService()
+            resumeBackgroundConnectionWhenShown()
         }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }
     }
 
     /** Restarts a retained persistent mode only while the app can render its notifications. */
     private fun shouldStartBackgroundConnectionForForeground(foreground: Boolean): Boolean =
-        foreground && backgroundConnectionEnabled && localNotificationPermissionGranted
+        foreground && backgroundConnectionEnabled && notificationDelivery.localNotificationsShown
 
     private fun dismissVisibleConversationNotifications() {
         val target =
@@ -4304,8 +4241,6 @@ class WhiteNoiseAppState private constructor(
 
     fun onBackgroundConnectionStartRejected() = notificationDelivery.onBackgroundConnectionStartRejected()
 
-    fun onBackgroundConnectionRuntimeExhausted() = notificationDelivery.onBackgroundConnectionRuntimeExhausted()
-
     internal fun nativePushCapability(config: PushServerConfig? = pushServerConfigProvider()): NativePushCapability =
         notificationDelivery.nativePushCapability(config)
 
@@ -4357,23 +4292,18 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().putBoolean(DISAPPEARING_TOOLTIP_SHOWN_KEY, true).apply()
     }
 
-    /**
-     * Performs the one-time default delivery setup, falling back to the
-     * persistent connection whenever native push cannot be used or enabled.
-     */
+    /** Performs the one-time default delivery setup, falling back to persistent delivery when push cannot be used. */
     suspend fun enableDefaultNotificationsIfReady(): Boolean {
-        if (defaultNotificationsEnableAttempted) return false
-        activeAccountRef ?: return false
+        if (defaultNotificationsEnableAttempted || activeAccountRef == null) return false
+        val pushAvailable = nativePushCapability().isAvailable
+        val mode = if (pushAvailable) NotificationDeliveryMode.Fcm else NotificationDeliveryMode.Local
         refreshLocalNotificationPermission()
-        if (!localNotificationPermissionGranted) return false
-        markDefaultNotificationsEnableAttempted()
-        return setNotificationDeliveryMode(
-            if (nativePushCapability().isAvailable) {
-                NotificationDeliveryMode.Fcm
-            } else {
-                NotificationDeliveryMode.Local
-            },
-        )
+        return notificationDelivery.modeCanRun(mode, explicit = true) &&
+            !defaultNotificationsEnableAttempted &&
+            activeAccountRef != null &&
+            notificationDelivery.applyDefaultDeliveryMode(mode, pushAvailable) {
+                (!defaultNotificationsEnableAttempted).also { if (it) markDefaultNotificationsEnableAttempted() }
+            }
     }
 
     /** The active account's name for [accountIdHex]: its private nickname, else its network display name. */
@@ -4425,7 +4355,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun refreshProfile(
         accountIdHex: String,
         epoch: Long = profileCacheLifetime.capture(),
-    ) = profiles.refreshProfile(accountIdHex, epoch)
+    ) = profiles.refreshProfile(accountIdHex, profiles.refreshOwner(epoch))
 
     fun mentionDisplayName(bech32: String): String? = mentionDisplayNameFor(activeAccountRef, bech32)
 
@@ -4452,7 +4382,7 @@ class WhiteNoiseAppState private constructor(
         contactNicknameFor(activeAccountRef, accountIdHex)?.let { return it }
         profiles.profileDisplayName(accountIdHex)?.let { return it }
         requestProfile(accountIdHex)
-        return cachedShortNpubOrUnknown(accountIdHex)
+        return profiles.cachedUnnamedTitle(accountIdHex)
     }
 
     fun contactNickname(accountIdHex: String): String? = contactNicknameFor(activeAccountRef, accountIdHex)
@@ -4575,24 +4505,8 @@ class WhiteNoiseAppState private constructor(
         origin: androidx.compose.ui.geometry.Rect? = null,
     ) = pendingProfileSheet.presentDiscoveredProfile(npub, profile, origin)
 
-    // Null means the relationship is unreadable, not "not following" — the write
-    // side throws without an active account, so a false here would enable a
-    // Follow the user cannot perform.
-    suspend fun isFollowingProfile(userRef: String): Boolean? {
-        val account = activeAccountRef ?: return null
-        return marmotIo { isFollowing(account, userRef) }
-    }
-
-    suspend fun setProfileFollowing(
-        userRef: String,
-        following: Boolean,
-    ) {
-        val account = activeAccountRef ?: throw StartProfileChatNoActiveAccountException()
-        marmotIo {
-            if (following) followUser(account, userRef) else unfollowUser(account, userRef)
-        }
-        relationshipRevision += 1L
-    }
+    /** Follow choices made on a profile; a saved one makes every follow list re-read. */
+    internal val profileFollows = AppProfileFollows(this) { relationshipRevision += 1L }
 
     /**
      * In-app route for a tapped nostr profile entity in a message body. The
@@ -4672,33 +4586,6 @@ class WhiteNoiseAppState private constructor(
         return chatListItemFromAuthoritativeGroupDetails(details, activeAccountIdHex)
     }
 
-    suspend fun publishProfile(profile: UserProfileMetadataFfi): Boolean {
-        val account = activeAccountRef ?: return false
-        val result =
-            runCatchingCancellable {
-                val profileRelayCount =
-                    marmotIo {
-                        val relayLists = accountRelayLists(account)
-                        val profileRelays =
-                            accountNip65Relays(account).ifEmpty {
-                                relayLists.defaultRelays.ifEmpty { MarmotClient.bootstrapRelays }
-                            }
-                        val bootstrapRelays = relayLists.bootstrapRelays.ifEmpty { MarmotClient.bootstrapRelays }
-                        publishUserProfile(account, profile, profileRelays, bootstrapRelays)
-                        profileRelays.size
-                    }
-                profiles.notifyProfilesChanged()
-                presentTransient(
-                    AppText.Resource(R.string.toast_profile_published),
-                    AppText.Plural(R.plurals.toast_profile_published_detail, profileRelayCount),
-                )
-            }
-        result.onFailure {
-            presentFailure(R.string.toast_couldnt_publish_profile, "PROFILE_PUBLISH", it)
-        }
-        return result.isSuccess
-    }
-
     fun present(
         title: String,
         detail: String? = null,
@@ -4750,23 +4637,20 @@ class WhiteNoiseAppState private constructor(
         )
     }
 
+    internal val hiddenToastQueue = HiddenToastQueue()
+
     /** Publishes a scoped UI notice through the same privacy-safe copy gate as ordinary errors. */
     internal fun presentText(notice: ToastMessage) {
-        val safeReport = notice.diagnosticReport?.trim()?.takeIf(String::isNotEmpty)
-        toast =
-            notice.copy(
-                copyable = notice.copyable && safeReport != null,
-                diagnosticReport = safeReport,
-            )
+        hiddenToastQueue.onDisplaced(toast, notice)
+        raisedToasts++
+        toast = notice.withSafeReport()
     }
 
     fun presentTransient(
         @StringRes titleRes: Int,
         detail: AppText? = null,
         kind: TransientNoticeKind = TransientNoticeKind.Confirmation,
-    ) {
-        presentTransient(AppText.Resource(titleRes), detail, kind)
-    }
+    ) = presentTransient(AppText.Resource(titleRes), detail, kind)
 
     fun presentTransient(
         title: AppText,
@@ -4802,13 +4686,11 @@ class WhiteNoiseAppState private constructor(
         title: String,
         detail: String? = null,
         kind: TransientNoticeKind = TransientNoticeKind.Confirmation,
-    ) {
-        presentTransient(AppText.Plain(title), detail?.let(AppText::Plain), kind)
-    }
+    ) = presentTransient(AppText.Plain(title), detail?.let(AppText::Plain), kind)
 
     /** Retire only the toast observed by the caller, preserving a newer notice. */
     fun clearToast(notice: ToastMessage? = toast) {
-        if (toast === notice) toast = null
+        if (toast === notice) toast = hiddenToastQueue.onCleared(notice)
     }
 
     fun clearTransientNotice(notice: TransientNotice? = transientNotice) = transientNotices.dismiss(notice)

@@ -39,7 +39,7 @@ import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -63,15 +63,15 @@ internal fun RowScope.ConversationMessageSenderAvatarSlot(
     rowOwnsSemantics: Boolean,
     onClick: () -> Unit,
 ) {
-    val allowRemoteFetch = !controller.automaticMediaBlockedFor(sender)
+    val allowRemoteFetch = !controller.remotePictureBlockedFor(sender)
     MessageSenderAvatarSlot(
         showSenderAvatar = showSenderAvatar,
         title = appState.displayName(sender),
         seed = sender,
-        pictureUrl = appState.contactAvatarSource(sender, controller.boundAccountRef),
+        pictureUrl = conversationSenderAvatarUrl(sender, controller, appState),
         picture =
             if (showSenderAvatar) {
-                rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)
+                rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch, 30.dp)
             } else {
                 null
             },

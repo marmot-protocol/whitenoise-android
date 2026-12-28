@@ -14,6 +14,9 @@ import androidx.compose.runtime.toMutableStateList
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
+import dev.ipf.whitenoise.android.state.planMemberKey
+import dev.ipf.whitenoise.android.ui.chats.newchat.restoredRecipients
+import dev.ipf.whitenoise.android.ui.chats.newchat.savedRecipient
 
 /**
  * The Add members picker's staged recipients and initial admin roles. The picker closes as soon as an invitation is
@@ -66,14 +69,20 @@ private fun GroupAddMemberDraftReconciler(
             selection.none { it.accountIdHex.equals(admin, ignoreCase = true) }
         }
     }
-    // Only the authoritative roster shows who joined; optimistic pending rows do not. A partial success drops the
-    // people who joined and keeps the rest staged for a retry.
+    // Only the authoritative roster and active invite plans show who is settled; optimistic pending rows do not. A
+    // partial success drops the people who joined or are queued in a plan and keeps the rest staged for a retry.
     val rosterReady = controller.memberRosterState == GroupRosterLoadState.READY
-    LaunchedEffect(rosterReady, controller.members, controller.mutationInFlight) {
+    val activePlanInvitees =
+        controller.invitePlans
+            ?.presentation
+            ?.activeInviteeIds
+            .orEmpty()
+    LaunchedEffect(rosterReady, controller.members, activePlanInvitees, controller.mutationInFlight) {
         if (!rosterReady || controller.mutationInFlight) return@LaunchedEffect
         val joined =
             selection.filter { selected ->
-                controller.members.any { it.memberIdHex.equals(selected.accountIdHex, ignoreCase = true) }
+                planMemberKey(selected.accountIdHex) in activePlanInvitees ||
+                    controller.members.any { it.memberIdHex.equals(selected.accountIdHex, ignoreCase = true) }
             }
         if (joined.isEmpty()) return@LaunchedEffect
         selection.removeAll(joined)
@@ -84,24 +93,8 @@ private fun GroupAddMemberDraftReconciler(
 /** Save just the stable picker fields needed to restore an in-progress Add Members selection. */
 internal val AddMemberSelectionSaver =
     listSaver<SnapshotStateList<RecipientSearch.Candidate>, String>(
-        save = { selected ->
-            selected.flatMap { candidate ->
-                listOf(candidate.accountIdHex, candidate.displayName, candidate.npub)
-            }
-        },
-        restore = { saved ->
-            saved
-                .chunked(3)
-                .mapNotNull { fields ->
-                    fields.takeIf { it.size == 3 }?.let {
-                        RecipientSearch.Candidate(
-                            accountIdHex = it[0],
-                            displayName = it[1],
-                            npub = it[2],
-                        )
-                    }
-                }.toMutableStateList()
-        },
+        save = { selected -> selected.flatMap(::savedRecipient) },
+        restore = { saved -> restoredRecipients(saved).toMutableStateList() },
     )
 
 private val InitialAdminSelectionSaver =

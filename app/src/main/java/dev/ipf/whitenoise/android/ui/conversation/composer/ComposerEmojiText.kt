@@ -22,7 +22,7 @@ import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.composerEmojiArtwork
 import dev.ipf.whitenoise.android.ui.identityEmojiInlineId
 import dev.ipf.whitenoise.android.ui.rememberComposerEmojiLibrary
-import dev.ipf.whitenoise.android.ui.rememberEmojiArtPainter
+import dev.ipf.whitenoise.android.ui.rememberEmojiArtPainterOrNull
 import java.util.Locale
 
 /** Marks the visible slot that draws one shortcode's artwork; the item is the shortcode. */
@@ -211,8 +211,10 @@ internal fun rememberMentionIdentityEmoji(
     for (code in codes) {
         key(code) {
             EmojiShortcodes.art(code, custom, emptyMap())?.let { art ->
-                shortcodes += code
-                painters[identityEmojiInlineId(code)] = rememberEmojiArtPainter(art)
+                rememberEmojiArtPainterOrNull(art)?.let { painter ->
+                    shortcodes += code
+                    painters[identityEmojiInlineId(code)] = painter
+                }
             }
         }
     }
@@ -254,7 +256,9 @@ internal fun rememberComposerEmojiPainters(
     val painters = LinkedHashMap<String, Painter>(codes.size)
     for (code in codes) {
         key(code) {
-            composerEmojiArtwork(code, library)?.let { painters[code] = rememberEmojiArtPainter(it) }
+            composerEmojiArtwork(code, library)?.let { art ->
+                rememberEmojiArtPainterOrNull(art)?.let { painters[code] = it }
+            }
         }
     }
     return painters

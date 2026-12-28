@@ -28,9 +28,34 @@
         ]
       },
       {
+        "surface": "GroupHeaderDescription",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "fun GroupHeaderDescription(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "GroupHeaderEditIcon",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "fun GroupHeaderEditIcon(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
         "surface": "GroupHeaderMetadata",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
         "anchor": "fun GroupHeaderMetadata(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "GroupLinkedDevicesStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "fun GroupLinkedDevicesStatus(",
         "test_ids": [
           "GRP-001"
         ]
@@ -62,11 +87,20 @@
         ]
       },
       {
-        "surface": "string:profile_view_picture",
+        "surface": "string:group_account_devices_enabled",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
-        "anchor": "R.string.profile_view_picture",
+        "anchor": "R.string.group_account_devices_enabled",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:profile_view_picture",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "viewPictureButton(",
+        "test_ids": [
+          "GRP-001",
+          "AXY-025"
         ]
       }
     ],
@@ -77,6 +111,14 @@
         "anchor": "R.string.explanation_chat_info_copy_peer_public_key",
         "test_ids": [
           "GRP-042"
+        ]
+      },
+      {
+        "surface": "Group picture Save outlives the picture viewer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "            appState = appState,",
+        "test_ids": [
+          "MED-108"
         ]
       }
     ]

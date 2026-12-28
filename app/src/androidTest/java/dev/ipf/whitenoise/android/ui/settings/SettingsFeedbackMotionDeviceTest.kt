@@ -42,7 +42,7 @@ import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
-import dev.ipf.whitenoise.android.ui.TtsActiveLeafPrefixMatcher
+import dev.ipf.whitenoise.android.ui.TtsActiveLeaves
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlight
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
@@ -306,9 +306,13 @@ private fun sampleDocument() =
 private class CodeWord(
     private val token: String,
 ) : Function2<String, String, TtsLeafHighlight?>,
-    TtsActiveLeafPrefixMatcher {
-    /** Only ancestors of the highlighted code line should follow the spoken word. */
-    override fun hasActiveLeafUnder(pathPrefixes: List<String>): Boolean = pathPrefixes.any { CODE_LEAF.startsWith(it) }
+    TtsActiveLeaves {
+    /** The highlighted code line and its ancestors, the only ones that follow the spoken word. */
+    override val activeLeafIds =
+        CODE_LEAF
+            .split('/')
+            .runningReduce { path, segment -> "$path/$segment" }
+            .toSet()
 
     /** Locate the word only in the expected rendered code leaf. */
     override fun invoke(

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -74,6 +75,26 @@ class Media3PlayerViewReleaseCoverageTest {
         assertTrue(
             Regex("""onRelease\s*=\s*\{\s*playerView\s*->\s*playerView\.player\s*=\s*null\s*}""")
                 .containsMatchIn(networkSurface),
+        )
+    }
+
+    /** Every video surface holds the screen on through its own view, so no owner can release another's hold (#6190). */
+    @Test fun everyVideoSurfaceKeepsTheScreenOnThroughItsOwnView() {
+        val sources = appMainKotlinFiles().associate { it.name to it.readText() }
+        val owner = "ScreenAwakePlayerView.kt"
+        assertEquals(
+            "a plain PlayerView lets the screen lock during playback",
+            setOf(owner),
+            sources.filterValues { Regex("""\bPlayerView\(""").containsMatchIn(it) }.keys,
+        )
+        assertEquals(
+            setOf("DraftVideoPreview.kt", "NostrVideoPlayer.kt", "VideoViewerControls.kt"),
+            sources.filterValues { "ScreenAwakePlayerView(" in it }.keys - owner,
+        )
+        assertEquals(
+            "only recording may hold the screen on through a shared view",
+            setOf(owner, "ConversationCameraActivity.kt", "VoiceRecordingLifecycle.kt"),
+            sources.filterValues { Regex("""\bkeepScreenOn\s*=""").containsMatchIn(it) }.keys,
         )
     }
 

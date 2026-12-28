@@ -36,7 +36,6 @@ internal val LocalRetainedGroupAvatarPixels = staticCompositionLocalOf<RetainedG
 
 /** Scroll offsets are observed in this scope; unchanged row windows do not invalidate list content. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun <T> PreparedVisibleGroupAvatarContent(
     appState: WhiteNoiseAppState,
     rows: List<T>,
@@ -251,7 +250,6 @@ internal fun rememberRetainedGroupAvatarPreparation(
  * cached pictures are available synchronously and cold local reads fill their avatar slots in place.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun PreparedGroupAvatarContent(
     appState: WhiteNoiseAppState,
     assets: List<AvatarAssetFfi>,

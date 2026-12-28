@@ -126,7 +126,12 @@ internal class VoicePlaybackEphemeralHold {
     }
 
     /** True when [file] was revoked by message removal/expiry and must never start playing. */
-    fun isRevoked(file: File): Boolean = EphemeralPlaybackStore.isPurgedByRemoval(file)
+    fun isRevoked(file: File): Boolean =
+        EphemeralPlaybackStore.isPurgedByRemoval(file) ||
+            (isEphemeralPlaybackFileName(file.name) && !EphemeralPlaybackStore.isKnownFile(file))
+
+    /** Reports whether one of the removed paths is the active playback input. */
+    fun ownsAny(paths: Set<String>): Boolean = activeFile?.absolutePath in paths
 
     /** True when a non-transient pause occurs while backgrounded, so the ephemeral voice copy must not linger. */
     fun shouldStopOnPause(): Boolean = activeFile != null && EphemeralPlaybackStore.isAppBackgrounded()

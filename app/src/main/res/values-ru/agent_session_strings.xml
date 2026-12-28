@@ -25,7 +25,12 @@
     <string name="agent_tool_exit_code">Код выхода %1$d</string>
     <string name="agent_item_running">Выполняется</string>
     <string name="agent_tool_cwd">В %1$s</string>
-    <string name="agent_tool_output_cut">Вывод сокращён. Полная длина: %1$d символов.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Вывод сокращён. Полная длина: %1$d символ.</item>
+        <item quantity="few">Вывод сокращён. Полная длина: %1$d символа.</item>
+        <item quantity="many">Вывод сокращён. Полная длина: %1$d символов.</item>
+        <item quantity="other">Вывод сокращён. Полная длина: %1$d символа.</item>
+    </plurals>
     <string name="agent_tool_input">Входные данные</string>
     <string name="agent_tool_output">Вывод</string>
     <string name="agent_approval_answered">Ответ: %1$s</string>
@@ -81,6 +86,7 @@
     <string name="agent_selector_details">Сведения об агенте</string>
     <string name="agent_selector_more_settings">Другие настройки</string>
     <string name="agent_selector_loading">Загрузка…</string>
+    <string name="agent_selector_model_not_reported">Модель пока не указана</string>
     <string name="agent_selector_description_unknown">%1$s. Параметры агента</string>
     <string name="composer_agent_commands">Команды агента</string>
     <string name="agent_command_insert">Вставить команду</string>

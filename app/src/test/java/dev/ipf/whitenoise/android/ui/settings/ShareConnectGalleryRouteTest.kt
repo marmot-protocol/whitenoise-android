@@ -76,6 +76,7 @@ class ShareConnectGalleryRouteTest {
         mount()
         composeRule.runOnIdle { assertFalse(appState.notificationAskMoment.reached) }
         saveAndWait()
+        waitForNotice()
         composeRule.runOnIdle {
             // Saving the profile card is a moment to ask for notifications (#4278).
             assertTrue(appState.notificationAskMoment.reached)
@@ -90,6 +91,7 @@ class ShareConnectGalleryRouteTest {
         provider.updateResult = 0
         mount()
         saveAndWait()
+        waitForNotice()
         composeRule.runOnIdle {
             assertEquals(AppText.Resource(R.string.media_save_failed), appState.toast?.title)
             assertNull(appState.transientNotice)
@@ -138,6 +140,7 @@ class ShareConnectGalleryRouteTest {
         composeRule.runOnIdle { assertNull(appState.transientNotice) }
         gate.countDown()
         waitForCompletion()
+        waitForNotice()
         composeRule.runOnIdle {
             assertEquals(AppText.Resource(R.string.media_saved), appState.transientNotice?.title)
             assertEquals(1, provider.insertCount)
@@ -172,7 +175,7 @@ class ShareConnectGalleryRouteTest {
         composeRule.waitForIdle()
         // waitForCompletion can read the share button before it is redrawn as disabled, so once the insert lands
         // it could return before the save finished and presented its notice.
-        composeRule.waitUntil(10_000) { appState.transientNotice != null }
+        waitForNotice()
         waitForCompletion()
         composeRule.runOnIdle {
             assertEquals(1, provider.insertCount)
@@ -228,6 +231,11 @@ class ShareConnectGalleryRouteTest {
                     .config
                     .contains(SemanticsProperties.Disabled)
         }
+    }
+
+    /** Waits until the save presented its result, which can be a moment after the Share button is enabled again. */
+    private fun waitForNotice() {
+        composeRule.waitUntil(10_000) { appState.transientNotice != null || appState.toast != null }
     }
 
     /** Mounts the production screen over a minimal native identity fixture. */

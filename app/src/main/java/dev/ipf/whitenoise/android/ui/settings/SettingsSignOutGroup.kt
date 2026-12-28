@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Sign out as the last group: a destructive link that opens the production sign-out sheet. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun SignOutGroup(onSignOut: () -> Unit) {
     SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Section)) {
         row("sign_out") { context ->

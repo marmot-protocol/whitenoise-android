@@ -283,6 +283,20 @@ class GlobalSearchResultsRecheckTest {
             assertFalse("the probe runs once per query", shouldProbeAfterFirstPage(controller.state))
         }
 
+    /** A chat whose hide list cannot be read lists nothing, and a recheck once the list opens lists the match. */
+    @Test fun unreadableHideListWithholdsMatchesUntilARecheckAfterRecovery() =
+        runTest {
+            var hides: Set<String>? = null
+            val controller = controller(StoreReader(listOf(record("g", "m", at = 5uL))), hidden = { hides })
+            controller.search(GlobalSearchResultsQuery(needle = "hello"))
+            advanceUntilIdle()
+            assertEquals(emptyList<String>(), keys(controller))
+            hides = emptySet()
+            controller.refresh()
+            advanceUntilIdle()
+            assertEquals(listOf("g:m"), keys(controller))
+        }
+
     @Test fun firstPageWithMatchesDoesNotProbe() =
         runTest {
             val controller = controller(StoreReader(listOf(record("g", "m", at = 5uL))))

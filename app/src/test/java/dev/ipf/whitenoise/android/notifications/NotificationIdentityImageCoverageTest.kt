@@ -83,11 +83,14 @@ class NotificationIdentityImageCoverageTest {
         )
         val loader = appState.functionBody("encryptedGroupIdentityLoader")
         assertTrue("through the group avatar cache", "GroupAvatarImageLoader" in loader)
-        assertTrue("and MDK's encrypted download", "downloadGroupBlossomImage(" in loader)
-        assertTrue("nothing decrypts behind the lock screen", "appLock.screenVisible" in loader)
+        val download = stateSource("GroupPictureDownload.kt").functionBody("downloadGroupPicture")
+        assertTrue("MDK download", "downloadGroupPicture(" in loader && "downloadGroupBlossomImage(" in download)
+        assertTrue("nothing decrypts behind the lock screen", "appLock.coversApp" in loader)
         assertTrue(
-            "remote downloads obey device and app lock",
-            loader.split("notificationRemoteAvatarFetchAllowed()").size - 1 >= 2,
+            "remote downloads obey device and app lock and the chat's own rule",
+            "val mayRequest = notificationPicturePermission(update, checkUrl = false)" in loader &&
+                "allowRemoteFetch = mayRequest" in loader &&
+                "if (mayStart())" in download,
         )
         val ready = appState.functionBody("readyNotificationAvatars")
         assertTrue("the first post reads the row", ".withChatRow(item, update.accountRef)" in ready)
@@ -102,7 +105,7 @@ class NotificationIdentityImageCoverageTest {
         assertDirectShareUsesTheRowsPeer()
         assertTrue(
             "URL pictures through the lock-checked loader with their sender",
-            "latePictureLoader(url, domain, update.sender.accountIdHex, group)" in prepare,
+            "latePictureLoader(url, domain, update, group)" in prepare,
         )
         assertTrue("a refresh needs a missing picture or a peer", "pictures.mayRefresh" in prepare)
         val urlLoader = appState.declaration("private fun WhiteNoiseAppState.latePictureLoader(")

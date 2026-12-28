@@ -132,6 +132,7 @@ class DeviceLinkRequestSafetyTest {
             .performScrollTo()
             .assertIsEnabled()
             .performClick()
+        compose.runOnIdle { assertEquals(0 to 1, declines to devices) }
         compose.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1 to 1, declines to devices) }
     }

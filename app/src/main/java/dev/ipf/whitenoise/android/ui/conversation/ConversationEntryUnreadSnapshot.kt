@@ -43,7 +43,10 @@ internal fun hasSentMessageAfterUnreadBoundary(
             ?.let { id -> timeline.indexOfFirst { it.record.messageIdHex == id } }
             ?.takeIf { it >= 0 }
             ?: return false
-    return timeline.drop(boundaryIndex + 1).any { it.record.isSentFromThisDevice() }
+    for (index in (boundaryIndex + 1) until timeline.size) {
+        if (timeline[index].record.isSentFromThisDevice()) return true
+    }
+    return false
 }
 
 internal fun conversationReadAnchorCandidateIndex(
@@ -121,6 +124,9 @@ private class ConversationEntryUnreadProjectionHolder(
  * Freezes the unread boundary on the first non-empty timeline for one
  * controller. Controller identity is part of the key because the same group id
  * can be open under multiple local accounts with different read watermarks.
+ *
+ * Loaded rows correct an outdated count only when [newestMessageLoaded]. A page that stops earlier holds
+ * part of the backlog, so the projected count stays and the loaded rows only place the divider.
  */
 @Composable
 internal fun rememberConversationEntryUnreadSnapshot(
@@ -130,6 +136,7 @@ internal fun rememberConversationEntryUnreadSnapshot(
     projectionAvailable: Boolean = true,
     timeline: List<TimelineMessage>,
     readAnchorMessageId: String?,
+    newestMessageLoaded: () -> Boolean = { true },
 ): ConversationEntryUnreadSnapshot {
     val currentProjection =
         ConversationEntryUnreadProjection(
@@ -157,17 +164,14 @@ internal fun rememberConversationEntryUnreadSnapshot(
     val entryProjection = projectionHolder.frozen ?: currentProjection
     val snapshot =
         remember(controllerIdentity, entryProjection, timeline.isNotEmpty(), projectionCaptured) {
-            val count =
-                if (timeline.isEmpty()) {
-                    entryProjection.count
-                } else {
-                    reconciledConversationEntryUnreadCount(
-                        projectionUnread = entryProjection.count,
-                        timeline = timeline,
-                        readAnchorMessageId = entryProjection.readAnchorMessageId,
-                    )
-                }
-            val firstUnreadIndex = firstUnreadReceivedIndex(timeline, count)
+            val loadedCount =
+                reconciledConversationEntryUnreadCount(
+                    projectionUnread = entryProjection.count,
+                    timeline = timeline,
+                    readAnchorMessageId = entryProjection.readAnchorMessageId,
+                )
+            val count = if (newestMessageLoaded()) loadedCount else entryProjection.count
+            val firstUnreadIndex = firstUnreadReceivedIndex(timeline, loadedCount)
             ConversationEntryUnreadSnapshot(
                 count = count,
                 projectionCaptured = projectionCaptured,
@@ -225,13 +229,15 @@ private fun rememberAnchorCheckedSnapshot(
     return if (anchorCheck.done) snapshot.copy(firstUnreadMessageId = anchorCheck.firstUnreadMessageId) else snapshot
 }
 
-private fun canCheckAgainstReadAnchor(
+/** Returns true only when both the read anchor and frozen first-unread row are loaded to compare. */
+internal fun canCheckAgainstReadAnchor(
     snapshot: ConversationEntryUnreadSnapshot,
     timeline: List<TimelineMessage>,
 ): Boolean {
-    fun loaded(id: String?) = id != null && timeline.any { it.record.messageIdHex == id }
-    val anchorId = snapshot.readAnchorMessageId
-    val firstUnreadId = snapshot.firstUnreadMessageId
+    val anchorId = snapshot.readAnchorMessageId ?: return false
+    val firstUnreadId = snapshot.firstUnreadMessageId ?: return false
+
+    fun loaded(id: String) = timeline.any { it.record.messageIdHex == id }
     return loaded(anchorId) && (firstUnreadId == anchorId || loaded(firstUnreadId))
 }
 

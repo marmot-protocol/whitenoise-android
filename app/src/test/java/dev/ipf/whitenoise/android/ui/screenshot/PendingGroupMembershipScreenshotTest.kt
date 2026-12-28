@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +31,7 @@ class PendingGroupMembershipScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/pending_group_members_narrow.png")
     }
 
+    /** Renders both pending invite and removal rows inside a tagged surface. */
     private fun render(
         narrow: Boolean = false,
         dark: Boolean = false,
@@ -39,23 +39,22 @@ class PendingGroupMembershipScreenshotTest : ShotsComposeV2Test() {
         rtl: Boolean = false,
         fontScale: Float = 1f,
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
-                Surface(modifier = Modifier.width(if (narrow) 240.dp else 360.dp).testTag(TAG)) {
-                    Column {
-                        PendingGroupMembershipRow(
-                            PendingGroupMembershipActivity(
-                                "invite",
-                                OptimisticGroupRosterMutation.Invite(listOf("Ada", "Grace")),
-                            ),
-                            displayName = { if (narrow) "$it Example of a longer contact nickname" else it },
-                        )
-                        PendingGroupMembershipRow(
-                            PendingGroupMembershipActivity("remove", OptimisticGroupRosterMutation.Remove("Linus")),
-                            displayName = { it },
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(
+            look = ShotsLook(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl),
+            modifier = Modifier.width(if (narrow) 240.dp else 360.dp).testTag(TAG),
+        ) {
+            Column {
+                PendingGroupMembershipRow(
+                    PendingGroupMembershipActivity(
+                        "invite",
+                        OptimisticGroupRosterMutation.Invite(listOf("Ada", "Grace")),
+                    ),
+                    displayName = { if (narrow) "$it Example of a longer contact nickname" else it },
+                )
+                PendingGroupMembershipRow(
+                    PendingGroupMembershipActivity("remove", OptimisticGroupRosterMutation.Remove("Linus")),
+                    displayName = { it },
+                )
             }
         }
     }

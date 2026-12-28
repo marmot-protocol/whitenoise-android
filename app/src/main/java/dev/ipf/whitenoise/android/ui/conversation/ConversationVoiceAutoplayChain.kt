@@ -11,6 +11,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
+import dev.ipf.whitenoise.android.state.cachedHiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.isMessageDeleted
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
@@ -65,7 +67,9 @@ internal fun ConversationVoiceAutoplayChainEffect(
                                 )
                             }.getOrNull() ?: return@launch
                         val source =
-                            controller.voicePlaybackSource(appState, nextMsg.record.messageIdHex, groupTitleCopy)
+                            controller
+                                .takeUnless { it.isVoiceAutoplayRetracted(nextMsg.record.messageIdHex) }
+                                ?.voicePlaybackSource(appState, nextMsg.record.messageIdHex, groupTitleCopy)
                                 ?: run {
                                     EphemeralPlaybackStore.retireIfTracked(file)
                                     return@launch
@@ -87,6 +91,16 @@ internal fun ConversationVoiceAutoplayChainEffect(
     }
 }
 
+/**
+ * Whether [messageId] was hidden, deleted or expired while its voice note was still loading. This asks about the id
+ * because a row can also leave the loaded window through paging, which must not stop autoplay.
+ */
+private fun ConversationController.isVoiceAutoplayRetracted(messageId: String): Boolean =
+    messageId in batchDeletePresentation.pendingLocalHideIds.value ||
+        messageId in appState.cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex) ||
+        isMessageDeleted(messageId) ||
+        isRetainedRowGone(messageId)
+
 /** Reads the current timeline at completion and stops if the completed row has left the window. */
 private fun nextVoiceAutoplayRow(
     controller: ConversationController,
@@ -99,7 +113,7 @@ private fun nextVoiceAutoplayRow(
     var nextIdx = completedIdx + 1
     while (nextIdx < controller.timeline.size &&
         (
-            !conversationTimelineRowVisible(controller.timeline[nextIdx]) ||
+            !controller.isVisibleConversationRow(controller.timeline[nextIdx]) ||
                 MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)
         )
     ) {

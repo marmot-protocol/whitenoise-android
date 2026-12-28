@@ -23,7 +23,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     /** Completed non-destructive sign-out clears geometry only after engine-owned teardown completes. */
     @Test
     fun callerCancellationKeepsNewerExplicitAccountAheadOfAutomaticSuccessor() =
-        runBlocking {
+        runMainLooperTest {
             val explicitRef = "explicit-account"
             additionalAccounts =
                 listOf(
@@ -86,7 +86,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
 
     @Test
     fun nativeCancellationAfterSignedOutCommitsAutomaticSuccessorBeforePropagation() =
-        runBlocking {
+        runMainLooperTest {
             additionalAccounts =
                 listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             signOutFailure = kotlinx.coroutines.CancellationException("native reply cancelled")
@@ -103,7 +103,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
 
     @Test
     fun explicitAccountQueuedDuringNativeSignOutWinsSuccessorAndBecomesReady() =
-        runBlocking {
+        runMainLooperTest {
             val explicitRef = "explicit-account"
             additionalAccounts =
                 listOf(
@@ -130,7 +130,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
 
     @Test
     fun successfulSignOutActivatesRetainedSuccessorInReadyPhase() =
-        runBlocking {
+        runMainLooperTest {
             additionalAccounts =
                 listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             val state = appState(profileReader = { null })
@@ -143,7 +143,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
 
     @Test
     fun retainedCreationReceiptCannotQualifyOrActivateAfterPublicWipe() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             createdIdentity = externalSignerAccount().copy(label = "created", accountIdHex = "cc".repeat(32))
             createdPolicyFailure = java.io.IOException("policy qualification unavailable")
@@ -160,7 +160,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
 
     @Test
     fun cancelledNativeSignOutRetainsAuthoritativeSignedOutCacheWhenRefreshFails() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             signOutFailure = kotlinx.coroutines.CancellationException("native completion reply cancelled")
             persistSignedOutBeforePartialFailure = true
@@ -177,7 +177,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     /** A setup checkpoint read held across a public wipe cannot mount a controller afterwards. */
     @Test
     fun staleSetupSnapshotCannotMountAfterPublicWipe() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             val read = HeldNativeCall<dev.ipf.marmotkit.OnboardingSnapshotFfi?>()
             setupSnapshotReply = read::hold
@@ -200,7 +200,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     /** Recovery binds its first read to the owner that initiated it, even across controller draining. */
     @Test
     fun staleSetupRecoveryReadCannotMutateAfterPublicWipe() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             val read = HeldNativeCall<Boolean>()
             setupRecoveryReply = read::hold
@@ -218,9 +218,19 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             assertNull(state.accountSetup.controller)
         }
 
+    /**
+     * A completed external-signer sign-out takes the normal path: it drops the account's composer geometry and keeps
+     * its private contact pictures for signing back in (#6382).
+     */
     @Test
     fun successfulExternalSignerSignOutUsesTheNormalCompletionPath() =
-        runBlocking {
+        runMainLooperTest {
+            // Listed as signed out, so reconciliation keeps its picture and it cannot succeed the departing account.
+            additionalAccounts =
+                listOf(
+                    externalSignerAccount(signedOut = true)
+                        .copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
+                )
             val appState = appState()
             retainContactPictures(appState)
             retainComposerExpansion(appState)
@@ -234,14 +244,14 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
                 appState.composerExpansionStateRetention.preferenceFor(otherAccountRef, groupId),
             )
             assertNull(appState.activeAccountRef)
-            assertContactPicturesRemovedOnlyForThisAccount(appState)
+            assertContactPicturesKept(appState)
             assertTrue(appState.phase is AppPhase.Onboarding)
         }
 
     /** A failed local alert write cannot leave an account active after native sign-out already completed. */
     @Test
     fun failedProfileAlertCleanupStillCompletesSignOutAndRetriesOnRefresh() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState(profileCleanupFailureContext(throws = false))
             seedProfileAlertChoices(state)
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
@@ -257,7 +267,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     /** Even an exceptional preferences failure must not bypass post-wipe account refresh and safe routing. */
     @Test
     fun exceptionalProfileAlertCleanupStillCompletesWipeAndRefresh() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState(profileCleanupFailureContext(throws = true))
             seedProfileAlertChoices(state)
             assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
@@ -275,7 +285,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     /** An unfinished engine teardown retains both the active session and its composer geometry. */
     @Test
     fun unfinishedEngineTeardownKeepsTheExternalSignerSessionActive() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome =
                 signOutOutcome.copy(
                     localCleanup =
@@ -304,7 +314,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     /** A failed native reply is not proof that the retained identity was durably signed out. */
     @Test
     fun transientEngineFailureRetainsTheActiveSessionUntilNativeSignOutIsConfirmed() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = RuntimeException("native command unavailable")
             val state = appState()
             markReady(state)

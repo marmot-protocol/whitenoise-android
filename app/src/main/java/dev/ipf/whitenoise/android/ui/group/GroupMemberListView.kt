@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.group
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.saveable.Saver
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.core.nameSearchNeedle
+import dev.ipf.whitenoise.android.core.withoutAccents
 import java.text.CollationKey
 import java.text.Collator
 import java.util.Locale
@@ -13,17 +15,24 @@ internal enum class GroupMemberSort { Default, NameAscending, NameDescending }
 /** Which confirmed members the full Members page lists. Pending invitations are never part of the roster. */
 internal enum class GroupMemberRoleFilter { All, Admins, Members }
 
-/** The Members page's transient sort and role filter. The group info preview always uses [DEFAULT]. */
+/** Which members an admin lists by linked-device readiness. */
+internal enum class GroupMemberDeviceFilter { AnyStatus, Ready, NeedsUpdate }
+
+/** The Members page's transient sort and filters. The group info preview always uses [DEFAULT]. */
 @Immutable
 internal data class GroupMemberListView(
     val sort: GroupMemberSort = GroupMemberSort.Default,
     val role: GroupMemberRoleFilter = GroupMemberRoleFilter.All,
+    val devices: GroupMemberDeviceFilter = GroupMemberDeviceFilter.AnyStatus,
 ) {
     val isDefault: Boolean get() = this == DEFAULT
 
     /** Active choices, counted for the filter button's description. */
     val activeCount: Int
-        get() = (if (sort != GroupMemberSort.Default) 1 else 0) + (if (role != GroupMemberRoleFilter.All) 1 else 0)
+        get() =
+            (if (sort != GroupMemberSort.Default) 1 else 0) +
+                (if (role != GroupMemberRoleFilter.All) 1 else 0) +
+                (if (devices != GroupMemberDeviceFilter.AnyStatus) 1 else 0)
 
     companion object {
         val DEFAULT = GroupMemberListView()
@@ -31,12 +40,16 @@ internal data class GroupMemberListView(
         /** Saved by enum name; an unknown name from an older build restores the default. */
         val Saver: Saver<GroupMemberListView, String> =
             Saver(
-                save = { "${it.sort.name}|${it.role.name}" },
+                save = { "${it.sort.name}|${it.role.name}|${it.devices.name}" },
                 restore = { saved ->
-                    val (sort, role) = saved.split('|').let { it.getOrNull(0) to it.getOrNull(1) }
+                    val choices = saved.split('|')
                     GroupMemberListView(
-                        GroupMemberSort.entries.firstOrNull { it.name == sort } ?: GroupMemberSort.Default,
-                        GroupMemberRoleFilter.entries.firstOrNull { it.name == role } ?: GroupMemberRoleFilter.All,
+                        GroupMemberSort.entries.firstOrNull { it.name == choices.getOrNull(0) }
+                            ?: GroupMemberSort.Default,
+                        GroupMemberRoleFilter.entries.firstOrNull { it.name == choices.getOrNull(1) }
+                            ?: GroupMemberRoleFilter.All,
+                        GroupMemberDeviceFilter.entries.firstOrNull { it.name == choices.getOrNull(2) }
+                            ?: GroupMemberDeviceFilter.AnyStatus,
                     )
                 },
             )
@@ -57,7 +70,12 @@ internal data class GroupMemberNames(
     val shownByHex: Map<String, String?>,
     val namedHexes: Set<String>,
     val locale: Locale,
-)
+) {
+    /** The shown names as search compares them, worked out once for all key presses. */
+    val plainByHex: Map<String, String> by lazy {
+        shownByHex.mapValues { (_, shown) -> withoutAccents(shown?.trim().orEmpty()) }
+    }
+}
 
 /** The trimmed search text and, for an identity query, the member key MDK resolved it to. */
 internal data class GroupMemberQuery(
@@ -73,7 +91,7 @@ private const val RANK_KEY = 3
 private const val NO_MATCH = -1
 
 /**
- * The full Members page list: [ordered] (already in #612 order) narrowed by the role filter and the search [query],
+ * The full Members page list: [ordered] (already in #612 order) narrowed by the filters and the search [query],
  * then put in the [view]'s order. A name query lists exact names, then name prefixes, then other substrings; within a
  * rank the view's order holds. An identity query matches only the member whose key MDK resolved, never by name.
  * Name sorts keep you first, list members without a name last, collate names in the user's locale and break ties by
@@ -85,8 +103,10 @@ internal fun arrangeGroupMembers(
     roles: GroupMemberRoles,
     view: GroupMemberListView,
     query: GroupMemberQuery,
+    deviceStatus: GroupMemberDeviceStatus = GroupMemberDeviceStatus.Hidden,
 ): List<AppGroupMemberRecordFfi> {
     val needle = query.text.trim()
+    val nameNeedle = nameSearchNeedle(needle)
     val resolvedHex = query.resolvedHex
     if (view.isDefault && needle.isEmpty()) return ordered
     val identityQuery = needle.isNotEmpty() && GroupMemberIdentitySearch.isIdentityQuery(needle)
@@ -100,17 +120,18 @@ internal fun arrangeGroupMembers(
     val candidates = ArrayList<ArrangedMember>(ordered.size)
     ordered.forEachIndexed { position, member ->
         if (!view.role.admits(roles.isAdmin(member))) return@forEachIndexed
+        if (!deviceStatus.admits(view.devices, member.memberIdHex, roles.isSelf(member))) return@forEachIndexed
         val shown = names.shownByHex[member.memberIdHex]?.trim().orEmpty()
         val rank =
             when {
                 needle.isEmpty() -> RANK_EXACT
                 identityQuery ->
-                    if (resolvedHex != null && member.memberIdHex.equals(resolvedHex, ignoreCase = true)) {
+                    if (member.memberIdHex.equals(resolvedHex, ignoreCase = true)) {
                         RANK_KEY
                     } else {
                         NO_MATCH
                     }
-                else -> nameRank(shown, needle)
+                else -> nameRank(names.plainByHex[member.memberIdHex].orEmpty(), nameNeedle)
             }
         if (rank != NO_MATCH) {
             val named = shown.isNotEmpty() && member.memberIdHex in names.namedHexes
@@ -129,7 +150,10 @@ private fun GroupMemberRoleFilter.admits(admin: Boolean): Boolean =
         GroupMemberRoleFilter.Members -> !admin
     }
 
-/** Char-wise case-insensitive like the roster search always was, so a Turkish İ still matches i in any locale. */
+/**
+ * How well [title] matches [needle], both without accents. Char-wise case-insensitive like the roster search always
+ * was, so a Turkish İ still matches i in any locale.
+ */
 private fun nameRank(
     title: String,
     needle: String,

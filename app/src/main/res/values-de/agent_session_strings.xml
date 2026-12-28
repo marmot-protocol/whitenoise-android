@@ -25,7 +25,10 @@
     <string name="agent_tool_exit_code">Exit-Code %1$d</string>
     <string name="agent_item_running">Läuft</string>
     <string name="agent_tool_cwd">Ordner: %1$s</string>
-    <string name="agent_tool_output_cut">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</item>
+        <item quantity="other">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</item>
+    </plurals>
     <string name="agent_tool_input">Eingabe</string>
     <string name="agent_tool_output">Ausgabe</string>
     <string name="agent_approval_answered">Beantwortet: %1$s</string>
@@ -79,6 +82,7 @@
     <string name="agent_selector_details">Agent-Details</string>
     <string name="agent_selector_more_settings">Weitere Einstellungen</string>
     <string name="agent_selector_loading">Wird geladen…</string>
+    <string name="agent_selector_model_not_reported">Modell noch nicht gemeldet</string>
     <string name="agent_selector_description_unknown">%1$s. Agent-Optionen</string>
     <string name="composer_agent_commands">Agent-Befehle</string>
     <string name="agent_command_insert">Befehl einfügen</string>

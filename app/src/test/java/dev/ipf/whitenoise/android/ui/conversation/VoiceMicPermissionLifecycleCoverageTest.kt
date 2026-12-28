@@ -23,8 +23,8 @@ import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.composer.MicHoldButton
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -70,7 +70,7 @@ class VoiceMicPermissionLifecycleCoverageTest {
         val appState =
             WhiteNoiseAppState(
                 context = app,
-                draftStore = DraftStore(NoOpDrafts),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accounts = emptyList(),
                 activeAccountRef = "account",
                 accountIdHexResolver = { null },
@@ -322,15 +322,6 @@ class VoiceMicPermissionLifecycleCoverageTest {
             scope = scope,
             io = dispatcher,
         )
-
-    private object NoOpDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }
 
 private class MicPermissionRegistry :

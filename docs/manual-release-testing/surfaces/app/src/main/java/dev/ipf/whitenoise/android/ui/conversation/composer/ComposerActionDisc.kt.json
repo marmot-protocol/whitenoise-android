@@ -13,9 +13,9 @@
         ]
       },
       {
-        "surface": "ComposerTranslationSendSlot",
+        "surface": "ComposerSendProgressSlot",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerActionDisc.kt",
-        "anchor": "internal fun ComposerTranslationSendSlot(",
+        "anchor": "internal fun ComposerSendProgressSlot(",
         "test_ids": [
           "CON-045"
         ]

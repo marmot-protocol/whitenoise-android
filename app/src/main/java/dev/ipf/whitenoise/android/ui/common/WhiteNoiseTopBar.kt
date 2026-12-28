@@ -39,7 +39,6 @@ enum class WhiteNoiseTopBarNavigation { Back, Close, None }
  * [navigationAccessory] sits right after it, for a page that shows which account it acts as.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun WhiteNoiseTopBar(
     title: String,

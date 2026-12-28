@@ -34,28 +34,29 @@ class AttachmentCollectionRetryCoverageTest {
     /** The chunk changes ownership before its failed bubble is removed, while native admission is excluded. */
     @Test
     fun tokenReplacementAndWithdrawalShareTheCommitLock() {
-        val cancel =
-            appModuleSource("$mainSource/state/ConversationControllerOptimisticSend.kt")
-                .functionBody("cancelOptimisticSendResult")
-        assertTrue(holdsOwnershipThroughWithdrawal(cancel))
-        assertFalse(holdsOwnershipThroughWithdrawal(cancel.replace("if (!beforeWithdrawal())", "if (false)")))
-        val ignoredRefusal = cancel.replace("return@withGroupCommitLock Result.failure", "Result.failure")
-        assertFalse(holdsOwnershipThroughWithdrawal(ignoredRefusal))
+        val source = appModuleSource("$mainSource/state/ConversationControllerOptimisticSend.kt")
+        val cancel = source.functionBody("cancelOptimisticSendResult")
+        val withdraw = source.functionBody("withdrawUnadmittedSend")
+        assertTrue(holdsOwnershipThroughWithdrawal(cancel, withdraw))
+        val noGuard = withdraw.replace("if (!beforeWithdrawal())", "if (false)")
+        assertFalse(holdsOwnershipThroughWithdrawal(cancel, noGuard))
+        val ignoredRefusal = withdraw.replace("return Result.failure", "Result.failure")
+        assertFalse(holdsOwnershipThroughWithdrawal(cancel, ignoredRefusal))
+        val ownerNotAsked = cancel.replace("beforeWithdrawal)", "{ true })")
+        assertFalse(holdsOwnershipThroughWithdrawal(ownerNotAsked, withdraw))
     }
 
     /** A guard outside the lock or after removal cannot stop a stale retry. */
-    private fun holdsOwnershipThroughWithdrawal(body: String): Boolean {
-        val lock = body.indexOf("withGroupCommitLock(account, group.groupIdHex) {")
+    private fun holdsOwnershipThroughWithdrawal(
+        cancel: String,
+        withdraw: String,
+    ): Boolean {
+        val lock = cancel.indexOf("withGroupCommitLock(account, group.groupIdHex) {")
         if (lock < 0) return false
-        val locked = body.kotlinBlockFrom(body.indexOf('{', lock), "optimistic send commit lock")
-        val guard = locked.indexOf("if (!beforeWithdrawal())")
-        val remove = locked.indexOf("removeCancelledOptimisticSend(")
-        val refusal =
-            if (guard >= 0 && remove > guard) {
-                locked.kotlinBlockFrom(locked.indexOf('{', guard), "withdrawal refusal")
-            } else {
-                ""
-            }
-        return "return@withGroupCommitLock Result.failure" in refusal
+        val locked = cancel.kotlinBlockFrom(cancel.indexOf('{', lock), "optimistic send commit lock")
+        val refusal = withdraw.indexOf("if (!beforeWithdrawal()) return Result.failure(")
+        return "withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)" in locked &&
+            refusal in 0 until withdraw.indexOf("optimisticSendPhases[optimisticKey] =") &&
+            refusal < withdraw.indexOf("removeCancelledOptimisticSend(")
     }
 }

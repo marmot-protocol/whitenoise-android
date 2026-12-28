@@ -48,10 +48,13 @@ class AgentQuestionPickConcurrencyTest {
         runTest {
             var revision = 1L
             val editor =
-                ComposerTextState(TextFieldValue("typed")) {
-                    val original = revision
-                    return@ComposerTextState { revision == original }
-                }
+                ComposerTextState(
+                    TextFieldValue("typed"),
+                    captureAnswerDraft = {
+                        val original = revision
+                        return@ComposerTextState { revision == original }
+                    },
+                )
             val saved = mutableListOf<String>()
             val draft = AgentAnswerDraft(editor) { value, _ -> saved += value.text }
             val read = CompletableDeferred<Boolean>()

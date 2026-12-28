@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unlock_cancelled">解锁已取消。未做任何更改。</string>
+    <string name="device_unlock_interrupted">解锁已中断。请重试。</string>
+    <string name="device_unlock_failed">无法确认解锁。请重试。</string>
+</resources>

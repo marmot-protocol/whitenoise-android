@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -22,6 +25,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
 import dev.ipf.whitenoise.android.ui.ttsSentenceLeafAndRowActions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,6 +78,33 @@ class TtsSentenceAccessibilityTest {
         composeRule.onNodeWithText("4. Four.").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(paragraphs.getValue("second")[1]), selected)
+    }
+
+    /** Leaves recompose for spoken words, and none of them may collect the whole message's sentences again (#5955). */
+    @Test
+    fun spokenWordsReuseTheMergedSentenceList() {
+        var reads = 0
+        val paragraphs =
+            (0 until 20).associate { index ->
+                "p$index" to CountedChoices(TtsSentenceChoice("r", "s$index", index, "Line $index.")) { reads++ }
+            }
+        val owner = TtsSentenceActions({ leafId, _ -> paragraphs.getValue(leafId) }, { true })
+        var word by mutableIntStateOf(0)
+        composeRule.setThemed {
+            paragraphs.keys.forEach { leafId ->
+                val actions = ttsSentenceLeafAndRowActions(leafId, leafId, owner).row
+                Text("$leafId word $word", Modifier.semantics { customActions = actions })
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue("the merged list must be built once", reads > 0)
+        reads = 0
+        repeat(5) {
+            composeRule.runOnIdle { word++ }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("p19 word 5").assertExists()
+        assertEquals(0, reads)
     }
 
     @Test
@@ -158,5 +189,19 @@ class TtsSentenceAccessibilityTest {
         }
         composeRule.waitForIdle()
         assertEquals(listOf(choice), selected)
+    }
+
+    /** One leaf's sentence, reporting every time something walks through the list. */
+    private class CountedChoices(
+        private val choice: TtsSentenceChoice,
+        private val onRead: () -> Unit,
+    ) : AbstractList<TtsSentenceChoice>() {
+        override val size = 1
+
+        /** Returns the only sentence and counts the read. */
+        override fun get(index: Int): TtsSentenceChoice {
+            onRead()
+            return choice
+        }
     }
 }

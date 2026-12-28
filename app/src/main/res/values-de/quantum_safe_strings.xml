@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Bereit für Quantensicherheit</string>
-    <string name="quantum_safe_ready_details">Dieses Gerät ist bereit für quantensicher verschlüsselte Chats.</string>
+    <string name="quantum_safe_ready">Bereit für quantensichere Chats</string>
+    <string name="quantum_safe_ready_details">Dieses Gerät ist umgestellt. Neue Chats können quantensicher sein, wenn auch alle anderen darin umgestellt haben.</string>
     <string name="quantum_safe_badge">Quantensicher</string>
-    <string name="classical_badge">Klassisch</string>
+    <string name="classical_badge">Standard</string>
     <string name="key_package_current_slots">Dieses Gerät</string>
+    <string name="key_package_device_checking">Dieses Gerät wird geprüft…</string>
+    <string name="key_package_device_ready_detail">Chats werden umgestellt, sobald alle jedes Gerät aktualisiert haben.</string>
+    <string name="key_package_device_not_published">Noch nicht auf quantensicher umgestellt</string>
+    <string name="key_package_device_not_published_detail">Lass White Noise geöffnet und online, während dieses Gerät umgestellt wird.</string>
+    <string name="key_package_device_unavailable">Gerätestatus nicht verfügbar</string>
+    <string name="key_package_device_failed">Dieses Gerät konnte nicht geprüft werden</string>
+    <string name="key_package_device_refresh_detail">Aktualisiere, um erneut zu prüfen.</string>
     <string name="key_package_other_relay">Weitere Schlüsselpakete</string>
     <string name="key_package_status_published">Veröffentlicht</string>
     <string name="key_package_status_not_published">Nicht veröffentlicht</string>
@@ -12,12 +19,18 @@
     <string name="key_package_previous_key">Vorheriger Schlüssel</string>
     <string name="key_package_d_tag">d-Tag</string>
     <string name="key_package_quantum_safe_key">Quantensicherer Schlüssel</string>
+    <string name="chat_encryption">Chat-Verschlüsselung</string>
+    <string name="chat_encryption_loading">Wird geladen…</string>
+    <string name="chat_encryption_status_unavailable">Status nicht verfügbar</string>
     <string name="chat_encryption_quantum_safe_title">Quantensichere Verschlüsselung</string>
+    <string name="chat_encryption_standard">Standard-Ende-zu-Ende-Verschlüsselung</string>
     <string name="chat_encryption_upgrading_title">Aktualisierung auf quantensicher…</string>
-    <string name="chat_encryption_upgrading_subtitle">Wartet auf den aktualisierten Chat.</string>
-    <string name="chat_encryption_unavailable_title">Quantensicheres Upgrade nicht verfügbar</string>
-    <string name="chat_encryption_not_received_subtitle">Der aktualisierte Chat ist nicht angekommen.</string>
+    <string name="chat_encryption_upgrading_subtitle">Warten auf die neue Version dieses Chats.</string>
+    <string name="chat_encryption_unavailable_title">Umstellung nicht abgeschlossen</string>
+    <string name="chat_encryption_not_received_subtitle">Der umgestellte Chat ist noch nicht auf diesem Gerät angekommen.</string>
+    <string name="chat_encryption_dismissed_subtitle">Du wartest nicht mehr auf den umgestellten Chat.</string>
+    <string name="required_components_detail">Was die Apps aller Mitglieder für diesen Chat unterstützen sollen. Das zeigt nicht, welche Verschlüsselung verwendet wird.</string>
     <string name="mls_component_unknown">Unbekannt</string>
-    <string name="explanation_settings_quantum_safe_badge">Zeigt an, ob dieses Gerät ein veröffentlichtes quantensicheres Schlüsselpaket besitzt.</string>
+    <string name="explanation_settings_quantum_safe_badge">Zeigt, dass dieses Gerät quantensicheren Chats beitreten kann.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Fingerabdruck des quantensicheren Kontoschlüssels in diesem Schlüsselpaket.</string>
 </resources>

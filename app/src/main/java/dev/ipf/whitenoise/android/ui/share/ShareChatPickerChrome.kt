@@ -50,10 +50,14 @@ import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
 
+/** More than three lines hold on any screen; laying out a whole very long text stalls the picker (#6461). */
+internal const val SHARE_PREVIEW_MAX_CHARS = 2_000
+
 /**
  * Summarizes the pending share without changing its payload. [compact] limits
  * the preview to one line so the destination list remains usable above the IME;
- * the regular layout allows three lines and both ellipsize overflow.
+ * the regular layout allows three lines and both ellipsize overflow. Only the
+ * first [SHARE_PREVIEW_MAX_CHARS] characters are laid out.
  */
 @Composable
 internal fun ShareChatPickerPreview(
@@ -69,7 +73,7 @@ internal fun ShareChatPickerPreview(
         modifier = modifier,
     ) {
         Text(
-            text = sharePickerPreviewText(previewText, attachmentCount),
+            text = sharePickerPreviewText(previewText.take(SHARE_PREVIEW_MAX_CHARS), attachmentCount),
             style = MaterialTheme.typography.bodyMedium,
             maxLines = if (compact) 1 else 3,
             overflow = TextOverflow.Ellipsis,

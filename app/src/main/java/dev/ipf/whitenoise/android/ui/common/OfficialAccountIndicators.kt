@@ -42,7 +42,6 @@ private val OfficialBadgeCompactIconSize = 12.dp
  * `primary`/`onPrimary` capsule with the localized "Official" label so neither a display-name emoji nor the
  * muted `onSurfaceVariant` NIP-05 checkmark can be mistaken for an official account marker.
  */
-@Suppress("FunctionNaming")
 @Composable
 fun OfficialVerifiedBadge(
     modifier: Modifier = Modifier,
@@ -85,7 +84,6 @@ fun OfficialVerifiedBadge(
 }
 
 /** High-contrast caution callout shown when an unverified account mimics White Noise, Marmot, or support. */
-@Suppress("FunctionNaming")
 @Composable
 fun BrandImpersonationBanner(modifier: Modifier = Modifier) {
     WhiteNoiseCallout(
@@ -98,7 +96,6 @@ fun BrandImpersonationBanner(modifier: Modifier = Modifier) {
 }
 
 /** Renders either [OfficialVerifiedBadge] or [BrandImpersonationBanner] for a resolved account identity. */
-@Suppress("FunctionNaming")
 @Composable
 fun OfficialAccountTrustStatus(
     accountIdHexOrNpub: String?,

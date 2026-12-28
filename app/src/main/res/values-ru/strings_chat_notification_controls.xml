@@ -2,7 +2,7 @@
 <resources>
     <string name="notification_alerts_on_device">Уведомления на этом устройстве</string>
     <string name="notification_system_blocked">Заблокировано в настройках Android</string>
-    <string name="notification_alerts_detail">Выберите уведомления для этого устройства. При паузе обычных уведомлений включённые упоминания остаются разрешены. Уведомления об участии в группе имеют отдельные настройки.</string>
-    <string name="notification_pause_ordinary_alerts">Приостановить обычные уведомления</string>
+    <string name="notification_alerts_detail">Выберите уведомления для этого устройства. Если отключить уведомления чата, упоминания тоже не будут приходить. Чтобы получать только упоминания, не отключайте уведомления чата и оставьте включённым только пункт «Упоминания». Уведомления об участии в группе имеют отдельные настройки.</string>
+    <string name="notification_pause_ordinary_alerts">Отключить уведомления чата</string>
     <string name="notification_alert_paused">Приостановлено, пока чат заглушён</string>
 </resources>

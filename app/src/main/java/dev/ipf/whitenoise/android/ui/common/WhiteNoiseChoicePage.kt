@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.DialogProperties
+import dev.ipf.whitenoise.android.core.nameSearchNeedle
+import dev.ipf.whitenoise.android.core.withoutAccents
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -55,7 +57,7 @@ internal data class WhiteNoisePageChoice<T>(
  * A [pinned] row, such as a setting's Default, stays above the search field: it never scrolls away or filters out,
  * and its tag uses [PINNED_CHOICE_INDEX].
  */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun <T> WhiteNoiseChoicePage(
     title: String,
@@ -66,7 +68,7 @@ internal fun <T> WhiteNoiseChoicePage(
     modifier: Modifier = Modifier,
     searchPlaceholder: String? = null,
     matches: (WhiteNoisePageChoice<T>, String) -> Boolean = { choice, query ->
-        choice.title.contains(query, ignoreCase = true)
+        withoutAccents(choice.title).contains(nameSearchNeedle(query), ignoreCase = true)
     },
     rowTag: (Int, T) -> String = { index, _ -> "choice_page.row.$index" },
     searchTag: String = WHITE_NOISE_CHOICE_PAGE_SEARCH_TAG,
@@ -141,7 +143,6 @@ private fun choicePageListModifier(count: Int): Modifier =
         .semantics { collectionInfo = CollectionInfo(count, 1) }
 
 /** One radio row of a [WhiteNoiseChoicePage]: a tap runs [onChosen] immediately and closes the page. */
-@Suppress("FunctionNaming")
 @Composable
 private fun <T> PopupSurfaceMotion.ChoicePageRow(
     choice: WhiteNoisePageChoice<T>,

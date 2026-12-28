@@ -61,8 +61,19 @@ internal class ChatContextMenuOwner {
         }
     }
 
+    /**
+     * Hands the menu over when the list stops accepting input. That cancels the hold that opened it, so no release
+     * follows and the menu would otherwise stay unusable under a finger that rests on a moving list.
+     */
+    @Composable
+    @NonRestartableComposable
+    fun CancelledHoldEffect(acceptsInput: () -> Boolean) {
+        LaunchedEffect(this, acceptsInput) {
+            snapshotFlow { pointerHeld && !acceptsInput() }.collect { cancelled -> if (cancelled) pointerHeld = false }
+        }
+    }
+
     /** Dismisses the current opening when its row leaves the viewport after the pointer is released. */
-    @Suppress("FunctionNaming")
     @Composable
     @NonRestartableComposable
     fun AnchorViewportEffect(

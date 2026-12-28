@@ -253,6 +253,8 @@ class WhiteNoiseAppStatePreferencesTest {
         assertNull(contactNicknameAccountRefForAccess(null, accounts, "contact-a"))
         assertNull(contactNicknameAccountRefForAccess("account-a", accounts, "self-a"))
         assertNull(contactNicknameAccountRefForAccess("account-a", accounts, "SELF-A"))
+        assertEquals("account-a", contactNicknameAccountRefForAccess("account-a", accounts, "SELF-B"))
+        assertEquals("account-b", contactNicknameAccountRefForAccess("account-b", accounts, "self-a"))
         ContactNicknamePreferences.writeNickname(preferences, "account-a", "contact-a", "Alex Cousin")
         ContactNicknamePreferences.writeNickname(preferences, "account-b", "contact-a", "Alex Coworker")
         val activeAccountForContact = contactNicknameAccountRefForAccess("account-a", accounts, "contact-a")

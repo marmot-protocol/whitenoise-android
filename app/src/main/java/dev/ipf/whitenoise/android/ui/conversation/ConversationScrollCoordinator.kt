@@ -350,11 +350,10 @@ internal class ConversationScrollCoordinator(
         replacesPlacedReadingStart: Boolean,
     ) {
         if (foregroundRestorePending || userGestureInProgress) return
-        val jump = mode as? ConversationScrollMode.ProgrammaticJump
-        val sendAlreadyOwnsScroll = jump?.reason == ConversationScrollReason.Send && jump.targetMessageId == null
-        if (!sendAlreadyOwnsScroll) {
+        if (!acceptedSendOwnsScroll) {
+            val reason = (mode as? ConversationScrollMode.ProgrammaticJump)?.reason
             val landingOwnsScroll =
-                mode is ConversationScrollMode.ReadingHistory || jump?.reason == ConversationScrollReason.ViewportChange
+                mode is ConversationScrollMode.ReadingHistory || reason == ConversationScrollReason.ViewportChange
             val replacesLanding = replacesPlacedReadingStart && landingOwnsScroll
             if (!replacesLanding && !isFollowingTailThroughPassiveCorrection) return
             // Retire passive work and the old placement before structure effects can put it back.
@@ -362,7 +361,15 @@ internal class ConversationScrollCoordinator(
             setSettledMode(ConversationScrollMode.FollowingTail)
         }
         // An existing Send command can still finish paging and settle the measured tail.
-        writer.requestTailOnNextMeasure(index.coerceAtLeast(0))
+        writer.requestItemOnNextMeasure(index.coerceAtLeast(0))
+    }
+
+    /** Lays a search result out where it will land, before its jump can measure the rows it brought and center it. */
+    fun requestSearchResultOnNextMeasure(
+        index: Int,
+        scrollOffset: Int,
+    ) {
+        if (!foregroundRestorePending && !userGestureInProgress) writer.requestItemOnNextMeasure(index, scrollOffset)
     }
 
     /**
@@ -671,12 +678,4 @@ internal class ConversationScrollCoordinator(
             }
         }
     }
-}
-
-/** Rejects transient command modes where a durable post-command intent is required. */
-private fun ConversationScrollMode.requireSettled(): ConversationScrollMode {
-    require(this is ConversationScrollMode.FollowingTail || this is ConversationScrollMode.ReadingHistory) {
-        "Transient scroll mode cannot be persisted: $this"
-    }
-    return this
 }

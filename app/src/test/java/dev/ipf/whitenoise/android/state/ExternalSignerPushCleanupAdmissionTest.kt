@@ -4,7 +4,6 @@ import android.os.Looper
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,7 +34,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     }
 
     private fun assertCancelledSignOutBookkeeping(queueExplicit: Boolean) =
-        kotlinx.coroutines.runBlocking {
+        runMainLooperTest {
             val backing =
                 context.getSharedPreferences("cancelled-admitted-signout", android.content.Context.MODE_PRIVATE)
             backing.edit().clear().commit()
@@ -150,7 +149,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** A confirmed still-signed-in native partial outcome retains Android ownership without enabling push. */
     @Test
     fun partialCleanupWithConfirmedSignedInRetainsOwnerAndUnrelatedMarker() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome =
                 signOutOutcome.copy(localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "teardown failed"))
             val store = PushTokenStore.create(context)
@@ -166,7 +165,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** A successful Android journal never substitutes for native false authority. */
     @Test
     fun committedJournalWithFailedNativeDisableRetainsOwnerAndSkipsSignOut() =
-        runBlocking {
+        runMainLooperTest {
             nativeDisableFailure = java.io.IOException("scripted native failure")
             val state = appState()
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, state.signOutActiveAccount())
@@ -179,7 +178,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** The mocked signOut does not mutate push, so only the preceding setter can establish this postcondition. */
     @Test
     fun committedJournalStillRequiresNativeFalseBeforeSignOut() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
             assertEquals(listOf("disable", "signOut"), nativeCallOrder)
@@ -190,7 +189,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** Already-disabled delivery stays disabled; cleanup never compensates by enabling it. */
     @Test
     fun alreadyDisabledNativeDeliveryIsNeverEnabledByLogout() =
-        runBlocking {
+        runMainLooperTest {
             nativePushEnabled = false
             val state = appState()
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
@@ -201,7 +200,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** Native cleanup can report failure after its signed-out bit committed; Android follows authoritative readback. */
     @Test
     fun partialCleanupAfterNativeSignedOutStillDeactivatesAndroidWithoutClaimingComplete() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome =
                 signOutOutcome.copy(localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"))
             persistSignedOutBeforePartialFailure = true
@@ -215,7 +214,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** An unconfirmed native partial result cannot be described as a live or completed native session. */
     @Test
     fun partialCleanupWithUnreadableNativeStateRetainsUnknownOwner() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome =
                 signOutOutcome.copy(localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"))
             listAccountsFailure = java.io.IOException("readback unavailable")
@@ -228,7 +227,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** A confirmed native transaction admits logout despite failed Android journal acknowledgement. */
     @Test
     fun nativeDisableFallbackPreservesAuthoritativeSignOutCompletion() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState(pushTokenStore = unavailablePushStore())
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
             assertEquals(1, nativeDisableCalls.get())
@@ -242,7 +241,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** Durable push-disable intent does not prove native sign-out when the runtime is unavailable. */
     @Test
     fun committedJournalRetainsSessionWithoutNativeSignOutAuthority() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             WhiteNoiseAppState::class.java
                 .getDeclaredField("marmotRuntime")
@@ -257,7 +256,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** Total durable-storage failure retains the account, history owner, and native session. */
     @Test
     fun failedJournalAndNativeDisableDoNotAdmitSignOut() =
-        runBlocking {
+        runMainLooperTest {
             nativeDisableFailure = java.io.IOException("scripted native failure")
             val state = appState(pushTokenStore = unavailablePushStore())
             retainComposerExpansion(state)
@@ -274,7 +273,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** An enabled response is not durable native cleanup authority. */
     @Test
     fun enabledNativeResponseCannotAdmitSignOut() =
-        runBlocking {
+        runMainLooperTest {
             nativeDisableReturnsEnabled = true
             val state = appState(pushTokenStore = unavailablePushStore())
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, state.signOutActiveAccount())
@@ -285,7 +284,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     /** Cancellation of an unknown native disable must not fall through into local teardown. */
     @Test
     fun cancelledNativeDisableRetainsSessionAndPropagatesCancellation() =
-        runBlocking {
+        runMainLooperTest {
             nativeDisableFailure = kotlinx.coroutines.CancellationException("scripted cancellation")
             val state = appState(pushTokenStore = unavailablePushStore())
             var cancelled = false

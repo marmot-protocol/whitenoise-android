@@ -9,7 +9,6 @@ import dev.ipf.whitenoise.android.ui.theme.amoledRowSeamColor
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /** Horizontal separator for app chrome, with the same muted AMOLED color as connected rows. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AppDivider(
     modifier: Modifier = Modifier,

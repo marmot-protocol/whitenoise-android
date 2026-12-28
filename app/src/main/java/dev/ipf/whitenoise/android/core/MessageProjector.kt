@@ -158,7 +158,7 @@ object MessageProjector {
     private val KindReaction = 7uL
     private val KindChat = 9uL
     private val KindEdit = 1009uL
-    private const val KindPoll = 1068uL
+    internal const val KindPoll = 1068uL
     private const val KindAgentOperation = 1202uL
     private val KindGroupSystem = 1210uL
 
@@ -430,19 +430,46 @@ object MessageProjector {
         editedText: String? = null,
         cachedAttachmentIndices: Set<Int> = emptySet(),
         nowSeconds: ULong,
+    ): ForwardEligibility =
+        forwardEligibility(
+            message = message,
+            accepted = MessageAttachments.indexed(mediaReferences),
+            rejected = emptyList(),
+            editedText = editedText,
+            cachedAttachmentIndices = cachedAttachmentIndices,
+            retainedLocalOnlyIndices = emptySet(),
+            nativeSourceMessageIdHex = null,
+            nowSeconds = nowSeconds,
+        )
+
+    /** Outcome-aware forward eligibility supporting verified owner-scoped retained local-only slots. */
+    @Suppress("LongParameterList")
+    internal fun forwardEligibility(
+        message: AppMessageRecordFfi,
+        accepted: List<IndexedAttachment>,
+        rejected: List<IndexedRejection>,
+        editedText: String? = null,
+        cachedAttachmentIndices: Set<Int> = emptySet(),
+        retainedLocalOnlyIndices: Set<Int> = emptySet(),
+        nativeSourceMessageIdHex: String? = null,
+        nowSeconds: ULong,
     ): ForwardEligibility {
         val mediaTagCount = message.tags.count { it.values.firstOrNull() == ImetaTag }
-        val carriesMedia = mediaTagCount > 0 || mediaReferences.isNotEmpty()
+        val carriesMedia = mediaTagCount > 0 || accepted.isNotEmpty() || rejected.isNotEmpty()
         val initialBlock = forwardInitialBlockReason(message, nowSeconds)
         return when {
             initialBlock != null -> ForwardEligibility.Blocked(initialBlock)
             carriesMedia ->
-                forwardMediaEligibility(
+                evaluateForwardMediaEligibility(
                     message = message,
-                    mediaReferences = mediaReferences,
+                    accepted = accepted,
+                    rejected = rejected,
                     mediaTagCount = mediaTagCount,
                     editedText = editedText,
                     cachedAttachmentIndices = cachedAttachmentIndices,
+                    retainedLocalOnlyIndices = retainedLocalOnlyIndices,
+                    nativeSourceMessageIdHex = nativeSourceMessageIdHex,
+                    restrictedMediaForwardingTags = RestrictedMediaForwardingTags,
                 )
             else -> forwardTextEligibility(message, editedText)
         }
@@ -493,51 +520,12 @@ object MessageProjector {
         return when {
             body == null -> ForwardEligibility.Blocked(ForwardBlockedReason.Unsupported)
             exceedsOutgoingMessageLimit(body.trim()) -> ForwardEligibility.Blocked(ForwardBlockedReason.TooLong)
-            else ->
-                ForwardEligibility.Eligible(
-                    ForwardMessagePayload.Text(
-                        sourceGroupIdHex = message.groupIdHex,
-                        sourceMessageIdHex = message.messageIdHex,
-                        text = body,
-                    ),
-                )
+            else -> ForwardEligibility.Eligible(forwardTextPayload(message, body))
         }
     }
 
-    private fun forwardMediaEligibility(
-        message: AppMessageRecordFfi,
-        mediaReferences: List<MediaAttachmentReferenceFfi>,
-        mediaTagCount: Int,
-        editedText: String?,
-        cachedAttachmentIndices: Set<Int>,
-    ): ForwardEligibility {
-        val blockedReason =
-            when {
-                message.tags.any { it.values.firstOrNull() in RestrictedMediaForwardingTags } ->
-                    ForwardBlockedReason.RestrictedAttachment
-                mediaReferences.isEmpty() || mediaReferences.size != mediaTagCount ->
-                    ForwardBlockedReason.MalformedAttachment
-                mediaReferences.withIndex().any { (index, reference) ->
-                    forwardMediaNeedsLocalBytes(reference) && index !in cachedAttachmentIndices
-                } -> ForwardBlockedReason.UnavailableAttachment
-                mediaCaption(message, editedText ?: message.plaintext)
-                    ?.let { exceedsOutgoingMessageLimit(it.trim()) } == true -> ForwardBlockedReason.TooLong
-                else -> null
-            }
-        if (blockedReason != null) return ForwardEligibility.Blocked(blockedReason)
-        return ForwardEligibility.Eligible(
-            ForwardMessagePayload.Media(
-                sourceGroupIdHex = message.groupIdHex,
-                sourceMessageIdHex = message.messageIdHex,
-                caption = mediaCaption(message, editedText ?: message.plaintext),
-                attachments =
-                    mediaReferences.mapIndexed { index, reference ->
-                        ForwardAttachmentSource(index, reference)
-                    },
-                expiresAtSeconds = message.retentionExpiresAt,
-            ),
-        )
-    }
+    /** Exposes the trimmed outgoing length cap for [evaluateForwardMediaEligibility]. */
+    internal fun exceedsOutgoingMessageLimitTrimmed(text: String): Boolean = exceedsOutgoingMessageLimit(text.trim())
 
     /**
      * Plain text copied by multi-select. Unlike forwarding, media records are

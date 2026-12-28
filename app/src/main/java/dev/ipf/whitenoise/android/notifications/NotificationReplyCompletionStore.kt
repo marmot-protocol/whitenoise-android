@@ -13,6 +13,9 @@ internal data class NotificationReplyRecoveryBoundary(
 internal enum class NotificationReplyAbandonedOutcome {
     Success,
     Failure,
+
+    /** The reply will not be sent and its text belongs in the chat's draft, so a rerun makes sure that it is there. */
+    DraftPending,
 }
 
 /** Reply receipts; each one written with an [owner], the reply's account digest, can be removed by account. */

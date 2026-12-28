@@ -113,6 +113,7 @@ private typealias ContactSlot = Pair<String, String>
  * [storedConversationBitmap] holds the pixels the chat list decoded for the row's stored selected avatar (#3635).
  * [identityContact] is the peer whose private picture the chat row shows instead (#3635). The snapshot never holds
  * that private picture: the card records the peer, and each write applies the choice current at that moment.
+ * [senderStored] marks [senderAvatarBitmap] as MDK's stored copy, which needs no download (#6081).
  */
 internal data class PreWarmedNotificationAvatars(
     val senderAvatarUrl: String?,
@@ -121,6 +122,7 @@ internal data class PreWarmedNotificationAvatars(
     val groupAvatarBitmap: Bitmap? = null,
     val storedConversationBitmap: Bitmap? = null,
     val identityContact: String? = null,
+    val senderStored: Boolean = false,
 ) {
     /**
      * Chooses the card image from the same immutable snapshot as the sender image: the picture the chat list shows
@@ -173,11 +175,13 @@ internal fun PreWarmedNotificationAvatars.withChatRow(
 
 /**
  * #3635: what MDK's presented chat row adds to a late refresh: [storedLoader] reads MDK's stored copy of its picture,
- * and [contact] is the peer whose private picture the row shows instead.
+ * [contact] is the peer whose private picture the row shows instead, and [storedPeer] is the peer whose published
+ * picture MDK holds for the row (#6081).
  */
 internal data class LateRowIdentity(
     val storedLoader: (suspend () -> Bitmap?)?,
     val contact: String?,
+    val storedPeer: String? = null,
 )
 
 /**

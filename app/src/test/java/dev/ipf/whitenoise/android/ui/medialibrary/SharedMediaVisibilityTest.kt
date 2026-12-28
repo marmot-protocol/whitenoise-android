@@ -1,14 +1,13 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import org.junit.Assert.assertEquals
@@ -200,23 +199,13 @@ class SharedMediaVisibilityTest {
         mediaType: String = "image/jpeg",
     ): TimelineMessage {
         val record =
-            AppMessageRecordFfi(
-                invalidated = false,
+            StateRecords.messageRecord(
                 messageIdHex = id,
-                direction = "received",
-                groupIdHex = "group",
                 sender = "alice",
                 plaintext = "",
-                contentTokens =
-                    MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
                 kind = kind,
-                tags = emptyList(),
-                sourceEpoch = null,
-                retentionSeconds = null,
                 retentionExpiresAt = retentionExpiresAt,
                 recordedAt = recordedAt,
-                receivedAt = 1uL,
-                sticker = null,
             )
         val message = projectedTimelineMessage(record)
         return message.copy(

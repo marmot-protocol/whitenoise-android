@@ -165,7 +165,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** A completed native wipe triggers cleanup for the account whose shares were staged. */
     @Test
     fun completedWipeRemovesOnlyTheWipedAccountsStagedCopies() =
-        runBlocking {
+        runMainLooperTest {
             val shared = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
             val removed =
                 File(shared, sharedPlaintextPrefix(context, WIPED_ACCOUNT) + "wipe.pdf").apply { writeText("test") }
@@ -180,7 +180,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** A refused wipe preserves the saved take, and a successful retry purges only the wiped account. */
     @Test
     fun voiceDraftPurgesOnlyWhenNativeWipeCompletes() =
-        runBlocking {
+        runMainLooperTest {
             val removed = saveVoiceDraft(WIPED_ACCOUNT)
             val retained = saveVoiceDraft(SURVIVING_ACCOUNT)
             val state = appState()
@@ -206,7 +206,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** Wiping the final signed-in identity must not select a retained signed-out identity. */
     @Test
     fun wipeWithOnlySignedOutProfilesReturnsToOnboarding() =
-        runBlocking {
+        runMainLooperTest {
             remainingAccounts = listOf(localAccount("retained", signedOut = true))
             val state = appState()
             state.signOutAndWipeActiveAccount()
@@ -222,7 +222,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** Inventory order and tracked-only identities must not displace the surviving signing profile. */
     @Test
     fun wipeSkipsSignedOutAndTrackedProfilesBeforeSignedInSuccessor() =
-        runBlocking {
+        runMainLooperTest {
             remainingAccounts =
                 listOf(
                     localAccount("retained", signedOut = true),
@@ -243,7 +243,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** Tracked-only inventory is retained but cannot become a signed-in successor. */
     @Test
     fun wipeWithOnlyTrackedProfilesReturnsToOnboarding() =
-        runBlocking {
+        runMainLooperTest {
             remainingAccounts = listOf(localAccount("tracked").copy(localSigning = false))
             val state = appState()
             state.signOutAndWipeActiveAccount()
@@ -256,7 +256,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** A clean wipe still prunes a genuinely removed account's mutes as before. */
     @Test
     fun successfulRefreshPrunesTheWipedAccountsMutesOnly() =
-        runBlocking {
+        runMainLooperTest {
             val appState = appState()
             appState.memberMutePreferences.setMuted(WIPED_ACCOUNT, GROUP, MEMBER, muted = true)
             appState.memberMutePreferences.setMuted(SURVIVING_ACCOUNT, GROUP, MEMBER, muted = true)
@@ -274,7 +274,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** Stages originals for two accounts and verifies successful cleanup releases only the wiped account. */
     @Test
     fun successfulWipePurgesItsPrivateShareShelfAndPreservesAnotherAccount() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             val files =
                 dev.ipf.whitenoise.android.share
@@ -294,7 +294,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** Makes native local cleanup incomplete and verifies the Android source owner is retained for recovery. */
     @Test
     fun failedNativeLocalCleanupKeepsThePrivateShareShelf() =
-        runBlocking {
+        runMainLooperTest {
             localCleanupCompleted = false
             val state = appState()
             val files =
@@ -324,7 +324,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** A refresh that fails right after the wipe must not prune an unrelated account's mutes. */
     @Test
     fun failedPostWipeRefreshLeavesTheSurvivingAccountsMuteIntact() =
-        runBlocking {
+        runMainLooperTest {
             val appState = appState()
             appState.memberMutePreferences.setMuted(SURVIVING_ACCOUNT, GROUP, MEMBER, muted = true)
             val author = "a".repeat(64)
@@ -348,7 +348,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** A failed inventory read after removing an inactive profile must keep the other profile open. */
     @Test
     fun postWipeReadFailureRetainsTheUnrelatedActiveProfile() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState(active = SURVIVING_ACCOUNT)
             listAccountsFailure = RuntimeException("inventory unavailable")
             val completion = state.withAccountLifetime { state.signOutAndWipeActiveAccountLocked(WIPED_ACCOUNT) }
@@ -371,7 +371,7 @@ class AccountWipeMemberMuteRetentionTest {
      * the surviving profile's session, files and upload are untouched. The unlinked notice goes only when it finished.
      */
     private fun verifyInactiveWipe(completed: Boolean) =
-        runBlocking {
+        runMainLooperTest {
             savedUnlinked = true
             localCleanupCompleted = completed
             unreachableSibling = completed
@@ -420,7 +420,7 @@ class AccountWipeMemberMuteRetentionTest {
     /** Removing one unlinked account leaves a notice about another account, and any ordinary notice, on screen. */
     @Test
     fun removingAnUnlinkedAccountKeepsEveryOtherNotice() =
-        runBlocking {
+        runMainLooperTest {
             val others =
                 listOf(
                     ToastMessage(AppText.Plain("unlinked"), unlinkedAccount = SURVIVING_ACCOUNT),
@@ -543,7 +543,7 @@ class AccountWipeMemberMuteRetentionTest {
      */
     @Test
     fun aNoticeStillBeingPreparedIsNotPublishedOnceItsAccountIsRemoved() =
-        runBlocking {
+        runMainLooperTest {
             for (readPredatesRemoval in listOf(false, true)) {
                 savedUnlinked = true
                 wiped = false
@@ -566,7 +566,7 @@ class AccountWipeMemberMuteRetentionTest {
      */
     @Test
     fun anUnlinkReportedBeforeTheRemovalIsNotAnnouncedAfterIt() =
-        runBlocking {
+        runMainLooperTest {
             savedUnlinked = true
             val state = appState(active = SURVIVING_ACCOUNT)
             val handlers = Job()
@@ -589,7 +589,7 @@ class AccountWipeMemberMuteRetentionTest {
      */
     @Test
     fun aNoticeStillBeingPreparedIsDroppedOnceItsAccountIsRemovedAndAddedBack() =
-        runBlocking {
+        runMainLooperTest {
             savedUnlinked = true
             val state = appState(active = SURVIVING_ACCOUNT)
             val read = HeldAccountRead().also { heldAccountRead = it }

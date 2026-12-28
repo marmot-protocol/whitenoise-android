@@ -2,12 +2,14 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupInviteResultFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.InviteMembersResultFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.marmotkit.MemberResolutionStatusFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
@@ -43,6 +45,7 @@ internal fun testGroupMutationResult(
                 false,
                 disbandingBlockers = emptyList(),
                 disbandRequest = null,
+                encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
             ),
         )
     val management =
@@ -90,4 +93,14 @@ internal fun GroupMutationResultFfi.asTestInviteResult(members: List<String>): G
         ),
         details,
         managementState,
+    )
+
+/** Adapts the shared roster fixture to a fast-path plan invite reply (`plan == null`). */
+internal fun GroupMutationResultFfi.asTestPlanInviteResult(members: List<String>): InviteMembersWithPlanResultFfi =
+    InviteMembersWithPlanResultFfi(
+        InviteMembersResultFfi(
+            summary,
+            members.map { MemberResolutionOutcomeFfi(it, MemberResolutionStatusFfi.SELECTED, 1u) },
+        ),
+        plan = null,
     )

@@ -69,8 +69,8 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
-        "surface": "GIPHY picker tiles load compact preview renditions and reuse the shared picker byte cache across opens",
-        "anchor": "val preview = loader.load(result.previewMedia)",
+        "surface": "GIPHY picker tiles prove motion first and reuse downloaded bytes and recorded previews across opens",
+        "anchor": "loader.load(result.previewMedia) { preview ->",
         "test_ids": [
           "MED-057"
         ]

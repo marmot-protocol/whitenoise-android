@@ -14,6 +14,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "A refused Retry displays its result after Cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/FileCardNativeProgress.kt",
+        "anchor": "fun NativeAttachmentProgress?.afterUserCancellation(",
+        "test_ids": [
+          "MED-036"
+        ]
+      },
+      {
         "surface": "File cards close native transfer subscriptions once Available and for undelivered own sends",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/FileCardNativeProgress.kt",
         "anchor": "fun fileCardObservesNativeProgress(",

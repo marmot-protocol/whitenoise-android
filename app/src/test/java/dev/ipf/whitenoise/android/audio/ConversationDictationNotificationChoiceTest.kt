@@ -62,6 +62,59 @@ internal class ConversationDictationNotificationChoiceTest : ConversationDictati
             }
         }
 
+    /** An edit is saved, never sent, so its card offers Cancel and Paste and does not mention sending. */
+    @Test
+    fun editTargetOffersCancelAndPasteOnly() {
+        val harness = DictationForegroundTestHost(editedMessage = "message")
+        ConversationDictationForegroundService.hostResolver = { harness }
+        val lifecycle = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()
+        try {
+            val service = lifecycle.get()
+            service.onStartCommand(startIntent(service, harness), 0, 1)
+            harness.platform.listener.onReady()
+            val card = service.foreground.foregroundNotification()
+            assertNativeNotificationActions(service, harness, card, expectedCount = 2)
+            assertEquals(
+                service.getString(R.string.dictation_listening),
+                card.extras.getCharSequence(Notification.EXTRA_TEXT),
+            )
+        } finally {
+            lifecycle.destroy()
+        }
+    }
+
+    /** Until the message is handed over the card still offers a way out, and a tap on it sends nothing (#5926). */
+    @Test
+    fun aPreparedSendCanBePastedOrCancelledFromTheNotification() =
+        runTest {
+            for ((index, draft) in listOf(0 to "", 1 to "prepared text")) {
+                val preparation = CompletableDeferred<Unit>()
+                val harness = DictationForegroundTestHost(scope = this, onSendPrepared = { preparation.await() })
+                ConversationDictationForegroundService.hostResolver = { harness }
+                val lifecycle = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()
+                try {
+                    val service = lifecycle.get()
+                    service.onStartCommand(startIntent(service, harness), 0, 1)
+                    service.onStartCommand(actionCommand(service, harness, notificationActions.last()), 0, 2)
+                    harness.platform.listener.onResult("prepared text")
+                    runCurrent()
+
+                    assertFalse(harness.conversationDictation.deliveryInProgress)
+                    assertNativeNotificationActions(service, harness, service.foreground.foregroundNotification())
+                    service.onStartCommand(actionCommand(service, harness, notificationActions[index]), 0, 3)
+                    preparation.complete(Unit)
+                    runCurrent()
+
+                    assertEquals(emptyList<String>(), harness.sent)
+                    assertEquals(draft, harness.draft.text)
+                    assertTrue(harness.conversationDictation.state is ConversationDictationState.Idle)
+                } finally {
+                    preparation.complete(Unit)
+                    lifecycle.destroy()
+                }
+            }
+        }
+
     /** Once delivery is claimed the card drops every action, and replayed taps change nothing until it finishes. */
     @Test
     fun dispatchClaimOmitsAllNotificationActionsUntilDeliveryCompletes() =

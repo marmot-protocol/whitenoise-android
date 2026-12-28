@@ -22,14 +22,16 @@ internal fun AgentRequestProgress.modelChangesForPrompt(
     return recipients.filter { members == null || it in members }.mapNotNull(::modelChange)
 }
 
-/** Reads the agent's open session and active turn natively, or null when none is open. */
-internal fun MarmotInterface.readAgentModelSession(
-    account: String,
-    group: String,
-    agent: String,
-): AgentModelSession? =
-    latestAgentSession(account, group, agent)
-        ?.currentAgentModelSession(latestAgentTurn(account, group, agent))
+/**
+ * The agent's open session with its own active turn as MDK holds them now, or null when none is open. A newer session's
+ * turn is not taken for it.
+ */
+internal fun AgentRowLookup.Look.modelSession(): AgentModelSession? {
+    confirm(AGENT_SESSION_ITEM, AGENT_TURN_ITEM)
+    // Without an open session the turn does not matter, so none is looked for.
+    val session = currentSession()?.takeIf { it.openSessionName != null } ?: return null
+    return session.currentAgentModelSession(ownTurn(session))
+}
 
 /** Selects prompt holds using verified chat membership and the current reply selection. */
 internal fun ConversationController.modelChangesForPrompt(
@@ -73,9 +75,7 @@ internal suspend fun WhiteNoiseAppState.prepareMountedAgentModelPrompt(
     composerPrompt: ComposerAgentPrompt? = null,
 ): List<AgentModelChange>? {
     if (composerPrompt?.isCurrent() == false) return null
-    if (progress.trackedModelAgents.isEmpty() || controller.editingMessageId != null) {
-        return if (composerPrompt?.released == null) emptyList() else refuseAgentModelPrompt()
-    }
+    if (progress.trackedModelAgents.isEmpty() || controller.editingMessageId != null) return emptyList()
     val account = controller.boundAccountRef ?: return null
     val group = controller.group.groupIdHex
     val reply = controller.replySelectionVersion
@@ -84,16 +84,12 @@ internal suspend fun WhiteNoiseAppState.prepareMountedAgentModelPrompt(
             val mentions =
                 mountedAgentPromptMentions(controller, outgoing)
                     ?: return@withGroupCommitLock refuseAgentModelPrompt()
-            val choices = AgentModelPromptChoices(mentions, controller.modelChangesForPrompt(progress, mentions))
-            if (composerPrompt?.matches(choices) == false) return@withGroupCommitLock refuseAgentModelPrompt()
-            val approved =
-                if (choices.models.any(progress::awaitingMountedModel)) {
-                    refuseAgentModelPrompt()
-                } else {
-                    admitAgentModelPrompt(progress, account, group, choices.models, allowFollowUp)
-                }
-            if (approved == null) composerPrompt?.onHeld?.invoke(choices)
-            approved
+            val models = controller.modelChangesForPrompt(progress, mentions)
+            if (models.any(progress::awaitingMountedModel)) {
+                refuseAgentModelPrompt()
+            } else {
+                admitAgentModelPrompt(progress, account, group, models, allowFollowUp)
+            }
         }
     return admitted?.takeIf {
         controller.boundAccountRef == account &&
@@ -157,7 +153,7 @@ private suspend fun WhiteNoiseAppState.resolveModelPromptSession(
                         val replay = AgentRequestReplay(setOf(id), mapOf(id to selected))
                         agentNativeRequestHistory(account, group, listOf(selected.target), replay)
                     }
-                readAgentModelSession(account, group, selected.target.agent) to history
+                lookUpAgent(this, account, group, selected.target.agent) { modelSession() } to history
             }
         }.getOrNull() ?: return null
     val (session, history) = current

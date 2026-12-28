@@ -18,12 +18,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.PlaybackAttachmentOwner
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
@@ -166,7 +169,7 @@ internal suspend fun <T> withMaterializedVideoFile(
             }
         val cached =
             withContext(Dispatchers.IO) {
-                cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, resolvedReference)
+                controller.cachedOwnedVideoFile(context, messageIdHex, attachmentIndex, resolvedReference)
             }
         return withLocalUploadVideoExport(
             context = context,
@@ -190,7 +193,7 @@ internal suspend fun <T> withMaterializedVideoFile(
     }
     val cached =
         withContext(Dispatchers.IO) {
-            cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, reference)
+            controller.cachedOwnedVideoFile(context, messageIdHex, attachmentIndex, reference)
         }
     return cached.withVerifiedVideoExport(
         lookup = { controller.retainedAttachmentVerification(messageIdHex, attachmentIndex) },
@@ -298,35 +301,38 @@ internal suspend fun materializeVideoAttachment(
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
     senderPubkeyHex: String? = null,
     expectedBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
-): java.io.File {
-    val resolvedReference =
-        authoritativeVisualMediaReference(reference, mine) {
-            controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
-        }
-    return materializeVideoAttachmentSource(
-        context = context,
-        messageIdHex = messageIdHex,
-        attachmentIndex = attachmentIndex,
-        reference = resolvedReference,
-        expectedBackgroundGeneration = expectedBackgroundGeneration,
-        resolveSource = {
-            val retained =
-                if (mine) {
-                    controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
-                } else {
-                    null
-                }
-            retained?.let(AttachmentPlaintext::Bytes)
-                ?: controller.downloadAttachmentSource(
-                    messageIdHex,
-                    attachmentIndex,
-                    resolvedReference,
-                    priority,
-                    senderPubkeyHex = senderPubkeyHex,
-                )
-        },
-    )
-}
+): java.io.File =
+    controller.loadPlaybackAttachment(messageIdHex, attachmentIndex, reference.ciphertextSha256) { owner, token ->
+        val resolvedReference =
+            authoritativeVisualMediaReference(reference, mine) {
+                controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
+            }
+        materializeVideoAttachmentSource(
+            context = context,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = resolvedReference,
+            expectedBackgroundGeneration = expectedBackgroundGeneration,
+            owner = owner,
+            bodyToken = token,
+            resolveSource = {
+                val retained =
+                    if (mine) {
+                        controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
+                    } else {
+                        null
+                    }
+                retained?.let(AttachmentPlaintext::Bytes)
+                    ?: controller.downloadAttachmentSource(
+                        messageIdHex,
+                        attachmentIndex,
+                        resolvedReference,
+                        priority,
+                        senderPubkeyHex = senderPubkeyHex,
+                    )
+            },
+        )
+    }
 
 /** Publishes a closeable video source into a randomized ephemeral file and reuses a live in-session file. */
 @VisibleForTesting
@@ -337,9 +343,16 @@ internal suspend fun materializeVideoAttachmentSource(
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
     expectedBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
+    owner: PlaybackAttachmentOwner? = null,
+    bodyToken: AttachmentBodyFence.Token? = owner?.let { AttachmentBodyFence.capture(it.account) },
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
-    val slot = videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
+    if (owner != null && !AttachmentBodyFence.isCurrentFor(bodyToken, owner.account)) {
+        throw AttachmentBodyRetiredException("Attachment cleanup is in progress")
+    }
+    val slot =
+        videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
+            .copy(owner = owner, bodyToken = bodyToken)
     val attachmentKey = AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
     return videoMaterializations
         .run(
@@ -399,9 +412,15 @@ internal suspend fun clearVideoAttachmentCacheAfterPlaybackFailure(
             sourceEpoch = resolvedReference.sourceEpoch,
         )
     val slot = videoEphemeralSlot(context, messageIdHex, attachmentIndex, resolvedReference)
+    val account = controller.boundAccountRef
     val detached =
-        EphemeralPlaybackStore.detachForInvalidation(slot)
-            ?: EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VIDEO)
+        (
+            if (account != null) {
+                EphemeralPlaybackStore.detachOwnedForInvalidation(slot, account, controller.group.groupIdHex)
+            } else {
+                EphemeralPlaybackStore.detachForInvalidation(slot)
+            }
+        ) ?: EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VIDEO)
     invalidateVideoAttachmentCacheAfterPlaybackFailure(
         attachmentKey = attachmentKey,
         file = detached,
@@ -440,6 +459,38 @@ internal fun cachedVideoAttachmentFile(
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
 ): java.io.File? = EphemeralPlaybackStore.lookup(videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference))
+
+/** Resolves a cached video copy only within its account and chat. */
+internal fun cachedVideoAttachmentFile(
+    context: android.content.Context,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    account: String,
+    group: String,
+): java.io.File? =
+    EphemeralPlaybackStore.lookupOwned(
+        videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference),
+        account,
+        group,
+    )
+
+/** Resolves a cached video copy scoped to [controller]'s active account and conversation. */
+@Composable
+internal fun rememberControllerCachedVideoFile(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    videoFileResolver: VideoViewerFileResolver = ::resolveVideoViewerFile,
+): VideoCacheAvailability =
+    rememberCachedVideoAttachmentFileState(
+        context = androidx.compose.ui.platform.LocalContext.current,
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        reference = reference,
+        probe = rememberOwnedVideoProbe(controller, videoFileResolver = videoFileResolver),
+    )
 
 /**
  * Retains validated bytes across metadata-only epoch changes without crossing content identity.

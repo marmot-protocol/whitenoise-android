@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -39,6 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerAttachmentPreparationCoverageTest {
     @get:Rule val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val model = UnconfirmedAgentModel()
 
     /** Neither a tap nor IME Send may capture a caption before the agent answer finishes addressing it. */
     @Test
@@ -201,5 +203,103 @@ class ComposerAttachmentPreparationCoverageTest {
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsEnabled().performClick()
         composeRule.runOnIdle { assertEquals(1, edits) }
+    }
+
+    /**
+     * With an unconfirmed model, keyboard Send keeps the staged attachments, while they are prepared and once they are
+     * ready. Accepting the agent's current model dispatches nothing, and the next Send dispatches them once.
+     */
+    @Test
+    fun anUnconfirmedModelKeepsTheAttachmentsUntilASeparateSend() {
+        var preparing by mutableStateOf(true)
+        var dispatched = 0
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> error("Expected an attachment") },
+                    initialDraft = TextFieldValue("Video caption"),
+                    hasPendingAttachments = true,
+                    attachmentsPreparing = preparing,
+                    onSendAttachments = { _, accepted ->
+                        dispatched++
+                        accepted(true)
+                    },
+                    agentModelGate = { outgoing -> model.check(outgoing) },
+                    agentRecipientPreview = { outgoing -> model.preview(outgoing) },
+                )
+            }
+        }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { preparing = false }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle {
+            assertEquals(0, dispatched)
+            model.useCurrent()
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals("accepting the model dispatches nothing", 0, dispatched) }
+        composeRule.onNode(hasSetTextAction()).assertTextContains("Video caption")
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertEquals(1, dispatched) }
+    }
+
+    /** Keyboard Send on an empty draft sends nothing, before or after the agent's current model is accepted. */
+    @Test
+    fun anEmptyDraftSendsNothingWhenTheModelIsAccepted() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> error("An empty draft sends nothing") },
+                    agentModelGate = { outgoing -> model.check(outgoing) },
+                    agentRecipientPreview = { outgoing -> model.preview(outgoing) },
+                )
+            }
+        }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { model.useCurrent() }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitForIdle()
+    }
+
+    /**
+     * Two keyboard Sends with no frame between them dispatch the attachments once. The second must see the first in
+     * flight, or its losing claim reports false and brings Send back while the first is still sending.
+     */
+    @Test
+    fun twoSendsBeforeTheNextFrameDispatchOnce() {
+        val results = mutableListOf<(Boolean) -> Unit>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> error("Expected an attachment") },
+                    initialDraft = TextFieldValue("Photo caption"),
+                    hasPendingAttachments = true,
+                    onSendAttachments = { _, accepted ->
+                        // A second dispatch loses the staged-attachment claim and answers at once.
+                        if (results.isNotEmpty()) accepted(false)
+                        results += accepted
+                    },
+                )
+            }
+        }
+        val config = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode().config
+        val imeSend = checkNotNull(config[SemanticsActions.OnImeAction].action)
+        composeRule.runOnIdle {
+            imeSend()
+            imeSend()
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(1, results.size) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
     }
 }

@@ -247,6 +247,13 @@ data class ChatListItem(
                 ownerAccountIdHex,
             )
 
+    /**
+     * Seed of the color behind this chat's initials: the avatar account, or the group when there is none. The
+     * conversation header, chat details and profile use the same ids, so a chat keeps one color on every screen.
+     */
+    internal val avatarColorSeed: String
+        get() = avatarAccount ?: group.groupIdHex
+
     val id: String = group.groupIdHex
 
     /** Presentation only: conflicting snapshots cannot establish invitation consent. */
@@ -276,7 +283,10 @@ data class ChatListItem(
                 ?.url
                 ?.let(ProfileSanitizer::protocolImageUrl)
 
-    /** Stable MDK-owned identity used by generated-avatar fallbacks. */
+    /**
+     * MDK's key for the selected picture or placeholder, for noticing that the selection changed. It also depends on
+     * the signed-in account and the picture, so initials take their color from [avatarColorSeed] instead.
+     */
     val selectedAvatarSeed: String?
         get() =
             when (val avatar = selectedPresentation?.avatar) {

@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,10 +53,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hideMessageForMe
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -63,7 +65,10 @@ import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentAvatarPicture
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDeleteDialog
+import dev.ipf.whitenoise.android.ui.conversation.messages.conversationSenderAvatarUrl
+import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
@@ -85,6 +90,8 @@ internal data class AgentOperationSenderPresentation(
     val avatarUrl: String?,
     val allowRemoteFetch: Boolean = true,
     val showAvatar: Boolean = true,
+    /** The decoded picture MarmotKit stores for the sender; while present the public [avatarUrl] is not fetched. */
+    val picture: ImageBitmap? = null,
 )
 
 /** Renders the native operation with the viewer's actor presentation without changing its operation data. */
@@ -108,6 +115,12 @@ internal fun AgentOperationTimelineRow(
             controller.deleteCapabilityFor(record)
         }
     var deleteDialogOpen by rememberSaveable(record.messageIdHex) { mutableStateOf(false) }
+    val senderPicture =
+        if (showSender && !controller.hidesTranscriptSenderAvatars(appState)) {
+            rememberAgentAvatarPicture(record.sender, controller, appState, WhiteNoiseSizes.AvatarSmall)
+        } else {
+            null
+        }
 
     AgentOperationRow(
         messageId = record.messageIdHex,
@@ -118,14 +131,17 @@ internal fun AgentOperationTimelineRow(
                 AgentOperationSenderPresentation(
                     name = senderName,
                     seed = record.sender,
-                    avatarUrl = appState.contactAvatarSource(record.sender, accountRef = accountRef),
-                    allowRemoteFetch = !controller.automaticMediaBlockedFor(record.sender),
+                    avatarUrl = conversationSenderAvatarUrl(record.sender, controller, appState),
+                    allowRemoteFetch = !controller.remotePictureBlockedFor(record.sender),
                     showAvatar = !controller.hidesTranscriptSenderAvatars(appState),
+                    picture = senderPicture,
                 )
             } else {
                 null
             },
-        onSenderClick = { origin -> appState.presentAccountProfileAsync(record.sender, origin = origin) },
+        onSenderClick = { origin ->
+            controller.openingProfile { appState.presentAccountProfileAsync(record.sender, origin = origin) }
+        },
         onRequestDelete =
             if (deleteCapability.canDeleteAtAll) {
                 { deleteDialogOpen = true }
@@ -233,7 +249,8 @@ internal fun AgentOperationRow(
                             title = sender.name,
                             seed = sender.seed,
                             size = WhiteNoiseSizes.AvatarSmall,
-                            pictureUrl = sender.avatarUrl,
+                            pictureUrl = senderAvatarPictureUrl(sender.avatarUrl, sender.picture),
+                            picture = sender.picture,
                             pictureDomain = AvatarImageLoader.publicProfiles(),
                             allowRemoteFetch = sender.allowRemoteFetch,
                         )

@@ -92,6 +92,14 @@
         "test_ids": [
           "SEC-009"
         ]
+      },
+      {
+        "surface": "Leaving New message while a chat is being created",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewChatFlow.kt",
+        "anchor": "val mayOpen = session.captureOpening()",
+        "test_ids": [
+          "NCH-015"
+        ]
       }
     ]
   },

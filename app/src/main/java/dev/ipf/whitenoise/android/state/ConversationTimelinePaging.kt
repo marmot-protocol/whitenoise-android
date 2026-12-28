@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The timeline seam these helpers page; aliased so their signatures fit the column limit. */
-private typealias PagingHandle = ConversationTimelineSubscriptionHandle
+internal typealias PagingHandle = ConversationTimelineSubscriptionHandle
 
 /** Why a page was asked for; aliased for the same reason as [PagingHandle]. */
 internal typealias PagingOrigin = ConversationPagingOrigin
@@ -232,9 +232,12 @@ internal suspend fun ConversationController.loadNewerPageInternal(
                 unchangedPageLoad(outcome, ConversationSearchPageDirection.NEWER, origin)
             is TimelinePageOutcome.Advanced ->
                 applyNewerPage(outcome.page, priorMessageIds, trace, warmEventCards, installedAfterPage)
-        }.also {
-            trace.recordCompletion(it, startedMs)
-            hostAttempt.complete(it.hostOutcome())
+        }.also { load ->
+            if (automatic && load == ConversationPageLoad.INACTIVE) {
+                automaticPaging.newer.recordInterruptedRequest()
+            }
+            trace.recordCompletion(load, startedMs)
+            hostAttempt.complete(load.hostOutcome())
         }
     } catch (cancel: CancellationException) {
         trace.recordCompletion(ConversationPageLoad.INACTIVE, startedMs)
@@ -305,7 +308,8 @@ private suspend fun ConversationController.applyNewerPage(
         conversationScope?.launch { warmLaterPageEventCards(newerPage) }
     }
     clearRecoveredPageFailure(ConversationSearchPageDirection.NEWER)
-    automaticPaging.newer.reset()
+    // The collector already consumed this request. A same-edge reply must not reissue it.
+    automaticPaging.newer.reset(renewDemand = false)
     protectedTimelineMessageIds.clear()
     if (hasLoadedOlderPages) {
         protectedTimelineMessageIds.addAll(timelineRecords.keys)
@@ -327,7 +331,8 @@ private fun ConversationController.progressPageLoad(priorMessageIds: Set<String>
 }
 
 /**
- * Reports the reader's oldest visible row, then pages older from the revision that report returns.
+ * Reports the reader's oldest visible row, then pages older from the revision that report returns. A window that no
+ * longer reaches the oldest row shown moves there instead, which brings the rows around it.
  *
  * Both calls stay inside the active-call mutex so a teardown cannot close the native handle between
  * them, and both re-check that this subscription is still the controller's.
@@ -340,6 +345,14 @@ private suspend fun ConversationController.pageOlderIfActive(
 ): TimelinePageOutcome? =
     timelineSubscriptionActiveCallMutex.withLock {
         if (!retainsSubscription(handle)) return@withLock null
+        val waitForNotReady = origin != PagingOrigin.AUTOMATIC
+        if (oldestShownRowOutsideWindow(handle) != null) {
+            val moved =
+                timedWindowCommand(trace) {
+                    pageWithRetryBudget(handle, waitForNotReady) { moveToOldestShownRow(handle) }
+                }
+            if (moved != null || !retainsSubscription(handle)) return@withLock moved
+        }
         if (anchorId != null && retainsTimelineRecord(anchorId)) {
             val anchorStartedMs = SystemClock.elapsedRealtime()
             val anchored = withContext(Dispatchers.IO) { handle.setVisibleAnchor(anchorId) }
@@ -350,9 +363,14 @@ private suspend fun ConversationController.pageOlderIfActive(
             // would put a stale window on screen until the new subscription's snapshot lands.
             if (!retainsSubscription(handle)) return@withLock null
             if (anchored != null) {
-                // The anchor and the page after it must share this lock, so its card read runs inside it: only
-                // when the re-centred window brings card rows not on screen, typically 23–36 ms, at most the budget.
-                val anchoredPage = warmLaterPageEventCards(anchored, anchorMessageId = anchorId)
+                // New or edited card rows still warm before this window publishes. Refreshing the unchanged
+                // row that triggered automatic paging can wait for the real older page outside this lock.
+                val anchoredPage =
+                    eventCardPresentation.warmLaterPageEventCards(
+                        anchored,
+                        anchorMessageId = anchorId,
+                        skipUnchangedAnchor = origin == PagingOrigin.AUTOMATIC,
+                    )
                 if (!retainsSubscription(handle)) return@withLock null
                 measureHostPerformanceCommit(
                     appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_APPLY),
@@ -369,7 +387,7 @@ private suspend fun ConversationController.pageOlderIfActive(
         // Time the window command from here, not from the caller's start: page_window is documented
         // as the engine answering, and anchoring is already its own phase.
         timedWindowCommand(trace) {
-            pageWithRetryBudget(handle, waitForNotReady = origin != PagingOrigin.AUTOMATIC) {
+            pageWithRetryBudget(handle, waitForNotReady) {
                 withContext(Dispatchers.IO) { handle.paginateBackwards(ConversationTimelinePageLimit) }
             }
         }

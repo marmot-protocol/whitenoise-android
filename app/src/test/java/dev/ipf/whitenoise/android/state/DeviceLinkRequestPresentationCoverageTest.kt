@@ -65,6 +65,34 @@ class DeviceLinkRequestPresentationCoverageTest {
         assertTrue(close in 0 until route.indexOf("onOpen()"))
     }
 
+    /** MDK can drop the prompt, and the screen with it, before a decline returns, so the refusal is recorded first. */
+    @Test
+    fun aRefusalIsRecordedBeforeMdkIsAsked() {
+        val report = appModuleSource(CONSENT).functionBody("reportLinkRequest")
+        val decline = appModuleSource(HOST).substringAfter("onDecline = {", missingDelimiterValue = "")
+        assertTrue(report.indexOf("watcher.refuse(request)") in 0 until report.indexOf("declineDeviceLink("))
+        assertTrue(decline.indexOf("watcher.refuse(request)") in 0 until decline.indexOf("controller.decline("))
+    }
+
+    /** Failed profile switch closes watcher only on the false branch, and both Not now actions run immediately. */
+    @Test
+    fun failedProfileSwitchClosesWatcherAndDoesNotPreCloseDialog() {
+        val otherDialog = appModuleSource(HOST).functionBody("DeviceLinkOtherProfileDialog")
+        assertTrue("closeNow(onReview)" !in otherDialog)
+        assertTrue("closeNow(onNotNow)" in otherDialog)
+        val pendingDialog = appModuleSource(HOST).functionBody("DeviceLinkReviewPendingDialog")
+        assertTrue("closeNow(onNotNow)" in pendingDialog)
+        val host = appModuleSource(HOST).functionBody("DeviceLinkRequestHost")
+        assertTrue("reviewLinkRequestOnOtherProfile(" in host)
+        assertTrue("appState::setActiveAccount" in host)
+        val helper = appModuleSource(NOTICE).functionBody("reviewLinkRequestOnOtherProfile")
+        val elseBranch = helper.substringAfter("} else {", missingDelimiterValue = "")
+        val trueBranch = helper.substringBefore("} else {", missingDelimiterValue = "")
+        assertTrue("watcher.refresh(" in trueBranch)
+        assertTrue("watcher.close" !in trueBranch)
+        assertTrue("watcher.closeIfPresented(request)" in elseBranch)
+    }
+
     /** The main source files whose text matches [call], relative to the app module. */
     private fun mainSourcesCalling(call: Regex): Set<String> {
         val root = appModuleFile("src/main/java")
@@ -93,6 +121,8 @@ class DeviceLinkRequestPresentationCoverageTest {
         const val RUNS = 200
         const val STEPS = 20
         const val REQUESTS = "src/main/java/dev/ipf/whitenoise/android/state/DeviceLinkRequests.kt"
+        const val CONSENT = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt"
+        const val HOST = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestHost.kt"
         const val NOTICE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt"
     }
 }

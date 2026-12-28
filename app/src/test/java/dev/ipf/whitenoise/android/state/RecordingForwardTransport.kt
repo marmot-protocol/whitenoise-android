@@ -107,10 +107,10 @@ internal class RecordingForwardTransport(
             plaintextBytes =
                 materializedBytes
                     ?: ByteArray(materializedByteCount) { source.attachmentIndex.toByte() },
-            mediaType = source.reference.mediaType,
-            fileName = source.reference.fileName,
-            dim = source.reference.dim,
-            thumbhash = source.reference.thumbhash,
+            mediaType = source.reference?.mediaType ?: "application/octet-stream",
+            fileName = source.reference?.fileName ?: "attachment-${source.attachmentIndex}.bin",
+            dim = source.reference?.dim,
+            thumbhash = source.reference?.thumbhash,
         )
     }
 
@@ -146,7 +146,11 @@ internal class RecordingForwardTransport(
             }
     }
 
-    /** Publishes through the production [admitForwardPublish] against this transport's token ledger. */
+    /**
+     * Publishes through the production [admitForwardPublish] against this transport's token ledger. Like the app's
+     * transport, it runs [onBeforeMessagePublished] right before a new admission and before a rejected token is
+     * reported, so a token MDK already owns counts as sent.
+     */
     override suspend fun publishBatch(
         targetGroupIdHex: String,
         messages: List<PreparedForwardMessage>,
@@ -160,7 +164,6 @@ internal class RecordingForwardTransport(
         publishGate?.await()
         for (index in startIndex until messages.size) {
             currentCoroutineContext().ensureActive()
-            onBeforeMessagePublished(index)
             val token = clientTokenFor(index)
             admissionTokens += Triple(targetGroupIdHex, index, token)
             val scripted = if (index == scriptedMessageIndex) scriptedOutcomeOnce[targetGroupIdHex] else null
@@ -168,7 +171,9 @@ internal class RecordingForwardTransport(
                 messageIndex = index,
                 token = token,
                 probe = { probeToken(token) },
+                beforeRejection = { onBeforeMessagePublished(index) },
                 admit = {
+                    onBeforeMessagePublished(index)
                     admitToken(targetGroupIdHex, index, token, scripted, uploadedReferences[index].orEmpty())
                 },
             )

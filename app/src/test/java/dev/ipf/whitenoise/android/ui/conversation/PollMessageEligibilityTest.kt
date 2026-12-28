@@ -1,12 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.retainedPollVotes
+import dev.ipf.whitenoise.android.state.timelineReplyPreviewRecord
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,41 +106,27 @@ class PollMessageEligibilityTest : PollMessageTestFixtures() {
                 kind = 9uL,
                 replyToMessageIdHex = item.record.messageIdHex,
                 replyPreview =
-                    TimelineReplyPreviewFfi(
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
+                    timelineReplyPreviewRecord(
                         messageIdHex = item.record.messageIdHex,
                         sender = item.record.sender,
                         plaintext = item.record.plaintext,
                         contentTokens = item.record.contentTokens,
                         kind = item.record.kind,
-                        mediaJson = null,
-                        media = emptyList(),
-                        replyToMessageIdHex = null,
-                        thread = null,
-                        deleted = false,
-                        deletionSource = DeletionSourceFfi.UNKNOWN,
-                        invalidationStatus = null,
-                        sticker = null,
                     ),
             )
         assertEquals("Localized poll", TimelineProjector.replyPreview(reply, copy)?.body)
         assertTrue(TimelineProjector.replyPreview(reply.copy(replyPreview = null), copy)?.originalUnavailable == true)
     }
 
-    @Test fun rejectedVoteOwnerStillCompletesCardCleanup() =
-        runTest {
-            val item = pollMessage()
-            retain(item)
-            pollController.onCleared()
-            var completions = 0
-            submitOwnedPollVote(pollController, owner(item), listOf("a")) {
-                completions++
-                assertNull(it)
-            }
-            assertEquals(1, completions)
-            assertTrue(recordedCalls().none { it.first == "castPollVote" })
-        }
+    /** A row whose controller has closed cannot start a vote. */
+    @Test fun rejectedVoteOwnerDoesNotCreateAnIntent() {
+        val item = pollMessage()
+        retain(item)
+        pollController.onCleared()
+        assertNull(submitOwnedPollVote(pollController, owner(item), "a", shown = null))
+        assertNull(pollController.retainedPollVotes()[owner(item).messageId])
+        assertTrue(recordedCalls().none { it.first == "castPollVote" })
+    }
 
     private fun owner(item: dev.ipf.whitenoise.android.state.TimelineMessage) =
         PollMessageActionOwner("personal", item.record.groupIdHex, item.record.messageIdHex)

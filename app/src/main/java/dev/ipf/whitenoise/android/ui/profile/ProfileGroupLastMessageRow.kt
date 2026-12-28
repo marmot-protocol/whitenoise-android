@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.formatExactTimestamp
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -29,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowSupportingText
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.settings.SettingsValue
-import java.time.ZoneId
 
 internal const val PROFILE_GROUP_LAST_MESSAGE_TAG = "profile-group-last-message"
 
@@ -113,9 +113,10 @@ private fun ProfileLastMessageFoundRow(
             ?: stringResource(R.string.profile_last_message_attachment)
     val relative = rememberedRelativeTime(state.timelineAtSeconds).takeIf { it.isNotBlank() }
     val locale = LocalConfiguration.current.locales[0]
+    val zone = rememberDisplayZone()
     val exact =
-        remember(state.timelineAtSeconds, locale) {
-            formatExactTimestamp(state.timelineAtSeconds, ZoneId.systemDefault(), locale)
+        remember(state.timelineAtSeconds, zone, locale) {
+            formatExactTimestamp(state.timelineAtSeconds, zone, locale)
         }
     val description =
         if (exact.isBlank()) {

@@ -1,17 +1,36 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.os.SystemClock
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -25,10 +44,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.refreshAccountRelayLists
 import dev.ipf.whitenoise.android.state.relayListChanges
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.ui.devices.DeviceLinkNoticeBanner
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import dev.ipf.whitenoise.android.ui.settings.RelayOperationState
 import dev.ipf.whitenoise.android.ui.settings.relayOperationState
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -75,6 +97,9 @@ internal class ChatRelayNoticesOwner(
     }
 }
 
+/** The shell's notices, for a screen that shows an account's own relay state; `null` outside the shell. */
+internal val LocalChatRelayNotices = staticCompositionLocalOf<ChatRelayNoticesOwner?> { null }
+
 /** One account's transient warning and the list changes it can take into Settings. */
 internal class ChatRelayNotices(
     private val now: () -> Long = SystemClock::elapsedRealtime,
@@ -82,6 +107,9 @@ internal class ChatRelayNotices(
     private var nextRefreshAt: Long? = null
     private val healthRead = Mutex()
     private var previous: AccountRelayHealthFfi? = null
+
+    /** Whether this account has been told that its receiving relays are missing. */
+    val relaysOverdue = mutableStateOf(false)
     var critical by mutableStateOf(false)
         private set
     var pendingChanges by mutableStateOf(emptyList<RelayListChange>())
@@ -196,7 +224,29 @@ private suspend fun ChatRelayNotices.readAccountHealth(
     }
 }
 
-/** Gives a critical Inbox problem or observed list change one action above the chat list. */
+private val RelayNoticeIconSize = 20.dp
+
+/** Visual styling resolved for [ChatRelayWarningBanner] from theme and warning severity. */
+private class RelayBannerPalette(
+    amoled: Boolean,
+    critical: Boolean,
+    scheme: ColorScheme,
+    amoledBorder: BorderStroke?,
+) {
+    private val errorCard = !amoled && critical
+    val container =
+        when {
+            amoled -> scheme.surface
+            critical -> scheme.errorContainer
+            else -> scheme.surfaceContainerHigh
+        }
+    val content = if (errorCard) scheme.onErrorContainer else scheme.onSurface
+    val secondary = if (errorCard) scheme.onErrorContainer else scheme.onSurfaceVariant
+    val accent = if (errorCard) scheme.onErrorContainer else scheme.error
+    val border = if (amoled && critical) BorderStroke(1.dp, scheme.error) else amoledBorder
+}
+
+/** Compact tappable notice strip for a critical Inbox problem or observed relay-list change above the chat list. */
 @Composable
 internal fun ChatRelayWarningBanner(
     critical: Boolean,
@@ -204,22 +254,58 @@ internal fun ChatRelayWarningBanner(
     onReview: () -> Unit,
 ) {
     if (!critical && !changed) return
-    DeviceLinkNoticeBanner(
-        text = stringResource(if (changed) R.string.chats_relay_list_changed else R.string.chats_inbox_relay_warning),
-        detail =
-            stringResource(
-                when {
-                    critical && changed -> R.string.chats_changed_inbox_relay_warning_detail
-                    critical -> R.string.chats_inbox_relay_warning_detail
-                    else -> R.string.chats_relay_list_changed_detail
-                },
-            ),
-        icon = if (critical) R.drawable.ic_error else R.drawable.ic_warning,
-        announce = true,
-        modifier = Modifier.testTag("chats.relay.warning"),
+    val palette =
+        RelayBannerPalette(
+            amoled = isAmoledSurfaceTheme(),
+            critical = critical,
+            scheme = MaterialTheme.colorScheme,
+            amoledBorder = amoledOutlineBorder(),
+        )
+    val title = stringResource(if (changed) R.string.chats_relay_list_changed else R.string.chats_inbox_relay_warning)
+    val detail =
+        stringResource(
+            when {
+                critical && changed -> R.string.chats_changed_inbox_relay_warning_detail
+                critical -> R.string.chats_inbox_relay_warning_detail
+                else -> R.string.chats_relay_list_changed_detail
+            },
+        )
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = WhiteNoiseSpacing.NoticeHorizontalInset,
+                    vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+                ).testTag("chats.relay.warning"),
+        color = palette.container,
+        contentColor = palette.content,
+        shape = MaterialTheme.shapes.medium,
+        border = palette.border,
     ) {
-        TextButton(onClick = onReview, modifier = Modifier.testTag("chats.relay.review")) {
-            Text(stringResource(R.string.relay_review_action))
+        val reviewLabel = stringResource(R.string.relay_review_action)
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = reviewLabel, role = Role.Button, onClick = onReview)
+                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = Dimens.spaceMd)
+                    .testTag("chats.relay.review")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(if (critical) R.drawable.ic_error else R.drawable.ic_warning),
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(RelayNoticeIconSize),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = palette.secondary)
+            }
+            Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = palette.secondary)
         }
     }
 }

@@ -32,34 +32,32 @@ private val UNAVAILABLE_PHASES =
         AttachmentTransferStateFfi.COMPLETED_UNRETAINED,
     )
 
-/** True when MDK blocked or paused automatic download because the sender is not in the trusted list. */
-internal fun NativeAttachmentProgress?.isUntrustedSenderBlocked(): Boolean =
-    this?.policyBlockReason == PolicyBlockReasonFfi.UNTRUSTED_SENDER &&
-        (phase == AttachmentTransferStateFfi.POLICY_BLOCKED || phase == AttachmentTransferStateFfi.PAUSED)
-
 /** Uses native phase names and real body bytes, without presenting ciphertext completion as a ready file. */
 @Composable
 internal fun nativeProgressDescription(
     progress: NativeAttachmentProgress?,
     host: AttachmentTransferState,
     untrustedSenderBlocked: Boolean = false,
+    policyBlockReason: PolicyBlockReasonFfi? = null,
 ): String? =
     when (host) {
         AttachmentTransferState.Available -> null
         AttachmentTransferState.Cancelled -> stringResource(R.string.media_download_cancelled)
         AttachmentTransferState.StorageBlocked -> stringResource(R.string.media_storage_blocked_short)
-        else -> nativePhaseOrActiveDescription(progress, host, untrustedSenderBlocked)
+        else -> nativePhaseOrActiveDescription(progress, host, untrustedSenderBlocked, policyBlockReason)
     }
 
+/** Describes the live native phase, or the host's active transfer when MDK reports no phase. */
 @Composable
 private fun nativePhaseOrActiveDescription(
     progress: NativeAttachmentProgress?,
     host: AttachmentTransferState,
     untrustedSenderBlocked: Boolean,
-): String? =
-    when {
-        progress.isUntrustedSenderBlocked() || (untrustedSenderBlocked && host == AttachmentTransferState.Remote) ->
-            stringResource(R.string.media_download_untrusted_sender)
+    policyBlockReason: PolicyBlockReasonFfi?,
+): String? {
+    val policyBlock = effectiveFilePolicyBlock(progress, host, untrustedSenderBlocked, policyBlockReason)
+    return when {
+        policyBlock != null -> policyBlockDescription(policyBlock)
         progress?.phase == AttachmentTransferStateFfi.POLICY_BLOCKED ->
             stringResource(R.string.media_download_policy_blocked)
         progress?.phase in LOCALLY_REMOVED_PHASES -> stringResource(R.string.media_removed_download_again)
@@ -70,11 +68,13 @@ private fun nativePhaseOrActiveDescription(
         host == AttachmentTransferState.Downloading -> stringResource(R.string.media_preparing_download)
         else -> null
     }
+}
 
 /**
  * Compact 1-line visible metadata for file cards, keeping full recovery prose in TalkBack [nativeProgressDescription].
  */
 @Composable
+@Suppress("LongParameterList") // Carries the exact file-card transfer, cancellation, open, and policy-block inputs.
 internal fun compactFileTransferMetadata(
     progress: NativeAttachmentProgress?,
     host: AttachmentTransferState,
@@ -82,9 +82,17 @@ internal fun compactFileTransferMetadata(
     openPending: Boolean,
     fallbackTypeLabel: String,
     untrustedSenderBlocked: Boolean = false,
+    policyBlockReason: PolicyBlockReasonFfi? = null,
 ): String =
     compactCancellationMetadata(cancellationState)
-        ?: compactHostFileMetadata(progress, host, openPending, fallbackTypeLabel, untrustedSenderBlocked)
+        ?: compactHostFileMetadata(
+            progress,
+            host,
+            openPending,
+            fallbackTypeLabel,
+            untrustedSenderBlocked,
+            policyBlockReason,
+        )
 
 @Composable
 private fun compactCancellationMetadata(cancellationState: AttachmentCancellationState): String? =
@@ -94,13 +102,16 @@ private fun compactCancellationMetadata(cancellationState: AttachmentCancellatio
         AttachmentCancellationState.None -> null
     }
 
+/** Builds compact file-card metadata from host transfer state, preferring an actionable policy-block label. */
 @Composable
+@Suppress("LongParameterList")
 private fun compactHostFileMetadata(
     progress: NativeAttachmentProgress?,
     host: AttachmentTransferState,
     openPending: Boolean,
     fallbackTypeLabel: String,
     untrustedSenderBlocked: Boolean = false,
+    policyBlockReason: PolicyBlockReasonFfi? = null,
 ): String =
     when (host) {
         AttachmentTransferState.Available ->
@@ -109,41 +120,55 @@ private fun compactHostFileMetadata(
         AttachmentTransferState.Failed -> stringResource(R.string.media_tap_to_retry)
         AttachmentTransferState.Cancelled -> fallbackTypeLabel
         AttachmentTransferState.NotRetained ->
-            compactRetainedFileMetadata(progress, untrustedSenderBlocked = false) ?: fallbackTypeLabel
+            compactRetainedFileMetadata(progress, host, untrustedSenderBlocked = false, policyBlockReason = null)
+                ?: fallbackTypeLabel
         AttachmentTransferState.Remote ->
-            compactRetainedFileMetadata(progress, untrustedSenderBlocked) ?: fallbackTypeLabel
+            compactRetainedFileMetadata(progress, host, untrustedSenderBlocked, policyBlockReason) ?: fallbackTypeLabel
         AttachmentTransferState.Resolving -> stringResource(R.string.media_preparing_attachment)
         AttachmentTransferState.Downloading ->
             progress?.let { compactActiveProgressLabel(it) } ?: stringResource(R.string.media_downloading)
     }
 
+/** Builds compact file-card metadata for a retained automatic policy block, or null when none applies. */
 @Composable
 private fun compactRetainedFileMetadata(
     progress: NativeAttachmentProgress?,
+    host: AttachmentTransferState,
     untrustedSenderBlocked: Boolean = false,
-): String? =
-    when {
-        progress.isUntrustedSenderBlocked() || untrustedSenderBlocked -> stringResource(R.string.media_download_once)
+    policyBlockReason: PolicyBlockReasonFfi? = null,
+): String? {
+    val policyBlock =
+        effectiveFilePolicyBlock(
+            progress = progress,
+            host = host,
+            untrustedSenderBlocked = untrustedSenderBlocked,
+            policyBlockReason = policyBlockReason,
+        )
+    return when {
+        policyBlock != null -> compactPolicyBlockLabel(policyBlock)
         progress?.phase in LOCALLY_REMOVED_PHASES -> stringResource(R.string.media_removed_short)
         progress?.phase in UNAVAILABLE_PHASES -> stringResource(R.string.media_unavailable_short)
         else -> null
     }
+}
 
 /**
  * Compact visible caption for single visual media tiles; returns null when the circular glyph already communicates
  * state.
  */
 @Composable
-internal fun compactTileTransferCaption(transfer: TileTransfer): String? =
-    when {
+internal fun compactTileTransferCaption(transfer: TileTransfer): String? {
+    val policyBlock = transfer.policyBlock
+    return when {
         transfer.cancellation == AttachmentCancellationState.Unconfirmed ->
             stringResource(R.string.media_cancel_failed_short)
         transfer.storageBlocked -> stringResource(R.string.media_storage_blocked_short)
-        transfer.untrustedSender -> stringResource(R.string.media_download_once)
+        policyBlock != null -> compactPolicyBlockLabel(policyBlock)
         transfer.active && transfer.progress?.phase == AttachmentTransferStateFfi.DOWNLOADING ->
             formatDownloadingBytes(transfer.progress)
         else -> null
     }
+}
 
 /** Active native phases describe acquisition independently of the host's plaintext materialization. */
 @Composable

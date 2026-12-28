@@ -70,7 +70,14 @@ internal fun SmartFolderRulePanel(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (state.advanced) {
-            SmartFolderAutomaticRules(state.root, people, onChange, requestRules, presets)
+            SmartFolderAutomaticRules(
+                state.root,
+                people,
+                onChange,
+                requestRules,
+                presets,
+                pendingSendsHydrated = state.pendingSendsHydrated,
+            )
         } else {
             if (openedWithRules || state.confirmSimpleReplacement || editSimpleRules) {
                 SavedFilterDisclosure(editSimpleRules) { editSimpleRules = !editSimpleRules }
@@ -83,6 +90,7 @@ internal fun SmartFolderRulePanel(
         SmartFolderAddFilter(
             people,
             firstFilter = true,
+            pendingSendsHydrated = state.pendingSendsHydrated,
             onDismiss = { adding = false },
             onDone = { condition ->
                 adding = false
@@ -135,14 +143,16 @@ private fun SavedFilterDisclosure(
     ) { FolderButtonLabel(label, R.drawable.ic_expand_more, expanded) }
 }
 
-/** Keeps unsupported rules recoverable and flags uncertain pending-message matches. */
+/** Keeps unsupported rules recoverable and flags uncertain pending-message matches until hydrated. */
 @Composable
+@Suppress("LongParameterList")
 private fun SmartFolderAutomaticRules(
     root: SmartFolderFilter.Group?,
     people: FolderPeople,
     onChange: (SmartFolderFilter.Group) -> Unit,
     requestRules: (SmartFolderFilter.Group) -> Unit,
     presets: @Composable () -> Unit,
+    pendingSendsHydrated: Boolean = false,
 ) {
     if (root == null) {
         Text(
@@ -165,10 +175,10 @@ private fun SmartFolderAutomaticRules(
             presets()
         }
     } else {
-        if (root.references(FolderField.PENDING_SEND)) {
+        if (root.references(FolderField.PENDING_SEND) && !pendingSendsHydrated) {
             SettingsExplainer(stringResource(R.string.smart_folder_pending_hint))
         }
-        SmartFolderEditor(root, people, onChange, presets)
+        SmartFolderEditor(root, people, onChange, presets, pendingSendsHydrated = pendingSendsHydrated)
     }
 }
 

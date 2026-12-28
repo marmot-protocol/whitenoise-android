@@ -128,7 +128,7 @@ class SelectedPhotoHistoryTest {
             assertAllHandlesClosed(source)
         }
 
-    /** While a refresh has emptied the gallery to reload it, the selected photos still resolve. */
+    /** Selected photos still resolve when an unrelated removal temporarily empties the gallery. */
     @Test fun aReloadingGalleryStillResolvesItsSelectedPhotos() =
         runTest {
             val source = GroupAttachmentFixture(rows)
@@ -145,8 +145,8 @@ class SelectedPhotoHistoryTest {
                     release.await()
                 }
             }
-            source.rows = listOf(historyEntry(41)) + rows
-            source.additions++
+            source.rows = rows.dropLast(1)
+            source.removals++
             val refreshing = async { pager.refresh() }
             reached.await()
             assertTrue(pager.state.entries.isEmpty())

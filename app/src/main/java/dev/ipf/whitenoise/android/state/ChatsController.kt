@@ -197,7 +197,7 @@ internal fun logStaleChatListUnreadRejected(
 }
 
 internal const val MAX_CHAT_LIST_ACTIVITY_SEQUENCE_HISTORY = 64
-private const val CHAT_LIST_AVATAR_WARM_ROWS = 24
+internal const val CHAT_LIST_AVATAR_WARM_ROWS = 24
 
 internal const val INITIAL_MEMBER_FALLBACK_FANOUT = 8
 internal const val INITIAL_MEMBER_FALLBACK_CUTOFF_MS = 500L
@@ -456,7 +456,7 @@ class ChatsController private constructor(
         return nextActivitySequence
     }
 
-    internal val chatRowsByGroup = LinkedHashMap<String, ChatListRowFfi>()
+    internal val chatRowsByGroup = RetainedChatRows()
     internal var selectedAvatarAssetsByGroup: Map<String, AvatarAssetFfi> = emptyMap()
 
     internal var selectedPresentationsByGroup = emptyMap<String, ConversationPresentationFfi>()
@@ -485,6 +485,7 @@ class ChatsController private constructor(
             rowForGroup = { chatRowsByGroup[chatRowKey(it)] },
             isCurrent = ::isActiveBindEpoch,
             onChanged = { recompute() },
+            onFinished = ::noteOffWindowAction,
             updateGroup = ::applyArchiveMutation,
             onFailure = { error ->
                 appState.presentFailure(R.string.toast_couldnt_update_chat, "CHAT_ARCHIVE_UPDATE", error)
@@ -543,8 +544,10 @@ class ChatsController private constructor(
 
     internal val folderSource = ChatFolderLiveSource()
 
+    internal val folderMembershipLazy = lazy { newChatFolderMembership() }
+
     /** Folder memberships MarmotKit computes over every chat, refreshed as the list and folders change (#3652). */
-    internal val folderMembership by lazy { ChatFolderMembership(recomputeScope, liveSubscriptions.chatListQueryIds) }
+    internal val folderMembership: ChatFolderMembership by folderMembershipLazy
 
     /** The selected folder's own windows, open beside [chatListWindows] while a folder is selected (#3652). */
     @Volatile
@@ -664,7 +667,7 @@ class ChatsController private constructor(
         val chatListLoad = appState.beginHostPerformance(HostPerformanceOperationFfi.CHAT_LIST_LOAD)
         val archivedChatListLoad = appState.beginHostPerformance(HostPerformanceOperationFfi.ARCHIVED_CHAT_LIST_LOAD)
         try {
-            appState.refreshDraftSummaries(accountRef)
+            refreshBoundAccountSummaries(accountRef)
             val catchUpGate = ChatListCatchUpGate()
             var retryDelayMs = LIVE_SUBSCRIPTION_INITIAL_RETRY_DELAY_MS
             var localFramePresented = preserveLoadedContent && seededLocalSnapshot == null && keepLoadedContent
@@ -701,7 +704,7 @@ class ChatsController private constructor(
                 val subscriptionAttempt = ChatListSubscriptionOwner.Attempt()
                 var lastFailureNotReady = false
                 var receivedLiveUpdate = false
-                val completeChatList = folderSource.complete.value
+                val completeChatList = folderSource.wantsComplete
                 var folderSourceChanged = false
                 try {
                     // Install upfront so account-switch teardown immediately closes in-flight handles.
@@ -780,7 +783,7 @@ class ChatsController private constructor(
                             }
                             chatListStream.publishIfCurrent(initialFrame) { rows ->
                                 replacePresentedChatRows(rows, chatListStream.installed(ChatListViewFfi.CHATS))
-                                stagedChatListFrame = ChatListFrameMark(chatListStream, initialFrame.revision)
+                                stagedChatListFrame = stagedChatListFrameMark(chatListStream, initialFrame.revision)
                             }
                             appState.schedulePendingLocalGroupDeleteCleanup()
                             appState.recordAccountSwitchLocalRowsReady(accountRef, chatRows.size)
@@ -860,7 +863,7 @@ class ChatsController private constructor(
                     withContext(NonCancellable + Dispatchers.IO) { subscriptionAttempt.close() }
                 }
                 if (!coroutineContext.isActive || !isActiveBindEpoch(epoch)) break
-                if (folderSourceChanged || folderSource.complete.value != completeChatList) {
+                if (folderSourceChanged || folderSource.wantsComplete != completeChatList) {
                     initialSubscriptionProjection = true
                     continue
                 }
@@ -1163,7 +1166,7 @@ class ChatsController private constructor(
             if (!archiveActions.ownsIntent(groupIdHex, intent)) return@withGroupCommitLock false
             val updated = groupArchivedUpdater(account, groupIdHex, archived)
             if (currentCoroutineContext().isActive && archiveActions.ownsCompletion(groupIdHex, intent)) {
-                applyLocalGroupUpdate(updated)
+                applyLocalGroupUpdate(updated.keepingDepartureOf(groupRecordsById[groupIdHex]))
                 true
             } else {
                 false
@@ -1193,7 +1196,7 @@ class ChatsController private constructor(
         groupIdHex: String,
         deleteAfterLeave: Boolean = false,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean = runChatListDeparture(groupIdHex, deleteAfterLeave, onStage)
+    ): Boolean = whileLeaving(groupIdHex) { runChatListDeparture(groupIdHex, deleteAfterLeave, onStage) }
 
     /** Explicit single-chat departure; unconfirmed leave never admits local deletion. */
     suspend fun leaveAndDeleteFromChatList(
@@ -1229,7 +1232,7 @@ class ChatsController private constructor(
         groupIdHex: String,
         newAdmin: AppGroupMemberRecordFfi,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean = runChatListAdminHandover(groupIdHex, newAdmin, onStage)
+    ): Boolean = whileLeaving(groupIdHex) { runChatListAdminHandover(groupIdHex, newAdmin, onStage) }
 
     private val batchActions = ChatListBatchActions(this)
 
@@ -1352,11 +1355,6 @@ class ChatsController private constructor(
         }
     }
 
-    /** Reprojects a committed command for the same session even if its original view has retired. */
-    internal fun refreshChatListActionProjection(owner: ChatListActionOwner) {
-        if (chatListActionSessionIsCurrent(owner)) scheduleRecompute()
-    }
-
     /**
      * Mark the chat's unread count to zero by advancing the read pointer to
      * its latest projected message. Without a known message id, the explicit
@@ -1412,10 +1410,7 @@ class ChatsController private constructor(
             owner,
             "setPinned",
             command = { setChatPinned(owner.accountRef, item.group.groupIdHex, pinned) },
-        ) { state ->
-            applyPinState(state)
-            scheduleRecompute()
-        }
+        ) { applyPinAction(it, item.group.groupIdHex) }
     }
 
     /** Requests the row's last-message sender and pending-invite profiles while the host is started. */
@@ -1542,6 +1537,7 @@ class ChatsController private constructor(
             }
         jobToCancel?.cancel()
         connectionOwner.clear()
+        clearSmartFolderSummary()
         pendingInitialLocalSnapshot = null
         resetBackingState()
         items = emptyList()
@@ -1556,11 +1552,7 @@ class ChatsController private constructor(
     }
 
     private fun resetBackingState() {
-        selectedAvatarAssetsByGroup = emptyMap()
-        replaceChatRows(emptyList())
-        selectedPresentationsByGroup = emptyMap()
-        selectedPreviewsByGroup = emptyMap()
-        selectedActionsByGroup = emptyMap()
+        resetChatRows()
         groupRecordsById = emptyMap()
         groupRecordsLoaded = false
         invitationReads.clear()
@@ -1629,10 +1621,7 @@ class ChatsController private constructor(
         chatsDebug {
             "recompute visible=${items.size} archived=${archivedItems.size} total=${visible.size + archived.size}"
         }
-        if (scheduleBackgroundEnrichment) {
-            memberFetches.schedulePendingMemberFetches()
-            previewEnrichment.schedule(chatRows, accountRef, bindEpoch)
-        }
+        if (scheduleBackgroundEnrichment) scheduleRecomputeEnrichment(unreadAccountRef)
     }
 
     /**

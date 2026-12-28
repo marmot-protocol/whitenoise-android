@@ -67,15 +67,6 @@
         ]
       },
       {
-        "surface": "Account teardown notification lifecycle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal suspend fun stopNotificationListenerForAccountTeardown()",
-        "test_ids": [
-          "ACC-014",
-          "NTF-011"
-        ]
-      },
-      {
         "surface": "source:app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "class WhiteNoiseAppState",
@@ -157,14 +148,6 @@
         ]
       },
       {
-        "surface": "R.string.dictation_send_blocked",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "R.string.dictation_send_blocked",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "R.string.toast_identity_imported",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "R.string.toast_identity_imported",
@@ -203,14 +186,6 @@
         "anchor": "R.string.toast_message_too_long",
         "test_ids": [
           "MSG-048"
-        ]
-      },
-      {
-        "surface": "Bind audit status and retention to the current runtime and acknowledged consent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal fun auditDiagnosticsSettings(",
-        "test_ids": [
-          "SEC-018"
         ]
       },
       {
@@ -269,6 +244,22 @@
         "anchor": "internal val pendingProfileSheet",
         "test_ids": [
           "PRO-016"
+        ]
+      },
+      {
+        "surface": "Shared member titles use the MDK default name after authored names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "fun chatMemberTitle(",
+        "test_ids": [
+          "PRO-019"
+        ]
+      },
+      {
+        "surface": "Account setup state exists before background work or a screen uses it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "internal val accountSetup =",
+        "test_ids": [
+          "CHL-058"
         ]
       }
     ]

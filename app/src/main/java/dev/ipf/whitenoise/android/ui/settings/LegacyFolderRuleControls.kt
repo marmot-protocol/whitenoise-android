@@ -17,7 +17,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Existing behavior remains editable without migrating the folder. */
 @Composable
-@Suppress("LongParameterList", "LongMethod") // Stateless property controls remain one visual section.
+@Suppress("LongMethod") // Stateless property controls remain one visual section.
 internal fun LegacyFolderRuleControls(
     keyword: TextFieldState,
     unread: Boolean,

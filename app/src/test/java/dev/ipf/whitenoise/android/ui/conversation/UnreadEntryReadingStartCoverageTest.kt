@@ -6,9 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.InstalledConversationWindow
 import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE_SETTING
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
@@ -84,20 +87,48 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
         }
     }
 
-    /** Mounts the real screen from a chat-list row whose first unread message is [unread]'s first entry. */
+    /** A page that stops before the newest message cannot count the whole backlog, so the chat list's number stays. */
+    @Test
+    fun unreadLineKeepsTheChatListCountWhenNewerMessagesAreNotLoaded() {
+        verifyEntry(unread = List(LONG_BACKLOG) { "unread $it" }, unloadedUnread = LONG_BACKLOG) {
+            assertUnreadLineSays("60 unread messages")
+            assertFirstUnreadAtReadingTop()
+        }
+    }
+
+    /** A page that reaches the newest message holds every unread message, so an outdated number is corrected. */
+    @Test
+    fun unreadLineCorrectsAnOutdatedCountWhenTheNewestMessageIsLoaded() {
+        verifyEntry(unread = List(LONG_BACKLOG) { "unread $it" }, chatListUnread = LONG_BACKLOG + 5) {
+            assertUnreadLineSays("30 unread messages")
+            assertFirstUnreadAtReadingTop()
+        }
+    }
+
+    /**
+     * Mounts the real screen from a chat-list row whose first unread message is [unread]'s first entry.
+     * The loaded page stops [unloadedUnread] messages before the newest one.
+     */
     private fun verifyEntry(
         unread: List<String>,
         collapseLongMessages: Boolean = true,
+        unloadedUnread: Int = 0,
+        chatListUnread: Int = unread.size + unloadedUnread,
         assertLanding: (ViewportEvidence) -> Unit,
     ) {
         val harness = DirectNotificationConversationHarness(composeRule)
         val rows = history() + unreadRows(unread)
-        val timeline = ScriptedConversationTimelineSubscription(timelinePage(*rows.toTypedArray()))
+        val page = timelinePage(*rows.toTypedArray()).copy(hasMoreAfter = unloadedUnread > 0)
+        val timeline = ScriptedConversationTimelineSubscription(page)
+        if (unloadedUnread > 0) {
+            timeline.installedWindow =
+                InstalledConversationWindow(page, windowFrame(ConversationAnchorKindFfi.FIRST_UNREAD))
+        }
         val scripted = ScriptedConversationLiveSubscriptions(listOf(timeline), conversationTimelineTestGroup())
         val row =
             NotificationScenario.chatListRow(
                 groupIdHex = ConversationTimelineTestIds.GROUP_ID,
-                unreadCount = unread.size,
+                unreadCount = chatListUnread,
                 firstUnreadMessageIdHex = FIRST_UNREAD_ID,
                 lastReadMessageIdHex = rows[HISTORY_COUNT - 1].messageIdHex,
             )
@@ -143,6 +174,11 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
                 }
             }
         }
+    }
+
+    /** The unread line shows [text]. */
+    private fun assertUnreadLineSays(text: String) {
+        composeRule.onNodeWithText(text, useUnmergedTree = true).assertExists()
     }
 
     /** The first unread row's unread line sits wholly below the reading top, with the bubble right beneath. */

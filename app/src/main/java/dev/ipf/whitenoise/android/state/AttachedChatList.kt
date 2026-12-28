@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
+import kotlinx.coroutines.Job
 
 /** Owns the live chat-list binding and dispatches row updates to the account that owns them. */
 internal class AttachedChatList(
@@ -11,8 +12,20 @@ internal class AttachedChatList(
     var controller: ChatsController? = null
         private set
 
+    /** The lists that say whether a chat withholds its pictures. */
+    val answering = AnsweringChatLists(::forAccount)
+
     /** Tracks optimistic or awaiting-authority Join projections until positive native confirmation settles. */
     val unconfirmedInviteJoins = UnconfirmedInviteJoinTracker()
+
+    /** Chats whose leave the user confirmed and MDK has not recorded yet. */
+    val leavingChats = LeavingChats()
+
+    /** Group names, descriptions and timers the user changed that MDK has not confirmed yet. */
+    val pendingGroupEdits = PendingGroupEdits()
+
+    /** Invitations being declined, kept off the list once the user has answered everything. */
+    val inviteDeclines = PendingInviteDeclines()
 
     /** Presentation-only read overlay while visible conversation mark-read commits are in flight. */
     val optimisticReads = ChatListOptimisticReadOverlay()
@@ -20,6 +33,7 @@ internal class AttachedChatList(
     /** Attaches or permanently detaches the chat-list projection without transferring private row state. */
     fun attach(controller: ChatsController?) {
         this.controller = controller
+        answering.attachedListChanged()
         bindDraftSortOrderCallback()
     }
 
@@ -31,6 +45,7 @@ internal class AttachedChatList(
     ) {
         val handoff = outgoing.takeIf { controller === it }?.captureOptimisticPreviewHandoff()
         controller = replacement
+        answering.attachedListChanged()
         handoff?.let { replacement.restoreOptimisticPreviewHandoff(it, activeAccountRef) }
         bindDraftSortOrderCallback()
     }
@@ -117,11 +132,24 @@ internal class AttachedChatList(
     fun applyChatListRowFromMarkRead(
         accountRef: String,
         row: ChatListRowFfi?,
-    ): Boolean {
-        val projected = row ?: return false
-        val boundController = forAccount(accountRef)?.takeIf { it.containsGroup(projected.groupIdHex) }
-        boundController?.applyChatListRow(projected)
-        return boundController != null
+    ): Boolean = foldChatListRowFromMarkRead(accountRef, row) != null
+
+    /** A fold into the bound list, with the keyed lookup to await before retiring any visible overlay. */
+    class MarkReadFold(
+        val lookupToAwait: Job?,
+    )
+
+    /**
+     * Folds [row] like [applyChatListRowFromMarkRead], but also reports the keyed lookup a visible read waits for.
+     * Null when the row did not reach a list bound to [accountRef].
+     */
+    fun foldChatListRowFromMarkRead(
+        accountRef: String,
+        row: ChatListRowFfi?,
+    ): MarkReadFold? {
+        val projected = row ?: return null
+        val boundController = forAccount(accountRef)?.takeIf { it.containsGroup(projected.groupIdHex) } ?: return null
+        return MarkReadFold(boundController.applyMarkReadChatListRowWithSettlement(projected))
     }
 
     // A self-leave stops that group's subscription, so the engine pushes no

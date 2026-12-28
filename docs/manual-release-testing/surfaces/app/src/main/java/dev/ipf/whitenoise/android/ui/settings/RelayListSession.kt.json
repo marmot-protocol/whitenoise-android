@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayListSession.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "mayPublishRelayEdits",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayListSession.kt",
+        "anchor": "fun WhiteNoiseAppState.mayPublishRelayEdits(",
+        "test_ids": [
+          "SYS-020"
+        ]
+      },
+      {
+        "surface": "relayListOwner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayListSession.kt",
+        "anchor": "fun WhiteNoiseAppState.relayListOwner(",
+        "test_ids": [
+          "SYS-020"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

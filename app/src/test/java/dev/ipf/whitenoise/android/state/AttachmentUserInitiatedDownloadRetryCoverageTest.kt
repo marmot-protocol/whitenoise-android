@@ -410,6 +410,33 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             assertEquals(listOf("retrying"), ledgerLines.endOutcomes())
         }
 
+    /** A durable job that saw REMOVED cannot finish the replacement native Retry's intent. */
+    @Test
+    fun removedJobReschedulesAfterNativeRetryIsAccepted() =
+        runTest {
+            val store = attachmentIntentStore(appContext)
+            val firstRun = store.armInteractive(request)
+            val finishRemovedRun = CompletableDeferred<Unit>()
+            val finished = mutableListOf<Boolean>()
+            val service =
+                buildService(scope = backgroundScope, finished = finished) { _, _, _ ->
+                    finishRemovedRun.await()
+                    throw NativeAttachmentTerminalException(AttachmentTransferStateFfi.REMOVED)
+                }
+
+            assertTrue(service.onStartJob(jobParameters(request)))
+            runCurrent()
+            store.restoreAutomatic(request)
+            val nextRun = store.armInteractive(request)
+            assertTrue(nextRun > firstRun)
+            finishRemovedRun.complete(Unit)
+            runCurrent()
+
+            assertEquals(listOf(true), finished)
+            assertTrue(store.isInteractive(request))
+            assertFalse(store.hasSpentTransientRetry(request))
+        }
+
     /** Skipped runs finish when still non-interactive and reschedule without burning retry when re-armed. */
     @Test
     fun skippedRunCoversBothNonInteractiveFinishAndConcurrentRearmReschedule() =

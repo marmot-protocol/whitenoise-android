@@ -77,7 +77,6 @@ internal fun rememberKnownAgentAccounts(appState: WhiteNoiseAppState): KnownAgen
  * tight single-line headers (chat rows, conversation headers, message sender lines). TalkBack announces
  * "AI agent" once without duplicating the visual text.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AgentAccountBadge(
     modifier: Modifier = Modifier,

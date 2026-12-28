@@ -94,13 +94,13 @@ class ReplyTargetPublicationCoverageTest {
                 "sendTextWithCustomEmoji",
                 "stageMediaReply",
                 "submitTaggedMedia",
+                "submitTaggedPoll",
                 "submitTaggedSticker",
             )
 
         /** The App Review demo replies only to delivered messages, so its target is always an event id. */
         val PINNED_CALLS =
             listOf(
-                "createTaggedPoll <- state/PollConversationActions.kt#createPoll",
                 "prepareQueuedMediaReply <- state/MediaReplyDraft.kt#admitMediaSource",
                 "publishAdmittedComposerText <- state/ConversationControllerSend.kt#publishTextWithRetry",
                 "publishComposerTextOnce <- state/ConversationControllerTextSend.kt#publishAdmittedComposerText",
@@ -117,6 +117,7 @@ class ReplyTargetPublicationCoverageTest {
                 "sendTextWithCustomEmoji <- state/TaggedComposerDraftAdmission.kt#publishTaggedComposerText",
                 "stageMediaReply <- state/MediaReplyDraft.kt#prepareQueuedMediaReply",
                 "submitTaggedMedia <- state/CustomEmojiSending.kt#sendTextWithCustomEmoji",
+                "submitTaggedPoll <- state/PollConversationActions.kt#startPoll",
                 "submitTaggedSticker <- state/StickerConversationActions.kt#sendSticker",
             )
         val CALL = Regex("""(?<!\w)(${REPLY_CALLS.joinToString("|")})\s*\(""")

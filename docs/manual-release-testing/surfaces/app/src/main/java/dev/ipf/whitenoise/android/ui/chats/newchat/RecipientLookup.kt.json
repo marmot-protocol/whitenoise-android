@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookup.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Permission for an external lookup belongs to one query, account and runtime",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookup.kt",
+        "anchor": "class RecipientLookupConsent",
+        "test_ids": [
+          "NCH-016"
+        ]
+      },
+      {
+        "surface": "All recipient pickers search the device first",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookup.kt",
+        "anchor": "fun rememberRecipientLookup(",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-003"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

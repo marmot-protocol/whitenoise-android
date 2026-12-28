@@ -42,6 +42,15 @@
         "test_ids": [
           "GRP-051"
         ]
+      },
+      {
+        "surface": "Shared recipient key normalization and Welcome timestamp for expired-invitation supersession",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteDeliveries.kt",
+        "anchor": "internal fun recipientKey(",
+        "test_ids": [
+          "GRP-051",
+          "GRP-065"
+        ]
       }
     ]
   },

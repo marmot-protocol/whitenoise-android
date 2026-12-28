@@ -34,7 +34,6 @@ internal fun identityAvatarSize(width: Dp): Dp =
  * [outerInset] is margin the caller already applied on each side; it is added back so the size rule always sees the
  * screen width. [top] and [avatar] receive the content width and avatar size.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun IdentityHeader(
     modifier: Modifier = Modifier,
@@ -60,7 +59,6 @@ internal fun IdentityHeader(
 }
 
 /** The title in the identity header: one style, two lines by default. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun IdentityName(
     title: String,

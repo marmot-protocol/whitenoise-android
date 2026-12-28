@@ -18,6 +18,19 @@ internal fun forwardSelectionAfterVisibleToggle(
     visibleIds: List<String>,
 ): List<String> = forwardSelectionAfterFolderToggle(selected, visibleIds)
 
+/**
+ * Clears the picker's own failure together with the submit coordinator's, so a refusal shown for the old
+ * recipients or account never turns into the generic "couldn't start" notice for the new ones.
+ */
+@Composable
+internal fun forwardSelectionMutation(clearLocalFailure: () -> Unit): () -> Unit {
+    val notifyCoordinator = LocalForwardOnSelectionMutated.current
+    return {
+        clearLocalFailure()
+        notifyCoordinator()
+    }
+}
+
 /** A partial result can be browsed, but cannot authorize a bulk destination selection. */
 @Composable
 internal fun ForwardVisibleSelectionAction(

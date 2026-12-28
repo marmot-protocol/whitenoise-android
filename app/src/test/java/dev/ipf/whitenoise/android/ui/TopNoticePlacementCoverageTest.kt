@@ -101,7 +101,12 @@ class TopNoticePlacementCoverageTest {
         val row =
             mainSource("ui/conversation/ConversationTransientNotice.kt")
                 .functionBody("ConversationTransientNoticeLayout")
-        assertTrue("the conversation row is its slot", "rememberTopNoticeSlot()" in row && "TopNoticeRegion(" in row)
+        assertTrue("the conversation row is its slot", "rememberTopNoticeSlot(" in row && "TopNoticeRegion(" in row)
+        assertTrue(
+            "the conversation opts in only the blocked dictation send notice",
+            "?.resId == R.string.dictation_send_blocked" in row &&
+                "rememberTopNoticeSlot(overlayInformation = dictationSendBlocked)" in row,
+        )
         val rowInUse = "ConversationTransientNoticeLayout(" in conversation
         assertTrue("the conversation's notice layout must stay in use", rowInUse)
         val sideInsets = "consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))"
@@ -186,8 +191,11 @@ class TopNoticePlacementCoverageTest {
     @Test fun slotsRenderOnlyThroughTheHostDecision() {
         val notice = mainSource("ui/common/TopNotice.kt")
         val region = notice.functionBody("TopNoticeRegion")
-        assertTrue("if (!slot.owns) return" in region)
-        assertTrue("topNoticeFor(notice, owner = true, scope = scope)" in region)
+        assertTrue("val ownedSlot = slot.takeIf { it.owns }" in region)
+        assertTrue("topNoticeFor(notice, owner = ownedSlot != null, scope = scope)" in region)
+        val overlayGate =
+            region.indexOf("if (ownedSlot != null) {", startIndex = region.indexOf("beforeOverlay?.invoke()"))
+        assertTrue(overlayGate in 0 until region.indexOf("AnchoredConfirmationBubble("))
         val owns = notice.substringAfter("fun owns(").substringBefore("\n")
         assertTrue("presentationAllowed() && claims.lastOrNull() === claim" in owns)
     }
@@ -212,7 +220,10 @@ class TopNoticePlacementCoverageTest {
             "the overlay follows actionable feedback so it never covers its controls",
             region.indexOf("WhiteNoiseSnackbarHost(") in 0 until region.indexOf("AnchoredConfirmationBubble("),
         )
-        assertTrue("the owning slot must present the overlay", "AnchoredConfirmationBubble(" in region)
+        assertTrue(
+            "the overlay also follows persistent actions",
+            region.indexOf("beforeOverlay?.invoke()") in 0 until region.indexOf("AnchoredConfirmationBubble("),
+        )
         assertTrue(
             "the overlay keeps horizontal safe-drawing padding and conditional status-bar padding",
             "val bubbleNeedsInset = confirmationNeedsStatusInset && !hasMeasuredNotice" in region &&

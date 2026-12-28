@@ -1,0 +1,25 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-extra-native-agent-activity
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    id: chat_info.list
+# The generated group's other member is known to this device as an agent, so Chat details offers Agent activity.
+- scrollUntilVisible:
+    element:
+      id: chat_info.agent_activity
+    direction: DOWN
+- assertVisible:
+    id: chat_info.agent_activity
+- tapOn:
+    id: chat_info.agent_activity
+# The generated group has no agent rows, so the sheet shows the activity log's empty state.
+- assertVisible:
+    text: No agent activity in this part of the chat
+- assertVisible:
+    text: Agent activity
+- assertNotVisible:
+    id: chat_info.list
+- tapOn: Close
+- assertVisible:
+    id: presentation.complete

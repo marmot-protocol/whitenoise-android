@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
@@ -129,6 +130,7 @@ class ViewerGroupImageControllerTest {
                                     false,
                                     disbandingBlockers = emptyList(),
                                     disbandRequest = null,
+                                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                                 ),
                             group = group,
                             members =

@@ -39,7 +39,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 val WhiteNoiseSheetInset = WhiteNoiseSpacing.SheetContentInset
 
 /** A sheet choice leaves room around its highlight and puts the radio on the sheet content grid. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun WhiteNoiseSheetChoiceRow(
     title: String,
@@ -66,7 +65,6 @@ internal fun WhiteNoiseSheetChoiceRow(
  * Pass a null [dragHandle] for sheets that must stay open until their action completes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 fun WhiteNoiseModalBottomSheet(
     onDismissRequest: () -> Unit,
@@ -108,7 +106,6 @@ fun WhiteNoiseModalBottomSheet(
  * the [SheetTerminalMotion] so buttons inside the sheet dispatch immediately and close cleanly too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoiseTerminalBottomSheet(
     onDismiss: () -> Unit,
@@ -134,7 +131,6 @@ internal fun WhiteNoiseTerminalBottomSheet(
  * Begins immediately after Material's drag-handle slot. No repeated status-bar or top padding.
  * [titleMaxLines] bounds long remote titles to an ellipsized run so they cannot push the content out of the sheet.
  */
-@Suppress("FunctionNaming")
 @Composable
 fun WhiteNoiseSheetHeader(
     title: String,

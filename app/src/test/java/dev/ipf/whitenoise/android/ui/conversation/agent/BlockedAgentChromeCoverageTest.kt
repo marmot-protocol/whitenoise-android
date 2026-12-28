@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
@@ -192,7 +193,7 @@ class BlockedAgentChromeCoverageTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSessionCommands.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorLoader.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewLoader.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/ConversationAgentSessions.kt",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRosterAgents.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemTimelineRow.kt",
                 "src/main/java/dev/ipf/whitenoise/android/state/AgentMessageTargetSend.kt",
             )
@@ -201,6 +202,17 @@ class BlockedAgentChromeCoverageTest {
                 "$path must check isBlockedOrUnresolved for kind-1201 senders",
                 "isBlockedOrUnresolved(" in appModuleSource(path),
             )
+        }
+    }
+
+    /** The chat's agent reads, on screen and while it opens, take their agents from the shared block filter. */
+    @Test
+    fun agentReadsUseTheSharedBlockFilter() {
+        val directory = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent"
+        val filter = appModuleSource("$directory/AgentRosterAgents.kt").functionBody("allowedAgents")
+        assertTrue("allowedAgents must drop blocked senders", "isBlockedOrUnresolved(" in filter)
+        for (file in listOf("ConversationAgentSessions.kt", "AgentOpeningReads.kt")) {
+            assertTrue("$file must use allowedAgents", "allowedAgents(" in appModuleSource("$directory/$file"))
         }
     }
 

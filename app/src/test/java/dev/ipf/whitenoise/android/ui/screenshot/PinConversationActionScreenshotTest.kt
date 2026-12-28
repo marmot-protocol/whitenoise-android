@@ -3,20 +3,14 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -24,7 +18,6 @@ import dev.ipf.whitenoise.android.ui.group.PinConversationActionRow
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -73,26 +66,20 @@ class PinConversationActionScreenshotTest : ShotsComposeV2Test() {
         busy: () -> Boolean = { false },
         onPin: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(LocalDensity.current.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(Modifier.width(360.dp).testTag("pin_settings")) {
-                        Column(Modifier.padding(vertical = 16.dp)) {
-                            SettingsGroup {
-                                row("pin_shortcut") { PinConversationActionRow(it, supported, busy(), onPin) }
-                                row("notifications") {
-                                    SettingsLink(
-                                        it,
-                                        "Notifications",
-                                        onClick = {},
-                                        leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
-                                    )
-                                }
-                            }
-                        }
+        composeRule.setScaledSurface(
+            look = ShotsLook(fontScale = fontScale, rtl = rtl),
+            modifier = Modifier.width(360.dp).testTag("pin_settings"),
+        ) {
+            Column(Modifier.padding(vertical = 16.dp)) {
+                SettingsGroup {
+                    row("pin_shortcut") { PinConversationActionRow(it, supported, busy(), onPin) }
+                    row("notifications") {
+                        SettingsLink(
+                            it,
+                            "Notifications",
+                            onClick = {},
+                            leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
+                        )
                     }
                 }
             }

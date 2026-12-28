@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
@@ -19,15 +21,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.TransientNotice
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.ShellTransientNoticeLayout
 import dev.ipf.whitenoise.android.ui.TRANSIENT_NOTICE_DURATION_MILLIS
 import dev.ipf.whitenoise.android.ui.TransientNoticeTimeoutEffect
@@ -35,10 +46,13 @@ import dev.ipf.whitenoise.android.ui.common.CONVERSATION_TRANSIENT_NOTICE_TAG
 import dev.ipf.whitenoise.android.ui.common.GLOBAL_TRANSIENT_NOTICE_TAG
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
+import dev.ipf.whitenoise.android.ui.common.TOP_NOTICE_REGION_TAG
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -115,24 +129,39 @@ class ConversationTransientNoticeTest {
     /** The conversation's row shows a delivered scoped notice and clears it when its timeout retires it. */
     @Test
     fun deliveredNoticeClearsAfterTransientWindow() {
-        composeRule.mainClock.autoAdvance = false
-        val notice = mutableStateOf<TransientNotice?>(scopedNotice(GROUP_A))
-        composeRule.setContent {
-            TransientNoticeTimeoutEffect(notice.value) { delivered ->
-                if (notice.value === delivered) notice.value = null
-            }
-            WhiteNoiseTheme {
-                ConversationTransientNoticeLayout(
-                    notice = notice.value,
-                    accountRef = ACCOUNT,
-                    groupIdHex = GROUP_A,
-                ) {}
-            }
-        }
+        renderTimedNotice(onScreen = MutableStateFlow(true))
         composeRule.onNodeWithText(NOTICE_TEXT).assertIsDisplayed()
 
-        composeRule.mainClock.advanceTimeBy(TRANSIENT_NOTICE_DURATION_MILLIS + 100L)
-        composeRule.waitForIdle()
+        advancePastNoticeTimeout()
+
+        composeRule.onNodeWithText(NOTICE_TEXT).assertDoesNotExist()
+    }
+
+    /** A notice that arrives under App Lock or in the background keeps its whole time for when the app is back. */
+    @Test
+    fun noticeArrivingOffScreenWaitsUntilTheAppIsBack() {
+        val onScreen = MutableStateFlow(false)
+        renderTimedNotice(onScreen)
+
+        advancePastNoticeTimeout()
+        composeRule.onNodeWithText(NOTICE_TEXT).assertIsDisplayed()
+
+        onScreen.value = true
+        composeRule.mainClock.advanceTimeBy(TRANSIENT_NOTICE_DURATION_MILLIS / 2)
+        composeRule.onNodeWithText(NOTICE_TEXT).assertIsDisplayed()
+        advancePastNoticeTimeout()
+        composeRule.onNodeWithText(NOTICE_TEXT).assertDoesNotExist()
+    }
+
+    /** A notice the user has already seen is not shown a second time after the app locks. */
+    @Test
+    fun noticeAlreadyOnScreenEndsOnTimeWhenTheAppLocks() {
+        val onScreen = MutableStateFlow(true)
+        renderTimedNotice(onScreen)
+        composeRule.mainClock.advanceTimeBy(TRANSIENT_NOTICE_DURATION_MILLIS / 2)
+
+        onScreen.value = false
+        advancePastNoticeTimeout()
 
         composeRule.onNodeWithText(NOTICE_TEXT).assertDoesNotExist()
     }
@@ -193,6 +222,107 @@ class ConversationTransientNoticeTest {
         val strip = composeRule.onNodeWithTag(PLAYBACK_TAG).fetchSemanticsNode().boundsInRoot
         assertEquals(headerBefore, headerBounds())
         assertEquals(strip.bottom, nodes.single().boundsInRoot.top, POSITION_TOLERANCE)
+    }
+
+    /** A blocked send leaves the normal transcript, composer and persistent actions in place. */
+    @Test
+    fun blockedDictationSendOverlaysBelowPersistentActionsWithoutMovingTheTranscript() {
+        var detailsClicks = 0
+        val fixture =
+            renderHostedConversation {
+                Button(onClick = { detailsClicks++ }, modifier = Modifier.testTag(DETAILS_TAG)) { Text("Details") }
+            }
+        val transcript = composeRule.onNodeWithTag(TRANSCRIPT_TAG)
+        val transcriptBefore = transcript.fetchSemanticsNode().boundsInRoot
+        val details = composeRule.onNodeWithTag(DETAILS_TAG)
+        val detailsBefore = details.fetchSemanticsNode().boundsInRoot
+        val composerBefore = composerBounds()
+
+        composeRule.runOnUiThread {
+            fixture.notice.value =
+                TransientNotice(
+                    id = 7L,
+                    title = AppText.Resource(R.string.dictation_send_blocked),
+                    kind = TransientNoticeKind.Information,
+                )
+        }
+
+        val pill =
+            composeRule
+                .onNodeWithTag(GLOBAL_TRANSIENT_NOTICE_TAG)
+                .assertIsDisplayed()
+                .assertHasNoClickAction()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule.onNodeWithTag(TOP_NOTICE_REGION_TAG).assertDoesNotExist()
+        assertTrue(pill.fetchSemanticsNode().boundsInRoot.top >= detailsBefore.bottom)
+        assertEquals(transcriptBefore, transcript.fetchSemanticsNode().boundsInRoot)
+        assertEquals(detailsBefore, details.fetchSemanticsNode().boundsInRoot)
+        assertEquals(composerBefore, composerBounds())
+        details.performClick()
+        assertEquals(1, detailsClicks)
+
+        composeRule.runOnUiThread { fixture.notice.value = null }
+        pill.assertDoesNotExist()
+        assertEquals(transcriptBefore, transcript.fetchSemanticsNode().boundsInRoot)
+        assertEquals(composerBefore, composerBounds())
+    }
+
+    /** The compact transcript clears the pill until its fade ends, including above a composer underlay. */
+    @Test
+    fun blockedDictationSendReservesShortTranscriptSpaceThroughExit() {
+        val availableHeight = mutableStateOf(280.dp)
+        val fixture =
+            renderHostedConversation(
+                conversationModifier = { Modifier.height(availableHeight.value) },
+                composerOverlap = 48.dp,
+            )
+        val transcript = composeRule.onNodeWithTag(TRANSCRIPT_TAG)
+        val compactTranscriptBefore = transcript.fetchSemanticsNode().boundsInRoot
+        val compactComposer = composerBounds()
+
+        composeRule.runOnUiThread {
+            fixture.notice.value =
+                TransientNotice(
+                    id = 8L,
+                    title = AppText.Resource(R.string.dictation_send_blocked),
+                    kind = TransientNoticeKind.Information,
+                )
+        }
+        val pill = composeRule.onNodeWithTag(GLOBAL_TRANSIENT_NOTICE_TAG).assertIsDisplayed()
+        val compactTranscript = transcript.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "the pill sits above the short transcript",
+            pill.fetchSemanticsNode().boundsInRoot.bottom <= compactTranscript.top,
+        )
+        assertEquals(compactTranscriptBefore.bottom, compactTranscript.bottom, POSITION_TOLERANCE)
+        assertEquals(compactComposer, composerBounds())
+
+        composeRule.runOnUiThread { availableHeight.value = 400.dp }
+        assertEquals(
+            "the larger viewport uses the overlay",
+            compactTranscriptBefore.top,
+            transcript.fetchSemanticsNode().boundsInRoot.top,
+            POSITION_TOLERANCE,
+        )
+        composeRule.runOnUiThread { availableHeight.value = 280.dp }
+        assertEquals(compactTranscript, transcript.fetchSemanticsNode().boundsInRoot)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.runOnUiThread { fixture.notice.value = null }
+            composeRule.mainClock.advanceTimeBy(64L)
+            assertEquals(
+                "the pill has room while fading out",
+                compactTranscript,
+                transcript.fetchSemanticsNode().boundsInRoot,
+            )
+            assertEquals(compactComposer, composerBounds())
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        pill.assertDoesNotExist()
+        assertEquals(compactTranscriptBefore, transcript.fetchSemanticsNode().boundsInRoot)
+        assertEquals(compactComposer, composerBounds())
     }
 
     /** A banner appearing, a snackbar arriving and both clearing leave the composer exactly where it was. */
@@ -279,6 +409,30 @@ class ConversationTransientNoticeTest {
         composeRule.onNodeWithText(SNACKBAR_TEXT).assertDoesNotExist()
     }
 
+    /** Shows one scoped notice that times out only while [onScreen] holds, on a clock the test moves. */
+    private fun renderTimedNotice(onScreen: Flow<Boolean>) {
+        composeRule.mainClock.autoAdvance = false
+        val notice = mutableStateOf<TransientNotice?>(scopedNotice(GROUP_A))
+        composeRule.setContent {
+            TransientNoticeTimeoutEffect(notice.value, onScreen) { delivered ->
+                if (notice.value === delivered) notice.value = null
+            }
+            WhiteNoiseTheme {
+                ConversationTransientNoticeLayout(
+                    notice = notice.value,
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP_A,
+                ) {}
+            }
+        }
+    }
+
+    /** Moves the clock just past the time a notice stays on screen. */
+    private fun advancePastNoticeTimeout() {
+        composeRule.mainClock.advanceTimeBy(TRANSIENT_NOTICE_DURATION_MILLIS + 100L)
+        composeRule.waitForIdle()
+    }
+
     /** One hosted shell around one conversation with a header, playback strip, transcript and composer. */
     private class HostedConversation(
         val host: TopNoticeHost,
@@ -294,7 +448,11 @@ class ConversationTransientNoticeTest {
     }
 
     /** Renders the production shell and conversation slots under one top-notice host, as the app root provides. */
-    private fun renderHostedConversation(): HostedConversation {
+    private fun renderHostedConversation(
+        conversationModifier: () -> Modifier = { Modifier },
+        composerOverlap: Dp = 0.dp,
+        persistentNotice: @Composable () -> Unit = {},
+    ): HostedConversation {
         val notice = mutableStateOf<TransientNotice?>(null)
         val modalOpen = mutableStateOf(false)
         val locked = mutableStateOf(false)
@@ -310,7 +468,7 @@ class ConversationTransientNoticeTest {
             CompositionLocalProvider(LocalTopNoticeHost provides host) {
                 WhiteNoiseTheme {
                     ShellTransientNoticeLayout(notice = notice.value) {
-                        Column(Modifier.fillMaxSize()) {
+                        Column(conversationModifier().fillMaxSize()) {
                             Box(Modifier.fillMaxWidth().height(56.dp).testTag(HEADER_TAG))
                             Box(Modifier.fillMaxWidth().height(40.dp).testTag(PLAYBACK_TAG))
                             ConversationTransientNoticeLayout(
@@ -318,6 +476,8 @@ class ConversationTransientNoticeTest {
                                 accountRef = ACCOUNT,
                                 groupIdHex = GROUP_A,
                                 modifier = Modifier.fillMaxWidth().weight(1f),
+                                persistentNotice = persistentNotice,
+                                composerOverlap = composerOverlap,
                             ) {
                                 Box(Modifier.fillMaxSize().testTag(TRANSCRIPT_TAG))
                             }
@@ -423,6 +583,7 @@ class ConversationTransientNoticeTest {
         const val PLAYBACK_TAG = "conversation-playback"
         const val TRANSCRIPT_TAG = "conversation-transcript"
         const val COMPOSER_TAG = "conversation-composer"
+        const val DETAILS_TAG = "conversation-persistent-details"
         const val MODAL_TAG = "conversation-modal"
         const val POSITION_TOLERANCE = 0.5f
     }

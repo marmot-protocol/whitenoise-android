@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_count_heading_with_total">Relay dell’account (%1$d)</string>
+    <string name="relay_count_guidance">Cerca di usare da 3 a 5 relay affidabili per gli inviti e il profilo.</string>
+</resources>

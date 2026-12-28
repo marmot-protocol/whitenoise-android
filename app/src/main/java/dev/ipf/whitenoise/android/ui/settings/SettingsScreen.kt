@@ -50,7 +50,6 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.handleAppUpdateAction
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -81,7 +80,7 @@ import kotlinx.coroutines.launch
  * and Back pops it, so Back returns to the opener (#4095). A page's [ShellRoute.Settings.arg] is the item it shows.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun rememberSettingsRouteRenderer(
     appState: WhiteNoiseAppState,
@@ -201,7 +200,7 @@ internal data class SettingsHomeAccount(
 
 /** The Settings hub. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 private fun SettingsHomeScreen(
     appState: WhiteNoiseAppState,
     onBackToChats: () -> Unit,
@@ -277,13 +276,7 @@ private fun SettingsHomeScreen(
         onViewportChange = onViewportChange,
         onAppUpdateAction = {
             if (!appState.signOutInProgress) {
-                scope.launch {
-                    runSettingsAppUpdateAction(
-                        info = appState.appUpdateInfo,
-                        refresh = { appState.refreshAppUpdate(force = true, notifyIfNewer = false) },
-                        onUpdate = { appState.handleAppUpdateAction(context) },
-                    )
-                }
+                scope.launch { appState.runSettingsAppUpdateAction(context) }
             }
         },
     )
@@ -330,7 +323,7 @@ private fun SettingsHomeScreen(
  * detail visits.
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 internal fun SettingsHomeContent(
     state: SettingsHomeState,
     account: SettingsHomeAccount?,
@@ -447,7 +440,6 @@ private fun settingsHomeSearchTitle(
     }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun SettingsHomeSearchAction(
     searchOpen: Boolean,
     onOpen: () -> Unit,
@@ -461,7 +453,6 @@ private fun SettingsHomeSearchAction(
 
 /** Profile header group: the active profile row that opens Share & connect, Account, then add or switch profile. */
 @Composable
-@Suppress("FunctionNaming")
 private fun SettingsProfileHeader(
     account: SettingsHomeAccount,
     profileCount: Int,
@@ -529,7 +520,7 @@ private fun SettingsProfileHeader(
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 private fun SettingsProfileRow(
     context: SettingsRowContext,
     account: SettingsHomeAccount,
@@ -620,7 +611,6 @@ private fun SettingsProfileRow(
 
 /** A hub section: one connected, unheaded group of its rows. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun SettingsHubSection(
     group: SettingsHomeGroup,
     onOpenDetail: (SettingsDetail) -> Unit,

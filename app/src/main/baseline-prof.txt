@@ -1,0 +1,6 @@
+# Compiles the chat screen at install time whatever its functions' parameters are. Generated rules name exact
+# signatures and silently stop matching when a parameter changes. See "Generate and package the Baseline Profile"
+# in docs/performance.md.
+HPLdev/ipf/whitenoise/android/ui/conversation/*;->**(**)**
+HPLdev/ipf/whitenoise/android/ui/conversation/composer/*;->**(**)**
+HPLdev/ipf/whitenoise/android/ui/conversation/messages/*;->**(**)**

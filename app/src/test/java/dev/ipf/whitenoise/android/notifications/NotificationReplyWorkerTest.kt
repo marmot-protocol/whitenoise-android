@@ -14,8 +14,14 @@ import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.audio.awaitSignal
+import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
+import dev.ipf.whitenoise.android.state.handoffDraftRepository
+import dev.ipf.whitenoise.android.state.stateBTimelineRecord
+import dev.ipf.whitenoise.android.state.wholeHistory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -53,6 +59,14 @@ class NotificationReplyWorkerTest {
     @Volatile
     private var onRecoveryRead: () -> Unit = {}
 
+    /** Whether the message replied to is still in the chat's stored history. */
+    @Volatile
+    private var repliedMessageStored = true
+
+    /** Whether recovery read the history that follows the message replied to. */
+    @Volatile
+    private var readAfterRepliedMessage = false
+
     private lateinit var fixture: NotificationBootstrapTestFixture
     private lateinit var workerContext: NotificationWorkerTestApplication
 
@@ -68,8 +82,12 @@ class NotificationReplyWorkerTest {
             NotificationBootstrapTestFixture(
                 context = realContext,
                 accounts = listOf(signingAccount()),
-                onTimelineMessages = { _, _ ->
+                onTimelineMessages = { _, group ->
                     onRecoveryRead()
+                    if (repliedMessageStored) repliedMessageHistory(group) else wholeHistory()
+                },
+                onTimelineQuery = { _, query ->
+                    if (query.afterMessageId == REPLIED_MESSAGE_ID) readAfterRepliedMessage = true
                     null
                 },
                 onSendText = { _, _, _ ->
@@ -80,14 +98,17 @@ class NotificationReplyWorkerTest {
                     sendFailure?.let { throw it }
                     LocalSendAcceptanceFfi(token, sendSummary.messageIds.firstOrNull().orEmpty())
                 },
+                messageDraftRepository = handoffDraftRepository(),
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }
 
+    /** Restores process-wide timing. */
     @After
     fun tearDown() {
         NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
         NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
+        NotificationReplyHandoffTiming.timeoutMillis = FORWARD_PUBLISH_ADMISSION_MILLIS
         // The fixture unpaces the process-wide notification pacer until it is closed.
         if (::fixture.isInitialized) fixture.close()
     }
@@ -175,7 +196,7 @@ class NotificationReplyWorkerTest {
             val workId = UUID.randomUUID()
             val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(workId)
             val store = NotificationReplyCompletionStore.create(realContext)
-            val boundary = NotificationReplyRecoveryBoundary(1uL, "a".repeat(64))
+            val boundary = NotificationReplyRecoveryBoundary(1uL, REPLIED_MESSAGE_ID)
             checkNotNull(store.markStarted(completionKey, "scope", boundary))
             assertTrue(store.markCommittedMessage(completionKey, "b".repeat(64)))
             val worker = buildWorker(inputData = encryptedInput(workId), id = workId)
@@ -200,7 +221,7 @@ class NotificationReplyWorkerTest {
             val workId = UUID.randomUUID()
             val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(workId)
             val store = NotificationReplyCompletionStore.create(realContext)
-            val boundary = NotificationReplyRecoveryBoundary(1uL, "a".repeat(64))
+            val boundary = NotificationReplyRecoveryBoundary(1uL, REPLIED_MESSAGE_ID)
             checkNotNull(store.markStarted(completionKey, "scope", boundary))
             expireLockWait(workId)
             val worker = buildWorker(inputData = encryptedInput(workId), id = workId)
@@ -220,7 +241,7 @@ class NotificationReplyWorkerTest {
             val workId = UUID.randomUUID()
             val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(workId)
             val store = NotificationReplyCompletionStore.create(realContext)
-            val boundary = NotificationReplyRecoveryBoundary(1uL, "a".repeat(64))
+            val boundary = NotificationReplyRecoveryBoundary(1uL, REPLIED_MESSAGE_ID)
             checkNotNull(store.markStarted(completionKey, "scope", boundary))
             expireLockWait(workId)
             onRecoveryRead = {
@@ -238,6 +259,26 @@ class NotificationReplyWorkerTest {
             assertEquals(1, fixture.sendTextCalls.get())
         }
 
+    /** Without the message replied to, recovery cannot rule out an earlier send, so the reply is not sent again. */
+    @Test
+    fun missingRepliedMessageLeavesAStartedReplyUnsent() =
+        runTest {
+            fixture.bootstrap()
+            repliedMessageStored = false
+            val workId = UUID.randomUUID()
+            val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(workId)
+            val store = NotificationReplyCompletionStore.create(realContext)
+            val boundary = NotificationReplyRecoveryBoundary(1uL, REPLIED_MESSAGE_ID)
+            checkNotNull(store.markStarted(completionKey, "scope", boundary))
+            val worker = buildWorker(inputData = encryptedInput(workId), id = workId)
+
+            assertEquals(Result.retry(), pumpingMainLooper { worker.doWork() })
+            assertTrue(readAfterRepliedMessage)
+            assertEquals(0, fixture.sendTextCalls.get())
+            assertTrue(store.hasStarted(completionKey))
+            assertFalse(store.isCompleted(completionKey))
+        }
+
     /** Legacy WorkManager input terminates immediately and explains how to retry from an unlocked session. */
     @Test
     fun legacyPlaintextRepliesFailImmediatelyBehindTheAppLock() =
@@ -249,7 +290,7 @@ class NotificationReplyWorkerTest {
             assertEquals(Result.failure(), pumpingMainLooper { worker.doWork() })
             val store = NotificationReplyCompletionStore.create(realContext)
             val key = NotificationReplyWorker.notificationReplyCompletionKey(workId)
-            assertEquals(NotificationReplyAbandonedOutcome.Failure, store.abandonedOutcome(key))
+            assertEquals(NotificationReplyAbandonedOutcome.DraftPending, store.abandonedOutcome(key))
             assertEquals(0, fixture.sendTextCalls.get())
         }
 
@@ -279,7 +320,7 @@ class NotificationReplyWorkerTest {
             assertEquals(0, fixture.sendTextCalls.get())
             assertEquals(
                 "giving up must persist a durable failure marker for crash recovery",
-                NotificationReplyAbandonedOutcome.Failure,
+                NotificationReplyAbandonedOutcome.DraftPending,
                 NotificationReplyCompletionStore
                     .create(realContext)
                     .abandonedOutcome(NotificationReplyWorker.notificationReplyCompletionKey(workId)),
@@ -325,10 +366,12 @@ class NotificationReplyWorkerTest {
             )
         }
 
+    /** A send that never settles is retried, once the wait for it runs out. */
     @Test
     fun aDroppedReplyIsNeverReportedAsSuccess() =
         runTest {
             fixture.bootstrap()
+            NotificationReplyHandoffTiming.timeoutMillis = 20L
             sendSummary = sentSummary(messageIds = emptyList())
             val workId = UUID.randomUUID()
             val worker = buildWorker(inputData = encryptedInput(workId), id = workId)
@@ -357,7 +400,7 @@ class NotificationReplyWorkerTest {
 
             assertEquals(listOf(Result.retry(), Result.retry(), Result.failure()), results)
             assertEquals(
-                NotificationReplyAbandonedOutcome.Failure,
+                NotificationReplyAbandonedOutcome.DraftPending,
                 NotificationReplyCompletionStore
                     .create(realContext)
                     .abandonedOutcome(NotificationReplyWorker.notificationReplyCompletionKey(workId)),
@@ -499,6 +542,14 @@ class NotificationReplyWorkerTest {
             running = true,
             unlinked = false,
         )
+}
+
+private val REPLIED_MESSAGE_ID = "a".repeat(64)
+
+/** A stored history of [group] with only the message replied to, which recovery pages from. */
+private fun repliedMessageHistory(group: String): TimelinePageFfi {
+    val replied = stateBTimelineRecord().copy(messageIdHex = REPLIED_MESSAGE_ID, groupIdHex = group)
+    return wholeHistory(replied)
 }
 
 private fun sentSummary(

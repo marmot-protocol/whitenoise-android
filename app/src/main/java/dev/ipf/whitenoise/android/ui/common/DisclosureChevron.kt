@@ -21,7 +21,6 @@ private const val EXPANDED_ROTATION_DEGREES = 180f
  * motion curve, so every disclosure moves the same way. The row that owns it carries the state semantics.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun DisclosureChevron(
     expanded: Boolean,
     modifier: Modifier = Modifier,

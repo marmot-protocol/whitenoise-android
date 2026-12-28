@@ -118,7 +118,7 @@ private fun settingsRouteEndpoint(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 internal fun rememberSettingsNativeSurface(
     destination: Any?,
     fill: Color = MaterialTheme.colorScheme.surfaceContainerLowest,

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.readWithin
@@ -9,9 +10,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+/** Captures the account session and body generation before a retained presentation read. */
 internal data class MediaCachePresentationSession(
     val accountRef: String,
     val epoch: Long,
+    val bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(accountRef),
 )
 
 /** Main-safe L1 probe used to seed a returning file bubble without a frame gap. */
@@ -69,6 +72,7 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
     attachmentIndex: Int,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
     previewMediaType: String = "image/*",
+    tolerateBodyReadFailure: Boolean = false,
 ): ByteArray? {
     val account = boundAccountRef ?: return null
     val request =
@@ -79,8 +83,10 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
             attachmentIndex,
             sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex),
         )
+    val onBodyReadFailure: (() -> Unit)? = if (tolerateBodyReadFailure) ({}) else null
+    @Suppress("MissingUseCall") // readRetainedAttachmentBytes closes the returned plaintext via useClosingOffMain.
     return appState.readRetainedAttachmentBytes(account, maxBytes, previewMediaType) {
-        appState.openNativeAttachment(request, maxBytes)
+        appState.openNativeAttachment(request, maxBytes, onBodyReadFailure = onBodyReadFailure)
     }
 }
 
@@ -162,7 +168,10 @@ internal suspend fun WhiteNoiseAppState.isAttachmentCachedForPresentation(reques
     }
 }
 
+/** Rejects results after either an account switch or body retirement. */
 private fun WhiteNoiseAppState.mediaCachePresentationSessionCurrent(session: MediaCachePresentationSession): Boolean {
     assertMainThread { "mediaCachePresentationSessionCurrent" }
-    return activeAccountRef == session.accountRef && mediaUploadSessionEpoch() == session.epoch
+    return activeAccountRef == session.accountRef &&
+        mediaUploadSessionEpoch() == session.epoch &&
+        session.bodyToken?.let(AttachmentBodyFence::isCurrent) == true
 }

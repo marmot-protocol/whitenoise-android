@@ -10,6 +10,30 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "LargeFooterLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearchTile.kt",
+        "anchor": "fun LargeFooterLine(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "TileFooter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearchTile.kt",
+        "anchor": "fun TileFooter(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "TileThumbnail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearchTile.kt",
+        "anchor": "fun TileThumbnail(",
+        "test_ids": [
+          "GRP-001"
+        ]
       }
     ]
   },

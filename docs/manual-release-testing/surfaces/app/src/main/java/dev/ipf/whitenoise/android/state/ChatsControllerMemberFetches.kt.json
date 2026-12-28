@@ -10,6 +10,15 @@
         "test_ids": [
           "ACC-008"
         ]
+      },
+      {
+        "surface": "Second member list read for a direct chat that first shows only this account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerMemberFetches.kt",
+        "anchor": "suspend fun awaitSelfOnlyDirectConfirmation(",
+        "test_ids": [
+          "CON-103",
+          "SET-101"
+        ]
       }
     ]
   },

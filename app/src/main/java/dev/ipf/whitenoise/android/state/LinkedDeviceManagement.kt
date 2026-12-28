@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.withLock
 
 /** MDK's device-management reads and edits for one runtime, so tests can stand in for the native library. */
@@ -76,14 +77,15 @@ internal enum class LinkedDeviceAction {
 internal sealed interface LinkedDeviceActionFailure {
     val action: LinkedDeviceAction
 
-    /** The device group has an earlier change in flight; the same action can be tried again shortly. */
+    /** The device group has an earlier change in flight. */
     data class Busy(
         override val action: LinkedDeviceAction,
     ) : LinkedDeviceActionFailure
 
-    /** The device's own link may still fail, so it cannot be removed yet. */
+    /** The target's own link may still fail, so it cannot be removed yet. */
     data class LinkPending(
         override val action: LinkedDeviceAction,
+        val slotIdHex: String?,
     ) : LinkedDeviceActionFailure
 
     /** Any other refusal or failure. */
@@ -93,26 +95,21 @@ internal sealed interface LinkedDeviceActionFailure {
     ) : LinkedDeviceActionFailure
 }
 
-private const val DEVICE_GROUP_REFUSED_PREFIX = "device group refused: "
-
 /**
- * MDK's reason for refusing a device-group change, or null when [error] is some other failure. MDK reports the
- * refusal as its runtime error with details `device group refused: <reason>`; this is the one place that reads it.
+ * MDK's reason for refusing a device-group change, or null when [error] is some other failure. This is the one
+ * place that reads it.
  */
-internal fun deviceGroupRefusal(error: Throwable): String? =
-    (error as? MarmotKitException.Runtime)
-        ?.details
-        ?.takeIf { it.startsWith(DEVICE_GROUP_REFUSED_PREFIX) }
-        ?.removePrefix(DEVICE_GROUP_REFUSED_PREFIX)
+internal fun deviceGroupRefusal(error: Throwable): String? = (error as? MarmotKitException.Refused)?.code
 
 /** Sorts a failed [action] into the advice the screen gives for it. */
 internal fun linkedDeviceActionFailure(
     action: LinkedDeviceAction,
     error: Throwable,
+    slotIdHex: String? = null,
 ): LinkedDeviceActionFailure =
     when (deviceGroupRefusal(error)) {
         "device_group_busy" -> LinkedDeviceActionFailure.Busy(action)
-        "device_link_pending" -> LinkedDeviceActionFailure.LinkPending(action)
+        "device_link_pending" -> LinkedDeviceActionFailure.LinkPending(action, slotIdHex)
         else -> LinkedDeviceActionFailure.Other(action, error)
     }
 
@@ -121,15 +118,22 @@ internal fun linkedDeviceActionFailure(
  * rule: this controller sends what the user chose and reports what MDK answered. The roster itself is re-read by
  * [DeviceLinkController] when MDK announces the change, so nothing here predicts the result of an edit.
  *
- * One action runs at a time; a second tap while one runs is dropped. Results that arrive after [retire], or after
- * the account or runtime changed, are dropped too.
+ * One action runs at a time; a second tap while one runs is dropped. An action started before [retire] still
+ * finishes, and its failure is handed on; results that arrive after the account or runtime changed are dropped.
  */
 @Stable
 internal class LinkedDeviceManagementController(
     accountRef: String,
     private val native: LinkedDeviceManagementNative,
     owns: () -> Boolean = { true },
-) : RetirableAccountOwner<LinkedDeviceAction, LinkedDeviceActionFailure>(accountRef, owns) {
+    actionScope: CoroutineScope? = null,
+    onUnseenFailure: (LinkedDeviceActionFailure) -> Unit = {},
+) : RetirableAccountOwner<LinkedDeviceAction, LinkedDeviceActionFailure>(
+        accountRef,
+        owns,
+        actionScope,
+        onUnseenFailure,
+    ) {
     var closedChats by mutableStateOf<List<ChatClosedToLinkedDevicesFfi>?>(null)
         private set
 
@@ -195,7 +199,10 @@ internal class LinkedDeviceManagementController(
 
     /** Removes another device. MDK records the decision at once and lists the device as pending until it is done. */
     suspend fun remove(slotIdHex: String) {
-        act(LinkedDeviceAction.Remove) { native.removeLinkedDevice(accountRef, slotIdHex) }
+        val action = LinkedDeviceAction.Remove
+        act(action, failureFor = { linkedDeviceActionFailure(action, it, slotIdHex) }) {
+            native.removeLinkedDevice(accountRef, slotIdHex)
+        }
     }
 
     /** Returns true only once the original group has been discarded and a fresh KeyPackage published. */

@@ -102,6 +102,7 @@ internal class FakeRemoteSignerHost(
     val spentLinks = mutableListOf<String>()
     var onFinish: () -> Unit = {}
     var finishError: Throwable? = null
+    var publicKeyError: Throwable? = null
     var failNextSession = false
     private var handedOut = 0
 
@@ -122,6 +123,12 @@ internal class FakeRemoteSignerHost(
         paste: BunkerClipboardPaste?,
     ) {
         spentLinks += link
+    }
+
+    /** Stands in for the native encoding with a value that still names the account. */
+    override suspend fun publicKey(userHex: String): String {
+        publicKeyError?.let { throw it }
+        return "npub1$userHex"
     }
 
     /** Lets the test model sign-in disposing the composition during the account handoff. */

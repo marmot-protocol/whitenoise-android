@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.conversation.LocalProfileOpening
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
@@ -396,9 +397,10 @@ private fun ReactionParticipantRow(
             style = MaterialTheme.typography.headlineSmall,
         )
     }
+    val opening = LocalProfileOpening.current
     val (profileModifier, profileClick) =
         rememberMeasuredControlClick { origin ->
-            appState.presentAccountProfileAsync(participant.sender, origin = origin)
+            opening { appState.presentAccountProfileAsync(participant.sender, origin = origin) }
         }
     val rowModifier =
         if (mine && onRemove != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().then(profileModifier)

@@ -85,7 +85,6 @@ internal val LocalWindowLayout = staticCompositionLocalOf { WindowLayout.Compact
  * window, so reading the window size inside one would describe the dialog;
  * composition locals carry the activity's value into them instead.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ProvideWindowLayout(content: @Composable () -> Unit) {
     val windowSize = LocalWindowInfo.current.containerDpSize

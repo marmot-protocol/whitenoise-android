@@ -1,18 +1,28 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
+import dev.ipf.marmotkit.AutomaticAttachmentRequestFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentMaterializationIntent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -191,6 +201,146 @@ class NativeAttachmentTransfersTest {
             )
         }
 
+    /** Automatic demand preserves MDK's typed policy-block reason and terminal exceptions unwrap it. */
+    @Test
+    fun automaticDemandPreservesPolicyBlockReason() =
+        runTest {
+            val target = AttachmentLocalTargetFfi("msg-1", "src-1", 0u)
+            val engine =
+                nativeBoundary { method, _ ->
+                    check(method == "requestAutomaticAttachment")
+                    AutomaticAttachmentRequestFfi(
+                        status(AttachmentTransferStateFfi.POLICY_BLOCKED, PolicyBlockReasonFfi.UNTRUSTED_HOST),
+                        newlyQueued = false,
+                    )
+                }
+            val request = AttachmentTransferRequest("account", "group", "msg-1", 0, "src-1")
+            val outcome = engine.requestNativeDemand(request, target, automatic = true, AttachmentDemandIntent.Join)
+            assertEquals(
+                NativeTransferOutcome(AttachmentTransferStateFfi.POLICY_BLOCKED, PolicyBlockReasonFfi.UNTRUSTED_HOST),
+                outcome,
+            )
+            val blocked =
+                NativeAttachmentTerminalException(
+                    state = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    policyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                )
+            assertEquals(PolicyBlockReasonFfi.SIZE_LIMIT, blocked.nativePolicyBlockReason())
+            assertEquals(
+                PolicyBlockReasonFfi.SIZE_LIMIT,
+                IllegalStateException("wrapped", blocked).nativePolicyBlockReason(),
+            )
+            assertNull(
+                NativeAttachmentTerminalException(
+                    state = AttachmentTransferStateFfi.FAILED,
+                    policyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                ).nativePolicyBlockReason(),
+            )
+        }
+
+    /**
+     * Coordinator slots retain reference-scoped policy blocks on automatic refusal, clear them immediately while a
+     * replacement request is still suspended, fail explicit policy blocks, and let local availability win late races.
+     */
+    @Test
+    fun coordinatorRetainsClearsAndFencesPolicyBlockReasons() =
+        runTest {
+            val blocked =
+                NativeAttachmentTerminalException(
+                    state = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    policyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                )
+            val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val coordinator = AttachmentTransferCoordinator(coordinatorScope)
+                val key = "msg-1#0"
+                coordinator.acquireState(key, initiallyAvailable = false)
+                val retainedFlow = coordinator.retainedPolicyBlock(key)
+                val interactiveFlow = coordinator.interactiveActive(key)
+                val stateFlow = coordinator.state(key, initiallyAvailable = false)
+                val autoRefusal =
+                    coordinator.request(
+                        key = key,
+                        automatic = true,
+                        referenceKey = "1:hash-a",
+                        load = { throw blocked },
+                        availableAfterLoad = { false },
+                    )
+                assertTrue(runCatching { autoRefusal.await() }.isFailure)
+                assertEquals(AttachmentTransferState.Remote, stateFlow.value)
+                assertEquals(RetainedPolicyBlock("1:hash-a", PolicyBlockReasonFfi.SIZE_LIMIT), retainedFlow.value)
+
+                val holdRetry = CompletableDeferred<ByteArray>()
+                val retry =
+                    coordinator.request(
+                        key = key,
+                        automatic = false,
+                        referenceKey = "1:hash-a",
+                        load = { holdRetry.await() },
+                        availableAfterLoad = { true },
+                    )
+                assertNull(
+                    "a pending replacement request must clear the prior block before finishing",
+                    retainedFlow.value,
+                )
+                assertTrue("interactive request must mark slot active while in flight", interactiveFlow.value)
+                holdRetry.complete(byteArrayOf(1, 2, 3))
+                retry.await()
+                assertEquals(AttachmentTransferState.Available, stateFlow.value)
+                assertFalse(interactiveFlow.value)
+                assertNull(retainedFlow.value)
+                coordinator.releaseState(key)
+            } finally {
+                coordinatorScope.cancel()
+            }
+        }
+
+    /** Explicit `POLICY_BLOCKED` fails the slot, and a late automatic refusal yields to local availability. */
+    @Test
+    fun coordinatorFailsExplicitSizeBlockAndPrefersAvailabilityOverLateAutomaticRefusal() =
+        runTest {
+            val sizeBlocked =
+                NativeAttachmentTerminalException(
+                    state = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    policyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                )
+            val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val coordinator = AttachmentTransferCoordinator(coordinatorScope)
+                val key = "msg-2#0"
+                coordinator.acquireState(key, initiallyAvailable = false)
+                val retainedFlow = coordinator.retainedPolicyBlock(key)
+                val stateFlow = coordinator.state(key, initiallyAvailable = false)
+
+                val explicitFailure =
+                    coordinator.request(
+                        key = key,
+                        automatic = false,
+                        referenceKey = "1:hash-explicit",
+                        load = { throw sizeBlocked },
+                        availableAfterLoad = { false },
+                    )
+                assertTrue(runCatching { explicitFailure.await() }.isFailure)
+                assertEquals(AttachmentTransferState.Failed, stateFlow.value)
+                assertNull("explicit SIZE_LIMIT failure must not look like calm Tap to download", retainedFlow.value)
+
+                val lateAutomaticRefusal =
+                    coordinator.request(
+                        key = key,
+                        automatic = true,
+                        referenceKey = "1:hash-ready",
+                        load = { throw sizeBlocked },
+                        availableAfterLoad = { true },
+                    )
+                assertTrue(runCatching { lateAutomaticRefusal.await() }.isFailure)
+                assertEquals(AttachmentTransferState.Available, stateFlow.value)
+                assertNull("local availability must beat a late automatic refusal", retainedFlow.value)
+                coordinator.releaseState(key)
+            } finally {
+                coordinatorScope.cancel()
+            }
+        }
+
     /** Native `POLICY_BLOCKED` and host `UntrustedSender` deferrals stay calm `Remote`/`Idle`, never Failed. */
     @Test
     fun policyBlockedAndUntrustedDeferralNeverMarkTransferOrAutomaticMaterializationAsFailed() {
@@ -221,16 +371,19 @@ class NativeAttachmentTransfersTest {
         assertTrue(failed)
     }
 
-    private fun status(state: AttachmentTransferStateFfi) =
-        AttachmentTransferStatusFfi(
-            reference = null,
-            state = state,
-            policyBlockReason = null,
-            attempt = 0u,
-            received = 0u,
-            total = null,
-            retryAt = null,
-        )
+    /** Builds one native status with an optional typed policy-block reason. */
+    private fun status(
+        state: AttachmentTransferStateFfi,
+        policyBlockReason: PolicyBlockReasonFfi? = null,
+    ) = AttachmentTransferStatusFfi(
+        reference = null,
+        state = state,
+        policyBlockReason = policyBlockReason,
+        attempt = 0u,
+        received = 0u,
+        total = null,
+        retryAt = null,
+    )
 
     /** Locates the production transfer owner in root- and module-scoped test layouts. */
     private fun source(): File = mainSourceFile("state/NativeAttachmentTransfers.kt")

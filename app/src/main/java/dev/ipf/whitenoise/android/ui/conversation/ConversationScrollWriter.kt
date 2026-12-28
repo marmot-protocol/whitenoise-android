@@ -14,7 +14,10 @@ internal interface ConversationScrollWriter {
     val nearbyWindowRows: Int get() = 0
 
     /** Bypasses stable-key anchoring for the next native measure, if the writer supports it. */
-    fun requestTailOnNextMeasure(index: Int) = Unit
+    fun requestItemOnNextMeasure(
+        index: Int,
+        scrollOffset: Int = 0,
+    ) = Unit
 
     suspend fun scrollToItem(
         index: Int,
@@ -47,8 +50,11 @@ internal class LazyListConversationScrollWriter(
     override val firstVisibleItemIndex: Int
         get() = listState.firstVisibleItemIndex
 
-    override fun requestTailOnNextMeasure(index: Int) {
-        listState.requestScrollToItem(index)
+    override fun requestItemOnNextMeasure(
+        index: Int,
+        scrollOffset: Int,
+    ) {
+        listState.requestScrollToItem(index, scrollOffset)
     }
 
     override suspend fun scrollToItem(

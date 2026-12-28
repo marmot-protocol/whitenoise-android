@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
+import android.os.SystemClock
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -23,6 +24,7 @@ import dev.ipf.marmotkit.AvatarBytesFfi
 import dev.ipf.marmotkit.CachedIdentityProjectionFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.ChatsSubscription
 import dev.ipf.marmotkit.DiagnosticsExporterStatusFfi
@@ -67,6 +69,7 @@ import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.marmotkit.UsageDiagnosticsStatusFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -196,6 +199,7 @@ internal class NotificationBootstrapTestFixture(
     attachmentHistoryRestarts: Int = 0,
     private val profileImageDownload: ((url: String, maxBytes: ULong) -> ByteArray)? = null,
     notificationFirstPostTimingObserver: ((NotificationFirstPostTimingEvent) -> Unit)? = null,
+    keepFirstPostContentDeadline: Boolean = false,
     notificationDispatcher: CoroutineDispatcher = Dispatchers.IO,
     marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     marmotTransferDispatcher: CoroutineDispatcher = marmotIoDispatcher,
@@ -203,6 +207,7 @@ internal class NotificationBootstrapTestFixture(
     schedulePushWakeRecovery: () -> Boolean = { true },
     groupIdHex: String = "group-a",
     hostPreferences: SharedPreferences? = null,
+    messageDraftRepository: MessageDraftRepository? = null,
 ) : AutoCloseable {
     init {
         // Lets writes through the process-wide pacer at once until close; pacing is not under test.
@@ -255,6 +260,7 @@ internal class NotificationBootstrapTestFixture(
     val clearedPushRegistrations = CopyOnWriteArrayList<String>()
     val upsertedPushRegistrations = CopyOnWriteArrayList<String>()
     val upsertedPushTokens = CopyOnWriteArrayList<String>()
+    val upsertedPushKemPublicKeys = CopyOnWriteArrayList<ByteArray?>()
     val markdownParseCalls = AtomicInteger(0)
     val notificationTimelineCalls = AtomicInteger(0)
     val notificationMessageHistoryCalls = AtomicInteger(0)
@@ -311,7 +317,7 @@ internal class NotificationBootstrapTestFixture(
     val notificationCardKey
         get() = LocalNotificationFormatter.conversationDismissalKey(update.accountRef, update.groupIdHex)
 
-    internal val marmot =
+    private val proxiedMarmot =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -366,7 +372,15 @@ internal class NotificationBootstrapTestFixture(
                 "subscribeEvents" -> openRuntimeEventSubscription()
                 "chatNotificationSettings" ->
                     onChatNotificationSettings?.invoke(arguments.str(0), arguments.str(1))
-                        ?: ChatNotificationSettingsFfi(arguments.str(0), "account-a", arguments.str(1), false, null, 0L)
+                        ?: ChatNotificationSettingsFfi(
+                            arguments.str(0),
+                            "account-a",
+                            arguments.str(1),
+                            false,
+                            null,
+                            0L,
+                            ChatNotificationModeFfi.ALL,
+                        )
                 "setChatMuted" ->
                     onSetChatMuted?.invoke(arguments.str(0), arguments.str(1), arguments!![2] as Long?)
                         ?: unsupportedMarmot(method.name)
@@ -383,7 +397,7 @@ internal class NotificationBootstrapTestFixture(
                     clearedPushRegistrations += accountRef
                     onClearPushRegistration?.invoke(accountRef) ?: stateBShareOutcome()
                 }
-                "upsertPushRegistration" -> handleUpsertPushRegistration(arguments!!)
+                "upsertPushRegistrationV2" -> handleUpsertPushRegistrationV2(arguments!!)
                 "setChatManuallyUnread" -> {
                     val marked = arguments!![2] as Boolean
                     manualUnreadWrites += Triple(arguments.str(0), arguments.str(1), marked)
@@ -477,7 +491,6 @@ internal class NotificationBootstrapTestFixture(
                 "readAvatarAssets" ->
                     onReadAvatarAssets?.invoke(arguments.str(0), arguments.strList(1)) ?: emptyList<AvatarBytesFfi>()
                 "requestAvatarAssets" -> emptyList<AvatarAssetFfi>()
-                "timelineMessages" -> handleTimelineMessages(arguments!!)
                 "messages" -> messageRecords.also { notificationMessageHistoryCalls.incrementAndGet() }
                 "parseMarkdown" -> {
                     markdownParseCalls.incrementAndGet()
@@ -551,6 +564,8 @@ internal class NotificationBootstrapTestFixture(
             }
         } as MarmotInterface
 
+    internal val marmot = proxiedMarmot.answeringTimelineReads(::handleTimelineMessages)
+
     val appState =
         WhiteNoiseAppState(
             context = appContext,
@@ -577,7 +592,8 @@ internal class NotificationBootstrapTestFixture(
             nativePushCapabilityResolver = nativePushCapabilityResolver,
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
             preferences = hostPreferences,
-        )
+            messageDraftRepository = messageDraftRepository,
+        ).also { if (!keepFirstPostContentDeadline) it.liftFirstPostContentDeadline() }
 
     private fun handleSetNativePushEnabled(
         accountRef: String,
@@ -589,10 +605,12 @@ internal class NotificationBootstrapTestFixture(
         }
     }
 
-    private fun handleUpsertPushRegistration(arguments: Array<Any?>): Any {
+    /** Records a v2 push registration upsert and returns a synthetic completed share outcome. */
+    private fun handleUpsertPushRegistrationV2(arguments: Array<Any?>): Any {
         val accountRef = arguments.str(0)
         upsertedPushRegistrations += accountRef
         upsertedPushTokens += arguments.str(2)
+        upsertedPushKemPublicKeys += (arguments[4] as ByteArray?)?.copyOf()
         // A failing hook resumes the call with its error, as the binding does, so callers see its type.
         runCatching { onUpsertPushRegistration?.invoke(accountRef) }
             .exceptionOrNull()
@@ -604,7 +622,7 @@ internal class NotificationBootstrapTestFixture(
                 PushPlatformFfi.FCM,
                 arguments.str(2),
                 arguments.str(3),
-                arguments[4] as String?,
+                arguments[5] as String?,
                 0L,
                 0L,
                 null,
@@ -632,14 +650,13 @@ internal class NotificationBootstrapTestFixture(
         )
     }
 
-    private fun handleTimelineMessages(arguments: Array<Any?>): TimelinePageFfi {
+    private fun handleTimelineMessages(
+        accountRef: String,
+        query: TimelineMessageQueryFfi,
+    ): TimelinePageFfi {
         notificationTimelineCalls.incrementAndGet()
-        val query = arguments[1] as TimelineMessageQueryFfi
-        return onTimelineQuery?.invoke(arguments.str(0), query)
-            ?: onTimelineMessages?.invoke(arguments.str(0), query.groupIdHex.orEmpty())
-            ?: timelinePage
-            // An exhausted empty page, so recovery probes conclude NotCommitted.
-            ?: TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+        return onTimelineQuery?.invoke(accountRef, query)
+            ?: storedPage(query, onTimelineMessages?.invoke(accountRef, query.groupIdHex.orEmpty()) ?: timelinePage)
     }
 
     /** Records each identity page and lets [onIdentityPage] hold the read before the fixture returns profiles. */
@@ -1082,6 +1099,25 @@ internal fun bootstrapNotificationUpdate(
         previewText = previewText,
         timestampMs = 1_982L,
     )
+
+/**
+ * Lets the first card wait for its local content. The app gives that content 75 ms of real time and then posts a
+ * fallback card, so on a busy machine a test about the resolved card would see the fallback instead.
+ */
+private fun WhiteNoiseAppState.liftFirstPostContentDeadline() {
+    WhiteNoiseAppState::class.java
+        .getDeclaredField("notificationFirstPostContentCoordinator")
+        .apply { isAccessible = true }
+        .set(
+            this,
+            NotificationFirstPostContentCoordinator(
+                scope = notificationScope,
+                dispatcher = notificationDispatcher,
+                elapsedRealtimeMillis = SystemClock::elapsedRealtime,
+                timeoutMillis = FIXTURE_AWAIT_TIMEOUT_MS,
+            ),
+        )
+}
 
 /** Pumps Robolectric's paused main looper until [predicate] holds or [timeoutMillis] expires. */
 internal suspend fun awaitMainLooper(

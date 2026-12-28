@@ -25,6 +25,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MemberMutePreferences
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.avatarColorSeed
+import dev.ipf.whitenoise.android.state.isRosterTargetBusy
 import dev.ipf.whitenoise.android.state.memberMutePreferences
 import dev.ipf.whitenoise.android.state.removeMember
 import dev.ipf.whitenoise.android.state.setMemberAdmin
@@ -352,7 +354,7 @@ internal fun ProfileSheetAdminActions(
     // The action-scoped local state both disables immediately and identifies the
     // row that owns progress. mutationInFlight only disables for work started
     // elsewhere; it must not assign that work to a row in this sheet.
-    val busy = !isCurrent() || pendingAction != null || controller.mutationInFlight
+    val busy = !isCurrent() || pendingAction != null || controller.isRosterTargetBusy(targetHex)
 
     /** Runs a member menu mutation under the shared lock. */
     fun runMutation(
@@ -362,7 +364,7 @@ internal fun ProfileSheetAdminActions(
         if (!isCurrent()) return
         runProfileSheetAdminMutation(
             action = action,
-            isBusy = { pendingAction != null || controller.mutationInFlight },
+            isBusy = { pendingAction != null || controller.isRosterTargetBusy(targetHex) },
             onPendingActionChange = { pendingAction = it },
             clearLastMutationError = controller::clearLastMutationError,
             launchMutation = appState::launchMutation,
@@ -410,6 +412,7 @@ internal fun ProfileSheetAdminActions(
     )
 }
 
+/** Shows the confirmation for the moderation action that is waiting for an answer. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 private fun ProfileSheetModerationDialogs(
@@ -433,6 +436,8 @@ private fun ProfileSheetModerationDialogs(
             groupAvatar.pictureUrl,
             groupAvatar.image,
             groupAnimation = groupAvatar.groupAnimation,
+            colorSeed = controller.avatarColorSeed,
+            permission = groupAvatar.permission,
         )
     val reviewMember =
         RecipientSearch.Candidate(

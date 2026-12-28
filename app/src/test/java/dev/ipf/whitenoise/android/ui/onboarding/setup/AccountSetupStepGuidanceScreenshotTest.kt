@@ -64,7 +64,7 @@ class AccountSetupStepGuidanceScreenshotTest : ShotsComposeV2Test() {
             amoled = true,
         )
 
-    /** Details lists the unreachable relay under the passed Read and write relays step. */
+    /** Details lists the unreachable relay under the passed Profile relays step. */
     @Test fun passedWithWarningsDetailsAmoled() =
         capture(
             "passed_with_warnings_details_amoled",

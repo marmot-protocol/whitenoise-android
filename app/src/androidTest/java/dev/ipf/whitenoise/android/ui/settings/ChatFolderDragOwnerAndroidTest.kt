@@ -12,8 +12,8 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderRule
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
@@ -132,7 +132,7 @@ class ChatFolderDragOwnerAndroidTest {
     private fun appState(account: String) =
         WhiteNoiseAppState(
             context = rule.activity,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts =
                 listOf(
@@ -148,14 +148,4 @@ class ChatFolderDragOwnerAndroidTest {
                 ),
             activeAccountRef = account,
         )
-
-    /** The fixture does not read or modify the application's draft storage. */
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }

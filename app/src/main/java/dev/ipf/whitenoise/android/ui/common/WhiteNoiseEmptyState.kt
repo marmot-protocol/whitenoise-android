@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Centred title and optional detail for a list with nothing in it. */
-@Suppress("FunctionNaming")
 @Composable
 fun WhiteNoiseEmptyState(
     title: String,

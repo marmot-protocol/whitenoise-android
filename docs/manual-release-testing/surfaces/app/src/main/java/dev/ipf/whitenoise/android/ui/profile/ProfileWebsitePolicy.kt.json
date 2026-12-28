@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsitePolicy.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Contact website explicit HTTP(S), punycode and lossless destination policy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsitePolicy.kt",
+        "anchor": "fun sanitizeProfileWebsite(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "Contact website account and runtime read ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsitePolicy.kt",
+        "anchor": "fun readPinnedProfileWebsite(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

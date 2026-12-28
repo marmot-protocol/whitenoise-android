@@ -12,11 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,7 +20,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentCardTestTag
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
@@ -91,19 +86,9 @@ class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleScreenshotFixtures
                 }
             }
         }
-        composeRule.waitForIdle()
-        awaitSentFileTerminalTransferState()
-
         val sentCard = fileAttachmentCardTestTag(sent.record.messageIdHex, 0)
         val receivedCard = fileAttachmentCardTestTag(received.record.messageIdHex, 0)
-        // Compose idleness does not await the outgoing file's IO cache probe. Capture its settled
-        // failure state, not the transient "Preparing download" frame from that probe.
-        val sentRetry =
-            hasContentDescription(context.getString(R.string.media_tap_to_retry)) and
-                hasAnyAncestor(hasTestTag(sentCard))
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodes(sentRetry, useUnmergedTree = true).fetchSemanticsNodes().size == 1
-        }
+        composeRule.awaitFileCardRetry(sentCard)
         composeRule.onNodeWithText(SENT_CAPTION, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(RECEIVED_CAPTION, useUnmergedTree = true).assertIsDisplayed()
         assertNodeBelowCard(sentCard, text = SENT_CAPTION)
@@ -116,23 +101,6 @@ class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleScreenshotFixtures
         // The received card stays hidden until its cache refresh answers, which Compose idleness does not await.
         composeRule.awaitFileCardActionsReady(expectedCards = 2)
         composeRule.onRoot().captureRoboImage(SNAPSHOT_PATH)
-    }
-
-    /**
-     * Waits for the uncached own file to settle on its retryable state before anything is captured.
-     *
-     * An own file with no cached bytes starts its automatic materialization on a background
-     * dispatcher, so [androidx.compose.ui.test.ComposeTestRule.waitForIdle] returns while the card
-     * still shows the Resolving spinner. The baseline holds the terminal frame, and capturing before
-     * it is reached is a race, not a rendering change.
-     */
-    private fun awaitSentFileTerminalTransferState() {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule
-                .onAllNodesWithContentDescription("Tap to retry", useUnmergedTree = true)
-                .fetchSemanticsNodes()
-                .isNotEmpty()
-        }
     }
 
     private fun assertCardNamesOnlyTheFile(

@@ -36,7 +36,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * nobody ready leaves the explanation to its banner or Try again callout.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotHeader(
     state: FriendsOnMarmotState,
     readyCount: Int,
@@ -75,7 +74,6 @@ internal fun FriendsOnMarmotHeader(
  * live region: it changes every few seconds, and a screen reader would keep announcing it through a long check.
  */
 @Composable
-@Suppress("FunctionNaming")
 private fun RowScope.FriendsOnMarmotCheckedCount(state: FriendsOnMarmotState) {
     Text(
         text = pluralStringResource(R.plurals.friends_on_marmot_checked, state.total, state.checked, state.total),
@@ -92,7 +90,6 @@ private fun RowScope.FriendsOnMarmotCheckedCount(state: FriendsOnMarmotState) {
 
 /** The follows this visit could not answer for, with Try again starting a fresh check. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotPartialCallout(
     missing: Int,
     onRetry: () -> Unit,
@@ -114,7 +111,6 @@ internal fun FriendsOnMarmotPartialCallout(
 
 /** A ready follow: tap starts or opens the chat, long-press opens the profile, the trailing glyph shows the action. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotPersonRow(
     person: NewMessagePerson,
     index: Int,
@@ -151,7 +147,6 @@ internal fun FriendsOnMarmotPersonRow(
 
 /** The account follows nobody yet; inviting is the one useful next step. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotNoFollows(onInvite: () -> Unit) {
     StatePage(
         modifier = Modifier.testTag("friends_on_marmot.no_follows"),
@@ -164,7 +159,6 @@ internal fun FriendsOnMarmotNoFollows(onInvite: () -> Unit) {
 
 /** A complete check found none of the follows ready; inviting them is the next step. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotNoneReady(onInvite: () -> Unit) {
     StatePage(
         modifier = Modifier.testTag("friends_on_marmot.none_ready"),

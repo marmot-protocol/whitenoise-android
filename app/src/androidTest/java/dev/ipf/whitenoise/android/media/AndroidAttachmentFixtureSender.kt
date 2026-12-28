@@ -11,9 +11,9 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.Dispatchers
@@ -144,7 +144,7 @@ internal suspend fun openSenderHarness(
         withContext(Dispatchers.Main.immediate) {
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(GeneratedSenderDrafts),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { if (it == sender.label) sender.accountIdHex else null },
                 accounts = listOf(sender),
                 activeAccountRef = sender.label,
@@ -269,16 +269,4 @@ private fun publishedMessage(
     } else {
         SentFixtureMessage(message, ordered.first().first.sourceMessageIdHex, ordered.map { it.third })
     }
-}
-
-/** Generated drafts never read or write the diagnostic app's existing drafts. */
-private object GeneratedSenderDrafts : DraftPersistence {
-    /** The generated send has no saved draft. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Discards only fixture draft mutations. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

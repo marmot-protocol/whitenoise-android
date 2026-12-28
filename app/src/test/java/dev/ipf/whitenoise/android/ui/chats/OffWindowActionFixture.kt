@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.AccountAttachmentQueryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewQueryFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -197,6 +198,7 @@ internal class OffWindowActionFixture(
         return ChatPinStateFfi(if (pinned) listOf(ACTION_TARGET) else emptyList())
     }
 
+    /** Answers the target chat's notification-settings read and applies a mute or unmute to its row. */
     private fun muteCommand(
         name: String,
         args: Array<out Any?>?,
@@ -216,6 +218,7 @@ internal class OffWindowActionFixture(
             muted = row.get().muted,
             mutedUntilMs = null,
             updatedAtMs = 1L,
+            mode = ChatNotificationModeFfi.ALL,
         )
     }
 

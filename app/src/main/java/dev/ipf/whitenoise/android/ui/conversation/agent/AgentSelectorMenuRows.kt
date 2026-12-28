@@ -360,7 +360,10 @@ internal fun AgentSelectorDetailsGroup(
     }
 }
 
-/** Concise one-line subtitle combining optional install label, status (or Loading), and optional model name. */
+/**
+ * Concise one-line subtitle combining optional install label, status (or Loading), and the agent's exact model when
+ * [includeModel] asks for it. An agent that has been read and named no model says so instead of leaving it out.
+ */
 @Composable
 internal fun agentSelectorSubtitle(
     entry: AgentSelectorEntry,
@@ -371,7 +374,12 @@ internal fun agentSelectorSubtitle(
     val statusText =
         (entry.status?.selectorLabel ?: R.string.agent_selector_loading.takeIf { entry.loading })
             ?.let { stringResource(it) }
-    val modelText = entry.modelValue?.takeIf { includeModel && it.isNotBlank() }
+    val modelText =
+        when {
+            !includeModel -> null
+            entry.modelValue == null && !entry.loading -> stringResource(R.string.agent_selector_model_not_reported)
+            else -> entry.modelValue
+        }
     val parts = listOfNotNull(labelText, statusText, modelText)
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }

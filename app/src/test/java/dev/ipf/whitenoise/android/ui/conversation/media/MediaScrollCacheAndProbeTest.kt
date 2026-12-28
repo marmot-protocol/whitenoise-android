@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,6 +35,7 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.state.cacheThumbnail
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
@@ -149,7 +151,7 @@ class MediaScrollCacheAndProbeTest {
                 }
             }
         }
-        settle()
+        awaitVoicePlayAffordance()
 
         composeRule.onNodeWithText("0:12").assertIsDisplayed()
         assertEquals("scroll-in with cached duration must not decrypt eagerly", 0, runtime.materializations.get())
@@ -194,7 +196,7 @@ class MediaScrollCacheAndProbeTest {
         } finally {
             releaseProbe.countDown()
         }
-        settle()
+        awaitVoicePlayAffordance()
 
         composeRule.onNodeWithText("0:12").assertIsDisplayed()
         assertEquals(0, runtime.materializations.get())
@@ -396,6 +398,15 @@ class MediaScrollCacheAndProbeTest {
             )
         composeRule.waitUntil(WAIT_MS) {
             labels.fetchSemanticsNodes().size == expectedLabels
+        }
+    }
+
+    /** Waits until the voice bubble offers Play, which it does only once its off-main local probe has answered. */
+    private fun awaitVoicePlayAffordance() {
+        val playLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.voice_message_play)
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithContentDescription(playLabel).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

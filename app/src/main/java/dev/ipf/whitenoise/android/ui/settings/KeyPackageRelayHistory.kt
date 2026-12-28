@@ -36,7 +36,6 @@ internal fun relayHistoryRows(
  * with a row per event. MDK does not promise one event per id, and the group rejects a repeated key, so each key
  * carries the row's position as well as the event id.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun KeyPackageRelayHistory(
     events: List<AccountKeyPackageRelayEventFfi>,
@@ -63,7 +62,6 @@ internal fun KeyPackageRelayHistory(
 }
 
 /** One observed relay event: short KeyPackage reference, publication time and relays, current or previous key. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun KeyPackageRelayEventRow(
     context: SettingsRowContext,
@@ -128,7 +126,6 @@ internal fun KeyPackageRelayEventRow(
  * [hero] identity row, over supporting text in the variant colour. The slots take the same names as [ListItem]'s,
  * and the caller owns any click or semantics.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsRichRow(
     headlineContent: @Composable () -> Unit,

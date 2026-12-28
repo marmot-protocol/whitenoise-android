@@ -16,23 +16,61 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.TimeUnit
 
+/**
+ * One translatable part of a message: its typed text, or the finished transcript of the received [recording] named by
+ * its attachment key. The parts of one message share its id, [revision] and [target].
+ */
 internal data class TranslationSource(
     val messageId: String,
     val text: String,
     val target: String,
     val revision: String = "",
     val incomingRecordedAt: ULong? = null,
-)
+    val recording: String? = null,
+) {
+    /** Use the manual action's configured target or the device language when none is supported. */
+    fun manualRequestSource(): TranslationSource =
+        if (OfflineTranslatorLanguageCatalog.supportsTarget(target)) {
+            this
+        } else {
+            copy(target = OfflineTranslatorLanguageCatalog.systemTarget())
+        }
+}
+
+/** Names a message part, its revision and the target without its text, so it may outlive an expired message. */
+private data class TranslationAttempt(
+    val messageId: String,
+    val revision: String,
+    val target: String,
+    val recording: String?,
+) {
+    constructor(source: TranslationSource) : this(source.messageId, source.revision, source.target, source.recording)
+}
 
 internal data class TranslationRendition(
     val text: String,
     val showTranslation: Boolean = true,
     val sourceLanguage: String? = null,
+    val rowComposed: Boolean = true,
 )
 
 internal val LocalConversationTranslation = staticCompositionLocalOf<ConversationTranslationSession?> { null }
 
-/** This object belongs to one mounted account/group/runtime route, never an application singleton. */
+/**
+ * Owns the translation requests, the results and the reply language of one mounted account, group and runtime.
+ *
+ * 1. At most [MAX_RENDITIONS] results stay. Those off screen make room first, of other messages before the same one.
+ *    Only a result that the reader asked for may replace one on screen, and never one of its own message.
+ * 2. Automatic work starts a message only when there is room for all its parts.
+ * 3. Translation or original is chosen for a whole message, for as long as one of its results stays. Translate chooses
+ *    the translation and makes the message's results the newest.
+ * 4. Leaving the screen cancels unfinished work and keeps results. Paging keeps a translated transcript and a caption
+ *    beside it. An edit, a removal, a deadline and a deleted transcript end what they concern, wherever it is.
+ * 5. A reply suggests the language that all its translated parts share, on screen or not, also those that only made
+ *    room or were paged out. When they differ, or nothing can be translated into the one they share, it suggests none.
+ *    Only a reply without any known language takes that of the chat's recent messages. A part says nothing while it is
+ *    not translated, when its language was not recognized, and once rule 4 ended it.
+ */
 internal class ConversationTranslationSession(
     private val scope: CoroutineScope,
     private val engine: suspend () -> TranslationEngine,
@@ -43,39 +81,55 @@ internal class ConversationTranslationSession(
     /** This chat's effective automatic translation choice; reading it in composition follows its changes. */
     val incoming: TranslationChoice get() = incomingChoice()
 
-    val renditions = mutableStateMapOf<TranslationSource, TranslationRendition>()
+    val cache = RenditionCache()
+    val renditions get() = cache.renditions
     var failure by mutableStateOf<TranslationFailure?>(null)
         private set
     private val pending = mutableStateMapOf<TranslationSource, Job>()
+
+    // Requests the reader asked for, including a tap on automatic work that is already pending.
+    private val explicit = mutableSetOf<TranslationSource>()
+
+    // Messages whose language the translator could not detect, so their rows do not ask again on their own.
+    private val undetectable = LinkedHashSet<TranslationAttempt>()
+    private val room = AutomaticTranslationRoom()
     private val slots = Semaphore(2)
     var epoch by mutableStateOf(0L)
         private set
-    var capacityRevision by mutableStateOf(0L)
-        private set
-    private val renditionOrder = LinkedHashSet<TranslationSource>()
+    val capacityRevision: Long get() = room.revision
     val replyLanguage = ReplyLanguageEvidence()
 
+    /** Translates [source] unless it is pending, done or over the limits; a tap also claims work already pending. */
     fun request(
         source: TranslationSource,
         from: String = "",
         automatic: Boolean = false,
     ) {
-        if (!canRequest(source, automatic)) return
+        // Automatic window work is limited by its requests, and what the reader asked for by its messages.
+        val full = if (automatic) pending.size >= MAX_PENDING_REQUESTS - 1 else explicit.refuseTapOn(source.messageId)
+        val occupied = source in pending || source in renditions || full
+        // Automatic work also stops while the translator is failing, and never repeats an undetectable message.
+        val declined = automatic && (translatorFailed || TranslationAttempt(source) in undetectable)
+        val admitted = ownerCurrent() && !occupied && !declined
+        if (!automatic && (admitted || source in pending)) explicit += source
+        if (!admitted) return
         val requestGeneration = epoch
         val job = scope.launch(start = CoroutineStart.LAZY) { performRequest(source, from, requestGeneration) }
         pending[source] = job
         job.start()
     }
 
-    private fun canRequest(
-        source: TranslationSource,
-        automatic: Boolean,
-    ): Boolean {
-        // Automatic window work leaves one bounded queue entry for an explicit user action.
-        val pendingLimit = if (automatic) MAX_PENDING_REQUESTS - 1 else MAX_PENDING_REQUESTS
-        val occupied = source in pending || source in renditions || pending.size >= pendingLimit
-        val paused = automatic && failure != null
-        return ownerCurrent() && !occupied && !paused
+    private val translatorFailed: Boolean get() = failure != null && failure != TranslationFailure.DETECTION
+
+    /**
+     * Translates the [parts] of a message on screen without being asked, once the cache has [room] to keep all of
+     * them beside what is on screen. Until then the whole message stays original and asks again when room is freed.
+     */
+    fun requestAutomatic(parts: List<TranslationSource>) {
+        val wanted = parts.filter { it !in renditions && it !in pending && TranslationAttempt(it) !in undetectable }
+        if (wanted.isEmpty() || translatorFailed || !ownerCurrent()) return
+        val onScreen = renditions.values.count { it.rowComposed }
+        if (room.admit(wanted.toSet(), onScreen, pending.keys)) wanted.forEach { request(it, automatic = true) }
     }
 
     private suspend fun currentRequest(
@@ -83,21 +137,17 @@ internal class ConversationTranslationSession(
         generation: Long,
     ): Boolean = generation == epoch && ownerCurrent() && pending[source] === currentCoroutineContext().job
 
-    /** Insert the current result within the same bounded window as the visible translations. */
+    /** Keep completed results in the bounded conversation cache. */
     private suspend fun publishRendition(
         source: TranslationSource,
         generation: Long,
         rendition: TranslationRendition,
     ) {
         if (!currentRequest(source, generation)) return
-        if (renditions.size >= MAX_RENDITIONS) {
-            renditionOrder.firstOrNull()?.let { oldest ->
-                renditionOrder.remove(oldest)
-                renditions.remove(oldest)?.let { replyLanguage.retain(oldest, it) }
-            }
-        }
-        renditions[source] = rendition
-        renditionOrder.add(source)
+        // A part that finishes after the reader switched its message to the original follows that choice. The full
+        // cache may drop the only part that still records it, so it is read first.
+        val chosen = rendition.copy(showTranslation = messageShowsTranslation(source))
+        cache.add(source, chosen, asked = source in explicit, givenUp = replyLanguage::retain)
     }
 
     /** Translate first and detect source language locally only for a successful incoming rendition. */
@@ -117,30 +167,63 @@ internal class ConversationTranslationSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: TranslationException) {
-            if (currentRequest(source, requestGeneration)) failure = error.failure
+            if (currentRequest(source, requestGeneration)) recordFailure(source, error.failure)
         } catch (_: Exception) {
             if (currentRequest(source, requestGeneration)) failure = TranslationFailure.CONNECTION
         } finally {
             if (pending[source] === currentCoroutineContext().job) {
                 pending.remove(source)
-                capacityRevision += 1L
+                explicit.remove(source)
+                room.requestEnded(source)
             }
         }
     }
 
-    fun isCurrent(): Boolean = ownerCurrent()
-
-    fun isPending(source: TranslationSource): Boolean = source in pending
-
-    fun remove(source: TranslationSource) {
-        pending.remove(source)?.cancel()
-        renditions.remove(source)?.let { replyLanguage.retain(source, it) }
-        renditionOrder.remove(source)
-        capacityRevision += 1L
+    /**
+     * Keeps a translator failure for the whole chat. An undetectable language concerns only [source]: it is
+     * remembered, and reported only to a reader who asked, never in place of a translator failure.
+     */
+    private fun recordFailure(
+        source: TranslationSource,
+        cause: TranslationFailure,
+    ) {
+        if (cause != TranslationFailure.DETECTION) {
+            failure = cause
+            return
+        }
+        undetectable.add(TranslationAttempt(source))
+        if (undetectable.size > MAX_UNDETECTABLE) undetectable.remove(undetectable.first())
+        if (source in explicit && failure == null) failure = cause
     }
 
-    fun toggle(source: TranslationSource) {
-        renditions[source]?.let { renditions[source] = it.copy(showTranslation = !it.showTranslation) }
+    val isCurrent: Boolean get() = ownerCurrent()
+
+    val pendingSources: Set<TranslationSource> get() = pending.keys
+
+    /** Sources that still have unfinished work or cached text. */
+    val trackedSources: Set<TranslationSource> get() = pending.keys + renditions.keys
+
+    /** Scrolling cancels unfinished work and keeps the finished result and toggle choice. */
+    fun rowExited(source: TranslationSource) {
+        cancelPending(source)
+        renditions[source]?.let { renditions[source] = it.copy(rowComposed = false) }
+        room.left(source)
+    }
+
+    /** Discard all work and cached text for an invalidated source. */
+    fun remove(source: TranslationSource) {
+        cancelPending(source)
+        cache.remove(source)
+        room.left(source)
+    }
+
+    /** Free a pending slot and wake visible rows waiting for capacity. */
+    private fun cancelPending(source: TranslationSource) {
+        pending.remove(source)?.let { job ->
+            explicit.remove(source)
+            job.cancel()
+            room.requestEnded(source)
+        }
     }
 
     fun retry() {
@@ -152,16 +235,37 @@ internal class ConversationTranslationSession(
         epoch += 1
         pending.values.toList().forEach(Job::cancel)
         pending.clear()
-        renditions.clear()
-        renditionOrder.clear()
+        explicit.clear()
+        undetectable.clear()
+        room.clear()
+        cache.clear()
         replyLanguage.clear()
         failure = null
     }
 
     private companion object {
-        const val MAX_PENDING_REQUESTS = 16
-        const val MAX_RENDITIONS = 64
+        const val MAX_UNDETECTABLE = 256
     }
+}
+
+private const val MAX_PENDING_REQUESTS = 16
+
+/** Retire the cached plaintext and selected reply evidence before acknowledging an authoritative removal. */
+internal fun ConversationTranslationSession.retireRemovals(
+    messageIds: Set<String>,
+    acknowledge: (Set<String>) -> Unit,
+) {
+    trackedSources.filter { it.messageId in messageIds }.forEach(::remove)
+    replyLanguage.retireRemovals(messageIds, acknowledge)
+}
+
+/**
+ * Whether these requests of the reader leave no room for a tap on [messageId]. They count by message, so a tap that
+ * was accepted for one part of a message is accepted for all of them.
+ */
+private fun Set<TranslationSource>.refuseTapOn(messageId: String): Boolean {
+    val messages = mapTo(HashSet()) { it.messageId }
+    return messageId !in messages && messages.size >= MAX_PENDING_REQUESTS
 }
 
 /** A detector failure leaves the translated message usable without a language suggestion. */
@@ -178,13 +282,41 @@ private suspend fun identifyIncoming(
         null
     }
 
-/** Retain one selected reply's language across viewport disposal, without retaining its text. */
+/** What several translated texts say about the language to answer in. */
+internal sealed interface SharedLanguage {
+    /** Every text whose language is known is written in [code], also when nothing can be translated into it. */
+    data class One(
+        val code: String,
+    ) : SharedLanguage
+
+    /** The texts are written in different languages, so none of them speaks for all. */
+    data object Conflicting : SharedLanguage
+
+    /** No text has a known language. */
+    data object Unknown : SharedLanguage
+
+    companion object {
+        /** Compares the known [languages] of the texts. */
+        fun of(languages: Collection<String>): SharedLanguage {
+            val different = languages.toSet()
+            return when (different.size) {
+                0 -> Unknown
+                1 -> One(different.single())
+                else -> Conflicting
+            }
+        }
+    }
+}
+
+/** The languages of one selected reply's parts, kept without their text for the parts that are no longer cached. */
 internal class ReplyLanguageEvidence {
     private var replyId: String? = null
     private var revision: String? = null
-    private var language: String? = null
 
-    // The conversation's latest view of the selected reply; a disposed bubble cannot retain an older source.
+    // By recording, with null for the typed text, so parts that differ still differ once they are given up.
+    private val languages = mutableStateMapOf<String?, String>()
+
+    // The conversation's latest view of the selected reply, a result of an older revision says nothing about it.
     private var observedRevision: String? = null
     private var observedRemoved = false
 
@@ -198,23 +330,29 @@ internal class ReplyLanguageEvidence {
         }
     }
 
-    /** Keep only the language and source revision when the selected reply leaves the window. */
+    /** Keep only the language of a part of the selected reply when its result is given up. */
     fun retain(
         source: TranslationSource,
         rendition: TranslationRendition,
     ) {
-        if (source.messageId != replyId || source.incomingRecordedAt == null || rendition.sourceLanguage == null) return
-        if (observedRemoved || (observedRevision != null && observedRevision != source.revision)) return
+        if (source.messageId != replyId || !counts(source) || rendition.sourceLanguage == null) return
+        if (source.revision != revision) clear()
         revision = source.revision
-        language = rendition.sourceLanguage
+        languages[source.recording] = rendition.sourceLanguage
     }
 
-    /** Invalidate retained evidence if a returning row was edited or deleted. */
-    fun sourceChanged(
-        messageId: String,
-        source: TranslationSource?,
-    ) {
-        if (messageId == replyId && (source == null || source.revision != revision)) clear()
+    /** The recordings whose language is only known here, because their translation was given up. */
+    val recordings: Set<String> get() = languages.keys.filterNotNullTo(HashSet())
+
+    /** Drop the languages of [recordings] whose transcripts were deleted. */
+    fun forget(recordings: Set<String>) {
+        recordings.forEach(languages::remove)
+    }
+
+    /** Whether the received [source] is not known to be from before an edit or a removal of the selected reply. */
+    private fun counts(source: TranslationSource): Boolean {
+        val stale = observedRemoved || (observedRevision != null && observedRevision != source.revision)
+        return source.incomingRecordedAt != null && !(source.messageId == replyId && stale)
     }
 
     /** The conversation saw this message at [observed], or removed it when null; any other revision is stale. */
@@ -237,43 +375,61 @@ internal class ReplyLanguageEvidence {
         acknowledge(messageIds)
     }
 
-    /** Offer retained evidence only to the same selected reply. */
-    fun forReply(messageId: String?): String? = language.takeIf { messageId == replyId }
+    /** The language of the parts of [messageId], retained or still [cached]. */
+    fun forReply(
+        messageId: String?,
+        cached: Map<TranslationSource, TranslationRendition> = emptyMap(),
+    ): SharedLanguage {
+        val known = if (messageId == replyId) languages.toMutableMap() else mutableMapOf()
+        cached.forEach { (source, rendition) ->
+            val language = rendition.sourceLanguage
+            if (source.messageId == messageId && counts(source) && language != null) known[source.recording] = language
+        }
+        return SharedLanguage.of(known.values)
+    }
 
     /** Drop the evidence while keeping the currently selected reply. */
     fun clear() {
-        language = null
+        languages.clear()
         revision = null
     }
 }
 
-/** A reply can name an older message, while chat-wide evidence must be live and recent. */
+/**
+ * The language to offer for the reader's own text, or null to let them choose. The selected reply decides whenever
+ * anything is known about its language, also when that leaves no language to offer. Otherwise the recent messages of
+ * the chat decide.
+ */
 internal fun ConversationTranslationSession.suggestedTarget(
     replyId: String?,
     nowSeconds: ULong = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()).toULong(),
 ): String? {
-    if (!isCurrent()) return null
+    if (!isCurrent) return null
+    val language =
+        when (val reply = replyLanguage.forReply(replyId, renditions)) {
+            is SharedLanguage.One, SharedLanguage.Conflicting -> reply
+            SharedLanguage.Unknown -> recentLanguage(replyId, nowSeconds)
+        }
+    return (language as? SharedLanguage.One)?.code?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
+}
+
+/** A reply can name an older message, while the evidence of the chat's other messages must be live and recent. */
+private fun ConversationTranslationSession.recentLanguage(
+    replyId: String?,
+    nowSeconds: ULong,
+): SharedLanguage {
     val recent = (nowSeconds - minOf(nowSeconds, SUGGESTION_MAX_AGE_SECONDS))..nowSeconds
-    val translatedIncoming = renditions.entries.filter { it.key.incomingRecordedAt != null }
-    val replyLanguage =
-        translatedIncoming
-            .mapNotNull { (source, rendition) -> rendition.sourceLanguage.takeIf { source.messageId == replyId } }
-            .distinct()
-            .singleOrNull()
-    val selectedLanguage = replyLanguage ?: this.replyLanguage.forReply(replyId)
-    val recentLanguage =
-        translatedIncoming
+    return SharedLanguage.of(
+        renditions.entries
+            .filter { it.value.rowComposed }
             .mapNotNull { (source, rendition) ->
                 rendition.sourceLanguage.takeIf {
                     source.incomingRecordedAt != null &&
                         source.incomingRecordedAt in recent &&
                         source.messageId != replyId
                 }
-            }.distinct()
-            .singleOrNull()
-    return sequenceOf(selectedLanguage, recentLanguage)
-        .filterNotNull()
-        .firstOrNull(OfflineTranslatorLanguageCatalog::supportsTarget)
+            },
+    )
 }
 
 private const val SUGGESTION_MAX_AGE_SECONDS = 86_400uL

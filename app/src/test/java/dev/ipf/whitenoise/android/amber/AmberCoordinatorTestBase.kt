@@ -19,6 +19,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /** Process-wide [AmberActivityCoordinator] fixture: capturing launcher, main-looper drains and signer setup. */
@@ -133,6 +134,19 @@ abstract class AmberCoordinatorTestBase {
             Thread.sleep(5)
         }
         return requireNotNull(outcome.get()) { "No outcome within ${timeoutMs}ms" }
+    }
+
+    /**
+     * Waits, without draining it, until a worker thread has posted a due task to the paused main looper, so a
+     * test can change state between the post and the main-thread run. Fails after [timeoutMs].
+     */
+    protected fun awaitMainLooperTaskPosted(timeoutMs: Long = 2_000) {
+        val looper = shadowOf(Looper.getMainLooper())
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (looper.isIdle) {
+            check(System.nanoTime() < deadline) { "no main-thread task posted within ${timeoutMs}ms" }
+            Thread.yield()
+        }
     }
 
     /** Drains posted main-thread work until the selected launcher has observed [expected] intents. */

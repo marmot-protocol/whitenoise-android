@@ -25,6 +25,7 @@ internal data class LinkedDeviceRow(
     /** The name of the device that linked this one, blank when that device has none, null when MDK names no linker. */
     val linkedByLabel: String? = null,
     val chatProgress: LinkChatProgressFfi? = null,
+    val linkedBySlotIdHex: String? = null,
 )
 
 /**
@@ -66,6 +67,7 @@ internal fun linkedDeviceRoster(devices: List<LinkedDeviceFfi>): LinkedDeviceRos
     )
 }
 
+/** Preserve the approving slot even when its label cannot be resolved from the roster. */
 private fun LinkedDeviceFfi.toRow(linkedByLabel: String?): LinkedDeviceRow =
     LinkedDeviceRow(
         slotIdHex = slotIdHex,
@@ -82,6 +84,7 @@ private fun LinkedDeviceFfi.toRow(linkedByLabel: String?): LinkedDeviceRow =
         bringHistory = bringHistory,
         keepWhileInactive = keepWhileInactive,
         linkedByLabel = linkedByLabel,
+        linkedBySlotIdHex = linkedBySlotIdHex,
     )
 
 /** A slot shows progress only while it has a consistent count of outstanding chats. */

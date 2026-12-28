@@ -186,7 +186,7 @@ func verify(relay string, want expectation) (receipt, error) {
 	if err != nil {
 		return receipt{}, err
 	}
-	return got, checkBlob(got.URL, want.APKSHA256, want.APKBytes)
+	return got, checkBlob(http.DefaultTransport, got.URL, want.APKSHA256, want.APKBytes)
 }
 
 func tag(event *nostr.Event, name string) string {
@@ -267,8 +267,24 @@ func checkEvents(want expectation, apps, releases, assets []*nostr.Event) (recei
 	return got, errors.New("release does not reference a signed asset with the reviewed APK hash")
 }
 
-func checkBlob(url, expected string, size int64) error {
-	client := &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+func checkBlob(transport http.RoundTripper, url, expected string, size int64) error {
+	// The signed asset must still name Zapstore. Only its first response can
+	// delegate delivery to the matching APK on Zapstore's download host.
+	source := "https://cdn.zapstore.dev/" + expected
+	target := "https://zsapk.b-cdn.net/blobs/" + expected + ".apk"
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   90 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			locations := req.Response.Header.Values("Location")
+			if len(via) == 1 && (url == source || url == source+".apk") &&
+				req.Response.StatusCode == http.StatusTemporaryRedirect &&
+				len(locations) == 1 && locations[0] == target && req.URL.String() == target {
+				return nil
+			}
+			return http.ErrUseLastResponse
+		},
+	}
 	response, err := client.Get(url)
 	if err != nil {
 		return err

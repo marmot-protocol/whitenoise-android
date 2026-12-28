@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.chatTitle
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
@@ -126,6 +127,43 @@ class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
     @Config(qualifiers = "en-w1920dp-h1080dp-mdpi")
     fun desktopExchange() = captureExchange("two_pane_exchange_desktop_light", DpSize(1920.dp, 1080.dp))
 
+    /** Golden: a phone held horizontally with the divider at the end, so the chat list fills the window (#6449). */
+    @Test
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    fun chatListOnlyLight() = captureStop("two_pane_stop_list_light", ChatPaneStop.ListOnly)
+
+    /** Golden: the chat list on its own in the dark theme. */
+    @Test
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    fun chatListOnlyDark() = captureStop("two_pane_stop_list_dark", ChatPaneStop.ListOnly, darkTheme = true)
+
+    /** Golden: both panes with the handle on the divider between them. */
+    @Test
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    fun bothPanesLight() = captureStop("two_pane_stop_both_light", ChatPaneStop.Both)
+
+    /** Golden: both panes and the handle in the dark theme. */
+    @Test
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    fun bothPanesDark() = captureStop("two_pane_stop_both_dark", ChatPaneStop.Both, darkTheme = true)
+
+    /** Golden: the divider at the start, so the chat fills the window and has its back arrow. */
+    @Test
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    fun chatOnlyLight() = captureStop("two_pane_stop_chat_light", ChatPaneStop.ConversationOnly)
+
+    /** Golden: the chat on its own in the dark theme. */
+    @Test
+    @Config(qualifiers = PHONE_LANDSCAPE)
+    fun chatOnlyDark() = captureStop("two_pane_stop_chat_dark", ChatPaneStop.ConversationOnly, darkTheme = true)
+
+    /** Records an open chat with real messages on a phone held horizontally, with the divider at [stop]. */
+    private fun captureStop(
+        name: String,
+        stop: ChatPaneStop,
+        darkTheme: Boolean = false,
+    ) = capture(darkTheme, openChat = true, name = name, window = PHONE, exchange = true, stop = stop)
+
     /** Records an open chat with a real message exchange in [window] as the baseline [name]. */
     private fun captureExchange(
         name: String,
@@ -134,7 +172,7 @@ class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
         darkTheme: Boolean = false,
     ) = capture(darkTheme = darkTheme, openChat = true, name = name, window = window, cutout = cutout, exchange = true)
 
-    /** Records the shell in [window], optionally with a chat open and a display cutout, as the baseline [name]. */
+    /** Records the shell in [window] with the divider at [stop], maybe with a chat open and a cutout, as [name]. */
     private fun capture(
         darkTheme: Boolean,
         openChat: Boolean,
@@ -142,6 +180,7 @@ class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
         window: DpSize = TABLET,
         cutout: Insets? = null,
         exchange: Boolean = false,
+        stop: ChatPaneStop = ChatPaneStop.Both,
     ) {
         lateinit var view: View
         val fixture = if (exchange) wideExchangeFixture() else ReturnFixture()
@@ -165,6 +204,11 @@ class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
             composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
             composeRule.waitForIdle()
             if (openChat) openAndSettleChat(fixture, holder, exchange)
+            if (stop != ChatPaneStop.Both) {
+                composeRule.runOnIdle { holder.paneStops.chosen = stop }
+                composeRule.mainClock.advanceTimeBy(1_000)
+                composeRule.waitForIdle()
+            }
             if (cutout != null) {
                 composeRule.runOnUiThread {
                     val insets =

@@ -18,6 +18,14 @@
         "test_ids": [
           "MSG-054"
         ]
+      },
+      {
+        "surface": "Relay addresses need a Web classification and a ws or wss scheme",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownLinkPolicy.kt",
+        "anchor": "fun markdownRelayAddress(",
+        "test_ids": [
+          "MSG-056"
+        ]
       }
     ]
   },

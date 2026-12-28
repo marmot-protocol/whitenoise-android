@@ -210,9 +210,10 @@ class AgentMessageTargetSendTest {
                 captions::add,
             )
 
-            // A cached npub sends synchronously, so the caption leaves with the tap that sent it.
+            // A cached npub sends synchronously, so the caption leaves with the tap that sent it,
+            // including blank-caption attachment sends with an active group target.
             assertEquals(
-                listOf("@$AGENT_NPUB look at this", "", "after departure"),
+                listOf("@$AGENT_NPUB look at this", "@$AGENT_NPUB", "after departure"),
                 captions,
             )
             assertTrue(results.isEmpty())
@@ -221,6 +222,139 @@ class AgentMessageTargetSendTest {
             controller.onCleared()
         }
     }
+
+    /** Blank-caption staged attachments address the targeted agent, while plain blank text stays blank. */
+    @Test
+    fun blankCaptionAttachmentAddressesTargetedAgentWhilePlainBlankTextStaysBlank() =
+        runTest {
+            val appState = testAppState(FakeMarmotFixture(members = listOf(member(VIEWER), member(AGENT_A))))
+            appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+            val controller =
+                groupController(appState, listOf(viewerMember(), member(AGENT_A)), mutableListOf(), mutableListOf())
+                    .apply { membersVerified = true }
+            appState.attachConversationController(controller)
+            try {
+                appState.profiles.npubs.put(AGENT_A, AGENT_NPUB)
+                assertEquals("", appState.addressGroupTextForAgent(controller, ""))
+                assertEquals("   ", appState.addressGroupTextForAgent(controller, "   "))
+                assertEquals("@$AGENT_NPUB", appState.addressGroupTextForAgent(controller, "", allowBlank = true))
+                assertEquals("@$AGENT_NPUB", appState.addressGroupTextForAgent(controller, "   ", allowBlank = true))
+
+                appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, null)
+                assertEquals("", appState.addressGroupTextForAgent(controller, "", allowBlank = true))
+            } finally {
+                appState.detachConversationController(controller)
+                controller.onCleared()
+            }
+        }
+
+    /** Follow-up attachment chunks extract only eligible targeted or explicitly mentioned group agents. */
+    @Test
+    fun followUpAgentMentionsExtractTargetedAndExplicitGroupAgentsOnly() =
+        runTest {
+            val members = listOf(viewerMember(), member(AGENT_A), member(AGENT_B), member(HUMAN))
+            val appState = testAppState(FakeMarmotFixture(members = members))
+            appState.knownAgentAccountsStore.rememberAll(ACCOUNT, listOf(AGENT_A, AGENT_B))
+            appState.profiles.npubs.put(AGENT_A, AGENT_NPUB)
+            appState.profiles.npubs.put(AGENT_B, AGENT_B_NPUB)
+            appState.profiles.npubs.put(HUMAN, HUMAN_NPUB)
+            val controller =
+                groupController(appState, members, mutableListOf(), mutableListOf()).apply { membersVerified = true }
+            val dmRecord = agentGroupRecord().copy(name = "", groupIdHex = "d4".repeat(32))
+            val dmController =
+                ConversationController(
+                    appState = appState,
+                    initialGroup = dmRecord,
+                    initialMemberSnapshot = GroupMemberSnapshot(listOf(viewerMember(), member(AGENT_A))),
+                    markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
+                ).apply { membersVerified = true }
+            assertTrue(dmController.isDirectConversation)
+            appState.attachConversationController(controller)
+            try {
+                appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+                assertEquals(listOf(AGENT_NPUB), appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB"))
+                assertEquals(
+                    listOf(AGENT_NPUB),
+                    appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB review these"),
+                )
+                appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, null)
+                assertEquals(
+                    listOf(AGENT_NPUB),
+                    appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB please inspect"),
+                )
+                assertEquals(
+                    listOf(AGENT_NPUB, AGENT_B_NPUB),
+                    appState.resolveFollowUpAgentMentions(
+                        controller,
+                        "@$AGENT_NPUB @$AGENT_B_NPUB @$AGENT_NPUB compare these",
+                    ),
+                )
+                assertEquals(
+                    emptyList<String>(),
+                    appState.resolveFollowUpAgentMentions(controller, "@$HUMAN_NPUB check this"),
+                )
+                assertEquals(
+                    emptyList<String>(),
+                    appState.resolveFollowUpAgentMentions(controller, "plain caption without mentions"),
+                )
+                assertEquals(
+                    emptyList<String>(),
+                    appState.resolveFollowUpAgentMentions(dmController, "@$AGENT_NPUB direct chat"),
+                )
+            } finally {
+                appState.detachConversationController(controller)
+                controller.onCleared()
+                dmController.onCleared()
+            }
+        }
+
+    /** Failed native mention reads, unresolved block lists, and failed npub lookups return null instead of empty. */
+    @Test
+    fun followUpAgentMentionsReturnNullOnLookupFailuresAndRecoverOnRetry() =
+        runTest {
+            val members = listOf(viewerMember(), member(AGENT_A))
+            var failMarkdown = true
+            var failNpub = false
+            val fixture =
+                FakeMarmotFixture(
+                    members = members,
+                    onParseMarkdown = { if (failMarkdown) error("native parse failed") },
+                    onNpubLookup = { if (failNpub) "" else null },
+                )
+            val appState = testAppState(fixture)
+            appState.knownAgentAccountsStore.rememberAll(ACCOUNT, listOf(AGENT_A))
+            val controller =
+                groupController(appState, members, mutableListOf(), mutableListOf()).apply { membersVerified = true }
+            appState.attachConversationController(controller)
+            try {
+                // 1. Failed native mention read -> null (not emptyList).
+                assertNull(appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB inspect"))
+
+                // 2. Native read recovers, but npub lookup fails -> null.
+                failMarkdown = false
+                failNpub = true
+                assertNull(appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB inspect"))
+
+                // 3. Npub lookup recovers, but block list is unresolved -> null.
+                failNpub = false
+                appState.runtimeMirrors.blocks.stop()
+                assertNull(appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB inspect"))
+
+                // 4. Retry once lookups succeed -> resolves the intended agent npub.
+                appState.profiles.npubs.put(AGENT_A, AGENT_NPUB)
+                appState.runtimeMirrors.blocks.install(
+                    BlockListSnapshotFfi(revision = 2uL, users = emptyList()),
+                    accountRef = ACCOUNT,
+                )
+                assertEquals(
+                    listOf(AGENT_NPUB),
+                    appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB inspect"),
+                )
+            } finally {
+                appState.detachConversationController(controller)
+                controller.onCleared()
+            }
+        }
 
     /** Pending every-message changes hold typed and dictated plain text before either send path accepts it. */
     @Test
@@ -527,6 +661,8 @@ class AgentMessageTargetSendTest {
     private class FakeMarmotFixture(
         var members: List<AppGroupMemberRecordFfi>,
         private val onMembersLookup: () -> Unit = {},
+        private val onParseMarkdown: () -> Unit = {},
+        private val onNpubLookup: (String?) -> String? = { null },
     ) {
         val sentTexts = mutableListOf<String>()
         val modelSessionReads = AtomicInteger()
@@ -546,15 +682,35 @@ class AgentMessageTargetSendTest {
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                     "localSendStatus" -> null
                     "timelineMessages" -> timelineMessages(args!![1] as TimelineMessageQueryFfi)
-                    "npub" -> AGENT_NPUB
+                    "npub" -> {
+                        val key = (args?.firstOrNull() as? String)?.lowercase()
+                        onNpubLookup(key)
+                            ?: when (key) {
+                                AGENT_B -> AGENT_B_NPUB
+                                HUMAN -> HUMAN_NPUB
+                                else -> AGENT_NPUB
+                            }
+                    }
                     "parseMarkdown" -> {
-                        if (AGENT_NPUB in (args!![0] as String)) {
-                            mdDoc(mdParagraph(mdMention(AGENT_NPUB)))
+                        onParseMarkdown()
+                        val text = args!![0] as String
+                        val matches =
+                            listOf(AGENT_NPUB, AGENT_B_NPUB, HUMAN_NPUB)
+                                .mapNotNull { npub -> text.indexOf(npub).takeIf { it >= 0 }?.let { it to npub } }
+                                .sortedBy { it.first }
+                                .map { mdMention(it.second) }
+                        if (matches.isNotEmpty()) {
+                            mdDoc(mdParagraph(*matches.toTypedArray()))
                         } else {
                             EMPTY_MARKDOWN_DOCUMENT
                         }
                     }
-                    "accountIdHex" -> AGENT_A
+                    "accountIdHex" ->
+                        when (args!![0] as String) {
+                            AGENT_B_NPUB -> AGENT_B
+                            HUMAN_NPUB -> HUMAN
+                            else -> AGENT_A
+                        }
                     "chatListRow" ->
                         StateRecords.chatListRow(
                             groupIdHex = GROUP,
@@ -591,8 +747,11 @@ class AgentMessageTargetSendTest {
         val GROUP = "b2".repeat(32)
         val AGENT_A = "aa".repeat(32)
         val AGENT_B = "bb".repeat(32)
+        val HUMAN = "cc".repeat(32)
         val CONFIRMED_ID = "c3".repeat(32)
         const val AGENT_NPUB = "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        const val AGENT_B_NPUB = "npub1agentbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        const val HUMAN_NPUB = "npub1humanccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 
         fun draftRevisionStub(): MessageDraftRevisionFfi {
             val unsafeClass = Class.forName("sun.misc.Unsafe")

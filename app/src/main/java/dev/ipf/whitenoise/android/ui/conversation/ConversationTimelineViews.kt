@@ -1,24 +1,53 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.cachedHiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
+import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 
 /**
  * Returns the transcript-visible rows of [timeline], reusing [timeline] directly in O(1) when the
- * controller's index proves no edit or agent rows are present.
+ * controller's index proves no edit or agent rows are present and there are no pending device-only hides.
  */
 internal fun visibleConversationTimeline(
     timeline: List<TimelineMessage>,
     mayContainHiddenRows: Boolean,
+    pendingLocalHideIds: Set<String> = emptySet(),
 ): List<TimelineMessage> =
-    if (!mayContainHiddenRows) {
-        timeline
-    } else {
-        timeline.filter(::conversationTimelineRowVisible)
+    when {
+        pendingLocalHideIds.isNotEmpty() ->
+            timeline.filter { row ->
+                row.record.messageIdHex !in pendingLocalHideIds &&
+                    (!mayContainHiddenRows || conversationTimelineRowVisible(row))
+            }
+        mayContainHiddenRows -> timeline.filter(::conversationTimelineRowVisible)
+        else -> timeline
     }
+
+/** Keeps an accepted local hide masked until this controller publishes the filtered transcript. */
+internal fun ConversationController.unpublishedLocalHideIds(): Set<String> {
+    val pending = batchDeletePresentation.pendingLocalHideIds.value
+    val cached = appState.cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)
+    val applied = publishedTimelineScanFlags.appliedLocalHideIds
+    return if (cached === applied || cached.isEmpty()) pending else pending + (cached - applied)
+}
+
+/** Reads the same live rows used for drawing the transcript, including unpublished local hides. */
+internal fun ConversationController.visibleConversationTimeline(): List<TimelineMessage> =
+    visibleConversationTimeline(
+        timeline = timeline,
+        mayContainHiddenRows = timelineMayContainHiddenRows,
+        pendingLocalHideIds = unpublishedLocalHideIds(),
+    )
+
+/** Checks a single row against the transcript filter without materializing the visible list. */
+internal fun ConversationController.isVisibleConversationRow(row: TimelineMessage): Boolean =
+    row.record.messageIdHex !in unpublishedLocalHideIds() && conversationTimelineRowVisible(row)
 
 /**
  * Returns detached `(presentationId, messageIdHex)` anchor keys without retaining [TimelineMessage]
@@ -83,3 +112,26 @@ internal fun timelineRetentionExpiries(
     } else {
         rows.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
     }
+
+/** Returns positive retention expiries for this controller's timeline, skipping the scan when none exist. */
+internal fun ConversationController.timelineRetentionExpiries(): List<ULong> =
+    timelineRetentionExpiries(
+        rows = timeline,
+        mayHaveExpiries = timelineMayHaveRetentionExpiries,
+    )
+
+/** Retires the frozen entry unread marker once this device sends past it, staying idle when no marker is active. */
+@Composable
+internal fun EntryUnreadDividerRetirementEffect(
+    controller: ConversationController,
+    firstUnreadMessageId: String?,
+    retiredState: MutableState<Boolean>,
+) {
+    val boundaryTimeline = controller.timeline.takeIf { firstUnreadMessageId != null && !retiredState.value }
+    LaunchedEffect(controller, firstUnreadMessageId, boundaryTimeline) {
+        val activeTimeline = boundaryTimeline ?: return@LaunchedEffect
+        if (hasSentMessageAfterUnreadBoundary(activeTimeline, firstUnreadMessageId)) {
+            retiredState.value = true
+        }
+    }
+}

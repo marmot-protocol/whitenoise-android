@@ -11,8 +11,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.ShareImportError
+import dev.ipf.whitenoise.android.share.ShareImportProgress
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -37,6 +39,15 @@ class ShareImportStatusBehaviorTest {
         composeRule.onNodeWithText(text(R.string.cancel)).performClick()
         composeRule.waitForIdle()
         assertEquals(1, cancels)
+    }
+
+    /** The amount read is a short file size, not a count of bytes with seven or more digits. */
+    @Test fun progressShowsAShortFileSize() {
+        composeRule.setUiOtherContent {
+            ShareImportStatus(true, ShareImportProgress(1, 2, 12_345_678, 24_000_000), null, {}) { }
+        }
+        val size = formatFileSize(RuntimeEnvironment.getApplication(), 12_345_678)
+        composeRule.onNodeWithText("File 1 of 2: $size").assertExists()
     }
 
     /** Keeps accepted content hidden until the user acknowledges the visible partial-import failure. */
@@ -78,6 +89,20 @@ class ShareImportStatusBehaviorTest {
         composeRule.waitForIdle()
         assertEquals(1, cancels)
         composeRule.onNodeWithText("Recipients").assertDoesNotExist()
+    }
+
+    /** The refused-link message has its own next step, so the general advice shows only beside another error. */
+    @Test fun aRefusedLinkIsNotToldToShareAgain() {
+        var errors by mutableStateOf(listOf(ShareImportError.Scheme))
+        composeRule.setUiOtherContent {
+            val payload = SharePayload(null, emptyList(), null, true, errors, 1)
+            ShareImportStatus(false, null, ShareRequest(payload, shortcutId = null, requestId = "refused"), {}) { }
+        }
+        composeRule.onNodeWithText(text(R.string.share_import_scheme)).assertExists()
+        composeRule.onNodeWithText(text(R.string.share_import_recovery)).assertDoesNotExist()
+
+        errors = listOf(ShareImportError.Scheme, ShareImportError.Unreadable)
+        composeRule.onNodeWithText(text(R.string.share_import_recovery)).assertExists()
     }
 
     /** A real import completion cannot dispose the accepted cancellation before its terminal frame. */

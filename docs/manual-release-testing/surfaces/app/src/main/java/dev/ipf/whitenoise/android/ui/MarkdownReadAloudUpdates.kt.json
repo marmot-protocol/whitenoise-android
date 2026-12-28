@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownReadAloudUpdates.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Spoken-word highlight reaches only its own paragraph",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownReadAloudUpdates.kt",
+        "anchor": "fun rememberTtsLeafHighlight(",
+        "test_ids": [
+          "TTS-004"
+        ]
+      },
+      {
+        "surface": "Collapsed section opens when speech enters it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownReadAloudUpdates.kt",
+        "anchor": "fun rememberTtsActiveUnder(",
+        "test_ids": [
+          "TTS-004"
+        ]
+      },
+      {
+        "surface": "Follow keeps measured paragraphs between sentences",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownReadAloudUpdates.kt",
+        "anchor": "fun rememberTtsSentenceLayoutRelay(",
+        "test_ids": [
+          "TTS-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

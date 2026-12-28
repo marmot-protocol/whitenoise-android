@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.ui.common.BottomPanelSurface
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationFooter
 
 /** Selection title and Close remain separate from the prototype's pinned bulk controls. */
-@Suppress("FunctionNaming")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatListSelectionBar(onClose: () -> Unit) {
@@ -60,7 +59,7 @@ internal fun ChatListSelectionBar(onClose: () -> Unit) {
  * Direct bulk controls retain native eligibility and reject callbacks from a replaced selection. A non-null
  * [abandonLabel] adds the separate destructive abandonment (#3310), kept apart from Leave and local delete.
  */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ChatListSelectionControls(
     count: Int,
@@ -268,7 +267,6 @@ internal fun ChatListSelectionControls(
     }
 }
 
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun SelectionDepartureActions(
     leaveLabel: String?,
@@ -327,7 +325,6 @@ private fun SelectionDepartureActions(
 
 /** A localized tooltip and 48 dp target keep icon actions identifiable at compact widths. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun DirectSelectionAction(
     label: String,

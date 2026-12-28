@@ -113,8 +113,24 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt": {
       "controls": [
         {
-          "declaration": "\"repair.${warning.kind.name}\"",
-          "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
+          "declaration": "\"relays\"",
+          "represented_by": "home.Relays"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt": {
+      "controls": [
+        {
+          "declaration": "entry.url",
+          "excluded": "Read-only relay entry in the repair preview, shown only while MDK proposes a repair."
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt": {
+      "controls": [
+        {
+          "declaration": "role.name",
+          "represented_by": "Relays.add"
         }
       ]
     },
@@ -281,6 +297,10 @@
           "represented_by": "DevicePrivacy.diagnostics"
         },
         {
+          "declaration": "\"network_proxy\"",
+          "represented_by": "DevicePrivacy.network_proxy"
+        },
+        {
           "declaration": "\"incognito_keyboard\"",
           "represented_by": "DevicePrivacy.incognito_keyboard"
         },
@@ -423,10 +443,6 @@
         {
           "declaration": "\"erase_all_app_data\"",
           "represented_by": "Data.erase_all_app_data"
-        },
-        {
-          "declaration": "\"history_backups\"",
-          "represented_by": "home.HistoryBackups"
         },
         {
           "declaration": "\"low_data_mode\"",
@@ -870,10 +886,6 @@
           "represented_by": "home.ProfileKeys"
         },
         {
-          "declaration": "\"relays\"",
-          "represented_by": "home.Relays"
-        },
-        {
           "declaration": "\"linked_devices\"",
           "represented_by": "Account.linked_devices"
         },
@@ -967,22 +979,6 @@
         }
       ]
     },
-    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt": {
-      "controls": [
-        {
-          "declaration": "\"status\"",
-          "represented_by": "home.HistoryBackups"
-        },
-        {
-          "declaration": "\"new_words\"",
-          "represented_by": "home.HistoryBackups"
-        },
-        {
-          "declaration": "\"retry\"",
-          "represented_by": "home.HistoryBackups"
-        }
-      ]
-    },
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/VoiceNoteSettingsScreen.kt": {
       "controls": [
         {
@@ -1055,6 +1051,9 @@
     "DevicePrivacy": {
       "catalog_id": "home.PrivacySecurity"
     },
+    "NetworkProxy": {
+      "catalog_id": "DevicePrivacy.network_proxy"
+    },
     "DiagnosticsImprovements": {
       "catalog_id": "DevicePrivacy.diagnostics"
     },
@@ -1120,9 +1119,6 @@
     },
     "NotificationDelivery": {
       "catalog_id": "home.NotificationDelivery"
-    },
-    "HistoryBackups": {
-      "catalog_id": "home.HistoryBackups"
     },
     "VoiceNotes": {
       "catalog_id": "home.VoiceNotes"

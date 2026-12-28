@@ -2,6 +2,16 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationEntryUnreadSnapshot.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
   "categories": {
+    "source_coverage": [
+      {
+        "surface": "The unread line keeps the chat list's count while newer messages are not loaded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationEntryUnreadSnapshot.kt",
+        "anchor": "val count = if (newestMessageLoaded()) loadedCount else entryProjection.count",
+        "test_ids": [
+          "CON-002"
+        ]
+      }
+    ],
     "composable_surfaces": [
       {
         "surface": "ConversationNotificationReadThroughEffect",

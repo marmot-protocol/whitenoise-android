@@ -50,6 +50,40 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+      "symbol": "AppSelfUpdateRunningDialog",
+      "bindings": [
+        {
+          "case": "presentation-update-download",
+          "selector": {
+            "text": "Downloading update"
+          },
+          "scope": "Download progress window rendered by the downloading phase, with Hide and Cancel download; no asset download or installation.",
+          "entry_assertion": {
+            "text": "Downloading update"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateErrorDialog.kt",
+      "symbol": "AppSelfUpdateErrorDialog",
+      "bindings": [
+        {
+          "case": "presentation-update-retryable",
+          "selector": {
+            "text": "Update failed"
+          },
+          "scope": "Failure window rendered by a retryable error phase, with Retry, Cancel and dismissal that keeps a kept part; no asset download or installation.",
+          "entry_assertion": {
+            "text": "Update failed"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/AccountSelectorSheet.kt",
       "symbol": "AccountSelectorSheet",
       "bindings": [
@@ -1088,7 +1122,7 @@
             "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Restore offer from Fixture inviter"
+            "text": "Review restore from Fixture inviter"
           }
         },
         {
@@ -1101,7 +1135,7 @@
             "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Restore offer from Fixture inviter"
+            "text": "Review restore from Fixture inviter"
           }
         },
         {
@@ -1114,7 +1148,7 @@
             "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Restore offer from Fixture inviter"
+            "text": "Review restore from Fixture inviter"
           }
         }
       ]
@@ -1301,7 +1335,7 @@
           },
           "scope": "Actual sync details sheet with a supplied stalled indicator and parked recovery card closes through its header; no native recovery, retry or opening from the conversation sync line.",
           "entry_assertion": {
-            "text": "Details"
+            "text": "Sync details"
           },
           "visible_on_entry": true
         }
@@ -1461,40 +1495,40 @@
       "symbol": "ActivitySheet",
       "bindings": [
         {
-          "case": "groups-details-return",
+          "case": "presentation-extra-native-agent-activity",
           "selector": {
             "text": "No agent activity in this part of the chat"
           },
-          "scope": "Opens Agent activity from Chat details in a generated native group and dismisses it back to that conversation.",
+          "scope": "Opens Agent activity from production Chat details for the generated native group, whose other member the fixture marks as a known agent, and closes it.",
           "entry_assertion": {
             "text": "No agent activity in this part of the chat"
           },
           "opened_by": {
-            "text": "Agent activity"
+            "id": "chat_info.agent_activity"
           }
         }
       ],
-      "remaining": "CON-060 still exercises opening from the conversation header with live agent activity."
+      "remaining": "The fixture group has no agent rows. CON-060 covers opening Agent activity from the chat header and Chat details with live agent activity."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
       "symbol": "AgentActivitySheet",
       "bindings": [
         {
-          "case": "groups-details-return",
+          "case": "presentation-extra-native-agent-activity",
           "selector": {
-            "text": "No agent activity in this part of the chat"
+            "text": "Agent activity"
           },
-          "scope": "The production sheet renders the empty state from the generated group's native history window.",
+          "scope": "The production sheet shows the activity log, titled Agent activity, with the empty state read from the generated group's native agent history.",
           "entry_assertion": {
             "text": "No agent activity in this part of the chat"
           },
           "opened_by": {
-            "text": "Agent activity"
+            "id": "chat_info.agent_activity"
           }
         }
       ],
-      "remaining": "CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
+      "remaining": "The fixture group has no agent sessions or rows. CON-060 still exercises the overview, tool and edit details and paging. CON-059 still exercises Stop and settlement."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
@@ -1986,8 +2020,8 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardOperationStatus.kt",
-      "symbol": "ForwardOperationDetailsSheet",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BackgroundOperationStatus.kt",
+      "symbol": "BackgroundOperationDetailsSheet",
       "bindings": [
         {
           "case": "presentation-extra-forward-close",
@@ -2249,19 +2283,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageInlineFooter.kt",
-      "symbol": "BoxScope.MediaFooterOverlay",
-      "bindings": [
-        {
-          "case": "presentation-extra-message-footer",
-          "selector": {
-            "text": "12:34"
-          },
-          "scope": "media footer overlays provided timestamp and outgoing status in its app Box layout."
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageSheet.kt",
       "symbol": "ReportMessageSheet",
       "bindings": [
@@ -2483,6 +2504,13 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+      "symbol": "BlockedLinkRequestDialog",
+      "bindings": [],
+      "remaining": "A blocked link request requires a second installation of the same account. SET-133 covers the notice, its details and the way to Devices.",
+      "second_device": ["SET-133"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt",
       "symbol": "DeviceLinkDevicesWindow",
       "bindings": [],
@@ -2519,9 +2547,9 @@
           "selector": {
             "text": "Send anyway"
           },
-          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Send private key? and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
+          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Message contains a private key and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
           "entry_assertion": {
-            "text": "Send private key?"
+            "text": "Message contains a private key"
           },
           "opened_by": {
             "text": "Send"
@@ -2529,6 +2557,26 @@
         }
       ],
       "remaining": "ncryptsec wording, attachment captions, Send anyway delivery, AMOLED, and 200% RTL layouts remain covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-023."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
+      "symbol": "SecretSendConfirmationDialog",
+      "bindings": [
+        {
+          "case": "composer-secret-warning",
+          "selector": {
+            "text": "Send anyway"
+          },
+          "scope": "Shared host that shows ComposerSecretSendDialog while a send is held back, reached here from the composer; the dialog is opened from Send and closed again with Cancel.",
+          "entry_assertion": {
+            "text": "Message contains a private key"
+          },
+          "opened_by": {
+            "text": "Send"
+          }
+        }
+      ],
+      "remaining": "The same host behind an answer to a secret agent question has no flow. AgentSecretKeyConfirmationTest covers Cancel, Remove key, Send anyway and the dialog closing unsent there; manual SEC-023 covers it on a device."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
@@ -2622,6 +2670,19 @@
           "opened_by": {
             "text": "Custom time"
           }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DmAddToGroupsScreen.kt",
+      "symbol": "DmAddToGroupsScreen",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-dm-add-to-groups",
+          "selector": {
+            "text": "Add Maestro Bob to groups"
+          },
+          "scope": "The chat info route's own Add to a group page over a native conversation names the other person; Back dismisses it. This case does not cover group selection, native invitations or withheld invite pictures."
         }
       ]
     },
@@ -2776,6 +2837,43 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersEditor.kt",
+      "symbol": "GroupMediaServersConfirmDialog",
+      "bindings": [
+        {
+          "case": "groups-media-servers-cancel",
+          "selector": {
+            "text": "Update media servers\\?"
+          },
+          "scope": "Media servers update confirmation dialog opened from Edit servers -> Add -> Save and dismissed with Cancel without committing.",
+          "entry_assertion": {
+            "text": "Update media servers\\?"
+          },
+          "opened_by": {
+            "id": "group_media_servers.save"
+          }
+        }
+      ],
+      "remaining": "Confirmed commit propagation, order-only confirmation copy, and error-recovery paths remain covered by Robolectric Compose tests and manual test GRP-067."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
+      "symbol": "GroupMediaServersScreen",
+      "bindings": [
+        {
+          "case": "groups-media-servers-cancel",
+          "selector": {
+            "id": "group_media_servers.screen"
+          },
+          "scope": "Group media servers destination opened from Group management, exercised through Edit servers -> Add -> Save -> Cancel, and backed out without mutating group state.",
+          "opened_by": {
+            "id": "chat_info.media_servers"
+          }
+        }
+      ],
+      "remaining": "Live two-account propagation, media upload/tap-to-load on custom servers, member read-only view, text-only view, and RTL/200% font device checks remain covered by unit/Compose/Roborazzi tests and GRP-067."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelaySettingsScreen.kt",
       "symbol": "GroupRelaySettingsScreen",
       "bindings": [
@@ -2891,6 +2989,44 @@
             "id": "chat_info.members_screen"
           },
           "scope": "six-account native group opens expanded roster, sees sixth member and returns without membership mutation."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+      "symbol": "GroupMemberRemovalReview",
+      "bindings": [
+        {
+          "case": "groups-members-select-cancel",
+          "selector": {
+            "text": "Remove 1 member\\?"
+          },
+          "scope": "The confirmation for selected members, opened from the selection bar of a six-account native group and dismissed with Cancel. No membership change is confirmed or sent.",
+          "entry_assertion": {
+            "text": "Remove 1 member\\?"
+          },
+          "opened_by": {
+            "id": "chat_info.member_selection.remove"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+      "symbol": "GroupPendingInviteRow",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-pending-invite-menu",
+          "selector": {
+            "text": "Copy public key"
+          },
+          "scope": "Opening a locally pending invite over the fixture's verified roster shows the public key and removal actions before native handoff.",
+          "entry_assertion": {
+            "text": "Remove"
+          },
+          "opened_by": {
+            "text": "Maestro Carol"
+          }
         }
       ]
     },
@@ -3662,6 +3798,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+      "symbol": "UnsavedKeyWipeStep",
+      "bindings": [
+        {
+          "case": "accounts-wipe-sheet-back",
+          "selector": {
+            "text": "Save your private key first[?]"
+          },
+          "scope": "the generated account has no saved copy of its key recorded, so the backup step opens first; Wipe without saving continues to the disclosure, which is cancelled before confirmation or native destructive action.",
+          "entry_assertion": {
+            "text": "Save your private key first[?]"
+          },
+          "opened_by": {
+            "text": "Sign out & wipe"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "symbol": "SignOutAndWipeSheet",
       "bindings": [
@@ -3675,7 +3830,7 @@
             "text": "What gets destroyed"
           },
           "opened_by": {
-            "text": "Sign out & wipe"
+            "text": "Wipe without saving"
           }
         }
       ]
@@ -3694,7 +3849,7 @@
             "text": "What gets destroyed"
           },
           "opened_by": {
-            "text": "Sign out & wipe"
+            "text": "Wipe without saving"
           }
         }
       ]
@@ -5237,38 +5392,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
-      "symbol": "HistoryBackupsScreen",
-      "bindings": [
-        {
-          "case": "settings-history-backups",
-          "selector": {
-            "id": "history_backups.list"
-          },
-          "scope": "generated-account history backups destination; status only, no recovery words generated."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
-      "symbol": "HistoryBackupsContent",
-      "bindings": [
-        {
-          "case": "settings-history-backups",
-          "selector": {
-            "id": "history_backups.status"
-          },
-          "scope": "generated-account history backups status row; the turn-off confirmation is not opened.",
-          "entry_assertion": {
-            "id": "history_backups.list"
-          },
-          "opened_by": {
-            "text": "History backups"
-          }
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreen.kt",
       "symbol": "QuarantinedGroupsScreen",
       "bindings": [
@@ -5300,6 +5423,66 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+      "symbol": "InboxSuggestionWarning",
+      "bindings": [
+        {
+          "case": "relay-add-empty-cancel",
+          "selector": {
+            "id": "relay.add.suggested",
+            "enabled": true,
+            "containsChild": {
+              "text": "Add both White Noise relays"
+            }
+          },
+          "scope": "The generated account lacks both White Noise inbox relays. The warning opens the two-relay repair dialog, which cancels before publication.",
+          "entry_assertion": {
+            "text": "Adding them gives invitations another way to reach you. Your other inbox relays stay."
+          },
+          "opened_by": {
+            "id": "relay.add.inbox_warning"
+          }
+        }
+      ],
+      "remaining": "SET-093 covers successful Inbox publication, retry after a failed attempt and adding only one missing relay."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+      "symbol": "NewRelayListConfirmDialog",
+      "bindings": [
+        {
+          "case": "presentation-extra-relay-new-list",
+          "selector": {
+            "id": "confirmation.confirm"
+          },
+          "scope": "The question before an addition publishes a relay list that no read found shows its title and consequence, and Add relay hands back to the addition. No native relay list is published.",
+          "entry_assertion": {
+            "text": "Publish a new relay list\\?"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "SYS-021 covers reading the published lists before the addition, Cancel, a failed read and the relay page's Inbox switch."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+      "symbol": "RelayRepairSheet",
+      "bindings": [
+        {
+          "case": "presentation-extra-relay-repair",
+          "selector": {
+            "text": "Relays to remove"
+          },
+          "scope": "Relay repair preview displays a synthetic proposal and verifies that the confirmation hands back exactly that proposal. No native relay list is published.",
+          "entry_assertion": {
+            "text": "Fix setup"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Publishing, stale and partial results, closing without publishing and account switches are covered by RelayRepairScreenTest, RelayRepairTest, RelayRepairSheetScreenshotTest and manual SET-130."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
@@ -5604,11 +5787,11 @@
         {
           "case": "nested-diagnostics-log-confirm-cancel",
           "selector": {
-            "text": "Share group diagnostic logs with White Noise[?]"
+            "text": "Share diagnostic logs"
           },
           "scope": "Diagnostics & Improvements log-sharing confirmation dismisses without enabling log upload.",
           "entry_assertion": {
-            "text": "Share group diagnostic logs with White Noise[?]"
+            "text": "Share diagnostic logs"
           },
           "opened_by": {
             "text": "Share group diagnostic logs"
@@ -6333,11 +6516,11 @@
         {
           "case": "presentation-modal-group-control-reset",
           "selector": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "scope": "Actual reset dialog Cancel/Back/reopen and bounded reset dispatch; direct/invitation/busy guards have separate cases, no history or encryption deletion.",
           "entry_assertion": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "opened_by": {
             "text": "Reset and wait for a new invite"
@@ -6352,11 +6535,11 @@
         {
           "case": "presentation-modal-group-control-reset",
           "selector": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "scope": "The shared single-chat abandonment review opened from the group reset control; the same reset fixture covers its Cancel/Back/reopen and bounded confirm dispatch, no history or encryption deletion.",
           "entry_assertion": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "opened_by": {
             "text": "Reset and wait for a new invite"
@@ -6771,11 +6954,11 @@
         {
           "case": "presentation-modal-key-feedback-raw",
           "selector": {
-            "text": "Couldn't export secret key"
+            "text": "Couldn't export private key"
           },
           "scope": "Shared actual export error/expiry dialog and exact dismissal, Back/reopen; no secret export, SAF write or chooser delivery.",
           "entry_assertion": {
-            "text": "Couldn't export secret key"
+            "text": "Couldn't export private key"
           },
           "visible_on_entry": true
         },
@@ -7806,6 +7989,13 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+      "symbol": "PendingDeviceRemovalDialog",
+      "bindings": [],
+      "remaining": "The route needs a pending linked device and an MDK removal refusal. JVM tests cover the account roster cases, the visible dialog and its accessibility announcement. SET-064 covers the real linked-device flow.",
+      "second_device": ["SET-064"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceDetail.kt",
       "symbol": "RemoveDeviceDialog",
       "bindings": [],
@@ -7824,6 +8014,20 @@
       "symbol": "RepairDeviceLinkDialog",
       "bindings": [],
       "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["SET-065"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "symbol": "ProtectYourAccountDialog",
+      "bindings": [],
+      "remaining": "This dialog opens from the Devices compromise alert strip, which requires a native compromise warning from a second installation. Its recovery steps, disclaimer and Keep/Hide actions are covered by DeviceManagementContentTest and manual SET-065.",
+      "second_device": ["SET-065"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "symbol": "RemovedDeviceChatsDialog",
+      "bindings": [],
+      "remaining": "This dialog opens from the Devices removed-device alert strip when MDK reports chats still holding a removed device, which requires a second installation. Its explanation and dismissal are covered by DeviceManagementContentTest and manual SET-065.",
       "second_device": ["SET-065"]
     },
     {
@@ -7849,22 +8053,90 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
-      "symbol": "PeerKeyDialog",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+      "symbol": "PeerKeyMissingReview",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-peer-missing",
+          "selector": {
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Hide$"
+            }
+          },
+          "scope": "Open the real header triangle, read what the named contact needs to do, close and reopen it, then hide it once through a disposable presentation callback.",
+          "entry_assertion": {
+            "text": ".*Check .*Ada.*s devices.*"
+          },
+          "opened_by": {
+            "id": "peer.key.header.warning"
+          }
+        }
+      ],
+      "remaining": "The Android device flow covers the header presentation. Mounted JVM fixtures cover profile and held invitation entry and Continue anyway. SEC-025 covers the real device and accessibility checks."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+      "symbol": "PeerKeyChangedConfirmDialog",
       "bindings": [
         {
           "case": "presentation-modal-trust-peer",
           "selector": {
-            "text": "I verified this",
-            "id": "confirmation.confirm"
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Yes, they confirmed$"
+            }
           },
-          "scope": "Review a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
+          "scope": "Open the held changed-key confirmation dialog, decline without granting trust, reopen and confirm only the observed key in a disposable callback.",
           "entry_assertion": {
-            "text": "I verified this",
-            "id": "confirmation.confirm"
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Yes, they confirmed$"
+            }
           },
           "opened_by": {
-            "text": "Review"
+            "text": "Details"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+      "symbol": "PeerKeyChangedInfoDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-peer-hide",
+          "selector": {
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Hide$"
+            }
+          },
+          "scope": "Tap the quiet inline changed-key notice, close its info dialog without dismissing, reopen and hide it through a disposable callback.",
+          "entry_assertion": {
+            "text": "^Encryption key changed$"
+          },
+          "opened_by": {
+            "id": "peer.key.warning"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+      "symbol": "KeyPackageSlotOverflowMenu",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-key-package-menu",
+          "selector": {
+            "text": "^Delete key package$"
+          },
+          "scope": "Open the current-device KeyPackage slot overflow menu and select Delete key package through a disposable callback.",
+          "entry_assertion": {
+            "text": "^Delete key package$"
+          },
+          "opened_by": {
+            "id": "key_packages.slot.0020.more"
           }
         }
       ]
@@ -7883,23 +8155,23 @@
             "text": "Stop waiting for this chat\\?"
           },
           "opened_by": {
-            "text": "Dismiss"
+            "text": "Stop waiting"
           }
         }
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
-      "symbol": "SignInReviewDialog",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+      "symbol": "RejectSignInDialog",
       "bindings": [
         {
           "case": "presentation-modal-trust-signin",
           "selector": {
             "id": "sign_in.reject.confirm"
           },
-          "scope": "Review a simulated different-key sign-in, cancel rejection and return to review before confirming. No real sign-in response is sent.",
+          "scope": "Confirm that a simulated sign-in wasn't yours. No real sign-in response is sent.",
           "entry_assertion": {
-            "id": "sign_in.reject"
+            "text": "Someone else signed in\\?"
           },
           "visible_on_entry": true
         }
@@ -7926,6 +8198,15 @@
       "bindings": [],
       "remaining": "This question appears only when an invitation is declined on an account with a second linked device, which the single-emulator runner cannot provide. Its text and both answers are covered by JVM tests and manual SET-068; add a direct assertion when the runner can drive two installations of one account.",
       "second_device": ["SET-068"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+      "symbol": "HiddenListNotice",
+      "bindings": [],
+      "remaining": "The line and its confirmation appear only when the encrypted Delete for me list cannot be opened, which needs an altered store file or a lost Keystore key the runner cannot prepare. HiddenListNoticeScreenTest and HiddenListNoticeScreenshotTest cover the line, Cancel and Clear list on the production screen, and MSG-057 covers a device; add a direct assertion with the first fixture that seeds an unreadable list.",
+      "second_device": [
+        "MSG-057"
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/UnlinkedProfileRemoval.kt",
@@ -8257,11 +8538,31 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "Chat settings"
+            "id": "chat_settings.screen"
           },
-          "scope": "Layer 2 Chat settings hub opened from Group details and dismissed with Back.",
+          "scope": "Group details opens Chat settings. Returning from Notifications, Chat header shortcuts and Composer keeps this screen active.",
           "opened_by": {
             "text": "Chat settings"
+          }
+        },
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "chat_info.collapse_long_messages.reset"
+          },
+          "scope": "Toggling Collapse long messages off and back on leaves the reset action available until the chat override is cleared.",
+          "opened_by": {
+            "id": "chat_info.collapse_long_messages"
+          }
+        },
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "chat_info.wide_group_messages.reset"
+          },
+          "scope": "Turning on Wide group messages reveals a reset action. Reset restores the inherited Off value and hides the action.",
+          "opened_by": {
+            "id": "chat_info.wide_group_messages"
           }
         }
       ]
@@ -8273,14 +8574,14 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "scope": "Chat settings opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "chat_info.header.shortcuts"
           }
         }
       ]
@@ -8292,14 +8593,14 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "scope": "Chat settings opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "chat_info.header.shortcuts"
           }
         }
       ]
@@ -8311,27 +8612,27 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "scope": "Chat settings opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "chat_info.header.shortcuts"
           }
         },
         {
           "case": "settings-chat-defaults",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "scope": "Chat defaults opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "settings.account.header.shortcuts"
           }
         }
       ]
@@ -8341,39 +8642,13 @@
       "symbol": "ScopedChoiceDialog",
       "bindings": [
         {
-          "case": "groups-notifications-back",
+          "case": "presentation-selection-scoped-choice-cancel",
           "selector": {
-            "text": "On"
+            "text": "Use account default.*"
           },
-          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "scope": "Isolated fallback dialog with Wide group messages as a sample. Cancel dismisses it without selecting a value.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
-          },
-          "opened_by": {
             "text": "Wide group messages"
-          }
-        },
-        {
-          "case": "settings-chat-defaults",
-          "selector": {
-            "text": "On"
-          },
-          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
-          "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
-          },
-          "opened_by": {
-            "text": "Wide group messages"
-          }
-        },
-        {
-          "case": "presentation-selection-autoread-on",
-          "selector": {
-            "id": "scoped_setting.tts_auto_read.option.true"
-          },
-          "scope": "Per-chat Read messages aloud picker with Default naming the device's On; choosing On closes the dialog, then stores On for the chat.",
-          "entry_assertion": {
-            "text": "Read messages aloud"
           },
           "visible_on_entry": true
         }
@@ -8410,7 +8685,7 @@
             "text": "Save"
           },
           "opened_by": {
-            "text": "Chat header shortcuts"
+            "id": "chat_info.header.shortcuts"
           }
         },
         {
@@ -8423,7 +8698,7 @@
             "text": "Save"
           },
           "opened_by": {
-            "text": "Chat header shortcuts"
+            "id": "settings.account.header.shortcuts"
           }
         }
       ]
@@ -8442,7 +8717,7 @@
             "id": "composer.customize"
           },
           "opened_by": {
-            "text": "Composer"
+            "id": "chat_info.composer.toolbar"
           }
         },
         {
@@ -8455,7 +8730,7 @@
             "id": "composer.customize"
           },
           "opened_by": {
-            "text": "Composer"
+            "id": "settings.account.composer.toolbar"
           }
         }
       ],
@@ -8474,6 +8749,16 @@
           "opened_by": {
             "id": "settings.account.chat_defaults"
           }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "settings.account.wide_group_messages.reset"
+          },
+          "scope": "Turning on Wide group messages reveals a reset action. Reset restores the device default of Off and hides the action.",
+          "opened_by": {
+            "id": "settings.account.wide_group_messages"
+          }
         }
       ]
     },
@@ -8484,14 +8769,14 @@
         {
           "case": "settings-chat-defaults",
           "selector": {
-            "text": "On"
+            "id": "chatHeader.search"
           },
-          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "scope": "Chat defaults opens the Chat header shortcuts editor. Back closes it without saving.",
           "entry_assertion": {
-            "text": "Hide sender photos beside group messages for extra width."
+            "text": "Save"
           },
           "opened_by": {
-            "text": "Wide group messages"
+            "id": "settings.account.header.shortcuts"
           }
         }
       ]
@@ -8598,6 +8883,38 @@
       "bindings": [],
       "remaining": "Exercising multi-member bulk departure progress and mixed completed/pending/blocked outcomes requires live multi-member groups with peers. CHL-026 covers the full mixed departure and retry flow.",
       "second_device": ["CHL-026"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+      "symbol": "GroupMemberDeviceWarning",
+      "bindings": [],
+      "remaining": "The warning requires a group member whose own device is out of date, which needs a second installation. GRP-044 covers the warning icon, its reason and OK. GroupMemberListViewScreenshotTest covers them on the real Members page.",
+      "second_device": ["GRP-044"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+      "symbol": "ConversationDictationUnsavedTextDialog",
+      "bindings": [],
+      "remaining": "The dialog needs real recognized speech and a second installation whose admin removes the person during the dictation. Its words, Copy and Close are covered by JVM tests and manual DIC-033.",
+      "second_device": [
+        "DIC-033"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+      "symbol": "NetworkProxyScreen",
+      "bindings": [
+        {
+          "case": "settings-privacy",
+          "selector": {
+            "id": "network_proxy.mode_group"
+          },
+          "scope": "Network & proxy screen opened from Privacy & security, asserting the proxy mode selector group and Back.",
+          "opened_by": {
+            "text": "Network & proxy"
+          }
+        }
+      ]
     }
   ]
 }

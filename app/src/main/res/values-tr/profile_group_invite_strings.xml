@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_group_invite_adding_person">%1$s ekleniyor</string>
+    <string name="profile_group_invite_stopping">Grup davetleri durduruluyor…</string>
+    <string name="profile_group_invite_cancelled">Gruplara ekleme durduruldu</string>
+    <string name="profile_group_invite_already_running">Mevcut grup davetlerinin bitmesini bekleyin</string>
+    <plurals name="profile_group_invite_summary_failed">
+        <item quantity="one">%1$d grup daveti başarısız oldu</item>
+        <item quantity="other">%1$d grup daveti başarısız oldu</item>
+    </plurals>
+    <plurals name="profile_group_invite_summary_skipped">
+        <item quantity="one">%1$d grup için davet atlandı</item>
+        <item quantity="other">%1$d grup için davetler atlandı</item>
+    </plurals>
+    <string name="profile_group_invite_details_title">%1$s için davetler</string>
+    <string name="profile_group_invite_pending">Bekliyor</string>
+    <string name="profile_group_invite_adding">Ekleniyor…</string>
+    <string name="profile_group_invite_waited">Atlandı (Bekle)</string>
+    <string name="profile_group_invite_failed">Davet başarısız oldu</string>
+    <string name="profile_group_invite_admin_status">%1$s · Yönetici</string>
+    <string name="profile_group_invite_copy_report">Hata raporunu kopyala</string>
+    <plurals name="profile_group_invite_skipped_short">
+        <item quantity="one">%1$d atlandı</item>
+        <item quantity="other">%1$d atlandı</item>
+    </plurals>
+</resources>

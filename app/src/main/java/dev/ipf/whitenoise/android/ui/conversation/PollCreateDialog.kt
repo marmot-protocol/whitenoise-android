@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -47,14 +48,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MAX_POLL_DEADLINE_SECONDS
 import dev.ipf.whitenoise.android.state.MAX_POLL_OPTIONS
 import dev.ipf.whitenoise.android.state.POLL_DAY_SECONDS
 import dev.ipf.whitenoise.android.state.POLL_FIVE_MINUTES_SECONDS
 import dev.ipf.whitenoise.android.state.POLL_HOUR_SECONDS
 import dev.ipf.whitenoise.android.state.POLL_WEEK_SECONDS
+import dev.ipf.whitenoise.android.state.retainedPollVotes
+import dev.ipf.whitenoise.android.state.snapshotReply
+import dev.ipf.whitenoise.android.state.startPoll
 import dev.ipf.whitenoise.android.ui.common.ProseTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
@@ -66,15 +70,58 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.composerExplanation
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import java.util.Locale
 
-/** Edits a short poll draft; MDK remains the only owner of published poll state. */
+/**
+ * Shows the poll dialog for [controller]'s chat until [onClose], filled in with the chat's oldest unsent poll if any.
+ * Posting closes it at once, because the poll is then in the chat as Pending. The unsent poll is forgotten when the
+ * user posts or cancels what was opened, but not when another poll fails meanwhile.
+ */
+@Composable
+@Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
+internal fun PollCreateHost(
+    controller: ConversationController,
+    onClose: () -> Unit,
+) {
+    val polls = remember(controller) { controller.retainedPollVotes() }
+    val unsent = remember(polls) { polls.unsentPolls.firstOrNull() }
+
+    fun forgetOpened() {
+        unsent?.let { polls.unsentPolls.remove(it) }
+    }
+    // Fields saved for another poll must not fill in this one, which would then be forgotten without being shown.
+    // They can also be saved while the dialog closes after a post, and another unsent poll may read the same.
+    key(unsent?.token) {
+        PollCreateDialog(
+            draft = unsent?.draft ?: PollDraft(),
+            onDismiss = {
+                forgetOpened()
+                onClose()
+            },
+            onSubmit = { draft ->
+                // The reply is captured at submit, so a later selection is neither sent nor cleared.
+                val send = controller.startPoll(draft, controller.snapshotReply())
+                if (send != null) {
+                    forgetOpened()
+                    controller.appState.launchMutation { send() }
+                }
+                send != null
+            },
+        )
+    }
+}
+
+/**
+ * Edits a poll starting from [draft]; MDK remains the only owner of published poll state. [onSubmit] returns whether
+ * it took the poll, which closes the dialog. Otherwise the draft stays open.
+ */
 @Composable
 @Suppress("FunctionNaming", "LongMethod") // Dialog owns the draft and submit callback.
 internal fun PollCreateDialog(
     onDismiss: () -> Unit,
-    onSubmit: (String, List<String>, PollTypeFfi, Long?, (Boolean) -> Unit) -> Unit,
+    onSubmit: (PollDraft) -> Boolean,
+    draft: PollDraft = PollDraft(),
     viewportInsets: WindowInsets? = null,
 ) {
-    val question = rememberTextFieldState()
+    val question = rememberTextFieldState(draft.question)
     var options by rememberSaveable(
         stateSaver =
             listSaver(
@@ -82,13 +129,13 @@ internal fun PollCreateDialog(
                 restore = { values -> values.map { TextFieldState(it) } },
             ),
     ) {
-        mutableStateOf(listOf(TextFieldState(), TextFieldState()))
+        mutableStateOf(draft.options.map { TextFieldState(it) })
     }
-    var multiple by rememberSaveable { mutableStateOf(false) }
-    var presetDurationSeconds by rememberSaveable { mutableStateOf<Long?>(null) }
-    var customSelected by rememberSaveable { mutableStateOf(false) }
-    val customValue = rememberTextFieldState()
-    var customUnitIndex by rememberSaveable { mutableStateOf(PollDurationUnit.MINUTES.ordinal) }
+    var multiple by rememberSaveable { mutableStateOf(draft.multiple) }
+    var presetDurationSeconds by rememberSaveable { mutableStateOf(draft.deadline.presetSeconds) }
+    var customSelected by rememberSaveable { mutableStateOf(draft.deadline.customSelected) }
+    val customValue = rememberTextFieldState(draft.deadline.customValue)
+    var customUnitIndex by rememberSaveable { mutableStateOf(draft.deadline.customUnit.ordinal) }
     val deadlineSelection =
         PollDeadlineSelection(
             presetSeconds = presetDurationSeconds,
@@ -96,15 +143,15 @@ internal fun PollCreateDialog(
             customValue = customValue.text.toString(),
             customUnit = PollDurationUnit.entries[customUnitIndex],
         )
-    var submitting by remember { mutableStateOf(false) }
+    // Set once the poll is taken, so a second tap while the dialog closes cannot post it again.
+    var submitted by remember { mutableStateOf(false) }
     var issue by remember { mutableStateOf<PollDraftIssue?>(null) }
     val questionText = question.text.toString()
     val optionTexts = options.map { it.text.toString() }
     LaunchedEffect(questionText, optionTexts) { issue = null }
     var deadlineAttempted by remember { mutableStateOf(false) }
     WhiteNoiseAlertDialog(
-        onDismissRequest = { if (!submitting) onDismiss() },
-        dismissEnabled = { !submitting },
+        onDismissRequest = onDismiss,
         modifier =
             Modifier
                 .composed { windowInsetsPadding(viewportInsets ?: WindowInsets.safeDrawing.union(WindowInsets.ime)) }
@@ -118,7 +165,7 @@ internal fun PollCreateDialog(
                 multiple = multiple,
                 deadlineSelection = deadlineSelection,
                 customDuration = customValue,
-                enabled = !submitting,
+                enabled = !submitted,
                 issue = issue,
                 deadlineIssue =
                     if (deadlineSelection.customSelected &&
@@ -146,31 +193,52 @@ internal fun PollCreateDialog(
         },
         confirmButton = {
             WhiteNoiseCompactButton(
-                enabled = !submitting,
+                enabled = !submitted,
                 onClick = {
-                    val draft = validatePollDraft(question.text.toString(), options.map { it.text.toString() })
-                    val deadline = validatePollDeadlineSelection(deadlineSelection)
-                    issue = draft.issue
+                    if (submitted) return@WhiteNoiseCompactButton
+                    val edited =
+                        PollDraft(
+                            question = question.text.toString(),
+                            options = options.map { it.text.toString() },
+                            multiple = multiple,
+                            deadline = deadlineSelection,
+                        )
+                    issue = validatePollDraft(edited.question, edited.options).issue
                     deadlineAttempted = true
-                    if (draft.issue != null || deadline.issue != null) return@WhiteNoiseCompactButton
-                    submitting = true
-                    onSubmit(
-                        draft.question,
-                        draft.options,
-                        if (multiple) PollTypeFfi.MULTIPLE_CHOICE else PollTypeFfi.SINGLE_CHOICE,
-                        deadline.durationSeconds,
-                    ) { created ->
-                        submitting = false
-                        if (created) dismiss()
+                    if (issue != null || validatePollDeadlineSelection(deadlineSelection).issue != null) {
+                        return@WhiteNoiseCompactButton
                     }
+                    submitted = onSubmit(edited)
+                    if (submitted) dismiss()
                 },
             ) { Text(stringResource(R.string.poll_submit)) }
         },
         dismissButton = {
-            TextButton(onClick = dismiss, enabled = !submitting) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = dismiss, enabled = !submitted) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
+
+/** The error to show beneath the question, or null when the question is not what stopped the draft. */
+@StringRes
+private fun PollDraftIssue.questionMessage(): Int? =
+    when (this) {
+        PollDraftIssue.QUESTION_HAS_PRIVATE_KEY -> R.string.send_private_key_blocked
+        PollDraftIssue.MISSING_QUESTION -> R.string.poll_enter_question
+        PollDraftIssue.QUESTION_TOO_LONG -> R.string.poll_question_too_long
+        else -> null
+    }
+
+/** The error to show beneath the options, or null when the options are not what stopped the draft. */
+@StringRes
+private fun PollDraftIssue.optionMessage(): Int? =
+    when (this) {
+        PollDraftIssue.OPTION_HAS_PRIVATE_KEY -> R.string.send_private_key_blocked
+        PollDraftIssue.TOO_FEW_OPTIONS -> R.string.poll_add_two_options
+        PollDraftIssue.OPTION_TOO_LONG -> R.string.poll_option_too_long
+        PollDraftIssue.DUPLICATE_OPTION -> R.string.poll_duplicate_option
+        else -> null
+    }
 
 /** Keeps the poll draft controls scrollable inside the dialog and in compact windows. */
 @Composable
@@ -194,12 +262,7 @@ internal fun PollCreateForm(
         Modifier.testTag("poll.create.form").fadingVerticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val questionIssue =
-            when (issue) {
-                PollDraftIssue.MISSING_QUESTION -> stringResource(R.string.poll_enter_question)
-                PollDraftIssue.QUESTION_TOO_LONG -> stringResource(R.string.poll_question_too_long)
-                else -> null
-            }
+        val questionIssue = issue?.questionMessage()?.let { stringResource(it) }
         ProseTextField(
             state = question,
             label = { Text(stringResource(R.string.poll_question)) },
@@ -236,13 +299,7 @@ internal fun PollCreateForm(
                 }
             }
         }
-        val optionIssue =
-            when (issue) {
-                PollDraftIssue.TOO_FEW_OPTIONS -> R.string.poll_add_two_options
-                PollDraftIssue.OPTION_TOO_LONG -> R.string.poll_option_too_long
-                PollDraftIssue.DUPLICATE_OPTION -> R.string.poll_duplicate_option
-                else -> null
-            }
+        val optionIssue = issue?.optionMessage()
         if (optionIssue != null) {
             Text(
                 stringResource(optionIssue),

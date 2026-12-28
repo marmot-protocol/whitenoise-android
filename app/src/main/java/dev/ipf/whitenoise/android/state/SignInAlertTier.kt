@@ -29,7 +29,7 @@ internal fun signInAlertsApply(account: AccountSummaryFfi): Boolean {
 
 /**
  * The sign-ins that still ask for an answer: new ones (not from before this device), still signed in, still waiting
- * in MDK's prompt state, and not marked "Mine, don't link" on this device. Set aside (Not now) and answered ones
+ * in MDK's prompt state, and not answered Yes on this device. Set aside (Not now) and answered ones
  * stay in the Devices list only.
  */
 internal fun signInsToReview(

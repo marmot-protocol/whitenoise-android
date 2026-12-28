@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "EmojiSetStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+        "anchor": "fun EmojiSetStatus(",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "EmojiSetStatusProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+        "anchor": "fun EmojiSetStatusProgress(",
+        "test_ids": [
+          "SET-051"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:emoji_sets_cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+        "anchor": "R.string.emoji_sets_cancelled",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_changed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+        "anchor": "R.string.emoji_sets_changed",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_discovery_incomplete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+        "anchor": "R.string.emoji_sets_discovery_incomplete",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+        "anchor": "R.string.emoji_sets_error",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_not_found",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+        "anchor": "R.string.emoji_sets_not_found",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_skipped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetStatus.kt",
+        "anchor": "R.plurals.emoji_sets_skipped",
+        "test_ids": [
+          "SET-051"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": [],
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8"
+}

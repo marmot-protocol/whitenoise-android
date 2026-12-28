@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.statusColors
 
 internal const val LINKED_CHAT_SYNC_INFO_TAG = "linked_devices.chat_sync_info"
 
@@ -61,11 +62,11 @@ internal fun ColumnScope.LinkedDevicesChatSyncInfo(
         modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
         contentPadding =
             PaddingValues(
-                start = WhiteNoiseSpacing.Section,
-                end = WhiteNoiseSpacing.Section,
-                bottom = WhiteNoiseSpacing.Section,
+                start = WhiteNoiseSpacing.FormField,
+                end = WhiteNoiseSpacing.FormField,
+                bottom = WhiteNoiseSpacing.FormField,
             ),
-        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
     ) {
         if (closedChats > 0) {
             item(key = "closed-count") {
@@ -73,7 +74,7 @@ internal fun ColumnScope.LinkedDevicesChatSyncInfo(
                     Icon(
                         painterResource(R.drawable.ic_devices),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = MaterialTheme.statusColors.warning,
                         modifier = Modifier.size(ReasonIconSize),
                     )
                     Text(
@@ -84,24 +85,30 @@ internal fun ColumnScope.LinkedDevicesChatSyncInfo(
             }
         }
         item(key = "how-it-works") {
-            Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd)) {
                 Text(
                     stringResource(R.string.linked_chat_sync_how),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { heading() },
                 )
-                Reason(
-                    R.drawable.ic_system_update,
-                    R.string.linked_chat_sync_update_title,
-                    R.string.linked_chat_sync_update_detail,
-                )
-                Reason(
-                    R.drawable.ic_admin_panel_settings,
-                    R.string.linked_chat_sync_admin_title,
-                    R.string.linked_chat_sync_admin_detail,
-                )
-                Reason(R.drawable.ic_chat, R.string.linked_chat_sync_new_title, R.string.linked_chat_sync_new_detail)
+                Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) {
+                    Reason(
+                        R.drawable.ic_system_update,
+                        R.string.linked_chat_sync_update_title,
+                        R.string.linked_chat_sync_update_detail,
+                    )
+                    Reason(
+                        R.drawable.ic_admin_panel_settings,
+                        R.string.linked_chat_sync_admin_title,
+                        R.string.linked_chat_sync_admin_detail,
+                    )
+                    Reason(
+                        R.drawable.ic_chat,
+                        R.string.linked_chat_sync_new_title,
+                        R.string.linked_chat_sync_new_detail,
+                    )
+                }
             }
         }
     }

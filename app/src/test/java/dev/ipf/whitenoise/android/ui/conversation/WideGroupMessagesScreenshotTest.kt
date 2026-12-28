@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -18,7 +17,6 @@ import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
-import dev.ipf.whitenoise.android.ui.group.chatSettingRowTag
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.ScopedSettingJourney
@@ -97,16 +95,16 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         captureChatsSettings("wide_group_messages_chats_settings_light", dark = false, amoled = false, enabled = true)
     }
 
-    /** The per-group Default/On/Off picker on AMOLED. */
+    /** The per-group inline switch and its in-row reset button on AMOLED. */
     @Test
-    fun perGroupPickerDialogAmoled() {
-        capturePerGroupPicker("wide_group_messages_picker_dialog_amoled", dark = true, amoled = true)
+    fun perGroupSwitchAndResetAmoled() {
+        capturePerGroupSwitchReset("wide_group_messages_switch_reset_amoled", dark = true, amoled = true)
     }
 
-    /** The per-group Default/On/Off picker in the light theme. */
+    /** The per-group inline switch and its in-row reset button in the light theme. */
     @Test
-    fun perGroupPickerDialogLight() {
-        capturePerGroupPicker("wide_group_messages_picker_dialog_light", dark = false, amoled = false)
+    fun perGroupSwitchAndResetLight() {
+        capturePerGroupSwitchReset("wide_group_messages_switch_reset_light", dark = false, amoled = false)
     }
 
     /** The whole journey in light: device On in Settings → Chats, account Off on Chat defaults, one chat On. */
@@ -209,8 +207,8 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Opens Chat settings for a three-member group and captures the Wide group messages picker. */
-    private fun capturePerGroupPicker(
+    /** Captures a group override with its switch and in-row reset button. */
+    private fun capturePerGroupSwitchReset(
         name: String,
         dark: Boolean,
         amoled: Boolean,
@@ -231,6 +229,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
                 profileReader = { null },
             )
         appState.saveWideDevice(true)
+        appState.saveWideChat("group-wide", false)
         val controller =
             ConversationController(
                 appState = appState,
@@ -258,9 +257,9 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag(chatSettingRowTag(WIDE_GROUP_MESSAGES)).performScrollTo().performClick()
+            composeRule.onNodeWithTag("chat_info.actions").performScrollTo()
             composeRule.waitForIdle()
-            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
+            composeRule.onNodeWithTag("chat_info.actions").captureRoboImage("src/test/snapshots/$name.png")
         } finally {
             controller.onCleared()
         }

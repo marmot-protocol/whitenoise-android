@@ -44,6 +44,14 @@
         "test_ids": [
           "CON-059"
         ]
+      },
+      {
+        "surface": "R.string.sending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendSlot.kt",
+        "anchor": "R.string.sending",
+        "test_ids": [
+          "CON-114"
+        ]
       }
     ],
     "settings_controls": [

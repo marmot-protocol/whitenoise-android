@@ -1,0 +1,65 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerDetails.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "RemoteSignerRelays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerDetails.kt",
+        "anchor": "fun RemoteSignerRelays(",
+        "test_ids": [
+          "ONB-028"
+        ]
+      },
+      {
+        "surface": "RemoteSignerAccountConfirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerDetails.kt",
+        "anchor": "fun RemoteSignerAccountConfirmation(",
+        "test_ids": [
+          "ONB-028"
+        ]
+      },
+      {
+        "surface": "Relays named for a connection code",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerDetails.kt",
+        "anchor": "R.string.relays",
+        "test_ids": [
+          "ONB-028"
+        ]
+      },
+      {
+        "surface": "When the account is checked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerDetails.kt",
+        "anchor": "R.string.remote_signer_relays_detail",
+        "test_ids": [
+          "ONB-028"
+        ]
+      },
+      {
+        "surface": "The account question's explanation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerDetails.kt",
+        "anchor": "R.string.remote_signer_confirm_body",
+        "test_ids": [
+          "ONB-028"
+        ]
+      },
+      {
+        "surface": "The confirmed key's label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerDetails.kt",
+        "anchor": "R.string.public_key",
+        "test_ids": [
+          "ONB-028"
+        ]
+      },
+      {
+        "surface": "Copy the account's key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerDetails.kt",
+        "anchor": "R.string.copy_public_key",
+        "test_ids": [
+          "ONB-028"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

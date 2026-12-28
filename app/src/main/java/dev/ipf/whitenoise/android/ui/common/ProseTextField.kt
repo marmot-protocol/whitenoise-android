@@ -36,7 +36,7 @@ import androidx.compose.ui.text.input.TextFieldValue
  */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 internal fun ProseTextField(
     state: TextFieldState,
     modifier: Modifier = Modifier,

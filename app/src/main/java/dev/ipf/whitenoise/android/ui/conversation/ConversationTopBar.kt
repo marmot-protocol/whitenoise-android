@@ -54,18 +54,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.OfficialAccounts
-import dev.ipf.whitenoise.android.core.conversationHeaderTitle
-import dev.ipf.whitenoise.android.core.selectedChatPresentationTitle
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
-import dev.ipf.whitenoise.android.state.chatMemberNameCached
+import dev.ipf.whitenoise.android.state.chatColorSeed
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
@@ -79,10 +78,14 @@ import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
+import dev.ipf.whitenoise.android.ui.common.PeerKeyHeaderActions
+import dev.ipf.whitenoise.android.ui.common.PeerKeyWarningCard
+import dev.ipf.whitenoise.android.ui.common.PeerKeyWarningState
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.claimsHold
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberPeerKeyWarning
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
@@ -106,24 +109,6 @@ internal fun ConversationHeaderFrame(
         header()
         playbackTransport()
     }
-}
-
-/**
- * The app's own title projection for the header. A cold or cross-account notification open can render
- * before the window title, where the projection would say "Unknown" for a direct message. The title stays
- * blank until the first roster load settles, and while the known peer has neither a cached name nor a
- * cached npub; a settled roster without a peer still reads "Unknown" (#5791).
- */
-private fun headerProjectedTitle(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    copy: GroupTitleCopy,
-): String {
-    val loading = controller.memberRosterLoadTracker.awaitingFirstOutcome
-    val title = controller.title(if (loading) copy.copy(unknownTitle = "") else copy)
-    val peer = controller.dmNicknamePeerAccount ?: return title
-    val unresolved = appState.profiles.chatMemberNameCached(peer) == null && appState.npubForDisplay(peer).isEmpty()
-    return if (unresolved) "" else title
 }
 
 /** Renders frozen route-owned conversation identity and the active top-bar mode. */
@@ -161,16 +146,7 @@ internal fun ConversationTopBar(
     // receives how many buttons fit beside the chat name at this width and font size.
     actions: @Composable RowScope.(capacity: Int) -> Unit = {},
 ) {
-    // MDK 0.10.0 prepares the conversation title inside the live window; fall back to the app's own
-    // projection until the first replacement arrives or when the seam has no window. A DM peer's
-    // private nickname is Android-owned and outranks both, per [conversationHeaderTitle] (#2766).
-    val liveTitle =
-        conversationHeaderTitle(
-            dmPeerAccountIdHex = controller.dmNicknamePeerAccount,
-            contactNickname = appState::contactNickname,
-            preparedTitle = selectedChatPresentationTitle(controller.window.header?.selected, groupTitleCopy),
-            projectedTitle = { headerProjectedTitle(appState, controller, groupTitleCopy) },
-        )
+    val liveTitle = conversationLiveHeaderTitle(appState, controller, groupTitleCopy)
     val liveGroup = controller.group
     val liveAvatarAccount = controller.avatarAccount
     val liveMembersLoaded = controller.membersLoaded
@@ -187,9 +163,7 @@ internal fun ConversationTopBar(
     val presentedAvatarAccount = if (freezeRoutePresentation) routeAvatarAccount else liveAvatarAccount
     val presentedMembersLoaded = if (freezeRoutePresentation) routeMembersLoaded else liveMembersLoaded
     val presentedMemberCount = if (freezeRoutePresentation) routeMemberCount else liveMemberCount
-    val liveRow =
-        appState
-            .currentGroupAvatarItem(controller.boundAccountRef, presentedGroup.groupIdHex)
+    val liveRow = appState.currentGroupAvatarItem(controller.boundAccountRef, presentedGroup.groupIdHex)
     val currentRow =
         liveRow
             ?.takeIf {
@@ -227,13 +201,13 @@ internal fun ConversationTopBar(
         } else {
             controller.window.header?.selected
         }
-    val peerEligible = GroupProjector.lendsPeerAvatar(presentedGroup, presentedMemberCount)
     val peerSourced = avatarSource?.avatarSource?.isPeerSourced() == true
+    val colorSeed = chatColorSeed(presentedGroup, presentedAvatarAccount, avatarSource?.peerId, presentedMemberCount)
     val profileOwner = presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced }
     val privatePeer =
         profileOwner
             ?.takeIf {
-                peerEligible &&
+                GroupProjector.lendsPeerAvatar(presentedGroup, presentedMemberCount) &&
                     !GroupProjector.ownsGroupPicture(presentedGroup, selectedAsset, peerSourced)
             }?.let { appState.privateContactAvatarSource(it, controller.boundAccountRef) }
     val hasExplicitSelection = controller.window.header != null || liveRow?.selectedAvatarAsset != null
@@ -241,6 +215,8 @@ internal fun ConversationTopBar(
     val avatarGroup = conversationHeaderAvatarGroup(presentedGroup, explicitSelectionMissing)
     val allowHeaderRemoteAvatarFetch =
         conversationHeaderAllowsRemoteAvatar(controller, presentedAvatarAccount, avatarSource?.peerId, peerSourced)
+    val (headerWarning, inlineWarning) =
+        rememberConversationPeerKeyWarning(appState, controller, freezeRoutePresentation)
     val searchCollapse = rememberSearchCollapse(searchOpen && !selectionMode)
     Column(Modifier.searchCollapseHost(searchCollapse)) {
         if (selectionMode) {
@@ -318,7 +294,7 @@ internal fun ConversationTopBar(
                                         appState = appState,
                                         group = avatarGroup,
                                         title = presentedTitle,
-                                        seed = presentedAvatarAccount ?: presentedGroup.groupIdHex,
+                                        seed = colorSeed,
                                         size = if (compactHeight) 28.dp else 40.dp,
                                         fallbackPictureUrl =
                                             privatePeer ?: presentedAvatarAccount
@@ -327,9 +303,7 @@ internal fun ConversationTopBar(
                                         firstFrameAvatar = firstFrameAvatar,
                                         accountRef = controller.boundAccountRef,
                                         durableAvatar = selectedAsset,
-                                        durableAvatarIsPersonPicture =
-                                            selectedAssetIsPersonPicture ||
-                                                avatarSource?.avatarSource?.isPeerSourced() == true,
+                                        durableAvatarIsPersonPicture = selectedAssetIsPersonPicture || peerSourced,
                                         followedAccount = presentedAvatarAccount?.takeIf { controller.isDm },
                                         profileOwner = profileOwner,
                                         allowRemoteFetch = allowHeaderRemoteAvatarFetch,
@@ -434,7 +408,7 @@ internal fun ConversationTopBar(
                             }
                         },
                         navigationIcon = { ConversationHeaderBackButton(onBack) },
-                        actions = { actions(shortcutCapacity) },
+                        actions = { PeerKeyHeaderActions(headerWarning, shortcutCapacity, actions) },
                         scrollBehavior = LocalWhiteNoiseHeaderScroll.current,
                         colors =
                             TopAppBarDefaults.topAppBarColors(
@@ -444,9 +418,23 @@ internal fun ConversationTopBar(
                     )
                 }
             }
-            ConversationHeaderWarnings(appState, controller, presentedAvatarAccount, freezeRoutePresentation)
+            ConversationHeaderImpersonationBanner(appState, controller, presentedAvatarAccount)
+            PeerKeyWarningCard(inlineWarning)
         }
     }
+}
+
+/** Use one route-owned notice, with the triangle reserved for missing keys in confirmed joined chats. */
+@Composable
+private fun rememberConversationPeerKeyWarning(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    frozen: Boolean,
+): Pair<PeerKeyWarningState?, PeerKeyWarningState?> {
+    if (frozen) return null to null
+    val warning = rememberPeerKeyWarning(appState, controller.boundAccountRef, controller.group.groupIdHex)
+    val joined = !controller.inviteBlocksHistory && controller.group.selfMembership == SelfMembershipFfi.MEMBER
+    return if (warning?.missing == true && joined) warning to null else null to warning
 }
 
 /** Clears group avatar fields when an authoritative explicit selection has no asset. */
@@ -502,26 +490,6 @@ private fun ConversationHeaderBackButton(onBack: () -> Unit) {
         Icon(
             painterResource(R.drawable.ic_arrow_back),
             contentDescription = stringResource(R.string.back),
-        )
-    }
-}
-
-/** Keep security notices on the current route while avoiding live decisions on a frozen chat. */
-@Suppress("FunctionNaming")
-@Composable
-private fun ConversationHeaderWarnings(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    peer: String?,
-    frozen: Boolean,
-) {
-    ConversationHeaderImpersonationBanner(appState, controller, peer)
-    if (!frozen) {
-        dev.ipf.whitenoise.android.ui.common.PeerKeyWarning(
-            appState,
-            controller.boundAccountRef,
-            controller.group.groupIdHex,
-            peer?.takeIf { controller.isDm },
         )
     }
 }

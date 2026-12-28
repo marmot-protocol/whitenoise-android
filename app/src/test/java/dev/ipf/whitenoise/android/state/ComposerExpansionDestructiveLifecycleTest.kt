@@ -128,6 +128,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
+    /** An edit opened before or while the draft is reserved refuses the dictation and keeps its own text. */
     @Test
     fun editOpenedBeforeOrDuringClaimRejectsDictationWithoutChangingTheEditor() =
         runBlocking {
@@ -138,7 +139,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                 var rejections = 0
                 val request =
                     dictationRequest(fixture.appState, "typed").copy(
-                        beginDispatch = {
+                        reserveDispatch = {
                             claims += 1
                             fixture.conversationController.editingMessageId = REPLY_MESSAGE_ID
                             true
@@ -198,6 +199,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertEquals(AppText.Resource(R.string.toast_message_too_long), fixture.appState.toast?.title)
         }
 
+    /** A draft that changed since capture is neither reserved nor sent without a mounted chat. */
     @Test
     fun detachedNonReplyStaleDraftNeverClaimsOrSends() =
         runBlocking {
@@ -207,7 +209,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             var dispatchClaims = 0
             val staleRequest =
                 request.copy(
-                    beginDispatch = {
+                    reserveDispatch = {
                         dispatchClaims += 1
                         true
                     },
@@ -218,6 +220,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertEquals("newer", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
+    /** A reply that only its composer knew is not sent once that composer is gone. */
     @Test
     fun detachedReplyDictationDoesNotSendWithoutItsComposerContext() =
         runBlocking {
@@ -227,7 +230,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val request =
                 dictationRequest(fixture.appState, "typed").copy(
                     replyToMessageIdHex = REPLY_MESSAGE_ID,
-                    beginDispatch = {
+                    reserveDispatch = {
                         dispatchClaims += 1
                         true
                     },
@@ -238,6 +241,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
+    /** Leaving the chat after the draft is reserved still sends a plain message from the process. */
     @Test
     fun nonReplyDetachAfterDispatchClaimUsesTheProcessTransport() =
         runBlocking {
@@ -245,7 +249,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val request =
                 dictationRequest(fixture.appState, "typed").copy(
-                    beginDispatch = {
+                    reserveDispatch = {
                         fixture.appState.detachConversationController(fixture.conversationController)
                         true
                     },
@@ -254,6 +258,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertEquals(1, fixture.calls.send.get())
         }
 
+    /** Leaving the chat after the draft is reserved never turns a reply into a standalone message. */
     @Test
     fun replyDetachAfterDispatchClaimRejectsStandaloneDelivery() =
         runBlocking {
@@ -265,7 +270,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val request =
                 dictationRequest(fixture.appState, "typed").copy(
                     replyToMessageIdHex = REPLY_MESSAGE_ID,
-                    beginDispatch = {
+                    reserveDispatch = {
                         dispatchClaims += 1
                         fixture.appState.detachConversationController(fixture.conversationController)
                         true
@@ -281,6 +286,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
+    /** A newer composer without the captured reply refuses the send though the old one is still mounted. */
     @Test
     fun replacementWithoutTheCapturedReplyRejectsDispatchWhileTheOldComposerIsStillMounted() =
         runBlocking {
@@ -293,7 +299,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val request =
                 dictationRequest(fixture.appState, "typed").copy(
                     replyToMessageIdHex = REPLY_MESSAGE_ID,
-                    beginDispatch = {
+                    reserveDispatch = {
                         dispatchClaims += 1
                         fixture.appState.attachConversationController(replacement)
                         true
@@ -312,6 +318,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             }
         }
 
+    /** A composer that starts a reply after the draft is reserved refuses the plain send. */
     @Test
     fun replyComposerMountedAfterDispatchClaimRejectsTheNonReplySend() =
         runBlocking {
@@ -322,7 +329,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             var preTransportRejections = 0
             val request =
                 dictationRequest(fixture.appState, "typed").copy(
-                    beginDispatch = {
+                    reserveDispatch = {
                         dispatchClaims += 1
                         fixture.appState.attachConversationController(fixture.conversationController)
                         true
@@ -461,7 +468,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val captions = mutableListOf<String>()
             fixture.conversationController.stagedAttachmentSender =
-                StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { caption, onResult ->
+                StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { caption, _, onResult ->
                     captions += caption
                     onResult(true)
                 }
@@ -481,7 +488,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             var dispatches = 0
             fixture.conversationController.stagedAttachmentSender =
-                StagedAttachmentSender(hasStaged = { true }, isBusy = { true }) { _, _ -> dispatches += 1 }
+                StagedAttachmentSender(hasStaged = { true }, isBusy = { true }) { _, _, _ -> dispatches += 1 }
             var releasedClaims = 0
             val request =
                 dictationRequest(fixture.appState, "typed").copy(
@@ -502,7 +509,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val fixture = fixture()
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             fixture.conversationController.stagedAttachmentSender =
-                StagedAttachmentSender(hasStaged = { false }, isBusy = { false }) { _, _ -> error("empty shelf") }
+                StagedAttachmentSender(hasStaged = { false }, isBusy = { false }) { _, _, _ -> error("empty shelf") }
             val request = dictationRequest(fixture.appState, "typed")
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
             assertEquals(1, fixture.calls.send.get())

@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
  */
 internal class ShortcutAccountSwitchWarmCache(
     private val maxAccounts: Int = MAX_TOP_BAR_OTHER_ACCOUNTS,
+    val refills: ShortcutRefillQueue = ShortcutRefillQueue(),
 ) {
     /** One cached transient presentation snapshot bound to its validating runtime and profile epochs. */
     internal data class Entry(
@@ -51,7 +52,6 @@ internal class ShortcutAccountSwitchWarmCache(
     private var nextInvalidationVersion = 0L
     private var globalInvalidationVersion = 0L
     private val accountInvalidationVersions = HashMap<String, Long>()
-    private var warmupJob: Job? = null
 
     /** Returns the monotonic invalidation version for [accountRef], advancing on any per-account or global clear. */
     fun invalidationVersion(accountRef: String): Long = synchronized(lock) { versionLocked(accountRef) }
@@ -123,8 +123,12 @@ internal class ShortcutAccountSwitchWarmCache(
         }
     }
 
-    /** Drops cached snapshots for accounts no longer present in [eligibleAccounts] and invalidates removed keys. */
+    /**
+     * Drops cached snapshots and waiting refills for accounts no longer present in [eligibleAccounts] and
+     * invalidates removed snapshots.
+     */
     fun retainOnly(eligibleAccounts: Set<String>) {
+        refills.retainOnly(eligibleAccounts)
         synchronized(lock) {
             val removed = entries.keys.filter { it !in eligibleAccounts }
             removed.forEach { key ->
@@ -134,16 +138,14 @@ internal class ShortcutAccountSwitchWarmCache(
         }
     }
 
-    /** Cancels any pending background warmup, advances the global invalidation version, and wipes every snapshot. */
+    /** Cancels every pending refill, advances the global invalidation version, and wipes every snapshot. */
     fun clear() {
-        val jobToCancel =
-            synchronized(lock) {
-                entries.clear()
-                globalInvalidationVersion = ++nextInvalidationVersion
-                accountInvalidationVersions.clear()
-                warmupJob.also { warmupJob = null }
-            }
-        jobToCancel?.cancel()
+        synchronized(lock) {
+            entries.clear()
+            globalInvalidationVersion = ++nextInvalidationVersion
+            accountInvalidationVersions.clear()
+        }
+        refills.clear()
     }
 
     /** Computes [accountRef]'s monotonic invalidation version while holding [lock]. */
@@ -153,26 +155,15 @@ internal class ShortcutAccountSwitchWarmCache(
             accountInvalidationVersions[accountRef] ?: 0L,
         )
 
-    /** Releases transient warm snapshots under Android memory trim without touching durable ownership. */
-    fun trimMemory(
-        @Suppress("UNUSED_PARAMETER") trim: PresentationMemoryTrim,
-    ) {
-        clear()
-    }
-
-    /** Replaces the tracked background warmup job, cancelling any prior pending warmup. */
-    fun replaceWarmupJob(job: Job?) {
-        val previous =
-            synchronized(lock) {
-                val old = warmupJob
-                warmupJob = job
-                old
-            }
-        previous?.cancel()
-    }
-
     /** Current number of warm snapshots held in memory, for focused unit tests. */
     internal fun sizeForTest(): Int = synchronized(lock) { entries.size }
+}
+
+/** Releases transient warm snapshots under Android memory trim without touching durable ownership. */
+internal fun ShortcutAccountSwitchWarmCache.trimMemory(
+    @Suppress("UNUSED_PARAMETER") trim: PresentationMemoryTrim,
+) {
+    clear()
 }
 
 /**
@@ -272,7 +263,10 @@ internal fun WhiteNoiseAppState.evictWipedAccountSwitchCaches(wipedRef: String) 
     evictAccountActionColors(wipedRef)
 }
 
-/** Runs post-publish avatar prewarm and mention name recheck, then idle warming for other shortcut accounts. */
+/**
+ * Runs post-publish avatar prewarm and mention name recheck, or the unread count an unseen start reads instead, then
+ * idle warming for other shortcut accounts.
+ */
 internal fun WhiteNoiseAppState.onAccountSwitchPublished(
     label: String,
     generation: Long,
@@ -283,6 +277,8 @@ internal fun WhiteNoiseAppState.onAccountSwitchPublished(
         launchPostPublishSwitchAvatarPrewarm(label, snapshot.presentedRows, generation)
     }
     snapshot?.let { refreshSwitchPreviewMentionNames(label, it.previewMentionAccountIds.values) }
+        ?: refreshUnreadWithoutRows()
+    scheduleAttachmentRemovalDrain()
     if (switchingAccounts) scheduleShortcutAccountSwitchWarmup()
 }
 
@@ -292,16 +288,18 @@ internal fun WhiteNoiseAppState.clearBackgroundTransientCaches() {
     shortcutSwitchWarmCache.clear()
 }
 
-/** Invalidates the affected account's warm switch snapshot whenever MDK emits a chat or group change event. */
+/** Invalidates synchronously and schedules an idle refill when a visible shortcut account changed. */
 internal fun WhiteNoiseAppState.invalidateShortcutWarmCacheForEvent(event: MarmotEventFfi) {
-    when (event) {
-        is MarmotEventFfi.MessageReceived -> shortcutSwitchWarmCache.invalidate(event.received.accountLabel)
-        is MarmotEventFfi.ProjectionUpdated -> shortcutSwitchWarmCache.invalidate(event.update.accountLabel)
-        is MarmotEventFfi.GroupEvent -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.GroupStateUpdated -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.GroupJoined -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.ChatHistoryImportsChanged -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.DeviceUnlinked -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        else -> Unit
+    val accountRef = accountWithChangedChats(event) ?: return
+    if (event is MarmotEventFfi.DeviceUnlinked) {
+        shortcutSwitchWarmCache.invalidate(accountRef)
+    } else {
+        invalidateShortcutWarmCacheForAccountChange(accountRef)
     }
+}
+
+/** Refills a shortcut after a projection event or a changed unread total drops its snapshot. */
+internal fun WhiteNoiseAppState.invalidateShortcutWarmCacheForAccountChange(accountRef: String) {
+    shortcutSwitchWarmCache.invalidate(accountRef)
+    scheduleShortcutWarmupForChangedAccount(accountRef)
 }

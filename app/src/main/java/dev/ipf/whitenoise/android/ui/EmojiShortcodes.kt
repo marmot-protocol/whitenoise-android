@@ -12,14 +12,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.imageResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -31,6 +25,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.em
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.tts.speech.TextMatch
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import dev.ipf.whitenoise.android.core.outsideRanges
 import dev.ipf.whitenoise.android.core.rawCodeRanges
 
@@ -45,6 +41,16 @@ internal sealed interface EmojiArt {
     /** A decoded image: the user's own file or an attachment a message defined. */
     class Decoded(
         val image: ImageBitmap,
+    ) : EmojiArt
+
+    /**
+     * Validated local emoji artwork decoded lazily through a byte-bounded trimmable cache.
+     * [key] changes whenever the backing file is replaced so Compose reloads fresh pixels.
+     */
+    class Deferred(
+        val key: Any,
+        val peek: () -> ImageBitmap?,
+        val load: suspend () -> ImageBitmap?,
     ) : EmojiArt
 }
 
@@ -99,7 +105,7 @@ internal object EmojiShortcodes {
 
     val builtins: List<String> = definitions.keys.toList()
 
-    private val shortcodePattern = Regex(":[A-Za-z0-9_-]{1,$MAX_CODE_LENGTH}:")
+    internal val shortcodePattern = Regex(":[A-Za-z0-9_-]{1,$MAX_CODE_LENGTH}:")
 
     // appendInlineContent's tag is internal to Compose; read it back once.
     internal val inlineContentTag =
@@ -228,7 +234,8 @@ internal object EmojiShortcodes {
      * entry in [content], so Compose draws their alternate text: the shortcode itself.
      * When [identityOnly] is true, shortcodes use identity-scoped inline IDs that exclude
      * message-received artwork, and colon/backtick-bearing labels are marked literal against
-     * downstream re-annotation.
+     * downstream re-annotation. Every clock time in a log, such as 10:12:33, holds a `:12:`, so one file can have
+     * thousands of matches and is scanned with one matcher, see [scanAll].
      */
     fun annotate(
         text: AnnotatedString,
@@ -241,7 +248,7 @@ internal object EmojiShortcodes {
                 text.getStringAnnotations(LITERAL_TAG, 0, text.length).any {
                     it.start <= 0 && it.end >= text.length
                 }
-        val matches = if (hasColon && !alreadyLiteral) shortcodePattern.findAll(text.text).toList() else emptyList()
+        val matches = if (hasColon && !alreadyLiteral) shortcodePattern.scanAll(text.text).toList() else emptyList()
         return if (alreadyLiteral || (matches.isEmpty() && !needsIdentityLiteral)) {
             text
         } else {
@@ -290,9 +297,10 @@ internal const val IDENTITY_EMOJI_INLINE_PREFIX = "identity-emoji:"
 /** Inline-content ID reserved for bundled and device-local artwork inside resolved profile mentions. */
 internal fun identityEmojiInlineId(shortcode: String): String = "$IDENTITY_EMOJI_INLINE_PREFIX$shortcode"
 
+/** Marks the [matches] outside code and links as inline content, under identity-scoped IDs if [identityOnly]. */
 private fun AnnotatedString.Builder.addEmojiShortcodeAnnotations(
     text: AnnotatedString,
-    matches: List<MatchResult>,
+    matches: List<TextMatch>,
     identityOnly: Boolean,
 ) {
     if (matches.isEmpty()) return
@@ -385,28 +393,3 @@ internal fun EmojiArtImage(
 ) {
     Image(rememberEmojiArtPainter(art), contentDescription, modifier)
 }
-
-/**
- * Reuses the same decoded artwork and bundled crop in an image or a decorative draw layer. [filterQuality] lets a
- * large rendering scale pixel art without smoothing; inline text keeps the default.
- */
-@Composable
-internal fun rememberEmojiArtPainter(
-    art: EmojiArt,
-    filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
-): Painter =
-    when (art) {
-        is EmojiArt.Bundled -> {
-            val region = EmojiShortcodes.builtinArtworkRegion(art.drawable)
-            if (region != null || filterQuality != DrawScope.DefaultFilterQuality) {
-                val bitmap = ImageBitmap.imageResource(art.drawable)
-                val source = region ?: IntRect(IntOffset.Zero, IntSize(bitmap.width, bitmap.height))
-                remember(bitmap, source, filterQuality) {
-                    BitmapPainter(bitmap, source.topLeft, source.size, filterQuality)
-                }
-            } else {
-                painterResource(art.drawable)
-            }
-        }
-        is EmojiArt.Decoded -> remember(art, filterQuality) { BitmapPainter(art.image, filterQuality = filterQuality) }
-    }

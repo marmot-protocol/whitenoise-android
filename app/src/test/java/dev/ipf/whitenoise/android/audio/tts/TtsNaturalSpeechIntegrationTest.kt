@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.audio.tts
 
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSeekResolver
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechContext
@@ -10,6 +9,8 @@ import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHighlightSpeech
 import dev.ipf.whitenoise.android.ui.legacyTextToSpeakableProjection
 import dev.ipf.whitenoise.android.ui.markdownDocumentToSpeakableProjection
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,21 +24,16 @@ class TtsNaturalSpeechIntegrationTest {
         val source = "First sentence. Pay $12.50."
         val projection =
             markdownDocumentToSpeakableProjection(
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blankLinesBefore = byteArrayOf(),
-                    blocks =
+                mdDoc(
+                    mdParagraph(
                         listOf(
-                            MarkdownBlockFfi.Paragraph(
-                                listOf(
-                                    MarkdownInlineFfi.Text("First sentence. Pay "),
-                                    MarkdownInlineFfi.Strong(
-                                        listOf(MarkdownInlineFfi.Text("$12.50")),
-                                    ),
-                                    MarkdownInlineFfi.Text("."),
-                                ),
+                            MarkdownInlineFfi.Text("First sentence. Pay "),
+                            MarkdownInlineFfi.Strong(
+                                listOf(MarkdownInlineFfi.Text("$12.50")),
                             ),
+                            MarkdownInlineFfi.Text("."),
                         ),
+                    ),
                 ),
             )
         val hit =
@@ -81,11 +77,7 @@ class TtsNaturalSpeechIntegrationTest {
         val source = "  x \n\n\ty"
         val projection =
             markdownDocumentToSpeakableProjection(
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blankLinesBefore = byteArrayOf(),
-                    blocks = listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "kotlin", source)),
-                ),
+                mdDoc(blocks = listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "kotlin", source))),
             )
         val prepared =
             requireNotNull(
@@ -150,11 +142,7 @@ class TtsNaturalSpeechIntegrationTest {
         val source = "date = \"2026-09-08\"\n    echo \"$5\""
         val projection =
             markdownDocumentToSpeakableProjection(
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blankLinesBefore = byteArrayOf(),
-                    blocks = listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "kotlin", source)),
-                ),
+                mdDoc(blocks = listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "kotlin", source))),
             )
         val prepared = requireNotNull(projection.entry().prepareSpeech(SpeechContext(Locale.US)))
         val spoken = prepared.sentences.joinToString(" ") { it.utterance.engineText }

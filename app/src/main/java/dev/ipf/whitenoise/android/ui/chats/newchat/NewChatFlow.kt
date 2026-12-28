@@ -9,7 +9,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
@@ -85,6 +83,10 @@ internal fun NewChatFlowHost(
                         onGroupCreateFlowSuperseded()
                         if (directGroup) onClose() else stepName = NewChatStep.NewMessage.name
                     },
+                    onLeaveWhileCreating = {
+                        onGroupCreateFlowSuperseded()
+                        onClose()
+                    },
                 )
         }
     }
@@ -102,6 +104,7 @@ internal fun NewGroupFlow(
     onCreateSubmitted: () -> Long = { 0L },
     onCreateFlowSuperseded: () -> Unit = {},
     initialMembers: List<RecipientSearch.Candidate> = emptyList(),
+    onLeaveWhileCreating: () -> Unit = onClose,
 ) = NewGroupCreationFlow(
     appState,
     onCreateCompletedOpen,
@@ -109,6 +112,7 @@ internal fun NewGroupFlow(
     onCreateSubmitted,
     onCreateFlowSuperseded,
     initialMembers,
+    onLeaveWhileCreating,
 )
 
 /** Owns recipient presentation state per active account while native mutations retain their owner. */
@@ -159,7 +163,6 @@ private fun NewMessageAccountScreen(
         }
     var profileTimingKey by remember(session) { mutableStateOf<NewMessageRecipientPreparationKey?>(null) }
     val queryState = rememberTextFieldState()
-    var searchRetry by remember { mutableIntStateOf(0) }
     val query = queryState.text.toString()
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var agentSettingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -198,19 +201,14 @@ private fun NewMessageAccountScreen(
         }
     }
 
-    /** Leaves the screen through [action] after closing the scanner, unless the flow is busy. */
+    /** Leaves through [action] once the scanner is closed. A chat being created continues without opening. */
     fun leaveScreen(action: () -> Unit) {
-        if (!session.isCurrent() || creatingHex != null || scannerSession != null) return
-        if (agentSettingsOpen) return
-        scannerSession = null
+        if (!session.isCurrent() || scannerSession != null || agentSettingsOpen) return
+        if (creatingHex != null) appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_CANCELLED)
         session.dispose()
         action()
     }
 
-    // Back must stay installed (a disabled handler lets the event fall through
-    // to the Activity) but no-op while a tapped person's chat is being created;
-    // otherwise the process-lifetime create would yank the user into the new
-    // conversation seconds after they left this screen.
     BackHandler {
         when {
             agentSettingsOpen -> if (session.isCurrent()) agentSettingsOpen = false
@@ -227,9 +225,8 @@ private fun NewMessageAccountScreen(
             deriveRecipientCandidates(appState, activeHex)
         }
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
-    val addressQuery = ChatListIdentifierSearch.classify(query) is ChatListIdentifierSearch.Identifier.Nip05
-    val resolution =
-        rememberRecipientResolution(query, appState, retryKey = searchRetry) { stage ->
+    val lookup =
+        rememberRecipientLookup(query, appState) { stage ->
             when (stage) {
                 RecipientResolutionStage.Cleared ->
                     appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_RECIPIENT_REPLACED)
@@ -248,12 +245,9 @@ private fun NewMessageAccountScreen(
                     appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_PROFILE_REFRESH_RETURN)
             }
         }
-    val directoryQuery = query.takeIf { resolution.resolvedHex == null }.orEmpty()
-    // Not keyed on the query: the search state keys each request itself, and keeps its follow read and debounce
-    // across keystrokes.
-    val userSearch by rememberRecipientUserSearchState(directoryQuery, appState, retryKey = searchRetry)
-    val discovered = userSearch.candidates
-    val followedIds = userSearch.followedAccountIds
+    val resolution = lookup.resolution
+    val discovered = lookup.search.candidates
+    val followedIds = lookup.search.followedAccountIds
     val matches =
         remember(query, resolution.resolvedHex, candidates, discovered, followedIds, activeHex) {
             recipientDirectoryMatches(
@@ -280,7 +274,6 @@ private fun NewMessageAccountScreen(
                 runtimeGeneration = runtimeGeneration,
                 query = query,
                 targetReference = appState.npubForDisplay(resolvedHex).ifBlank { resolvedHex },
-                retryKey = searchRetry,
                 chatRevision = appState.forwardTargetsRevision,
             )
         } else {
@@ -335,11 +328,13 @@ private fun NewMessageAccountScreen(
         retryGroupIdHex: String? = null,
         existingDmGroupIdHex: String? = null,
     ) {
+        // Null while another account is already being selected.
+        val selection = accountRef?.let(appState.accountSwitchHandoff::captureForAccount) ?: return
+        val creation = session.captureCreation { appState.accountSwitchHandoff.isCurrent(selection) }
         val canOpen = session.isCurrent() && creatingHex == null && scannerSession == null && !agentSettingsOpen
         if (!canOpen || queryState.text.toString() != query) return
         startChatError = null
         creatingHex = hexForProgress
-        scannerSession = null
         appState.beginChatCreateOpenTiming()
         val interaction =
             tappedDiagnostic?.takeIf { it.first == npub }?.second
@@ -354,10 +349,10 @@ private fun NewMessageAccountScreen(
                     it.chatRevision == appState.forwardTargetsRevision
             }
         val preparedLookup = preparationKeyForTap?.let(preparationCoordinator::current)
+        val mayOpen = session.captureOpening()
         appState.launchMutation {
             try {
-                withDmCreationOwner(diagnosticAttempt, session::isCurrent) { markOpened ->
-                    session.ensureCurrent()
+                withDmCreationOwner(diagnosticAttempt, creation::isCurrent) { markOpened ->
                     when (
                         val result =
                             attemptOpenOrStartProfileChat(
@@ -366,7 +361,7 @@ private fun NewMessageAccountScreen(
                                 recipientName = recipientName,
                                 retryGroupIdHex = retryGroupIdHex,
                                 resolveDirectChat = {
-                                    session.currentValue {
+                                    creation.value {
                                         preparedLookupOrFresh(
                                             preparedLookup,
                                             revisionMatches = {
@@ -377,7 +372,7 @@ private fun NewMessageAccountScreen(
                                                 npub = npub,
                                                 existingDmGroupIdHex = existingDmGroupIdHex,
                                                 provenanceDirectChat = { provenance, target ->
-                                                    session.currentValue {
+                                                    creation.value {
                                                         appState.resolveProvenanceDirectChat(
                                                             provenance,
                                                             target,
@@ -386,7 +381,7 @@ private fun NewMessageAccountScreen(
                                                     }
                                                 },
                                                 existingDirectChat = { target ->
-                                                    session.currentValue {
+                                                    creation.value {
                                                         appState.resolveExistingDirectChat(
                                                             target,
                                                             existingDmGroupIdHex,
@@ -399,43 +394,42 @@ private fun NewMessageAccountScreen(
                                     }
                                 },
                                 createGroup = { target ->
-                                    session.currentValue { appState.createProfileChatGroup(target) }
+                                    creation.value { appState.createProfileChatGroup(target) }
                                 },
                                 loadCreatedChatListItem = { id ->
-                                    session.currentValue { appState.loadCreatedChatListItem(id) }
+                                    creation.value { appState.loadCreatedChatListItem(id) }
                                 },
                                 displayName = appState::displayName,
                                 invitationRecipientName = { accountIdHex ->
                                     appState.contactDisplayNameCachedOrNull(accountIdHex)
                                         ?: recipientName?.takeUnless { abbreviatesPublicKey(it, npub) }
                                 },
-                                markCreateOpenStage = { if (session.isCurrent()) appState.markChatCreateOpenStage(it) },
-                                abandonCreateOpenTiming = {
-                                    if (session.isCurrent()) appState.abandonChatCreateOpenTiming(it)
-                                },
+                                markCreateOpenStage = { if (mayOpen()) appState.markChatCreateOpenStage(it) },
+                                abandonCreateOpenTiming = { if (mayOpen()) appState.abandonChatCreateOpenTiming(it) },
                                 directChatLookupAlreadyStarted = preparedLookup != null,
                                 diagnosticAttempt = diagnosticAttempt,
                             )
                     ) {
                         is StartChatAttemptResult.Open ->
-                            if (session.isCurrent()) {
-                                accountRef?.let {
-                                    DmCreationDiagnostics.awaitFrame(
-                                        it,
-                                        result.item.group.groupIdHex,
-                                        runtimeGeneration,
-                                        diagnosticAttempt,
-                                    )
-                                }
+                            if (mayOpen()) {
+                                DmCreationDiagnostics.awaitFrame(
+                                    accountRef,
+                                    result.item.group.groupIdHex,
+                                    runtimeGeneration,
+                                    diagnosticAttempt,
+                                )
                                 markOpened()
                                 session.dispose()
                                 onOpenConversation(result.item, result.newlyCreated)
                             }
-                        is StartChatAttemptResult.Failed -> if (session.isCurrent()) startChatError = result.error
+                        is StartChatAttemptResult.Failed ->
+                            if (creation.isCurrent) {
+                                appState.deliverChatFailure(result.error, mayOpen()) { startChatError = it }
+                            }
                     }
                 }
             } finally {
-                creatingHex = null
+                if (mayOpen()) creatingHex = null
             }
         }
     }
@@ -457,7 +451,7 @@ private fun NewMessageAccountScreen(
             resolutionHex = resolution.resolvedHex,
             resolvedHex = resolvedHex,
             matches = matches,
-            addressFallback = addressQuery && resolution.resolvedHex == null,
+            addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null,
             addressResultLabel = stringResource(R.string.user_search_address_result),
         )
 
@@ -480,8 +474,9 @@ private fun NewMessageAccountScreen(
     }
     val actions =
         NewMessageActions(
-            back = { if (session.friendsOpen) session.friendsOpen = false else leaveScreen(onBack) },
-            newGroup = { leaveScreen(onNewGroup) },
+            // Leaving Friends also leaves a chat started there, which continues without holding up New message.
+            back = { if (session.closeFriends()) creatingHex = null else leaveScreen(onBack) },
+            newGroup = { if (creatingHex == null) leaveScreen(onNewGroup) },
             scanQr = {
                 if (canInteract() && myQrContent != null) {
                     nextScannerSession++
@@ -490,7 +485,7 @@ private fun NewMessageAccountScreen(
             },
             invite = ::shareInvite,
             agentSettings = { if (canInteract() && !inviteShareInProgress) agentSettingsOpen = true },
-            retrySearch = { if (canInteract()) searchRetry++ },
+            lookup = lookup.actions.guardedBy(::canInteract),
             retryChat = {
                 startChatError?.let { error ->
                     openOrCreateChat(error.npub, error.progressHex, error.recipientName, error.retryGroupIdHex)
@@ -558,13 +553,10 @@ private fun NewMessageAccountScreen(
             isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },
             queryState = queryState,
             people = people,
-            search = userSearch,
-            resolvingIdentifier = identifierQuery && resolution.state == RecipientPreviewState.Resolving,
+            lookup = lookup.feedback,
             connectQrEnabled = myQrContent != null,
             creatingHex = creatingHex,
             error = startChatError,
-            retryableIdentifier = addressQuery,
-            identifierLookupFailed = recipientAddressLookupFailed(query, resolution.state),
             actions = actions,
             friendsEntry = friendsOnMarmotEntry(friends),
         )

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -490,6 +491,7 @@ class GroupMutationDetailsApplicationTest {
         )
 }
 
+/** A stable, current-profile MLS state for [groupIdHex] with [memberCount] members. */
 private fun testMlsState(
     groupIdHex: String = "",
     memberCount: UInt = 0u,
@@ -506,4 +508,5 @@ private fun testMlsState(
         disbanding = false,
         disbandingBlockers = emptyList(),
         disbandRequest = null,
+        encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
     )

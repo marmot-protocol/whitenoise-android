@@ -12,15 +12,21 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineThreadRefFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.AGENT_SESSION_ITEM
+import dev.ipf.whitenoise.android.state.AgentRowLookup
 import dev.ipf.whitenoise.android.state.isUnreadEligible
-import dev.ipf.whitenoise.android.state.readLatestAgentSession
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineRowVisible
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AgentThreadPresentationTest {
     private val recording = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
     private val approval = recording.single { it.projected?.agentItem?.itemType == "approval" }
@@ -105,6 +111,67 @@ class AgentThreadPresentationTest {
             assertTrue(activityHistoryRows(page, emptySet(), threadTaskId = root).isEmpty())
         }
 
+    /**
+     * A new page keeps the parents already found while its own missing parent is read, reads each found parent once,
+     * and keeps a reply in place after its parent is deleted, since the parent only places the reply.
+     */
+    @Test
+    fun newPageKeepsFoundParentsAndReadsOnlyTheMissingOnes() =
+        runTest {
+            val base = requireNotNull(approval.projected)
+            val nested =
+                base
+                    .copy(messageIdHex = child, agentItem = item.copy(itemType = "task", itemId = "inner"))
+                    .inThread(root)
+            val waiting = base.inThread(child)
+            val note =
+                base
+                    .copy(messageIdHex = "59".repeat(32), agentItem = null, kind = 1111uL)
+                    .inThread(waiting.messageIdHex)
+            val reply = note.copy(messageIdHex = "67".repeat(32)).inThread(note.messageIdHex)
+            val laterNote = note.copy(messageIdHex = "72".repeat(32))
+            val laterReply = note.copy(messageIdHex = "73".repeat(32)).inThread(laterNote.messageIdHex)
+            val retained = listOf(nested, waiting, note, laterNote).associateByTo(mutableMapOf()) { it.messageIdHex }
+            val reads = mutableListOf<String>()
+            val heldRead = CompletableDeferred<Unit>()
+            val find: suspend (String) -> TimelineMessageRecordFfi? = { id ->
+                reads += id
+                if (id == laterNote.messageIdHex) heldRead.await()
+                retained[id]
+            }
+            val parents = AgentThreadParents()
+
+            /** The thread rows [page] shows for the child task with the parents found so far. */
+            fun shown(page: List<TimelineMessageRecordFfi>) =
+                activityHistoryRows(
+                    TimelinePageFfi(page, true, false),
+                    emptySet(),
+                    threadTaskId = child,
+                    threadParents = parents.found,
+                ).map { it.id }
+
+            parents.refresh(listOf(reply), child, find)
+            assertEquals(listOf(reply.messageIdHex), shown(listOf(reply)))
+            val firstReads = listOf(child, note.messageIdHex, waiting.messageIdHex)
+            assertEquals(firstReads, reads)
+
+            val update = listOf(reply, laterReply)
+            val refresh = launch { parents.refresh(update, child, find) }
+            runCurrent()
+            assertEquals(firstReads + laterNote.messageIdHex, reads)
+            assertEquals(listOf(reply.messageIdHex), shown(update))
+            heldRead.complete(Unit)
+            refresh.join()
+            assertEquals(listOf(reply.messageIdHex, laterReply.messageIdHex), shown(update))
+            assertEquals(firstReads + laterNote.messageIdHex, reads)
+
+            reads.clear()
+            retained[note.messageIdHex] = note.copy(deleted = true)
+            parents.refresh(update, child, find)
+            assertTrue(reads.isEmpty())
+            assertEquals(listOf(reply.messageIdHex, laterReply.messageIdHex), shown(update))
+        }
+
     /** A waiting threaded request stays in the main chat, while a settled one and agent thread words do not. */
     @Test
     fun waitingThreadRequestRemainsVisibleInTheMainChat() {
@@ -127,6 +194,7 @@ class AgentThreadPresentationTest {
         assertFalse(message.copy(record = received, projected = agentWords).isUnreadEligible())
     }
 
+    /** The newest session follows MDK's page order, not row times, and passes over deleted and invalidated rows. */
     @Test
     fun latestSessionUsesNativeOrderAcrossPagesAndSkipsUnavailableRows() {
         val base = requireNotNull(approval.projected)
@@ -136,16 +204,18 @@ class AgentThreadPresentationTest {
         val deleted = session.copy(messageIdHex = "90".repeat(32), deleted = true)
         val cursors = mutableListOf<String?>()
         val selected =
-            readLatestAgentSession("group", session.sender) { query ->
-                assertEquals(session.sender, query.sender)
-                cursors += query.beforeMessageId
-                if (query.beforeMessageId == null) {
-                    TimelinePageFfi(listOf(invalidated, deleted), true, false)
-                } else {
-                    assertEquals(invalidated.timelineAt, query.before)
-                    TimelinePageFfi(listOf(older, session), false, true)
-                }
-            }
+            AgentRowLookup("group", session.sender).look(
+                read = { query ->
+                    assertEquals(session.sender, query.sender)
+                    cursors += query.beforeMessageId
+                    if (query.beforeMessageId == null) {
+                        TimelinePageFfi(listOf(invalidated, deleted), true, false)
+                    } else {
+                        assertEquals(invalidated.timelineAt, query.before)
+                        TimelinePageFfi(listOf(older, session), false, true)
+                    }
+                },
+            ) { newest(AGENT_SESSION_ITEM) }
         assertEquals(listOf(null, invalidated.messageIdHex), cursors)
         assertEquals(session, selected)
     }

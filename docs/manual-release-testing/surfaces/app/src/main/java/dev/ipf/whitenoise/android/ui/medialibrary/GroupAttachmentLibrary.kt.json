@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Keep settled attachment tiles on screen while the next page or new items are prepared",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/GroupAttachmentLibrary.kt",
+        "anchor": "internal fun rememberGroupAttachmentTiles(",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
         "surface": "rememberGroupAttachmentPager",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/GroupAttachmentLibrary.kt",
         "anchor": "internal fun rememberGroupAttachmentPager(",

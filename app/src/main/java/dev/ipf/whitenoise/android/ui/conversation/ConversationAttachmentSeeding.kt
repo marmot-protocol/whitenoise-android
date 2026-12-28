@@ -1,13 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.marmotkit.LocalSendStatusFfi
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.consumeAcceptedReplyDraft
-import dev.ipf.whitenoise.android.state.isDraftStored
 import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
 import dev.ipf.whitenoise.android.state.rollbackTransformedReplyDraft
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -15,12 +14,13 @@ import dev.ipf.whitenoise.android.state.trackComposerAttachmentPrompt
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.attachedVCardContact
 import dev.ipf.whitenoise.android.ui.conversation.share.formatContactShareText
+import dev.ipf.whitenoise.android.ui.conversation.share.isStandaloneAgentMentionCaption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** One reply owns one native draft/album; ordinary sends retain the existing document grouping. */
-@Suppress("LongParameterList") // Prepared media, caption, reply target, timing, model choices, and admission guard.
+@Suppress("LongParameterList") // Prepared media, caption, reply target, timing, and admission guard.
 internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     prepared: ConversationMediaSender.PreparedStagedAttachments,
     caption: String?,
@@ -28,7 +28,6 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     replyTarget: String?,
     replyVersion: Long,
     presentationId: String? = null,
-    releasedModelChoices: AgentModelPromptChoices? = null,
     admission: StagedSendAdmission = StagedSendAdmission(draftCaption = caption),
 ): List<ConversationController.QueuedAttachmentSend> {
     if (replyTarget != null) {
@@ -41,21 +40,17 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
+                    beforeQueue = admission.handover::claim,
                     draftCaption = admission.draftCaption ?: caption,
-                )?.trackComposerAttachmentPrompt(controller, releasedModelChoices = releasedModelChoices),
+                )?.trackComposerAttachmentPrompt(controller)
+                // A reply settles only after its upload, but its message is already visible and final.
+                ?.also { admission.handover.published() },
         )
     }
     val seeded = mutableListOf<ConversationController.QueuedAttachmentSend>()
     if (prepared.images.isNotEmpty()) {
-        controller
-            .queueAttachments(
-                attachments = prepared.images,
-                caption = caption,
-                canQueue = admission.canQueue,
-                replyTarget = null,
-                outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
-                presentationId = presentationId,
-            )?.let(seeded::add)
+        queueStagedRow(prepared.images, caption, outboundVisibleStartedAtElapsedMs, presentationId, admission)
+            ?.let(seeded::add)
     }
     val captionConsumedByImages = prepared.images.isNotEmpty()
     prepared.documents.attachments.forEachIndexed { index, attachment ->
@@ -65,26 +60,42 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
         // A caption the user typed wins over the generated one.
         val contact = withContext(Dispatchers.Default) { attachedVCardContact(attachment) }
         val itemAttachment = if (contact == null) attachment else attachment.copy(mediaType = VCARD_MIME_TYPE)
-        val itemCaption = userCaption ?: contact?.let(::formatContactShareText)
-        controller
-            .queueAttachments(
-                attachments = listOf(itemAttachment),
-                caption = itemCaption,
-                canQueue = admission.canQueue,
-                replyTarget = null,
-                outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
-                presentationId = presentationId,
-            )?.let(seeded::add)
+        val itemCaption =
+            when {
+                userCaption == null -> contact?.let(::formatContactShareText)
+                contact != null && isStandaloneAgentMentionCaption(userCaption) ->
+                    "$userCaption\n${formatContactShareText(contact)}"
+                else -> userCaption
+            }
+        queueStagedRow(
+            listOf(itemAttachment),
+            itemCaption,
+            outboundVisibleStartedAtElapsedMs,
+            presentationId,
+            admission,
+        )?.let(seeded::add)
     }
-    seeded.forEachIndexed { index, send ->
-        send.trackComposerAttachmentPrompt(
-            controller,
-            composerSelection = true,
-            releasedModelChoices = releasedModelChoices.takeIf { index == 0 },
-        )
-    }
+    seeded.forEach { send -> send.trackComposerAttachmentPrompt(controller, composerSelection = true) }
     return seeded
 }
+
+/** Adds one pending message of a non-reply send, unless the send was taken back before its first message. */
+private suspend fun ConversationMediaSender.queueStagedRow(
+    attachments: List<PendingAttachment>,
+    caption: String?,
+    startedAtElapsedMs: Long,
+    presentationId: String?,
+    admission: StagedSendAdmission,
+): ConversationController.QueuedAttachmentSend? =
+    controller.queueAttachments(
+        attachments = attachments,
+        caption = caption,
+        canQueue = admission.canQueue,
+        replyTarget = null,
+        beforeQueue = admission.handover::claim,
+        outboundVisibleStartedAtElapsedMs = startedAtElapsedMs,
+        presentationId = presentationId,
+    )
 
 /**
  * Drives upload settlement for [seeded]. A rejected reply restores any transformed draft before unlocking the
@@ -100,7 +111,6 @@ internal suspend fun ConversationMediaSender.settleStagedUpload(
     var replyAccepted = false
     var completedNormally = false
     val tracked = seeded.map { it to controller.retainedMediaUploads.get(it.key) }
-    val sendsStoredFiles = tracked.any { (_, upload) -> upload?.isDraftStored == true }
     tracked.forEach { (_, upload) -> upload?.draftSendClearToken = pendingClear }
     try {
         uploadStagedAttachments(seeded, releases) {
@@ -112,9 +122,7 @@ internal suspend fun ConversationMediaSender.settleStagedUpload(
                     true
                 }
             if (shouldClearDraft) {
-                pendingClear?.let {
-                    appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles)
-                }
+                pendingClear?.let { appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply) }
             }
         }
         completedNormally = true

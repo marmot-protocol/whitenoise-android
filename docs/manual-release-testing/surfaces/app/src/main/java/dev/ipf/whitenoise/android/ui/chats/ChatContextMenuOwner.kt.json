@@ -10,6 +10,14 @@
         "test_ids": [
           "CHL-011"
         ]
+      },
+      {
+        "surface": "CancelledHoldEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatContextMenuOwner.kt",
+        "anchor": "fun CancelledHoldEffect(",
+        "test_ids": [
+          "CHL-011"
+        ]
       }
     ]
   },

@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation
 import dev.ipf.whitenoise.android.state.PendingGroupMembershipActivity
+import dev.ipf.whitenoise.android.state.namedPeople
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 
 /** Local request feedback, deliberately separate from MDK's authoritative group-system rows. */
@@ -36,6 +38,11 @@ internal fun PendingGroupMembershipRow(
                 stringResource(R.string.invite_pending, mutation.memberRefs.joinToString(", ") { displayName(it) })
             is OptimisticGroupRosterMutation.Remove ->
                 stringResource(R.string.member_removal_pending, displayName(mutation.memberIdHex))
+            is OptimisticGroupRosterMutation.RemoveSelected ->
+                stringResource(
+                    R.string.member_removal_pending,
+                    namedPeople(mutation.memberIds, displayName).resolve(LocalContext.current),
+                )
             is OptimisticGroupRosterMutation.SetAdmin -> return
         }
     Row(

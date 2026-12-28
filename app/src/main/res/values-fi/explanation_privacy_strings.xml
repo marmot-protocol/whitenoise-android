@@ -58,7 +58,7 @@
     <string name="explanation_privacy_audit_refresh">Tarkistaa audit-lokien toimituksen nykyisen tilan uudelleen.</string>
     <string name="explanation_privacy_audit_retention">Valitsee, kuinka kauan audit-lokit säilyvät tällä laitteella. Lyhyemmän ajan valitseminen pyytää vahvistuksen ja poistaa sitten vanhemmat lokit tältä laitteelta, myös lähetystä vielä odottavat.</string>
     <string name="explanation_privacy_blocked_unblock">Poistaa tämän henkilön eston. Rivin napauttaminen aloittaa eston poiston vain tältä henkilöltä.</string>
-    <string name="explanation_privacy_conversation_mute">Hiljentää tavalliset viesti-ilmoitukset tässä keskustelussa. Suorat maininnat voivat silti ilmoittaa sinulle. Poista se käytöstä saadaksesi taas tavalliset ilmoitukset.</string>
+    <string name="explanation_privacy_conversation_mute">Hiljentää kaikki tämän keskustelun ilmoitukset, myös maininnat. Poista se käytöstä saadaksesi taas ilmoituksia. Jos haluat vain maininnat, pidä se poissa käytöstä ja jätä vain ”Maininnat” päälle.</string>
     <string name="explanation_privacy_conversation_vibration">Avaa tämän keskustelun uusien viestien värinäkuviovaihtoehdot. Voit kokeilla jokaista kuviota kerran ennen valintaa.</string>
     <string name="explanation_privacy_conversation_alert">Ottaa tämän ilmoitusluokan käyttöön tai pois tässä keskustelussa tällä laitteella. Alla oleva rivi kertoo, jos Android estää luokan tai keskustelu on mykistetty.</string>
     <string name="explanation_privacy_conversation_category">Avaa Androidin ääni- ja ilmoitusasetukset tälle luokalle tässä keskustelussa. Alla oleva rivi näyttää, onko keskustelulla oma asetuksensa vai käyttääkö se yleistä oletusta.</string>

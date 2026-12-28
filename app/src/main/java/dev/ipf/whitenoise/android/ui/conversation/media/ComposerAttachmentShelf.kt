@@ -147,14 +147,20 @@ internal fun ComposerAttachmentShelf(
     pdfChoices: ComposerPdfMetadataChoices? = null,
     agentLimits: List<AgentAttachmentLimit> = emptyList(),
     preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
+    failedDocumentUris: Set<Uri> = emptySet(),
 ) {
     val items = remember(mediaSlots, documentUris) { stagedPreviewItems(mediaSlots, documentUris) }
     val metadata = rememberPreviewMetadata(items)
     val hasVisual = items.any { it is StagedPreviewItem.Media }
     val context = LocalContext.current
     val pdfRenderer = rememberComposerPdfPageRenderer()
-    val pdfs = remember(pdfChoices, pdfRenderer) { pdfChoices?.let { ComposerShelfPdfs(it, pdfRenderer) } }
-    if (pdfChoices != null) ComposerPdfShelfEffects(pdfChoices, documentUris, preparedDocuments, metadata, preparing)
+    val pdfs =
+        remember(pdfChoices, pdfRenderer, failedDocumentUris) {
+            pdfChoices?.let { ComposerShelfPdfs(it, pdfRenderer, failedDocumentUris) }
+        }
+    if (pdfChoices != null) {
+        ComposerPdfShelfEffects(pdfChoices, documentUris, preparedDocuments, metadata, preparing, failedDocumentUris)
+    }
     Column(Modifier.fillMaxWidth()) {
         LazyRow(
             modifier =
@@ -207,6 +213,7 @@ internal fun ComposerAttachmentShelf(
 internal class ComposerShelfPdfs(
     val choices: ComposerPdfMetadataChoices,
     val renderer: ComposerPdfPageRenderer,
+    val failedDocumentUris: Set<Uri> = emptySet(),
 )
 
 /** One shelf entry: decodes its own thumbnail or animation, then hands the prototype card its geometry. */
@@ -236,7 +243,18 @@ private fun ComposerAttachmentShelfItem(
     val inspected = pdfs?.choices?.state(item.uri)?.metadata
     if (media == null && pdfs != null && isComposerPdf(pdfMediaType, label, inspected)) {
         val tag = Modifier.testTag("conversation.composer.attachment.$index")
-        ComposerPdfShelfItem(item.uri, label, document, pdfs.choices, pdfs.renderer, onPreview, onRemove, tag, enabled)
+        ComposerPdfShelfItem(
+            item.uri,
+            label,
+            document,
+            pdfs.choices,
+            pdfs.renderer,
+            onPreview,
+            onRemove,
+            tag,
+            enabled,
+            skipProviderRead = item.uri in pdfs.failedDocumentUris,
+        )
         return
     }
     ComposerAttachmentShelfCard(

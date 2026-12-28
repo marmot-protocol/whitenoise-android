@@ -86,7 +86,7 @@ class ChatListColdStartDirectPeerPresentationFfiIntegrationTest {
                     val app =
                         WhiteNoiseAppState(
                             context = context,
-                            draftStore = DraftStore(EmptyDraftPersistence),
+                            draftStore = DraftStore(NoOpDraftPersistence),
                             accountIdHexResolver = { established.owner.accountIdHex },
                             accounts = listOf(established.owner, established.peer),
                             activeAccountRef = established.owner.label,
@@ -203,15 +203,6 @@ class ChatListColdStartDirectPeerPresentationFfiIntegrationTest {
         override fun close() = Unit
     }
 
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
-
     private companion object {
         const val ESTABLISH_TIMEOUT_MS = 60_000L
         const val REOPEN_TIMEOUT_MS = 30_000L
@@ -221,7 +212,7 @@ class ChatListColdStartDirectPeerPresentationFfiIntegrationTest {
         val COPY =
             GroupTitleCopy(
                 inviteFromFormat = "Invite from %1\$s",
-                groupOfPeopleFormat = "Group of %1\$d people",
+                peopleCount = { count -> "Group of $count people" },
                 unknownTitle = UNKNOWN,
             )
     }

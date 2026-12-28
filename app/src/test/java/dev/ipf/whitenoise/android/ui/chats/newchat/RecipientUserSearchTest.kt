@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -42,6 +43,41 @@ class RecipientUserSearchTest {
             ).size,
         )
     }
+
+    /** Each lookup is authorized separately, a retry is a new request, and Cancel withdraws only its own. */
+    @Test fun consentIsPerLookup() {
+        val consent = RecipientLookupConsent()
+        assertEquals(0, consent.directoryAttempt)
+        consent.lookUpAddress()
+        assertEquals(0, consent.directoryAttempt)
+        consent.searchDirectory()
+        val first = consent.directoryAttempt
+        consent.searchDirectory()
+        assertTrue(consent.directoryAttempt > first)
+        consent.cancel(RecipientLookupProgress.Directory)
+        assertEquals(0, consent.directoryAttempt)
+        assertTrue(consent.addressAttempt > 0)
+        consent.searchDirectory()
+        assertTrue("a request after Cancel must not repeat an earlier key", consent.directoryAttempt > first + 1)
+    }
+
+    /** The directory request finishes, fails with the people it found, and always closes its stream. */
+    @Test fun directorySearchKeepsPeopleWhenItFails() =
+        runTest {
+            val source = RecordingRecipientSearchSource()
+            val states = mutableListOf<RecipientUserSearchState>()
+            val request = RecipientDirectorySearch("al", "account", "aa", 1, 1)
+            val search = launch { runRecipientDirectorySearch(source, request, states::add) }
+            runCurrent()
+            assertEquals(listOf("al"), source.external)
+            source.directoryStreams.single().find(searchRow("b1".repeat(32), "Albert"))
+            source.directoryStreams.single().fail()
+            search.join()
+            assertEquals(listOf("Albert"), states.last().candidates.map { it.displayName })
+            assertTrue(states.last().failed)
+            assertFalse(states.last().isSearching)
+            assertTrue(source.directoryStreams.single().closed)
+        }
 
     /** A non-cancellable native read cannot publish after its query/account owner is cancelled. */
     @Test fun cancelledOwnerRejectsLateNativeValue() =

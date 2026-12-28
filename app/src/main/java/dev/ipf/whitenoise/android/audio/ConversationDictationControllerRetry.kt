@@ -1,5 +1,13 @@
 package dev.ipf.whitenoise.android.audio
 
+/** Why nothing may be tried again: the chat is gone, or the message may already be on its way. */
+internal fun ConversationDictationController.retryRefusal(failed: ConversationDictationState.Failed): String? =
+    when {
+        draftTargetRemoved -> "target_removed"
+        failed.reason == ConversationDictationFailure.DeliveryUnknown -> "delivery_unknown"
+        else -> null
+    }
+
 /** Revalidates retained text without upgrading an automatic completion to an explicit Send. */
 internal fun ConversationDictationController.retryRetainedTranscript(
     failed: ConversationDictationState.Failed,
@@ -157,7 +165,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     // An explicit Send requests the whole recording, never automatic submission of a prefix.
     val recovery = recoverRecognizedDraftResult(sessionId, target, retained)
     if (state.sessionId != sessionId) return
-    notifyBlockedSend(sessionId, retained)
+    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retained, failure)
     if (!recovery.draftRecovered && recovery != ConversationDictationDraftRecovery.Result.Superseded) {
         recoveryHandedToComposer = false
     }
@@ -182,9 +190,13 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
             recognitionIncomplete = true,
             draftRecovered = recovery.draftRecovered,
             draftSuperseded = recovery == ConversationDictationDraftRecovery.Result.Superseded,
+            blockedSendNoticePublished = blockedSendNoticePublished,
         )
     state = failed
     notificationActionGeneration += 1L
     protectRetainedRecovery(failed)
+    unseenRecoverySessions += sessionId
+    // Said first, because closing can set this recording aside for a dictation that already waits its turn.
+    mentionUnseenRecovery()
     closeRecoveryCapture(failed, drainAlreadyExpired)
 }

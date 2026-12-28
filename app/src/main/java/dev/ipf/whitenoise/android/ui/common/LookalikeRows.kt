@@ -47,7 +47,6 @@ private val LocalLookalikeIndex = compositionLocalOf<LookalikeIndex?> { null }
 
 /** Share one account-scoped, off-main snapshot across the visible rows of a picker or roster. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ProvideLookalikeRows(
     appState: WhiteNoiseAppState,
     accountRef: String? = appState.activeAccountRef,

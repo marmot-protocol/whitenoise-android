@@ -25,7 +25,6 @@ internal fun WhiteNoiseAppState.openConversationController(
     openChat: ChatListItem,
     chatsController: ChatsController,
     accountRef: String,
-    copy: ConversationControllerCopy,
 ): ConversationController {
     val entryChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)
     return ConversationController(
@@ -39,6 +38,5 @@ internal fun WhiteNoiseAppState.openConversationController(
         initialTimelinePreview = entryChatListRow?.lastMessage,
         accountRefOverride = accountRef.takeIf { it != activeAccountRef },
         startOnConstruction = true,
-        copy = copy,
     )
 }

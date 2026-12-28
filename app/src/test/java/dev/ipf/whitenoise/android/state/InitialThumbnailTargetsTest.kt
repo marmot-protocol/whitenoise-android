@@ -18,7 +18,10 @@ class InitialThumbnailTargetsTest {
         assertEquals(listOf("new", "middle"), targets.map { it.messageIdHex })
     }
 
-    /** Deleted rows, videos and animated images are not read; protocol attachment indexes are kept. */
+    /**
+     * Deleted rows and animated images are not read, while a video's saved poster is, so a clip on the phone shows its
+     * picture at once (#5974); protocol attachment indexes are kept.
+     */
     @Test
     fun onlyLiveStillImagesAreReadWithTheirProtocolIndex() {
         val video = reference(1).copy(mediaType = "video/mp4", fileName = "clip.mp4")
@@ -30,7 +33,10 @@ class InitialThumbnailTargetsTest {
 
         val targets = initialPresentationThumbnailTargets(listOf(mixed, deleted))
 
-        assertEquals(listOf(InitialThumbnailTarget("mixed", 2, reference(3))), targets)
+        assertEquals(
+            listOf(InitialThumbnailTarget("mixed", 0, video), InitialThumbnailTarget("mixed", 2, reference(3))),
+            targets,
+        )
     }
 
     /** Only an album's visible frames are read, so its hidden photos never displace a visible older photo. */
@@ -45,7 +51,7 @@ class InitialThumbnailTargetsTest {
         val targets = initialPresentationThumbnailTargets(listOf(single, album))
 
         assertEquals(
-            listOf("album" to 1, "album" to 2, "album" to 3, "album" to 4, "single" to 0),
+            listOf("album" to 0, "album" to 1, "album" to 2, "album" to 3, "album" to 4, "single" to 0),
             targets.map { it.messageIdHex to it.attachmentIndex },
         )
     }

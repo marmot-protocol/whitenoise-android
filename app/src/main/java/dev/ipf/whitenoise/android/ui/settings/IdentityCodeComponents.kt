@@ -24,7 +24,6 @@ import com.google.zxing.common.BitMatrix
 import dev.ipf.whitenoise.android.core.QrCodeEncoder
 
 /** Black-on-white QR code on a large-corner white card sized from the available width. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun IdentityQrCodeSurface(
     value: String,
@@ -77,7 +76,6 @@ internal fun BitMatrix.toQrComposePath(
  * [Path] via [drawWithCache]. While [content] is blank (waiting for an off-main npub warm), renders a centered loading
  * indicator without announcing a ready QR code to assistive services.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun IdentityQrCode(
     content: String,

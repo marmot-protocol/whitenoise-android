@@ -94,6 +94,30 @@ class InFlightAttachmentAcquisitionsTest {
             assertEquals("the replacement keeps its background place", listOf("earlier", "file"), admitted)
         }
 
+    /** Ending a session keeps the owner a Save needs: its caller gets the result, and Cancel can still stop it. */
+    @Test
+    fun endingTheSessionKeepsOnlyTheNamedOwner() =
+        runTest {
+            val acquisitions = InFlightAttachmentAcquisitions(backgroundScope, AttachmentDownloadGate(parallelism = 2))
+            val release = CompletableDeferred<Unit>()
+            val (kept, ended) =
+                listOf("kept", "ended").map { key ->
+                    acquisitions.acquire(key, AttachmentDownloadPriority.Interactive) {
+                        release.await()
+                        AttachmentAcquisitionOutcome.LegacyBytes(byteArrayOf(1))
+                    }
+                }
+
+            acquisitions.cancelAll(keep = { it == "kept" })
+
+            assertTrue("other fetches stop", ended.isCancelled)
+            assertFalse(acquisitions.isActive("ended"))
+            assertTrue("the kept fetch still answers a Cancel", acquisitions.isActive("kept"))
+            release.complete(Unit)
+            kept.await()
+            assertFalse("a finished fetch is forgotten", acquisitions.isActive("kept"))
+        }
+
     /**
      * With the only slot busy and an earlier background download queued, asks [ask] of an automatic owner of `file`
      * that has not reached the queue, cancels it while it keeps stopping, and queues a replacement before it has

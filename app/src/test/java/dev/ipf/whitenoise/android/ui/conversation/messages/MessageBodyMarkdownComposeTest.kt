@@ -9,9 +9,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -120,12 +120,7 @@ class MessageBodyMarkdownComposeTest {
         composeRule.runOnIdle { org.junit.Assert.assertEquals(0, parseCalls) }
     }
 
-    private fun document(vararg blocks: MarkdownBlockFfi) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = blocks.toList(),
-            blankLinesBefore = byteArrayOf(),
-        )
+    private fun document(vararg blocks: MarkdownBlockFfi) = mdDoc(blocks = blocks.toList())
 
     private fun emptyDocument() = document()
 

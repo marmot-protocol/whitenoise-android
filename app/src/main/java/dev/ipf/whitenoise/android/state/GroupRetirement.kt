@@ -22,9 +22,13 @@ internal val GroupLifecycleStateFfi.isRetired: Boolean
             -> false
         }
 
-/** Dismissal permanently gives up the pending successor on this device, so bind it to the reviewed group. */
+/**
+ * Dismissal permanently gives up the pending successor on this device, so bind it to the reviewed group. A failure is
+ * presented only while [reportsFailure] says the screen that asked is still in view.
+ */
 internal suspend fun ConversationController.dismissMissingSuccessor(
     reviewed: AppGroupRecordFfi,
+    reportsFailure: () -> Boolean = { true },
     dismiss: suspend (String, String) -> Unit = { account, id ->
         appState.marmotIo { dismissReinitSuccessorNotice(account, id) }
     },
@@ -38,7 +42,10 @@ internal suspend fun ConversationController.dismissMissingSuccessor(
             applyGroupState(group.copy(successorStatus = ReInitSuccessorStatusFfi.DISMISSED))
         },
         onFailure = { failure ->
-            appState.presentFailure(R.string.group_commit_refusal_dismiss_failed, "DISMISS_SUCCESSOR_NOTICE", failure)
+            if (reportsFailure()) {
+                val title = R.string.group_commit_refusal_dismiss_failed
+                appState.presentFailure(title, "DISMISS_SUCCESSOR_NOTICE", failure)
+            }
         },
     )
 }

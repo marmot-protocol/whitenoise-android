@@ -191,7 +191,7 @@ internal class DictationMotionFixture {
     /** Keep one composer pill and the same horizontal scroll state across the width changes. */
     @Composable
     fun Composer() {
-        val width = state.compactActionsWidth(facts.reservesLeadingSlot)
+        val width = state.compactActionsWidth(facts)
         SpeechPill(
             width = width,
             dictation =

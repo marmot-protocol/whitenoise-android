@@ -18,6 +18,14 @@
         "test_ids": [
           "CON-011"
         ]
+      },
+      {
+        "surface": "Shared profile, roster and mention readers use the MDK default name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt",
+        "anchor": "fun AppProfilePresentations.networkDisplayName(",
+        "test_ids": [
+          "PRO-019"
+        ]
       }
     ]
   },

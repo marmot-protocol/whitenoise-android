@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.core.createStateForRunningScreens
 import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -24,13 +25,15 @@ internal data class ProfileAccountRevision(
     val account: Int,
 )
 
+/** Returns the storage owner when the contact is a different identity from that owner. */
 internal fun contactNicknameAccountRefForAccess(
     accountRef: String?,
     accounts: List<AccountSummaryFfi>,
     contactPubkeyHex: String,
 ): String? {
     val account = accountRef ?: return null
-    if (isLocalContactAccount(accounts, contactPubkeyHex)) return null
+    val isSelf = accounts.any { it.label == account && it.accountIdHex.equals(contactPubkeyHex, ignoreCase = true) }
+    if (isSelf) return null
     return account
 }
 
@@ -177,7 +180,7 @@ internal class ProfileAccountRevisions(
             drainClearedObservedLocked()
             bumpedStates[normalized]
                 ?: observedStates[normalized]?.get()
-                ?: mutableIntStateOf(0).also { created ->
+                ?: createStateForRunningScreens { mutableIntStateOf(0) }.also { created ->
                     observedStates[normalized] = ObservedStateRef(normalized, created, observedQueue)
                     hasUnpublishedState = true
                 }

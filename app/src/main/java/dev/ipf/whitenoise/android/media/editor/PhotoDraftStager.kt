@@ -11,9 +11,14 @@ import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.runCatchingException
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
@@ -78,12 +83,16 @@ internal sealed interface PhotoDraftStageResult {
 
     data object SourceUnavailable : PhotoDraftStageResult
 
+    /** The provider stalled past its read deadline before supplying source bytes. */
+    data object SourceTimedOut : PhotoDraftStageResult
+
     data object DraftUnavailable : PhotoDraftStageResult
 }
 
 /**
  * Materializes a transient URI into an encrypted source and an MDK draft attachment. [outgoingDomain] names the
  * worker domain of one pick, its draft's shared outgoing worker, and a stager given none decodes single-use.
+ * When [commitMutex] is supplied, only fast native-draft lookups and commits hold it; provider reads stay outside.
  */
 @Suppress("LongParameterList") // The stores it commits through, its renderer, its pick routing and its dispatcher.
 internal class PhotoDraftStager(
@@ -97,7 +106,19 @@ internal class PhotoDraftStager(
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val alternateAttachmentId: (String, String, String, Uri) -> String? = { _, _, _, _ -> null },
+    private val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    private val providerFirstByteTimeoutMs: Long = providerReadTimeoutMs,
+    private val commitMutex: Mutex? = null,
 ) {
+    private val readLimits = ProviderReadLimits(providerReadTimeoutMs, providerFirstByteTimeoutMs)
+
+    /**
+     * Stages the photo at [uri] into [attachmentSlotId]'s draft entry, recovering an entry the draft already holds.
+     * A new pick stores its source once and is prepared from the bytes just stored, never from a decrypted reread.
+     * Provider reads run outside [commitMutex] behind a stall watchdog; native draft lookup, commit, and
+     * [onLockedResult] run atomically under [commitMutex] when provided.
+     */
+    @Suppress("LongParameterList") // URI, slot, draft identity, quality, legacy index, and optional lock hooks.
     suspend fun stage(
         uri: Uri,
         attachmentSlotId: String,
@@ -105,6 +126,10 @@ internal class PhotoDraftStager(
         groupIdHex: String,
         quality: MediaQuality,
         legacyOccurrenceIndex: Int? = null,
+        canCommit: () -> Boolean = { true },
+        onLockedResult: (suspend (PhotoDraftStageResult) -> Unit)? = null,
+        beforeCommit: suspend () -> Unit = {},
+        readGate: PhotoSourceReadGate? = null,
     ): PhotoDraftStageResult {
         val attachmentId = stagedPhotoAttachmentId(accountRef, groupIdHex, attachmentSlotId)
         val candidateIds =
@@ -116,35 +141,51 @@ internal class PhotoDraftStager(
         // The slot is the pick. Its draft's worker is fixed before the first suspension, so work that resumes after
         // the composer changed still decodes in the pick's own draft.
         val domain = outgoingDomain(attachmentSlotId)
-        findExisting(attachmentId, accountRef, groupIdHex, domain, candidateIds)?.let { return it }
+        commitMutex
+            .findExistingLocked(canCommit, onLockedResult) {
+                findExisting(attachmentId, accountRef, groupIdHex, domain, candidateIds)
+            }?.let { return it }
 
         val owned = AtomicReference<String?>(null)
         var handedOff = false
         try {
+            val read = acquirePermittedUriSource(contentResolver, sources, uri, readLimits, owned, readGate)
             val staged =
-                acquireSource(owned) { sources.stageUri(contentResolver, uri) }
-                    ?: return PhotoDraftStageResult.SourceUnavailable
-            if (legacyOccurrenceIndex != null) {
-                val restored =
-                    findLegacyExisting(
-                        sourceLeaseId = staged.lease.id,
-                        occurrenceIndex = legacyOccurrenceIndex,
-                        accountRef = accountRef,
-                        groupIdHex = groupIdHex,
-                        domain = domain,
-                    )
-                // The restored draft keeps its own lease; this pick's reference is released below.
-                if (restored != null) return PhotoDraftStageResult.Success(restored)
+                when (read) {
+                    ProviderReadResult.TimedOut,
+                    ProviderReadResult.Saturated,
+                    -> return PhotoDraftStageResult.SourceTimedOut
+                    is ProviderReadResult.Completed -> read.value ?: return PhotoDraftStageResult.SourceUnavailable
+                }
+            beforeCommit()
+            return commitMutex.withOptionalLock {
+                if (!canCommit()) return@withOptionalLock PhotoDraftStageResult.SourceUnavailable
+                currentCoroutineContext().ensureActive()
+                withContext(NonCancellable) {
+                    val restored =
+                        legacyOccurrenceIndex?.let {
+                            findLegacyExisting(staged.lease.id, it, accountRef, groupIdHex, domain)
+                        }
+                    // The restored draft keeps its own lease; this pick's reference is released below.
+                    val outcome =
+                        if (restored != null) {
+                            PhotoDraftStageResult.Success(restored)
+                        } else {
+                            handedOff = true
+                            stageLease(
+                                leaseId = staged.lease.id,
+                                sourceBytes = staged.sourceBytes,
+                                attachmentId = attachmentId,
+                                accountRef = accountRef,
+                                groupIdHex = groupIdHex,
+                                quality = quality,
+                                domain = domain,
+                            )
+                        }
+                    onLockedResult?.invoke(outcome)
+                    outcome
+                }
             }
-            handedOff = true
-            return stageLease(
-                leaseId = staged.lease.id,
-                attachmentId = attachmentId,
-                accountRef = accountRef,
-                groupIdHex = groupIdHex,
-                quality = quality,
-                domain = domain,
-            )
         } finally {
             if (!handedOff) releaseOwned(owned)
         }
@@ -175,6 +216,7 @@ internal class PhotoDraftStager(
             handedOff = true
             return stageLease(
                 leaseId = staged.lease.id,
+                sourceBytes = staged.sourceBytes,
                 attachmentId = attachmentId,
                 accountRef = accountRef,
                 groupIdHex = groupIdHex,
@@ -209,10 +251,15 @@ internal class PhotoDraftStager(
         }
     }
 
-    /** One transaction owns inspection, Original fallback, MDK commit and lease cleanup, decoding in [domain]. */
+    /**
+     * One transaction owns inspection, Original fallback, MDK commit and lease cleanup, decoding in [domain]. It
+     * prepares [sourceBytes], the plaintext [leaseId] just stored, so a pick never decrypts its own source again, and
+     * renders them from the one inspection made here.
+     */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
     private suspend fun stageLease(
         leaseId: String,
+        sourceBytes: ByteArray,
         attachmentId: String,
         accountRef: String,
         groupIdHex: String,
@@ -221,19 +268,15 @@ internal class PhotoDraftStager(
     ): PhotoDraftStageResult {
         var committed = false
         try {
-            val sourceBytes =
-                runCatchingException {
-                    withContext(ioDispatcher) { sources.bytes(leaseId) }
-                }.getOrNull() ?: return PhotoDraftStageResult.SourceUnavailable
             val inspected = renderer.inspect(sourceBytes, domain)
             if (inspected is PhotoEditorInspectResult.Failure) {
                 return PhotoDraftStageResult.NotEditable(inspected.reason)
             }
-            val sourceInfo = (inspected as PhotoEditorInspectResult.Success).source
+            val source = inspected as PhotoEditorInspectResult.Success
             val attachment =
                 originalAttachment(sourceBytes, attachmentId, quality, domain)
                     ?: run {
-                        val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain)
+                        val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain, source)
                         if (rendered !is PhotoEditorRenderResult.Success) {
                             return PhotoDraftStageResult.SourceUnavailable
                         }
@@ -261,44 +304,28 @@ internal class PhotoDraftStager(
                     phase = EditorSessionPhase.Pending,
                     updatedAtMs = 0L,
                 )
-            return when (drafts.addAttachment(accountRef, groupIdHex, attachment, pending)) {
-                is MessageDraftMutationResult.Success -> {
+            currentCoroutineContext().ensureActive()
+            return commitStagedAttachment(
+                drafts,
+                accountRef,
+                groupIdHex,
+                attachment,
+                pending,
+                onSuccess = {
                     committed = true
                     PhotoDraftStageResult.Success(
                         DraftBackedPhoto(
                             attachment = attachment,
                             attachmentDigest = digest,
                             sourceLeaseId = leaseId,
-                            sourceInfo = sourceInfo,
+                            sourceInfo = source.source,
                             recipe = PhotoEditRecipe.Original,
                             quality = quality,
                         ),
                     )
-                }
-                MessageDraftMutationResult.DuplicateAttachment -> {
-                    val reread =
-                        drafts
-                            .draft(accountRef, groupIdHex)
-                            .getOrNull()
-                            ?.mediaAttachments
-                            ?.firstOrNull { it.id == attachmentId }
-                    val recovered = reread?.let { recover(it, accountRef, groupIdHex, domain) }
-                    if (recovered != null) {
-                        PhotoDraftStageResult.Success(recovered)
-                    } else if (reread != null) {
-                        PhotoDraftStageResult.PreparedOnly(
-                            DraftPreparedPhoto(
-                                attachment = reread,
-                                attachmentDigest = reread.editorDigest(),
-                                restoredFromNative = true,
-                            ),
-                        )
-                    } else {
-                        PhotoDraftStageResult.DraftUnavailable
-                    }
-                }
-                else -> PhotoDraftStageResult.DraftUnavailable
-            }
+                },
+                onRecoverDuplicate = { reread -> recover(reread, accountRef, groupIdHex, domain) },
+            )
         } finally {
             // Cancellation and every pre-commit failure must relinquish the
             // new reference. Once MDK + the session record commit, the draft
@@ -385,7 +412,10 @@ internal class PhotoDraftStager(
         )
     }
 
-    /** The draft's existing attachment matching [candidateIds], recovered in [domain], or null when absent. */
+    /**
+     * The draft's existing attachment matching [candidateIds], recovered in [domain], or null when absent. Reads
+     * only the candidates' bodies, so a pick never rereads the photos already in the draft.
+     */
     private suspend fun findExisting(
         attachmentId: String,
         accountRef: String,
@@ -393,7 +423,7 @@ internal class PhotoDraftStager(
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
         candidateIds: Set<String> = setOf(attachmentId),
     ): PhotoDraftStageResult? {
-        val currentResult = drafts.draft(accountRef, groupIdHex)
+        val currentResult = drafts.draftWithBodiesOf(accountRef, groupIdHex, candidateIds)
         if (currentResult.isFailure) return PhotoDraftStageResult.DraftUnavailable
         val existing =
             currentResult

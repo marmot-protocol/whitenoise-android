@@ -1,0 +1,34 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfilePresentation.kt",
+  "legacy_sha256": "d2d6c3917176041f623f5e0c081ef7253d43614edfdcf5692c3ee3bdf02b000d",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Person profile current viewer callback lifetime",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfilePresentation.kt",
+        "anchor": "internal class PersonProfileOwner(",
+        "test_ids": [
+          "ACC-002",
+          "ACC-007"
+        ]
+      },
+      {
+        "surface": "Groups in Common uses current non-DM roster evidence",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfilePresentation.kt",
+        "anchor": "internal fun personSharedGroups(",
+        "test_ids": [
+          "ACC-008"
+        ]
+      },
+      {
+        "surface": "Generated names remain fallback profile titles",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfilePresentation.kt",
+        "anchor": "data class PersonProfilePresentation(",
+        "test_ids": [
+          "PRO-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

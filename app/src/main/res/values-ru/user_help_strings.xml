@@ -54,7 +54,6 @@
     <string name="learn_screen_privacy_block">&lt;b&gt;Заблокируйте человека&lt;/b&gt; в его профиле или &lt;b&gt;пожалуйтесь на сообщение&lt;/b&gt; через его меню.</string>
     <string name="learn_screen_account_title">Ваш аккаунт</string>
     <string name="learn_screen_account_key">Если White Noise хранит ваш ключ, &lt;b&gt;сохраните зашифрованную копию&lt;/b&gt; и никому его не передавайте.</string>
-    <string name="learn_screen_account_history">&lt;b&gt;Создайте резервную копию истории чатов&lt;/b&gt; и восстановите её позже с помощью 12 слов восстановления.</string>
     <string name="learn_screen_account_device">Чтобы &lt;b&gt;пользоваться другим телефоном&lt;/b&gt;, войдите на нём, выберите «Связать это устройство» и проверьте, что эмодзи совпадают на обоих телефонах.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Добавьте ещё один профиль&lt;/b&gt;, чтобы разделить рабочие и личные чаты, у каждого — своё имя и фото.</string>
     <string name="learn_screen_yours_title">Настройте под себя</string>

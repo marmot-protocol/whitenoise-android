@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/res/values/linked_devices_strings.xml",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Linking instructions under Add a new device",
+        "source": "app/src/main/res/values/linked_devices_strings.xml",
+        "anchor": "name=\"link_device_add_steps\"",
+        "test_ids": [
+          "SET-132"
+        ]
+      },
+      {
+        "surface": "Linking instructions under a sign-in answered as yours",
+        "source": "app/src/main/res/values/linked_devices_strings.xml",
+        "anchor": "name=\"sign_in_link_there\"",
+        "test_ids": [
+          "SET-132"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

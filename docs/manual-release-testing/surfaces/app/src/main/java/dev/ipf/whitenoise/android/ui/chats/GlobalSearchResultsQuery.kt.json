@@ -1,0 +1,15 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsQuery.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Global Search message snippets preserve mentions crossed by the left edge and align the matched text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsQuery.kt",
+        "anchor": "fun admit(",
+        "test_ids": ["FIND-025"]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

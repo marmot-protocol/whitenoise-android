@@ -17,7 +17,6 @@ import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupCommitRefusedRelayFfi
-import dev.ipf.marmotkit.GroupInviteResultFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
@@ -93,14 +92,6 @@ internal fun <T> newestMatchingController(
     matches: (T) -> Boolean,
 ): T? = controllers.lastOrNull(matches)
 
-data class ConversationControllerCopy(
-    val couldntAddMemberDuplicateFormat: String =
-        "Couldn't add %1\$s. They're already a member, or their signing key conflicts with an existing member.",
-    val groupRosterChanged: String = "Group membership changed. Review the group and try again.",
-) {
-    fun couldntAddMemberDuplicate(name: String): String = String.format(couldntAddMemberDuplicateFormat, name)
-}
-
 /**
  * Whether [detail] is the MLS "duplicate signature key" commit rejection
  * (issue #899). The engine surfaces this as a raw enum path, e.g.
@@ -153,13 +144,6 @@ internal fun conversationIdentityProjection(
         otherMemberAccount = rosterPeer ?: continuityPeer,
         memberCount = if (rosterPeer == null && continuityPeer != null) maxOf(memberCount, 2) else memberCount,
     )
-}
-
-internal enum class GroupAdministrationCommitOutcome {
-    COMMITTED,
-    ROSTER_CHANGED,
-    KEEP_ONE_ADMIN,
-    NO_CHANGE,
 }
 
 internal fun conversationStartsLoading(
@@ -224,7 +208,6 @@ class ConversationController(
     // active account catches up.
     accountRefOverride: String? = null,
     private val startOnConstruction: Boolean = false,
-    internal val copy: ConversationControllerCopy = ConversationControllerCopy(),
     internal val groupRosterReader: suspend (String, String) -> GroupRosterFfi = { account, groupIdHex ->
         appState.marmotIo(MarmotTraceSection.REFRESH_GROUP_ROSTER) {
             groupRoster(account, groupIdHex)
@@ -237,9 +220,8 @@ class ConversationController(
             }
         },
     // Test seams: whether MDK parked this chat's convergence, the explicit retry, and the raw event stream.
-    internal val groupConvergenceParkedReader: suspend (String, String) -> Boolean = { account, groupIdHex ->
-        appState.marmotIo { groupMlsState(account, groupIdHex).convergenceParked }
-    },
+    internal val groupConvergenceReader: suspend (String, String) -> GroupConvergenceState =
+        appState::readGroupConvergence,
     private val groupConvergenceRetrier: suspend (String, String) -> Unit = { account, groupIdHex ->
         appState.marmotIo { retryGroupConvergence(account, groupIdHex) }
     },
@@ -292,24 +274,13 @@ class ConversationController(
     private val onWindowApplyMeasured: (WindowApplyPerformanceSample) -> Unit = {},
     internal val groupSnapshotReader: suspend (String, String) -> dev.ipf.marmotkit.GroupConversationSnapshotFfi =
         { account, groupId -> appState.marmotIo { groupConversationSnapshot(account, groupId) } },
-    internal val initialAdminInviteWriter:
-        suspend (String, String, List<String>, List<String>) -> GroupInviteResultFfi =
-        { account, groupId, members, admins ->
-            appState.runGroupChange(
-                account,
-                groupId,
-                invite = true,
-                actionLabel = R.string.group_action_add_members,
-                affectedMemberIds = members,
-                initialAdminIds = admins.toSet(),
-            ) {
-                appState.marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
-                    inviteMembersDetailedWithInitialAdmins(account, groupId, members, admins)
-                }
-            }
-        },
+    internal val initialAdminInviteWriter: GroupPlanInviteWriter = appState::inviteGroupMembersWithPlan,
+    internal val invitePlansReader: GroupInvitePlansReader = appState::readGroupInvitePlans,
 ) {
     internal val liveSubscriptions = appState.conversationLiveSubscriptions()
+
+    /** MDK's durable invite plans for this group, shared by Overview, Members and Add members. */
+    internal val invitePlans: GroupInvitePlans? by lazy { createGroupInvitePlans() }
 
     internal var inviteConfirmationUnresolved by mutableStateOf(initialInviteConfirmationUnresolved)
     internal var inviteAuthorityReadInFlight = false
@@ -428,23 +399,17 @@ class ConversationController(
 
     /** Roster shown by group-management UI while MDK reconciles a local action. */
     val presentedMembers: List<AppGroupMemberRecordFfi>
-        get() = projectedGroupMembers(members, optimisticGroupRosterMutation.current)
+        get() = projectedGroupMembers(members, queuedRosterChanges)
 
     /** Invite targets shown as pending rows until detailed MDK state arrives. */
     val pendingInviteMemberRefs: List<String>
-        get() = pendingGroupInviteRefs(members, optimisticGroupRosterMutation.current)
+        get() = pendingGroupInviteRefs(members, queuedRosterChanges)
 
     val presentedMemberCount: Int
         get() = GroupProjector.uniqueMemberCount(presentedMembers)
 
-    fun isMemberMutationPending(memberIdHex: String): Boolean =
-        when (val mutation = optimisticGroupRosterMutation.current) {
-            is OptimisticGroupRosterMutation.Remove ->
-                mutation.memberIdHex.equals(memberIdHex, ignoreCase = true)
-            is OptimisticGroupRosterMutation.SetAdmin ->
-                mutation.memberIdHex.equals(memberIdHex, ignoreCase = true)
-            else -> false
-        }
+    /** Whether a queued roster action already owns this member. */
+    fun isMemberMutationPending(memberIdHex: String): Boolean = queuedRosterChanges.any { it.ownsMember(memberIdHex) }
 
     // Use cached members immediately to avoid a blank composer gap while the
     // first refresh verifies the roster.
@@ -528,8 +493,17 @@ class ConversationController(
 
     internal val reactionState = ConversationControllerReactions(this)
     val reactions: Map<String, List<ReactionTally>> get() = reactionState.tallies
-    var deletedMessageIds by mutableStateOf<Set<String>>(emptySet())
-        internal set
+    internal var optimisticDeleteTombstones by mutableStateOf<Set<String>>(emptySet())
+    private val effectiveDeletedMessageIds =
+        derivedStateOf {
+            val pending = batchDeletePresentation.pendingIds.value
+            if (pending.isEmpty()) optimisticDeleteTombstones else optimisticDeleteTombstones + pending
+        }
+    var deletedMessageIds: Set<String>
+        get() = effectiveDeletedMessageIds.value
+        internal set(value) {
+            optimisticDeleteTombstones = value
+        }
 
     // One-shot invalidation mailbox for UI snapshots held outside the bounded
     // timeline. ConversationScreen acknowledges each batch after reconciliation,
@@ -538,8 +512,8 @@ class ConversationController(
         internal set
     private var replySelection by mutableStateOf<AppMessageRecordFfi?>(null)
 
-    /** Distinguishes a new selection of the same message from the reply an in-flight send captured. */
-    internal var replySelectionVersion = 0L
+    /** Tells a new selection of the same message from a captured reply. State, so the recipient preview follows it. */
+    internal var replySelectionVersion by mutableLongStateOf(0L)
         private set
 
     var replyingTo: AppMessageRecordFfi?
@@ -575,12 +549,12 @@ class ConversationController(
 
     internal fun pendingEditKey(token: String): String = "${conversationAccountRef.orEmpty()}|${group.groupIdHex}|$token"
 
-    /** Set when the user has tapped Edit on a kind-9 they sent — the composer
-     * banner reflects this and the next [send] routes through [editMessage]
-     * instead of producing a new chat. Cleared on submit, cancel, or
-     * navigation away. */
+    internal val unsavedEdits = dictationAwareUnsavedEdits()
     internal var editSessionRevision = 0L
-    var editingMessageId by mutableStateOf<String?>(null)
+
+    /** Set when the user has tapped Edit on a kind-9 they sent. The composer banner reflects
+     * this and [send] calls [editMessage]. Cleared on submit, cancel, or navigation away. */
+    var editingMessageId by unsavedEdits::messageId
 
     fun beginMessageEdit(messageId: String) {
         if (editingMessageId != messageId) cancelMessageEdit()
@@ -615,12 +589,15 @@ class ConversationController(
         internal set
     internal var pageLoadInFlight by mutableStateOf<ConversationSearchPageDirection?>(null)
         internal set
-    var hasMoreBefore by mutableStateOf(false)
-        private set
-    internal var hasMoreAfter by mutableStateOf(false)
+    val hasMoreBefore: Boolean get() = window.pagePosition.hasMoreBefore
+    internal var hasMoreAfter: Boolean
+        get() = window.pagePosition.hasMoreAfter
+        set(value) {
+            window.pagePosition.hasMoreAfter = value
+        }
 
-    /** Shared action slot, independent of the subscription attempt's lifetime. */
-    val mutationInFlight: Boolean get() = mutationPresentation.inFlight
+    /** Keeps non-roster actions excluded while member changes are still settling. */
+    val mutationInFlight: Boolean get() = otherGroupMutationInFlight || rosterMutationInFlight
     var lastMutationError: ErrorPresentation?
         get() = mutationPresentation.error
         internal set(value) {
@@ -636,7 +613,7 @@ class ConversationController(
     // staleness-exempt: observable retry trigger; nullable snapshots below retain its value.
     var retryGeneration by mutableLongStateOf(0L)
         private set
-    internal var terminalLoadFailure = false
+    internal var terminalLoadFailure by mutableStateOf(false)
     internal var failedPageDirection: ConversationSearchPageDirection? = null
 
     fun clearLastMutationError() {
@@ -664,10 +641,21 @@ class ConversationController(
     internal suspend fun <T> withMutationLockResult(
         defaultValue: T,
         block: suspend () -> T,
-    ): T = if (group.reinitialized) defaultValue else mutationPresentation.runIfIdle(defaultValue, block = block)
+    ): T =
+        when {
+            group.reinitialized || rosterMutationInFlight -> defaultValue
+            else -> mutationPresentation.runIfIdle(defaultValue, block)
+        }
 
     internal val conversationAccountRef = accountRefOverride ?: appState.activeAccountRef
     internal val conversationRuntimeGeneration = appState.runtimeGeneration
+    internal val batchDeletePresentation by lazy(LazyThreadSafetyMode.NONE) {
+        appState.retainedConversationStates.batchDeletePresentation(
+            conversationAccountRef,
+            initialGroup.groupIdHex,
+        )
+    }
+
     internal val conversationMarmot = appState.marmotOrNull()
     internal val boundAccountRef: String?
         get() = conversationAccountRef
@@ -764,16 +752,15 @@ class ConversationController(
     /** True only until MDK's first authoritative page replaces the construction seed. */
     var initialTimelineSeedActive by mutableStateOf(hadInitialTimelineSeed)
         internal set
-
-    var timeline by mutableStateOf(initialTimeline)
+    internal val timelineVersioned = VersionedState(initialTimeline)
+    var timeline by timelineVersioned
         internal set
 
     /** Shared presentation of the agent rows in this account and chat's loaded window. */
-    internal val agentTimeline = AgentTimelinePresentation { timeline }
+    internal val agentTimeline = AgentTimelinePresentation({ timeline }, { timelineMayContainAgentItems })
 
     /** Publication-coupled scan guards, detached anchor keys, and last publish mode updated with [timeline]. */
-    internal var publishedTimelineMayContainHiddenRows: Boolean = hadInitialTimelineSeed
-    internal var publishedTimelineMayHaveRetentionExpiries: Boolean = hadInitialTimelineSeed
+    internal var publishedTimelineScanFlags = PublishedTimelineScanFlags.fromSeed(initialTimeline, hadInitialTimelineSeed)
     internal var publishedTimelineAnchorKeys: PersistentTimelineList<Pair<String, String>> =
         PersistentTimelineList.from(initialTimeline.map { it.presentationId to it.record.messageIdHex })
 
@@ -820,6 +807,7 @@ class ConversationController(
 
     // staleness-exempt: raw group-state edges invalidate the details screen’s advisory capability read.
     internal var accountDevicesGroupRevision by mutableLongStateOf(0L)
+    internal val accountDevices = ConversationAccountDevices(this)
 
     /** Whether the latest recovery-status read failed while prior evidence stays inspectable. */
     val groupRecoveryReadFailed: Boolean get() = groupRecovery.groupRecoveryReadFailed
@@ -900,7 +888,7 @@ class ConversationController(
             },
         )
     internal val inviteStreamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val attachmentPresentation =
+    internal val attachmentPresentation =
         ConversationAttachmentPresentation(
             appState,
             conversationAccountRef,
@@ -948,6 +936,7 @@ class ConversationController(
                     override val controllerCleared: Boolean get() = this@ConversationController.controllerCleared
                     override val timelineSessionLock: Any get() = timelineSession.lock
                     override val freshGroupCreations: FreshGroupCreationRegistry get() = appState.freshGroupCreations
+                    override val groupSync: GroupSyncStatus get() = appState.runtimeMirrors.groupSync
 
                     override fun isAccountTeardownRequested(): Boolean = this@ConversationController.isAccountTeardownRequested()
 
@@ -980,7 +969,7 @@ class ConversationController(
                     override suspend fun reloadTimeline(account: String) = refreshCurrentTimeline(account)
                 },
             groupRecoveryStatusReader = groupRecoveryStatusReader,
-            groupConvergenceParkedReader = groupConvergenceParkedReader,
+            groupConvergenceReader = groupConvergenceReader,
             groupConvergenceRetrier = groupConvergenceRetrier,
             historyNoticeDismisser = historyNoticeDismisser,
             historyNoticesReader = historyNoticesReader,
@@ -1044,7 +1033,7 @@ class ConversationController(
             group = group,
             otherMemberAccount = identity.otherMemberAccount,
             memberCount = identity.memberCount,
-            memberTitle = if (includePrivateNicknames) appState::chatMemberTitle else appState::chatMemberTitleCached,
+            memberTitle = if (includePrivateNicknames) ::conversationMemberTitle else appState::chatMemberTitleCached,
             copy = copy,
             conversationKind = latestConversationKind,
             soleSelfMember = GroupProjector.isSelfSoleMember(members, conversationAccountIdHex),
@@ -1151,7 +1140,7 @@ class ConversationController(
             val optimistic = optimisticKey?.let(optimisticMessages::get)
             val cancellable =
                 optimistic?.status == MessageStatus.Failed ||
-                    optimisticKey?.let(optimisticSendPhases::get) == OptimisticSendPhase.PRE_ACCEPTANCE
+                    optimisticKey?.let(optimisticSendPhases::get)?.cancellable == true
             return MessageDeleteCapability(
                 canDeleteForMe = false,
                 canDeleteForEveryone = cancellable,
@@ -1295,11 +1284,6 @@ class ConversationController(
         if (!shouldTeardownLiveSubscriptionsForAccount(accountRef, conversationAccountRef, conversationAccountRef)) return
         timelineSession.closeForAccountTeardown { memberRosterRefreshGeneration.advance() }
     }
-
-    // Apply a fresh group-state snapshot/update, republishing the timeline when
-    // the current policy changes so optimistic-send state is immediately
-    // reconciled. Each row's pinned deadline remains independent of the current
-    // policy, so historical rows are never reinterpreted by this republish.
 
     /** Test entry that installs [item] under its item id and in the membership index, as a projection apply does. */
     @VisibleForTesting
@@ -1517,9 +1501,6 @@ class ConversationController(
                     )
                 }
                 publishReadyTimelineSubscription(feed)
-                // Older recovery is revision-gated inside the commit: a queued command echo must
-                // not release its own failed attempt. Preserve forward prefetch's arrival budget.
-                automaticPaging.newer.reset()
                 publishRecoveryTimelineProjection(batch.mapNotNull { it.recoveryGeneration }.maxOrNull())
                 if (!batchCommitted) handoff.settled(batch.map { it.foregroundHandoff }, applied = false)
                 // Scroll-driven mark-read in the UI layer handles
@@ -1560,12 +1541,12 @@ class ConversationController(
         draft: ComposerTextDraftAdmission? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
-        val trimmed = text.trim()
+        val trimmed = draft.publishedText(text)
         val account = textSendAccount(text, trimmed) ?: return
         if (allowEdit) {
             editingMessageId?.let { return submitComposerEdit(it, trimmed) }
         }
-        val replyTarget = replyTargetForSend(replyingTo?.messageIdHex?.takeIf { consumeReply }).getOrElse { return }
+        val replyTarget = replyTargetForHandover(consumeReply, draft).getOrElse { return }
         val sendHostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEND)
         val outboundVisibleAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.OUTBOUND_MESSAGE_VISIBLE)
 
@@ -1654,7 +1635,7 @@ class ConversationController(
         val seeded =
             queueAttachments(
                 attachments = attachments,
-                caption = caption,
+                caption = caption?.trim(),
                 outboundVisibleStartedAtElapsedMs = SystemClock.elapsedRealtime(),
             ) ?: return
         uploadQueued(seeded)
@@ -1677,7 +1658,7 @@ class ConversationController(
     /**
      * Validates the album, retains the bytes for retry, and publishes the optimistic row.
      * A non-null result must be passed to [uploadQueued] to drive the FFI work.
-     * [canQueue] rechecks the caller's live owner after each suspension.
+     * [canQueue] rechecks the caller's live owner after each suspension. [caption] is published as it is.
      * [beforeQueue] commits any required source retirement at the last synchronous admission point.
      */
     @Suppress(
@@ -1711,14 +1692,14 @@ class ConversationController(
             )
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
-        val trimmedCaption = caption?.trim()?.takeIf { it.isNotBlank() }
+        val outgoingCaption = caption?.takeIf { it.isNotBlank() }
         val trimmedDraftCaption = draftCaption?.trim()?.takeIf { it.isNotBlank() }
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
                     pendingAttachmentRecord(
                         tempId = tempId,
-                        caption = trimmedCaption,
+                        caption = outgoingCaption,
                         attachments = attachments,
                         now = now,
                         replyTarget = target,
@@ -1737,7 +1718,7 @@ class ConversationController(
             admitMediaSource(
                 account,
                 target,
-                trimmedCaption,
+                outgoingCaption,
                 attachments,
                 canQueue,
                 beforeQueue,
@@ -1746,7 +1727,7 @@ class ConversationController(
             ) ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
-        retainedMediaUploads.put(key, source.retainedUpload(attachments, trimmedCaption, target, replyVersion))
+        retainedMediaUploads.put(key, source.retainedUpload(attachments, outgoingCaption, target, replyVersion))
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
         // queued behind the one currently uploading.
@@ -1817,53 +1798,6 @@ class ConversationController(
         optimisticKeyOverride: String? = null,
     ): Boolean = deleteMessageResult(message, presentFailure, optimisticKeyOverride).isSuccess
 
-    /** Structured variant used by batch delete so retry diagnostics retain a safe failure category. */
-    internal suspend fun deleteMessageResult(
-        message: AppMessageRecordFfi,
-        presentFailure: Boolean = true,
-        optimisticKeyOverride: String? = null,
-    ): Result<Unit> {
-        val account = conversationAccountRef
-        return when {
-            account == null -> Result.failure(IllegalStateException("Conversation account unavailable"))
-            isOptimisticMessageId(message.messageIdHex) -> {
-                val result = cancelOptimisticSendResult(message, optimisticKeyOverride)
-                if (result.isFailure && presentFailure) {
-                    appState.presentFailure(
-                        R.string.toast_couldnt_delete_message,
-                        "MESSAGE_CANCEL",
-                        requireNotNull(result.exceptionOrNull()),
-                    )
-                }
-                result
-            }
-            // Same capability model the delete surface renders from; re-checked
-            // here so the mutation path stays authoritative even if a stale or
-            // forged UI state requests an unauthorized scope. Also makes repeat
-            // requests idempotent: once the optimistic tombstone is set, the
-            // capability reads alreadyDeleted and the second call is a no-op.
-            !deleteCapabilityFor(message).canDeleteForEveryone ->
-                Result.failure(SecurityException("Delete capability unavailable"))
-            else -> {
-                val target = message.messageIdHex
-                deletedMessageIds = deletedMessageIds + target
-                try {
-                    deleteMessageForEveryone(account, target) {
-                        appState.marmotIo { deleteMessage(account, group.groupIdHex, target) }
-                    }
-                    Result.success(Unit)
-                } catch (throwable: Throwable) {
-                    deletedMessageIds = deletedMessageIds - target
-                    throwable.rethrowIfCancellation()
-                    if (presentFailure) {
-                        appState.presentFailure(R.string.toast_couldnt_delete_message, "MESSAGE_DELETE", throwable)
-                    }
-                    Result.failure(throwable)
-                }
-            }
-        }
-    }
-
     suspend fun hideMessageForMe(
         messageIdHex: String,
         presentFailure: Boolean = true,
@@ -1879,7 +1813,7 @@ class ConversationController(
         return result.isSuccess
     }
 
-    /** Account-bound local-hide variant used by batch retry accounting. */
+    /** Returns the persistence outcome for a single device-only hide. */
     internal suspend fun hideMessageForMeResult(messageIdHex: String): Result<Unit> {
         val account = conversationAccountRef
         val target = messageIdHex.takeIf { it.isNotBlank() }
@@ -1924,11 +1858,10 @@ class ConversationController(
             ?: editsByTarget[record.messageIdHex]?.latestText
             ?: record.plaintext
 
-    // Tracks optimistic ids the user discarded while a retry was in flight.
-    // The retry coroutine consults this set before re-inserting a failed
-    // record, so a discard during retry doesn't get clobbered by the catch
-    // path putting the message back as Failed.
-    internal val discardedDuringRetry = mutableSetOf<String>()
+    // Optimistic ids the user discarded while their send was in flight, so its failure can't bring the row back.
+    // Shared like the phases: a send may outlive the controller that started it, and be cancelled through another.
+    internal val discardedDuringRetry =
+        appState.retainedConversationStates.discardedDuringRetry(conversationAccountRef, initialGroup.groupIdHex)
 
     /** Shared wakeup lets a replacement controller release an old controller's retry. */
     internal val optimisticCancellationGeneration =
@@ -2106,14 +2039,24 @@ class ConversationController(
             requestedMaxEdgePx,
         )
 
-    /** Stores a decoded thumbnail under the pinned cache identity. */
-    fun cacheThumbnail(
+    /** Stores a decoded thumbnail under the pinned cache identity using a pre-read body fence token. */
+    @Suppress("LongParameterList")
+    internal fun cacheThumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+        bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
-    ): Unit = attachmentPresentation.cacheThumbnail(messageIdHex, attachmentIndex, bitmap, maxEdgePx, durationMs)
+    ): Boolean =
+        attachmentPresentation.cacheThumbnail(
+            messageIdHex,
+            attachmentIndex,
+            bitmap,
+            maxEdgePx,
+            bodyToken,
+            durationMs,
+        )
 
     /** Resolves interactive attachment bytes through the bounded presentation owner. */
     suspend fun downloadAttachment(
@@ -2122,14 +2065,7 @@ class ConversationController(
         reference: MediaAttachmentReferenceFfi,
     ): ByteArray = downloadAttachment(messageIdHex, attachmentIndex, reference, AttachmentDownloadPriority.Interactive)
 
-    /**
-     * Every pending attachment in the optimistic album, ordered by attachment
-     * index. Empty when no upload is queued under the temp id. Used by the
-     * upload placeholder so the sender sees the same grid/file-pill shape
-     * during upload as the post-upload bubble — the placeholder needs the
-     * filename + MIME alongside the bytes so non-image attachments render
-     * with their original name instead of a generic preview.
-     */
+    /** Pending attachments in the optimistic album under [messageIdHex], ordered by attachment index. */
     fun pendingAttachmentsList(messageIdHex: String): List<PendingAttachment> =
         retainedMediaUploads
             .get("msg:$messageIdHex")
@@ -2145,21 +2081,8 @@ class ConversationController(
         return retained.uploadProgress
     }
 
-    /**
-     * Drop all retained outgoing JPEG bytes. Called when leaving the
-     * conversation so account A's decrypted outgoing media doesn't linger in
-     * memory (e.g. before a sign-out), matching the app-cache hygiene.
-     */
+    /** Drops idle retained outgoing upload bytes when leaving the conversation, skipping mid-flight uploads. */
     fun clearRetainedUploads() {
-        // Skip entries whose upload is mid-flight. `sendStagedAttachments`
-        // hands off to `mutationsScope` (app-scoped), so the upload loop
-        // survives the conversation screen's `DisposableEffect.onDispose`
-        // that calls this. Wiping the bytes for an in-flight slot turns
-        // `performMediaUpload`'s `retainedMediaUploads.get(key)` into a
-        // null and flips the bubble to Failed (re-attach to retry). The
-        // privacy guarantee still holds: successful sends clean their own
-        // bytes (line ~1614), and a future dispose drains any
-        // failed-and-never-retried entries that are no longer in flight.
         retainedMediaUploads.keysSnapshot().forEach { key ->
             if (key !in activeUploadKeys) retainedMediaUploads.remove(key)
         }
@@ -2304,9 +2227,6 @@ class ConversationController(
         appState.dismissConversationNotifications(account, group.groupIdHex)
     }
 
-    // The invitation whose decline waits for the user to agree to step down as admin first.
-    internal var inviteDeclineStepDownRequest by mutableStateOf<InviteAcceptanceGeneration?>(null)
-
     /** Whether Decline is waiting for the user to agree to step down as admin, for the invitation still shown. */
     val inviteDeclineStepDownRequested: Boolean
         get() {
@@ -2323,9 +2243,9 @@ class ConversationController(
      * Steps down and declines the invitation the user agreed to, but only while it is still the one shown. The
      * question stays open until the decline takes the mutation lock, so a busy conversation never drops the answer.
      */
-    suspend fun confirmInviteDeclineStepDown(): Boolean {
+    suspend fun confirmInviteDeclineStepDown(close: () -> Unit = {}): Boolean {
         val consent = inviteDeclineStepDownRequest ?: return false
-        return declineInviteWithConsent(stepDownConsent = consent)
+        return declineInviteWithConsent(stepDownConsent = consent, close = close)
     }
 
     /**
@@ -2350,18 +2270,12 @@ class ConversationController(
             if (updatedName == null && updatedDescription == null) return@withMutationLockResult true
             runCatchingCancellable {
                 val before = group
-                appState.withGroupCommitLock(account, group.groupIdHex) {
-                    groupProfileUpdater(account, group.groupIdHex, updatedName, updatedDescription)
+                withLocalGroupProfileEdit(updatedName, updatedDescription) {
+                    appState.withGroupCommitLock(account, group.groupIdHex) {
+                        groupProfileUpdater(account, group.groupIdHex, updatedName, updatedDescription)
+                    }
+                    applyLocalGroupProfile(before, updatedName, updatedDescription, account)
                 }
-                // Reflect the committed profile locally so the header and every chat-list
-                // projection agree immediately, rather than after the group-state
-                // subscription converges (#2696).
-                applyLocalGroupProfile(
-                    before = before,
-                    updatedName = updatedName,
-                    updatedDescription = updatedDescription,
-                    account = account,
-                )
                 presentConversationTransient(R.string.toast_group_updated)
                 true
             }.onFailure {
@@ -2477,26 +2391,26 @@ class ConversationController(
     var managementState by mutableStateOf<GroupManagementStateFfi?>(null)
         internal set
     internal val managementStateLifetime = StalenessGuard()
-    internal var cancelledLeaveAwaitingRoster by mutableStateOf(false)
-    internal var observedBlockedLeave by mutableStateOf(initialGroup.leaveBlocked)
+    internal var blockedLeave by mutableStateOf(BlockedLeave.NONE.reportedBy(initialGroup))
 
-    /** A cleared block still needs verification before Android restores membership. */
+    /** The leave is over or cancelled, and only a member read is missing before Android restores membership. */
     internal val blockedLeaveNeedsReadback: Boolean
-        get() = cancelledLeaveAwaitingRoster || (observedBlockedLeave && !group.leaveRequestPending)
+        get() = blockedLeaveNotice == BlockedLeaveNotice.REFRESH
 
     /** Keep the departure notice until native membership has been verified. */
     internal val showsBlockedLeave: Boolean
-        get() = group.leaveBlocked || blockedLeaveNeedsReadback
+        get() = blockedLeaveNotice != BlockedLeaveNotice.HIDDEN
 
     /** MDK owns cancellation eligibility. An unresolved readback can retry without another mutation. */
     internal val canCancelBlockedLeave: Boolean
-        get() = blockedLeaveNeedsReadback || (group.leaveBlocked && managementState?.canCancelLeave == true)
+        get() = blockedLeaveNeedsReadback || blockedLeaveNotice == BlockedLeaveNotice.CANCEL
 
+    /** Reads the role displayed in the roster. Authorization still uses the confirmed role. */
     fun isAdmin(member: AppGroupMemberRecordFfi): Boolean =
         projectedGroupAdmin(
             authoritativeAdmin = GroupProjector.isAdmin(group, member),
             memberIdHex = member.memberIdHex,
-            mutation = optimisticGroupRosterMutation.current,
+            mutations = queuedRosterChanges,
         )
 
     internal fun isAuthoritativeAdmin(member: AppGroupMemberRecordFfi): Boolean = GroupProjector.isAdmin(group, member)
@@ -2599,9 +2513,10 @@ class ConversationController(
     val olderPagingRecoveryGeneration: Long
         get() = automaticPaging.older.recoveryGeneration
 
-    /** Releases quiet older prefetch on a new drag; never changes the viewport or unread state. */
-    fun onOlderPagingGestureStarted() {
+    /** Lets the reader try automatic paging again on a fresh drag. */
+    fun onPagingGestureStarted() {
         automaticPaging.older.onUserGestureStarted()
+        automaticPaging.newer.onUserGestureStarted()
     }
 
     /**
@@ -2716,9 +2631,9 @@ class ConversationController(
                 previousFrame = previousFrame,
                 nextFrame = installed?.frame,
             )
-        val prepared = preparation.value
         if (!timelineWindowGeneration.isCurrent(preparationGeneration)) return
         assertMainThread { "applyTimelinePage commit" }
+        val prepared = excludeConfirmedMissingRows(preparation.value, preparationGeneration)
         val commitStartedAt = windowApplyNanoTime()
         recordInboundVisibleAttemptIfNeeded(inboundVisibilityReceipts, prepared)
         val fastExtend = canUseFastExtendCommit(snapshot, prepared)
@@ -2736,14 +2651,9 @@ class ConversationController(
         commitPlan.departedIds.forEach(::removeProjectedRecord)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
-        val appliedRecords = prepared.records
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
         warmPreparedWindowIdentities(prepared)
-        if (updatePagination) {
-            hasMoreBefore = applied.hasMoreBefore
-            hasMoreAfter = applied.hasMoreAfter
-        }
-        automaticPaging.onPageApplied(replaceWindow, prepared.mode, installed?.frame?.revision)
+        commitPagePosition(applied, prepared, updatePagination, replaceWindow, previousFrame, installed?.frame)
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
         if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
             readAnchoredAtSeconds.retainTimelineWindow()
@@ -2752,10 +2662,10 @@ class ConversationController(
         pruneMessageOverlaysToWindow()
         finalizePreparedWindowCommit(snapshot, prepared, commitPlan, fastExtend, previousFrame, installed?.frame)
         val preparingInitialPresentation = !hasPreparedInitialPresentation
-        markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, appliedRecords)
+        markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, prepared.records)
         val hydratedRecords =
             publishTimelinePageBeforeMarkdownHydration(
-                records = appliedRecords,
+                records = prepared.records,
                 warmEventCards = !preparingInitialPresentation,
                 precomputedPending = prepared.recordsNeedingMarkdownHydration,
                 publish = {
@@ -2768,7 +2678,7 @@ class ConversationController(
             )
         clearRecoveredOlderPageFailure(priorOldestId)
         scheduleProfilePresentationWarm(
-            records = appliedRecords,
+            records = prepared.records,
             hydratedRecords = hydratedRecords,
             markInitialPresentationReady = preparingInitialPresentation,
         )
@@ -2803,12 +2713,7 @@ class ConversationController(
      * A stored watermark alone does not dedupe the first visible read of a new visit.
      */
     suspend fun markReadUpTo(messageId: String) {
-        // Optimistic UUIDs and missing anchors cannot reach native read commands.
-        val trimmed = messageId.takeIf { it.isNotBlank() && HEX_MESSAGE_ID.matches(it) } ?: return
-        val account = conversationAccountRef ?: return
-        if (appState.isConversationReadVisible(account, group.groupIdHex)) {
-            submitVisibleReadUpTo(account, trimmed)
-        }
+        enqueueVisibleReadUpTo(messageId)?.await()
     }
 
     /**
@@ -2865,7 +2770,7 @@ class ConversationController(
         optimisticSendPositionPreserves.remove(messageIdHex)
         retentionAtSendByMessageId.remove(messageIdHex)
         readAnchoredAtSeconds.remove(messageIdHex)
-        deletedMessageIds = deletedMessageIds - messageIdHex
+        optimisticDeleteTombstones = optimisticDeleteTombstones - messageIdHex
         reactionState.removeProjectedRecord(messageIdHex)
         window.removeRetainedMention(messageIdHex)
         timelineItemsById.remove(itemId)

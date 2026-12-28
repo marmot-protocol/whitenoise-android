@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The still images of the newest rows on [records], newest first and at most [maxAttachments]. These are the rows an
- * opened conversation shows first. Animated and video media keep their own decoders, so they are not read here.
+ * The still images and video posters of the newest rows on [records], newest first and at most [maxAttachments]. These
+ * are the rows an opened conversation shows first. Animated images keep their own decoder, so they are not read here.
  */
 internal fun initialPresentationThumbnailTargets(
     records: List<TimelineMessageRecordFfi>,
@@ -30,17 +30,18 @@ internal fun initialPresentationThumbnailTargets(
         .sortedWith(NEWEST_TIMELINE_RECORD_FIRST)
         .asSequence()
         .flatMap { record ->
-            visibleStillImages(record).map { (index, reference) ->
+            visibleStillFrames(record).map { (index, reference) ->
                 InitialThumbnailTarget(record.messageIdHex, index, reference)
             }
         }.take(maxAttachments.coerceAtLeast(0))
         .toList()
 
 /**
- * The still images [record]'s bubble actually shows: its photos and videos in protocol order, cut to the album's
- * visible frames before animated and video media are dropped, so a hidden album photo never takes a visible one's read.
+ * The still frames [record]'s bubble actually shows: its photos and video posters in protocol order, cut to the album's
+ * visible frames before animated media are dropped, so a hidden album photo never takes a visible one's read. A video
+ * poster is read here so a clip on the phone shows its picture and length without being copied out (#5974).
  */
-private fun visibleStillImages(record: TimelineMessageRecordFfi) =
+private fun visibleStillFrames(record: TimelineMessageRecordFfi) =
     MessageAttachments
         .accepted(record.media)
         .filter { (_, reference) ->
@@ -49,8 +50,11 @@ private fun visibleStillImages(record: TimelineMessageRecordFfi) =
         .take(MAX_VISIBLE_GALLERY_FRAMES)
         .asSequence()
         .filter { (_, reference) ->
-            MediaReferenceSupport.isImageMedia(reference) &&
-                MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
+            MediaReferenceSupport.isVideoMedia(reference) ||
+                (
+                    MediaReferenceSupport.isImageMedia(reference) &&
+                        MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
+                )
         }
 
 /** The single-flight registry key of one attachment frame: `messageId#index`. */
@@ -221,16 +225,19 @@ private suspend fun ConversationController.warmSingleDisplayThumbnail(
                     }
                 } &&
                 appState.displayThumbnailRequestCurrent(entry.request)
-        recordDisplayThumbnailReadOutcome(hit = retained)
-        if (retained) {
-            val warmed = checkNotNull(candidate)
-            cacheThumbnail(
-                entry.target.messageIdHex,
-                entry.target.attachmentIndex,
-                warmed.bitmap,
-                warmed.maxEdgePx,
-            )
-            published = warmed
+        val cached =
+            retained &&
+                cacheThumbnail(
+                    entry.target.messageIdHex,
+                    entry.target.attachmentIndex,
+                    checkNotNull(candidate).bitmap,
+                    candidate.maxEdgePx,
+                    entry.request.generation.bodyToken,
+                    candidate.durationMs,
+                )
+        recordDisplayThumbnailReadOutcome(hit = cached)
+        if (cached) {
+            published = candidate
         } else {
             candidate?.bitmap?.recycle()
         }

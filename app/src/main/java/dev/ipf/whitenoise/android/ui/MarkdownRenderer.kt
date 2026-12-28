@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -157,6 +158,7 @@ internal fun MarkdownMessageBody(
             onWebLinkActivated = onWebLinkActivated,
             inAppLinks = inAppLinks,
             onConfirmLink = { pendingLink = it },
+            onCopyLink = onCopyLink,
         )
     val bodyContext =
         rememberMarkdownBodyContext(
@@ -173,10 +175,10 @@ internal fun MarkdownMessageBody(
         LocalMarkdownLinkTextLayoutReporter provides onLinkTextLayoutChanged,
         LocalMarkdownLinkCopyHandler provides onCopyLink,
         LocalTtsSentenceActions provides ttsSentenceActions,
-        LocalTtsLeafHighlightResolver provides ttsLeafHighlightResolver,
+        LocalTtsLeafHighlights provides rememberTtsLeafHighlights(ttsLeafHighlightResolver),
         LocalMessageSearchHighlight provides searchHighlight,
         LocalTtsReadAloudHighlightStyle provides ttsReadAloudHighlightStyle,
-        LocalTtsSentenceLayoutReporter provides ttsSentenceLayoutReporter,
+        LocalTtsSentenceLayoutReporter provides rememberTtsSentenceLayoutRelay(ttsSentenceLayoutReporter),
     ) {
         MarkdownBlockList(
             blocks = document.blocks,
@@ -265,9 +267,6 @@ internal val LocalSelectableTextLayoutReporter =
 internal val LocalTtsSentenceActions = staticCompositionLocalOf<TtsSentenceActions?> { null }
 
 internal val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighlight?> { null }
-
-internal val LocalTtsLeafHighlightResolver =
-    compositionLocalOf<TtsLeafHighlightResolver?> { null }
 
 internal val LocalTtsReadAloudHighlightStyle =
     compositionLocalOf<TtsReadAloudHighlightStyle?> { null }
@@ -451,20 +450,6 @@ internal fun markdownCopyLinkLabels(
         label
     }
 }
-
-internal fun markdownLinkDestination(annotation: LinkAnnotation): String? =
-    when (annotation) {
-        is LinkAnnotation.Url -> parsedOpenableMarkdownLink(annotation.url)?.destination
-        is LinkAnnotation.Clickable ->
-            when {
-                annotation.tag.startsWith(CONFIRM_LINK_TAG_PREFIX) ->
-                    parsedOpenableMarkdownLink(annotation.tag.removePrefix(CONFIRM_LINK_TAG_PREFIX))?.destination
-                annotation.tag.startsWith(APP_LINK_TAG_PREFIX) ->
-                    inAppMarkdownLink(annotation.tag.removePrefix(APP_LINK_TAG_PREFIX))
-                else -> null
-            }
-        else -> null
-    }
 
 /**
  * Lays out sibling [blocks] with paragraph spacing and authored blank lines, eliding past the sibling cap and
@@ -768,6 +753,8 @@ private fun MarkdownCodeBlockView(
     var viewportWidthPx by remember { mutableIntStateOf(0) }
     val sentenceReporter =
         rememberMarkdownCodeHorizontalFollowReporter(scrollState, leafId, text, layoutResult, viewportWidthPx)
+    val shape = RoundedCornerShape(Radii.sm)
+    val background = if (useDecorativeBackground) LocalContentColor.current.copy(alpha = 0.08f) else Color.Transparent
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Ltr,
@@ -777,14 +764,9 @@ private fun MarkdownCodeBlockView(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .background(
-                        if (useDecorativeBackground) {
-                            LocalContentColor.current.copy(alpha = 0.08f)
-                        } else {
-                            Color.Transparent
-                        },
-                        RoundedCornerShape(Radii.sm),
-                    ).padding(horizontal = Dimens.spaceMd, vertical = Dimens.spaceSm),
+                    .background(background, shape)
+                    .clip(shape)
+                    .padding(vertical = Dimens.spaceSm),
         ) {
             MarkdownBodyText(
                 leafId = leafId,
@@ -799,7 +781,8 @@ private fun MarkdownCodeBlockView(
                     Modifier
                         .onSizeChanged { viewportWidthPx = it.width }
                         .codeOverflowFade(scrollState)
-                        .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0),
+                        .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                        .padding(horizontal = MARKDOWN_CODE_CONTENT_INSET),
             )
         }
     }
@@ -1291,8 +1274,8 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                         markdownAutolinkAnnotation(parsedLink, inline.url, verdict, ctx.linkStyle, ctx.linkListener)
                     withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
-                    // Non-allowlisted or misclassified URIs stay visible but inert.
-                    append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
+                    // Other URIs stay visible but never open; a relay address copies when tapped.
+                    appendRelayAutolinkOrText(inline, ctx.linkStyle, ctx.linkListener)
                 }
             }
             is MarkdownInlineFfi.Timestamp -> appendMarkdownTimestamp(inline)
@@ -1462,11 +1445,15 @@ private fun AnnotatedString.Builder.appendMarkdownLink(
     // A web link labelled with a carded reference keeps its label, or it would vanish from the prose (#3317).
     val ctx = linkCtx.withoutHiding()
     // Images have no verdict. A Link, including one with a blocked destination, always has one.
-    val visible = children.ifEmpty { listOf(MarkdownInlineFfi.Text(dest.trim())) }
-    if (verdict == MarkdownLinkVerdictFfi.Inert) {
-        append(markdownSafeDisplayText(markdownInlinePlainText(visible), Int.MAX_VALUE))
+    val labelled = children.ifEmpty { listOf(MarkdownInlineFfi.Text(dest.trim())) }
+    val inert = verdict == MarkdownLinkVerdictFfi.Inert
+    val relay = inert && markdownRelayAddress(dest, classification) != null
+    if (inert && !relay) {
+        append(markdownSafeDisplayText(markdownInlinePlainText(labelled), Int.MAX_VALUE))
         return
     }
+    // A relay label is plain text, so an image or link inside it adds no second copy or open target.
+    val visible = if (relay) listOf(MarkdownInlineFfi.Text(markdownInlinePlainText(labelled))) else labelled
     val annotation =
         markdownLabeledLinkAnnotation(dest, classification, verdict, visible, ctx.linkStyle, ctx.linkListener)
     if (annotation != null) {

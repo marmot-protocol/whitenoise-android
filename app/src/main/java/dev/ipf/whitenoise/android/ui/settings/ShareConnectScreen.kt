@@ -97,7 +97,7 @@ private object ShareConnectDefaults {
  * Share & Connect for the active profile: identity, copyable public key, QR code and the scanner that opens a scanned
  * profile through the production profile presentation.
  */
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // One account-owned route and scanner receipt.
+@Suppress("LongMethod", "CyclomaticComplexMethod") // One account-owned route and scanner receipt.
 @Composable
 internal fun ShareConnectScreen(
     appState: WhiteNoiseAppState,
@@ -257,7 +257,6 @@ private fun shareProfileUrl(
 
 /** Hosts the active Share & Connect QR scanner while the screen owns the current session. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ShareConnectScannerHost(
     scanSession: Long?,
     ownsScreen: () -> Boolean,
@@ -309,7 +308,7 @@ internal data class ShareConnectProfile(
 )
 
 /** Share & Connect: the shared top bar with a share action, identity column and pinned scan button. */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList") // Single visual surface with one anchored share menu.
+@Suppress("LongMethod") // Single visual surface with one anchored share menu.
 @Composable
 internal fun ShareConnectContent(
     profile: ShareConnectProfile,
@@ -361,7 +360,7 @@ internal fun ShareConnectContent(
  * Top-bar Share action: the trigger and its anchored menu with Share profile URL, Share profile card and Save to
  * Gallery. Any export disables the trigger and every export entry, and a save announces Saving to TalkBack.
  */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList") // One trigger, its busy semantics and its menu rows.
+@Suppress("LongMethod") // One trigger, its busy semantics and its menu rows.
 @Composable
 private fun ShareConnectShareAction(
     pictureShareInProgress: Boolean,
@@ -462,7 +461,7 @@ private fun rememberShareConnectMenuExpanded(exporting: Boolean): MutableState<B
 }
 
 /** Avatar, name, address, copy capsule, QR card and caption, centered in a scrolling column. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 private fun ShareProfileContent(
     profile: ShareConnectProfile,
@@ -541,7 +540,6 @@ private fun ShareProfileContent(
 }
 
 /** Keeps the scan result visible beside the next scan action when the scanner closes. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ShareConnectBottomAction(
     scanInvalid: Boolean,

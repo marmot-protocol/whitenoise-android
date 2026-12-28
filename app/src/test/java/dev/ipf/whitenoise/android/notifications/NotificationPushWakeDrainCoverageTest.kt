@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.requiredSection
 import dev.ipf.whitenoise.android.state.postBeforeNotificationEnrichment
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,6 +14,8 @@ import org.junit.Test
 private const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state"
 private const val SERVICE_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
+private const val PUSH_SYNC_STORE_PATH =
+    "src/main/java/dev/ipf/whitenoise/android/notifications/PushTokenStoreRegistrationSync.kt"
 private const val SUPERVISOR_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationRuntimeSupervisor.kt"
 
@@ -192,27 +195,29 @@ class NotificationPushWakeDrainCoverageTest {
             val bootstrap = serviceFunctionBody("runSupervisedBootstrap")
             assertTrue(
                 "runSupervisedBootstrap must delegate the bootstrap loop directly to NotificationBootstrapCoordinator",
-                "NotificationBootstrapCoordinator(bootstrapHost(appState, recoveryGeneration)).run(" in bootstrap &&
+                "NotificationBootstrapCoordinator(bootstrapHost(appState)).run(" in bootstrap &&
                     "while (" !in bootstrap,
             )
             val host = serviceFunctionBody("bootstrapHost")
             listOf(
-                "backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled",
                 "capabilityFallbackRequests",
                 "durablePushSyncPending()",
-                "superviseRuntimeAttempt(appState, recoveryGeneration, trigger)",
+                "superviseRuntimeAttempt(appState, trigger)",
                 "application.notifyCapabilityFallbackStarted(generations)",
                 "application.notifyCapabilityFallbackUnavailable(generations)",
-                "appState.onBackgroundConnectionRuntimeExhausted()",
+                "nextRound.onRoundStarted()",
+                "nextRound.onRoundEnded()",
+                "override suspend fun awaitNextStart() = nextRound.await()",
+                "appState.notificationDelivery.connectionStalled = stalled",
                 "recordPendingPushWakeCatchUpAfterStop()",
                 "foreground.releaseConnection(startId)",
             ).forEach { expected ->
                 assertTrue("bootstrapHost must wire $expected", expected in host)
             }
             val durableSync =
-                appModuleSource(SERVICE_PATH).requiredSection(
-                    "private suspend fun durablePushSyncPending(",
-                    "private suspend fun startNotificationRuntimeForTrigger(",
+                appModuleSource(PUSH_SYNC_STORE_PATH).requiredSection(
+                    "internal suspend fun durablePushSyncPending(",
+                    ".getOrDefault(false)",
                 )
             assertTrue(
                 "durableNativePushRegistrationSyncPending must read PushTokenStore off-main",
@@ -233,7 +238,7 @@ class NotificationPushWakeDrainCoverageTest {
                 )
             assertTrue(
                 "superviseRuntimeAttempt must preserve deferred push outcomes and gate sync on started runtime",
-                ".superviseAttempt(" in attempt &&
+                ".superviseConnectionRound(" in attempt &&
                     "val runtimeStarted = startNotificationRuntimeForTrigger(appState, trigger)" in attempt &&
                     "if (runtimeStarted) drainPendingNativePushRegistrationSync(appState)" in attempt,
             )
@@ -254,8 +259,10 @@ class NotificationPushWakeDrainCoverageTest {
                     override var completedPushWakeGeneration = 0L
                     override var pendingUserOwnedStart = false
                     override val pendingNativePushRegistrationSync = false
-                    override val backgroundConnectionEnabled = false
                     override val capabilityFallbackRequests = requests
+
+                    /** Keep connected is never chosen for this host. */
+                    override suspend fun keepConnectedMayRun() = false
 
                     override suspend fun superviseAttempt(trigger: ForegroundStartTrigger) =
                         supervisor.superviseAttempt(
@@ -273,7 +280,11 @@ class NotificationPushWakeDrainCoverageTest {
                         unavailable += generations
                     }
 
-                    override fun onUserOwnedRuntimeExhausted() = Unit
+                    /** These cases do not look at the stalled state. */
+                    override fun onConnectionStalled(stalled: Boolean) = Unit
+
+                    /** No further start command arrives in these cases. */
+                    override suspend fun awaitNextStart() = awaitCancellation()
 
                     override fun recordPendingPushWakeCatchUp() = Unit
 

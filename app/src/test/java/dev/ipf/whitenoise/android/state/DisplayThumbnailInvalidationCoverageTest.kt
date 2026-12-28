@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,18 +28,18 @@ class DisplayThumbnailInvalidationCoverageTest {
     @Test
     fun deletionAndBackgroundMaintenanceReachDerivativeCleanup() {
         val root = "src/main/java/dev/ipf/whitenoise/android/state/"
-        val controller = appModuleSource(root + "ConversationController.kt")
+        val controller = appModuleSource(root + "ConversationControllerBatchDelete.kt")
         val appState = appModuleSource(root + "AppState.kt")
         val notificationContent = appModuleSource(root + "AppStateNotificationContent.kt")
         val retention = appModuleSource(root + "DisplayThumbnailRetention.kt")
         assertTrue(
             controller
-                .substringAfter("internal suspend fun deleteMessageResult(")
+                .substringAfter("internal suspend fun ConversationController.deleteMessageResult(")
                 .substringBefore("internal fun")
                 .contains("deleteMessageForEveryone("),
         )
         val localDelete = retention.substringAfter("fun ConversationController.deleteMessageForEveryone(")
-        val commitLocked = localDelete.substringAfter("withGroupCommitLock(").substringBefore("\n    }\n")
+        val commitLocked = localDelete.substringAfter("withGroupCommitLock(").substringBefore("\n        }\n")
         assertTrue(
             "Local delete must run the native delete and fence derivatives inside the commit lock",
             "deleteNative()" in commitLocked && "fenceMessageDisplayThumbnails(" in commitLocked,
@@ -49,11 +50,14 @@ class DisplayThumbnailInvalidationCoverageTest {
             "removeDeletedMessageMedia(" !in commitLocked &&
                 "removeDeletedMessageMedia(" in localDelete.substringBefore("\n}\n"),
         )
+        val nativeDelete = commitLocked.substringAfter("deleteNative()")
         assertTrue(
-            notificationContent
-                .substringAfter("private fun WhiteNoiseAppState.handleNotificationContentEvent(")
-                .substringBefore("private suspend fun WhiteNoiseAppState.reconcileConversationNotificationCards(")
-                .contains("removeDeletedMessageMedia("),
+            "A committed delete must stop share backs before anything else, until its cleanup ends",
+            nativeDelete.trimStart().startsWith("deletion.oweCleanup()") &&
+                "DeletedMessageCleanups.end()" in localDelete.substringBefore("\n}\n"),
+        )
+        assertTrue(
+            "removeDeletedMessageMedia(" in notificationContent.functionBody("handleNotificationContentEvent"),
         )
         assertTrue(
             appModuleSource(root + "AppStateRetentionSweep.kt")
@@ -62,12 +66,10 @@ class DisplayThumbnailInvalidationCoverageTest {
                 .contains("scheduleDisplayThumbnailReconciliation().join()"),
         )
         assertTrue(appState.contains("bootstrapCompleted = true\n            scheduleDisplayThumbnailReconciliation()"))
-        assertTrue(
-            appState
-                .substringAfter("fun setAppInForeground(")
-                .substringBefore("fun ")
-                .contains("scheduleForegroundDisplayThumbnailReconciliation()"),
-        )
+        assertTrue("scheduleForegroundMaintenance()" in appState.functionBody("setAppInForeground"))
+        val foreground = appModuleSource(root + "AppStateForegroundMaintenance.kt")
+        val maintenance = foreground.functionBody("scheduleForegroundMaintenance")
+        assertTrue("scheduleForegroundDisplayThumbnailReconciliation()" in maintenance)
     }
 
     /** A decoder may still read an original until its removal finishes, so derivatives must be fenced last. */

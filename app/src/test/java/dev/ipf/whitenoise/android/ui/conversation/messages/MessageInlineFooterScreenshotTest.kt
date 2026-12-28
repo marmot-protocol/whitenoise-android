@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,7 +57,7 @@ private const val CHANNEL_TOLERANCE = 2.5f / 255f
  */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class MessageInlineFooterScreenshotTest : ShotsComposeV2Test() {
-    /** Light theme: every delivery state on an own bubble, another sender's bubble and media. */
+    /** Light theme: every delivery state on an own bubble and another sender's bubble. */
     @Test fun footerStatusMatrixLight() {
         renderMatrix(darkTheme = false, amoled = false)
         capture("message_footer_status_matrix_light")
@@ -110,13 +109,6 @@ class MessageInlineFooterScreenshotTest : ShotsComposeV2Test() {
         val ratio = contrastRatio(disc.compositeOver(tightFill).opaqueArgb(), tightFill.opaqueArgb())
         assertTrue("a tight fill must back off past the target alpha", disc.alpha > footer.alpha * 0.6f)
         assertTrue("disc contrast $ratio is below the non-text floor", ratio >= WCAG_NON_TEXT_CONTRAST)
-    }
-
-    /** The media scrim chip keeps its white-on-black footer readable at the softened alpha. */
-    @Test fun sentDiscStaysReadableOnTheMediaScrim() {
-        val disc = sentDeliveryDiscColor(Color.White, Color.Black)
-        val ratio = contrastRatio(disc.compositeOver(Color.Black).opaqueArgb(), Color.Black.opaqueArgb())
-        assertTrue("media chip disc contrast $ratio is below the non-text floor", ratio >= WCAG_NON_TEXT_CONTRAST)
     }
 
     /**
@@ -363,7 +355,6 @@ class MessageInlineFooterScreenshotTest : ShotsComposeV2Test() {
                     ) {
                         FooterStates(mine = true)
                         FooterStates(mine = false)
-                        MediaFooterChip()
                     }
                 }
             }
@@ -394,13 +385,6 @@ class MessageInlineFooterScreenshotTest : ShotsComposeV2Test() {
                     )
                 }
             }
-        }
-    }
-
-    @Composable
-    private fun MediaFooterChip() {
-        Box(modifier = Modifier.size(width = 200.dp, height = 60.dp)) {
-            MediaFooterOverlay(timeText = "12:45", showStatus = true, status = MessageStatus.Sent)
         }
     }
 

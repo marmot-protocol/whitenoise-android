@@ -124,6 +124,14 @@
           "CON-060",
           "CON-064"
         ]
+      },
+      {
+        "surface": "chat_info.agent_activity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+        "anchor": "fun detailsEntry(beforeOpen: () -> Unit)",
+        "test_ids": [
+          "CON-060"
+        ]
       }
     ]
   },

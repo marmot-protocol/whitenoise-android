@@ -21,6 +21,14 @@
         ]
       },
       {
+        "surface": "Refuse outgoing private key text or captions before creating a forward transport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppForwarding.kt",
+        "anchor": "messages.any { it.containsOutgoingSecret() }",
+        "test_ids": [
+          "SEC-023"
+        ]
+      },
+      {
         "surface": "Clear destination context when the forward result is dismissed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppForwarding.kt",
         "anchor": "fun dismiss(",

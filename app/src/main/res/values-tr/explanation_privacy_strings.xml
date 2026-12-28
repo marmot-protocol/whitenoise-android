@@ -58,7 +58,7 @@
     <string name="explanation_privacy_audit_refresh">Denetim günlüğü teslimatının geçerli durumunu yeniden kontrol eder.</string>
     <string name="explanation_privacy_audit_retention">Denetim günlüklerinin bu cihazda ne kadar kalacağını seçer. Daha kısa bir süre seçmek onayını ister, sonra bu cihazdaki daha eski günlükleri, yüklenmeyi bekleyenler dahil siler.</string>
     <string name="explanation_privacy_blocked_unblock">Bu kişinin engelini kaldırır. Satıra dokunmak, engel kaldırmayı yalnızca bu kişi için başlatır.</string>
-    <string name="explanation_privacy_conversation_mute">Bu sohbette sıradan mesaj uyarılarını sessize alır. Doğrudan bahsetmeler yine de seni uyarabilir. Sıradan uyarıları yeniden almak için kapat.</string>
+    <string name="explanation_privacy_conversation_mute">Bahsetmeler dahil bu sohbetin tüm bildirimlerini susturur. Yeniden bildirim almak için kapatın. Yalnızca bahsetmeleri almak için bunu kapalı tutun ve yalnızca “Bahsetmeler” seçeneğini açık bırakın.</string>
     <string name="explanation_privacy_conversation_vibration">Bu sohbetteki yeni mesajlar için titreşim desenlerini açar. Seçmeden önce her deseni bir kez deneyebilirsin.</string>
     <string name="explanation_privacy_conversation_alert">Bu uyarı kategorisini bu cihazda bu sohbet için açar veya kapatır. Aşağıdaki satır, Android\'in kategoriyi engellediğini veya sohbetin sessize alındığını söyler.</string>
     <string name="explanation_privacy_conversation_category">Bu sohbetteki bu kategori için Android ses ve bildirim ayarlarını açar. Aşağıdaki satır, bu sohbetin kendi ayarı mı olduğunu yoksa genel varsayılanı mı kullandığını gösterir.</string>

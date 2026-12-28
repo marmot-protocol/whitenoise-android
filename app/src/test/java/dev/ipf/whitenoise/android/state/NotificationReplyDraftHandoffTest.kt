@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationReplyDraft
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -370,6 +371,31 @@ class NotificationReplyDraftHandoffTest {
             assertEquals("partial", fixture.store.get("account-b", "group-b"))
         }
 
+    /** A start that fails leaves the held reply for the next time its chat opens. */
+    @Test
+    fun replyHeldThroughAFailedStartIsRecoveredWhenItsChatOpens() =
+        runTest {
+            val fixture = fixture()
+            val start = runCatching { fixture.handoff.stageWhenReady(target("partial"), 1_000L) { error("no start") } }
+            assertTrue(start.isFailure)
+            assertEquals(0, fixture.gateway.attempts)
+            fixture.handoff.retryPending("account-b", "group-b")
+            advanceUntilIdle()
+            assertEquals("partial", fixture.store.get("account-b", "group-b"))
+        }
+
+    /** The fixture's account stays usable, like one signed in again, and still must not get the old reply. */
+    @Test
+    fun accountRemovalDuringTheStartDropsTheHeldReply() =
+        runTest {
+            val fixture = fixture()
+            val removeAccount: suspend () -> Unit = { fixture.handoff.removeAccount("account-b") }
+            assertFalse(fixture.handoff.stageWhenReady(target("private"), 1_000L, removeAccount))
+            fixture.handoff.retryPending("account-b", "group-b")
+            advanceUntilIdle()
+            assertEquals(0, fixture.gateway.attempts)
+        }
+
     @Test
     fun retainedFailedComposerEditBlocksStaleNativeHydrationUntilMergeRecoversIt() =
         runTest {
@@ -441,7 +467,12 @@ private class DraftHandoffFixture(
     var failures = 0
 }
 
-private class HandoffDraftGateway : MessageDraftGateway {
+/** The app's draft repository over [gateway], by default an empty working store. */
+internal fun handoffDraftRepository(gateway: HandoffDraftGateway = HandoffDraftGateway()): MessageDraftRepository =
+    MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), Dispatchers.IO)
+
+/** An in-memory draft store whose reads and saves can be made to fail. */
+internal class HandoffDraftGateway : MessageDraftGateway {
     val drafts = mutableMapOf<Pair<String, String>, MessageDraftFfi>()
     var saves = 0
     var failAfterSave = false
@@ -451,6 +482,7 @@ private class HandoffDraftGateway : MessageDraftGateway {
     var failBeforeSaveCount = 0
     var attempts = 0
     var onNextRead: (() -> Unit)? = null
+    var onSaved: () -> Unit = {}
 
     override fun read(
         accountRef: String,
@@ -485,6 +517,7 @@ private class HandoffDraftGateway : MessageDraftGateway {
         saves += 1
         val draft = MessageDraftFfi(groupIdHex, content, replyToMessageIdHex, mediaAttachments, 1L, 2L)
         drafts[accountRef to groupIdHex] = draft
+        onSaved()
         if (failAfterSave) {
             failAfterSave = false
             if (failReadAfterCommit) failReads = 1

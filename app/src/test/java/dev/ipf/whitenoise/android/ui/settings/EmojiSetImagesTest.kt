@@ -23,7 +23,7 @@ class EmojiSetImagesTest {
     @Test fun remoteSetLoadsNothingUntilRequested() =
         runTest {
             val source = RecordingSource()
-            val images = EmojiSetImages(set(3), source, art)
+            val images = EmojiSetImages(set(3), source, ACCOUNT, art)
             images.load("e0")
             images.loadCover()
             assertEquals("No host is contacted before consent", emptyList<String>(), source.calls)
@@ -41,7 +41,7 @@ class EmojiSetImagesTest {
             val base = set(2)
             val source = RecordingSource()
             val images =
-                EmojiSetImages(base.copy(installed = installed(base.eventIdHex, update = false)), source, art)
+                EmojiSetImages(base.copy(installed = installed(base.eventIdHex, update = false)), source, ACCOUNT, art)
             assertTrue("The installed version needs no consent", images.requested)
             images.load("e1")
             images.loadCover()
@@ -50,7 +50,8 @@ class EmojiSetImagesTest {
 
     @Test fun updateAvailableStaysRemoteAndAsksAgain() {
         val base = set(2)
-        val images = EmojiSetImages(base.copy(installed = installed("older", update = true)), RecordingSource(), art)
+        val outdated = base.copy(installed = installed("older", update = true))
+        val images = EmojiSetImages(outdated, RecordingSource(), ACCOUNT, art)
         assertFalse(images.local)
         assertFalse(images.requested)
     }
@@ -59,7 +60,7 @@ class EmojiSetImagesTest {
         runTest {
             val gate = CompletableDeferred<Unit>()
             val source = RecordingSource(hold = gate)
-            val images = EmojiSetImages(set(1), source, art).apply { request() }
+            val images = EmojiSetImages(set(1), source, ACCOUNT, art).apply { request() }
             val job = launch { images.load("e0") }
             runCurrent()
             assertEquals(EmojiSetImage.Loading, images["e0"])
@@ -73,7 +74,7 @@ class EmojiSetImagesTest {
 
     @Test fun failedRemoteTileRetriesButLocalOneDoesNot() =
         runTest {
-            val remote = EmojiSetImages(set(1), RecordingSource(failing = true), art).apply { request() }
+            val remote = EmojiSetImages(set(1), RecordingSource(failing = true), ACCOUNT, art).apply { request() }
             remote.load("e0")
             assertEquals(EmojiSetImage.Failed, remote["e0"])
             remote.retry("e0")
@@ -84,6 +85,7 @@ class EmojiSetImagesTest {
                 EmojiSetImages(
                     base.copy(installed = installed(base.eventIdHex, update = false)),
                     RecordingSource(failing = true),
+                    ACCOUNT,
                     art,
                 )
             local.load("e0")
@@ -95,7 +97,7 @@ class EmojiSetImagesTest {
         runTest {
             val gate = CompletableDeferred<Unit>()
             val source = RecordingSource(hold = gate)
-            val images = EmojiSetImages(set(8), source, art).apply { request() }
+            val images = EmojiSetImages(set(8), source, ACCOUNT, art).apply { request() }
             repeat(8) { launch { images.load("e$it") } }
             runCurrent()
             assertEquals(4, source.calls.size)
@@ -106,7 +108,7 @@ class EmojiSetImagesTest {
 
     @Test fun decodedImagesAreBounded() =
         runTest {
-            val images = EmojiSetImages(set(200), RecordingSource(), art).apply { request() }
+            val images = EmojiSetImages(set(200), RecordingSource(), ACCOUNT, art).apply { request() }
             repeat(200) { images.load("e$it") }
             val ready = (0 until 200).count { images["e$it"] is EmojiSetImage.Ready }
             assertEquals(160, ready)
@@ -118,7 +120,7 @@ class EmojiSetImagesTest {
 
     @Test fun cacheKeepsAllTilesThatAreStillAttached() =
         runTest {
-            val images = EmojiSetImages(set(161), RecordingSource(), art).apply { request() }
+            val images = EmojiSetImages(set(161), RecordingSource(), ACCOUNT, art).apply { request() }
             repeat(161) {
                 images.attach("e$it")
                 images.load("e$it")
@@ -169,6 +171,8 @@ class EmojiSetImagesTest {
         }
     }
 }
+
+private const val ACCOUNT = "alice"
 
 private val art: suspend (ByteArray) -> EmojiArt? = { EmojiArt.Bundled(R.drawable.ic_category) }
 

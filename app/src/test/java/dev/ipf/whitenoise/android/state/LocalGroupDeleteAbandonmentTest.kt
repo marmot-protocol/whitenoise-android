@@ -8,15 +8,11 @@ import dev.ipf.whitenoise.android.ui.chats.ChatDepartureUi
 import dev.ipf.whitenoise.android.ui.chats.PendingChatDeparture
 import dev.ipf.whitenoise.android.ui.chats.abandonmentDepartureCallbacks
 import dev.ipf.whitenoise.android.ui.chats.departureCallbacks
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.job
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,23 +81,18 @@ class LocalGroupDeleteAbandonmentTest {
     /** A committed DM forget whose Android cleanup fails still closes the chat and repairs from the journal only. */
     @Test
     fun dmAbandonmentCleanupFailureClosesTheChatAndNeverReplaysTheForget() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("selectedMessageDraft")
-                val conversation = conversation(fixture, isDm = true)
-                assertTrue("a committed forget must close the old conversation", conversation.forgetGroupLocal())
-                assertTrue(fixture.state.localGroupDeleteCleanupJournal.hasPending())
-                fixture.failureMethod.set(null)
-                fixture.state.reconcilePendingLocalGroupDeleteCleanups()
-                assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
-                // A repeated confirm reads the absent row and reports the reset instead of forgetting again.
-                assertTrue(conversation.forgetGroupLocal())
-                assertEquals(1, fixture.calls.count { it == "forgetGroupLocal" })
-                assertGlobalNotice(fixture, R.string.toast_chat_already_abandoned)
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("selectedMessageDraft")
+            val conversation = conversation(fixture, isDm = true)
+            assertTrue("a committed forget must close the old conversation", conversation.forgetGroupLocal())
+            assertTrue(fixture.state.localGroupDeleteCleanupJournal.hasPending())
+            fixture.failureMethod.set(null)
+            fixture.state.reconcilePendingLocalGroupDeleteCleanups()
+            assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
+            // A repeated confirm reads the absent row and reports the reset instead of forgetting again.
+            assertTrue(conversation.forgetGroupLocal())
+            assertEquals(1, fixture.calls.count { it == "forgetGroupLocal" })
+            assertGlobalNotice(fixture, R.string.toast_chat_already_abandoned)
         }
 
     /** The chat-list row action uses the same forget and journal, removing the row without any departure. */

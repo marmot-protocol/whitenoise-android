@@ -41,7 +41,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -76,6 +75,7 @@ import kotlin.coroutines.CoroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class MarmotTransferDispatcherIsolationCoverageTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val createdStates = mutableListOf<WhiteNoiseAppState>()
 
     /** Binds Main to Robolectric's Looper and resets shared group avatar state before each test. */
     @Before
@@ -85,11 +85,11 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
     }
 
-    /** Restores Main dispatcher and clears avatar caches after each test. */
+    /** Joins each state's scopes while the looper still runs, then restores Main and clears avatar caches. */
     @After
     fun tearDown() {
         GroupAvatarImageLoader.clear()
-        Dispatchers.resetMain()
+        runBlocking { completeWithMainLooper { joinScopesAndResetMain(*createdStates.toTypedArray()) } }
     }
 
     /**
@@ -398,6 +398,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         val set = fixtureEmojiSet()
         emojiBackend.sets(null)
         emojiBackend.discover(null)
+        emojiBackend.userList()
         emojiBackend.fetch("coord")
         emojiBackend.current(set.coordinate)
         emojiBackend.cover(set)
@@ -470,7 +471,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
             marmotIoDispatcher = marmotIoDispatcher,
             marmotTransferDispatcher = marmotTransferDispatcher,
             preferences = prefs,
-        )
+        ).also { createdStates += it }
     }
 
     /** Runs [block] off `runBlocking`'s children and idles Robolectric's Main looper until it finishes. */
@@ -493,6 +494,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                 "downloadGroupBlossomImage",
                 "uploadProfileImage",
                 "syncEmojiSets",
+                "userEmojiList",
                 "fetchEmojiSet",
                 "fetchEmojiSetCover",
                 "fetchEmojiSetAsset",
@@ -507,6 +509,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                 "parseMarkdown",
                 "sendTextWithClientToken",
                 "markTimelineMessageRead",
+                "chatListRow",
                 "groupDetails",
                 "localSendStatus",
                 "sendPreparedMediaWithClientToken",
@@ -540,9 +543,8 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                 "state/GroupLocalRemoval.kt" to listOf("marmotTransfer { catchUpAccounts() }"),
                 "state/AppReviewDemoNative.kt" to
                     listOf("appState.marmotTransfer(MarmotTraceSection.CATCH_UP) { catchUpAccounts() }"),
-                "state/AppStateNotificationContent.kt" to listOf("marmotTransfer {"),
-                "ui/common/GroupAvatar.kt" to
-                    listOf("appState.marmotTransfer { downloadGroupBlossomImage(", "appState.marmotTransfer {"),
+                "state/GroupPictureDownload.kt" to
+                    listOf("marmotTransfer {", "if (mayStart()) downloadGroupBlossomImage("),
                 "state/ViewerGroupImageCommit.kt" to
                     listOf("appState.marmotTransfer { downloadGroupBlossomImage("),
                 "state/AppProfileSignUp.kt" to listOf("appState.marmotTransfer { uploadProfileImage("),

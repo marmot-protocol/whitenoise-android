@@ -205,10 +205,50 @@ class NotificationCandidateGateTest {
         }
     }
 
+    /** A hide list unreadable on the first attempt is read again, and the candidate rings once it opens (#5909). */
+    @Test
+    fun unreadableHideListIsRetriedAndRingsOnceReadable() {
+        val answers = ArrayDeque(listOf(null, emptyList<String>()))
+        val host = FakeHost(hiddenRead = { answers.removeFirst() })
+
+        assertEquals(NotificationCandidateState.Unread, host.stateOf(message()))
+        assertEquals(2, host.hiddenReads.get())
+    }
+
+    /** An unread message whose hide list stays unreadable through every attempt is told apart from Unknown (#5909). */
+    @Test
+    fun anUnreadMessageBehindAnUnreadableHideListIsToldApart() {
+        val host = FakeHost(hiddenRead = { null })
+
+        assertEquals(NotificationCandidateState.UnreadHiddenListUnavailable, host.stateOf(message()))
+        assertEquals(2, host.hiddenReads.get())
+    }
+
+    /** MDK's own state settles a candidate without the hide list, on the first attempt. */
+    @Test
+    fun anUnreadableHideListStillSettlesWhatMdkKnows() {
+        val page = listOf(record(MESSAGE_ID, 12uL))
+        val read = FakeHost(hiddenRead = { null }, row = row(marker = MESSAGE_ID), pages = { page })
+        assertEquals(NotificationCandidateState.Read, read.stateOf(message()))
+        val pending = FakeHost(hiddenRead = { null }, row = row(pending = true), groupPending = { true })
+        assertEquals(NotificationCandidateState.PendingInvite, pending.stateOf(message()))
+        assertEquals(listOf(1, 1), listOf(read, pending).map { it.hiddenReads.get() })
+    }
+
+    /** When MDK cannot be read either, nothing is known about the message. */
+    @Test
+    fun anUnreadableHideListAndChatIsUnknown() {
+        val host = FakeHost(hiddenRead = { null }, rowRead = { error("unreadable") })
+
+        assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
+        assertEquals(2, host.rowReads.get())
+    }
+
     /** A host whose reads answer from fixed state and count every call. */
     private inner class FakeHost(
         private val removed: Set<String> = emptySet(),
         private val hidden: List<String> = emptyList(),
+        private val hiddenRead: (() -> List<String>?)? = null,
         private val row: ChatListRowFfi? = row(),
         private val rowRead: (() -> ChatListRowFfi?)? = null,
         private val groupPending: () -> Boolean = { false },
@@ -227,10 +267,14 @@ class NotificationCandidateGateTest {
             messageIdHex: String,
         ) = messageIdHex in removed
 
+        /** [hiddenRead]'s answer, null while the store is unreadable, or the fixed hidden ids, counting the read. */
         override fun hiddenMessageIds(
             accountRef: String,
             groupIdHex: String,
-        ): Collection<String> = hidden.also { hiddenReads.incrementAndGet() }
+        ): Collection<String>? {
+            hiddenReads.incrementAndGet()
+            return if (hiddenRead == null) hidden else hiddenRead.invoke()
+        }
 
         /** The fixed row, or [rowRead]'s answer, counting the read. */
         override suspend fun chatListRow(
@@ -253,6 +297,13 @@ class NotificationCandidateGateTest {
             groupIdHex: String,
             limit: UInt,
         ): List<TimelineMessageRecordFfi> = pages(limit).also { pageLimits += limit }
+
+        /** No row beyond [pages]. */
+        override suspend fun timelineRow(
+            accountRef: String,
+            groupIdHex: String,
+            messageIdHex: String,
+        ): TimelineMessageRecordFfi? = null
 
         /** Runs the gate once for [update] against this host. */
         fun stateOf(update: NotificationUpdateFfi): NotificationCandidateState =

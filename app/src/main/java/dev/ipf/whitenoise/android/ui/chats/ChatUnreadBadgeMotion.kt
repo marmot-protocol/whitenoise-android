@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 
 /** Chat rows opt into motion; account badges keep their existing behavior and authoritative count semantics. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun ChatUnreadBadgeMotion(
     unread: Boolean,
     count: ULong,

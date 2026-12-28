@@ -9,12 +9,23 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AppGroupHydrationQuarantineReasonFfi
 import dev.ipf.marmotkit.AppQuarantinedGroupFfi
+import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
+import dev.ipf.marmotkit.AttachmentHandoffFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentLocalTargetFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
+import dev.ipf.marmotkit.AttachmentVerificationFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
+import dev.ipf.whitenoise.android.media.AttachmentHandoffRegistry
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
+import dev.ipf.whitenoise.android.media.attachmentHandoffAuthority
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_CHANNEL_OWNERS_PREFS
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
@@ -45,7 +56,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Unknown durable status retains the session instead of guessing that cleanup committed. */
     @Test
     fun thrownReplyAndFailedStatusReadKeepTheActiveAccount() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = IllegalStateException("synthetic reply failure")
             listAccountsFailure = IllegalStateException("synthetic read failure")
             val state = appState()
@@ -62,7 +73,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Losing a reply after native commit still retires the local account and preserves a signed-in successor. */
     @Test
     fun thrownReplyAfterNativeCommitCompletesLocalSignOutAndSelectsSuccessor() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = IllegalStateException("synthetic lost reply")
             persistSignedOutBeforePartialFailure = true
             additionalAccounts =
@@ -105,7 +116,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** The default UI path shows failure while startup sees the same still-signed-in native account. */
     @Test
     fun defaultUiSignOutFailureIsHonestAcrossColdBootstrap() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = IllegalStateException("synthetic native rejection")
             val state = appState()
             markReady(state)
@@ -133,7 +144,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Confirmed native commit with a lost reply stays signed out on restart and reports unknown relay cleanup. */
     @Test
     fun confirmedNativeSignOutSurvivesLostReplyAndColdBootstrap() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = IllegalStateException("synthetic lost reply")
             persistSignedOutBeforePartialFailure = true
             val state = appState()
@@ -151,7 +162,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Confirmed native sign-out with unfinished local cleanup reports signed out, not a failed sign-out (#3626). */
     @Test
     fun partialReplyAfterConfirmedSignOutReportsSignedOutWithLocalCleanupIncomplete() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome =
                 signOutOutcome.copy(
                     localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "account worker still active"),
@@ -172,7 +183,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Ordinary relay failures remain best-effort cleanup after a successful native local commit. */
     @Test
     fun typedRelayFailureStillCompletesLocalSignOut() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome = signOutOutcome.copy(keyPackageFailures = listOf(RelayFailureFfi("", "unavailable")))
             val state = appState()
             assertEquals(SignOutCompletion.RelayCleanupIncomplete, state.signOutActiveAccount())
@@ -215,7 +226,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Permanent inventory read errors still capture mounted chats and never trap sign-out on a degraded store. */
     @Test
     fun permanentInventoryReadFailureUsesMountedChatsWithoutBlockingSignOut() =
-        runBlocking {
+        runMainLooperTest {
             val mountedGroup = "cc".repeat(16)
             val chatAttempts = AtomicInteger(0)
             chatListReply = {
@@ -242,7 +253,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Multi-account sign-out and wipe abort before native revocation if reads fail with an unowned :conv: channel. */
     @Test
     fun multiAccountSignOutAndWipeAbortBeforeRevocationWhenInventoryFailsWithUnownedChannel() =
-        runBlocking {
+        runMainLooperTest {
             val unmountedGroup = "dd".repeat(16)
             val shortcutId = checkNotNull(conversationShortcutId(accountRef, unmountedGroup))
             val channelId = "${NotificationChannelSpec.GROUP_MESSAGES.id}:conv:$shortcutId"
@@ -278,7 +289,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Owner-record persistence retries transient failures and aborts sign-out and wipe before native revocation. */
     @Test
     fun ownerRecordSaveRetriesAndAbortsSignOutAndWipeBeforeNativeRevocationWhenUnsaved() =
-        runBlocking {
+        runMainLooperTest {
             val groupHex = "ef".repeat(16)
             val ownerPrefs = context.getSharedPreferences(CONVERSATION_CHANNEL_OWNERS_PREFS, Context.MODE_PRIVATE)
             ownerPrefs.edit().clear().commit()
@@ -318,7 +329,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Plain sign-out reports local cleanup incomplete when session media deletion fails, while keeping drafts. */
     @Test
     fun failedSessionMediaDeletionDuringPlainSignOutReportsLocalCleanupIncomplete() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             markReady(state)
             val groupHex = "ab".repeat(16)
@@ -343,10 +354,112 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             assertFalse(cachedAudio.exists())
         }
 
+    /** Failed handoff lease retirement during sign-out still wipes decrypted session media on disk. */
+    @Test
+    fun failedHandoffRetirementDuringPlainSignOutStillWipesDecryptedMedia() =
+        runBlocking {
+            val state = appState()
+            markReady(state)
+            (context.applicationContext as? dev.ipf.whitenoise.android.WhiteNoiseApplication)
+                ?.awaitStartupPlaybackSweepForTests()
+            val accountsRoot = attachmentHandoffAccountsRoot(context).apply { mkdirs() }
+            val lease = "0123456789abcdef0123456789abcdef"
+            val handoffFile =
+                File(accountsRoot, "acct1/handoff/$lease/note.pdf").apply {
+                    parentFile?.mkdirs()
+                    writeText("pdf")
+                }
+            val coordinator = failingReleaseHandoffCoordinator(accountsRoot, lease, handoffFile)
+            state.installAttachmentHandoffsForTesting(coordinator)
+            try {
+                val handle =
+                    coordinator.acquireMessageHandoff(
+                        MessageHandoffRequest(
+                            accountRef = accountRef,
+                            groupIdHex = "ab".repeat(16),
+                            target = NativeAttachmentTarget("aa".repeat(32), "aa".repeat(32), 0),
+                        ),
+                    )!!
+                handle.markDispatched()
+
+                val voiceCacheDir = File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
+                val cachedAudio = File(voiceCacheDir, "decrypted-signout.m4a").apply { writeText("plaintext") }
+
+                val cleaned = state.wipeSignedOutMedia(accountRef)
+                assertFalse("failed handoff release must report incomplete cleanup", cleaned)
+                assertFalse("decrypted media must still be wiped even when handoff release fails", cachedAudio.exists())
+            } finally {
+                accountsRoot.deleteRecursively()
+            }
+        }
+
+    /** Builds a Robolectric-safe handoff coordinator whose native lease release always fails with Io. */
+    private fun failingReleaseHandoffCoordinator(
+        accountsRoot: File,
+        lease: String,
+        handoffFile: File,
+    ): AttachmentHandoffCoordinator =
+        AttachmentHandoffCoordinator(
+            authority = attachmentHandoffAuthority(context),
+            gateway =
+                object : AttachmentHandoffGateway {
+                    /** Returns a synthetic confined handoff record for [handoffFile]. */
+                    override suspend fun openMessageHandoff(
+                        accountRef: String,
+                        groupIdHex: String,
+                        target: AttachmentLocalTargetFfi,
+                        control: HandoffTransferControl,
+                    ): AttachmentHandoffFfi =
+                        AttachmentHandoffFfi(
+                            lease = lease,
+                            path = handoffFile.absolutePath,
+                            byteCount = handoffFile.length().toULong(),
+                            mediaType = "application/pdf",
+                            fileName = "note.pdf",
+                            verification =
+                                AttachmentVerificationFfi(
+                                    kind = AttachmentKindFfi.PDF,
+                                    declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                                    declaredMediaType = "application/pdf",
+                                    openClass = AttachmentOpenClassFfi.DOCUMENT,
+                                    fileName = "note.pdf",
+                                ),
+                        )
+
+                    /** Unused in sign-out media wipe tests. */
+                    override suspend fun openDraftHandoff(
+                        accountRef: String,
+                        revision: MessageDraftRevisionFfi,
+                        attachmentId: String,
+                        control: HandoffTransferControl,
+                    ): AttachmentHandoffFfi? = null
+
+                    /** Simulates a persistent native Io failure during handoff release. */
+                    override suspend fun releaseHandoff(lease: String) = throw MarmotKitException.Io("busy")
+                },
+            revokeGrant = {},
+            allowedRoot = { accountsRoot },
+            registry = AttachmentHandoffRegistry(),
+            newControl = ::noopHandoffTransferControl,
+            releaseRetryDelaysMs = listOf(1L),
+        )
+
+    /** Builds a no-op Robolectric-safe transfer control. */
+    private fun noopHandoffTransferControl(): HandoffTransferControl =
+        object : HandoffTransferControl {
+            override fun cancel() = Unit
+
+            override fun isCancelled(): Boolean = false
+
+            override fun processedBytes(): ULong = 0uL
+
+            override fun close() = Unit
+        }
+
     /** Failed voice-draft deletion during plain sign-out reports incomplete cleanup and retries across restart. */
     @Test
     fun failedVoiceDraftDeletionDuringPlainSignOutRetriesAcrossRestartWithoutTouchingOtherAccounts(): Unit =
-        runBlocking {
+        runMainLooperTest {
             val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
             val groupHex = "cd".repeat(16)
             val departingFile = saveVoiceTake(store, accountRef, groupHex)
@@ -357,15 +470,16 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             markReady(state)
             val departingDir = checkNotNull(departingFile.parentFile)
             assertTrue(departingDir.setWritable(false))
-            val completion =
+            val (completion, recorded) =
                 try {
-                    state.signOutActiveAccount()
+                    // Sign-out's refresh queued a retry: retire it, and let the read wait for one already running.
+                    val outcome = state.signOutActiveAccount().also { state.accountListLifetime.advance() }
+                    outcome to state.readAccountWipeCleanup { pendingFor(accountRef) }
                 } finally {
                     assertTrue(departingDir.setWritable(true))
                 }
             assertEquals(SignOutCompletion.SignedOutLocalCleanupIncomplete, completion)
             assertTrue(departingFile.isFile)
-            val recorded = state.readAccountWipeCleanup { pendingFor(accountRef) }
             assertNotNull("sign-out must persist a voice-only retry obligation", recorded)
             assertTrue(recorded?.voiceOnly == true)
             assertTrue(recorded?.removed == true)

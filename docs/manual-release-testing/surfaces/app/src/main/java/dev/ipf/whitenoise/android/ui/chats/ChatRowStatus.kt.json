@@ -70,9 +70,9 @@
     ],
     "string_resources": [
       {
-        "surface": "Read-only chat after a group upgrade",
+        "surface": "Upgraded chat in the chat list",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowStatus.kt",
-        "anchor": "R.string.group_upgrade_history",
+        "anchor": "R.string.group_upgrade_event",
         "test_ids": [
           "GRP-057"
         ]

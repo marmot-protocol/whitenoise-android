@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotOptions
@@ -9,8 +11,14 @@ import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.MdkAdoptionDeviceAcceptance
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
@@ -163,6 +171,95 @@ class DiscoveryInvitationFfiIntegrationTest {
                 check(root.deleteRecursively())
             }
         }
+
+    /** The app-wide fan-out sends a real Welcome with the reviewed role for each destination. */
+    @Test
+    fun profileGroupInvitesPreserveDestinationRolesInWelcomes() =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            MarmotAndroid.initialize(context)
+            val root = File(context.cacheDir, "profile-invite-${UUID.randomUUID()}").apply { mkdirs() }
+            try {
+                LoopbackNostrRelay().use { relay ->
+                    val relays = listOf(relay.url)
+                    val options =
+                        MarmotOptions(
+                            relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
+                            deployment = marmotDeploymentWhiteNoise(),
+                        )
+                    val senderRoot = root.resolve("sender")
+                    val sender = Marmot.newWithConfiguration(senderRoot.path, relays, options)
+                    val peer = Marmot.newWithConfiguration(root.resolve("peer").path, relays, options)
+                    try {
+                        withTimeout(120_000L) {
+                            sender.start()
+                            peer.start()
+                            val owner = sender.createIdentity(relays, relays)
+                            val recipient = peer.createIdentity(relays, relays)
+                            val targets =
+                                listOf("Member group" to false, "Admin group" to true).map { (title, admin) ->
+                                    val group = sender.createGroup(owner.label, title, emptyList(), null)
+                                    ProfileGroupInviteTarget(group.requireCreatedGroupId(), title, makeAdmin = admin)
+                                }
+                            runProfileGroupInvites(context, root, sender, owner, recipient, targets)
+                            for (target in targets) {
+                                awaitInvite(peer, recipient.label, target.groupIdHex)
+                                val destination = peer.groupConversationSnapshot(recipient.label, target.groupIdHex)
+                                assertEquals(target.makeAdmin, destination.managementState.isSelfAdmin)
+                            }
+                        }
+                    } finally {
+                        withContext(NonCancellable) {
+                            try {
+                                sender.shutdownAndClose()
+                            } finally {
+                                peer.shutdownAndClose()
+                            }
+                        }
+                    }
+                }
+            } finally {
+                val fixturePreferences = context.getSharedPreferences(root.name, Context.MODE_PRIVATE)
+                val preferencesCleared = fixturePreferences.edit().clear().commit()
+                val preferencesRemoved = context.deleteSharedPreferences(root.name)
+                val nativeStoresRemoved = root.deleteRecursively()
+                check(preferencesCleared && preferencesRemoved && nativeStoresRemoved)
+            }
+        }
+
+    private suspend fun runProfileGroupInvites(
+        context: Context,
+        fixtureRoot: File,
+        sender: Marmot,
+        owner: AccountSummaryFfi,
+        recipient: AccountSummaryFfi,
+        targets: List<ProfileGroupInviteTarget>,
+    ) {
+        withContext(Dispatchers.Main.immediate) {
+            val state =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
+                    accounts = listOf(owner),
+                    activeAccountRef = owner.label,
+                    accountIdHexResolver = { owner.accountIdHex },
+                    initialMarmotRuntime = AppMarmotRuntime(fixtureRoot.resolve("sender").path, sender),
+                    preferences = context.getSharedPreferences(fixtureRoot.name, Context.MODE_PRIVATE),
+                )
+            try {
+                assertTrue(state.startProfileGroupInvites(recipient.accountIdHex, "Recipient", targets))
+                val finished = state.profileGroupInvites.state.first { it?.isTerminal == true }
+                val groups = requireNotNull(finished).groups
+                assertEquals(targets, groups.map { it.target })
+                assertTrue(groups.toString(), groups.all { it.result is ProfileGroupInviteResult.Accepted })
+            } finally {
+                withContext(NonCancellable) {
+                    val scopes = listOf(state.profileScope, state.mutationsScope, state.notificationScope)
+                    scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
+                }
+            }
+        }
+    }
 
     /** Waits for the real Welcome to arrive; a sender-only roster update is not recipient acceptance. */
     private suspend fun awaitInvite(

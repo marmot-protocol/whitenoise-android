@@ -19,7 +19,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -188,7 +187,7 @@ class NotificationActionReceiverTest {
 
             assertEquals(0, allReceiverWorkCount())
             assertEquals(
-                application.getString(R.string.notification_action_unlock_required),
+                application.getString(R.string.notification_mark_read_app_unlock_required),
                 ShadowToast.getTextOfLatestToast(),
             )
         }
@@ -268,11 +267,11 @@ class NotificationActionReceiverTest {
         }
 
     /**
-     * Under app lock a reply is refused before its text is read, whatever its length, so an over-limit
-     * reply gets the lock's refusal rather than a length notice that would require reading it while locked.
+     * Under App Lock a refused reply is read so that it can be kept as a draft (#5977). An over-limit one is still
+     * never stored, and its notice names the length, because unlocking would not make it sendable.
      */
     @Test
-    fun anOverLimitReplyUnderAppLockIsRefusedUnreadAndNotQueued() =
+    fun anOverLimitReplyUnderAppLockIsRefusedForItsLengthAndNotQueued() =
         runTest {
             application.appState.setAppLockScreenVisibleForTest(true)
             val action = testNotificationAction(NotificationActionKind.REPLY)
@@ -281,8 +280,14 @@ class NotificationActionReceiverTest {
 
             dispatch(intent)
 
+            val notice = application.getString(R.string.toast_message_too_long)
+            // The card restore retries in real time before the toast, so wait off the virtual clock.
+            pumpingMainLooper {
+                withTimeout(10_000L) {
+                    while (ShadowToast.getTextOfLatestToast() != notice) delay(10L)
+                }
+            }
             assertEquals(0, replyWorkCount())
-            assertNotEquals(application.getString(R.string.toast_message_too_long), ShadowToast.getTextOfLatestToast())
         }
 
     @Test
@@ -423,6 +428,35 @@ class NotificationActionReceiverTest {
         assertFalse(shadowOf(factory.markReadNotificationAction(target).actionIntent).isBroadcast.not())
     }
 
+    /** Changing, removing, or adding the read-through extra breaks the signature; actions without it stay valid. */
+    @Test
+    fun readThroughMessageIdIsBoundByActionSignature() {
+        val tokens = NotificationTapTokens.create(application)
+        val withReadThrough =
+            testNotificationAction(NotificationActionKind.MARK_READ).copy(readThroughMessageIdHex = "cc".repeat(32))
+        val signedWith = markReadIntent(withReadThrough)
+        assertEquals(
+            "cc".repeat(32),
+            NotificationActions.parse(signedWith, tokens::isValidAction)?.readThroughMessageIdHex,
+        )
+
+        val tampered = Intent(signedWith).putExtra(NotificationActions.EXTRA_READ_THROUGH_MESSAGE_ID, "dd".repeat(32))
+        assertEquals(null, NotificationActions.parse(tampered, tokens::isValidAction))
+
+        val stripped = Intent(signedWith).apply { removeExtra(NotificationActions.EXTRA_READ_THROUGH_MESSAGE_ID) }
+        assertEquals(null, NotificationActions.parse(stripped, tokens::isValidAction))
+
+        val withoutReadThrough = testNotificationAction(NotificationActionKind.MARK_READ)
+        val signedWithout = markReadIntent(withoutReadThrough)
+        val parsedWithout = NotificationActions.parse(signedWithout, tokens::isValidAction)
+        assertTrue(parsedWithout != null)
+        assertEquals(null, parsedWithout?.readThroughMessageIdHex)
+
+        val injected =
+            Intent(signedWithout).putExtra(NotificationActions.EXTRA_READ_THROUGH_MESSAGE_ID, "cc".repeat(32))
+        assertEquals(null, NotificationActions.parse(injected, tokens::isValidAction))
+    }
+
     /**
      * Delivers [intent] as a real broadcast and pumps until the receiver's
      * `goAsync` scope has had a chance to run its enqueue work off-thread.
@@ -471,6 +505,7 @@ class NotificationActionReceiverTest {
             target = action.target,
             notificationTag = action.notificationTag,
             notificationId = action.notificationId,
+            readThroughMessageIdHex = action.readThroughMessageIdHex,
         )
 
     private fun addRemoteInputResults(

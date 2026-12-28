@@ -35,7 +35,6 @@ internal fun shouldShowChatRowAgentBadge(
  * Quiet title-adjacent status markers for a chat row: compact verified and AI agent badges for 1:1 chats,
  * live dictation/voice activity, mute, disappearing timer, and ended membership.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ChatRowTitleMetadata(
     item: ChatListItem,
@@ -70,7 +69,6 @@ internal fun ChatRowTitleMetadata(
 }
 
 /** Quiet title-adjacent native status marker; descriptions distinguish muted, timed and ended membership. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ChatRowTitleStatus(
     @DrawableRes icon: Int,
@@ -94,7 +92,6 @@ internal fun WhiteNoiseAppState.chatListVoiceActivity(
 }
 
 /** The chat's voice note outside the chat: the waveform glyph, red while recording and accent while it waits unsent. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowVoiceStatus(activity: VoiceNoteActivity) {
     if (activity == VoiceNoteActivity.None) return
@@ -121,7 +118,6 @@ internal fun WhiteNoiseAppState.chatListDictationActivity(
     }
 
 /** Live dictation marker: the app's dictation mic, red while speech is captured and accent while it becomes text. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowDictationStatus(activity: ConversationDictationActivity) {
     val listening = activity == ConversationDictationActivity.Listening

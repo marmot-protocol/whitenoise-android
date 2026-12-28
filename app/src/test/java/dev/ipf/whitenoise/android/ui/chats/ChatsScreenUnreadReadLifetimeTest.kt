@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.chatRow
+import dev.ipf.whitenoise.android.state.noteOffWindowChange
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -127,6 +128,42 @@ class ChatsScreenUnreadReadLifetimeTest {
         }
         scope.testScheduler.runCurrent()
         assertEquals("closed, row-level revisions start no account-wide read", closedReads, model.snapshotReads)
+    }
+
+    /** #5946: with the filter open, messages in a loaded chat start no read, because its row overrides the snapshot. */
+    @Test fun messagesInALoadedChatReadNothingWhileTheFilterIsOpen() {
+        val model = openFilter()
+        val opened = model.snapshotReads
+        repeat(10) { index ->
+            val count = (index + 1).toULong()
+            val row = model.retainedRow.get().copy(hasUnread = true, unreadCount = count, activitySortAt = count)
+            rule.runOnIdle { model.controller.applyChatListRow(row) }
+            settle()
+        }
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
+        settle()
+        assertEquals(opened, model.snapshotReads)
+    }
+
+    /** #5946: a chat outside the loaded rows that another device reads still leaves the open filter. */
+    @Test fun anUnloadedChatReadElsewhereLeavesTheOpenFilter() {
+        val model = openFilter()
+        rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertExists()
+        model.row.updateAndGet { it.copy(manuallyMarkedUnread = false) }
+        rule.runOnIdle { model.controller.noteOffWindowChange(ACTION_TARGET) }
+        awaitProgress { rule.onAllNodesWithTag("chat.row.$ACTION_TARGET").fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Mounts the list with the Unread filter open and its reads finished. */
+    private fun openFilter(): OffWindowActionFixture {
+        val model = OffWindowActionFixture(scope).also { fixture = it }
+        mount(model)
+        awaitProgress { model.snapshotReads == 1 }
+        rule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(rule)
+        awaitProgress { rule.onAllNodesWithTag("chat.row.$ACTION_TARGET").fetchSemanticsNodes().isNotEmpty() }
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        settle()
+        return model
     }
 
     /**
@@ -267,6 +304,7 @@ class ChatsScreenUnreadReadLifetimeTest {
         rule.onNodeWithTag("chat.row.$ACTION_SURVIVOR").assertExists()
     }
 
+    /** A failed unread read offers Retry on the scrolled empty page and still allows a pull to clear the filter. */
     @Test
     @Config(qualifiers = "en-w240dp-h300dp-mdpi")
     fun mountedUnreadRetryAllowsPullAfterScrolledEmptyState() {
@@ -283,7 +321,7 @@ class ChatsScreenUnreadReadLifetimeTest {
 
         rule.runOnIdle {
             model.beforeSnapshotRead = { error("Synthetic unread read refusal") }
-            model.controller.applyChatListRow(model.retainedRow.updateAndGet { it.copy(activitySortAt = 2uL) })
+            model.controller.noteOffWindowChange(ACTION_TARGET)
         }
         val failure = rule.activity.getString(R.string.pull_unread_load_failed)
         awaitProgress { rule.onAllNodesWithText(failure).fetchSemanticsNodes().isNotEmpty() }
@@ -576,6 +614,7 @@ class ChatsScreenUnreadReadLifetimeTest {
 
     private enum class Exit { Pill, Pull, Accessibility }
 
+    /** Shows the production chat list over [model] until the test unmounts it. */
     private fun mount(
         model: OffWindowActionFixture,
         folderId: String? = null,
@@ -592,7 +631,7 @@ class ChatsScreenUnreadReadLifetimeTest {
                         {},
                         { _, _, _, _ -> },
                         selectedFolderId = folderId,
-                        globalSearchState = globalSearchState,
+                        currentSearch = { globalSearchState },
                     )
                 }
             }

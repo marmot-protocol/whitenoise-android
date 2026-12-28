@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -48,7 +47,12 @@ internal fun deviceLinkRequestStep(
     val title = R.string.link_request_title
     return when (state) {
         DeviceLinkPromptStateFfi.Preparing ->
-            DeviceLinkStep(title, R.string.link_request_preparing, secondary = DeviceLinkAction.Close)
+            DeviceLinkStep(
+                title,
+                R.string.link_request_preparing,
+                secondary = DeviceLinkAction.Close,
+                inProgress = true,
+            )
         is DeviceLinkPromptStateFfi.Comparing ->
             DeviceLinkStep(
                 title = R.string.link_device_compare_title,
@@ -75,7 +79,7 @@ internal fun deviceLinkRequestStep(
         DeviceLinkPromptStateFfi.TooManyDevices ->
             DeviceLinkStep(title, R.string.link_request_too_many, secondary = DeviceLinkAction.Close)
         DeviceLinkPromptStateFfi.Linking ->
-            DeviceLinkStep(title, R.string.link_request_linking, secondary = DeviceLinkAction.Close)
+            DeviceLinkStep(title, R.string.link_request_linking, secondary = DeviceLinkAction.Close, inProgress = true)
         DeviceLinkPromptStateFfi.Linked ->
             DeviceLinkStep(title, R.string.link_request_linked, primary = DeviceLinkAction.Done)
         is DeviceLinkPromptStateFfi.AddedElsewhere -> addedElsewhereStep(state)
@@ -136,7 +140,7 @@ internal fun rememberApprovalDraft() =
  * fails. [onLink] receives them, Don't link calls [onDecline], and [onClose] leaves without answering.
  *
  * Link can be tapped only [DEVICE_LINK_ARM_DELAY_MS] after the code first appears. A [repeated] request offers no
- * Link at all: it warns instead, with Don't link ([onDecline]) and Review devices ([onReviewDevices]). For an
+ * Link at all: it warns instead, with Review devices ([onReviewDevices]) and Don't link ([onDecline]). For an
  * [externalSigner] account the step says the signer app will ask the user to approve.
  */
 @Composable
@@ -151,7 +155,6 @@ internal fun DeviceLinkRequestContent(
     draft: DeviceLinkApprovalDraft = rememberApprovalDraft(),
     repeated: Boolean = false,
     onReviewDevices: () -> Unit = onClose,
-    onReport: (() -> Unit)? = null,
     externalSigner: Boolean = false,
 ) {
     val label = draft.label
@@ -168,13 +171,17 @@ internal fun DeviceLinkRequestContent(
     var codeVisible by remember(step.code) { mutableStateOf(false) }
     val armed = rememberLinkArmed(step.code, codeVisible)
     DeviceLinkStepLayout(
-        screenTitle = stringResource(R.string.link_request_title),
+        screenTitle =
+            stringResource(
+                if (warning == null) R.string.link_request_title else R.string.link_request_repeated_screen_title,
+            ),
         step = step,
         running = running,
         onBack = onClose,
         primaryEnabled = step.primary != DeviceLinkAction.Link || (nameFits && armed),
         failureMessage = failureMessage,
         onCodeVisible = { codeVisible = true },
+        closeNavigation = true,
         onAction = { action ->
             when (action) {
                 DeviceLinkAction.Link -> {
@@ -187,44 +194,28 @@ internal fun DeviceLinkRequestContent(
                 else -> onClose()
             }
         },
-    ) {
-        if (warning == null && state is DeviceLinkPromptStateFfi.Comparing) {
-            DeviceLinkSignerNote(shown = externalSigner)
-            DeviceLinkNameField(
-                label = label,
-                placeholder = placeholder,
-                tooLong = stringResource(R.string.link_request_label_too_long).takeUnless { nameFits },
-                enabled = running == null,
-            )
-            DeviceLinkSharingChoices(
-                addToAllChats = draft.addToAllChats,
-                bringHistory = draft.bringHistory,
-                enabled = running == null,
-                onAddToAllChats = { draft.addToAllChats = it },
-                onBringHistory = { draft.bringHistory = it },
-            )
-        }
-        if (warning != null && onReport != null) {
-            DeviceLinkReportButton(enabled = running == null, onReport = onReport)
-        }
-    }
-}
-
-@Composable
-private fun DeviceLinkReportButton(
-    enabled: Boolean,
-    onReport: () -> Unit,
-) {
-    TextButton(
-        onClick = onReport,
-        enabled = enabled,
-        modifier =
-            Modifier
-                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                .testTag(DEVICE_LINK_DID_NOT_START_TAG),
-    ) {
-        Text(stringResource(R.string.link_consent_did_not_start))
-    }
+        content =
+            if (warning == null && state is DeviceLinkPromptStateFfi.Comparing) {
+                {
+                    DeviceLinkSignerNote(shown = externalSigner)
+                    DeviceLinkNameField(
+                        label = label,
+                        placeholder = placeholder,
+                        tooLong = stringResource(R.string.link_request_label_too_long).takeUnless { nameFits },
+                        enabled = running == null,
+                    )
+                    DeviceLinkSharingChoices(
+                        addToAllChats = draft.addToAllChats,
+                        bringHistory = draft.bringHistory,
+                        enabled = running == null,
+                        onAddToAllChats = { draft.addToAllChats = it },
+                        onBringHistory = { draft.bringHistory = it },
+                    )
+                }
+            } else {
+                null
+            },
+    )
 }
 
 /**
@@ -303,6 +294,7 @@ internal fun LinkThisDeviceContent(
     onAction: (DeviceLinkAction) -> Unit,
     failureMessage: Int? = null,
     externalSigner: Boolean = false,
+    closeNavigation: Boolean = false,
 ) {
     DeviceLinkStepLayout(
         screenTitle = stringResource(R.string.link_device_this_title),
@@ -311,9 +303,14 @@ internal fun LinkThisDeviceContent(
         onBack = onBack,
         onAction = onAction,
         failureMessage = failureMessage,
-    ) {
-        DeviceLinkSignerNote(shown = externalSigner && step.primary == DeviceLinkAction.ConfirmMatch)
-    }
+        closeNavigation = closeNavigation,
+        content =
+            if (externalSigner && step.primary == DeviceLinkAction.ConfirmMatch) {
+                { DeviceLinkSignerNote(shown = true) }
+            } else {
+                null
+            },
+    )
 }
 
 /**

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="chat_folder_chat_count_at_least">
+        <item quantity="one">Au moins %1$d discussion</item>
+        <item quantity="other">Au moins %1$d discussions</item>
+    </plurals>
+</resources>

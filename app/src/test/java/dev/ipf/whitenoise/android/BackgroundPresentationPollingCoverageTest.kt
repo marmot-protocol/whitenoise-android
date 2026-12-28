@@ -40,6 +40,13 @@ class BackgroundPresentationPollingCoverageTest {
         poll.assertStartedWork("controller.awaitWatchedPollExpiry(")
     }
 
+    /** A retained Group Info composition must stop pending-change polling when its lifecycle stops. */
+    @Test
+    fun pendingCommitWatchRunsOnlyWhileGroupInfoIsStarted() {
+        val notice = source("ui/group/GroupPendingCommitNotice.kt").functionBody("GroupPendingCommitNoticeHost")
+        notice.assertStartedWork("watch.follow()")
+    }
+
     /** Background-retained sheets, previews, seek bars, and forward timers suspend while the host is stopped. */
     @Test
     fun retainedSheetsAndMediaTimersAreInsideTheirStartedScope() {
@@ -65,6 +72,30 @@ class BackgroundPresentationPollingCoverageTest {
         pollWatch.assertStartedWork("observePollProjection(")
         videoSeek.assertStartedWork("delay(VIDEO_PROGRESS_POLL_MILLIS)")
         forwardClock.assertStartedWork("forwardEligibilityRefreshDelayMillis(")
+    }
+
+    /** The Agent activity sheet's page and request streams close while the screen is stopped. */
+    @Test
+    fun agentActivityStreamsRunOnlyWhileStarted() {
+        val historySource = source("ui/conversation/agent/AgentActivityHistory.kt")
+        historySource.functionBody("collectWhileStarted").assertStartedWork("collect(open)")
+        assertTrue(
+            "the sheet's collector must follow the screen lifecycle",
+            "collectWhileStarted(lifecycle, open)" in historySource.functionBody("CollectWhileStarted"),
+        )
+        val pageOwners =
+            mapOf(
+                "AgentActivityHistory" to historySource.functionBody("AgentActivityHistory"),
+                "rememberAgentOverviews" to
+                    source("ui/conversation/agent/AgentOverviewLoader.kt").functionBody("rememberAgentOverviews"),
+            )
+        pageOwners.forEach { (name, body) ->
+            assertTrue("$name must collect its page only while started", "history.CollectWhileStarted {" in body)
+            assertFalse("$name must not collect its page outside STARTED", "history.collect {" in body)
+        }
+        source("ui/conversation/agent/AgentAnswerAttribution.kt")
+            .functionBody("rememberAgentAnswerAttribution")
+            .assertStartedWork("names.follow(")
     }
 
     /** Requires a single timer call inside the matching STARTED block and catches a second call outside it. */

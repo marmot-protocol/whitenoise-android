@@ -6,14 +6,10 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.GroupRecords
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -98,49 +94,18 @@ class ShareShortcutSkipDeviceTest {
 private fun chat(groupId: String): ChatListItem =
     ChatListItem(
         group =
-            AppGroupRecordFfi(
-                selfMembership = SelfMembershipFfi.MEMBER,
+            GroupRecords.groupRecord(
                 groupIdHex = groupId,
-                protocolProfile = AppProtocolProfileFfi.LEGACY,
-                profilePresent = false,
+                nostrGroupIdHex = "nostr-$groupId",
                 endpoint = "endpoint-$groupId",
                 name = "Chat $groupId",
-                description = "",
-                admins = emptyList(),
-                relays = emptyList(),
-                nostrGroupIdHex = "nostr-$groupId",
-                avatarUrl = null,
-                avatarDim = null,
-                avatarThumbhash = null,
-                imageHashHex = null,
                 encryptedMedia =
-                    AppGroupEncryptedMediaComponentFfi(
-                        componentId = 0x8008u,
-                        component = "marmot.group.encrypted-media.v1",
-                        required = true,
-                        version = EncryptedMediaVersionFfi.V1,
-                        mediaFormat = "encrypted-media-v1",
-                        allowedLocatorKinds = listOf("blossom-v1"),
+                    GroupRecords.encryptedMedia(
                         defaultBlobEndpoints =
                             listOf(
                                 AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"),
                             ),
                     ),
-                archived = false,
-                pendingConfirmation = false,
-                unrecoverable = false,
-                welcomerAccountIdHex = null,
-                viaWelcomeMessageIdHex = null,
-                disappearingMessageSecs = 0uL,
-                leaveRequestPending = false,
-                leaveRequestedAtMs = null,
-                leaveBlocked = false,
-                disbanding = false,
-                disbanded = false,
-                reinitialized = false,
-                successorGroupIdHex = null,
-                successorStatus = null,
-                disbandRequest = null,
             ),
         latest = null,
         otherMemberAccount = null,

@@ -1,0 +1,135 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
+import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
+
+/** A composer that can show the text of one message edit. */
+internal interface MessageRevisionEditor {
+    /** The edited message whose text the field holds, or null while it holds the ordinary draft. */
+    val editOwnerId: String?
+    val currentValue: TextFieldValue
+
+    /** Advances with every text change, so a late write can tell that the text moved on. */
+    val contentGeneration: Long
+
+    /** Replaces the text and cursor of the field. */
+    fun updateValue(value: TextFieldValue)
+}
+
+/**
+ * Text typed in one conversation's editors that has not been sent or saved. It lives in memory with the conversation
+ * controller, which App Lock and Activity recreation keep while they take the screen away. One controller serves one
+ * account and group, so an edit can never appear in another. The edited translation is the one part that belongs to the
+ * chat's draft instead, in [translations], and so outlasts this controller.
+ */
+internal class ConversationUnsavedEdits(
+    translations: () -> ComposerTranslationDraft = ::ComposerTranslationDraft,
+    private val onTranslationChanged: () -> Unit = {},
+    private val onMessageEditEnded: (messageId: String) -> Unit = {},
+) {
+    private var editedMessageId by mutableStateOf<String?>(null)
+    private var messageRevision: TextFieldValue? = null
+    private var messageEditor: MessageRevisionEditor? = null
+
+    /** The sent message being edited. Cancelling, sending or moving to another message drops the typed revision. */
+    var messageId: String?
+        get() = editedMessageId
+        set(value) {
+            val previous = editedMessageId
+            if (value == previous) return
+            messageRevision = null
+            editedMessageId = value
+            previous?.let(onMessageEditEnded)
+        }
+
+    /** The open Edit Group form, or null while that editor is closed, so closing it drops what was typed. */
+    var group by mutableStateOf<GroupEditDraft?>(null)
+
+    /** The edited translation with this chat's draft. Resolved on first use, once the controller has its account. */
+    val translations: ComposerTranslationDraft by lazy(LazyThreadSafetyMode.NONE, translations)
+
+    /** The outgoing translation the person changed by hand, or null while Send uses the engine's own text. */
+    var translation: ComposerTranslationEdit?
+        get() = translations.edit
+        set(value) {
+            translations.edit = value
+        }
+
+    /** Shows [edit] as the outgoing translation the person asked for, or the engine's own text when it is null. */
+    fun changeTranslation(edit: ComposerTranslationEdit?) {
+        translations.change(edit)
+        onTranslationChanged()
+    }
+
+    /** Takes private keys out of the edited translation, as the secret warning does for the draft. */
+    fun stripTranslationSecrets() {
+        translation = translation?.let { it.copy(text = OutgoingSecretDetector.stripSecrets(it.text)) }
+    }
+
+    /**
+     * Makes [editor] the composer whose text is kept, and returns what was typed so far in the edit of [id]. The
+     * composer it replaces can still be reached by a send that settles late, which must not touch this edit.
+     */
+    fun continueMessageRevision(
+        id: String,
+        editor: MessageRevisionEditor,
+    ): TextFieldValue? {
+        messageEditor = editor
+        return messageRevision(id)
+    }
+
+    /** Keeps what [editor] shows for the edit of [id], unless that edit ended or another composer continued it. */
+    fun keepMessageRevision(
+        id: String,
+        editor: MessageRevisionEditor,
+        value: TextFieldValue,
+    ) {
+        if (id == editedMessageId && editor === messageEditor) messageRevision = value
+    }
+
+    /** What was typed so far in the edit of [id], without the composing region of the closed input connection. */
+    fun messageRevision(id: String): TextFieldValue? {
+        val revision = messageRevision.takeIf { id == editedMessageId }
+        return revision?.copy(composition = null)
+    }
+
+    /** The composer showing the open edit of [id], or null once that edit ended or before its text is in the field. */
+    fun openMessageEditor(id: String): MessageRevisionEditor? {
+        val editor = messageEditor.takeIf { id == editedMessageId }
+        return editor?.takeIf { it.editOwnerId == id }
+    }
+}
+
+/**
+ * The Edit Group fields and the values the editor opened with. It copies [opened] once, so another admin's change
+ * neither replaces an edit in progress nor makes an untouched field look edited (#512, #3704).
+ */
+internal class GroupEditDraft(
+    opened: AppGroupRecordFfi,
+) {
+    val openedName: String = opened.name
+    val openedDescription: String = opened.description
+    val name = TextFieldState(openedName, initialSelection = TextRange.Zero)
+    val description = TextFieldState(openedDescription)
+}
+
+/**
+ * Opens Edit Group, or returns the edit already open, so a remounted editor keeps its text. After a save that failed
+ * it opens with the text of that save.
+ */
+internal fun ConversationController.openGroupEdit(): GroupEditDraft {
+    val unsaved = appState.attachedChatList.pendingGroupEdits
+    val draft =
+        unsavedEdits.group
+            ?: unsaved.takeUnsaved(conversationAccountIdHex, group.groupIdHex)
+            ?: GroupEditDraft(group)
+    unsavedEdits.group = draft
+    return draft
+}

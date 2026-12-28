@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.NotificationAskMoment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.stopNotificationListenerForAccountTeardown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -292,6 +293,7 @@ class MaestroRuntimeHostTest {
                             group,
                             chatListItemFromProjection(nativeRow.row).latest,
                             accounts[1].accountIdHex,
+                            accounts[2].accountIdHex,
                         )
                     presentation?.let { fixturePresentation ->
                         checkNotNull(activity).onActivity { fixturePresentation.install(it) }
@@ -546,6 +548,7 @@ private suspend fun loadMaestroPresentation(
     group: String,
     lastMessage: AppMessageRecordFfi?,
     peerAccountIdHex: String,
+    pendingInviteAccountIdHex: String,
 ): MaestroPresentationFixture? {
     val arguments = InstrumentationRegistry.getArguments()
     val scenario = arguments.getString("presentationScenario") ?: return null
@@ -570,7 +573,7 @@ private suspend fun loadMaestroPresentation(
         } else {
             null
         }
-    return MaestroPresentationFixture(scenario, actions, peerAccountIdHex, nativeChat)
+    return MaestroPresentationFixture(scenario, actions, peerAccountIdHex, nativeChat, pendingInviteAccountIdHex)
 }
 
 /** Inbound-share fixtures start after the one-time notification choice. */

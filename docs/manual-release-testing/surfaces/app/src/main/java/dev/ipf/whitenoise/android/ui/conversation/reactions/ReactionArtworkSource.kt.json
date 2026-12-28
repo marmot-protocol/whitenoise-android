@@ -48,6 +48,14 @@
           "MSG-035",
           "MSG-037"
         ]
+      },
+      {
+        "surface": "Reaction artwork sharing the open chat's decoded pictures",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
+        "anchor": "internal fun rememberConversationReactionArtwork(",
+        "test_ids": [
+          "MSG-035"
+        ]
       }
     ]
   },

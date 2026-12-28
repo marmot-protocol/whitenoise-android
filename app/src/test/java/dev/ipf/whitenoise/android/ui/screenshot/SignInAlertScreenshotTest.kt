@@ -63,7 +63,7 @@ class SignInAlertScreenshotTest : ShotsComposeTest() {
 
     @Composable
     private fun Alert() {
-        CompromiseAlertContent(warning = WARNING, hiding = false, onReview = {}, onHide = {}, onNotNow = {})
+        CompromiseAlertContent(warning = WARNING, onReview = {}, onClose = {})
     }
 
     @Composable

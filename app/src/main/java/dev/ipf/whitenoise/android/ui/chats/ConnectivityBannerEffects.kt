@@ -156,7 +156,6 @@ internal fun rememberChatListPollingStopped(): Boolean {
  * [WhiteNoiseAppState] or [ChatsController].
  */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun RelayConnectivityPollingEffect(
     effectOwner: Any,
     displayed: ConnectivityBannerState,
@@ -208,7 +207,6 @@ internal fun RelayConnectivityPollingEffect(
  * configured relay drops and reconnects appear without waiting for the fallback poll.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun RelayLivenessPushEffect(
     appState: WhiteNoiseAppState,
     activeAccountRef: String?,
@@ -280,7 +278,6 @@ internal fun onChatListNetworkAvailabilityChanged(
  * change missed while backgrounded. An initial online sample is handled by the bind itself.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ActiveNetworkRefreshEffect(
     effectOwner: Any,
     activeAccountRef: String?,

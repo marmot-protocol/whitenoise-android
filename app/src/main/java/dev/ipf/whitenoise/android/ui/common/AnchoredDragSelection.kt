@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
 import kotlin.math.abs
@@ -107,6 +106,9 @@ internal fun dragSelectionAutoScrollDelta(
  *
  * [enabled] gates new holds only. The pointer node itself is always installed so a
  * selection-driven recomposition cannot detach it, and with it cancel, an active hold.
+ *
+ * [acceptsInput], when given, is watched without a recomposition. While it is false no hold starts, and turning
+ * false cancels a running one.
  */
 
 @Composable
@@ -117,6 +119,7 @@ internal fun dragSelectionAutoScrollDelta(
 ) // Keeping the pointer lifecycle in one state machine makes terminal delivery auditable.
 internal fun Modifier.longPressOrVerticalDrag(
     enabled: Boolean = true,
+    acceptsInput: (() -> Boolean)? = null,
     onLongPressStart: (Offset) -> Unit = {},
     onLongPressRelease: (Offset) -> Unit,
     onDragStart: (Offset) -> Unit,
@@ -132,13 +135,13 @@ internal fun Modifier.longPressOrVerticalDrag(
     val currentDragEnd by rememberUpdatedState(onDragEnd)
     val currentGestureCancel by rememberUpdatedState(onGestureCancel)
     val pinnableContainer = LocalPinnableContainer.current
-    return pointerInput(pinnableContainer) {
+    return pointerInputWhile(acceptsInput, pinnableContainer) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (!currentEnabled) return@awaitEachGesture
             val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
             // Availability can change during the timeout; only a won hold keeps ownership.
-            if (!currentEnabled) return@awaitEachGesture
+            if (!currentEnabled || acceptsInput?.invoke() == false) return@awaitEachGesture
             longPress.consume()
             val origin = longPress.position
             var displacement = Offset.Zero
@@ -156,16 +159,15 @@ internal fun Modifier.longPressOrVerticalDrag(
                 currentLongPressStart(origin)
 
                 while (true) {
-                    val change =
-                        // Consume the won hold before a descendant ListItem sees its release.
-                        awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                            ?: run {
-                                terminalCallbackDelivered = true
-                                currentGestureCancel()
-                                break
-                            }
+                    // Consume the won hold before a descendant ListItem sees its release.
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    // An event can arrive before the refusal has cancelled this detector. It ends the same way.
+                    if (acceptsInput?.invoke() == false) {
+                        change?.consume()
+                        break
+                    }
                     // Compose cancellation synthesizes a consumed up. It must never commit a range.
-                    if (change.isConsumed) {
+                    if (change == null || change.isConsumed) {
                         terminalCallbackDelivered = true
                         currentGestureCancel()
                         break

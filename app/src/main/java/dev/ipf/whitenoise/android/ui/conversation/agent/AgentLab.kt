@@ -34,10 +34,13 @@ internal fun agentLabForModel(model: String?): AgentLab? {
 /** The harness id an Antigravity agent reports. */
 internal const val ANTIGRAVITY_HARNESS = "antigravity"
 
+/** The harness id Antigravity's own ACP server gives, which its connector sends on unchanged. */
+internal const val ANTIGRAVITY_ACP_HARNESS = "antigravity-acp-server"
+
 /**
  * The mark for an agent running [harness] with these session [settings]. A recognised model decides the mark on any
  * harness; before a session names one (or when the model name is not recognised), default-lab harnesses
- * (`claude-code`, `claude`, `codex`, `antigravity`) fall back to their own lab mark.
+ * (`claude-code`, `claude`, `codex`, and `antigravity` by either of its ids) fall back to their own lab mark.
  */
 internal fun agentLabFor(
     harness: String,
@@ -45,22 +48,23 @@ internal fun agentLabFor(
 ): AgentLab? = agentLabForSettings(settings) ?: harnessDefaultLabs[harness.trim().lowercase()]
 
 /**
- * The mark after a session refresh, given the mark the same session showed before ([previous], when [hadPrevious]). A
- * refresh that names a model decides the mark, an unrecognised model included, so a real model change always shows. A
- * refresh that names no model (no `model` row, or one with no value) keeps the earlier mark instead of the harness
- * fallback, so the button never swaps marks while session data arrives.
+ * The model and mark to show for an agent whose session is [session], given what it showed before ([seen]). A session
+ * that names a model decides both, an unrecognised model included, so a real model change always shows. A refresh of
+ * the same session that names no model (no `model` row, or one with no value) keeps both, so the text and the mark
+ * agree and never swap while session data arrives. Any other session starts from its own data.
  */
-internal fun agentLabAfterRefresh(
+internal fun agentMarkFor(
+    session: String?,
     harness: String,
     settings: List<AgentSessionSetting>,
-    previous: AgentLab?,
-    hadPrevious: Boolean,
-): AgentLab? =
-    if (hadPrevious && settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value.isNullOrBlank()) {
-        previous
-    } else {
-        agentLabFor(harness, settings)
-    }
+    seen: SeenAgentMark? = null,
+): SeenAgentMark {
+    val setting = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }
+    val model = setting?.value?.takeIf { it.isNotBlank() }
+    val modelLabel = setting?.displayValue?.takeIf { it.isNotBlank() } ?: model
+    val kept = seen?.takeIf { model == null && session != null && it.session == session }
+    return kept ?: SeenAgentMark(session, agentLabFor(harness, settings), model, modelLabel)
+}
 
 /** The lab behind the model these session [settings] name. */
 internal fun agentLabForSettings(settings: List<AgentSessionSetting>): AgentLab? =
@@ -72,6 +76,7 @@ private val harnessDefaultLabs =
         "claude" to AgentLab.Anthropic,
         "codex" to AgentLab.OpenAi,
         ANTIGRAVITY_HARNESS to AgentLab.Google,
+        ANTIGRAVITY_ACP_HARNESS to AgentLab.Google,
     )
 
 private val providerLabs =

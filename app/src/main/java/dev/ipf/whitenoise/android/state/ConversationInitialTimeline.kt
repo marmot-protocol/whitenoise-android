@@ -22,7 +22,7 @@ internal fun ConversationController.buildInitialTimeline(
         groupIdHex = initialGroup.groupIdHex,
         pendingConfirmation = group.pendingConfirmation || initialInviteConfirmationUnresolved,
         optimisticMessages = optimisticMessages.values,
-        hiddenMessageIds = appState.hiddenMessageIdsInGroup(conversationAccountRef, initialGroup.groupIdHex),
+        hiddenMessageIds = appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, initialGroup.groupIdHex),
         cachedThumbnailDimensions = { messageIdHex, attachmentIndex ->
             conversationAccountRef?.let { account ->
                 appState
@@ -45,7 +45,8 @@ internal fun ConversationController.buildInitialTimeline(
  * start network transfers or open the viewer before MDK's authoritative page
  * replaces them. A preview naming an event card stays out so its card never
  * paints unwarmed (#2238). A preview this device hid with "Delete for me"
- * stays out, matching the authoritative page. Full optimistic rows take
+ * stays out, matching the authoritative page, and so does every preview while
+ * [hiddenMessageIds] is null because that list cannot be read (#5909). Full optimistic rows take
  * precedence when the chat-list preview points at the same message.
  */
 @Suppress("LongParameterList")
@@ -55,7 +56,7 @@ internal fun initialConversationTimeline(
     pendingConfirmation: Boolean,
     optimisticMessages: Collection<TimelineMessage>,
     accountIdHex: String? = null,
-    hiddenMessageIds: Set<String> = emptySet(),
+    hiddenMessageIds: Set<String>? = emptySet(),
     nowSeconds: ULong = currentUnixSeconds(),
     cachedThumbnailDimensions: (messageIdHex: String, attachmentIndex: Int) -> Pair<Int, Int>? = { _, _ -> null },
 ): List<TimelineMessage> {
@@ -66,7 +67,7 @@ internal fun initialConversationTimeline(
         if (messageId.isNotBlank()) byMessageId[messageId] = message
     }
     preview
-        ?.takeUnless { hiddenMessageIds.containsMessageId(it.messageIdHex) }
+        ?.takeUnless { hiddenMessageIds?.containsMessageId(it.messageIdHex) != false }
         ?.toInitialTimelineMessage(groupIdHex, accountIdHex, nowSeconds, cachedThumbnailDimensions)
         ?.let { seed -> byMessageId.putIfAbsent(seed.record.messageIdHex.lowercase(), seed) }
     return byMessageId.values.sortedWith(::compareTimelineMessages)

@@ -58,21 +58,26 @@ internal fun wipeDiskCacheDirectory(
 /** Owner-private authenticated plaintext materialization. Closing deletes it. */
 internal class DiskByteCacheLease internal constructor(
     val file: File,
+    private val onClosed: () -> Unit = {},
     private val onDeleteFailure: (String) -> Unit = { message ->
         Logger.getLogger("DiskByteCacheLease").warning(message)
     },
 ) : Closeable {
     /** Deletes the owner-private plaintext lease, leaving failed cleanup for hydration. */
     override fun close() {
-        val failure =
-            runCatching { file.delete() || !file.exists() }
-                .fold(
-                    onSuccess = { deleted -> if (deleted) null else "delete returned false" },
-                    onFailure = { error -> error.message ?: error::class.java.simpleName },
-                )
-        if (failure != null) {
-            // Orphan lease files are retried by the next hydration sweep or clear().
-            onDeleteFailure("failed to delete plaintext cache lease ${file.absolutePath}: $failure")
+        try {
+            val failure =
+                runCatching { file.delete() || !file.exists() }
+                    .fold(
+                        onSuccess = { deleted -> if (deleted) null else "delete returned false" },
+                        onFailure = { error -> error.message ?: error::class.java.simpleName },
+                    )
+            if (failure != null) {
+                // Orphan lease files are retried by the next hydration sweep or clear().
+                onDeleteFailure("failed to delete plaintext cache lease ${file.absolutePath}: $failure")
+            }
+        } finally {
+            onClosed()
         }
     }
 }

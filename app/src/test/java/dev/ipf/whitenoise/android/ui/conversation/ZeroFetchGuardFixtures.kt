@@ -35,6 +35,8 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.stateBAccount
 import dev.ipf.whitenoise.android.ui.autolinkFixture
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentOverview
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentStatus
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -187,6 +189,28 @@ internal object ZeroFetchGuardFixtures {
             body = AgentItemBody.Task("Inspect", "subagent"),
         )
 
+    /** An agent overview for one running session of [SENDER_HEX]. */
+    fun sampleAgentOverview(): AgentOverview {
+        val sessionBody = AgentItemBody.Session(settings = emptyList(), title = "Session")
+        return AgentOverview(
+            session =
+                AgentItem(
+                    rowId = "session-1",
+                    agentPubkeyHex = SENDER_HEX,
+                    version = 1,
+                    state = AgentItemState.Running,
+                    title = "Session",
+                    text = "",
+                    itemId = "session-1",
+                    session = "s1",
+                    turn = null,
+                    body = sessionBody,
+                ),
+            body = sessionBody,
+            status = AgentStatus.Idle,
+        )
+    }
+
     fun sampleReactionEntry(sender: String = SENDER_HEX): AttachmentEntryFfi =
         AttachmentEntryFfi(
             messageIdHex = "react-1",
@@ -234,6 +258,7 @@ internal object ZeroFetchGuardFixtures {
         state.network.validatedInternetNetworks.update(1L, available = true)
     }
 
+    /** The sender's profile avatar as MarmotKit reports it before any copy is stored: missing and idle. */
     fun missingDurableAvatar(): AvatarAssetFfi =
         AvatarAssetFfi(
             target = "profile:$SENDER_HEX",
@@ -244,10 +269,11 @@ internal object ZeroFetchGuardFixtures {
             byteCount = 0uL,
         )
 
+    /** Title copy with short English placeholders for zero-fetch guard rows. */
     fun testTitleCopy(): GroupTitleCopy =
         GroupTitleCopy(
             inviteFromFormat = "Invite from %1\$s",
-            groupOfPeopleFormat = "%1\$d people",
+            peopleCount = { count -> "$count people" },
             unknownTitle = "Chat",
         )
 }

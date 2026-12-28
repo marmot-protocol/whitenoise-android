@@ -12,6 +12,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.state.AgentAnswerWrites
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
+import dev.ipf.whitenoise.android.state.MessageRevisionEditor
 import dev.ipf.whitenoise.android.state.agentAnswerWrites
 import dev.ipf.whitenoise.android.state.captureAnswerDraft
 
@@ -28,9 +30,10 @@ internal class ComposerTextState(
     initial: TextFieldValue,
     internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
     internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
-) {
+    internal val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
+) : MessageRevisionEditor {
     private var contentRevision = 0L
-    internal val contentGeneration: Long get() = contentRevision
+    override val contentGeneration: Long get() = contentRevision
 
     /** Keep both composer surfaces in step with dictation while a tapped option is being addressed. */
     internal val agentAnswerPending: Boolean get() = answerWrites.inProgress
@@ -39,29 +42,33 @@ internal class ComposerTextState(
     var userTextEditRevision by mutableStateOf(0L)
         private set
     val valueState: MutableState<TextFieldValue> = mutableStateOf(initial)
+    override val currentValue: TextFieldValue get() = valueState.value
     val preEditState: MutableState<TextFieldValue?> = mutableStateOf(null)
 
-    var editOwnerId by mutableStateOf<String?>(null)
+    override var editOwnerId by mutableStateOf<String?>(null)
         private set
     var focusRequestedForEdit = false
 
-    /** The tap and the composition fallback can both enter. Never overwrite typing between them. */
+    /**
+     * The tap and the composition fallback can both enter. Never overwrite typing between them. A revision typed
+     * before the lock or a recreated Activity took the composer away continues instead of [text].
+     */
     fun beginEdit(
         id: String,
         text: String,
     ) {
         if (editOwnerId == id) return
         if (preEditState.value == null) preEditState.value = valueState.value
-        updateValue(TextFieldValue(text, TextRange(text.length)))
+        updateValue(unsavedEdits.continueMessageRevision(id, this) ?: TextFieldValue(text, TextRange(text.length)))
         editOwnerId = id
         focusRequestedForEdit = false
     }
 
     /** Restore the original selection even after switching directly between two edits. */
     fun finishEdit() {
+        editOwnerId = null
         preEditState.value?.let(::updateValue)
         preEditState.value = null
-        editOwnerId = null
         focusRequestedForEdit = false
     }
 
@@ -101,6 +108,8 @@ internal class ComposerTextState(
             text = valueState.value.text,
             source = this,
             contentRevision = contentRevision,
+            translationEdit = unsavedEdits.translation,
+            translationRevision = unsavedEdits.translations.revision,
         )
 
     /**
@@ -119,7 +128,7 @@ internal class ComposerTextState(
     }
 
     /** Applies field state while advancing acceptance ownership only for content edits. */
-    fun updateValue(value: TextFieldValue) {
+    override fun updateValue(value: TextFieldValue) {
         if (value.text != valueState.value.text) {
             contentRevision += 1L
             collapsedBySend = false
@@ -127,6 +136,7 @@ internal class ComposerTextState(
             collapseFlight = null
         }
         valueState.value = value
+        editOwnerId?.let { unsavedEdits.keepMessageRevision(it, this, value) }
     }
 
     /** Applies an editor-originated value, preserving a shared explicit intent signal across both composer surfaces. */
@@ -140,10 +150,12 @@ internal class ComposerTextState(
         return textChanged
     }
 
-    /** Clears an accepted send only while its exact text generation still owns the field. */
+    /** Clears an accepted send only while its exact text and translation generation still owns the field. */
     fun clearAccepted(token: ComposerAcceptanceToken): Boolean {
-        if (!token.isCurrentFor(this, valueState.value.text, contentRevision)) return false
+        val translationRevision = unsavedEdits.translations.revision
+        if (!token.isCurrentFor(this, valueState.value.text, contentRevision, translationRevision)) return false
         updateValue(TextFieldValue(""))
+        unsavedEdits.translations.accept(token.translationEdit, from = this)
         animatedSendCollapse = false
         collapseFlight = null
         collapsedBySend = true
@@ -159,7 +171,10 @@ internal fun rememberComposerTextState(
     externalRevision: Any? = 0,
 ): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
 
-/** Bind option taps to the mounted owner, including draft writes that arrive before recomposition. */
+/**
+ * Bind option taps to the mounted owner, including draft writes that arrive before recomposition. A draft that returns
+ * after a refused send, or in a reopened chat, brings its edited translation with it.
+ */
 @Composable
 internal fun ConversationController.rememberConversationComposerTextState(
     initialDraft: TextFieldValue,
@@ -168,7 +183,8 @@ internal fun ConversationController.rememberConversationComposerTextState(
     val account = boundAccountRef
     val groupId = group.groupIdHex
     return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
-        ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft)
+        ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft, unsavedEdits)
+            .also { unsavedEdits.translations.open(it, initialDraft.text) }
     }
 }
 

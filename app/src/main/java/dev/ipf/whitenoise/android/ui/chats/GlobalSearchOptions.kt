@@ -11,11 +11,14 @@ import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
+import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.rememberPicturesOfPeopleIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -36,6 +39,10 @@ private class GlobalSearchOptionsRequest
 
 private class GlobalSearchOptionsBoundaryOwner
 
+/**
+ * What the pickers of one search offer. [pictures] is the permission for the people who write in [senderChats] (#6279),
+ * which [rememberGlobalSearchFilterOptions] adds.
+ */
 internal data class GlobalSearchFilterScope(
     val folders: List<GlobalSearchFolderOption>,
     val chatChoices: List<ChatListItem>,
@@ -45,6 +52,7 @@ internal data class GlobalSearchFilterScope(
     val selfLabel: String,
     val accountRef: String?,
     val accountScope: String,
+    val pictures: PicturePermission? = null,
 )
 
 private data class GlobalSearchOptionsResult(
@@ -91,6 +99,56 @@ private fun ChatListItem.choiceKey(): GlobalSearchChatChoiceKey =
         selectedAvatarUrl,
     )
 
+/** Projects the chat-list pickers and refreshes their selected labels while Search is open. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberChatListSearchFilterOptions(
+    appState: WhiteNoiseAppState,
+    controller: ChatsController,
+    globalSearchState: GlobalSearchState,
+    accountFolders: List<ChatFolder>,
+    sourceList: List<ChatListItem>,
+    scopedSourceList: List<ChatListItem>,
+    effectiveFolderChatIds: Set<String>?,
+    titleCopy: GroupTitleCopy,
+    selfLabel: String,
+    onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
+): GlobalSearchFilterOptions {
+    val folders = accountFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
+    val chatChoices =
+        remember(sourceList, globalSearchState.chatTypeFilters, effectiveFolderChatIds) {
+            restrictToChatIds(
+                applyGlobalSearchChatScope(sourceList, globalSearchState.chatTypeFilters, emptySet()),
+                effectiveFolderChatIds,
+            )
+        }
+    val options =
+        rememberGlobalSearchFilterOptions(
+            appState = appState,
+            scope =
+                GlobalSearchFilterScope(
+                    folders = folders,
+                    chatChoices = chatChoices,
+                    senderChats = scopedSourceList,
+                    titleCopy = titleCopy,
+                    selfId = controller.boundAccountIdHex(),
+                    selfLabel = selfLabel,
+                    accountRef = controller.boundAccountRef,
+                    accountScope = globalSearchState.accountScopeToken,
+                ),
+            state = globalSearchState,
+        )
+    GlobalSearchOptionEffects(
+        controller = controller,
+        isOpen = globalSearchState.isOpen,
+        scopedSourceList = scopedSourceList,
+        options = options,
+        onGlobalSearchStateChange = onGlobalSearchStateChange,
+        state = globalSearchState,
+    )
+    return options
+}
+
 /** Project large local rosters off-main; request identity rejects old account/scope and A–B–A results. */
 @Composable
 internal fun rememberGlobalSearchFilterOptions(
@@ -102,7 +160,13 @@ internal fun rememberGlobalSearchFilterOptions(
     val active = state?.needsChatOrSenderOptions() ?: enabled
     // Read only while chat/sender options are active so closed or plain-text search skips profile invalidations.
     val profileRevision = if (active) appState.profileRevisionForCompose else null
-    return rememberProjectedGlobalSearchFilterOptions(scope, profileRevision, active) {
+    val withPictures =
+        if (active) {
+            scope.copy(pictures = rememberPicturesOfPeopleIn(appState, scope.senderChats, scope.accountRef))
+        } else {
+            scope
+        }
+    return rememberProjectedGlobalSearchFilterOptions(withPictures, profileRevision, active) {
         globalSearchFilterOptions(appState, it)
     }
 }
@@ -142,8 +206,9 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
             scope.senderChats.associate { canonicalChatListGroupId(it.id) to it.memberSnapshot }
         }
     val boundaryOwner = remember(boundary) { GlobalSearchOptionsBoundaryOwner() }
+    val texts = scope.titleCopy to scope.selfLabel
     val request =
-        remember(boundaryOwner, choices, rosters, scope.folders, scope.titleCopy, scope.selfLabel, profileRevision) {
+        remember(boundaryOwner, choices, rosters, scope.folders, texts, profileRevision, scope.pictures) {
             GlobalSearchOptionsRequest()
         }
     var result by remember { mutableStateOf<GlobalSearchOptionsResult?>(null) }
@@ -166,7 +231,6 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
  */
 @Composable
 @NonRestartableComposable
-@Suppress("FunctionNaming")
 internal fun GlobalSearchOptionEffects(
     controller: ChatsController,
     isOpen: Boolean,

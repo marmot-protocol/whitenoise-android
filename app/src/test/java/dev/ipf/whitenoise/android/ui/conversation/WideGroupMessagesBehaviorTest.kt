@@ -16,7 +16,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -65,6 +64,7 @@ import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsSearchEligibility
 import dev.ipf.whitenoise.android.ui.settings.chatDefaultsRowTag
 import dev.ipf.whitenoise.android.ui.settings.prepareSettingsSearch
+import dev.ipf.whitenoise.android.ui.settings.scopedSettingResetTag
 import dev.ipf.whitenoise.android.ui.settings.searchSettings
 import dev.ipf.whitenoise.android.ui.settings.settingsSearchCatalog
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -162,31 +162,32 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         }
         composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
         val row = chatSettingRowTag(WIDE_GROUP_MESSAGES)
-        val deviceSource = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "From device")
-        val default = hasText("Use account default") and hasAnyAncestor(isDialog())
+        val resetRow = scopedSettingResetTag(row)
+        val deviceSourceOn = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On · From device")
         composeRule
             .onNodeWithTag(row)
             .performScrollTo()
-            .assert(hasText("On"))
-            .assert(deviceSource)
+            .assert(isOn())
+            .assert(deviceSourceOn)
             .performClick()
-        composeRule
-            .onNode(default)
-            .assert(hasText("On"))
-            .assertIsSelected()
-        composeRule.onNode(hasText("Off") and hasAnyAncestor(isDialog())).performClick()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
         awaitWrite {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == false
         }
         assertFalse(appState.wideGroupMessagesInGroup("group-wide"))
-        composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("Off · This chat"))
-        composeRule.onNodeWithTag(row).performClick()
-        composeRule.onNode(default).performClick()
+        composeRule.awaitSavedSettingUi(hasTestTag(row) and isOff() and hasText("This chat"))
+        composeRule
+            .onNodeWithTag(resetRow)
+            .performScrollTo()
+            .assert(
+                hasContentDescription("Use account default for ${context.getString(WIDE_GROUP_MESSAGES.title)} (On)"),
+            ).performClick()
         awaitWrite {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == null
         }
         assertTrue(appState.wideGroupMessagesInGroup("group-wide"))
-        composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("On") and deviceSource)
+        composeRule.awaitSavedSettingUi(hasTestTag(row) and isOn() and deviceSourceOn)
+        composeRule.onNodeWithTag(resetRow).assertDoesNotExist()
         groupController.onCleared()
     }
 
@@ -558,18 +559,23 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             WhiteNoiseTheme { ChatDefaultsScreen(appState, onBack = {}) }
         }
         val row = chatDefaultsRowTag(WIDE_GROUP_MESSAGES)
+        val resetRow = scopedSettingResetTag(row)
         val customized = hasText("Customized in 1 chat", substring = true)
-        composeRule.onNode(customized).assertDoesNotExist()
-        composeRule.onNodeWithTag(row).performScrollTo().performClick()
-        composeRule
-            .onNode(hasText("Use device default") and hasAnyAncestor(isDialog()))
-            .assert(hasText("Off", substring = true) and customized)
-            .assertIsSelected()
-        composeRule.onNode(hasText("On") and hasAnyAncestor(isDialog())).performClick()
+        composeRule.onNodeWithTag(row).performScrollTo().assert(isOff() and customized)
+        composeRule.onNodeWithTag(resetRow).assertDoesNotExist()
+        composeRule.onNodeWithTag(row).performClick()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
         awaitWrite {
             appState.wideGroupMessagesForAccount("account-a")?.explicitValue == true
         }
-        composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("On · This account"))
+        val accountOverride = hasText("This account", substring = true) and customized
+        composeRule.awaitSavedSettingUi(hasTestTag(row) and isOn() and accountOverride)
+        composeRule
+            .onNodeWithTag(resetRow)
+            .performScrollTo()
+            .assert(
+                hasContentDescription("Use device default for ${context.getString(WIDE_GROUP_MESSAGES.title)} (Off)"),
+            )
 
         val inherited = appState.wideGroupMessagesForChat("group-new")
         assertEquals(true, inherited.value)

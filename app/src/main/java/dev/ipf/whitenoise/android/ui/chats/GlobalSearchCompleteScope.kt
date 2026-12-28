@@ -13,6 +13,7 @@ import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.core.ChatListSearchSections
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -33,6 +34,8 @@ import dev.ipf.whitenoise.android.state.departedFolderMatches
 import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.readAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
+import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
@@ -108,6 +111,11 @@ internal class GlobalSearchScopeState(
 
     /** Whether resolving the scope failed, so a chat-scoped search shows its error state instead of loading. */
     val failed: Boolean get() = status is GlobalSearchScopeStatus.Failed
+
+    companion object {
+        /** No scope read has started and there is nothing to retry. */
+        val Pending = GlobalSearchScopeState(GlobalSearchScopeStatus.Pending) {}
+    }
 }
 
 /** Membership revisions a scope is reread on; row-level revisions reach the scope through the retained rows. */
@@ -290,6 +298,8 @@ private fun rememberResolvedScope(
             }
         } == true
     val rosterRevision = if (needsRosters) controller.memberSnapshotsRevision else 0L
+    val smartFolderFacts =
+        if (enabled) appState.smartFolderAccountFacts(fence.activeAccountRef) else SmartFolderAccountFacts.UNKNOWN
     // Chats whose roster resolution already completed for this snapshot, so a roster that stays missing fails
     // once instead of being requested again on every revision.
     val attempted = remember(snapshot, fence, retryRevision) { HashSet<String>() }
@@ -304,6 +314,7 @@ private fun rememberResolvedScope(
             profileRevision,
             enabled,
             rosterRevision,
+            smartFolderFacts,
             retryRevision,
         ) {
             val owner = snapshot?.takeIf { enabled }?.let { controller.captureChatListActionOwner() }
@@ -318,7 +329,7 @@ private fun rememberResolvedScope(
             val status =
                 runCatchingCancellable {
                     CompleteScopeRows(appState, controller, owner, snapshot, items + archived, attempted)
-                        .resolve(titleCopy, fence) { publish(GlobalSearchScopeStatus.Pending) }
+                        .resolve(titleCopy, fence, smartFolderFacts) { publish(GlobalSearchScopeStatus.Pending) }
                 }.getOrDefault(GlobalSearchScopeStatus.Failed)
             publish(if (controller.chatListActionIsCurrent(owner)) status else GlobalSearchScopeStatus.Pending)
         }
@@ -346,7 +357,10 @@ private class CompleteScopeRows(
     private val account = owner.accountRef
 
     /** Projects the rows and captures the folder inputs; both read the controller's main-thread caches. */
-    private fun capture(fence: GlobalSearchScopeFence): ScopeInputs {
+    private fun capture(
+        fence: GlobalSearchScopeFence,
+        accountFacts: SmartFolderAccountFacts,
+    ): ScopeInputs {
         val rows =
             snapshot.chatListItems(windowItems) { item ->
                 controller.boundAccountRef?.let { appState.draftStore.draftedAtSecondsFor(it, item.group.groupIdHex) }
@@ -356,12 +370,13 @@ private class CompleteScopeRows(
                 preferences.folderRule(account, id),
                 preferences.membershipFor(account, id),
                 preferences.excludedChats(account, id),
-                preferences.folderQuery(account, id),
+                preferences.folderQuery(account, id, accountFacts),
             )
         }
         return ScopeInputs(
             rows = rows,
             accountIdHex = controller.boundAccountIdHex(),
+            accountFacts = accountFacts,
             home = fence.homeFolderId?.let(folder),
             filters = fence.folderFilters.map(folder),
         )
@@ -375,10 +390,11 @@ private class CompleteScopeRows(
     suspend fun resolve(
         titleCopy: GroupTitleCopy,
         fence: GlobalSearchScopeFence,
+        accountFacts: SmartFolderAccountFacts,
         onResolving: () -> Unit,
     ): GlobalSearchScopeStatus {
         val displayTitle: (ChatListItem) -> String = { chatListItemDisplayTitle(it, appState, titleCopy) }
-        var inputs = capture(fence)
+        var inputs = capture(fence, accountFacts)
         val missing = inputs.missingRosters(displayTitle)
         if (missing.isNotEmpty()) {
             onResolving()
@@ -387,7 +403,7 @@ private class CompleteScopeRows(
                 snapshot.resolveChatListMembers(requested)
                 attempted += requested
             }
-            inputs = capture(fence)
+            inputs = capture(fence, accountFacts)
             if (inputs.missingRosters(displayTitle).isNotEmpty()) return GlobalSearchScopeStatus.Failed
         }
         val current = snapshot.coversCurrentMembership && controller.chatListActionIsCurrent(owner)
@@ -425,6 +441,7 @@ private class CompleteScopeRows(
                     active,
                     archived,
                     accountIdHex,
+                    accountFacts,
                     displayTitle,
                 )
         } else {
@@ -438,6 +455,7 @@ private class CompleteScopeRows(
                 isMuted = { it in muted },
                 displayTitle = displayTitle,
                 excludedChatIds = input.excluded,
+                accountFacts = accountFacts,
             )
         }
 
@@ -456,6 +474,7 @@ private class CompleteScopeRows(
 private class ScopeInputs(
     val rows: List<ChatListItem>,
     val accountIdHex: String?,
+    val accountFacts: SmartFolderAccountFacts,
     val home: FolderInput?,
     val filters: List<FolderInput>,
 ) {
@@ -472,6 +491,7 @@ private class ScopeInputs(
                     input.manual,
                     input.excluded,
                     accountIdHex,
+                    accountFacts,
                     displayTitle,
                 )
             }.filterTo(HashSet()) { it in lacking }
@@ -495,11 +515,13 @@ internal fun rememberCompleteChatSearchSections(
     messageOnly: Boolean,
     searchActive: Boolean,
 ): ChatListSearchSections<ChatListItem>? {
+    val messageCopy = rememberMessageTextCopy()
     val token =
         remember(
             scope,
             normalizedQuery,
             titleCopy,
+            messageCopy,
             profileRevision,
             messageOnly,
             state.chatTypeFilters,
@@ -525,6 +547,7 @@ internal fun rememberCompleteChatSearchSections(
                             rawQuery = rawQuery,
                             appState = appState,
                             titleCopy = titleCopy,
+                            messageCopy = messageCopy,
                             folderChatIds = complete.folderChatIds,
                             messageOnly = messageOnly,
                         ).also {

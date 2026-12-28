@@ -20,7 +20,9 @@ class UnitTestDiagnosticsTest(unittest.TestCase):
         self.directory = Path(self.temporary.name)
         self.addCleanup(self.temporary.cleanup)
 
-    def run_fake(self, source, seconds=2, extra=(), diagnostic_error=False, cleanup_error=False, cleanup_grace=0.1):
+    def run_fake(self, source, seconds=2, extra=(), diagnostic_error=False, cleanup_error=False, cleanup_grace=0.1,
+                 record_after=60):
+        """Supervise a synthetic Python build in its own process and return the exit status."""
         # The production CLI is a dedicated supervisor; host fixtures use that
         # same isolation so the test runner's foreign processes cannot be adopted.
         module_root = str(Path(runner.__file__).resolve().parent.parent)
@@ -30,7 +32,8 @@ class UnitTestDiagnosticsTest(unittest.TestCase):
                   ('real_cleanup=r.cleanup; r.cleanup=lambda *args: (real_cleanup(*args), (_ for _ in ()).throw(OSError("synthetic cleanup error")))[0]; ' if cleanup_error else '') +
                   'raise SystemExit(r.supervise(' + repr([sys.executable, '-c', source, *extra]) +
                   ',time.monotonic()+' + repr(seconds) + ',Path(' + repr(str(self.directory)) +
-                  '),diagnostic_budget=0.15,cleanup_grace=' + repr(cleanup_grace) + '))')
+                  '),diagnostic_budget=0.15,cleanup_grace=' + repr(cleanup_grace) +
+                  ',record_after=' + repr(record_after) + '))')
         return subprocess.run([sys.executable, '-c', invoke], timeout=8, check=False).returncode
 
 
@@ -254,6 +257,53 @@ class UnitTestDiagnosticsTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {'PATH': str(self.directory) + os.pathsep + os.environ['PATH']}):
             self.assertEqual(self.run_fake(source, 2), 124)
         self.assertIn('synthetic-daemon-stack', (self.directory / 'thread-dumps.txt').read_text())
+
+    def test_slow_build_is_recorded_once_and_a_faster_build_is_not(self):
+        """Request one recording after the threshold and none before it."""
+        executable = self.directory / 'jcmd'
+        executable.write_text('#!/bin/sh\necho "$2" >> "$0.calls"\n')
+        executable.chmod(0o755)
+        calls = self.directory / 'jcmd.calls'
+        code = 'import os,time; os.setsid(); time.sleep(30)'
+        source = ('import subprocess,sys,time; subprocess.Popen([sys.executable,"-c",'
+                  f'{code!r},"org.gradle.launcher.daemon.bootstrap.GradleDaemon"]); time.sleep(2)')
+        with mock.patch.dict(os.environ, {'PATH': str(self.directory) + os.pathsep + os.environ['PATH']}):
+            self.assertEqual(self.run_fake(source, 6), 0)
+            self.assertFalse(calls.exists())
+            self.assertEqual(self.run_fake(source, 6, record_after=1), 0)
+        self.assertEqual(calls.read_text(), 'JFR.start\n')
+
+    def test_slow_build_recording_never_requests_environment_or_properties(self):
+        """Keep runner environment and system properties out of the public artifact."""
+        invocation = mock.Mock()
+        invocation.processes.return_value = [
+            {'pid': 10, 'start': '100', 'command': 'java org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.9.4'}]
+        with mock.patch.object(runner.subprocess, 'run') as run:
+            runner.record_slow_build(invocation, self.directory)
+        command = run.call_args.args[0]
+        self.assertEqual(command[:3], ['jcmd', '10', 'JFR.start'])
+        self.assertIn('settings=none', command)
+        self.assertFalse([event for event in command if 'Environment' in event or 'Property' in event])
+
+    def test_unavailable_recording_does_not_fail_the_build(self):
+        """Note a missing jcmd in the diagnostics instead of raising."""
+        invocation = mock.Mock()
+        invocation.processes.return_value = [
+            {'pid': 10, 'start': '100', 'command': 'java org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.9.4'}]
+        with mock.patch.object(runner.subprocess, 'run', side_effect=FileNotFoundError('jcmd')):
+            runner.record_slow_build(invocation, self.directory)
+        self.assertIn('Recording unavailable', (self.directory / 'slow-build-recording.txt').read_text())
+
+    def test_unwritable_recording_log_keeps_the_build_result(self):
+        """Report a recording log that cannot be opened and keep supervising the build."""
+        (self.directory / 'slow-build-recording.txt').mkdir()
+        code = 'import os,time; os.setsid(); time.sleep(30)'
+        source = ('import subprocess,sys,time; subprocess.Popen([sys.executable,"-c",'
+                  f'{code!r},"org.gradle.launcher.daemon.bootstrap.GradleDaemon"]); time.sleep(2); sys.exit(7)')
+        self.assertEqual(self.run_fake(source, 6, record_after=1), 7)
+        metadata = json.loads((self.directory / 'invocation.json').read_text())
+        self.assertEqual(metadata['child_exit'], 7)
+        self.assertIn('slow-build-recording.txt', metadata['recording_error'])
 
     def test_unrelated_process_cannot_be_owned_by_name(self):
         child = mock.Mock(pid=123)

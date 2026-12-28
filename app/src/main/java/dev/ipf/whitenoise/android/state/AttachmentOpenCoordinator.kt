@@ -27,6 +27,7 @@ internal class AttachmentOpenCoordinator(
     private val dispatchLifetimes = ConcurrentHashMap<AttachmentOpenRequest, StalenessGuard>()
     private val revokedRequests = ConcurrentHashMap.newKeySet<AttachmentOpenRequest>()
     private val userActions = StalenessGuard()
+    private val retryActions = ConcurrentHashMap<String, StalenessGuard>()
 
     // staleness-exempt: observable open-intent version consumed by Compose.
     var revision by mutableIntStateOf(0)
@@ -35,6 +36,8 @@ internal class AttachmentOpenCoordinator(
     fun setDestination(next: AttachmentOpenDestination?) {
         if (destination == next) return
         userActions.advance()
+        retryActions.values.forEach { it.advance() }
+        retryActions.clear()
         dispatchLifetimes.values.forEach { it.advance() }
         dispatchLifetimes.clear()
         revokedRequests.clear()
@@ -53,6 +56,29 @@ internal class AttachmentOpenCoordinator(
 
     /** A newer tap or navigation invalidates delayed admission callbacks from older gestures. */
     fun isCurrentUserAction(token: Long): Boolean = userActions.isCurrent(token)
+
+    /** Reserves the newest in-place Retry gesture for [cacheKey] without cancelling retries on other attachments. */
+    fun beginRetryAction(cacheKey: String): AttachmentRetryAction {
+        val guard = retryActions.getOrPut(cacheKey, ::StalenessGuard)
+        return AttachmentRetryAction(cacheKey, guard, guard.advance())
+    }
+
+    /** True while no navigation, cancel, or newer Retry on the same attachment has superseded [action]. */
+    fun isCurrentRetryAction(action: AttachmentRetryAction): Boolean {
+        val current = retryActions[action.cacheKey]
+        return current === action.guard && action.guard.isCurrent(action.token)
+    }
+
+    /** Invalidates any in-flight Retry callback for [cacheKey] after cancellation. */
+    fun cancelRetryAction(cacheKey: String) {
+        retryActions[cacheKey]?.advance()
+    }
+
+    /** Retires in-flight Retry callbacks when leaving a non-chat surface such as the shared Media tab. */
+    fun retireRetryActions() {
+        retryActions.values.forEach { it.advance() }
+        retryActions.clear()
+    }
 
     /** Binds a transfer request to the currently visible destination generation. */
     fun openRequest(request: AttachmentTransferRequest): AttachmentOpenRequest? =
@@ -97,6 +123,23 @@ internal class AttachmentOpenCoordinator(
     fun hasDownloadIntent(request: AttachmentOpenRequest): Boolean {
         if (request in revokedRequests) return false
         return intentStore.hasDownloadIntent(request)
+    }
+
+    /** Captures the arm stamp a download has reached, with its in-place request while the chat is shown. */
+    fun captureDownloadClaim(request: AttachmentTransferRequest): AttachmentDownloadClaim =
+        AttachmentDownloadClaim(request, openRequest(request), intentStore.armStamp(request))
+
+    /**
+     * Retires the claimed in-place download that ended in a terminal transfer failure, so only a new tap arms it
+     * again, unless a newer tap re-armed it. Mounted download effects re-read the cleared intent through [revision].
+     */
+    suspend fun retireFailedDownload(
+        claim: AttachmentDownloadClaim,
+        clearInteractive: Boolean,
+    ) {
+        val retired =
+            withContext(persistence) { intentStore.retireFailedDownloadUnlessRearmed(claim, clearInteractive) }
+        if (retired) withContext(Dispatchers.Main.immediate) { revision += 1 }
     }
 
     /** Retires a finished in-place download exactly once. */
@@ -150,6 +193,7 @@ internal class AttachmentOpenCoordinator(
      */
     fun cancelOpen(request: AttachmentOpenRequest) {
         AttachmentOpenTrace.finish(request, "cancelled_by_user")
+        cancelRetryAction(request.transferRequest.cacheKey())
         val lifetime = dispatchLifetimes.getOrPut(request, ::StalenessGuard)
         val openToken = lifetime.advance()
         revokedRequests.add(request)
@@ -169,3 +213,10 @@ internal class AttachmentOpenCoordinator(
 
     fun isVisible(request: AttachmentOpenRequest): Boolean = visibility(destination, request)
 }
+
+/** One attachment-scoped Retry token fenced by navigation, cancellation, or a newer Retry on the same attachment. */
+internal class AttachmentRetryAction(
+    val cacheKey: String,
+    val guard: StalenessGuard,
+    val token: Long,
+)

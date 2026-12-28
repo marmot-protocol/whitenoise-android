@@ -121,7 +121,7 @@ internal class ConversationVisualDraftRemovals(
     ): MessageDraftMutationResult {
         val attachments =
             appState.messageDraftRepository
-                .draft(accountRef, groupIdHex)
+                .draftWithBodiesOf(accountRef, groupIdHex, attachmentIds = emptySet())
                 .getOrElse { return MessageDraftMutationResult.Failure(it) }
                 ?.mediaAttachments
                 .orEmpty()

@@ -4,3 +4,5 @@ name: presentation-extra-message-footer
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
     text: '12:34'
+- assertVisible:
+    text: 'Sent'

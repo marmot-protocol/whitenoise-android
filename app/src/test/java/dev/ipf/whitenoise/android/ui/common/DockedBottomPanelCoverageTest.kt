@@ -84,7 +84,7 @@ class DockedBottomPanelCoverageTest {
                 // Sits inside the emoji pane's BottomPanelSurface.
                 "ui/conversation/composer/EmojiCategoryBar.kt",
                 // Docked under the status bar, not at the bottom.
-                "ui/conversation/messages/ForwardOperationStatus.kt",
+                "ui/conversation/messages/BackgroundOperationStatus.kt",
             )
 
         /** Reviewed outline uses that are not Surface borders: the helper itself and shaped native surfaces. */

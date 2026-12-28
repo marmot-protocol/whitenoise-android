@@ -19,6 +19,14 @@
         "test_ids": [
           "CON-059"
         ]
+      },
+      {
+        "surface": "Cold-chat composer Stop admits positively seeded members immediately via canSendAgentControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerStop.kt",
+        "anchor": "controller.canSendAgentControl",
+        "test_ids": [
+          "CON-059"
+        ]
       }
     ]
   },

@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshots.SnapshotStateSet
 import androidx.compose.ui.focus.FocusRequester
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatListSelectAllScope
@@ -19,12 +20,9 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import kotlinx.coroutines.CoroutineScope
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** The chat screen's own operations that its rows and bars call. */
 internal interface ChatsScreenActions {
-    fun visibleRowIdOf(item: ChatListItem): String
-
     fun pinnedIndexOf(item: ChatListItem): Int?
 
     fun clearChatSelection()
@@ -33,6 +31,12 @@ internal interface ChatsScreenActions {
 
     fun presentVisibleListProfile(npub: String)
 }
+
+/** The id a row of [item] uses while the list shows it. Search compares ids across sources, so it folds them. */
+internal fun chatListRowId(
+    item: ChatListItem,
+    searchActive: Boolean,
+): String = if (searchActive) canonicalChatListGroupId(item.id) else item.id
 
 /**
  * Returns one instance for the life of the screen that forwards each call to [latest].
@@ -50,8 +54,6 @@ internal fun rememberLatestChatsScreenActions(latest: ChatsScreenActions): Chats
 private class LatestChatsScreenActions(
     private val current: State<ChatsScreenActions>,
 ) : ChatsScreenActions {
-    override fun visibleRowIdOf(item: ChatListItem): String = current.value.visibleRowIdOf(item)
-
     override fun pinnedIndexOf(item: ChatListItem): Int? = current.value.pinnedIndexOf(item)
 
     override fun clearChatSelection() = current.value.clearChatSelection()
@@ -71,7 +73,6 @@ internal data class ChatListScreenInputs(
     val controller: ChatsController,
     val stateBatch: ChatListStateBatch,
     val chatListActions: ChatListActions,
-    val actionScope: AtomicBoolean,
     val visibleChatIds: Set<String>,
     val selectedFolder: ChatFolder?,
     val groupTitleCopy: GroupTitleCopy,
@@ -89,18 +90,17 @@ internal data class ChatListSelectionInputs(
     val pendingAbandonment: MutableState<PendingChatAbandonment?>,
 )
 
-/** What each chat row reads beyond the screen and selection: motion, the context menu and drag selection. */
+/** What each chat row reads beyond the screen and selection: the context menu and drag selection. */
 @Stable
 internal data class ChatListRowInputs(
     val screen: ChatListScreenInputs,
     val selection: ChatListSelectionInputs,
     val searchActive: Boolean,
-    val rowPlacementDurationMillis: Int,
-    val chatListInteractionsEnabled: Boolean,
+    /** Whether the list takes taps, holds and swipes now. Asked when one lands, so no row runs when it changes. */
+    val acceptsInput: () -> Boolean,
     val actionMenuOwner: ChatContextMenuOwner,
     val actionSheetChatId: MutableState<String?>,
     val chatDragSelection: ChatListDragSelection,
-    val chatDragInputs: ChatListDragSelection.Inputs,
     val chatNavigation: ChatListNavigation,
     val searchViewport: GlobalSearchViewport?,
 )

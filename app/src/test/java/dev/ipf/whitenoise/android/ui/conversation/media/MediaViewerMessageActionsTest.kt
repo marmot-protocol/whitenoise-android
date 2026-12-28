@@ -65,7 +65,7 @@ class MediaViewerMessageActionsTest {
         val authoritative = oldRecord.copy(record = oldRecord.record.copy(sourceEpoch = 8uL))
         val eligibility = mediaViewerForwardEligibility(current, authoritative, upgraded, true, emptySet(), 100uL)
         val payload = (eligibility as ForwardEligibility.Eligible).payload as ForwardMessagePayload.Media
-        assertEquals(8uL, payload.attachments[1].reference.sourceEpoch)
+        assertEquals(8uL, payload.attachments[1].reference?.sourceEpoch)
     }
 
     /** A missing sibling is recoverable only while the whole source is valid. */

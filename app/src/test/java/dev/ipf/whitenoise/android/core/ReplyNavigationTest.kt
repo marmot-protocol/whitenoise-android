@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
+import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.state.timelineReplyPreviewRecord
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -284,88 +281,35 @@ class ReplyNavigationTest {
     private fun message(
         tags: List<MessageTagFfi> = emptyList(),
         kind: ULong = 9uL,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = StateRecords.messageRecord(
         messageIdHex = "reply",
-        direction = "received",
-        groupIdHex = "group",
         sender = "alice",
         plaintext = "reply",
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         kind = kind,
         tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
     )
 
     /** Creates a reply-navigation record with all native projection fields populated explicitly. */
     private fun timelineRecord(
         replyPreviewMessageId: String?,
         replyToMessageIdHex: String? = replyPreviewMessageId,
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
+    ) = StateRecords.timelineRecord(
         messageIdHex = "reply",
-        sourceMessageIdHex = null,
         direction = "received",
         groupIdHex = "group",
-        sender = "alice",
         plaintext = "reply",
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-        kind = 9uL,
-        tags = emptyList(),
         timelineAt = 1uL,
         receivedAt = 1uL,
-        invalidationStatus = null,
         replyToMessageIdHex = replyToMessageIdHex,
         replyPreview = replyPreviewMessageId?.let(::timelineReplyPreview),
-        mediaJson = null,
-        media = emptyList(),
-        thread = null,
-        poll = null,
-        groupSystem = null,
-        hasReports = false,
-        edit = null,
         reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        sticker = null,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
     )
 
     /** Creates the loaded parent shown by the reply fixture. */
     private fun timelineReplyPreview(messageId: String) =
-        TimelineReplyPreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        timelineReplyPreviewRecord(
             messageIdHex = messageId,
             sender = "bob",
             plaintext = "parent",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
-            mediaJson = null,
-            media = emptyList(),
-            replyToMessageIdHex = null,
-            thread = null,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            invalidationStatus = null,
-            sticker = null,
         )
 }

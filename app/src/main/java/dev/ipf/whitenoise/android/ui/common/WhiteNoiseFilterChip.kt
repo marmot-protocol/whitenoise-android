@@ -45,7 +45,6 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-@Suppress("LongParameterList", "FunctionNaming")
 internal fun WhiteNoiseFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
@@ -193,7 +192,6 @@ private fun animatedWhiteNoiseFilterChipColors(
 
 /** The check that marks a selected chip, sized to the Material chip icon slot. */
 @Composable
-@Suppress("FunctionNaming")
 private fun WhiteNoiseFilterChipCheck() {
     Icon(
         painterResource(R.drawable.ic_check),

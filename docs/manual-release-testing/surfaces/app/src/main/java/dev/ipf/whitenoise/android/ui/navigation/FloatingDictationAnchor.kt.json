@@ -39,6 +39,14 @@
         "test_ids": [
           "DIC-011"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/FloatingDictationAnchor.kt",
+        "surface": "Constrained selection panel above a partial keyboard",
+        "anchor": "private fun WindowInfo.spaceBelowPanel(",
+        "test_ids": [
+          "DIC-002"
+        ]
       }
     ]
   },

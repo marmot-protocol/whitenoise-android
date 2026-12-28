@@ -11,10 +11,10 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 // Name, npub, avatar and mention readers over the profile presentation cache. They read
 // cached presentations only and leave misses to the owner's off-main materialization.
 
-/** The account's published or local name, or its short npub when only the key can name it. */
+/** The account's published or local name, or a generated name before the short-npub fallback. */
 internal fun AppProfilePresentations.networkDisplayName(accountIdHex: String): String {
     val name = networkDisplayNameOrNull(accountIdHex)
-    return name ?: shortNpub(accountIdHex)
+    return name ?: cachedDefaultPseudonym(accountIdHex) ?: shortNpub(accountIdHex)
 }
 
 /** The published or local account name for [accountIdHex], or null when only its public key could name it. */
@@ -34,9 +34,10 @@ internal fun AppProfilePresentations.chatMemberNameCached(accountIdHex: String):
     return cachedChatMemberName(accountIdHex)
 }
 
+/** Cached member name or generated fallback, with identity warming kept off the caller thread. */
 internal fun AppProfilePresentations.chatMemberTitleCached(accountIdHex: String): String {
     val cachedName = chatMemberNameCached(accountIdHex)
-    return cachedName ?: cachedShortNpubOrUnknown(accountIdHex)
+    return cachedName ?: cachedUnnamedTitle(accountIdHex)
 }
 
 /**
@@ -44,10 +45,14 @@ internal fun AppProfilePresentations.chatMemberTitleCached(accountIdHex: String)
  * this never performs a synchronous Marmot fallback when the npub cache is
  * cold; callers can request profile hydration from a side effect.
  */
-internal fun AppProfilePresentations.accountDisplayNameCached(accountIdHex: String): String {
+internal fun AppProfilePresentations.accountDisplayNameCached(accountIdHex: String): String =
+    accountDisplayNameCachedOrNull(accountIdHex) ?: cachedUnnamedTitle(accountIdHex)
+
+/** [accountDisplayNameCached] without its generated or key fallback: a hinted, published or local account name. */
+internal fun AppProfilePresentations.accountDisplayNameCachedOrNull(accountIdHex: String): String? {
     chatMemberNameCached(accountIdHex)?.let { return it }
     val accountLabel = accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
-    return networkDisplayNameFallback(accountLabel, accountIdHex, ::cachedShortNpubOrUnknown)
+    return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
 }
 
 internal fun AppProfilePresentations.profileDisplayName(accountIdHex: String): String? =
@@ -156,7 +161,7 @@ internal fun AppProfilePresentations.mentionDisplayName(
             localNickname(accountIdHex) ?: profileDisplayName(accountIdHex)
         }
     if (resolved == null) mentionProfileRequests.request(accountIdHex)
-    return resolved
+    return resolved ?: peekDefaultPseudonym(accountIdHex)
 }
 
 /** Mention (npub/nprofile) display name for [accountRef], preferring that account's private nickname. */

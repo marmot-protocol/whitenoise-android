@@ -6,9 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -16,8 +14,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,16 +28,16 @@ import java.util.Collections
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MarmotMaintenanceLifecycleTest {
-    /** A prestarted runtime admits work for its initial accounts before any visibility or inventory callback. */
+    /** A prestarted runtime admits reports for its initial accounts before any visibility or inventory callback. */
     @Test
-    fun initialStartedAccountsCanImmediatelyReportAndRunWork() =
+    fun initialStartedAccountsCanImmediatelyReportWork() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val marmot = RecordingMaintenanceMarmot()
             withLifecycleScope(dispatcher) { scope ->
                 val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                checkNotNull(lifecycle.postLinkRead("alice"))(true, false)
                 checkNotNull(lifecycle.postLinkRead("alice"))(false, false)
-                assertEquals(true, lifecycle.withResumedAccount(marmot, "alice") { true })
                 runCurrent()
                 assertEquals(listOf("pause:alice"), marmot.calls)
             }
@@ -485,69 +481,6 @@ class MarmotMaintenanceLifecycleTest {
                 beforeReplace(false, true)
                 runCurrent()
                 assertEquals(listOf("pause:alice"), replacement.calls)
-            }
-        }
-
-    /** The due pass waits for native resume, keeps its own account awake and releases on cancellation. */
-    @Test
-    fun dueOperationWaitsForItsAccountResumeAndReleasesOnCancellation() =
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            val resumeAllowed = CompletableDeferred<Unit>()
-            val marmot = RecordingMaintenanceMarmot(onResume = { resumeAllowed.await() })
-            withLifecycleScope(dispatcher) { scope ->
-                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice", "bob"))
-                lifecycle.setAppInForeground(false)
-                runCurrent()
-
-                val passEntered = CompletableDeferred<Unit>()
-                val pass =
-                    async {
-                        lifecycle.withResumedAccount(marmot, "alice") {
-                            passEntered.complete(Unit)
-                            CompletableDeferred<Unit>().await()
-                        }
-                    }
-                runCurrent()
-                assertEquals(listOf("pause:alice", "pause:bob", "resume:alice"), marmot.calls)
-                assertFalse(passEntered.isCompleted)
-
-                resumeAllowed.complete(Unit)
-                runCurrent()
-                assertTrue(passEntered.isCompleted)
-                assertEquals(listOf("pause:alice", "pause:bob", "resume:alice"), marmot.calls)
-
-                // A sibling wipe advances the generation on the same engine while Alice's pass is admitted.
-                lifecycle.onRuntimeGenerationChanged(generation = 2, runtime = marmot, started = true)
-                runCurrent()
-                assertEquals(
-                    listOf("pause:alice", "pause:bob", "resume:alice", "resume:alice", "pause:bob"),
-                    marmot.calls,
-                )
-
-                pass.cancelAndJoin()
-                runCurrent()
-                assertEquals(
-                    listOf("pause:alice", "pause:bob", "resume:alice", "resume:alice", "pause:bob", "pause:alice"),
-                    marmot.calls,
-                )
-            }
-        }
-
-    /** A failed resume skips native admission and still permits idle reconciliation. */
-    @Test
-    fun dueOperationIsNotAdmittedAfterResumeFailure() =
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            val marmot = RecordingMaintenanceMarmot(onResume = { error("worker restarting") })
-            withLifecycleScope(dispatcher) { scope ->
-                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
-                lifecycle.setAppInForeground(false)
-                runCurrent()
-                val visit = async { lifecycle.withResumedAccount(marmot, "alice") { true } }
-                assertNull(visit.await())
-                runCurrent()
-                assertEquals(listOf("pause:alice", "resume:alice", "pause:alice"), marmot.calls)
             }
         }
 

@@ -5,7 +5,9 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -175,7 +178,6 @@ internal var SemanticsPropertyReceiver.settingsRow by SettingsRowKey
  * No theme, preference, or route changes occur here. Non-AMOLED rows keep Material's segmented
  * gap; AMOLED rows touch and share one-pixel seams.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsGroup(
     modifier: Modifier = Modifier,
@@ -244,8 +246,8 @@ internal fun settingsRowContext(
  * Both [enabled] and [busy] gate edits while the caller retains the authoritative [checked] value.
  * Busy rows replace the decorative switch with the existing Material progress indicator. [leading]
  * is the same slot the link and action rows expose, so every group carries one icon column.
+ * [trailingAction] sits just before the switch as its own click target, such as a compact reset button.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsSwitch(
     context: SettingsRowContext,
@@ -258,6 +260,7 @@ internal fun SettingsSwitch(
     enabled: Boolean = true,
     busy: Boolean = false,
     leading: (@Composable () -> Unit)?,
+    trailingAction: (@Composable () -> Unit)? = null,
 ) = SettingsToggleRow(
     context,
     title,
@@ -270,12 +273,22 @@ internal fun SettingsSwitch(
     busy,
     leading,
     Role.Switch,
+    hyphenateText = true,
 ) { editable ->
-    Switch(checked = checked, onCheckedChange = null, enabled = editable, modifier = Modifier.clearAndSetSemantics {})
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (trailingAction != null) {
+            Box(Modifier.overlapListItemTrailingGap()) { trailingAction() }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = editable,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+    }
 }
 
 /** [SettingsSwitch] for a pick-from-a-list choice: the same whole-row toggle with a decorative check box. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsCheckbox(
     context: SettingsRowContext,
@@ -304,7 +317,6 @@ internal fun SettingsCheckbox(
 }
 
 /** Shared settings row whose trailing control, a switch or a check box, toggles the whole row. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun SettingsToggleRow(
     context: SettingsRowContext,
@@ -318,6 +330,7 @@ private fun SettingsToggleRow(
     busy: Boolean,
     leading: (@Composable () -> Unit)?,
     toggleRole: Role,
+    hyphenateText: Boolean = false,
     control: @Composable (editable: Boolean) -> Unit,
 ) {
     val editable = enabled && !busy
@@ -336,10 +349,21 @@ private fun SettingsToggleRow(
                 },
         enabled = editable,
         leadingContent = settingsLeadingSlot(leading, editable),
-        supportingContent = subtitle?.let { { SettingsRowSupportingText(it, editable) } },
+        supportingContent =
+            subtitle?.let {
+                {
+                    HyphenateOverflowingWords(it, hyphenateText) { onTextLayout ->
+                        SettingsRowSupportingText(it, editable, onTextLayout)
+                    }
+                }
+            },
         trailingContent = { SettingsRowTrailing(busy) { control(editable) } },
         colors = settingsRowColors(context),
-        content = { SettingsRowTitle(title, editable) },
+        content = {
+            HyphenateOverflowingWords(title, hyphenateText) { onTextLayout ->
+                SettingsRowTitle(title, editable, onTextLayout = onTextLayout)
+            }
+        },
     )
 }
 
@@ -348,7 +372,6 @@ private fun SettingsToggleRow(
  * A subtitle equal to the value is shown once rather than repeated; busy state replaces either end control.
  * [supportingContent] replaces the value and subtitle text when a row draws its own value line.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsLink(
     context: SettingsRowContext,
@@ -405,7 +428,6 @@ internal fun SettingsLink(
  *
  * [destructive] actions use the error role for the title and for a [SettingsLeadingIcon] in the leading slot.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsAction(
     context: SettingsRowContext,
@@ -468,7 +490,6 @@ private fun settingsRowColors(context: SettingsRowContext): ListItemColors =
  * [highlightSelected] tints the selected row as picker groups do; theme-mode groups
  * pass `false` so all modes keep one fill and only the radio reports the choice.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsChoice(
     context: SettingsRowContext,

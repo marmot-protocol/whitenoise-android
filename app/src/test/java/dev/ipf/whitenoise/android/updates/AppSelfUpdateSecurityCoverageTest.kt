@@ -21,6 +21,9 @@ import javax.xml.parsers.DocumentBuilderFactory
  * 2. No proxy, disabled automatic redirects, strict client URL interceptor, and safe DNS in the downloader.
  * 3. Android `PackageInstaller` session commits off Main with an explicit non-exported receiver, immediate APK
  *    deletion, stale uncommitted session cleanup, and removal of `app_updates/` from `file_paths.xml`.
+ * 4. A continued download hashes its kept bytes into the whole-file SHA-256, compares it before publishing, and
+ *    keeps only parts bound to the signed asset's hash, size and address through every cleanup path.
+ * 5. Every local write of a download reports a write failure, which the flow shows as missing storage.
  */
 class AppSelfUpdateSecurityCoverageTest {
     /** Verifies URL policy rejects non-HTTPS, non-443, userinfo, private IP literals, and unsafe redirects. */
@@ -195,5 +198,49 @@ class AppSelfUpdateSecurityCoverageTest {
         assertTrue("AppSelfUpdateUrlPolicy.parseTrustedDownloadUrl" in downloaderSource)
         assertTrue("AppSelfUpdateUrlPolicy.resolveTrustedRedirectUrl" in downloaderSource)
         assertTrue("AppSelfUpdateUrlPolicy.isTrustedDownloadUrl" in downloaderSource)
+    }
+
+    /** Verifies resume keeps the whole-file hash before publishing and binds kept parts to the signed asset. */
+    @Test
+    fun resumedDownloadsHashWholeFileAndKeepOnlyAssetBoundParts() {
+        val downloaderSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateDownloader.kt")
+        val streamBody = downloaderSource.functionBody("streamResponse")
+        assertTrue(streamBody.indexOf("digestKeptBytes(") in 0 until streamBody.indexOf("streamAndDigestBody("))
+        val publishBody = downloaderSource.functionBody("verifyAndPublish")
+        assertTrue(publishBody.indexOf("constantTimeEqualsHex(") in 0 until publishBody.indexOf("renameTo("))
+
+        val partialSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdatePartialDownload.kt")
+        val recordBody = partialSource.functionBody("recordFor")
+        assertTrue("asset.sha256Hex" in recordBody)
+        assertTrue("asset.sizeBytes ?: return null" in recordBody)
+        assertTrue("asset.downloadUrl" in recordBody)
+
+        val sweepBody =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateStorage.kt")
+                .functionBody("sweepStaleApks")
+        assertTrue("AppSelfUpdatePartialDownload.sweep(" in sweepBody)
+    }
+
+    /** Verifies no local write in the downloader can pass for a lost connection that Retry would continue. */
+    @Test
+    fun localWriteFailuresAreReportedAsMissingStorage() {
+        val writes = listOf("beginFresh(", "output.write(", ".copyTo(")
+        val downloaderSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateDownloader.kt")
+        for (write in writes) {
+            val lines = downloaderSource.lines().filter { write in it }
+            assertTrue("Expected $write in the downloader", lines.isNotEmpty())
+            assertTrue("$write must run inside writingPart", lines.all { "writingPart {" in it })
+        }
+        val opening = downloaderSource.substringAfter("private fun openPart(").substringBefore("/**")
+        assertEquals("The part is opened in one place", 2, downloaderSource.split("FileOutputStream(").size)
+        assertTrue("FileOutputStream(partial, append)" in opening)
+        assertTrue("throw PartWriteException(error)" in opening)
+        val messageBody =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt")
+                .functionBody("downloadFailureMessage")
+        assertTrue("PartWriteException -> R.string.error_storage_full" in messageBody)
     }
 }

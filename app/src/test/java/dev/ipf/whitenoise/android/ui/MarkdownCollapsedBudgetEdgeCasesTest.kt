@@ -439,10 +439,8 @@ class MarkdownCollapsedBudgetEdgeCasesTest {
 
     /** Builds a Markdown document with [count] distinct single-line paragraphs. */
     private fun paragraphDocument(count: Int): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
+        mdDoc(
             blocks = List(count) { paragraph("Paragraph $it") },
-            truncated = false,
-            blankLinesBefore = ByteArray(0),
         )
 
     /** Builds a single plain text paragraph block. */

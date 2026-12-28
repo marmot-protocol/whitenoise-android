@@ -15,6 +15,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.sandbox.processAnimationAdmission
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,12 +36,13 @@ class AnimatedGroupAvatarTest {
     /** Let pending avatar decodes release their place before the Compose test clock shuts down. */
     @After fun releaseAvatarPlayback() {
         composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
-        composeRule.waitUntil {
+        composeRule.waitUntilIdleLooper {
             groupAvatarAnimationPermits.availablePermits == MAX_PLAYING_GROUP_AVATARS &&
                 processAnimationAdmission.inlineOpen()
         }
     }
 
+    /** One more visible group than there are slots reads only up to the limit, and leaving STARTED frees every slot. */
     @Test fun visibleGroupSourcesAreBoundedAndBackgroundReleasesAllSlots() {
         var reads = 0
         var mounted by mutableStateOf(true)
@@ -64,12 +66,13 @@ class AnimatedGroupAvatarTest {
                 }
             }
         }
-        composeRule.waitUntil { reads == MAX_PLAYING_GROUP_AVATARS }
+        composeRule.waitUntilIdleLooper { reads == MAX_PLAYING_GROUP_AVATARS }
         composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
-        composeRule.waitUntil { groupAvatarAnimationPermits.availablePermits == MAX_PLAYING_GROUP_AVATARS }
+        composeRule.waitUntilIdleLooper { groupAvatarAnimationPermits.availablePermits == MAX_PLAYING_GROUP_AVATARS }
         composeRule.runOnIdle { mounted = false }
     }
 
+    /** A decoder that throws gives its slot back and the source is not read again. */
     @Test fun failedDecoderReleasesItsSlotAndLeavesStaticFallback() {
         var reads = 0
         composeRule.setContent {
@@ -86,13 +89,14 @@ class AnimatedGroupAvatarTest {
                 )
             }
         }
-        composeRule.waitUntil {
+        composeRule.waitUntilIdleLooper {
             reads == 1 && groupAvatarAnimationPermits.availablePermits == MAX_PLAYING_GROUP_AVATARS
         }
         composeRule.waitForIdle()
         assertEquals(1, reads)
     }
 
+    /** A one-frame GIF is read once, never decoded as an animation, and holds no slot. */
     @Test fun singleFrameGifNeverOpensAnAnimationSession() {
         var reads = 0
         var decodes = 0
@@ -119,7 +123,7 @@ class AnimatedGroupAvatarTest {
                 )
             }
         }
-        composeRule.waitUntil { reads == 1 }
+        composeRule.waitUntilIdleLooper { reads == 1 }
         composeRule.waitForIdle()
         assertEquals(0, decodes)
         assertEquals(MAX_PLAYING_GROUP_AVATARS, groupAvatarAnimationPermits.availablePermits)
@@ -146,6 +150,7 @@ class AnimatedGroupAvatarTest {
         assertEquals(MAX_PLAYING_GROUP_AVATARS, groupAvatarAnimationPermits.availablePermits)
     }
 
+    /** The member review header passes the group's animation source on to its avatar. */
     @Test fun groupActionReviewRetainsTheGroupPlaybackPolicy() {
         var reads = 0
         composeRule.setContent {
@@ -162,13 +167,15 @@ class AnimatedGroupAvatarTest {
                                 reads++
                                 twoFrameGif()
                             },
+                        colorSeed = "group",
                     ),
                 )
             }
         }
-        composeRule.waitUntil { reads == 1 }
+        composeRule.waitUntilIdleLooper { reads == 1 }
     }
 
+    /** A person row passes the group's animation source on to its avatar. */
     @Test fun contactRowsForwardGroupAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
@@ -189,9 +196,10 @@ class AnimatedGroupAvatarTest {
                 )
             }
         }
-        composeRule.waitUntil { reads == 1 }
+        composeRule.waitUntilIdleLooper { reads == 1 }
     }
 
+    /** The shared-group strip on a profile passes each group's animation source on to its avatar. */
     @Test fun profileSharedGroupStripForwardsAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
@@ -215,9 +223,10 @@ class AnimatedGroupAvatarTest {
                 )
             }
         }
-        composeRule.waitUntil { reads == 1 }
+        composeRule.waitUntilIdleLooper { reads == 1 }
     }
 
+    /** The full groups-in-common list passes each group's animation source on to its avatar. */
     @Test fun profileSharedGroupListForwardsAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
@@ -246,7 +255,7 @@ class AnimatedGroupAvatarTest {
                 )
             }
         }
-        composeRule.waitUntil { reads == 1 }
+        composeRule.waitUntilIdleLooper { reads == 1 }
     }
 
     private class StillDrawable : android.graphics.drawable.Drawable() {

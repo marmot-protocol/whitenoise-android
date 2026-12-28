@@ -40,6 +40,18 @@ internal fun chatListItemDisplayTitle(
     copy: GroupTitleCopy,
 ): String = chatListItemTitle(item, appState::contactNickname, appState::chatMemberTitle, copy)
 
+/**
+ * What a chat-list row shows as its title: a name the user just saved, until MDK confirms or refuses it (#5937), and
+ * otherwise [chatListItemDisplayTitle].
+ */
+internal fun chatRowTitle(
+    item: ChatListItem,
+    appState: WhiteNoiseAppState,
+    copy: GroupTitleCopy,
+): String =
+    appState.attachedChatList.pendingGroupEdits.title(item.ownerAccountIdHex, item.group.groupIdHex, copy)
+        ?: chatListItemDisplayTitle(item, appState, copy)
+
 /** Resolves a DM's account-scoped nickname before MDK's public title, as the header does. */
 internal fun chatListItemTitle(
     item: ChatListItem,

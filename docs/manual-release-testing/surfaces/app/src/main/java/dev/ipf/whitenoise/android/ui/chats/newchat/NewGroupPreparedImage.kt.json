@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupPreparedImage.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "NewGroupPreparedImageController stages and pre-uploads the founding group picture off-main via MDK prepared images with bounded retry, eviction invalidation, and inline fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupPreparedImage.kt",
+        "anchor": "internal fun rememberNewGroupPreparedImageController(",
+        "test_ids": [
+          "NCH-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

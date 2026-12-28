@@ -60,7 +60,6 @@ internal fun publicKeyDisplayGroups(npub: String): List<String> = npub.chunked(P
  * right in a right-to-left layout. The spacing is drawn only: assistive technologies and tests read the canonical
  * contiguous [npub]. With [label], a caption names the value as the public key and is read together with it.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun FullPublicKey(
     npub: String,
@@ -140,7 +139,6 @@ private fun groupedPublicKeyText(
  * public key action, and its spoken value is always the canonical contiguous [npub]. A reference that is not a
  * complete npub is shown whole as inert text with no copy action, so an unresolved value is never handed out.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun CopyablePublicKey(
     npub: String,
@@ -199,7 +197,6 @@ internal fun CopyablePublicKey(
     }
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun RowScope.PublicKeyCopyContents(
     npub: String,

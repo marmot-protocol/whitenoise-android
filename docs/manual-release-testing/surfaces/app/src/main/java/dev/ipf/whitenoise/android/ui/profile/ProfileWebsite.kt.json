@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PersonProfileWebsite",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+        "anchor": "fun PersonProfileWebsite(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "ProfileWebsiteContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+        "anchor": "fun ProfileWebsiteContent(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "ProfileWebsiteRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+        "anchor": "fun ProfileWebsiteRow(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Contact website cached read pinned to the current account and runtime",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+        "anchor": "fun WhiteNoiseAppState.readProfileWebsite(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "Contact website refresh completion",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+        "anchor": "fun refreshCompleted(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "Contact website confirmation ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+        "anchor": "fun consumeConfirmed(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "R.string.profile_open_website",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+        "anchor": "R.string.profile_open_website",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "R.string.profile_website_display",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileWebsite.kt",
+        "anchor": "R.string.profile_website_display",
+        "test_ids": [
+          "PRO-018"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

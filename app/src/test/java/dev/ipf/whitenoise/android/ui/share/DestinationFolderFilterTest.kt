@@ -47,6 +47,32 @@ class DestinationFolderFilterTest {
     /** System sharing uses the same browsing semantics without staging when a filter is tapped. */
     @Test fun shareFiltersPreserveAndRevealHiddenSelections() = verifyFilterSelection(share = true)
 
+    /** The first Forward selection shows its pill without a scroll. */
+    @Test fun forwardFirstSelectionShowsSelectedPill() = verifyFirstSelectionShowsSelectedPill(share = false)
+
+    /** The first Share selection shows its pill without a scroll. */
+    @Test fun shareFirstSelectionShowsSelectedPill() = verifyFirstSelectionShowsSelectedPill(share = true)
+
+    /** A strip at its start reveals the pill each time a selection begins; a scrolled strip stays where it is. */
+    private fun verifyFirstSelectionShowsSelectedPill(share: Boolean) {
+        val state = state()
+        folder(state, setOf(GROUP_B))
+        val lastFolder = addExtraFolders(state)
+        render(state, share)
+        val selectedPill = composeRule.onNodeWithTag("destination.filter.selected")
+        repeat(2) {
+            composeRule.onNodeWithText("Alice").performClick()
+            selectedPill.assertIsDisplayed()
+            composeRule.onNodeWithText("Alice").performClick()
+            selectedPill.assertDoesNotExist()
+        }
+        val lastFolderTag = "destination.filter.${lastFolder.id}"
+        composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag(lastFolderTag))
+        composeRule.onNodeWithText("Alice").performClick()
+        composeRule.onNodeWithTag(lastFolderTag).assertIsDisplayed()
+        selectedPill.assertIsNotDisplayed()
+    }
+
     /** Selected review reveals recipients hidden by an active search without changing the selection. */
     @Test fun forwardSelectedReviewClearsAnUnrelatedSearch() {
         val state = state()
@@ -58,7 +84,6 @@ class DestinationFolderFilterTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("Bob")
         composeRule.onNodeWithText("Alice").assertDoesNotExist()
         composeRule.onNode(hasText("Bob") and !hasSetTextAction()).assertIsDisplayed()
-        composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag("destination.filter.selected"))
         composeRule.onNodeWithTag("destination.filter.selected").performClick()
         composeRule.onNodeWithText("Alice").assertIsSelected()
         composeRule.onNodeWithText("Bob").assertDoesNotExist()
@@ -105,22 +130,7 @@ class DestinationFolderFilterTest {
         state: WhiteNoiseAppState,
         share: Boolean,
     ) {
-        val lastFolder =
-            composeRule.runOnIdle {
-                (1..4)
-                    .map { index ->
-                        requireNotNull(
-                            state.chatFolderPreferences.commitFolderDraft(
-                                ACCOUNT_REF,
-                                null,
-                                "Extra folder $index",
-                                "",
-                                setOf(GROUP_B),
-                                null,
-                            ),
-                        )
-                    }.last()
-            }
+        val lastFolder = composeRule.runOnIdle { addExtraFolders(state) }
         val selectedChip = composeRule.onNodeWithTag("destination.filter.selected")
         val lastFolderTag = "destination.filter.${lastFolder.id}"
         composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag(lastFolderTag))
@@ -130,6 +140,22 @@ class DestinationFolderFilterTest {
         composeRule.onNodeWithText("Review selection").performClick()
         selectedChip.assertIsDisplayed().assertIsSelected()
     }
+
+    /** Adds enough folders to overflow the strip and returns the last one. */
+    private fun addExtraFolders(state: WhiteNoiseAppState): ChatFolder =
+        (1..4)
+            .map { index ->
+                requireNotNull(
+                    state.chatFolderPreferences.commitFolderDraft(
+                        ACCOUNT_REF,
+                        null,
+                        "Extra folder $index",
+                        "",
+                        setOf(GROUP_B),
+                        null,
+                    ),
+                )
+            }.last()
 
     /** Forward folder membership, rename and deletion update in the mounted picker. */
     @Test fun forwardFolderUpdatesAndDeletionAreLive() = verifyFolderUpdates(share = false)

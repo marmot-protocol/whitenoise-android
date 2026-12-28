@@ -73,6 +73,7 @@ internal class PendingChatDeparture(
                 chatListItemDisplayTitle(it, appState, titleCopy),
                 it.isDm(),
                 forgetsDm = !keepHistory && it.isDm() && it.offersLocalAbandonment(),
+                colorSeed = it.avatarColorSeed,
             )
         }
     val allReportedTargets: List<ChatDepartureTarget> = targets + preExcludedTargets
@@ -135,7 +136,7 @@ internal class ChatDepartureActions(
 
 /** The same captured selection drives single-row and bulk departure, with per-group skip and scoped retry. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun ChatDepartureBatchDialog(
     request: PendingChatDeparture,
     appState: WhiteNoiseAppState,
@@ -248,7 +249,6 @@ private fun PendingChatDeparture.actionLabel(): Int =
  * direct chat means when [forgetsDm].
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatDepartureReview(
     abandonmentTargets: List<GroupAbandonmentTarget>?,
     targetCount: Int,
@@ -360,7 +360,6 @@ private suspend fun removeChatDepartureTarget(
 
 /** Show only current successors and check the same choice again after the confirmation closes. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatDepartureSuccessor(
     ui: ChatDepartureUi,
     appState: WhiteNoiseAppState,
@@ -396,7 +395,12 @@ internal fun ChatDepartureSuccessor(
                 GroupActingAccountIdentity(appState, actingAccountRef)
                 GroupMemberReviewPair(
                     appState = appState,
-                    group = MemberReviewGroup(decision.target.groupId, decision.target.title),
+                    group =
+                        MemberReviewGroup(
+                            decision.target.groupId,
+                            decision.target.title,
+                            colorSeed = decision.target.colorSeed,
+                        ),
                     member = RecipientSearch.Candidate(hex, name, appState.npubForDisplay(hex)),
                 )
             },
@@ -411,7 +415,6 @@ internal fun ChatDepartureSuccessor(
 
 /** Keep a role refresh tied to the picker that requested it, including its exit animation. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ChatDeparturePicker(
     ui: ChatDepartureUi,
     appState: WhiteNoiseAppState,
@@ -454,7 +457,6 @@ private fun ChatDeparturePicker(
  * batch reports each unfinished chat in abandonment wording, since it has no leave or handover stages.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatDepartureResultContent(
     result: ChatDepartureBatchResult,
     targets: List<ChatDepartureTarget>,
@@ -487,8 +489,8 @@ private fun departureOutcomeDetail(
         else -> R.string.toast_leave_not_confirmed_history_kept
     }
 
+/** Names the chats a batch action applies to, each with the picture its own membership allows. */
 @Composable
-@Suppress("FunctionNaming")
 private fun ChatDepartureReviewTargets(
     request: PendingChatDeparture,
     appState: WhiteNoiseAppState,
@@ -503,6 +505,8 @@ private fun ChatDepartureReviewTargets(
                 avatar.pictureUrl,
                 avatar.image,
                 groupAnimation = avatar.groupAnimation,
+                colorSeed = target.colorSeed,
+                permission = avatar.permission,
             ),
             actionLabel =
                 stringResource(

@@ -2,13 +2,10 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppliedGroupDetails
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.test.runTest
@@ -18,6 +15,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RecipientResolutionTest {
+    /** Only a complete address or bare domain names a server; a partial one or a key never does. */
+    @Test fun onlyCompleteAddressesNameADomain() {
+        assertEquals("example.com", recipientAddressDomain("bob@example.com"))
+        assertEquals("example.com", recipientAddressDomain("example.com"))
+        for (query in listOf("bob", "bob@", "bob@example", "npub1" + "q".repeat(58), "")) {
+            assertNull(query, recipientAddressDomain(query))
+        }
+    }
+
     @Test fun locallyDecodedRecipientIsActionableBeforeProfileMetadataArrives() {
         assertEquals(
             RecipientPreviewState.NoProfile,
@@ -701,23 +707,12 @@ private fun dmChatRow(
 
 /** Builds a DM chat-list preview of a "hi" message from the given sender. */
 private fun dmLatestMessage(sender: String) =
-    ChatListMessagePreviewFfi(
-        retentionSeconds = null,
-        retentionExpiresAt = null,
+    StateRecords.chatListPreview(
         messageIdHex = "msg",
         sender = sender,
-        senderDisplayName = null,
         plaintext = "hi",
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = byteArrayOf()),
         kind = 1uL,
         timelineAt = 1uL,
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        attachmentKind = null,
-        attachmentCount = 0u,
-        groupSystem = null,
-        deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-        sticker = null,
     )
 
 private fun dmChatGroup(

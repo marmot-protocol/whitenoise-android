@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
+import dev.ipf.marmotkit.AttachmentHandoffFfi
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentKindFfi
@@ -21,19 +23,27 @@ import dev.ipf.marmotkit.AttachmentTransferSubscription
 import dev.ipf.marmotkit.AutomaticAttachmentRequestFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.EventsSubscription
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.NoPointer
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.media.AttachmentHandoffRegistry
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.media.PersistentDisplayThumbnails
+import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
+import dev.ipf.whitenoise.android.media.attachmentHandoffAuthority
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -45,6 +55,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import java.io.RandomAccessFile
 import java.lang.reflect.Proxy
 import java.nio.file.Files
@@ -63,12 +74,19 @@ internal class MediaDownloadIntegrationFixture(
     profileDisplayNameReader: suspend (String) -> String? = { null },
     profileRefreshRequest: suspend (String) -> Unit = {},
     seedEmptyBlockList: Boolean = true,
+    diskBodyFenceAccount: ((String) -> String)? = null,
 ) : AutoCloseable {
     private val root = Files.createTempDirectory("media-host-regression").toFile()
     private val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
     private val diskRoot = java.io.File(root, "encrypted")
 
-    val disk = DiskByteCache(diskRoot, maxBytes = 4L * 1024 * 1024, keyProvider = keyProvider)
+    val disk =
+        DiskByteCache(
+            diskRoot,
+            maxBytes = 4L * 1024 * 1024,
+            keyProvider = keyProvider,
+            bodyFenceAccount = diskBodyFenceAccount,
+        )
     val thumbnailRoot = java.io.File(root, "thumbnails")
     val thumbnails =
         PersistentDisplayThumbnails(
@@ -87,15 +105,23 @@ internal class MediaDownloadIntegrationFixture(
 
     /** Chunk reads of retained plaintext, each of which the host writes into a lease file. */
     private val nativePhases = ConcurrentHashMap<String, AttachmentTransferStateFfi>()
+    private val nativePolicyBlockReasons = ConcurrentHashMap<String, PolicyBlockReasonFfi>()
 
-    /** Simulates MDK's hourly cleanup or a later reacquisition without changing Android policy. */
+    /** Simulates MDK's hourly cleanup, persisted policy block, or reacquisition without changing Android policy. */
     fun setNativePhase(
         index: Int,
         phase: AttachmentTransferStateFfi,
+        policyBlockReason: PolicyBlockReasonFfi? = null,
     ) {
         val request = qualifiedRequest(index)
         val target = AttachmentLocalTargetFfi(request.messageIdHex, checkNotNull(request.sourceMessageIdHex), 0u)
-        nativePhases[key(request.accountRef, request.groupIdHex, target)] = phase
+        val entryKey = key(request.accountRef, request.groupIdHex, target)
+        nativePhases[entryKey] = phase
+        if (policyBlockReason != null) {
+            nativePolicyBlockReasons[entryKey] = policyBlockReason
+        } else {
+            nativePolicyBlockReasons.remove(entryKey)
+        }
     }
 
     /** Removes MDK's retained local asset for [index] so the attachment becomes genuinely remote again. */
@@ -105,6 +131,7 @@ internal class MediaDownloadIntegrationFixture(
         val entryKey = key(request.accountRef, request.groupIdHex, target)
         jobs.remove(entryKey)
         nativePhases.remove(entryKey)
+        nativePolicyBlockReasons.remove(entryKey)
         jobAdmissions.update { it + 1L }
     }
 
@@ -158,14 +185,25 @@ internal class MediaDownloadIntegrationFixture(
     /** Runs on the IO thread as a load probes MDK's retained copy, before it registers any acquisition. */
     @Volatile var onLocalAssetProbe: () -> Unit = {}
 
+    @Volatile var onReadAttachmentAsset: () -> Unit = {}
+
+    private val unreadableRetainedKeys = ConcurrentHashMap.newKeySet<String>()
+    private val unavailableChunkKeys = ConcurrentHashMap.newKeySet<String>()
+
     /** Runs on the IO thread as an explicit request reaches MDK, before MDK admits the download. */
     @Volatile var onExplicitDemand: () -> Unit = {}
+
+    /** Runs on the IO thread as a Retry demand reaches MDK, before MDK acknowledges it. */
+    @Volatile var onRetryDemand: (String) -> Unit = {}
 
     /** Automatic requests still to refuse as policy-blocked, as MDK does before the host's approval lands. */
     val automaticPolicyBlocks = AtomicInteger()
 
     /** The state those refused automatic requests report: policy-blocked, or never admitted. */
     @Volatile var automaticRefusal = AttachmentTransferStateFfi.POLICY_BLOCKED
+
+    /** Optional typed policy-block reason returned alongside [automaticRefusal] when MDK refuses automatic demand. */
+    @Volatile var automaticPolicyBlockReason: PolicyBlockReasonFfi? = null
 
     /** Runs as each policy-blocked refusal is returned, so a test can move the host's approval meanwhile. */
     @Volatile var onAutomaticPolicyBlock: () -> Unit = {}
@@ -205,6 +243,11 @@ internal class MediaDownloadIntegrationFixture(
     /** Observes durable avatar acquisition requests (`requestAvatarAssets`). */
     @Volatile var onRequestAvatarAssets: (accountRef: String, targets: List<String>) -> Unit = { _, _ -> }
 
+    /** Answers reads of MDK's stored pictures (`readAvatarAssets`) from the local store. */
+    @Volatile var onReadAvatarAssets: (references: List<String>) -> List<dev.ipf.marmotkit.AvatarBytesFfi> = {
+        error("Unexpected native method: readAvatarAssets")
+    }
+
     /** Answers native profile-image downloads (`downloadProfileImage`), used by public JPEG previews. */
     @Volatile var onDownloadProfileImage: (url: String, maxBytes: ULong) -> ByteArray = { _, _ ->
         error("Unexpected native method: downloadProfileImage")
@@ -223,6 +266,32 @@ internal class MediaDownloadIntegrationFixture(
     /** Counts attachment history page lookups so tests can prove blocked/pending work stops before lookup. */
     val historyPageReads = AtomicInteger()
 
+    /** Answers attachment history reads in one page; defaults to 32 photos sent at the same second. */
+    @Volatile var historyEntries: List<AttachmentEntryFfi> =
+        List(32) { index ->
+            val request = qualifiedRequest(index)
+            AttachmentEntryFfi(
+                request.messageIdHex,
+                checkNotNull(request.sourceMessageIdHex),
+                "sender",
+                1u,
+                1u,
+                1u,
+                AttachmentCategoryFfi.IMAGE,
+                AttachmentRoleFfi.SHARED,
+                MediaAttachmentOutcomeFfi.Accepted(0u, reference(index)),
+            )
+        }
+
+    /** When set, `subscribeEvents` opens a feed that stays silent; otherwise the call is unexpected. */
+    @Volatile var allowsQuietEvents = false
+
+    private val handoffScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val handoffLeaseSeq = AtomicInteger()
+    private val handoffLeaseFiles = ConcurrentHashMap<String, File>()
+    private val handoffAccountsRoot =
+        attachmentHandoffAccountsRoot(ApplicationProvider.getApplicationContext()).apply { mkdirs() }
+
     var explicitDemandFailure: Throwable? = null
     val state =
         WhiteNoiseAppState(
@@ -239,6 +308,7 @@ internal class MediaDownloadIntegrationFixture(
             field("marmotRuntime").set(it, AppMarmotRuntime("test", nativeBoundary()))
             field("diskMediaCache").set(it, disk)
             field("displayThumbnails").set(it, thumbnails)
+            it.installAttachmentHandoffsForTesting(createSyntheticHandoffCoordinator(it.appContext))
             if (seedEmptyBlockList) {
                 it.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT)
             }
@@ -319,20 +389,7 @@ internal class MediaDownloadIntegrationFixture(
                     historyPageReads.incrementAndGet()
                     AttachmentPageReadFfi.Page(
                         AttachmentPageFfi(
-                            (0 until 32).map { index ->
-                                val request = qualifiedRequest(index)
-                                AttachmentEntryFfi(
-                                    request.messageIdHex,
-                                    checkNotNull(request.sourceMessageIdHex),
-                                    "sender",
-                                    1u,
-                                    1u,
-                                    1u,
-                                    AttachmentCategoryFfi.IMAGE,
-                                    AttachmentRoleFfi.SHARED,
-                                    MediaAttachmentOutcomeFfi.Accepted(0u, reference(index)),
-                                )
-                            },
+                            historyEntries,
                             historyVersion(),
                             null,
                             false,
@@ -342,13 +399,26 @@ internal class MediaDownloadIntegrationFixture(
                 "attachmentLocalAssets" ->
                     targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
-                        jobs[key]?.bytes?.let {
-                            localAssetFixture(key, nativeAssetDeclaredBytes ?: it.size.toULong(), nativeVerification)
-                        } ?: localAssetFixture(null, 0u)
+                        val bytes = jobs[key]?.bytes
+                        val declared =
+                            nativeAssetDeclaredBytes ?: bytes?.size?.toULong() ?: 64uL
+                        if (bytes != null || key in unreadableRetainedKeys || key in unavailableChunkKeys) {
+                            localAssetFixture(key, declared, nativeVerification)
+                        } else {
+                            localAssetFixture(null, 0u)
+                        }
                     }
                 "readAttachmentAsset" -> {
                     nativeAssetReads.incrementAndGet()
-                    val bytes = jobs[args!![1] as String]?.bytes
+                    onReadAttachmentAsset()
+                    val assetKey = args!![1] as String
+                    if (assetKey in unreadableRetainedKeys) {
+                        throw java.io.IOException("corrupt retained body")
+                    }
+                    if (assetKey in unavailableChunkKeys) {
+                        return@newProxyInstance AttachmentLocalBytesFfi(false, byteArrayOf())
+                    }
+                    val bytes = jobs[assetKey]?.bytes
                     val offset = (args[2] as Number).toLong().toULong()
                     val limit = (args[3] as Number).toInt().toUInt()
                     if (bytes == null) {
@@ -380,19 +450,50 @@ internal class MediaDownloadIntegrationFixture(
                     if (automatic) {
                         automaticDemands.incrementAndGet()
                         val denied = enforceNativePermission && !nativeImagesAllowed
-                        if (denied || automaticPolicyBlocks.getAndUpdate { maxOf(0, it - 1) } > 0) {
+                        // MDK saves a size refusal and answers every later automatic request with it.
+                        val tooLarge = nativePolicyBlockReasons[key] == PolicyBlockReasonFfi.SIZE_LIMIT
+                        if (denied || tooLarge || automaticPolicyBlocks.getAndUpdate { maxOf(0, it - 1) } > 0) {
                             onAutomaticPolicyBlock()
-                            val blocked = if (denied) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
+                            val blocked =
+                                if (denied || tooLarge) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
+                            val reason =
+                                if (blocked == AttachmentTransferStateFfi.POLICY_BLOCKED) {
+                                    when {
+                                        tooLarge -> PolicyBlockReasonFfi.SIZE_LIMIT
+                                        denied -> PolicyBlockReasonFfi.NETWORK_OR_CATEGORY
+                                        else -> automaticPolicyBlockReason
+                                    }
+                                } else {
+                                    null
+                                }
+                            if (
+                                blocked == AttachmentTransferStateFfi.POLICY_BLOCKED &&
+                                (
+                                    reason == PolicyBlockReasonFfi.SIZE_LIMIT ||
+                                        reason == PolicyBlockReasonFfi.UNTRUSTED_HOST
+                                )
+                            ) {
+                                nativePhases[key] = blocked
+                                nativePolicyBlockReasons[key] = reason
+                            }
                             return@newProxyInstance AutomaticAttachmentRequestFfi(
-                                AttachmentTransferStatusFfi(null, blocked, null, 0u, 0u, null, null),
+                                AttachmentTransferStatusFfi(null, blocked, reason, 0u, 0u, null, null),
                                 false,
                             )
                         }
+                        nativePhases.remove(key)
+                        nativePolicyBlockReasons.remove(key)
                     } else if (retry) {
                         retryDemands.incrementAndGet()
+                        onRetryDemand(key)
+                        nativePhases.remove(key)
+                        nativePolicyBlockReasons.remove(key)
                     } else {
                         explicitDemands.incrementAndGet()
                         onExplicitDemand()
+                        // As in MarmotKit 0.25.0, explicit promotion also admits an automatic SIZE_LIMIT block.
+                        nativePhases.remove(key)
+                        nativePolicyBlockReasons.remove(key)
                     }
                     if (!automatic && jobs[key] != null) explicitDemandFailure?.let { throw it }
                     admit(args, key, explicit = retry)
@@ -432,6 +533,10 @@ internal class MediaDownloadIntegrationFixture(
                     onRequestAvatarAssets(args!![0] as String, args[1] as List<String>)
                     Unit
                 }
+                "readAvatarAssets" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    onReadAvatarAssets(args!![1] as List<String>)
+                }
                 "downloadProfileImage" ->
                     onDownloadProfileImage(args!![2] as String, (args[3] as Number).toLong().toULong())
                 "reactionAttachment" -> onReactionAttachment(args!![0] as String, args[1] as String, args[2] as String)
@@ -439,6 +544,10 @@ internal class MediaDownloadIntegrationFixture(
                 "fetchStickerAsset" ->
                     onFetchStickerAsset(args!![0] as String, args[1] as dev.ipf.marmotkit.StickerRefFfi)
                 "timelineMessages" -> onTimelineMessages(args!![1] as TimelineMessageQueryFfi)
+                "subscribeEvents" -> {
+                    check(allowsQuietEvents) { "Unexpected native method: subscribeEvents" }
+                    nativeStub(QuietEvents::class.java)
+                }
                 "downloadMedia" -> error("Legacy network fallback is forbidden")
                 "toString" -> "SyntheticMediaBoundary"
                 "hashCode" -> System.identityHashCode(proxy)
@@ -461,6 +570,18 @@ internal class MediaDownloadIntegrationFixture(
         /** Every local history read observes this fixture's immutable generation. */
         override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
 
+        override fun close() = Unit
+    }
+
+    /** Delivers no event and holds no native handle, so an observer neither wakes nor retries. */
+    private class QuietEvents : EventsSubscription(NoPointer) {
+        /** Waits until the observer is cancelled. */
+        override suspend fun next(): MarmotEventFfi? = awaitCancellation()
+
+        /** Has no native handle to release. */
+        override fun destroy() = Unit
+
+        /** Has no native handle to release. */
         override fun close() = Unit
     }
 
@@ -498,6 +619,32 @@ internal class MediaDownloadIntegrationFixture(
         check(entered.trySend(call).isSuccess)
     }
 
+    /** Marks attachment [index] as a READY retained descriptor whose body fails to read. */
+    fun markRetainedBodyUnreadable(index: Int) {
+        retainNatively(index, ByteArray(64))
+        val request = qualifiedRequest(index)
+        val target =
+            AttachmentLocalTargetFfi(
+                request.messageIdHex,
+                checkNotNull(request.sourceMessageIdHex),
+                request.attachmentIndex.toUInt(),
+            )
+        unreadableRetainedKeys.add(key(request.accountRef, request.groupIdHex, target))
+    }
+
+    /** Marks attachment [index] as a READY retained descriptor whose chunk read returns available=false. */
+    fun markRetainedChunkUnavailable(index: Int) {
+        retainNatively(index, ByteArray(64))
+        val request = qualifiedRequest(index)
+        val target =
+            AttachmentLocalTargetFfi(
+                request.messageIdHex,
+                checkNotNull(request.sourceMessageIdHex),
+                request.attachmentIndex.toUInt(),
+            )
+        unavailableChunkKeys.add(key(request.accountRef, request.groupIdHex, target))
+    }
+
     /** Marks attachment [index] as retained by MDK with [bytes] without recording a transfer or touching caches. */
     fun retainNatively(
         index: Int,
@@ -528,7 +675,15 @@ internal class MediaDownloadIntegrationFixture(
                     call.paused -> call.heldState
                     else -> AttachmentTransferStateFfi.DOWNLOADING
                 }
-        return AttachmentTransferStatusFfi(if (call == null) null else key, state, null, 0u, 0u, null, null)
+        return AttachmentTransferStatusFfi(
+            if (call == null) null else key,
+            state,
+            nativePolicyBlockReasons[key],
+            0u,
+            0u,
+            null,
+            null,
+        )
     }
 
     /** Emits the DOWNLOADING snapshot when a subscription opened before the job was admitted (off by default). */
@@ -687,19 +842,93 @@ internal class MediaDownloadIntegrationFixture(
 
     /** Cancels only fixture-owned work and deletes only its fresh temporary directory. */
     override fun close() {
+        state.attachmentHandoffs.retireAccountsExcept(null)
+        handoffScope.cancel()
+        handoffLeaseFiles.clear()
+        handoffAccountsRoot.deleteRecursively()
         state.mutationsScope.cancel()
         calls.forEach { it.result.cancel() }
         entered.close()
         root.deleteRecursively()
     }
 
-    /** Closes and drains cancelled acquisitions on [main]; call before `Dispatchers.resetMain()`. */
+    /** Builds a Robolectric-safe MDK handoff coordinator backed by this fixture's retained job bytes. */
+    private fun createSyntheticHandoffCoordinator(appContext: Context): AttachmentHandoffCoordinator =
+        AttachmentHandoffCoordinator(
+            authority = attachmentHandoffAuthority(appContext),
+            gateway =
+                object : AttachmentHandoffGateway {
+                    /** Materializes a confined handoff file from retained fixture bytes, or returns null if absent. */
+                    override suspend fun openMessageHandoff(
+                        accountRef: String,
+                        groupIdHex: String,
+                        target: AttachmentLocalTargetFfi,
+                        control: HandoffTransferControl,
+                    ): AttachmentHandoffFfi? {
+                        val entryKey = key(accountRef, groupIdHex, target)
+                        val bytes = jobs[entryKey]?.bytes ?: return null
+                        val verification = nativeVerification
+                        val lease = handoffLeaseSeq.incrementAndGet().toString(16).padStart(32, '0')
+                        val file =
+                            File(handoffAccountsRoot, "$accountRef/handoff/$lease/${verification.fileName}").apply {
+                                parentFile?.mkdirs()
+                                writeBytes(bytes)
+                            }
+                        handoffLeaseFiles[lease] = file
+                        return AttachmentHandoffFfi(
+                            lease = lease,
+                            path = file.absolutePath,
+                            byteCount = bytes.size.toULong(),
+                            mediaType = verification.declaredMediaType,
+                            fileName = verification.fileName,
+                            verification = verification,
+                        )
+                    }
+
+                    /** Unused in download-fixture tests. */
+                    override suspend fun openDraftHandoff(
+                        accountRef: String,
+                        revision: MessageDraftRevisionFfi,
+                        attachmentId: String,
+                        control: HandoffTransferControl,
+                    ): AttachmentHandoffFfi? = null
+
+                    /** Deletes the synthetic handoff lease directory on release. */
+                    override suspend fun releaseHandoff(lease: String) {
+                        handoffLeaseFiles.remove(lease)?.parentFile?.deleteRecursively()
+                    }
+                },
+            revokeGrant = { uri -> appContext.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) },
+            allowedRoot = { handoffAccountsRoot },
+            registry = AttachmentHandoffRegistry.shared,
+            newControl = {
+                object : HandoffTransferControl {
+                    private val cancelled = AtomicBoolean(false)
+
+                    /** Records transfer cancellation. */
+                    override fun cancel() = cancelled.set(true)
+
+                    /** Reports whether cancellation was requested. */
+                    override fun isCancelled(): Boolean = cancelled.get()
+
+                    /** Returns zero synthetic progress bytes. */
+                    override fun processedBytes(): ULong = 0uL
+
+                    /** No-op close for synthetic control. */
+                    override fun close() = Unit
+                }
+            },
+            releaseRetryDelaysMs = listOf(1L),
+            ioDispatcher = Dispatchers.IO,
+            coordinatorScope = handoffScope,
+        )
+
+    /** Closes and drains every scope the state owns on [main]; call before `Dispatchers.resetMain()`. */
     fun closeAndDrain(main: TestDispatcher) {
-        val job = checkNotNull(state.mutationsScope.coroutineContext[Job])
         close()
         val deadline = System.nanoTime() + DRAIN_TIMEOUT_NANOS
-        while (!job.isCompleted) {
-            check(System.nanoTime() < deadline) { "cancelled attachment work never finished on Main" }
+        while (state.ownedScopeJobs().onEach { it.cancel() }.any { !it.isCompleted }) {
+            check(System.nanoTime() < deadline) { "cancelled app-state work never finished on Main" }
             main.scheduler.advanceUntilIdle()
             Thread.sleep(1)
         }
@@ -708,6 +937,20 @@ internal class MediaDownloadIntegrationFixture(
     /** Marks the account list as successfully loaded, as an account read that returned no accounts does. */
     fun markAccountListLoaded() {
         state.accountListLoaded = true
+    }
+
+    /** Marks [accountRef]/[groupIdHex] as the active foreground conversation so Retry callbacks can deliver. */
+    fun markConversationVisible(
+        accountRef: String = ACCOUNT,
+        groupIdHex: String = GROUP,
+    ) {
+        field("suppression").set(
+            state,
+            NotificationSuppression().onForeground().onActiveConversation(groupIdHex, accountRef),
+        )
+        state.attachmentOpens.setDestination(
+            AttachmentOpenDestination(accountRef = accountRef, groupIdHex = groupIdHex, navigationGeneration = 1L),
+        )
     }
 
     companion object {

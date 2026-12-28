@@ -4,9 +4,12 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 
 /** Publish the applied roster for other screens and request the members' display profiles. */
 internal fun cacheAppliedGroupMembers(
@@ -42,10 +45,15 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): 
 /**
  * Hydrates the open picker's off-window rows through the existing bounded local roster reader.
  * These rows never enter the native window. Cancellation and both controller lifetimes guard publication.
+ * With [retryIncomplete] false, a roster too incomplete to cache starts no background retry. With
+ * [leaveSelfOnly], a direct chat whose list last held only this account is not read, because the caller takes
+ * that second read after its delay.
  */
 internal suspend fun ChatsController.resolveForwardTargetMembers(
     presented: List<PresentedChatRowFfi>,
     awaitInFlight: Boolean = false,
+    retryIncomplete: Boolean = true,
+    leaveSelfOnly: Boolean = false,
 ) {
     val account = accountRef ?: return
     val epoch = bindEpoch
@@ -53,28 +61,47 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(
     do {
         val cacheEpoch = memberCacheEpoch
         val needingFetch = distinct.filter { memberSnapshotNeedsFetch(it.row.groupIdHex) }
-        val alreadyInFlight =
-            if (awaitInFlight) {
-                needingFetch.map { it.row.groupIdHex }.filter(memberFetches::isInFlight)
-            } else {
-                emptyList()
-            }
-        val pending = needingFetch.filterNot { memberFetches.isInFlight(it.row.groupIdHex) }
+        // Claims are taken now: one that ends while this call reads its own chats is gone by the time it is awaited.
+        val joined =
+            if (awaitInFlight) memberFetches.claimsOf(needingFetch.map { it.row.groupIdHex }) else emptyMap()
+        val left = { id: String -> leaveSelfOnly && memberFetches.isSelfOnlyDirectGraceElapsed(id) }
+        val pending = needingFetch.filterNot { memberFetches.isInFlight(it.row.groupIdHex) || left(it.row.groupIdHex) }
         val ids = pending.map { it.row.groupIdHex }
         memberFetches.markInFlight(ids)
+        val reader = currentCoroutineContext().job
         try {
-            if (pending.isNotEmpty()) loadForwardTargetMembers(account, pending, epoch, cacheEpoch)
+            if (pending.isNotEmpty()) loadForwardTargetMembers(account, pending, epoch, cacheEpoch, retryIncomplete)
         } finally {
-            if (isActiveBindEpoch(epoch)) memberFetches.finishInFlight(ids)
+            if (isActiveBindEpoch(epoch)) {
+                memberFetches.finishInFlight(ids, read = readCounts(reader, cacheEpoch))
+            }
         }
-        if (alreadyInFlight.isNotEmpty() && isActiveBindEpoch(epoch)) {
-            memberFetches.awaitInFlight(alreadyInFlight)
-        }
-        val retryUnresolved =
-            alreadyInFlight.any { memberSnapshotNeedsFetch(it) && !memberFetches.isInFlight(it) }
+        val read = if (isActiveBindEpoch(epoch)) joined.filterValues { it.await() }.keys else emptySet()
+        // A read discarded after another chat's list changed may already be running again, so that one is awaited too.
+        // A joined read that completed and failed is settled here, so it is not repeated at once.
+        val retryUnresolved = joined.keys.any { joinedReadNeedsRetry(it, read, leaveSelfOnly) }
         // A live roster invalidation or cancelled sibling fetch supersedes this read; retry under this coroutine.
     } while (isActiveBindEpoch(epoch) && (!memberCacheLifetime.isCurrent(cacheEpoch) || retryUnresolved))
 }
+
+/** Whether a joined roster read for [groupIdHex] still needs another wait or retry pass. */
+private fun ChatsController.joinedReadNeedsRetry(
+    groupIdHex: String,
+    completedReads: Set<String>,
+    leaveSelfOnly: Boolean,
+): Boolean {
+    if (!memberSnapshotNeedsFetch(groupIdHex)) return false
+    if (leaveSelfOnly && memberFetches.isSelfOnlyDirectGraceElapsed(groupIdHex)) return false
+    return groupIdHex !in completedReads ||
+        memberFetches.isInFlight(groupIdHex) ||
+        memberFetches.isSelfOnlyDirectGraceElapsed(groupIdHex)
+}
+
+/** Whether [reader] finished its read, rather than leaving, and no list changed since [cacheEpoch] to discard it. */
+private fun ChatsController.readCounts(
+    reader: Job,
+    cacheEpoch: Long,
+): Boolean = reader.isActive && memberCacheLifetime.isCurrent(cacheEpoch)
 
 /** Prefers identifier-only local pages; failure falls back to the existing shared permit pool. */
 internal suspend fun ChatsController.loadForwardTargetMembers(
@@ -82,6 +109,7 @@ internal suspend fun ChatsController.loadForwardTargetMembers(
     pending: List<PresentedChatRowFfi>,
     epoch: Long,
     cacheEpoch: Long,
+    retryIncomplete: Boolean = true,
 ) {
     val projections = loadInitialMemberIdProjections(account, pending.map { it.row.groupIdHex })
     if (projections != null) {
@@ -93,6 +121,7 @@ internal suspend fun ChatsController.loadForwardTargetMembers(
                 memberRecordsFromIds(projection.memberIdsHex, boundAccountIdHex()),
                 epoch,
                 cacheEpoch,
+                retryIncomplete,
             )
         }
     } else {
@@ -108,7 +137,7 @@ internal suspend fun ChatsController.loadForwardTargetMembers(
                             val members =
                                 runCatchingCancellable { memberSnapshotLoader(account, row.groupIdHex) }.getOrNull()
                                     ?: return@withPermit
-                            applyForwardTargetMembers(row, members, epoch, cacheEpoch)
+                            applyForwardTargetMembers(row, members, epoch, cacheEpoch, retryIncomplete)
                         }
                     }
                 }.awaitAll()
@@ -122,6 +151,7 @@ internal fun ChatsController.applyForwardTargetMembers(
     members: List<AppGroupMemberRecordFfi>,
     epoch: Long,
     cacheEpoch: Long,
+    retryIncomplete: Boolean = true,
 ) {
     applyFetchedMemberSnapshot(
         groupIdHex = row.groupIdHex,
@@ -131,6 +161,7 @@ internal fun ChatsController.applyForwardTargetMembers(
         directConversationOverride =
             isDirectConversationRosterCandidate(row.conversationKind, members, row.groupName),
         requestProfileRefresh = false,
+        retryIncomplete = retryIncomplete,
     )
 }
 
@@ -143,6 +174,7 @@ internal fun ChatsController.applyFetchedMemberSnapshot(
     scheduleRecomputeAfterPublish: Boolean = true,
     directConversationOverride: Boolean? = null,
     requestProfileRefresh: Boolean = true,
+    retryIncomplete: Boolean = true,
 ) {
     if (!isActiveBindEpoch(epoch) || !memberCacheLifetime.isCurrent(cacheEpoch)) return
     val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
@@ -169,7 +201,7 @@ internal fun ChatsController.applyFetchedMemberSnapshot(
     ) {
         if (selfOnlyDirectRoster) memberFetches.noteSelfOnlyDirectRoster(groupIdHex)
         memberFetches.markMemberSnapshotFetchFailed(groupIdHex)
-        memberFetches.scheduleMemberSnapshotRetry(groupIdHex, epoch)
+        if (retryIncomplete) memberFetches.scheduleMemberSnapshotRetry(groupIdHex, epoch)
         return
     }
     if (requestProfileRefresh) {

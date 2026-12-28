@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import org.robolectric.Shadows.shadowOf
 import java.time.Duration
+import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -52,12 +53,25 @@ internal fun WhiteNoiseAppState.setAppLockScreenVisibleForTest(visible: Boolean)
  * provider, and the workers resolve the cipher through
  * [NotificationReplyCipher.create] internally.
  */
-internal fun seedNotificationReplyCipherForTests(): NotificationReplyCipher {
-    val cipher = NotificationReplyCipher(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
+internal fun seedNotificationReplyCipherForTests(): NotificationReplyCipher =
+    cacheNotificationReplyCipherForTests(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
+
+/** Caches a reply cipher over [key], which may be one that AES refuses. */
+internal fun cacheNotificationReplyCipherForTests(key: SecretKey): NotificationReplyCipher {
+    val cipher = NotificationReplyCipher(key)
     val cache = NotificationReplyCipher::class.java.getDeclaredField("cachedCipher")
     cache.isAccessible = true
     cache.set(null, cipher)
     return cipher
+}
+
+/**
+ * Advances the paused main looper by [millis], and lets as much real time pass. The looper's clock only moves here, so
+ * without the pause a timeout on the main dispatcher could end within moments, before real background work is done.
+ */
+private fun pumpMainLooper(millis: Long) {
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+    Thread.sleep(millis)
 }
 
 /**
@@ -70,7 +84,7 @@ internal suspend fun <T> pumpingMainLooper(block: suspend () -> T): T =
         val call = async(Dispatchers.Default) { block() }
         try {
             while (!call.isCompleted) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
+                pumpMainLooper(1L)
                 delay(1L)
             }
             shadowOf(Looper.getMainLooper()).idle()
@@ -87,7 +101,7 @@ internal suspend fun awaitWorkerCondition(
 ) {
     withTimeout(10_000L) {
         while (!condition()) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5L))
+            pumpMainLooper(5L)
             delay(5L)
         }
     }

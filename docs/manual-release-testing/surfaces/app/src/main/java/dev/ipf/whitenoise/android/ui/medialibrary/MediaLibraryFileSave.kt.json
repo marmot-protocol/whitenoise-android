@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
         "anchor": "R.string.shared_media_save_failed",
         "test_ids": [
-          "INT-001"
+          "INT-001",
+          "MED-106"
         ]
       },
       {
@@ -24,7 +25,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
         "anchor": "R.string.shared_media_saved",
         "test_ids": [
-          "INT-001"
+          "INT-001",
+          "MED-106"
         ]
       }
     ],
@@ -32,9 +34,17 @@
       {
         "surface": "Library file Save publishes to Downloads only while its account is current",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
-        "anchor": "beforePublish = requireOwner",
+        "anchor": "beforePublish = beforePublish",
         "test_ids": [
           "MED-081"
+        ]
+      },
+      {
+        "surface": "Library file Save finishes after its row or library closes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
+        "anchor": "controller.launchAttachmentSave(",
+        "test_ids": [
+          "MED-106"
         ]
       }
     ]

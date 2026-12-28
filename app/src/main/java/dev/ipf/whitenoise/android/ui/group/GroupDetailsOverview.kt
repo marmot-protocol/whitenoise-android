@@ -33,7 +33,12 @@ import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.folderMemberIds
+import dev.ipf.whitenoise.android.state.openingProfile
+import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
+import dev.ipf.whitenoise.android.state.presentedDescription
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -139,7 +144,7 @@ private fun GroupDetailsTopBar(
                     Box(Modifier.size(32.dp).testTag("chat_info.header_avatar")) {
                         Avatar(
                             title = conversationTitle,
-                            seed = controller.avatarAccount ?: controller.group.groupIdHex,
+                            seed = controller.avatarColorSeed,
                             size = 32.dp,
                             pictureUrl = groupAvatar.pictureUrl.takeIf { encryptedGroupAvatar == null },
                             picture = encryptedGroupAvatar,
@@ -172,13 +177,15 @@ private fun groupHeroSubtitle(inputs: GroupDetailsOverviewInputs): String =
         else -> ""
     }
 
+/** The line under the name: a direct chat's short npub, or the group's description. */
 private fun groupHeroDescription(inputs: GroupDetailsOverviewInputs): String =
     if (inputs.sheets.isDm) {
         inputs.dmPeerNpub?.let { IdentityFormatter.short(it, prefix = 12, suffix = 8) }.orEmpty()
     } else {
-        inputs.sheets.controller.group.description
+        inputs.sheets.controller.presentedDescription
     }
 
+/** Shows identity and actions for the current conversation, including capability only for an active group. */
 @Composable
 private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
     val appState = inputs.sheets.appState
@@ -193,10 +200,11 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
     val conversationTitle = rememberGroupDetailsConversationTitle(inputs)
     Box(Modifier.settingsCardMorph()) {
         GroupDetailsHeader(
+            appState = appState,
             title = conversationTitle,
             subtitle = groupHeroSubtitle(inputs),
             description = groupHeroDescription(inputs),
-            seed = controller.avatarAccount ?: controller.group.groupIdHex,
+            seed = controller.avatarColorSeed,
             pictureUrl = groupAvatar.pictureUrl,
             picture = groupAvatar.image,
             groupAnimation = groupAvatar.groupAnimation,
@@ -209,23 +217,30 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
             onEdit = if (inputs.canShowEditAction) ({ showEditGroup = true }) else null,
             editEnabled = activeMutation == null && !controller.mutationInFlight,
             onAddDescription =
-                if (!isDm && inputs.canEdit && controller.group.description.isBlank()) {
+                if (!isDm && inputs.canEdit && controller.presentedDescription.isBlank()) {
                     { showEditGroup = true }
                 } else {
                     null
                 },
             descriptionCopyValue = inputs.dmPeerNpub.takeIf { isDm },
             onNameBottom = { nameBottom = it },
+            accountDevicesActivation =
+                inputs.accountDevicesReadiness?.activation.takeUnless { isDm || inputs.groupTerminal },
         )
     }
     ChatInfoQuickActions(
         onOpenProfile =
             inputs.dmPeerNpub?.takeIf { isDm }?.let { npub ->
-                { origin -> appState.presentProfile(npub, origin = origin) }
+                { origin -> controller.openingProfile { appState.presentProfile(npub, origin = origin) } }
             },
         onAddMembers = inputs.openAddMembers.takeIf { !isDm && inputs.canEdit },
-        addMembersEnabled = inputs.sheets.addMember.canAdministerMembers && !mutationsBlocked,
+        addMembersEnabled =
+            inputs.sheets.addMember.canAdministerMembers &&
+                inputs.sheets.review.mutationOwnerCurrent &&
+                activeMutation == null &&
+                !controller.otherGroupMutationInFlight,
         muteControl = inputs.sheets.muteControl,
+        // The shortcut cannot say that a new timer is still being saved, so it keeps the one that applies.
         disappearingState = disappearingMessagesLabel(controller.group.disappearingMessageSecs),
         disappearingEnabled = disappearingTimerEditable(inputs.canEdit, mutationsBlocked),
         onOpenDisappearing = { showDisappearingPicker = true },
@@ -244,9 +259,12 @@ private fun GroupDetailsNoticesSection(
             GroupMutationErrorBanner(error = error, onDismiss = { controller.clearLastMutationError() })
         }
     }
+    if (!inputs.sheets.isDm) {
+        GroupPendingCommitNoticeHost(controller, Modifier.padding(horizontal = Dimens.spaceLg).padding(top = 8.dp))
+    }
     inputs.leaveBlockedNotice(Modifier.padding(horizontal = Dimens.spaceLg).padding(top = 8.dp))
-    ChatHistoryBackupHint(inputs.sheets.appState, controller)
     inputs.members.rosterLoadError()
+    GroupExpiredInvitesNotice(inputs.members.expiredInvites().count, onOpen = inputs.members.openMembers)
     if (!inputs.sheets.isDm && controller.isSelfMember) {
         GroupDisbandOverviewStatus(controller, inputs.sheets.appState, actions)
     }
@@ -256,16 +274,17 @@ private fun GroupDetailsNoticesSection(
 private fun GroupPeopleAndContentGroup(inputs: GroupDetailsOverviewInputs) {
     val controller = inputs.sheets.controller
     val hub = rememberSharedContentHub(controller, inputs.sharedMediaTiles, inputs.sharedAttachmentHistory)
-    val inviteDeliveries = inputs.members.inviteDeliveries
+    val invites = inputs.members.invites
     val pendingCount =
         remember(
             controller.members,
             controller.pendingInviteMemberRefs,
-            inviteDeliveries,
-            inviteDeliveries?.deliveries,
-            inviteDeliveries?.rosterAtRead,
+            invites,
+            invites.deliveries?.deliveries,
+            invites.deliveries?.rosterAtRead,
+            invites.plans?.presentation?.activeInviteeIds,
         ) {
-            groupPendingInvites(controller, inviteDeliveries).size
+            groupPendingInviteCount(controller, invites)
         }
     var mediaLibraryCategory by inputs.mediaLibraryCategoryState
     SettingsGroup(
@@ -316,6 +335,7 @@ private fun DmContentAndGroupsHub(inputs: GroupDetailsOverviewInputs) {
     }
 }
 
+/** Memoizes the folders that currently include [chatIdLower], pairing each with its manual-member flag. */
 @Composable
 internal fun rememberChatDetailsFolders(
     inputs: GroupDetailsOverviewInputs,
@@ -325,6 +345,7 @@ internal fun rememberChatDetailsFolders(
     val folderStoreState by appState.chatFolderPreferences.state.collectAsState()
     val folderAccountRef = inputs.folderAccountRef
     val groupTitleCopy = inputs.groupTitleCopy
+    val smartFolderFacts = appState.smartFolderAccountFacts(folderAccountRef)
     return remember(
         folderStoreState,
         appState.chatListItems,
@@ -334,6 +355,7 @@ internal fun rememberChatDetailsFolders(
         chatIdLower,
         groupTitleCopy,
         appState.chatFolderMembership?.folders,
+        smartFolderFacts,
     ) {
         val accountRef = folderAccountRef ?: return@remember emptyList()
         val thisChatRow =
@@ -355,6 +377,7 @@ internal fun rememberChatDetailsFolders(
                                 thisChatRow.any { it.group.groupIdHex == groupIdHex && it.engineMuted() }
                             },
                             displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
+                            accountFacts = smartFolderFacts,
                         )
                     }
             if (effective) folder to manual else null

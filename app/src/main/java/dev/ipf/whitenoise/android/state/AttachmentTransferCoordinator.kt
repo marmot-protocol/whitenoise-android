@@ -1,9 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -11,62 +10,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
 
 /**
- * Presentation state for one received attachment transfer.
- *
- * This is short-lived controller state, not a second protocol-data store. MDK
- * remains authoritative for the attachment reference and the encrypted media
- * cache remains authoritative for local byte availability.
+ * Whether this transfer may still be joined. A cancelled owner that is still unwinding may not; one registered but not
+ * yet started may, which `isActive` would deny and let a concurrent caller start a second transfer.
  */
-internal enum class AttachmentTransferState {
-    Resolving,
-    Remote,
-    Downloading,
-    Available,
-    NotRetained,
-    Failed,
-
-    /** The device lacks free space for this body; MDK keeps its checkpoint and readmits it once space frees. */
-    StorageBlocked,
-    Cancelled,
-}
-
-/** Native cancellation remains pending until acknowledged; an unconfirmed result never claims success. */
-internal enum class AttachmentCancellationState { None, Pending, Unconfirmed }
-
-/** True while a transfer is queued or running and can still be cancelled. */
-internal fun AttachmentTransferState.isTransferInProgress(): Boolean =
-    when (this) {
-        AttachmentTransferState.Resolving,
-        AttachmentTransferState.Downloading,
-        -> true
-        AttachmentTransferState.Remote,
-        AttachmentTransferState.Available,
-        AttachmentTransferState.NotRetained,
-        AttachmentTransferState.Failed,
-        AttachmentTransferState.StorageBlocked,
-        AttachmentTransferState.Cancelled,
-        -> false
-    }
-
-/** Detaches the host waiter for a user cancellation; native acknowledgement owns the Cancelled state. */
-internal class AttachmentTransferCancelledByUserException : CancellationException(CANCELLED_BY_USER)
-
-private const val CANCELLED_BY_USER = "attachment transfer cancelled by user"
-
-/**
- * Carried by a load that a deliberate tap may join while it still probes the caches. [joined] reports such a tap and is
- * read as the load reaches acquisition, so the download is acquired as the tap's own (#4901).
- */
-internal class AttachmentTapSignal(
-    val joined: () -> Boolean,
-) : AbstractCoroutineContextElement(AttachmentTapSignal) {
-    /** The context key of [AttachmentTapSignal]. */
-    companion object Key : CoroutineContext.Key<AttachmentTapSignal>
-}
+private fun Deferred<*>.isJoinable(): Boolean = !isCancelled && !isCompleted
 
 /**
  * Owns the UI-facing lifecycle of attachment downloads for one conversation.
@@ -91,15 +40,21 @@ internal class AttachmentTransferCoordinator(
 
     private val terminalLifetimes = mutableMapOf<String, StalenessGuard>()
     private val refreshLifetimes = mutableMapOf<String, StalenessGuard>()
+
+    // Cancel acknowledgements stale only a cache miss; a verified body still outranks them.
+    private val acknowledgementLifetimes = mutableMapOf<String, StalenessGuard>()
     private val observerCounts = mutableMapOf<String, Int>()
     private val cancellations = mutableMapOf<String, Any>()
     private val cancellationStates = mutableMapOf<String, MutableStateFlow<AttachmentCancellationState>>()
+    private val policyBlocks = AttachmentPolicyBlockStore()
 
     private data class RefreshClaim(
         val terminalLifetime: StalenessGuard,
         val terminalToken: Long,
         val refreshLifetime: StalenessGuard,
         val refreshToken: Long,
+        val acknowledgementLifetime: StalenessGuard,
+        val acknowledgementToken: Long,
     )
 
     fun acquireState(
@@ -134,6 +89,62 @@ internal class AttachmentTransferCoordinator(
             cancellationFlow(key).asStateFlow()
         }
 
+    /** Returns any retained reference-scoped automatic policy block for an observed attachment slot. */
+    fun retainedPolicyBlock(key: String): StateFlow<RetainedPolicyBlock?> =
+        synchronized(lock) {
+            policyBlocks.flow(key)
+        }
+
+    /** Returns whether a user-initiated interactive transfer is currently running for [key]. */
+    fun interactiveActive(key: String): StateFlow<Boolean> = synchronized(lock) { policyBlocks.interactiveFlow(key) }
+
+    /** Monotonic revision bumped when Retry or Cancel supersedes idle native outcome probes. */
+    val outcomeReadRevision: StateFlow<Long> get() = policyBlocks.outcomeReadRevision
+
+    /** Marks any in-flight idle native outcome read for [key] superseded after Retry or Cancel. */
+    fun supersedeNativeOutcomeRead(key: String) {
+        synchronized(lock) { policyBlocks.supersedeOutcomeRead(key) }
+    }
+
+    /** Returns the cached idle native outcome entry for [key], if any. */
+    fun cachedOutcomeRead(key: String): NativeOutcomeRead? = synchronized(lock) { policyBlocks.cachedOutcomeRead(key) }
+
+    /** Stores [read] for [key] only if no newer Retry/Cancel/admission superseded [expectedHeld] while reading. */
+    fun storeNativeOutcomeReadIfCurrent(
+        key: String,
+        expectedHeld: NativeOutcomeRead?,
+        read: NativeOutcomeRead,
+    ): Boolean = synchronized(lock) { policyBlocks.storeOutcomeReadIfCurrent(key, expectedHeld, read) }
+
+    /** Clears any superseded pending or unconfirmed Cancel claim once a native Retry is accepted. */
+    fun clearPendingCancellation(key: String) {
+        synchronized(lock) {
+            cancellations.remove(key)
+            cancellationStates[key]?.value = AttachmentCancellationState.None
+            retireStateIfUnused(key)
+        }
+    }
+
+    /**
+     * Publishes an immediate explicit retry-admission failure when no transfer for [key] can be joined. Retry
+     * supersedes any pending or unconfirmed Cancel result. A verified local copy (or an in-flight cache hit) still
+     * wins over the refusal.
+     */
+    fun recordExplicitRetryFailure(
+        key: String,
+        failureState: AttachmentTransferState,
+    ) {
+        synchronized(lock) {
+            if (active[key]?.isJoinable() == true) return
+            states[key]?.takeUnless { it.value == AttachmentTransferState.Available }?.let { state ->
+                cancellations.remove(key)
+                cancellationFlow(key).value = AttachmentCancellationState.None
+                publishCancelOrRetryState(key, state, failureState)
+                retireStateIfUnused(key)
+            }
+        }
+    }
+
     /** Waits for a fresh retained/cache-confirmed completion for exactly one attachment key. */
     suspend fun awaitNextAvailability(key: String) {
         val waiter = synchronized(lock) { availabilitySignals.register(key) }
@@ -156,11 +167,14 @@ internal class AttachmentTransferCoordinator(
             synchronized(lock) {
                 val terminalLifetime = terminalLifetime(key)
                 val refreshLifetime = refreshLifetime(key)
+                val acknowledgementLifetime = ackLifetime(key)
                 RefreshClaim(
                     terminalLifetime = terminalLifetime,
                     terminalToken = terminalLifetime.capture(),
                     refreshLifetime = refreshLifetime,
                     refreshToken = refreshLifetime.advance(),
+                    acknowledgementLifetime = acknowledgementLifetime,
+                    acknowledgementToken = acknowledgementLifetime.capture(),
                 )
             }
         val available = probeForRefresh(probe)
@@ -179,9 +193,12 @@ internal class AttachmentTransferCoordinator(
             // The cache probe runs outside the lock. A transfer may finish and
             // publish a newer terminal state while the probe is suspended, so
             // never let that stale result overwrite the completion state.
-            val state = currentStateForRefresh(key, claim.terminalLifetime, claim.terminalToken) ?: return
-            state.value = refreshedState(state.value, available)
-            if (available == true) cancellationFlow(key).value = AttachmentCancellationState.None
+            val state = currentStateForRefresh(key, claim, available == true) ?: return
+            // Only a verified body outranks a Cancel that native has not acknowledged yet.
+            if (available == true || !isCancellationPending(key)) {
+                state.value = refreshedState(state.value, available)
+            }
+            if (available == true) clearMetadataOnAvailable(key)
             availabilitySignals.onRefresh(key, available)
         }
     }
@@ -192,13 +209,22 @@ internal class AttachmentTransferCoordinator(
      */
     fun markTapped(key: String): Boolean {
         val running =
-            synchronized(lock) { active[key]?.takeUnless { it.isCompleted }?.also { tapped += it } } ?: return false
+            synchronized(lock) {
+                policyBlocks.clear(key)
+                active[key]?.takeIf { it.isJoinable() }?.also {
+                    tapped += it
+                    policyBlocks.setInteractiveActive(key, true)
+                }
+            } ?: return false
         running.invokeOnCompletion { synchronized(lock) { tapped -= running } }
         return true
     }
 
     /** Whether a deliberate tap joined the transfer running for [key]. */
-    fun isTapped(key: String): Boolean = synchronized(lock) { active[key]?.let { it in tapped } == true }
+    fun isTapped(key: String): Boolean =
+        synchronized(lock) {
+            active[key]?.takeIf { it.isJoinable() }?.let { it in tapped } == true
+        }
 
     /**
      * Returns the existing transfer when present, otherwise starts one owner.
@@ -207,65 +233,58 @@ internal class AttachmentTransferCoordinator(
      * acquired but too large for [load]'s byte array settles as retained or
      * not, never as Failed, while its awaiters still receive the exception.
      */
-    @Suppress("TooGenericExceptionCaught") // The owner must settle a terminal state for any non-cancellation exception.
     fun request(
         key: String,
+        load: suspend () -> ByteArray,
+        availableAfterLoad: suspend () -> Boolean,
+    ): Deferred<ByteArray> = request(key, false, "", load, availableAfterLoad)
+
+    /** Starts or joins one transfer owner with explicit automatic-priority and authoritative reference-key tracking. */
+    fun request(
+        key: String,
+        automatic: Boolean,
+        referenceKey: String = "",
         load: suspend () -> ByteArray,
         availableAfterLoad: suspend () -> Boolean,
     ): Deferred<ByteArray> {
         var created = false
         val deferred =
             synchronized(lock) {
-                active[key]?.takeUnless { it.isCompleted }?.let { return@synchronized it }
+                active[key]?.takeIf { it.isJoinable() }?.let { return@synchronized it }
                 val state = stateFlow(key)
                 val stateBeforeDownload = state.value
-                cancellations.remove(key)
-                cancellationFlow(key).value = AttachmentCancellationState.None
+                resetPendingRequestMetadata(key, interactive = !automatic)
                 val lifetime = terminalLifetime(key)
                 val token = lifetime.advance()
                 if (stateBeforeDownload != AttachmentTransferState.Available) {
                     state.value = AttachmentTransferState.Downloading
                 }
-                scope
-                    .async(start = CoroutineStart.LAZY) {
-                        try {
-                            val bytes = load()
-                            // MDK rejects empty plaintext when creating media;
-                            // receiving an empty result violates that contract.
-                            check(bytes.isNotEmpty()) { "attachment download returned empty plaintext" }
-                            val retained = probeAvailability(availableAfterLoad)
-                            publishOwnedTerminalState(
-                                key,
-                                state,
-                                lifetime,
-                                token,
-                                attachmentStateAfterRetention(retained),
-                            )
-                            bytes
-                        } catch (cancellation: CancellationException) {
-                            publishOwnedTerminalState(
-                                key,
-                                state,
-                                lifetime,
-                                token,
-                                cancellationTerminalState(stateBeforeDownload),
-                            )
-                            throw cancellation
-                        } catch (exception: Exception) {
-                            val terminal = loadFailureState(exception, availableAfterLoad)
-                            publishOwnedTerminalState(key, state, lifetime, token, terminal)
-                            throw exception
-                        }
-                    }.also {
-                        active[key] = it
-                        created = true
+                lateinit var owner: Deferred<ByteArray>
+                owner =
+                    scope.async(start = CoroutineStart.LAZY) {
+                        runTransfer(
+                            key,
+                            state,
+                            stateBeforeDownload,
+                            owner,
+                            lifetime,
+                            token,
+                            load,
+                            availableAfterLoad,
+                            automatic,
+                            referenceKey,
+                        )
                     }
+                active[key] = owner
+                created = true
+                owner
             }
         if (created) {
             deferred.invokeOnCompletion {
                 synchronized(lock) {
                     if (active[key] === deferred) {
                         active.remove(key)
+                        policyBlocks.setInteractiveActive(key, false)
                         retireStateIfUnused(key)
                     }
                 }
@@ -275,9 +294,51 @@ internal class AttachmentTransferCoordinator(
         return deferred
     }
 
+    /** Executes one coordinator-owned transfer load and publishes its terminal state or policy refusal. */
+    @Suppress("TooGenericExceptionCaught", "LongParameterList", "SuspendFunSwallowedCancellation")
+    private suspend fun runTransfer(
+        key: String,
+        state: MutableStateFlow<AttachmentTransferState>,
+        stateBeforeDownload: AttachmentTransferState,
+        owner: Deferred<ByteArray>,
+        lifetime: StalenessGuard,
+        token: Long,
+        load: suspend () -> ByteArray,
+        availableAfterLoad: suspend () -> Boolean,
+        automatic: Boolean,
+        referenceKey: String,
+    ): ByteArray =
+        try {
+            val bytes = load()
+            // MDK rejects empty plaintext when creating media; receiving an empty result violates that contract.
+            check(bytes.isNotEmpty()) { "attachment download returned empty plaintext" }
+            val retained = probeAvailability(availableAfterLoad)
+            publishOwnedTerminalState(key, state, owner, lifetime, token, attachmentStateAfterRetention(retained))
+            bytes
+        } catch (cancellation: CancellationException) {
+            val terminal = cancellationTerminalState(stateBeforeDownload)
+            publishOwnedTerminalState(key, state, owner, lifetime, token, terminal)
+            throw cancellation
+        } catch (exception: Exception) {
+            val allowAutoDeferral = automatic && !isTapped(key)
+            publishLoadFailure(
+                key,
+                state,
+                owner,
+                lifetime,
+                token,
+                exception,
+                availableAfterLoad,
+                allowAutoDeferral,
+                referenceKey,
+            )
+            throw exception
+        }
+
     /**
-     * Stops host delivery immediately; only the returned native acknowledgement publishes Cancelled.
-     * An unconfirmed result publishes Failed, while a newer retry or verified local availability wins.
+     * Stops host delivery immediately and gives up the owner's slot, so a retry never joins it while it unwinds. Only
+     * the returned native acknowledgement publishes Cancelled. An unconfirmed result publishes Failed and may still be
+     * followed by a confirmation, while a newer retry or verified local availability wins.
      */
     fun cancel(
         key: String,
@@ -297,8 +358,10 @@ internal class AttachmentTransferCoordinator(
                 state.value = AttachmentTransferState.Downloading
                 cancellations[key] = claim
                 cancellationFlow(key).value = AttachmentCancellationState.Pending
-                terminalLifetime(key).advance()
-                active[key]?.takeUnless { it.isCompleted }
+                policyBlocks.clear(key)
+                ackLifetime(key).advance()
+                policyBlocks.setInteractiveActive(key, false)
+                active.remove(key)?.also { tapped -= it }
             }
         owner?.cancel(AttachmentTransferCancelledByUserException())
         return { confirmed ->
@@ -311,56 +374,139 @@ internal class AttachmentTransferCoordinator(
                             } else {
                                 AttachmentCancellationState.Unconfirmed
                             }
-                        publishTerminalState(
+                        publishCancelOrRetryState(
                             key,
                             state,
                             if (confirmed) AttachmentTransferState.Cancelled else AttachmentTransferState.Failed,
                         )
+                    }
+                    if (confirmed) cancellations.remove(key)
+                }
+                retireStateIfUnused(key)
+            }
+        }
+    }
+
+    /** Classifies a non-cancellation load failure and publishes both terminal state and any policy-block reason. */
+    @Suppress("LongParameterList") // Matches publishOwnedTerminalState plus the failed exception, probe, and ref key.
+    private suspend fun publishLoadFailure(
+        key: String,
+        state: MutableStateFlow<AttachmentTransferState>,
+        owner: Deferred<ByteArray>,
+        lifetime: StalenessGuard,
+        token: Long,
+        exception: Exception,
+        availableAfterLoad: suspend () -> Boolean,
+        automatic: Boolean,
+        referenceKey: String,
+    ) {
+        val terminal = loadFailureState(exception, availableAfterLoad, automatic)
+        val reason =
+            exception.nativePolicyBlockReason().takeIf {
+                automatic && terminal == AttachmentTransferState.Remote
+            }
+        // A tap can join while the availability probe suspends, so it is read again when the result publishes.
+        val tappedTerminal = reason?.let { exception.failedTransferState(automatic = false) }
+        publishOwnedTerminalState(key, state, owner, lifetime, token, terminal, reason, referenceKey, tappedTerminal)
+    }
+
+    /**
+     * A cancelled or superseded host owner cannot publish a late terminal result. When a deliberate tap has joined
+     * the transfer by the time it publishes, [tappedValue] replaces an automatic policy block, which is dropped.
+     */
+    @Suppress("LongParameterList") // Carries the slot, staleness guard, terminal state, and optional policy reason.
+    private fun publishOwnedTerminalState(
+        key: String,
+        state: MutableStateFlow<AttachmentTransferState>,
+        owner: Deferred<ByteArray>,
+        lifetime: StalenessGuard,
+        token: Long,
+        value: AttachmentTransferState,
+        policyBlockReason: PolicyBlockReasonFfi? = null,
+        referenceKey: String = "",
+        tappedValue: AttachmentTransferState? = null,
+    ) {
+        synchronized(lock) {
+            if (active[key] === owner && terminalLifetimes[key] === lifetime && states[key] === state) {
+                // active[key] === owner fences cancelled or replaced owners before their coroutine finishes unwinding.
+                val tapJoined = tappedValue != null && owner in tapped
+                lifetime.runIfCurrent(token) {
+                    if (tapJoined) {
+                        publishTerminalState(key, state, checkNotNull(tappedValue), null, referenceKey)
+                    } else {
+                        publishTerminalState(key, state, value, policyBlockReason, referenceKey)
                     }
                 }
             }
         }
     }
 
-    /** A cancelled or superseded host owner cannot publish a late terminal result. */
-    private fun publishOwnedTerminalState(
+    /** Clears prior cancel and policy-block metadata when a fresh transfer request begins. */
+    private fun resetPendingRequestMetadata(
         key: String,
-        state: MutableStateFlow<AttachmentTransferState>,
-        lifetime: StalenessGuard,
-        token: Long,
-        value: AttachmentTransferState,
+        interactive: Boolean,
     ) {
-        synchronized(lock) {
-            if (terminalLifetimes[key] === lifetime && states[key] === state) {
-                lifetime.runIfCurrent(token) { publishTerminalState(key, state, value) }
-            }
-        }
+        cancellations.remove(key)
+        cancellationFlow(key).value = AttachmentCancellationState.None
+        policyBlocks.clear(key)
+        policyBlocks.supersedeOutcomeRead(key)
+        policyBlocks.setInteractiveActive(key, interactive)
+    }
+
+    /**
+     * Clears cancel and policy-block metadata once local availability is confirmed, and fences a cancelled owner still
+     * unwinding so its late result cannot overwrite that availability.
+     */
+    private fun clearMetadataOnAvailable(key: String) {
+        if (active[key]?.isCancelled == true) terminalLifetime(key).advance()
+        cancellations.remove(key)
+        cancellationFlow(key).value = AttachmentCancellationState.None
+        policyBlocks.clear(key)
     }
 
     /** Allocates acknowledgement state only for the lifetime of the visible attachment. */
     private fun cancellationFlow(key: String): MutableStateFlow<AttachmentCancellationState> =
         cancellationStates.getOrPut(key) { MutableStateFlow(AttachmentCancellationState.None) }
 
-    /** Returns mutable state only when no newer terminal publication superseded the probe. */
+    /**
+     * Returns mutable state only when nothing newer superseded the probe. A Cancel acknowledgement supersedes a miss,
+     * never a [verified] body.
+     */
     private fun currentStateForRefresh(
         key: String,
-        terminalLifetime: StalenessGuard,
-        terminalToken: Long,
-    ): MutableStateFlow<AttachmentTransferState>? =
-        states[key]?.takeUnless {
-            active[key]?.isCompleted == false ||
-                terminalLifetimes[key] !== terminalLifetime ||
-                !terminalLifetime.isCurrent(terminalToken)
-        }
+        claim: RefreshClaim,
+        verified: Boolean,
+    ): MutableStateFlow<AttachmentTransferState>? {
+        val superseded =
+            terminalLifetimes[key] !== claim.terminalLifetime ||
+                !claim.terminalLifetime.isCurrent(claim.terminalToken)
+        val staleMiss = !verified && !claim.acknowledgementLifetime.isCurrent(claim.acknowledgementToken)
+        return states[key]?.takeUnless { active[key]?.isJoinable() == true || superseded || staleMiss }
+    }
+
+    /** Publishes a Cancel or retry-refusal state without advancing the terminal fence, so verified cache hits land. */
+    private fun publishCancelOrRetryState(
+        key: String,
+        state: MutableStateFlow<AttachmentTransferState>,
+        value: AttachmentTransferState,
+    ) {
+        state.value = value
+        policyBlocks.updateForTerminalState(key, value, null, "")
+        ackLifetime(key).advance()
+        availabilitySignals.onTerminal(key, value)
+    }
 
     /** Publishes a terminal transfer result and invalidates every suspended cache probe. */
     private fun publishTerminalState(
         key: String,
         state: MutableStateFlow<AttachmentTransferState>,
         value: AttachmentTransferState,
+        policyBlockReason: PolicyBlockReasonFfi? = null,
+        referenceKey: String = "",
     ) {
         synchronized(lock) {
             state.value = value
+            policyBlocks.updateForTerminalState(key, value, policyBlockReason, referenceKey)
             terminalLifetime(key).advance()
             availabilitySignals.onTerminal(key, value)
         }
@@ -369,16 +515,23 @@ internal class AttachmentTransferCoordinator(
     /**
      * The state a failed load leaves. A body acquired but too large for a byte-returning read did not fail to
      * transfer and a retry cannot shrink it, so it settles on whether it is retained, while byte consumers still get
-     * the exception and take a file-backed path. Every other failure is a failure.
+     * the exception and take a file-backed path. An automatic policy deferral also rechecks availability so a late
+     * refusal never hides bytes another surface already materialized. Every other failure is a failure.
      */
     private suspend fun loadFailureState(
         exception: Exception,
         availableAfterLoad: suspend () -> Boolean,
+        automatic: Boolean,
     ): AttachmentTransferState =
         if (exception is AttachmentTooLargeToPresentException) {
             attachmentStateAfterRetention(probeAvailability(availableAfterLoad))
         } else {
-            exception.failedTransferState()
+            val failedState = exception.failedTransferState(automatic)
+            if (failedState == AttachmentTransferState.Remote && probeAvailability(availableAfterLoad)) {
+                AttachmentTransferState.Available
+            } else {
+                failedState
+            }
         }
 
     /** Converts a non-cancellation cache probe failure into an unavailable result. */
@@ -391,19 +544,24 @@ internal class AttachmentTransferCoordinator(
             false
         }
 
-    /** Removes per-key state and its guards after both owners and observers have departed. */
+    /** Whether a Cancel of [key] is still waiting for its first native answer. */
+    private fun isCancellationPending(key: String): Boolean {
+        val acknowledgement = cancellationStates[key]?.value
+        return key in cancellations && acknowledgement == AttachmentCancellationState.Pending
+    }
+
+    /** Removes per-key state and its guards once no joinable owner, observer, waiter or pending Cancel needs them. */
     private fun retireStateIfUnused(key: String) {
-        if (
-            observerCounts[key] == 0 &&
-            active[key]?.isCompleted != false &&
-            !availabilitySignals.hasWaiters(key)
-        ) {
+        val idle = active[key]?.isJoinable() != true && !availabilitySignals.hasWaiters(key)
+        if (observerCounts[key] == 0 && idle && !isCancellationPending(key)) {
             observerCounts.remove(key)
             terminalLifetimes.remove(key)
             refreshLifetimes.remove(key)
+            acknowledgementLifetimes.remove(key)
             states.remove(key)
             cancellations.remove(key)
             cancellationStates.remove(key)
+            policyBlocks.retire(key)
             availabilitySignals.retire(key)
         }
     }
@@ -433,142 +591,7 @@ internal class AttachmentTransferCoordinator(
 
     /** Returns the per-attachment fence for cache availability probes. */
     private fun refreshLifetime(key: String): StalenessGuard = refreshLifetimes.getOrPut(key, ::StalenessGuard)
+
+    /** Returns the per-attachment count of published Cancel acknowledgements. */
+    private fun ackLifetime(key: String): StalenessGuard = acknowledgementLifetimes.getOrPut(key, ::StalenessGuard)
 }
-
-internal class AttachmentAvailabilitySignals {
-    private val waiters = mutableMapOf<String, MutableSet<CompletableDeferred<Unit>>>()
-    private val lastCacheAvailability = mutableMapOf<String, Boolean>()
-
-    fun register(key: String): CompletableDeferred<Unit> =
-        CompletableDeferred<Unit>().also { waiter ->
-            waiters.getOrPut(key, ::mutableSetOf).add(waiter)
-        }
-
-    fun unregister(
-        key: String,
-        waiter: CompletableDeferred<Unit>,
-    ) {
-        waiters[key]?.let { registered ->
-            registered.remove(waiter)
-            if (registered.isEmpty()) {
-                waiters.remove(key)
-            }
-        }
-    }
-
-    fun hasWaiters(key: String): Boolean = waiters[key].isNullOrEmpty().not()
-
-    fun onRefresh(
-        key: String,
-        available: Boolean?,
-    ) {
-        val previous = lastCacheAvailability[key]
-        if (available != null) {
-            lastCacheAvailability[key] = available
-        }
-        if (available == true && previous != true) {
-            completeWaiters(key)
-        }
-    }
-
-    fun onTerminal(
-        key: String,
-        state: AttachmentTransferState,
-    ) {
-        when (state) {
-            AttachmentTransferState.Available -> {
-                lastCacheAvailability[key] = true
-                completeWaiters(key)
-            }
-            AttachmentTransferState.NotRetained -> lastCacheAvailability[key] = false
-            else -> Unit
-        }
-    }
-
-    fun retire(key: String) {
-        waiters.remove(key)?.forEach { it.cancel() }
-        lastCacheAvailability.remove(key)
-    }
-
-    private fun completeWaiters(key: String) {
-        waiters.remove(key)?.forEach { it.complete(Unit) }
-    }
-}
-
-private suspend fun probeForRefresh(probe: suspend () -> Boolean): Boolean? =
-    try {
-        probe()
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: Exception) {
-        null
-    }
-
-private fun cancellationTerminalState(stateBeforeDownload: AttachmentTransferState): AttachmentTransferState =
-    when {
-        stateBeforeDownload == AttachmentTransferState.Available -> AttachmentTransferState.Available
-        else -> AttachmentTransferState.Remote
-    }
-
-/** The state after an availability probe: a verified body wins, and a settled outcome stays until the user acts. */
-private fun refreshedState(
-    previous: AttachmentTransferState,
-    available: Boolean?,
-): AttachmentTransferState =
-    when {
-        // A verified cache publication that won the cancel race is still the
-        // truthful answer, and marmot-protocol/whitenoise-android#2045 allows it.
-        available == true -> AttachmentTransferState.Available
-        available == null && previous == AttachmentTransferState.Resolving -> AttachmentTransferState.Remote
-        available == null -> previous
-        // Loss of a previously displayed body is not a new automatic-download demand.
-        previous == AttachmentTransferState.Available -> AttachmentTransferState.NotRetained
-        previous == AttachmentTransferState.NotRetained -> AttachmentTransferState.NotRetained
-        previous == AttachmentTransferState.Failed -> AttachmentTransferState.Failed
-        previous == AttachmentTransferState.StorageBlocked -> AttachmentTransferState.StorageBlocked
-        previous == AttachmentTransferState.Cancelled -> AttachmentTransferState.Cancelled
-        else -> AttachmentTransferState.Remote
-    }
-
-/**
- * A transfer MDK parked for lack of free space presents as such, even when a publication step wrapped the native
- * refusal; a policy block or automatic untrusted-sender deferral stays calm ([AttachmentTransferState.Remote]);
- * every other failure is an ordinary failure.
- */
-internal fun Throwable.failedTransferState(): AttachmentTransferState =
-    when {
-        isAutomaticPolicyDeferral() -> AttachmentTransferState.Remote
-        nativeTerminalState() == AttachmentTransferStateFfi.STORAGE_BLOCKED -> AttachmentTransferState.StorageBlocked
-        nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED -> AttachmentTransferState.Remote
-        else -> AttachmentTransferState.Failed
-    }
-
-/** True when [this] or a wrapped cause is a host automatic-download policy, permission, or pause deferral. */
-internal fun Throwable.isAutomaticPolicyDeferral(): Boolean =
-    generateSequence(this) { it.cause }.any { cause ->
-        cause is AttachmentAutomaticPolicyDeferredException ||
-            cause is AttachmentPermissionPendingException ||
-            cause is NativeAttachmentPausedException
-    }
-
-/** True when [this] or a wrapped cause is a native demand that MDK left unadmitted (`NOT_REQUESTED`). */
-internal fun Throwable.isNativeNotAdmitted(): Boolean =
-    generateSequence(this) { it.cause }.any { cause ->
-        cause is NativeAttachmentNotAdmittedException
-    }
-
-/** True when [this] or a wrapped cause is a durable automatic transfer paused past its observation grace. */
-internal fun Throwable.isNativePaused(): Boolean =
-    generateSequence(this) { it.cause }.any { cause ->
-        cause is NativeAttachmentPausedException
-    }
-
-/** The state a terminal native acquisition ended in, found even when another step wrapped the refusal. */
-internal fun Throwable.nativeTerminalState(): AttachmentTransferStateFfi? =
-    generateSequence(this) { it.cause }.firstNotNullOfOrNull { (it as? NativeAttachmentTerminalException)?.state }
-
-/** A failure log suffix naming MDK's terminal state, a fixed enum name that carries no attachment identity. */
-internal fun Throwable.terminalStateLogSuffix(): String = nativeTerminalState()?.let { " state=$it" }.orEmpty()
-
-private fun attachmentStateAfterRetention(retained: Boolean): AttachmentTransferState =
-    if (retained) AttachmentTransferState.Available else AttachmentTransferState.NotRetained

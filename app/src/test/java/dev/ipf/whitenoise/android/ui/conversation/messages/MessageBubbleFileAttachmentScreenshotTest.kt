@@ -44,6 +44,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.conversation.media.ANDROID_PACKAGE_MIME
@@ -102,6 +103,7 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleScreenshotFixture
         assertFileGalleryStates(gallery)
         // Received cards stay hidden until their cache refresh answers, which Compose idleness does not await.
         composeRule.awaitFileCardActionsReady()
+        composeRule.awaitFileCardRetry(fileAttachmentCardTestTag(gallery.outgoing.record.messageIdHex, 0))
         // Capture the fixed-size root rather than a cropped semantics node. Cropped native-graphics
         // capture can fail in Skia's PNG stream encoder on Linux even after all layout assertions pass.
         composeRule.onRoot().captureRoboImage(SNAPSHOT_PATH)

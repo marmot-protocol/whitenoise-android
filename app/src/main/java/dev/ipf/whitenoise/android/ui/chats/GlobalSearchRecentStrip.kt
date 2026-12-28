@@ -68,7 +68,6 @@ internal fun globalSearchRecentTag(entry: GlobalSearchRecent): String = "chats.s
  * Recently opened chats and profiles on the blank search page (#4004). Opening one records it again, so it
  * moves to the front. Chats outside the loaded Chats window are read by ID; unreadable ones are omitted.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun GlobalSearchRecentStrip(
     recents: GlobalSearchRecents?,
@@ -162,7 +161,6 @@ private fun rememberRecentChatOpen(
 }
 
 /** The Recent heading with Clear, then one tile per entry drawn by [face], newest first. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun GlobalSearchRecentSection(
     entries: List<GlobalSearchRecent>,
@@ -218,7 +216,6 @@ private val RecentTileWidth = 76.dp
  * readers also get as an action.
  */
 @OptIn(ExperimentalFoundationApi::class)
-@Suppress("FunctionNaming")
 @Composable
 private fun GlobalSearchRecentTile(
     tag: String,
@@ -283,7 +280,6 @@ private fun GlobalSearchRecentTile(
     }
 }
 
-@Suppress("FunctionNaming")
 @Composable
 internal fun GlobalSearchRecentTitle(title: String) {
     EmojiLabel(

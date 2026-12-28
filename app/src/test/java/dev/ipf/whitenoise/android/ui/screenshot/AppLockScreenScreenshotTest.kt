@@ -1,16 +1,10 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.ui.common.AppLockScreen
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -55,16 +49,10 @@ class AppLockScreenScreenshotTest : ShotsComposeTest() {
         largeRtl: Boolean = false,
     ) {
         if (evaluating) composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (largeRtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    AppLockScreen(error = error, onRetry = {}, evaluating = evaluating)
-                }
-            }
+        composeRule.setScaledContent(
+            ShotsLook(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl),
+        ) {
+            AppLockScreen(error = error, onRetry = {}, evaluating = evaluating)
         }
         if (evaluating) composeRule.mainClock.advanceTimeBy(160)
         composeRule.onNodeWithTag("app.lock").captureRoboImage("src/test/snapshots/$name.png")

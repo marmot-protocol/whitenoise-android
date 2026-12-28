@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,8 +53,12 @@ internal fun AgentOverviewSwitcher(
     onSelect: (String) -> Unit,
     unavailableAgentHex: String? = null,
     allowRemoteAvatarFetchOf: (String) -> Boolean = { true },
+    storedPictureOf: (String) -> ImageBitmap? = { null },
 ) {
-    val chips = buildOverviewChips(overviews, unavailableAgentHex, nameOf, pictureOf, allowRemoteAvatarFetchOf)
+    val chips =
+        buildOverviewChips(overviews, unavailableAgentHex, nameOf, pictureOf, allowRemoteAvatarFetchOf).map { chip ->
+            chip.copy(entry = chip.entry.copy(picture = storedPictureOf(chip.pubkeyHex)))
+        }
     val selectedIndex = chips.indexOfFirst { it.pubkeyHex.equals(selectedHex, ignoreCase = true) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex.coerceAtLeast(0))
     val animationsEnabled = rememberSystemAnimationsEnabled()

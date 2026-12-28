@@ -1,0 +1,16 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerRosterCommands.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Bounded membership queue reports when no further change was accepted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerRosterCommands.kt",
+        "anchor": "R.string.toast_group_member_changes_busy",
+        "test_ids": [
+          "GRP-070"
+        ]
+      }
+    ]
+  }
+}

@@ -26,11 +26,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,13 +53,18 @@ import androidx.lifecycle.compose.currentStateAsState
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechException
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechFailure
+import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.transcribeAttachment
+import dev.ipf.whitenoise.android.core.IndexedAttachment
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
+import dev.ipf.whitenoise.android.ui.conversation.composer.openSpeechProviderSetup
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubbleFooterLayout
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.bubbleFooterLastLineWidth
@@ -65,7 +72,6 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnab
 import dev.ipf.whitenoise.android.ui.settings.openOfflineSpeechToTextListing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.withLock
 import java.io.File
 import kotlin.coroutines.coroutineContext
 
@@ -74,17 +80,23 @@ internal const val AUDIO_TRANSCRIPT_TEST_TAG = "audio.transcription.body"
 
 internal enum class AudioTranscriptPhase { WORKING, COMPLETE, FAILED }
 
+/** One recording's result. [translated] marks a finished text that was translated for display and is never cached. */
 internal data class AudioTranscriptUi(
     val phase: AudioTranscriptPhase,
     val text: String = "",
     val failure: AttachmentSpeechFailure = AttachmentSpeechFailure.RECOGNITION_FAILED,
+    val translated: Boolean = false,
+    /** Marks an automatic attempt until its recognition really starts. */
+    val queued: Boolean = false,
 )
 
 /** One attachment's contribution to its message's transcribe disc. */
 private data class AudioTranscriptSlot(
+    val attachmentKey: String,
     val ready: Boolean,
     val working: Boolean,
     val failedAutomatically: Boolean,
+    val waiting: () -> Boolean,
 )
 
 /**
@@ -102,9 +114,15 @@ internal class AudioTranscriptionToggleState(
     }
     private val slots = mutableStateMapOf<Any, AudioTranscriptSlot>()
 
+    /** The translations its bubble shows instead of finished transcripts, by attachment key. */
+    var translations by mutableStateOf(emptyMap<String, String>())
+
     val present: Boolean get() = slots.isNotEmpty()
     val enabled: Boolean get() = slots.values.any { it.ready }
-    val working: Boolean get() = slots.values.any { it.working }
+    val working: Boolean get() = slots.values.any { it.working && !it.waiting() }
+
+    /** A recording waits for dictation to end and no other is in work, so a tap asks for the transcript now. */
+    val waitsForDictation: Boolean get() = !working && slots.values.any { it.waiting() }
     val automaticFailed: Boolean get() = enabled && slots.values.none { it.ready && !it.failedAutomatically }
 
     fun scope(provided: VoiceTranscriptionScope?): VoiceTranscriptionScope = provided ?: ownScope
@@ -113,19 +131,50 @@ internal class AudioTranscriptionToggleState(
 
     fun explicitlyRequested(provided: VoiceTranscriptionScope?) = scope(provided).requestedExplicitly(messageIdHex)
 
+    /** Shows or hides the transcript. Asking for it again also lets each recording that failed run once more. */
     fun setRequested(
         provided: VoiceTranscriptionScope?,
         value: Boolean,
-    ) = scope(provided).setShown(messageIdHex, value)
+    ) {
+        val target = scope(provided)
+        if (value) slots.values.forEach { target.forgetFailure(it.attachmentKey) }
+        target.setShown(messageIdHex, value)
+    }
 
-    /** Returns the cached transcript for this recording while the message's transcript is shown. */
-    fun completedText(
+    /** The finished transcripts shown now, by attachment key and as recognized, which is what a translation reads. */
+    fun shownTranscripts(
+        provided: VoiceTranscriptionScope?,
+        attachments: List<IndexedAttachment>,
+    ): Map<String, String> {
+        if (attachments.isEmpty() || !requested(provided)) return emptyMap()
+        return buildMap {
+            attachments.filter { MediaReferenceSupport.isAudioMedia(it.value) }.forEach { (index, reference) ->
+                val key = voicePlaybackKey(messageIdHex, index, reference.sourceEpoch)
+                scope(provided).result(key)?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE }?.let {
+                    put(key, it.text)
+                }
+            }
+        }
+    }
+
+    /** This recording's finished transcript as its bubble shows it now, or null while there is none to show. */
+    fun completedTranscript(
         provided: VoiceTranscriptionScope?,
         index: Int,
         epoch: ULong,
-    ): String? {
+    ): AudioTranscriptUi? {
         val key = voicePlaybackKey(messageIdHex, index, epoch)
-        return scope(provided).result(key)?.text.takeIf { requested(provided) }
+        val finished = scope(provided).result(key)?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE }
+        return displayed(key, finished?.takeIf { requested(provided) })
+    }
+
+    /** Replaces a finished [state] with its translation while the bubble shows one for [attachmentKey]. */
+    fun displayed(
+        attachmentKey: String,
+        state: AudioTranscriptUi?,
+    ): AudioTranscriptUi? {
+        val translation = translations[attachmentKey]?.takeIf { state?.phase == AudioTranscriptPhase.COMPLETE }
+        return if (translation == null) state else state?.copy(text = translation, translated = true)
     }
 
     /** Offers the menu action once a recording is ready, using the same request as the side disc. */
@@ -134,13 +183,16 @@ internal class AudioTranscriptionToggleState(
         return { setRequested(provided, true) }
     }
 
+    /** Adds or updates one recording. [waiting] is read live, so the disc never shows an outdated answer. */
     fun register(
         key: Any,
+        attachmentKey: String,
         ready: Boolean,
         working: Boolean,
         failedAutomatically: Boolean,
+        waiting: () -> Boolean = { false },
     ) {
-        slots[key] = AudioTranscriptSlot(ready, working, failedAutomatically)
+        slots[key] = AudioTranscriptSlot(attachmentKey, ready, working, failedAutomatically, waiting)
     }
 
     fun unregister(key: Any) {
@@ -162,9 +214,14 @@ internal fun rememberReceivedAudioTranscription(
  * Transcribes the received recording on this device while its message's transcript is shown, either because the
  * automatic setting is on or because the person turned the side disc on, and reveals the text beneath the voice
  * row once it is ready. Turning the disc off hides it and cancels pending work. Leaving the foreground clears
- * the conversation cache and cancels work. An automatic attempt that
- * fails stays quiet. An explicit request retries and can show guidance. Transcripts never enter the message
- * store or composer.
+ * the conversation cache and cancels work. A failed attempt stays in that cache, so the row does not run again when
+ * it scrolls back; asking for the transcript, Retry or a new audio copy clears the failure and starts one attempt.
+ * A new copy does so only while the row stays on screen, since a returning row does not know which copy failed.
+ * An automatic failure stays quiet and a requested one shows guidance. An automatic attempt waits for in-app
+ * dictation to end with the disc off, also while its recording still downloads, so a tap requests it at once. One the
+ * provider was too busy for is not cached, so the row tries again when it returns.
+ * Transcripts never enter the message store or composer. [file] is read when recognition starts, so a copy prepared
+ * or retired for playback leaves a running recognition alone.
  */
 @Composable
 internal fun ReceivedAudioTranscription(
@@ -172,83 +229,157 @@ internal fun ReceivedAudioTranscription(
     attachmentKey: String,
     toggle: AudioTranscriptionToggleState,
     completedInFooter: Boolean = false,
+    fallbackScope: VoiceTranscriptionScope? = null,
     locallyAvailable: Boolean = false,
     rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)? = null,
 ) {
     val context = LocalContext.current
-    val provided = LocalVoiceTranscription.current
+    val provided = LocalVoiceTranscription.current ?: fallbackScope
     val scope = toggle.scope(provided)
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     val slotKey = remember { Any() }
     val shown = toggle.requested(provided)
     val explicit = toggle.explicitlyRequested(provided)
-    val complete = scope.result(attachmentKey)
-    var pending by remember(scope, attachmentKey, file) { mutableStateOf<AudioTranscriptUi?>(null) }
-    var attempt by remember(scope, attachmentKey, file) { mutableIntStateOf(0) }
+    val cached = scope.result(attachmentKey)
+    val pending = remember(scope, attachmentKey) { PendingTranscript() }
+    val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
-    val failedAutomatically = shown && !explicit && pending?.phase == AudioTranscriptPhase.FAILED
-    val ui = if (shown) complete ?: pending.takeUnless { failedAutomatically } else null
+    val failedAutomatically = shown && !explicit && pending.failed(cached)
+    val ui = toggle.displayed(attachmentKey, cached ?: pending.state).takeIf { shown && !failedAutomatically }
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
     val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
-    val ready = scope.active && (hasAudioSource || complete != null)
-    LaunchedEffect(toggle, ready, working, failedAutomatically) {
-        toggle.register(slotKey, ready, working, failedAutomatically)
+    val ready = scope.active && (hasAudioSource || cached?.phase == AudioTranscriptPhase.COMPLETE)
+    LaunchedEffect(toggle, attachmentKey, ready, working, failedAutomatically, explicit, pending) {
+        val waiting = { scope.holdsBack(pending.state, ready, explicit) }
+        toggle.register(slotKey, attachmentKey, ready, working, failedAutomatically, waiting)
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
-    val canRecognize = shown && complete == null && hasAudioSource && started
-    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt) {
+    val reconciliationChange by AttachmentBodyFence.reconciliationChanges.collectAsState()
+    val canRecognize = shown && cached == null && hasAudioSource && started
+    val currentFile by rememberUpdatedState(file)
+    val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
+    // A failure stored and forgotten between two compositions leaves canRecognize as it was, so the retry is counted.
+    var copyRetries by remember(scope, attachmentKey) { mutableIntStateOf(0) }
+    LaunchedEffect(file) {
+        tried.retryWith(file) {
+            scope.forgetFailure(attachmentKey)
+            copyRetries++
+        }
+    }
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, reconciliationChange, copyRetries) {
         listingFailed = false
-        if (!canRecognize) {
-            pending = null
-            return@LaunchedEffect
+        if (canRecognize) {
+            val source = currentFile
+            tried.start(source)
+            val result =
+                runRecognizedTranscriptEffect(
+                    file = source,
+                    attachmentKey = attachmentKey,
+                    scope = scope,
+                    onPending = pending.newAttempt(),
+                    explicit = explicit,
+                    load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize, it) },
+                )
+            tried.finish(result)
         }
-        pending = AudioTranscriptUi(AudioTranscriptPhase.WORKING)
-        val result = loadAudioTranscript(context, file, scope, rematerializeForTranscription)
-        coroutineContext.ensureActive()
-        if (result?.phase == AudioTranscriptPhase.COMPLETE) {
-            scope.storeResult(attachmentKey, result)
-            pending = null
-        } else {
-            pending = result
-        }
+        pending.clear()
     }
 
     AudioTranscriptBody(
         state = ui.takeUnless { completedInFooter && it?.phase == AudioTranscriptPhase.COMPLETE },
         listingError = if (listingFailed) stringResource(R.string.dictation_ostt_recommendation_open_failed) else null,
-        onRetry = {
-            listingFailed = false
-            attempt++
-        },
+        onRetry = { scope.forgetFailure(attachmentKey) },
         onGetProvider = { listingFailed = !openOfflineSpeechToTextListing(context) },
+        onOpenProvider = { openSpeechProviderSetup(context, OFFLINE_SPEECH_TO_TEXT_PACKAGE) },
     )
+}
+
+/** The progress of the latest recognition. A cancelled one can end after its replacement has started. */
+private class PendingTranscript {
+    private var latest = 0
+
+    private var refused by mutableStateOf(false)
+
+    var state by mutableStateOf<AudioTranscriptUi?>(null)
+        private set
+
+    /** Starts an attempt whose updates count only until another one starts. A failure reported here is not cached. */
+    fun newAttempt(): (AudioTranscriptUi?) -> Unit {
+        val attempt = ++latest
+        refused = false
+        return { update ->
+            if (attempt == latest) {
+                refused = update?.phase == AudioTranscriptPhase.FAILED
+                state = update.takeUnless { refused }
+            }
+        }
+    }
+
+    /** Whether the recording failed, from the [cached] result or an uncached refusal of the latest attempt. */
+    fun failed(cached: AudioTranscriptUi?): Boolean = cached?.let { it.phase == AudioTranscriptPhase.FAILED } ?: refused
+
+    /** Shows nothing pending, and ignores whatever an earlier attempt still reports. */
+    fun clear() {
+        latest++
+        state = null
+    }
+}
+
+/** The copy the latest recognition read. A failure may lie with it, so a different one earns one new attempt. */
+private class TriedAudioCopy {
+    private var file: File? = null
+    private var failed = false
+
+    /** Records the copy an attempt reads. */
+    fun start(source: File?) {
+        file = source
+        failed = false
+    }
+
+    /** A cancellation or fenced result leaves the retry available for a restarted effect. */
+    fun finish(result: AudioTranscriptUi?) {
+        failed = result?.phase == AudioTranscriptPhase.FAILED
+    }
+
+    /** Calls [retry] when [next] is a different copy and the last attempt failed. */
+    fun retryWith(
+        next: File?,
+        retry: () -> Unit,
+    ) {
+        if (next != null && next != file && failed) retry()
+    }
 }
 
 /**
  * Acquires a transcription-specific audio lease (revalidating [file] or rematerializing locally available audio when
  * normal playback completion retired it), covers decoding and recognition, and retires any transcription-created copy
- * on completion, failure, or cancellation.
+ * on completion, failure, or cancellation. The lease begins once the recognizer is this attempt's own, and an
+ * automatic attempt that must yield again ends it before it waits. [onRecognizing] runs when recognition starts.
  */
 private suspend fun loadAudioTranscript(
     context: Context,
     file: File?,
     scope: VoiceTranscriptionScope,
+    explicit: Boolean,
     rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)?,
+    onRecognizing: () -> Unit = {},
 ): AudioTranscriptUi? =
     try {
-        withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->
-            if (leased == null) {
-                return@withTranscriptionAudioLease AudioTranscriptUi(
-                    AudioTranscriptPhase.FAILED,
-                    failure = AttachmentSpeechFailure.AUDIO_REJECTED,
-                )
-            }
-            scope.transcripts.gate.withLock {
-                if (!scope.active) return@withLock null
-                AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, transcribeAttachment(context, leased))
+        scope.transcripts.prioritizeRecognition(explicit) {
+            scope.transcripts.withRecognition(explicit) { yields ->
+                if (!scope.active) return@withRecognition null
+                withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->
+                    if (leased == null) throw AttachmentSpeechException(AttachmentSpeechFailure.AUDIO_REJECTED)
+                    if (!scope.active || yields()) return@withTranscriptionAudioLease null
+                    onRecognizing()
+                    AudioTranscriptUi(
+                        AudioTranscriptPhase.COMPLETE,
+                        transcribeAttachment(context, leased, scope.preferredWords),
+                    )
+                }
             }
         }
     } catch (cancelled: CancellationException) {
@@ -261,7 +392,7 @@ private suspend fun loadAudioTranscript(
         AudioTranscriptUi(AudioTranscriptPhase.FAILED, failure = AttachmentSpeechFailure.AUDIO_REJECTED)
     }
 
-/** The message's side transcribe disc; it emits nothing until a received recording registers with [toggle]. */
+/** The message's side transcribe disc, once a recording registers with [toggle]. It is off while a tap starts work. */
 @Composable
 internal fun AudioTranscriptionToggle(
     toggle: AudioTranscriptionToggleState?,
@@ -269,7 +400,7 @@ internal fun AudioTranscriptionToggle(
 ) {
     if (toggle == null || !toggle.present) return
     val provided = LocalVoiceTranscription.current
-    val on = toggle.requested(provided) && !toggle.automaticFailed
+    val on = toggle.requested(provided) && !toggle.automaticFailed && !toggle.waitsForDictation
     AudioTranscribeDisc(
         on = on,
         working = on && toggle.working,
@@ -322,13 +453,14 @@ internal fun AudioTranscriptBody(
     onGetProvider: () -> Unit,
     modifier: Modifier = Modifier,
     listingError: String? = null,
+    onOpenProvider: () -> Unit = {},
 ) {
+    val actions = AudioTranscriptActions(onRetry, onGetProvider, onOpenProvider)
     val visible = state?.takeIf { it.phase != AudioTranscriptPhase.WORKING }
-    // The last result stays composed while the body collapses away.
-    val retained = remember { arrayOfNulls<AudioTranscriptUi>(1) }
-    if (visible != null) retained[0] = visible
-    val generated = stringResource(R.string.audio_transcription_generated)
     val motionEnabled = rememberConversationMotionEnabled()
+    // The last result stays composed while the body collapses away, and no longer than that.
+    val retained = remember { arrayOfNulls<AudioTranscriptUi>(1) }
+    if (visible != null || !motionEnabled) retained[0] = visible
     if (motionEnabled) {
         AnimatedVisibility(
             visible = visible != null,
@@ -343,24 +475,24 @@ internal fun AudioTranscriptBody(
                     shrinkTowards = Alignment.Top,
                 ) + fadeOut(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionCloseEasing)),
         ) {
+            DisposableEffect(Unit) { onDispose { retained[0] = null } }
             val shown = retained[0] ?: return@AnimatedVisibility
-            AudioTranscriptBodyContent(shown, generated, listingError, onRetry, onGetProvider, modifier)
+            AudioTranscriptBodyContent(shown, listingError, actions, modifier)
         }
     } else if (visible != null) {
-        AudioTranscriptBodyContent(visible, generated, listingError, onRetry, onGetProvider, modifier)
+        AudioTranscriptBodyContent(visible, listingError, actions, modifier)
     }
 }
 
+/** The shown result with the spacing and announcements shared by a transcript and a failure. */
 @Composable
-@Suppress("LongParameterList")
 private fun AudioTranscriptBodyContent(
     shown: AudioTranscriptUi,
-    generated: String,
     listingError: String?,
-    onRetry: () -> Unit,
-    onGetProvider: () -> Unit,
+    actions: AudioTranscriptActions,
     modifier: Modifier,
 ) {
+    val origin = transcriptOrigin(shown)
     Column(
         modifier =
             modifier
@@ -372,12 +504,19 @@ private fun AudioTranscriptBodyContent(
                     bottom = ConversationMessageMetrics.RichTextBottomAdjustment,
                 ).semantics {
                     liveRegion = LiveRegionMode.Polite
-                    if (shown.phase == AudioTranscriptPhase.COMPLETE) stateDescription = generated
+                    if (shown.phase == AudioTranscriptPhase.COMPLETE) stateDescription = origin
                 }.testTag(AUDIO_TRANSCRIPT_TEST_TAG),
     ) {
-        AudioTranscriptResult(shown, listingError, onRetry, onGetProvider)
+        AudioTranscriptResult(shown, listingError, actions)
     }
 }
+
+/** Tells a screen reader that the text was generated or translated on this device, not written by the sender. */
+@Composable
+private fun transcriptOrigin(transcript: AudioTranscriptUi): String =
+    stringResource(
+        if (transcript.translated) R.string.audio_transcription_translated else R.string.audio_transcription_generated,
+    )
 
 /** Keeps the timestamp and transcript in one animated content area. */
 @Composable
@@ -392,12 +531,12 @@ internal fun Modifier.animateTranscriptFooter(enabled: Boolean): Modifier {
 /** Uses the same last-line footer placement as a regular message caption. */
 @Composable
 internal fun AudioTranscriptWithFooter(
-    text: String,
+    transcript: AudioTranscriptUi,
     footer: @Composable () -> Unit,
 ) {
-    val generated = stringResource(R.string.audio_transcription_generated)
+    val origin = transcriptOrigin(transcript)
     val direction = LocalLayoutDirection.current
-    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    var layout by remember(transcript.text) { mutableStateOf<TextLayoutResult?>(null) }
 
     BubbleFooterLayout(
         footer = footer,
@@ -406,7 +545,7 @@ internal fun AudioTranscriptWithFooter(
                 .fillMaxWidth()
                 .semantics {
                     liveRegion = LiveRegionMode.Polite
-                    stateDescription = generated
+                    stateDescription = origin
                 }.testTag(AUDIO_TRANSCRIPT_TEST_TAG),
         lastLineWidth = { layout?.bubbleFooterLastLineWidth(direction) },
         lastLineBaseline = {
@@ -414,19 +553,19 @@ internal fun AudioTranscriptWithFooter(
         },
     ) {
         SelectionContainer {
-            Text(text, style = MaterialTheme.typography.bodyLarge, onTextLayout = { layout = it })
+            Text(transcript.text, style = MaterialTheme.typography.bodyLarge, onTextLayout = { layout = it })
         }
     }
 }
 
 private const val OWN_SCOPE_CAPACITY = 8
 
+/** Shows the transcript, or why there is none together with the one action that can change that. */
 @Composable
 private fun AudioTranscriptResult(
     state: AudioTranscriptUi,
     listingError: String?,
-    onRetry: () -> Unit,
-    onGetProvider: () -> Unit,
+    actions: AudioTranscriptActions,
 ) {
     when (state.phase) {
         AudioTranscriptPhase.COMPLETE -> {
@@ -438,16 +577,7 @@ private fun AudioTranscriptResult(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
-            val needsProvider =
-                state.failure == AttachmentSpeechFailure.PROVIDER_MISSING ||
-                    state.failure == AttachmentSpeechFailure.PROVIDER_OUTDATED
-            val action =
-                when {
-                    needsProvider -> R.string.dictation_ostt_recommendation_title to onGetProvider
-                    state.failure != AttachmentSpeechFailure.ANDROID_VERSION -> R.string.retry to onRetry
-                    else -> null
-                }
-            action?.let { (label, onClick) ->
+            actions.recoveryFor(state.failure)?.let { (label, onClick) ->
                 TextButton(
                     onClick = onClick,
                     contentPadding = PaddingValues(horizontal = 0.dp),
@@ -463,15 +593,3 @@ private fun AudioTranscriptResult(
         AudioTranscriptPhase.WORKING -> Unit
     }
 }
-
-private fun transcriptionFailureText(failure: AttachmentSpeechFailure): Int =
-    when (failure) {
-        AttachmentSpeechFailure.ANDROID_VERSION -> R.string.audio_transcription_android_version
-        AttachmentSpeechFailure.PROVIDER_MISSING -> R.string.audio_transcription_provider_missing
-        AttachmentSpeechFailure.PROVIDER_OUTDATED -> R.string.audio_transcription_provider_outdated
-        AttachmentSpeechFailure.PROVIDER_UNAVAILABLE -> R.string.audio_transcription_provider_unavailable
-        AttachmentSpeechFailure.PERMISSION_DENIED -> R.string.audio_transcription_permission_denied
-        AttachmentSpeechFailure.AUDIO_REJECTED -> R.string.audio_transcription_audio_rejected
-        AttachmentSpeechFailure.RECOGNITION_FAILED -> R.string.audio_transcription_failed
-        AttachmentSpeechFailure.TIMEOUT -> R.string.audio_transcription_timeout
-    }

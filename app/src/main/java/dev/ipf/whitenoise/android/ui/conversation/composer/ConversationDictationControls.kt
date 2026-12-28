@@ -29,36 +29,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
-import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.canContinueDictation
 import dev.ipf.whitenoise.android.audio.continueDictation
-import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
-import dev.ipf.whitenoise.android.audio.speechProviderInstallation
+import dev.ipf.whitenoise.android.audio.sendOffered
 import dev.ipf.whitenoise.android.audio.supportsFollowUpCapture
-import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import dev.ipf.whitenoise.android.ui.common.SlotIconButton
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
@@ -92,6 +86,10 @@ internal data class DictationControlFacts(
     /** A follow-up owns these commands while the previous dictation is still being transcribed. */
     val previousPending: Boolean = false,
     val keepsLeadingSlot: Boolean = false,
+    /** False while the text goes into a message edit, which is saved on its own. */
+    val sendOffered: Boolean = true,
+    /** The chat these words were spoken for is gone, so they can only be read, copied or discarded. */
+    val chatGone: Boolean = false,
 ) {
     val reservesLeadingSlot: Boolean get() = captureInProgress || continueAvailable || keepsLeadingSlot
 }
@@ -108,11 +106,9 @@ internal val ConversationDictationController.controlFacts: DictationControlFacts
             continueAvailable = canContinueDictation,
             previousPending = followUpAwaitingPrevious,
             keepsLeadingSlot = supportsFollowUpCapture,
+            sendOffered = sendOffered,
+            chatGone = draftTargetRemoved,
         )
-
-/** The composer reserves the same width as the compact controls. */
-internal val ConversationDictationController.reservesLeadingSlot: Boolean
-    get() = controlFacts.reservesLeadingSlot
 
 /** Floating app-root control used while the immutable dictation origin is not visible. */
 @Composable
@@ -131,7 +127,7 @@ internal fun ConversationDictationPersistentControl(
         if (facts.deliveryInProgress) {
             stringResource(R.string.message_status_pending)
         } else {
-            dictationStatusLabel(state, facts.captureInProgress)
+            dictationStatusLabel(state, facts)
         }
     val fill = MaterialTheme.colorScheme.surfaceContainerHigh
     val border = MaterialTheme.colorScheme.outlineVariant
@@ -140,7 +136,14 @@ internal fun ConversationDictationPersistentControl(
         modifier =
             modifier
                 .testTag(if (embedded) "composer-dictation-shell-control" else APP_DICTATION_CONTROL_TAG)
-                .persistentDictationChrome(fill, border, status, chromeVisibility, movingChromeSize),
+                .persistentDictationChrome(
+                    fill,
+                    border,
+                    status,
+                    chromeVisibility,
+                    movingChromeSize,
+                    announceStatusChanges = state.announcesStatusChanges,
+                ),
     ) {
         Layout(
             content = {
@@ -175,7 +178,11 @@ internal fun ConversationDictationPersistentControl(
     }
 }
 
-/** Compact Cancel/Paste/Send controls shared by the origin composer and floating capsule. */
+/**
+ * Compact Cancel/Paste/Send controls shared by the origin composer and floating capsule.
+ * The shell always renders [ConversationDictationPersistentControl] beside them, and only that control announces the
+ * status, so TalkBack speaks a change once.
+ */
 @Composable
 internal fun ConversationDictationCompactActions(
     state: ConversationDictationState,
@@ -189,14 +196,14 @@ internal fun ConversationDictationCompactActions(
         if (facts.deliveryInProgress) {
             stringResource(R.string.message_status_pending)
         } else {
-            dictationStatusLabel(state, facts.captureInProgress)
+            dictationStatusLabel(state, facts)
         }
 
     // Caller-owned capture keeps its width while the leading icon changes; read width in layout, never composition.
     val motion = rememberSystemAnimationsEnabled()
     val widthState =
         animateDpAsState(
-            targetValue = state.compactActionsWidth(facts.reservesLeadingSlot),
+            targetValue = state.compactActionsWidth(facts),
             animationSpec = if (motion) tween(DICTATION_ACTIONS_RESIZE_MILLIS) else snap(),
             label = "dictation actions width",
         )
@@ -208,10 +215,7 @@ internal fun ConversationDictationCompactActions(
                     val placeable = measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
                     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
                 }.testTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
-                .semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    stateDescription = status
-                },
+                .semantics { stateDescription = status },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -221,12 +225,8 @@ internal fun ConversationDictationCompactActions(
             if (state.hasActiveRecognitionActions) {
                 ConversationDictationActiveActions(controller, facts, actionColors)
             } else {
-                ConversationDictationPrimaryAction(
-                    state = state,
-                    controller = controller,
-                    status = status,
-                )
-                ConversationDictationDismissAction(state, controller)
+                ConversationDictationPrimaryAction(state, controller, facts, status)
+                ConversationDictationDismissAction(state, controller, facts)
             }
         }
     }
@@ -238,16 +238,16 @@ private val ConversationDictationState.hasActiveRecognitionActions: Boolean
             this is ConversationDictationState.Listening ||
             this is ConversationDictationState.Processing
 
-/** Reserves one full target per shown command, including the optional Continue slot. */
-internal fun ConversationDictationState.compactActionsWidth(reservesLeadingSlot: Boolean) =
-    when {
-        !hasActiveRecognitionActions -> 96.dp
-        reservesLeadingSlot -> DICTATION_ACTIVE_ACTIONS_WIDTH
-        else -> DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch
-    }
+/** Reserves one full target per shown command, including the optional Continue slot. The composer reserves the same. */
+internal fun ConversationDictationState.compactActionsWidth(facts: DictationControlFacts?): Dp {
+    if (!hasActiveRecognitionActions) return 96.dp
+    val leading = if (facts?.reservesLeadingSlot == true) ComposerShortcutPitch else 0.dp
+    val send = if (facts?.sendOffered == false) 0.dp else ComposerShortcutPitch
+    return ComposerShortcutPitch * 2 + leading + send
+}
 
 /**
- * Keeps all three explicit outcomes visible for the lifetime of app-owned recognition.
+ * Keeps every explicit outcome visible for the lifetime of app-owned recognition.
  */
 @Composable
 private fun ConversationDictationActiveActions(
@@ -273,7 +273,7 @@ private fun ConversationDictationActiveActions(
         Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cancel))
     }
     ConversationDictationPasteAction(controller, facts)
-    ConversationDictationSendAction(controller, facts, actionColors)
+    if (facts.sendOffered) ConversationDictationSendAction(controller, facts, actionColors)
 }
 
 /** Sends the dictated transcript and renders a reduced-motion-aware ring while sending. */
@@ -368,11 +368,14 @@ private fun ConversationDictationPasteAction(
 private fun ConversationDictationPrimaryAction(
     state: ConversationDictationState,
     controller: ConversationDictationController,
+    facts: DictationControlFacts,
     status: String,
 ) {
     when (state) {
         is ConversationDictationState.Failed ->
-            if (state.reason != ConversationDictationFailure.DeliveryUnknown) {
+            if (facts.chatGone) {
+                ConversationDictationUnsavedTextAction(state.retainedTranscript.orEmpty())
+            } else if (state.reason != ConversationDictationFailure.DeliveryUnknown) {
                 ConversationDictationFailureAction(state, controller)
             }
         else ->
@@ -396,6 +399,7 @@ private fun ConversationDictationPrimaryAction(
 private fun ConversationDictationDismissAction(
     state: ConversationDictationState,
     controller: ConversationDictationController,
+    facts: DictationControlFacts,
 ) {
     val onClick =
         when (state) {
@@ -404,7 +408,7 @@ private fun ConversationDictationDismissAction(
         }
     val label =
         when (state) {
-            is ConversationDictationState.Failed -> R.string.dismiss
+            is ConversationDictationState.Failed -> if (facts.chatGone) R.string.discard else R.string.dismiss
             else -> R.string.dictation_cancel
         }
     SlotIconButton(
@@ -418,19 +422,15 @@ private fun ConversationDictationDismissAction(
     }
 }
 
-/**
- * Maps controller phases to concise, localized live-region announcements.
- *
- * The Failed label is the control's persistent state, kept beside Cancel, Paste and Send with the retained
- * transcript until it is dismissed or acted on. A blocked send also raises one temporary banner at the top of the
- * owning screen through the controller's `onSendBlocked`, that banner is the notification of the event and times
- * out, this label is the recovery state, so the two are one event with its notice and its control, not a duplicate
- * presentation (#3312, manual case CON-034).
- */
+/** Keeps the recovery status accessible after the top notice announces the same failure. */
+private val ConversationDictationState.announcesStatusChanges: Boolean
+    get() = (this as? ConversationDictationState.Failed)?.blockedSendNoticePublished != true
+
+/** Maps controller phases to the localized status exposed by the controls. */
 @Composable
 private fun dictationStatusLabel(
     state: ConversationDictationState,
-    captureInProgress: Boolean,
+    facts: DictationControlFacts,
 ): String =
     when (state) {
         is ConversationDictationState.ProviderSelectionRequired,
@@ -444,68 +444,26 @@ private fun dictationStatusLabel(
         is ConversationDictationState.Listening -> stringResource(R.string.dictation_listening)
         is ConversationDictationState.Processing ->
             stringResource(
-                if (captureInProgress) R.string.dictation_listening else R.string.dictation_processing,
+                if (facts.captureInProgress) R.string.dictation_listening else R.string.dictation_processing,
             )
-        is ConversationDictationState.Failed -> {
-            val failureLabel = dictationFailureLabel(state.cause ?: state.reason)
-            if (state.reason == ConversationDictationFailure.SendBlocked && state.cause != null) {
-                "${stringResource(R.string.dictation_send_blocked)} · $failureLabel"
-            } else {
-                failureLabel
-            }
-        }
+        is ConversationDictationState.Failed -> failedStatusLabel(state, facts.chatGone)
         is ConversationDictationState.Idle -> ""
     }
 
-/**
- * Maps terminal recognition failures to actionable, localized status text.
- *
- * NoSpeech and NoMatch share "No speech was recognized"; the label does not claim the PCM was silent.
- * Their internal distinction controls retry policy and diagnostics without changing recovery copy.
- */
+/** Says what failed. Words that lost their chat have no failure to repair, only an uncertain send stays more urgent. */
 @Composable
-@Suppress("CyclomaticComplexMethod") // Exhaustive enum-to-resource mapping is intentionally flat.
-internal fun dictationFailureLabel(reason: ConversationDictationFailure): String {
-    val context = LocalContext.current
-    // OSTT advice applies only when OSTT is the provider in use; another chosen provider gets generic copy.
-    val chosenPackage = ConversationDictationPreferences(context).current().providerSelection?.packageName
-    val offlineInstallation =
-        if (chosenPackage == null || chosenPackage == OFFLINE_SPEECH_TO_TEXT_PACKAGE) {
-            context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)
-        } else {
-            null
-        }
-    val providerUnavailable =
-        when (dictationProviderRecoveryGuidance(chosenPackage, offlineInstallation)) {
-            DictationProviderRecoveryGuidance.MissingOfflineProvider -> R.string.dictation_provider_missing
-            DictationProviderRecoveryGuidance.VerifiedOfflineSetupNeeded -> R.string.dictation_provider_setup_needed
-            DictationProviderRecoveryGuidance.GenericUnavailable -> R.string.dictation_provider_unavailable
-        }
-    return stringResource(
-        when (reason) {
-            ConversationDictationFailure.ProviderUnavailable -> providerUnavailable
-            ConversationDictationFailure.ProviderAccessRejected -> R.string.dictation_provider_access_rejected
-            ConversationDictationFailure.PermissionDenied -> R.string.dictation_permission_denied
-            ConversationDictationFailure.PermissionPermanentlyDenied -> R.string.dictation_permission_denied_permanently
-            ConversationDictationFailure.MicrophoneMuted -> R.string.dictation_microphone_muted
-            ConversationDictationFailure.MicrophoneInUse -> R.string.dictation_microphone_in_use
-            ConversationDictationFailure.AudioFocusUnavailable -> R.string.dictation_audio_focus_unavailable
-            ConversationDictationFailure.Interrupted -> R.string.dictation_interrupted
-            ConversationDictationFailure.NoSpeech,
-            ConversationDictationFailure.NoMatch,
-            -> R.string.dictation_no_speech
-            ConversationDictationFailure.Network -> R.string.dictation_network_error
-            ConversationDictationFailure.ProviderDisconnected -> R.string.dictation_failed
-            ConversationDictationFailure.RecognizerBusy -> R.string.dictation_recognizer_busy
-            ConversationDictationFailure.AudioBufferFull -> R.string.dictation_audio_buffer_full
-            ConversationDictationFailure.TimedOut -> R.string.dictation_timed_out
-            ConversationDictationFailure.SendBlocked -> R.string.dictation_send_blocked
-            ConversationDictationFailure.DeliveryUnknown -> R.string.delivery_not_confirmed
-            ConversationDictationFailure.Unknown -> R.string.dictation_failed
-            ConversationDictationFailure.DraftWriteDeferred -> R.string.dictation_waiting_for_unlock
-            ConversationDictationFailure.DraftWriteRefused -> R.string.toast_draft_save_failed
-        },
-    )
+private fun failedStatusLabel(
+    state: ConversationDictationState.Failed,
+    chatGone: Boolean,
+): String {
+    val failureLabel = dictationFailureLabel(state.cause ?: state.reason)
+    return when {
+        chatGone && state.reason != ConversationDictationFailure.DeliveryUnknown ->
+            stringResource(R.string.dictation_unsaved_title)
+        state.reason == ConversationDictationFailure.SendBlocked && state.cause != null ->
+            "${stringResource(R.string.dictation_send_blocked)} · $failureLabel"
+        else -> failureLabel
+    }
 }
 
 /** Keeps Continue and the passive listening pulse centered in the same leading slot. */

@@ -51,6 +51,52 @@ class MetadataAncestryTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Missing referenced parent/BOM POM'):
                     audit_metadata(metadata, review)
 
+    def test_multi_release_jar_is_checked_against_the_published_jar(self):
+        """The packaging suffix changes only the filename; different supplier bytes still fail."""
+        name = 'library-1.0.multi-release-jar'
+        jar = 'https://repo.maven.apache.org/maven2/example/library/1.0/library-1.0.jar'
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary); (output / 'downloads').mkdir()
+
+            def supplier(url, destination=None):
+                """Serve only the ordinary jar, as Maven Central does."""
+                return ('a' * 64, b'', 1) if url == jar else None
+            with mock.patch.object(audit, 'download', side_effect=supplier):
+                result = audit.verify_one(('example:library:1.0', name, 'a' * 64), output, False, {})
+                self.assertEqual((name, jar), (result['name'], result['source']))
+                with self.assertRaisesRegex(ValueError, 'Official payload differs'):
+                    audit.verify_one(('example:library:1.0', name, 'b' * 64), output, False, {})
+
+    def test_multi_release_jar_payload_is_retained_on_initial_and_resumed_audits(self):
+        """A runtime capture's jar name keeps the payload needed for attribution review."""
+        coordinate, payload = 'example:library:1.0', b'jar bytes'
+        sha = hashlib.sha256(payload).hexdigest()
+        jar = 'https://repo.maven.apache.org/maven2/example/library/1.0/library-1.0.jar'
+
+        def supplier(url, destination=None):
+            """Serve the jar and its published checksum, so an unretained audit would skip the bytes."""
+            if url == jar and destination:
+                destination.write_bytes(payload)
+                return sha, b'', len(payload)
+            return (sha, sha.encode(), 64) if url == jar + '.sha256' else None
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); output = root / 'review'
+            metadata, runtime = root / 'verification.xml', root / 'artifact-evidence.json'
+            metadata.write_text('<verification-metadata><configuration><verify-metadata>true</verify-metadata>'
+                '<verify-signatures>false</verify-signatures></configuration><components>'
+                '<component group="example" name="library" version="1.0">'
+                '<artifact name="library-1.0.multi-release-jar"><sha256 value="' + sha + '"/></artifact>'
+                '</component></components></verification-metadata>')
+            runtime.write_text(json.dumps({'schema': 1, 'artifacts': [
+                {'coordinate': coordinate, 'name': 'library-1.0.jar', 'sha256': sha}]}))
+            arguments = ['audit', '--metadata', str(metadata), '--runtime', str(runtime), '--output', str(output)]
+            for attempt in ['initial', 'resumed']:
+                with self.subTest(attempt=attempt), mock.patch('sys.argv', arguments), \
+                        mock.patch('builtins.print'), mock.patch.object(audit, 'download', side_effect=supplier):
+                    audit.main()
+                self.assertEqual(payload, (output / 'downloads' / sha).read_bytes())
+                (output / 'downloads' / sha).unlink()
+
     def test_cyclic_parent_chain_fails_closed(self):
         """Malformed inherited metadata cannot loop or invent a usable version."""
         root = ET.fromstring('<project><parent><groupId>example</groupId><artifactId>same</artifactId>'

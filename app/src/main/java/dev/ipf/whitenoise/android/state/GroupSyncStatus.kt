@@ -10,9 +10,13 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
@@ -22,11 +26,8 @@ internal enum class GroupSyncIndicator {
     /** A group-scoped history or recovery problem exists. */
     MayBeMissing,
 
-    /** MDK escalated an epoch stall this session: the group cannot catch up on its own. */
+    /** MDK escalated an epoch stall this session. */
     Stalled,
-
-    /** MDK recently refused an event because the group's deferred-message store is full. */
-    Delayed,
 }
 
 /** How often recovery notices are refreshed while MDK is still checking some group's history. */
@@ -35,30 +36,29 @@ internal const val GROUP_SYNC_REREAD_MS = 90_000L
 /** How long a failed read waits before trying again. */
 internal const val GROUP_SYNC_READ_RETRY_MS = 30_000L
 
-/**
- * How long one refusal keeps a group Behind. MDK redelivers a refused event about every five minutes while the group
- * stays at capacity (mdk#3591), so a still-full group is refused again well inside this window. If MDK stops
- * redelivering, Behind would clear after this window while the group is still full; recheck on MarmotKit updates.
- */
-internal const val GROUP_SYNC_REFUSAL_TTL_MS = 15 * 60_000L
-
-/** A flood of refusals for one group rewrites its timestamp at most this often. */
-internal const val GROUP_SYNC_REFUSAL_THROTTLE_MS = 10_000L
-
 /** MDK keeps one stall run going for a day; the escalation is not shown longer than that. */
 internal const val GROUP_SYNC_STALL_TTL_MS = 24 * 60 * 60_000L
+
+/** Maximum number of recently read chats whose confirmed epoch can reconcile queued stall events. */
+internal const val MAX_GROUP_SYNC_PROGRESS_CHATS = 128
+
+/** A single escalation, with its own identity even if another arrives in the same millisecond. */
+@Immutable
+internal class GroupSyncStall(
+    val epoch: ULong,
+    val reportedAt: Long,
+)
 
 /**
  * One account's sync facts. [noticeGroups] and [catchingUp] come from MDK's recovery status read; [readRequest] is
  * the read request that read began at, so a caller can tell a read that began after its own request from an older
- * one. [refusedAt] and [stalledAt] come from one-time events. Group ids are lowercase hex. Times are
+ * one. [stalls] comes from one-time events. Group ids are lowercase hex. Times are
  * [SystemClock.elapsedRealtime].
  */
 @Immutable
 internal data class GroupSyncFacts(
     val noticeGroups: Set<String> = emptySet(),
-    val refusedAt: Map<String, Long> = emptyMap(),
-    val stalledAt: Map<String, Long> = emptyMap(),
+    val stalls: Map<String, GroupSyncStall> = emptyMap(),
     val catchingUp: Boolean = false,
     val readRequest: Long = NO_RECOVERY_READ,
 )
@@ -93,28 +93,21 @@ internal fun GroupSyncFacts?.messageRecovery(readFloor: Long?): MessageRecoveryE
 /** Whether the group has a group-scoped history notice in the latest successful read. */
 internal fun GroupSyncFacts?.hasNotice(group: String): Boolean = this != null && group.lowercase() in noticeGroups
 
-/** The group's recent stall or delivery delay at [now]. History notices are checked separately. */
+/** The group's unexpired stall at [now]. History notices are checked separately. */
 internal fun GroupSyncFacts?.activity(
     groupIdHex: String,
     now: Long,
 ): GroupSyncIndicator? {
-    val facts = this ?: return null
-    val group = groupIdHex.lowercase()
-    val stalled = facts.stalledAt[group]
-    val refused = facts.refusedAt[group]
-    return when {
-        stalled != null && now - stalled < GROUP_SYNC_STALL_TTL_MS -> GroupSyncIndicator.Stalled
-        refused != null && now - refused < GROUP_SYNC_REFUSAL_TTL_MS -> GroupSyncIndicator.Delayed
-        else -> null
-    }
+    val stall = this?.stalls?.get(groupIdHex.lowercase()) ?: return null
+    return GroupSyncIndicator.Stalled.takeIf { now - stall.reportedAt < GROUP_SYNC_STALL_TTL_MS }
 }
 
 /** The next moment after [now] at which [activity] can change without a new event or read. */
 internal fun GroupSyncFacts.nextDeadline(now: Long): Long? =
-    buildList {
-        refusedAt.values.forEach { add(it + GROUP_SYNC_REFUSAL_TTL_MS) }
-        stalledAt.values.forEach { add(it + GROUP_SYNC_STALL_TTL_MS) }
-    }.filter { it > now }.minOrNull()
+    stalls.values
+        .map { it.reportedAt + GROUP_SYNC_STALL_TTL_MS }
+        .filter { it > now }
+        .minOrNull()
 
 /**
  * Owns per-group sync facts for every signed-in account. Events arrive from the process-wide runtime event loop,
@@ -124,16 +117,30 @@ internal fun GroupSyncFacts.nextDeadline(now: Long): Long? =
 @Stable
 internal class GroupSyncStatus(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
+    private val currentRuntimeGeneration: () -> Int = { 0 },
 ) {
     private class ReadOwner(
         val accountRef: String,
     )
 
+    /** The chat, runtime and stall observed before the convergence read can suspend. */
+    internal class ProgressRead(
+        val accountRef: String,
+        val group: String,
+        val runtimeGeneration: Int,
+        val groupOwner: Any,
+        val observedStall: GroupSyncStall?,
+    )
+
     private val lock = Any()
     private var readOwner: ReadOwner? = null
+    private val progress = GroupProgressEvidence()
     private val readRequests = MutableStateFlow(0L)
     private val changes = MutableStateFlow(0L)
     private val relayEventsMutable = MutableStateFlow(0L)
+
+    /** Moves after every change to [facts]. */
+    val factChanges = changes.asStateFlow()
 
     /** Monotonic wake counter bumped on runtime relay/recovery/error events for immediate health resampling. */
     val relayEvents = relayEventsMutable.asStateFlow()
@@ -149,6 +156,7 @@ internal class GroupSyncStatus(
         GroupSyncEventListener(::onRuntimeEvent) {
             synchronized(lock) {
                 readOwner = null
+                progress.clear()
                 facts = emptyMap()
             }
             changes.update { it + 1 }
@@ -157,14 +165,89 @@ internal class GroupSyncStatus(
     /** Sync facts observed for [accountRef], when any have been recorded. */
     fun factsFor(accountRef: String?): GroupSyncFacts? = accountRef?.let { facts[it] }
 
+    /** Captures the same ownership boundary even when the process event stream has yet to record a stall. */
+    fun captureGroupProgressRead(
+        accountRef: String,
+        groupIdHex: String,
+        runtimeGeneration: Int,
+    ): ProgressRead =
+        synchronized(lock) {
+            val group = groupIdHex.lowercase()
+            val groupOwner = progress.readOwners.getOrPut(accountRef to group, ::Any)
+            ProgressRead(accountRef, group, runtimeGeneration, groupOwner, factsFor(accountRef)?.stalls?.get(group))
+        }
+
+    /**
+     * Keeps an owned epoch for queued events and clears only its captured stall after advancement.
+     * Returns true when another read must capture a newly recorded stall that this answer has already passed.
+     */
+    fun confirmGroupProgress(
+        read: ProgressRead,
+        epoch: ULong?,
+    ): Boolean {
+        if (epoch == null) return false
+        val group = read.group
+        val key = read.accountRef to group
+        val runtimeGeneration = read.runtimeGeneration
+        var rereadNeeded = false
+        update(read.accountRef) { current ->
+            val stall = current.stalls[group]
+            if (
+                progress.readOwners[key] !== read.groupOwner ||
+                runtimeGeneration != currentRuntimeGeneration()
+            ) {
+                return@update current
+            }
+            if (stall !== read.observedStall) {
+                rereadNeeded = stall != null && epoch > stall.epoch
+                return@update current
+            }
+            val confirmed = progress.confirmed[key]
+            if (confirmed == null || confirmed.runtimeGeneration != runtimeGeneration || epoch > confirmed.epoch) {
+                progress.confirmed.put(key, ConfirmedProgress(epoch, runtimeGeneration))
+            }
+            current.afterGroupProgress(group, epoch)
+        }
+        return rereadNeeded
+    }
+
     /** Applies one runtime event from any account. Cheap and non-suspending; it runs on the shared event loop. */
     fun onRuntimeEvent(event: MarmotEventFfi) {
+        fun requestRead(accountRef: String) {
+            val isVisible = synchronized(lock) { readOwner?.accountRef == accountRef }
+            if (isVisible) requestRecoveryRead()
+        }
+
         when (event) {
-            is MarmotEventFfi.GroupEvent -> onGroupEvent(event.accountLabel, event.groupIdHex.lowercase(), event.event)
-            is MarmotEventFfi.EpochStallEscalated ->
+            is MarmotEventFfi.GroupJoined -> {
+                val group = event.groupIdHex.lowercase()
                 update(event.accountLabel) { facts ->
-                    facts.copy(stalledAt = facts.stalledAt + (event.groupIdHex.lowercase() to clock()))
+                    // A rejoin replaces the local copy, which can start below the epoch the previous copy reached.
+                    progress.retire(event.accountLabel to group)
+                    facts.copy(stalls = facts.stalls - group)
                 }
+            }
+            is MarmotEventFfi.GroupEvent -> {
+                val change = event.event
+                if (change is GroupEventKindFfi.EpochChanged) {
+                    val group = event.groupIdHex.lowercase()
+                    update(event.accountLabel) { facts ->
+                        // After a rollback the higher epoch is no longer progress that can outrank a later stall.
+                        if (change.to < change.from) progress.retire(event.accountLabel to group)
+                        facts.afterGroupProgress(group, change.to)
+                    }
+                }
+            }
+            is MarmotEventFfi.EpochStallEscalated -> {
+                val group = event.groupIdHex.lowercase()
+                update(event.accountLabel) { facts ->
+                    val confirmed = progress.confirmed[event.accountLabel to group]
+                    if (confirmed?.isAheadOf(event.stalledEpoch, currentRuntimeGeneration()) == true) {
+                        return@update facts
+                    }
+                    facts.afterStall(group, event.stalledEpoch, clock())
+                }
+            }
             is MarmotEventFfi.RecoveryStatusChanged -> {
                 requestRead(event.accountLabel)
                 relayEventsMutable.update { it + 1L }
@@ -173,32 +256,6 @@ internal class GroupSyncStatus(
             is MarmotEventFfi.AccountError,
             -> relayEventsMutable.update { it + 1L }
             is MarmotEventFfi.HistoryNoticesChanged -> requestRead(event.accountLabel)
-            else -> Unit
-        }
-    }
-
-    private fun onGroupEvent(
-        accountRef: String,
-        group: String,
-        kind: GroupEventKindFfi,
-    ) {
-        when (kind) {
-            is GroupEventKindFfi.TransportObjectResourceRefused -> {
-                val at = clock()
-                val last = factsFor(accountRef)?.refusedAt?.get(group)
-                if (last == null || at - last >= GROUP_SYNC_REFUSAL_THROTTLE_MS) {
-                    update(accountRef) { facts -> facts.copy(refusedAt = facts.refusedAt + (group to at)) }
-                }
-            }
-            // A new epoch means the group moved again; a group still full or stalled reports it again.
-            is GroupEventKindFfi.EpochChanged -> {
-                val current = factsFor(accountRef)
-                if (current != null && (group in current.refusedAt || group in current.stalledAt)) {
-                    update(accountRef) { facts ->
-                        facts.copy(refusedAt = facts.refusedAt - group, stalledAt = facts.stalledAt - group)
-                    }
-                }
-            }
             else -> Unit
         }
     }
@@ -214,10 +271,19 @@ internal class GroupSyncStatus(
     fun forgetAccount(accountRef: String) {
         synchronized(lock) {
             if (readOwner?.accountRef == accountRef) readOwner = null
+            progress.retireAccount(accountRef)
             if (accountRef !in facts) return
             facts = facts - accountRef
         }
         changes.update { it + 1 }
+    }
+
+    /** Retires evidence from a removed local copy before a fresh Welcome can reuse its group id. */
+    fun forgetGroupProgress(
+        accountRef: String,
+        groupIdHex: String,
+    ) {
+        synchronized(lock) { progress.retire(accountRef to groupIdHex.lowercase()) }
     }
 
     /**
@@ -234,7 +300,11 @@ internal class GroupSyncStatus(
         while (true) {
             val request = readRequests.value
             val status = runCatchingCancellable { read() }.getOrNull()
-            if (status != null) applyRead(owner, status, request)
+            if (status != null) {
+                update(owner.accountRef, owner) { facts ->
+                    facts.afterRecoveryRead(status, request) { readRequests.value == request }
+                }
+            }
             val wait =
                 when {
                     status == null -> GROUP_SYNC_READ_RETRY_MS
@@ -265,35 +335,11 @@ internal class GroupSyncStatus(
     }
 
     /**
-     * Applies notices only while this read still belongs to the visible account. Catch-up applies only while no newer
-     * read was requested during the read, because a recovery change or reconnect after it began makes its result stale.
-     */
-    private fun applyRead(
-        owner: ReadOwner,
-        status: AccountRecoveryStatusFfi,
-        request: Long,
-    ) {
-        update(owner.accountRef, owner) { facts ->
-            val notices = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() }
-            if (readRequests.value == request) {
-                facts.copy(noticeGroups = notices, catchingUp = status.isCatchingUp(), readRequest = request)
-            } else {
-                facts.copy(noticeGroups = notices)
-            }
-        }
-    }
-
-    /**
      * Asks the visible account's read loop for a fresh recovery status read and returns the floor a read must have
      * begun at to count as evidence for the caller. The floor always moves, so a read that began earlier never counts;
      * a read loop that has not started yet begins at the floor.
      */
     fun requestRecoveryRead(): Long = readRequests.updateAndGet { it + 1 }
-
-    private fun requestRead(accountRef: String) {
-        val current = synchronized(lock) { readOwner?.accountRef == accountRef }
-        if (current) readRequests.update { it + 1 }
-    }
 
     private fun update(
         accountRef: String,
@@ -308,6 +354,88 @@ internal class GroupSyncStatus(
             facts = facts + (accountRef to after)
         }
         changes.update { it + 1 }
+    }
+}
+
+/** Each stall recorded for the chat, starting with the current one, so an open chat can check it once. */
+internal fun GroupSyncStatus.recordedStalls(
+    accountRef: String,
+    groupIdHex: String,
+): Flow<GroupSyncStall> {
+    val group = groupIdHex.lowercase()
+    return factChanges.map { factsFor(accountRef)?.stalls?.get(group) }.distinctUntilChanged().mapNotNull { it }
+}
+
+/** What open-chat reads have proved about each chat's progress. Use only while holding the owner's lock. */
+private class GroupProgressEvidence {
+    val readOwners = BoundedEntryCache<Pair<String, String>, Any>(MAX_GROUP_SYNC_PROGRESS_CHATS)
+    val confirmed = BoundedEntryCache<Pair<String, String>, ConfirmedProgress>(MAX_GROUP_SYNC_PROGRESS_CHATS)
+
+    /** Drops the chat's confirmed epoch and disowns reads still in flight. */
+    fun retire(key: Pair<String, String>) {
+        readOwners.remove(key)
+        confirmed.remove(key)
+    }
+
+    /** Retires every chat of an account that has been signed out or removed. */
+    fun retireAccount(accountRef: String) {
+        readOwners.removeAll { (account, _) -> account == accountRef }
+        confirmed.removeAll { (account, _) -> account == accountRef }
+    }
+
+    /** Retires everything when the event stream restarts. */
+    fun clear() {
+        readOwners.clear()
+        confirmed.clear()
+    }
+}
+
+/** The highest epoch a read confirmed, valid only for the runtime that answered it. */
+private class ConfirmedProgress(
+    val epoch: ULong,
+    val runtimeGeneration: Int,
+) {
+    /** Whether this runtime already observed progress past the reported stall. */
+    fun isAheadOf(
+        stallEpoch: ULong,
+        generation: Int,
+    ): Boolean = runtimeGeneration == generation && epoch > stallEpoch
+}
+
+/** Records a stall reported at [reportedAt] unless a later epoch is already known to have stalled. */
+private fun GroupSyncFacts.afterStall(
+    group: String,
+    epoch: ULong,
+    reportedAt: Long,
+): GroupSyncFacts {
+    val stall = stalls[group]
+    return if (stall == null || epoch >= stall.epoch) {
+        copy(stalls = stalls + (group to GroupSyncStall(epoch, reportedAt)))
+    } else {
+        this
+    }
+}
+
+/** Settles this group's warning only after an epoch beyond the one that stalled. */
+private fun GroupSyncFacts.afterGroupProgress(
+    group: String,
+    epoch: ULong,
+): GroupSyncFacts {
+    val stall = stalls[group] ?: return this
+    return if (epoch > stall.epoch) copy(stalls = stalls - group) else this
+}
+
+/** A newer request invalidates just the catch-up verdict, leaving independently sampled notices available. */
+private fun GroupSyncFacts.afterRecoveryRead(
+    status: AccountRecoveryStatusFfi,
+    request: Long,
+    isLatest: () -> Boolean,
+): GroupSyncFacts {
+    val notices = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() }
+    return if (isLatest()) {
+        copy(noticeGroups = notices, catchingUp = status.isCatchingUp(), readRequest = request)
+    } else {
+        copy(noticeGroups = notices)
     }
 }
 

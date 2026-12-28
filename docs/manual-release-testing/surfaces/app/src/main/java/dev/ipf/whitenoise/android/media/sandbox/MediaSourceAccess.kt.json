@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-046"
         ]
+      },
+      {
+        "surface": "Finished source cleanup notifies the media lane that waits for it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/MediaSourceAccess.kt",
+        "anchor": "private val onCleanupFinished: () -> Unit",
+        "test_ids": [
+          "MED-046"
+        ]
       }
     ]
   },

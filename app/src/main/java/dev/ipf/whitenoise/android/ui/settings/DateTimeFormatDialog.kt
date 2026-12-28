@@ -52,7 +52,6 @@ internal fun dateTimeFormatSample(
  * immediately; Reset returns both to Automatic (app language plus phone region).
  */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun DateTimeFormatDialog(
     timeFormat: TimeFormatPreference,
     dateFormat: DateFormatPreference,
@@ -101,7 +100,6 @@ internal fun DateTimeFormatDialog(
 }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun TimeFormatChoices(
     locale: Locale,
     selected: TimeFormatPreference,
@@ -142,7 +140,6 @@ private fun TimeFormatChoices(
 }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun DateFormatChoices(
     locale: Locale,
     selected: DateFormatPreference,
@@ -181,7 +178,6 @@ private fun DateFormatChoices(
 }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun DateTimeGroupLabel(text: String) {
     Text(
         text,

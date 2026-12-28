@@ -13,6 +13,8 @@
 
 *ScreenshotTest
 
+*.DeviceLinkActivityScreenshotTest
+
 *.ConversationDictationTranscriptClearanceCoverageTest.newestRowWithFloatingDictationLight
 *.ConversationDictationTranscriptClearanceCoverageTest.newestRowWithFloatingDictationAmoledLargeRtl
 
@@ -21,14 +23,18 @@
 *.ConversationReverseDragSelectionTest.naturalHistoryBoundsAndReleaseStopAutoScroll
 *.ConversationReverseDragSelectionTest.olderPageWhileHeldExtendsTheRangeAndAnchorRemovalStopsScrolling
 
+*.ChatOpenFirstHistoryTest.headerBackAndComposerWorkUntilTheWholePageAppears
+*.HiddenListNoticeScreenTest.lostListIsExplainedAndCancelKeepsEverythingWithheld
+*.ConversationTranscriptRevealFrameTest.newerRowsAfterTheCommitPaintAtTheTailInTheFrameThatInsertsThem
+*.SecondaryAvatarBlockedZeroFetchGuardTest.agentSurfacesDrawTheStoredPictureOnTheirFirstFrameWithoutFetchingTheUrl
+
 *.InviteKeyCheckTest.onlyAcceptWaitsForConfirmation
-*.KeyRefreshBannerTest.opensDevices
+*.KeyRefreshBannerTest.showsNoticeWithoutDeadEndButton
 
 *.MessageBubbleCodeBlockAndTextMenuTest.codePathNativeSelectionKeepsScrolledFilename
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingCodeBlockBeginsReply
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingMathBlockBeginsReply
 
-*.SignInReviewMotionTest.rejectionReusesTheVisibleReviewSurface
 
 *.StartupReadyRecoveryRouteTest.rootRendersRecoveryWithoutRemountingTheBindOrRestoringProtectedContent
 
@@ -45,6 +51,7 @@
 *.ChatActionSheetTest.actionSheetMarkReadDarkScreenshot
 *.ChatActionSheetTest.actionSheetMarkReadLightScreenshot
 *.ChatActionSheetTest.actionSheetMarkReadRtlLargeScreenshot
+*.ChatListOpenWithoutLoadingScreenTest.profileDirectChatKeepsChromeWithoutLoaderWhileHistoryIsHeld
 *.ChatListPinnedBoundaryTest.pinnedBoundaryAmoled
 *.ChatListPinnedBoundaryTest.pinnedBoundaryDark
 *.ChatListPinnedBoundaryTest.pinnedBoundaryLight
@@ -85,6 +92,8 @@
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtBottomRtl
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtTopLtr
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtTopRtl
+*.ComposerEditDictationTest.editWhileDictating
+*.ComposerEditDictationTest.editWithDictate
 *.ComposerEmojiLibraryActionsTest.paneActionsLight
 *.ComposerEmojiLibraryActionsTest.paneActionsLargeRtlDark
 *.ComposerEmojiPaneEditingLayoutCoverageTest
@@ -173,6 +182,9 @@
 *.PendingSendDraftPresentationTest.nativeDraftCannotFlashDuringAcceptedSendLight
 *.ProfileAddToGroupsFlowTest.addToGroupsPickerReadyStateScreenshot
 *.ProfileAddToGroupsFlowTest.makeAdminPickerReturnsTheSelectedSharedGroup
+*.ProfileSheetGroupNoticeTest.stillSendingLight
+*.ProfileSheetGroupNoticeTest.stillSendingAmoled
+*.ProfileSheetGroupNoticeTest.stillSendingNarrowLargeRtl
 *.ReactionDetailsSheetTest.liveParticipantUpdatesPreserveTheSelectedFilter
 *.ReactionDetailsSheetTest.ownReactionRowRetainsTapToRemove
 *.ReactionDetailsSheetTest.completeDetailsInAmoled
@@ -252,12 +264,24 @@
 *.ContactPictureEditorScreenTest.amoled
 *.ContactPictureEditorScreenTest.largeRtl
 *.ContactPictureEditorScreenTest.noPrivatePicture
+*.ContactPictureEditorScreenTest.pickerUnavailable
+*.ContactPictureEditorScreenTest.pickerUnavailableDark
+*.ContactPictureEditorScreenTest.pickerUnavailableLargeRtl
 
 *.VoiceTransportBarTest.light
 *.VoiceTransportBarTest.dark
 *.VoiceTransportBarTest.amoled
 *.VoiceTransportBarTest.largeRtl
 *.VoiceTransportBarTest.paused
+
+*.GroupInviteRetrySelectionTest.detailsPickerShowsPendingMembersBeforeNativeAndKeepsFailedAdminSelection
+
+*.GroupPendingInviteSurfacesTest.groupManagementPendingLight
+*.GroupPendingInviteSurfacesTest.groupManagementPendingAmoled
+*.GroupPendingInviteSurfacesTest.groupManagementPendingDarkLargeRtl
+*.GroupPendingInviteSurfacesTest.profilePendingLight
+*.GroupPendingInviteSurfacesTest.profilePendingAmoled
+*.GroupPendingInviteSurfacesTest.profilePendingDarkLargeRtl
 
 # Persistent playback across actual Chats folder destinations.
 *.ChatContextMenuFlowTest.folderManagerRetainsPlaybackControls
@@ -327,3 +351,10 @@
 
 # The retained Chats viewport stays visible while Jump to top requests the head.
 *.ChatPinFollowToTopCoverageTest.jumpToTopWaitsAtTheCurrentPositionForTheTrueChatsHead
+*.AgentActivityDetailsRelevanceTest.groupOffersAgentActivityOnlyWithAKnownAgentMember
+*.AgentActivityDetailsRelevanceTest.directChatOffersAgentActivityOnlyWithAKnownAgentPeer
+
+# The sign-up card in Chats when the new profile is not published yet.
+*.SignUpProfileReminderTest.retryLight
+*.SignUpProfileReminderTest.lostDark
+*.SignUpProfileReminderTest.retryLargeRtl

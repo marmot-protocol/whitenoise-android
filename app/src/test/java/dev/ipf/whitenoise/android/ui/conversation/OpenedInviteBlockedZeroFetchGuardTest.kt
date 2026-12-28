@@ -5,8 +5,6 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
@@ -33,6 +31,7 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
+import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.GROUP_AVATAR_URL
@@ -52,7 +51,6 @@ import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleO
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleReactionEntry
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.setWifiNetwork
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sha256Hex
-import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.testTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.timelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemTimelineRow
@@ -461,9 +459,9 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt" to
                     "allowRemoteFetch = allowHeaderRemoteAvatarFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageReactionChrome.kt" to
-                    "rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)",
+                    "rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch,",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt" to
-                    "= rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)",
+                    "= rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch,",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt" to
                     "acquireMissing = allowRemoteFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt" to
@@ -482,26 +480,28 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "allowRemoteAvatarFetch = false",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt" to
                     "messageDetailsSenderAvatarUrl(controller, appState, record.sender)",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsScreen.kt" to
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsRecipients.kt" to
                     "allowRemoteFetch = recipient.allowRemoteAvatarFetch",
                 "src/main/java/dev/ipf/whitenoise/android/state/BlockList.kt" to
                     "snapshot.accountRef == null || accountRef == null || snapshot.accountRef != accountRef",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLabAvatar.kt" to
                     "allowRemoteFetch = entry.allowRemoteAvatarFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt" to
-                    "val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)",
+                    "val allowRemoteAvatar = !controller.remotePictureBlockedFor(hex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt" to
-                    "val allowRemoteAvatarOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }",
+                    "val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewSwitcher.kt" to
                     "allowRemoteAvatarFetch = allowRemoteAvatarFetchOf(hex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt" to
-                    "allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex)",
+                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
-                    "allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex)",
+                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt" to
+                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
                     "allowRemoteFetch = appState.allowsRemoteMemberAvatar(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/CompleteReactionDetailsSheet.kt" to
-                    "allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) }",
+                    "allowRemoteAvatarFetch = { sender -> !controller.remotePictureBlockedFor(sender) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt" to
                     "allowRemoteFetch = allowRemoteAvatarFetch",
             )
@@ -510,32 +510,15 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         }
     }
 
+    /** The chat header inside the open chat's scope, where the app draws it. */
     @Composable
     @Suppress("FunctionNaming")
     private fun TestConversationTopBar(
         state: WhiteNoiseAppState,
         controller: ConversationController,
         dmHint: Boolean,
-    ) {
-        ConversationTopBar(
-            selectionMode = false,
-            selectedCount = 0,
-            onCloseSelection = {},
-            searchOpen = false,
-            searchQuery = "",
-            onSearchQueryChange = {},
-            onClearSearch = {},
-            onCloseSearch = {},
-            onSearchAction = {},
-            searchFocusRequester = remember { FocusRequester() },
-            appState = state,
-            controller = controller,
-            groupTitleCopy = testTitleCopy(),
-            openedAsDmHint = dmHint,
-            openDetailsDescription = "Details",
-            onOpenDetails = {},
-            onBack = {},
-        )
+    ) = ConversationScope(controller, ACCOUNT, controller.group.groupIdHex) {
+        TopBarUnderTest(state, controller, "Details", openedAsDmHint = dmHint)
     }
 
     @Composable
@@ -700,15 +683,8 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         return controller
     }
 
-    private fun settleComposeEffects() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-        shadowOf(Looper.getMainLooper()).idle()
-    }
+    /** Waits until every request that the screen can lead to was made or turned down. */
+    private fun settleComposeEffects() = composeRule.awaitPictureWork()
 
     private fun awaitAvatarUrl(url: String) = awaitComposeCondition { url in fetchedAvatarUrls }
 

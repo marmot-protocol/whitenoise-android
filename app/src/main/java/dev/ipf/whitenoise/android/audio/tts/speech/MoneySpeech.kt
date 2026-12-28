@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts.speech
 
 internal object MoneySpeech {
-    private const val NUM = "[+−-]?[0-9]+(?:[.,][0-9]+)*"
+    private const val NUM = "[+−-]?[0-9]+(?:[.,][0-9]+)*+"
     private const val MAX_LITERAL_LENGTH = 24
 
     private data class Currency(

@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.InvitationActions
+import dev.ipf.whitenoise.android.ui.conversation.InviteKeyCheck
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHeader
 import dev.ipf.whitenoise.android.ui.profile.PersonProfileContent
 import dev.ipf.whitenoise.android.ui.profile.PersonProfilePresentation
@@ -230,6 +231,8 @@ class AgentAccountBadgeScreenshotTest : ShotsComposeV2Test() {
             mutationInFlight = false,
             onAccept = {},
             onDecline = {},
+            keyCheck = InviteKeyCheck.CLEAR,
+            retryKeys = {},
         )
     }
 

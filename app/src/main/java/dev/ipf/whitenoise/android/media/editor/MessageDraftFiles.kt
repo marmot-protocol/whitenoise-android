@@ -18,15 +18,19 @@ internal class MessageDraftFiles(
     private val mutationGenerations: MessageDraftMutationGenerations,
     private val ioDispatcher: CoroutineDispatcher,
 ) {
-    /** Reads the draft with its revision and its file-backed attachments; failures are returned, not thrown. */
+    /**
+     * Reads the draft with its revision, its file-backed attachments and the inline [bodies] it names, every one
+     * unless the caller only looks one attachment up. Failures are returned, not thrown.
+     */
     @Suppress("TooGenericExceptionCaught") // FFI gateway failures are returned; cancellation is rethrown first.
     suspend fun revisioned(
         accountRef: String,
         groupIdHex: String,
+        bodies: InlineBodies = InlineBodies.All,
     ): Result<RevisionedMessageDraft> =
         withContext(ioDispatcher) {
             try {
-                Result.success(gateway.readRevisioned(accountRef, groupIdHex))
+                Result.success(gateway.readRevisioned(accountRef, groupIdHex, bodies))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (cause: Exception) {
@@ -40,7 +44,7 @@ internal class MessageDraftFiles(
      * retried: MDK discards a copy whose draft was cleared or sent meanwhile, and copying it into the next draft
      * would bring back an attachment that already left. [control] reports progress and cancels the copy. Once
      * MarmotKit has stored the file the mutation is accepted, and its result comes from what the stage returned,
-     * so no later read can report a stored file as failed.
+     * so no later read can report a stored file as failed. Reads no inline attachment's body.
      */
     suspend fun add(
         accountRef: String,
@@ -52,7 +56,7 @@ internal class MessageDraftFiles(
         return withContext(ioDispatcher) {
             draftLocks.withLock(key) {
                 runDraftMutation {
-                    val base = gateway.readRevisioned(accountRef, groupIdHex)
+                    val base = gateway.readRevisioned(accountRef, groupIdHex, InlineBodies.None)
                     if (base.holds(request.id)) {
                         return@runDraftMutation MessageDraftMutationResult.DuplicateAttachment
                     }

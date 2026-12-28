@@ -1,0 +1,32 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileInvitePictures.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Held profile picture",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileInvitePictures.kt",
+        "anchor": "fun heldProfilePicture(",
+        "test_ids": [
+          "PRO-021"
+        ]
+      },
+      {
+        "surface": "Held profile banner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileInvitePictures.kt",
+        "anchor": "fun heldProfileBanner(",
+        "test_ids": [
+          "PRO-021"
+        ]
+      },
+      {
+        "surface": "Address check of a held profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileInvitePictures.kt",
+        "anchor": "fun profileNip05Contact(",
+        "test_ids": [
+          "PRO-021"
+        ]
+      }
+    ]
+  }
+}

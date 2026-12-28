@@ -33,7 +33,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal const val BLOCKED_USERS_CONTENT_TAG = "blocked-users-content"
 
 /** Lists the active account's blocked users from MDK's live block list and unblocks from each row. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun BlockedUsersScreen(
     appState: WhiteNoiseAppState,

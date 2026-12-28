@@ -3,7 +3,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
@@ -18,27 +22,62 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/** Resolve native parents outside the current page only while the person browses a thread. */
+/**
+ * Resolves native parents outside the current page only while the person browses a thread. Parents already found stay
+ * while the chat, account and task stay the same, so a new page keeps the replies they place in the thread and reads
+ * only the parents it is missing.
+ */
 @Composable
 internal fun rememberAgentThreadParents(
     controller: ConversationController,
     page: TimelinePageFfi?,
     selectedTask: String?,
-): Map<String, TimelineMessageRecordFfi> =
-    produceState(emptyMap<String, TimelineMessageRecordFfi>(), controller, page, selectedTask) {
-        value = emptyMap()
-        val account = controller.conversationAccountRef ?: return@produceState
-        if (page == null || selectedTask == null) return@produceState
-        value =
+): Map<String, TimelineMessageRecordFfi> {
+    val account = controller.conversationAccountRef
+    val group = controller.group.groupIdHex
+    val parents = remember(controller, account, group, selectedTask) { AgentThreadParents() }
+    LaunchedEffect(parents, page) {
+        if (account == null || page == null || selectedTask == null) return@LaunchedEffect
+        parents.refresh(page.messages, selectedTask) { id ->
+            controller.appState.marmotIo { retainedThreadParent(account, group, id) }
+        }
+    }
+    return parents.found
+}
+
+/**
+ * The thread parents found for one chat, account and task, reused across page updates. A parent only places replies in
+ * the thread and is never drawn, so a copy that a later remote delete leaves stale places them as a fresh read would.
+ */
+internal class AgentThreadParents {
+    /** Parents read so far, including reads from a refresh a newer page cancelled. */
+    private val reads = mutableMapOf<String, TimelineMessageRecordFfi>()
+
+    /** Found parents by message id, each one read once while it stays in the thread. */
+    var found by mutableStateOf(emptyMap<String, TimelineMessageRecordFfi>())
+        private set
+
+    /**
+     * Resolves the parents of [rows] for [selectedTask], reusing each earlier read and reading the others through
+     * [find]. A deleted parent stays, since MDK keeps a deleted message's place in its thread. Each read is kept as it
+     * finishes, so a refresh cancelled by a newer page loses no finished read. [found] changes only once the whole walk
+     * succeeds, dropping parents the thread no longer reaches. A failed walk keeps the earlier parents.
+     */
+    suspend fun refresh(
+        rows: List<TimelineMessageRecordFfi>,
+        selectedTask: String,
+        find: suspend (String) -> TimelineMessageRecordFfi?,
+    ) {
+        val resolved =
             runCatchingCancellable {
-                controller.appState.marmotIo {
-                    val group = controller.group.groupIdHex
-                    agentThreadParentRecords(page.messages, selectedTask) { id ->
-                        retainedThreadParent(account, group, id)
-                    }
+                agentThreadParentRecords(rows, selectedTask) { id ->
+                    reads[id] ?: find(id)?.also { reads[id] = it }
                 }
-            }.getOrNull().orEmpty()
-    }.value
+            }.getOrNull() ?: return
+        reads.keys.retainAll(resolved.keys)
+        found = resolved
+    }
+}
 
 /**
  * Fetches the ancestors of the selected task's human replies that the page does not contain, stopping at the thread
@@ -90,7 +129,7 @@ private suspend fun rememberThreadAncestors(
 }
 
 /** Looks up a parent, treating a message the native store no longer retains as missing rather than an error. */
-private suspend fun findRetainedThreadParent(
+internal suspend fun findRetainedThreadParent(
     id: String,
     find: suspend (String) -> TimelineMessageRecordFfi?,
 ): TimelineMessageRecordFfi? =
@@ -102,7 +141,8 @@ private suspend fun findRetainedThreadParent(
 
 /**
  * Opens a one-message window on `id` to read its record from this group, always cancelling and closing the native
- * window, even when cancelled.
+ * window, even when cancelled. A null result means the window has no such row. An open window whose snapshot cannot be
+ * read throws [IllegalStateException] instead, so callers keep what they already show rather than treat it as gone.
  */
 internal suspend fun MarmotInterface.retainedThreadParent(
     account: String,
@@ -122,7 +162,8 @@ internal suspend fun MarmotInterface.retainedThreadParent(
         }
     val window = FfiConversationWindowHandle(native, release = native::close)
     return try {
-        window.snapshot()?.messages?.firstOrNull { it.messageIdHex == id && it.groupIdHex == group }
+        val page = checkNotNull(window.snapshot()) { "Conversation window snapshot unavailable" }
+        page.messages.firstOrNull { it.messageIdHex == id && it.groupIdHex == group }
     } finally {
         withContext(NonCancellable) {
             try {

@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/IdentifierResolution.kt",
         "anchor": "fun rememberChatListIdentifierResolution(",
         "test_ids": [
-          "FIND-005"
+          "FIND-005",
+          "FIND-007"
         ]
       },
       {
@@ -34,7 +35,18 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/IdentifierResolution.kt",
         "anchor": "R.string.chat_list_search_nip05_not_found",
         "test_ids": [
-          "FIND-005"
+          "FIND-005",
+          "FIND-007"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Address lookup waits for a tap",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/IdentifierResolution.kt",
+        "anchor": "fun lookUp()",
+        "test_ids": [
+          "FIND-007"
         ]
       }
     ]

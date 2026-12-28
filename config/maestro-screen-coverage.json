@@ -89,6 +89,9 @@
     "DevicePrivacy": [
       "settings-privacy"
     ],
+    "NetworkProxy": [
+      "settings-privacy"
+    ],
     "DiagnosticsImprovements": [
       "nested-diagnostics"
     ],
@@ -184,9 +187,6 @@
     ],
     "EmojiSets": [
       "advanced-emoji-sets"
-    ],
-    "HistoryBackups": [
-      "settings-history-backups"
     ],
     "Licenses": [
       "navigation-licenses-toolbar-back",

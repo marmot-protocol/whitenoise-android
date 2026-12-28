@@ -69,6 +69,9 @@ internal class MainShellStateHolder(
 
     val relayNotices = ChatRelayNoticesOwner()
 
+    /** Where the person left the divider between the chat list and the chat: kept across rotation, never saved. */
+    val paneStops = ChatPaneStops()
+
     // The staged chat open must outlive lock-driven shell disposal, but only for its own share.
     private var stagedShareOpen by mutableStateOf(
         restoreStagedShareOpen(savedStateHandle.get<Bundle>(SAVED_STAGED_SHARE_OPEN_KEY)).also { restored ->
@@ -274,14 +277,12 @@ internal class MainShellStateHolder(
         chatId: String,
         accountRef: String,
         runtimeGeneration: Int,
-        presentationKey: Int,
         create: () -> ConversationController,
     ): ConversationController =
         processState.conversationController(
             chatId,
             accountRef,
             runtimeGeneration,
-            presentationKey,
             create,
         )
 

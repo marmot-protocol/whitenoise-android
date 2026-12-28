@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.adoptActivatedMediaUploadSessionEpoch
 import dev.ipf.whitenoise.android.state.canQueueMediaForAccount
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.joinScopesAndResetMain
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.mediaUploadSessionEpoch
 import dev.ipf.whitenoise.android.state.mediaUploadSessionStillCurrent
@@ -24,7 +25,6 @@ import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
@@ -80,7 +80,7 @@ class ConversationMediaSessionRetentionTest {
                     )
                 holder.conversationScrollSnapshots[scrollKey] = scroll
                 val old =
-                    holder.conversationController(selected.group.groupIdHex, ACCOUNT_REF, state.runtimeGeneration, 0) {
+                    holder.conversationController(selected.group.groupIdHex, ACCOUNT_REF, state.runtimeGeneration) {
                         ConversationController(state, selected.group)
                     }
                 val preload = AccountSwitchPreloadPolicy.STARTUP_RESTORATION
@@ -88,7 +88,7 @@ class ConversationMediaSessionRetentionTest {
                 assertTrue(state.setActiveAccount(ACCOUNT_REF, preloadPolicy = preload))
                 assertSame(chats, holder.chatsController(ACCOUNT_REF, state.runtimeGeneration))
                 val replacement =
-                    holder.conversationController(selected.group.groupIdHex, ACCOUNT_REF, state.runtimeGeneration, 0) {
+                    holder.conversationController(selected.group.groupIdHex, ACCOUNT_REF, state.runtimeGeneration) {
                         ConversationController(state, selected.group)
                     }
                 assertNotSame(old, replacement)
@@ -98,7 +98,7 @@ class ConversationMediaSessionRetentionTest {
                 try {
                     holder.release()
                 } finally {
-                    Dispatchers.resetMain()
+                    joinScopesAndResetMain(state)
                 }
             }
         }
@@ -129,7 +129,7 @@ class ConversationMediaSessionRetentionTest {
                 val route = ShellRoute.Conversation(SECOND_ACCOUNT_REF, group.groupIdHex, open, item)
                 process.shellNavigator.dispatch(ShellNavEvent.CommitNotificationRoute(route))
                 val early =
-                    process.conversationController(group.groupIdHex, SECOND_ACCOUNT_REF, gen, 0) {
+                    process.conversationController(group.groupIdHex, SECOND_ACCOUNT_REF, gen) {
                         ConversationController(state, group, accountRefOverride = SECOND_ACCOUNT_REF)
                     }
                 val origin = "$SECOND_ACCOUNT_REF:${group.groupIdHex}"
@@ -138,7 +138,7 @@ class ConversationMediaSessionRetentionTest {
                 state.switchMediaSessionForTest(SECOND_ACCOUNT_REF)
                 process.chatsController(SECOND_ACCOUNT_REF, gen)
                 val replacement =
-                    process.conversationController(group.groupIdHex, SECOND_ACCOUNT_REF, gen, 0) {
+                    process.conversationController(group.groupIdHex, SECOND_ACCOUNT_REF, gen) {
                         ConversationController(state, group)
                     }
                 assertNotSame(early, replacement)
@@ -148,7 +148,7 @@ class ConversationMediaSessionRetentionTest {
                 try {
                     process.release()
                 } finally {
-                    Dispatchers.resetMain()
+                    joinScopesAndResetMain(state)
                 }
             }
         }
@@ -213,7 +213,7 @@ class ConversationMediaSessionRetentionTest {
                 try {
                     process.release()
                 } finally {
-                    Dispatchers.resetMain()
+                    joinScopesAndResetMain(state)
                 }
             }
         }
@@ -226,7 +226,7 @@ class ConversationMediaSessionRetentionTest {
         runtimeGeneration: Int,
         group: dev.ipf.marmotkit.AppGroupRecordFfi,
     ): ConversationController =
-        process.conversationController(group.groupIdHex, accountRef, runtimeGeneration, 0) {
+        process.conversationController(group.groupIdHex, accountRef, runtimeGeneration) {
             val memberId = state.accounts.first { it.label == accountRef }.accountIdHex
             ConversationController(
                 state,

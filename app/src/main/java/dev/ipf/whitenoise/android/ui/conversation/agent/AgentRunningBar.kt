@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.core.agent.SubagentBarState
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.Radii
@@ -177,7 +178,7 @@ internal fun AgentRunningBar(
     val subagents = rememberSubagentBar(controller, allowedWaiting)
     val named = allowedWorking.size > 1 || (!controller.isDirectConversation && allowedWorking.isNotEmpty())
     // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
-    val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
+    val canSend = controller.canSendAgentControl && !controller.group.pendingConfirmation
     // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
     val ownWaiting = allowedWaiting.filterNot { it.rowId in subagents.waitingRowIds }
     val subagentState = subagents.state

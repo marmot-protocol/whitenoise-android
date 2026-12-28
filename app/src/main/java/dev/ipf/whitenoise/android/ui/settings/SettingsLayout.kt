@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
@@ -56,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -74,7 +76,6 @@ internal val LocalSettingsList = staticCompositionLocalOf { false }
 internal val LocalSettingsNativeViewport = staticCompositionLocalOf<Any?> { null }
 
 /** Settings destination frame: low-container canvas, matching top bar, fields on the lowest surface. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsScaffold(
     title: String,
@@ -88,6 +89,7 @@ internal fun SettingsScaffold(
     topBarActions: @Composable RowScope.() -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null,
     topBarModifier: Modifier = Modifier,
+    navigation: WhiteNoiseTopBarNavigation = WhiteNoiseTopBarNavigation.Back,
     bottomBar: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -99,6 +101,7 @@ internal fun SettingsScaffold(
                 title = title,
                 modifier = topBarModifier,
                 titleContent = titleContent,
+                navigation = navigation,
                 onBack = onBack,
                 titleStyle =
                     if (prominentTitle) {
@@ -123,7 +126,7 @@ internal fun SettingsScaffold(
 }
 
 /** Lazy settings column with 8 dp top and peer spacing, 24 dp bottom clearance, 8 dp between roots in one item. */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun SettingsList(
     modifier: Modifier = Modifier,
@@ -131,6 +134,7 @@ internal fun SettingsList(
     contentPadding: PaddingValues = PaddingValues(top = WhiteNoiseSpacing.Related, bottom = WhiteNoiseSpacing.Section),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     listTag: String = "settings.list",
+    revealReady: Boolean = true,
     itemModifier: @Composable LazyItemScope.(Any?) -> Modifier = { Modifier },
     backdrop: (() -> Color)? = rememberSurfaceContainerLowBackdrop(),
     content: LazyListScope.() -> Unit,
@@ -139,8 +143,9 @@ internal fun SettingsList(
     val searchTarget = LocalSettingsSearchTarget.current
     val itemIndices = remember { MutableStateFlow<Map<Any, Int>?>(null) }
     val revealConsumed = LocalSettingsSearchRevealConsumed.current
-    LaunchedEffect(searchTarget?.id, revealConsumed) {
-        if (!revealConsumed) {
+    LaunchedEffect(searchTarget?.id, revealConsumed, revealReady) {
+        if (!revealConsumed && revealReady) {
+            androidx.compose.runtime.withFrameNanos { }
             searchTarget?.itemKey?.let { key ->
                 val indices = itemIndices.first { it != null }.orEmpty()
                 indices[key]?.let { state.scrollToItem(it) }
@@ -151,7 +156,11 @@ internal fun SettingsList(
     val viewport = remember(page) { Any() }
     val view = LocalView.current
     DisposableEffect(page, viewport) { onDispose { page?.removeViewport(viewport) } }
-    CompositionLocalProvider(LocalSettingsList provides true, LocalSettingsNativeViewport provides viewport) {
+    CompositionLocalProvider(
+        LocalSettingsList provides true,
+        LocalSettingsNativeViewport provides viewport,
+        LocalSettingsSearchRevealReady provides revealReady,
+    ) {
         WhiteNoiseLazyColumn(
             modifier =
                 modifier.fillMaxSize().testTag(listTag).onGloballyPositioned {
@@ -205,13 +214,13 @@ private fun LazyListScope.emitSettingsListItems(
 
 /**
  * Section label above a settings group at the 32 dp heading line, announced as a heading. [trailing] ends on the
- * same line at the matching end inset.
+ * same line at the matching end inset. A caller with its own controls beside the label may give up that [endInset].
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSection(
     title: String,
     explanation: String? = null,
+    endInset: Dp = WhiteNoiseSpacing.SettingsSectionInset,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     SectionHeader(
@@ -222,7 +231,7 @@ internal fun SettingsSection(
             PaddingValues(
                 start = WhiteNoiseSpacing.SettingsSectionInset,
                 top = if (LocalSettingsList.current) WhiteNoiseSpacing.FormField else WhiteNoiseSpacing.Section,
-                end = WhiteNoiseSpacing.SettingsSectionInset,
+                end = endInset,
                 bottom = if (LocalSettingsList.current) 0.dp else WhiteNoiseSpacing.Related,
             ),
     )
@@ -232,7 +241,6 @@ internal fun SettingsSection(
  * Helper copy beneath a group at the same 32 dp content line, in the quiet supporting style. [modifier] wraps the
  * text, so semantics meant for the copy itself must merge descendants to reach it.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsExplainer(
     text: String,
@@ -253,7 +261,6 @@ internal fun SettingsExplainer(
 }
 
 /** Centered version line that closes the Settings home; the version name is the only build detail shown here. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsVersionFooter(versionName: String) {
     val clipboard = rememberClipboardCopier()
@@ -297,7 +304,6 @@ internal fun SettingsVersionFooter(versionName: String) {
 }
 
 /** A callout at the screen margin inside a settings list; error callouts use the error container. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsCallout(
     text: String,
@@ -321,7 +327,6 @@ internal fun SettingsCallout(
  * Pinned action area above the navigation bar and keyboard, where a Save button lives. It takes the docked
  * tint unless [elevated] is false, for a page whose own colour already sets the area apart.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsBottomAction(
     modifier: Modifier = Modifier,
@@ -369,7 +374,6 @@ internal fun SettingsGroupPanel(
 }
 
 /** Free-form content on the group surface at the screen margin, for panels that are not a row list. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsPanel(
     modifier: Modifier = Modifier,
@@ -404,14 +408,14 @@ internal fun SettingsPanel(
  * A read-only row: its glyph, then the title over its value in the quiet supporting style, on the
  * group's shape and fill. The glyph shares the switch, link and action rows' column so mixed groups
  * stay aligned, and the row reads as one node for TalkBack and the icon audit. Holding a row with
- * [explanation] explains [title]. Optional [supporting] text sits under the value in the same style.
+ * [explanation] explains [title]. Optional [supporting] text sits under the value in the same style. A null [value]
+ * leaves a one-line status row.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsValue(
     context: SettingsRowContext,
     title: String,
-    value: String,
+    value: String?,
     modifier: Modifier = Modifier,
     explanation: String? = null,
     supporting: String? = null,
@@ -435,11 +439,13 @@ internal fun SettingsValue(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                value?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 supporting?.let {
                     Text(
                         it,

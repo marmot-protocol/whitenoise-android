@@ -5,20 +5,16 @@ import androidx.compose.runtime.Composable
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.ui.medialibrary.MediaDateJumpAction
-import dev.ipf.whitenoise.android.ui.medialibrary.MediaMonthSection
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaTile
+import dev.ipf.whitenoise.android.ui.medialibrary.groupIntoMonthSections
 import dev.ipf.whitenoise.android.ui.medialibrary.mediaDayForMedia
-import dev.ipf.whitenoise.android.ui.medialibrary.monthKeyForMedia
 
 /** Opens the production calendar over three loaded days; Show reports which day was handed to the grid. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun MaestroDateJumpPresentation(fixture: MaestroPresentationFixture) {
     val tiles = FIXTURE_TIMES.mapIndexed { index, at -> fixtureTile("fixture-$index", at) }
-    val sections =
-        tiles
-            .groupBy { monthKeyForMedia(it.recordedAt) }
-            .map { (month, items) -> MediaMonthSection(month, items) }
+    val sections = groupIntoMonthSections(tiles) { it.recordedAt }
     val newest = mediaDayForMedia(FIXTURE_TIMES.first())
     Row {
         MediaDateJumpAction(sections, gridState = null, ready = true) { day ->

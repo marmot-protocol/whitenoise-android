@@ -31,7 +31,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -56,6 +55,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaF
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.emptyMarkdownDocument
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.runningLocalAccount
+import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -540,15 +540,13 @@ class DeletedMessageLocalRemovalTest {
 
     /** Keeps live text visible when the reaction-runtime seam also receives the bubble's fallback parse. */
     private fun liveMessageMarkdown(text: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
+        mdDoc(
             blocks =
                 text
                     .takeIf(String::isNotBlank)
                     ?.let {
                         listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(it))))
                     }.orEmpty(),
-            blankLinesBefore = byteArrayOf(),
         )
 
     private fun integrationAppState(

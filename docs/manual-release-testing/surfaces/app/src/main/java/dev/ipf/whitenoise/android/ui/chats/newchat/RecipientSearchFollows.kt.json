@@ -10,6 +10,14 @@
         "test_ids": [
           "NCH-001"
         ]
+      },
+      {
+        "surface": "People search on this device waits less after a letter while reads are quick.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientSearchFollows.kt",
+        "anchor": "fun SearchTypingPause.recipientMillisBefore(",
+        "test_ids": [
+          "FIND-028"
+        ]
       }
     ]
   },

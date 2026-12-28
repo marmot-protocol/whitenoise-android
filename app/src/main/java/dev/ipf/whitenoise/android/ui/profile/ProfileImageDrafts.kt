@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import dev.ipf.whitenoise.android.state.ProfileSaveOwner
 
 internal enum class ProfileImageTarget { Picture, Banner }
 
@@ -56,11 +57,25 @@ internal data class ProfileImageDrafts(
     }
 }
 
-/** Saves transient image edits and their original baselines; native publication stays explicit. */
-internal val ProfileImageDraftsSaver =
-    listSaver<ProfileImageDrafts, String>(
-        save = { listOf(it.picture, it.banner, it.baselinePicture, it.baselineBanner) },
-        restore = { ProfileImageDrafts(it[0], it[1], it[2], it[3]) },
+private const val SAVED_IMAGE_DRAFT_FIELDS = 5
+
+/** Saves both images and their baselines, rejecting the entire state on an account mismatch. */
+private fun profileImageDraftsSaver(accountId: String?) =
+    listSaver<MutableState<ProfileImageDrafts>, String>(
+        save = { state ->
+            val draft = state.value
+            accountId
+                ?.let { listOf(it, draft.picture, draft.banner, draft.baselinePicture, draft.baselineBanner) }
+                .orEmpty()
+        },
+        restore = { saved ->
+            if (accountId != null && saved.size == SAVED_IMAGE_DRAFT_FIELDS && saved.first() == accountId) {
+                val fields = saved.listIterator(1)
+                mutableStateOf(ProfileImageDrafts(fields.next(), fields.next(), fields.next(), fields.next()))
+            } else {
+                null
+            }
+        },
     )
 
 /**
@@ -71,13 +86,14 @@ internal val ProfileImageDraftsSaver =
  */
 @Composable
 internal fun rememberProfileImageDrafts(
-    accountId: String?,
+    saveOwner: ProfileSaveOwner?,
     nativePicture: String?,
     nativeBanner: String?,
+    initialDraft: ProfileImageDrafts = ProfileImageDrafts(nativePicture.orEmpty(), nativeBanner.orEmpty()),
 ): MutableState<ProfileImageDrafts> {
     val saved =
-        rememberSaveable(accountId, stateSaver = ProfileImageDraftsSaver) {
-            mutableStateOf(ProfileImageDrafts(nativePicture.orEmpty(), nativeBanner.orEmpty()))
+        rememberSaveable(saveOwner, saver = profileImageDraftsSaver(saveOwner?.accountId)) {
+            mutableStateOf(initialDraft)
         }
     return remember(saved, nativePicture, nativeBanner) {
         RebasedProfileImageDrafts(saved, nativePicture, nativeBanner)

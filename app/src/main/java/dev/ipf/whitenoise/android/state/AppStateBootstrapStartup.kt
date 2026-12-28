@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import dev.ipf.whitenoise.android.notifications.renameNotificationChannels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -18,6 +19,8 @@ internal suspend fun WhiteNoiseAppState.startBootstrapWithNotificationSetup(run:
                 startupPerformance.stage(PerformancePhase.NOTIFICATION_PLATFORM_SETUP) {
                     withContext(Dispatchers.Default) {
                         localNotificationPresenter.ensureChannels()
+                        // The language can change while no process is running to hear about it.
+                        renameNotificationChannels(appContext)
                     }
                     refreshLocalNotificationPermission()
                 }

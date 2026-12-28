@@ -32,6 +32,7 @@ import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
@@ -66,7 +67,7 @@ private sealed interface StickerSheetPage {
 internal fun StickerSheet(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-    onSend: (StickerFfi, (Boolean) -> Unit) -> Unit,
+    onSend: (StickerFfi) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var page by remember { mutableStateOf<StickerSheetPage>(StickerSheetPage.Picker) }
@@ -76,22 +77,17 @@ internal fun StickerSheet(
     val maxHeight = with(LocalDensity.current) { (windowHeight * SHEET_HEIGHT_SHARE).toDp() }
     val library = controller.stickerLibrary
     val cache = controller.stickerAssets
-    val reportFailure: StickerFailureReporter = { title, code, throwable ->
-        appState.presentFailure(title, code, throwable, stickerFailureDetail(throwable))
-    }
+    val reportFailure = stickerFailureReporter(appState, controller.conversationAccountRef)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal =
         rememberSheetTerminalMotion(sheet, Triple(controller, appState.activeAccountRef, appState.runtimeGeneration))
     val scope = rememberCoroutineScope()
     val close = { terminal.close(onDismiss) }
-    var sending by remember(controller) { mutableStateOf(false) }
+    // Closing refuses further input, so a second tap never sends a second sticker.
     val send: (StickerFfi) -> Unit = { sticker ->
-        if (!sending && terminal.acceptsInput) {
-            sending = true
-            onSend(sticker) { sent ->
-                sending = false
-                if (sent) terminal.close(onDismiss)
-            }
+        if (terminal.acceptsInput) {
+            onSend(sticker)
+            close()
         }
     }
     WhiteNoiseModalBottomSheet(
@@ -124,9 +120,10 @@ internal fun StickerSheet(
                         cache = cache,
                         authorName = appState.networkDisplayName(current.pack.authorPubkeyHex),
                         onOpenAuthor = {
-                            openStickerPackAuthor(appState, current.pack.authorPubkeyHex, scope, terminal, onDismiss)
+                            openStickerPackAuthor(controller, current.pack.authorPubkeyHex, scope, terminal, onDismiss)
                         },
                         onSend = send,
+                        launchChange = appState::launchMutation,
                         onFailure = reportFailure,
                         onBack = back,
                         onClose = close,
@@ -136,19 +133,34 @@ internal fun StickerSheet(
     }
 }
 
+/**
+ * Reports sticker failures for [account]. A pack change can outlive its sheet, so one that fails after the
+ * account signed out is not reported.
+ */
+private fun stickerFailureReporter(
+    appState: WhiteNoiseAppState,
+    account: String?,
+): StickerFailureReporter =
+    { title, code, throwable ->
+        if (account == null || appState.accounts.any { it.label == account && !it.signedOut }) {
+            appState.presentFailure(title, code, throwable, stickerFailureDetail(throwable))
+        }
+    }
+
 /** Opens the sticker pack author's profile, resolving an uncached npub off-main before dismissing the sheet. */
 private fun openStickerPackAuthor(
-    appState: WhiteNoiseAppState,
+    controller: ConversationController,
     authorHex: String,
     scope: kotlinx.coroutines.CoroutineScope,
     terminal: dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion,
     onDismiss: () -> Unit,
 ) {
+    val appState = controller.appState
     val cached = appState.npubForDisplay(authorHex)
     if (cached.isNotBlank()) {
         terminal.close(cached) {
             onDismiss()
-            appState.presentProfile(it)
+            controller.openingProfile { appState.presentProfile(it) }
         }
         return
     }
@@ -157,7 +169,7 @@ private fun openStickerPackAuthor(
         if (npub.isNotBlank() && terminal.acceptsInput) {
             terminal.close(npub) {
                 onDismiss()
-                appState.presentProfile(it)
+                controller.openingProfile { appState.presentProfile(it) }
             }
         }
     }

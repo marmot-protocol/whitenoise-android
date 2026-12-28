@@ -79,6 +79,49 @@ class SendOwnedDraftIdsTest {
         assertTrue(app.nativeComposerCleanupRevision("acct", group.groupIdHex) > before)
     }
 
+    /**
+     * A reply's cleanup record leaves its picks on the shelf until MDK accepts the reply, hides them once it has while
+     * the draft still holds them, and stops hiding them once Android has removed them.
+     */
+    @Test
+    fun acceptedReplyHidesItsOriginalsUntilCleanupSettles() {
+        val item =
+            CollectionItem(
+                "reply-row",
+                "",
+                CollectionItemKind.DOCUMENT,
+                CollectionItemState.UPLOADING,
+                CollectionStoredDraft("sent", 900L, "application/pdf", fileName = "sent.pdf"),
+            )
+        val chunk = CollectionChunk("tok", 0, listOf("reply-row"), false, "tok", CollectionChunkState.UPLOADING)
+        val groupId = group.groupIdHex
+        val record =
+            AttachmentCollectionOperation(
+                "reply-draft-tok",
+                "acct",
+                groupId,
+                listOf(item),
+                listOf(chunk),
+                1L,
+                1L,
+                cleanupOnly = true,
+            )
+        val registry = app.attachmentCollections
+        assertTrue(registry.start(record, registry.admissions.begin("acct", groupId)) { true })
+        assertTrue("an unaccepted reply keeps its picks", app.collectionOwnedDraftIds("acct", groupId).isEmpty())
+
+        registry.update(record.id) {
+            it.withChunkState("tok", CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 2L)
+        }
+        assertEquals(setOf("sent"), app.collectionOwnedDraftIds("acct", groupId))
+
+        registry.update(record.id) { op ->
+            op.copy(items = op.items.map { it.copy(storedDraft = it.storedDraft?.copy(consumed = true)) })
+        }
+        assertTrue("removed originals hide nothing", app.collectionOwnedDraftIds("acct", groupId).isEmpty())
+        awaitAttachmentCollectionJournal()
+    }
+
     /** Retains a send of [attachments] under [key], as a queued composer send does. */
     private fun retain(
         key: String,

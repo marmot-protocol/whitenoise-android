@@ -10,6 +10,9 @@
   *saapuvien viestien releet*. A push notification is a *push-ilmoitus*,
   plural *push-ilmoitukset*.
 - Archive is *Arkistoi* as an action and *Arkisto* as a file type.
+- *Ladata* means loading or downloading. A failed upload is *ei voitu lähettää*,
+  or *ei voitu lähettää palvelimelle* where the text also says that a message or
+  an invitation was not sent.
 - A transcript is *keskusteluhistoria* in Export and Save.
 - Removing an admin names the admin rights (*ylläpitäjän oikeudet*), not the person.
 - Debug and staging builds keep the names *White Noise Dev* and

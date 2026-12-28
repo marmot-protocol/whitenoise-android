@@ -1,0 +1,28 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSelectionEffect.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationSelectionEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSelectionEffect.kt",
+        "anchor": "fun ConversationSelectionEffect(",
+        "test_ids": [
+          "MSG-012",
+          "MSG-055"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Batch-selection forward eligibility follows attachment downloads while messages are selected",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSelectionEffect.kt",
+        "anchor": "observeBatchSelectionCache(",
+        "test_ids": [
+          "MSG-012"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

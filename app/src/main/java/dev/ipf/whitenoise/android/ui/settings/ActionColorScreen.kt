@@ -44,7 +44,6 @@ import dev.ipf.whitenoise.android.ui.theme.withActionColor
  * Action colour editor: a trial accent previewed on this screen only, committed to the active account's colour
  * for the current theme on Save. AMOLED keeps its fixed white accent and shows the notice instead.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ActionColorScreen(
     appState: WhiteNoiseAppState,
@@ -71,7 +70,7 @@ internal fun ActionColorScreen(
 }
 
 /** Editor for the account action colour of one theme. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 private fun ActionColorEditor(
     theme: BubbleTheme,
@@ -164,7 +163,6 @@ private fun ActionColorEditor(
  * Shared colour editor frame: sticky preview header, bottom Save bar, and caller-provided picker sections.
  * [leading] items sit above the preview.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ColorEditorScaffold(
     @StringRes titleRes: Int,
@@ -209,7 +207,6 @@ internal fun ColorEditorScaffold(
 }
 
 /** The colour editors' fallback frame: the title, Back, and one explainer, no controls. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun OutlineColorNotice(
     title: String,

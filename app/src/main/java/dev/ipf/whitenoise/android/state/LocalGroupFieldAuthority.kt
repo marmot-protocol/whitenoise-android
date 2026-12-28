@@ -12,13 +12,15 @@ import java.util.Locale
  * [superseded] accumulates every value the field has been changed away from since the engine last
  * agreed, so a burst of edits still recognises a snapshot carrying any of the older values. It
  * never contains [committed] itself. [rowAgreed] and [recordAgreed] track which streams have
- * delivered a held clear.
+ * delivered a held clear. [streamed] marks a value the stream delivered before the edit returned,
+ * which leaves only a point read able to restore an older one.
  */
 private data class LocalGroupFieldCommit(
     val committed: String,
     val superseded: Set<String>,
     val rowAgreed: Boolean = false,
     val recordAgreed: Boolean = false,
+    val streamed: Boolean = false,
 )
 
 /**
@@ -46,6 +48,25 @@ internal class LocalGroupFieldAuthority(
     private val commitsByGroup = HashMap<String, LocalGroupFieldCommit>()
 
     /**
+     * The value each group's own stream delivered last. An edit starts it over, and a point read with another value
+     * drops it when no edit is in flight, since the stream may then still have older values queued.
+     */
+    private val streamedByGroup = HashMap<String, String>()
+    private val editingGroups = HashSet<String>()
+
+    /** Marks a local edit of [groupIdHex] as in flight so a stale point read cannot erase its stream delivery. */
+    fun beginEdit(groupIdHex: String) {
+        val key = key(groupIdHex) ?: return
+        streamedByGroup.remove(key)
+        editingGroups.add(key)
+    }
+
+    /** Ends an in-flight local edit mark for [groupIdHex]. */
+    fun endEdit(groupIdHex: String) {
+        key(groupIdHex)?.let(editingGroups::remove)
+    }
+
+    /**
      * Records a successful local edit of the field from [previous] to [committed].
      *
      * A commit that does not actually change the value is ignored, so the ordinary local
@@ -58,6 +79,7 @@ internal class LocalGroupFieldAuthority(
     ) {
         val key = key(groupIdHex) ?: return
         if (previous == committed) return
+        streamedByGroup.remove(key)
         val existing = commitsByGroup[key]
         val carried = existing?.superseded.orEmpty() + setOfNotNull(existing?.committed)
         // Changing back to an earlier value must not leave that value marked superseded, or the
@@ -65,11 +87,31 @@ internal class LocalGroupFieldAuthority(
         commitsByGroup[key] = LocalGroupFieldCommit(committed, carried + previous - committed)
     }
 
+    /**
+     * Like [record], for a field with one stream. When that stream delivered [committed] before the edit returned,
+     * nothing older can follow on it, so its next value is current even when it equals [previous]. A point read that
+     * started before the edit can still finish late, so [reconcileRecord] keeps answering for [previous] until then.
+     */
+    fun recordAfterStream(
+        groupIdHex: String,
+        previous: String,
+        committed: String,
+    ) {
+        val key = key(groupIdHex) ?: return
+        val delivered = streamedByGroup[key] == committed && key !in commitsByGroup
+        record(groupIdHex, previous, committed)
+        if (delivered) commitsByGroup.computeIfPresent(key) { _, commit -> commit.copy(streamed = true) }
+    }
+
     /** The value [groupIdHex] should display given an authoritative [incoming] value. */
     fun reconcile(
         groupIdHex: String,
         incoming: String,
     ): String {
+        key(groupIdHex)?.let { key ->
+            streamedByGroup[key] = incoming
+            if (commitsByGroup[key]?.streamed == true) commitsByGroup.remove(key)
+        }
         val retained = retainedFor(groupIdHex, incoming)
         if (retained == null) agree(groupIdHex, incoming, fromRecord = false, retireOtherwise = true)
         return retained ?: incoming
@@ -85,6 +127,9 @@ internal class LocalGroupFieldAuthority(
         groupIdHex: String,
         incoming: String,
     ): String {
+        key(groupIdHex)?.let {
+            if (it !in editingGroups && streamedByGroup[it] != incoming) streamedByGroup.remove(it)
+        }
         val retained = retainedFor(groupIdHex, incoming)
         if (retained == null) agree(groupIdHex, incoming, fromRecord = true, retireOtherwise = false)
         return retained ?: incoming
@@ -129,7 +174,9 @@ internal class LocalGroupFieldAuthority(
 
     /** Drops any retention record for [groupIdHex], e.g. once its row leaves the list. */
     fun forget(groupIdHex: String) {
-        key(groupIdHex)?.let(commitsByGroup::remove)
+        val key = key(groupIdHex) ?: return
+        commitsByGroup.remove(key)
+        streamedByGroup.remove(key)
     }
 
     /** The case-folded map key for [groupIdHex], or null when there is no usable id. */

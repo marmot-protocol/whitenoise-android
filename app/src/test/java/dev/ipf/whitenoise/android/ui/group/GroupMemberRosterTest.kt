@@ -86,7 +86,8 @@ class GroupMemberRosterTest {
         rule.setUiOtherContent(darkTheme = false) {
             CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
                 state = rememberLazyListState()
-                val roster = rememberMembersPageRoster(Unit, membersExpanded = true, state, memberCount)
+                val roster =
+                    rememberMembersPageRoster(Unit, membersExpanded = true, state, memberCount, localInviteCount = 0)
                 // A feedback banner above the list moves the list's viewport below the page's.
                 val banner = @Composable { Box(Modifier.fillMaxWidth().height(BANNER.dp)) }
                 GroupMembersScreen(onBack = {}, listState = state, roster = roster, feedback = banner) {

@@ -289,17 +289,12 @@ class ProfileReferenceComposeTest {
     }
 
     private fun mentionDocument(bech32: String): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
-            blocks =
+        mdDoc(
+            mdParagraph(
                 listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        listOf(
-                            MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32)),
-                            MarkdownInlineFfi.Text(" check this"),
-                        ),
-                    ),
+                    MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32)),
+                    MarkdownInlineFfi.Text(" check this"),
                 ),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
+            ),
         )
 }

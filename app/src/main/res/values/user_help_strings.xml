@@ -63,7 +63,6 @@
     <string name="learn_screen_privacy_block">&lt;b&gt;Block someone&lt;/b&gt; from their profile, or &lt;b&gt;report a message&lt;/b&gt; from its menu.</string>
     <string name="learn_screen_account_title">Your account</string>
     <string name="learn_screen_account_key">If White Noise holds your key, &lt;b&gt;save an encrypted copy&lt;/b&gt; and never share it.</string>
-    <string name="learn_screen_account_history">&lt;b&gt;Back up your chat history&lt;/b&gt; and restore it later with 12 recovery words.</string>
     <string name="learn_screen_account_device">To &lt;b&gt;use another phone&lt;/b&gt;, sign in on it, choose Link this device and check that the emojis match on both phones.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Add another profile&lt;/b&gt; to keep work and personal chats apart, each with its own name and photo.</string>
     <string name="learn_screen_yours_title">Make it yours</string>

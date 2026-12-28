@@ -141,7 +141,6 @@ private val BottomPanelOutline = BottomPanelShape(top = Radii.xxl, bottom = Bott
  * A fixed [horizontalPadding] replaces that inset for panels that must line up with the composer.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun BottomPanelSurface(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp? = null,

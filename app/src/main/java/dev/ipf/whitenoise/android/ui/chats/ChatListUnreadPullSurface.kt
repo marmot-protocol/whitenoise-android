@@ -103,7 +103,7 @@ private class UnreadPullDragState {
 
 /** The pointer viewport stays stationary while the body follows the resisted pull. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun ChatListUnreadPullSurface(
     unreadOnly: Boolean,
     actionsAvailable: Boolean,
@@ -203,7 +203,6 @@ internal fun ChatListUnreadPullSurface(
 }
 
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 private fun UnreadFilterPillHeader(
     active: Boolean,
     actionLabel: String,

@@ -60,18 +60,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarByteFetchResult
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.MAX_ANIMATED_PROFILE_AVATAR_EDGE
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.profileAvatarAnimationSource
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarLayer
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.AvatarDragDismissResult
 import dev.ipf.whitenoise.android.ui.common.AvatarDragDismissState
+import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.SwipeDismissibleSnackbar
 import dev.ipf.whitenoise.android.ui.common.VIEWER_MIN_SCALE
 import dev.ipf.whitenoise.android.ui.common.ViewerGestureConsumption
@@ -81,17 +83,16 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.applyAvatarDownwardDrag
 import dev.ipf.whitenoise.android.ui.common.applyViewerTransformGesture
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
-import dev.ipf.whitenoise.android.ui.conversation.media.mediaSaveSnackbarVisuals
-import dev.ipf.whitenoise.android.ui.conversation.media.saveImageToGallery
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val AVATAR_VIEWER_MAX_BYTES = 8 * 1024 * 1024
-
-/** Displays warm pixels immediately, then decodes original bytes at viewer resolution with guarded Save. */
+/**
+ * Displays warm pixels immediately, then decodes original bytes at viewer resolution with guarded Save. A download that
+ * had to wait asks the permission of the surface that opened the viewer.
+ */
 @Composable
 // Viewer chrome and optional export remain one lifecycle-owned surface.
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
@@ -108,11 +109,14 @@ internal fun AvatarFullScreenViewer(
     publicUrl: Boolean = false,
     profileOwner: String? = seed,
     domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+    // Owns an explicit Save, which outlives the viewer. Without it the viewer offers none.
+    appState: WhiteNoiseAppState? = null,
 ) {
     val privateSource =
         dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
             .isPrivate(pictureUrl)
-    val privateState by key(pictureUrl, profileOwner, AvatarImageLoader.currentCacheLifetime()) {
+    val permission = LocalPicturePermission.current
+    val privateState by key(pictureUrl, profileOwner, AvatarImageLoader.currentCacheLifetime(), permission) {
         produceState<AvatarViewerImageState>(
             initialValue =
                 pictureUrl
@@ -121,10 +125,7 @@ internal fun AvatarFullScreenViewer(
                     ?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Loading,
         ) {
             if (privateSource) {
-                // A private contact handle decodes in its account's local domain inside the private loader.
-                value = AvatarImageLoader
-                    .load(checkNotNull(pictureUrl), MediaTrustDomain.Unique, profileOwner)
-                    ?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Failed
+                value = loadPrivatePicture(checkNotNull(pictureUrl), profileOwner, permission)
             }
         }
     }
@@ -138,6 +139,8 @@ internal fun AvatarFullScreenViewer(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val open = remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { open.value = false } }
 
     val fileName = remember(safePictureUrl) { safePictureUrl?.let(::avatarViewerFileName) ?: "avatar.jpg" }
     var menuOpen by remember { mutableStateOf(false) }
@@ -181,38 +184,19 @@ internal fun AvatarFullScreenViewer(
             onDismiss = onDismiss,
             menuOpen = menuOpen,
             onMenuOpenChange = { menuOpen = it },
-            saveEnabled = !privateSource && (ready != null || readLocalBytes != null),
+            saveEnabled = appState != null && !privateSource && (ready != null || readLocalBytes != null),
             editActionLabel = editActionLabel,
             onEditPicture = onEditPicture,
             onSave = {
-                if (!privateSource) {
-                    scope.launch {
-                        val outcome =
-                            runCatchingCancellable {
-                                // Retained exports must recheck ownership; decoded viewer bytes are not a grant.
-                                val bytes = if (readLocalBytes != null) readLocalBytes() else ready?.bytes
-                                checkNotNull(bytes) { "Stored avatar is no longer available" }
-                                val saved =
-                                    withContext(Dispatchers.IO) {
-                                        saveImageToGallery(
-                                            context,
-                                            bytes,
-                                            fileName,
-                                            avatarViewerMimeType(bytes, fileName),
-                                        )
-                                    }
-                                check(saved) { "MediaStore save returned false" }
-                            }
-                        snackbarHostState.showSnackbar(
-                            mediaSaveSnackbarVisuals(
-                                context = context,
-                                outcome = outcome,
-                                successTitleRes = R.string.media_saved,
-                                failureTitleRes = R.string.media_save_failed,
-                                operationCode = "AVATAR_VIEWER_SAVE",
-                            ),
-                        )
-                    }
+                // Retained exports must recheck ownership; decoded viewer bytes are not a grant.
+                val viewed = ready?.bytes
+                appState?.takeUnless { privateSource }?.saveViewedPicture(
+                    context = context,
+                    fileName = fileName,
+                    readBytes = readLocalBytes ?: { viewed },
+                ) { result ->
+                    if (open.value) scope.launch { snackbarHostState.showSnackbar(result) }
+                    open.value
                 }
             },
             snackbarHostState = snackbarHostState,
@@ -230,6 +214,10 @@ internal fun AvatarFullScreenViewer(
     }
 }
 
+/**
+ * The viewer's picture: warm pixels first, then the original bytes, from [readLocalBytes] when they are stored here and
+ * else from the picture's host. A download that had to wait asks [permission] again when its turn comes.
+ */
 @Composable
 internal fun rememberAvatarViewerImageState(
     safePictureUrl: String?,
@@ -238,8 +226,9 @@ internal fun rememberAvatarViewerImageState(
     owner: String? = null,
     publicUrl: Boolean = false,
     domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+    permission: PicturePermission? = LocalPicturePermission.current,
 ): AvatarViewerImageState =
-    key(safePictureUrl, picture, readLocalBytes, owner, publicUrl, domain) {
+    key(safePictureUrl, picture, readLocalBytes, owner, publicUrl, domain, permission) {
         val state =
             produceState<AvatarViewerImageState>(
                 initialValue = picture?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Loading,
@@ -256,15 +245,7 @@ internal fun rememberAvatarViewerImageState(
                             if (readLocalBytes != null) {
                                 readLocalBytes()
                             } else {
-                                val result =
-                                    AvatarImageLoader.fetchBytes(
-                                        checkNotNull(safePictureUrl),
-                                        AVATAR_VIEWER_MAX_BYTES,
-                                        viewer = (domain as? MediaTrustDomain.PublicProfiles)?.account,
-                                        owner = owner,
-                                        publicUrl = publicUrl,
-                                    )
-                                (result as? AvatarByteFetchResult.Success)?.bytes
+                                loadOriginalBytes(checkNotNull(safePictureUrl), owner, publicUrl, domain, permission)
                             }
                         }.getOrNull()
                     }

@@ -7,14 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -30,8 +26,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.printToString
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -40,7 +34,6 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -56,6 +49,7 @@ class RecoveryInterruptionNoticeScreenshotTest : ShotsComposeTest() {
         capture(R.string.avatar_preparation_interrupted, "avatar_large_rtl", largeRtl = true)
     }
 
+    /** Displays the recovery interruption snackbar, captures it, and verifies dismiss-only semantics. */
     private fun capture(
         @StringRes messageRes: Int,
         suffix: String,
@@ -64,9 +58,11 @@ class RecoveryInterruptionNoticeScreenshotTest : ShotsComposeTest() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notice = ToastMessage(title = AppText.Resource(messageRes))
         val message = notice.title.resolve(context)
-        composeRule.setContent {
+        composeRule.setScaledSurface(
+            look = if (largeRtl) ShotsLook.DarkLargeRtl else ShotsLook.Light,
+            modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp).height(780.dp),
+        ) {
             val host = remember { SnackbarHostState() }
-            val density = LocalDensity.current
             LaunchedEffect(host) {
                 host.showSnackbar(
                     ToastSnackbarVisuals(
@@ -77,20 +73,11 @@ class RecoveryInterruptionNoticeScreenshotTest : ShotsComposeTest() {
                     ),
                 )
             }
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = largeRtl) {
-                    Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp).height(780.dp)) {
-                        Box(Modifier.fillMaxSize()) {
-                            WhiteNoiseSnackbarHost(
-                                hostState = host,
-                                modifier = Modifier.align(Alignment.TopCenter).testTag(TAG),
-                            )
-                        }
-                    }
-                }
+            Box(Modifier.fillMaxSize()) {
+                WhiteNoiseSnackbarHost(
+                    hostState = host,
+                    modifier = Modifier.align(Alignment.TopCenter).testTag(TAG),
+                )
             }
         }
         composeRule.mainClock.advanceTimeBy(1_000)

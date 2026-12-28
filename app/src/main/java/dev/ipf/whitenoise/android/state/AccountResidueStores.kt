@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationActionRetryStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
@@ -32,6 +33,7 @@ internal class AccountResidueMatch private constructor(
         accountIds.mapTo(mutableSetOf()) { it.trim().lowercase(java.util.Locale.ROOT) }
     }
     private val labelTokens by lazy { labels.mapTo(mutableSetOf(), ::attachmentIdentityDigest) }
+    private val trimmedLabelTokens by lazy { trimmedLabels.mapTo(mutableSetOf(), ::attachmentIdentityDigest) }
 
     /** True when this match represents an empty live account inventory during retention reconciliation. */
     val emptyInventory: Boolean get() = !departed && labels.isEmpty() && accountIds.isEmpty()
@@ -71,6 +73,9 @@ internal class AccountResidueMatch private constructor(
     /** An attachment intent's account token, the digest of the label. */
     fun labelToken(stored: String): Boolean = (stored in labelTokens) == departed
 
+    /** The digest of the trimmed label, as contact picture records and directories name their owner. */
+    fun trimmedLabelToken(stored: String): Boolean = (stored in trimmedLabelTokens) == departed
+
     companion object {
         /** Sign Out & Wipe of one account. */
         fun departing(
@@ -92,7 +97,11 @@ internal class AccountResidueMatch private constructor(
 /** One device-local store with entries keyed by account. */
 internal class AccountResidueStore(
     val removeAccounts: (AccountResidueMatch) -> Unit,
-)
+    val removeAccountsIfCurrent: ((AccountResidueMatch, () -> Boolean) -> Unit)?,
+) {
+    /** Creates a residue store whose cleanup runs inside the account-list lifetime guard. */
+    constructor(removeAccounts: (AccountResidueMatch) -> Unit) : this(removeAccounts, null)
+}
 
 /**
  * Every store keyed by account that has no cleanup of its own. Sign Out & Wipe clears the departing account here,
@@ -103,6 +112,10 @@ internal class AccountResidueStore(
  */
 internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore> =
     listOf(
+        AccountResidueStore(
+            removeAccounts = { attachmentRemovalJournal.removeAccounts(it) },
+            removeAccountsIfCurrent = { match, isCurrent -> attachmentRemovalJournal.removeAccounts(match, isCurrent) },
+        ),
         AccountResidueStore { chatFolderPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { chatMutePreferences.removeAccounts(remove = it::trimmedLabel) },
         AccountResidueStore { defaultDisappearingMessagesPreferences.removeAccounts(it::trimmedLabel) },
@@ -116,11 +129,20 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { deviceLinkRequests.removeAccounts(it) },
         AccountResidueStore { signInAlerts.removeAccounts(it) },
         AccountResidueStore { notificationProfiles.removeAccounts(it) },
+        AccountResidueStore { BackgroundConnectionPreferences.removeAccounts(appContext, it::label) },
         AccountResidueStore { memberMutePreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { lookalikeDismissalPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { removeHiddenMessagesForAccounts(it) },
         AccountResidueStore { knownAgentAccountsStore.removeAccounts(it) },
         AccountResidueStore { removeRemoteSignerAccounts(it) },
+        // Sign Out & Wipe clears these inline; this finishes a wipe cut short by a process stop or failed save.
+        // Signed-out accounts still listed are kept.
+        AccountResidueStore(
+            removeAccounts = { contactPictureStore.removeAccounts(it) },
+            removeAccountsIfCurrent = { match, isCurrent ->
+                contactPictureStore.removeAccounts(match, isCurrent = isCurrent)
+            },
+        ),
         AccountResidueStore { ConversationWidgetConfiguration(appContext).removeAccounts(it::label) },
         AccountResidueStore { forgetAttachmentAccounts(appContext, it) },
         AccountResidueStore { match ->

@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatTitle
 import dev.ipf.whitenoise.android.state.findNativeAttachment
 import dev.ipf.whitenoise.android.state.hasNativeAttachment
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -59,6 +60,7 @@ import dev.ipf.whitenoise.android.ui.chats.rememberGlobalAttachmentOpener
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.Job
@@ -246,8 +248,11 @@ private fun StoredAttachmentCheck(
 private fun storageReceivedDate(epochSeconds: Long): String? {
     val locale = LocalConfiguration.current.locales[0]
     val dateFormat = DateTimeFormatState.dateFormat
-    return remember(epochSeconds, locale, dateFormat) {
-        IdentityFormatter.localDate(epochSeconds.toULong())?.let { IdentityFormatter.date(it, locale, dateFormat) }
+    val zone = rememberDisplayZone()
+    return remember(epochSeconds, locale, zone, dateFormat) {
+        IdentityFormatter
+            .localDate(epochSeconds.toULong(), zone)
+            ?.let { IdentityFormatter.date(it, locale, dateFormat) }
     }
 }
 

@@ -18,24 +18,21 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.latestAgentSession
-import dev.ipf.whitenoise.android.state.latestAgentTurn
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * One chat's agents and each one's latest session and turn, read from MDK. Every agent surface of the open chat (the
  * composer's agent button, Stop, slash commands, model notice and running bar, the activity overview and log, and
  * approval cards) reads from here, so they agree on which agents the chat has and keep the same last good read while
- * a read fails. Nothing is stored beyond the open chat: a new chat or account starts empty.
+ * a read fails. The reads live with the chat's [controller]: a new chat or account starts empty.
  *
  * The agents are the chat's known agents ([known]: the senders of loaded agent rows, kept while the timeline scrolls,
  * the roster's known agents and the picked target) plus any a surface has met elsewhere, such as on an activity page,
@@ -48,36 +45,25 @@ internal class ConversationAgentSessions(
 ) {
     private val account = controller.conversationAccountRef
     private val group = controller.group.groupIdHex
+    private val chatReads = controller.agentTimeline.sessionReads
     private var met by mutableStateOf(emptyList<String>())
-    private var latest by mutableStateOf(emptyMap<String, AgentSelectorRead>())
     private val requests = Channel<Unit>(Channel.CONFLATED)
-    private var lastSerial = 0L
 
     /** Agents with at least one finished read, successful or not, keyed by lowercase key. */
-    var attempted by mutableStateOf(emptySet<String>())
-        private set
+    val attempted: Set<String> get() = chatReads.attempted
 
     /** The chat's agents, in the order they were found. */
-    val agents: List<String>
-        get() {
-            val viewer = controller.conversationAccountIdHex
-            val blocks = controller.appState.runtimeMirrors.blocks
-            val roster = controller.verifiedAgentRoster()
-            return (known() + met)
-                .distinctBy { it.lowercase() }
-                .filter { roster == null || it.lowercase() in roster }
-                .filterNot { it.equals(viewer, ignoreCase = true) || blocks.isBlockedOrUnresolved(account, it) }
-        }
+    val agents: List<String> get() = controller.allowedAgents(known() + met)
 
     /** Each current agent's last successful read, keyed by lowercase key. */
     val reads: Map<String, AgentSelectorRead>
         get() {
             val current = agents.mapTo(HashSet()) { it.lowercase() }
-            return latest.filterKeys { it in current }
+            return chatReads.latest.filterKeys { it in current }
         }
 
     /** The serial the next read will carry, so a caller can wait for a read that starts after a change it made. */
-    val nextSerial: Long get() = lastSerial + 1
+    val nextSerial: Long get() = chatReads.nextSerial
 
     /** [agent]'s last successful read, or null before one succeeds or once the agent is no longer one of [agents]. */
     fun read(agent: String): AgentSelectorRead? = reads[agent.lowercase()]
@@ -98,40 +84,52 @@ internal class ConversationAgentSessions(
      * Reads the agents until cancelled: once at the start, when the agents or the loaded agent rows change, when the
      * runtime reports a session or turn change in this chat, and on [refresh]. Reads are throttled and failed agents
      * retried as [agentSelectorReadLoop] does. A chat without agents waits for one before following runtime changes.
+     * The first read waits for the runtime's stream, since only lookups made while it is open are kept.
      * A restart, such as after the screen stops, keeps the last good reads until new ones succeed.
      */
     suspend fun follow() {
         val account = account ?: return
         snapshotFlow { agents.isNotEmpty() }.first { it }
         coroutineScope {
-            launch { observeAgentSessionChanges(controller, account, group, requests) }
+            val opened = CompletableDeferred<Unit>()
+            launch { observeAgentSessionChanges(controller, account, group, requests, opened) }
             launch {
                 snapshotFlow { agentRowStamp(controller.agentTimeline.rows) }
                     .collect { requests.trySend(Unit) }
             }
             launch {
+                var present = emptySet<String>()
                 snapshotFlow { agents.mapTo(HashSet()) { it.lowercase() } }
                     .distinctUntilChanged()
-                    .collect { requests.trySend(Unit) }
+                    .collect { current ->
+                        chatReads.forget(present - current)
+                        present = current
+                        requests.trySend(Unit)
+                    }
             }
-            val tried = HashSet<String>()
-            agentSelectorReadLoop(
-                triggers = requests,
-                agents = { agents },
-                read = { agent ->
-                    val stamp = agentRowStamp(controller.agentTimeline.rows)
-                    val serial = ++lastSerial
-                    tried += agent.lowercase()
-                    controller.readAgentSelectorSession(account, group, agent)?.from(stamp, serial)
-                },
-                initial = latest,
-            ) { results ->
-                latest = results
-                if (!attempted.containsAll(tried)) attempted = attempted + tried
-            }
+            withTimeoutOrNull(AGENT_STREAM_OPEN_WAIT_MS) { opened.await() }
+            agentSelectorReadLoop(requests, { agents }, ::readAndPublish)
         }
     }
+
+    /**
+     * Reads [agent] and publishes what it finds, the session first when nothing is known yet, since looking for a turn
+     * can page through the whole chat. False when any of it failed, so the agent is read again.
+     */
+    private suspend fun readAndPublish(agent: String): Boolean {
+        val serial = chatReads.begin()
+        val known =
+            chatReads.latest[agent.lowercase()]
+                ?: controller.readAgentSession(agent).also { chatReads.finish(agent, it) }
+                ?: return false
+        val read = controller.readAgentSessionAndTurn(agent, known, serial)
+        chatReads.finish(agent, read)
+        return read?.serial == serial
+    }
 }
+
+/** How long the first reads wait for the runtime's change stream before going ahead without it. */
+private const val AGENT_STREAM_OPEN_WAIT_MS = 1_000L
 
 /** The chat's agent reads for the surfaces below, from the conversation screen; null outside one. */
 internal val LocalConversationAgentSessions = staticCompositionLocalOf<ConversationAgentSessions?> { null }
@@ -197,40 +195,6 @@ internal fun ConversationAgentSessions.See(found: Collection<String>) {
     SideEffect { see(found) }
 }
 
-/**
- * An agent's latest session and turn, and when the newer of the two landed. [stamp] holds the loaded agent rows when
- * the read began, and [serial] orders reads, so a caller can tell whether a read is as new as the loaded rows or as a
- * change it made.
- */
-internal class AgentSelectorRead(
-    val session: AgentItem?,
-    val turn: AgentItem?,
-    val activity: ULong,
-    /** The session row when it settles requests, so a model confirmation outside the loaded rows still lands. */
-    val settlementRow: TimelineMessageRecordFfi? = null,
-    val stamp: List<AgentRowVersion> = emptyList(),
-    val serial: Long = 0L,
-)
-
-/** Reads the agent's latest usable session and turn on the Marmot I/O dispatcher; null when the read fails. */
-private suspend fun ConversationController.readAgentSelectorSession(
-    account: String,
-    group: String,
-    agent: String,
-): AgentSelectorRead? =
-    runCatchingCancellable {
-        appState.marmotIo {
-            val session = latestAgentSession(account, group, agent)
-            val turn = latestAgentTurn(account, group, agent)
-            AgentSelectorRead(
-                session = session?.let(agentTimeline::itemFor),
-                settlementRow = session?.takeIf { !it.agentItem?.settles.isNullOrEmpty() },
-                turn = turn?.let(agentTimeline::latestTurnItemFor),
-                activity = maxOf(session?.timelineAt ?: 0u, turn?.timelineAt ?: 0u),
-            )
-        }
-    }.getOrNull()
-
 /** One loaded agent row's identity and version, so a read can tell whether the loaded rows changed since it began. */
 internal data class AgentRowVersion(
     val messageIdHex: String,
@@ -244,8 +208,3 @@ internal fun agentRowStamp(timeline: List<AgentTimelineRow>): List<AgentRowVersi
         val source = row.source
         AgentRowVersion(source.messageId, source.item.version, source.deleted)
     }
-
-private fun AgentSelectorRead.from(
-    stamp: List<AgentRowVersion>,
-    serial: Long,
-) = AgentSelectorRead(session, turn, activity, settlementRow, stamp, serial)

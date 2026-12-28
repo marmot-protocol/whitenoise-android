@@ -5,7 +5,7 @@
     "source_coverage": [
       {
         "source": "app/src/main/generated/baselineProfiles/startup-prof.txt",
-        "surface": "Generated Startup Profile covering cold start to the chat list and cold inbound share from the two fresh startup journeys so startup DEX layout stays compact, regenerated when the nightly drift check finds more than 10% of the app's method rules stale",
+        "surface": "Generated Startup Profile covering cold start to the chat list and cold inbound share from the two fresh startup journeys so stale startup code does not take space in the startup DEX files, regenerated when the nightly drift check finds more than 10% of the app's method rules stale, with no earlier startup rules carried over",
         "anchor": "Ldev/ipf/whitenoise/android/MainActivity;",
         "test_ids": [
           "INT-010"

@@ -10,14 +10,6 @@
         "test_ids": [
           "GRP-034"
         ]
-      },
-      {
-        "surface": "Reviewed group action context: R.string.make_admin",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.make_admin",
-        "test_ids": [
-          "GRP-034"
-        ]
       }
     ],
     "source_coverage": [
@@ -30,27 +22,36 @@
         ]
       },
       {
-        "surface": "Profile promotion result: toast_admin_added",
+        "surface": "Use the shared fallback for profile invitation failures",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.toast_admin_added",
+        "anchor": "inviteFailureDetail(",
+        "test_ids": [
+          "GRP-034",
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Background profile group invites: startProfileGroupInvites",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
+        "anchor": "fun WhiteNoiseAppState.startProfileGroupInvites(",
         "test_ids": [
           "GRP-034"
         ]
       },
       {
-        "surface": "Profile promotion failure: toast_couldnt_update_admin",
+        "surface": "Pending invites and running Add to groups operations leave their groups out of Add to groups",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.toast_couldnt_update_admin",
+        "anchor": "fun WhiteNoiseAppState.groupsInvitingProfile(",
         "test_ids": [
-          "GRP-034"
+          "GRP-055"
         ]
       },
       {
-        "surface": "Profile invite failure fallback detail: error_try_again",
+        "surface": "Profile invite failure after an account switch: toast_couldnt_add_members",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.error_try_again",
+        "anchor": "R.string.toast_couldnt_add_members",
         "test_ids": [
-          "GRP-034"
+          "GRP-070"
         ]
       }
     ]

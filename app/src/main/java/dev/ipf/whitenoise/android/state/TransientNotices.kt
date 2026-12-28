@@ -23,13 +23,15 @@ internal class TransientNotices(
 
     fun partial(): TransientNotice? = retained?.takeIf { it.owner == currentOwner() }?.notice
 
+    /** Stores the notice and its optional accessibility-only detail for the current host. */
     fun publish(
         title: AppText,
         detail: AppText?,
         kind: TransientNoticeKind,
         conversation: ConversationNoticeDestination? = null,
+        announcementDetail: AppText? = null,
     ): TransientNotice {
-        val notice = TransientNotice(++transientNoticeSequence, title, detail, conversation, kind)
+        val notice = TransientNotice(++transientNoticeSequence, title, detail, conversation, kind, announcementDetail)
         if (kind == TransientNoticeKind.Partial) {
             retained = RetainedPartialNotice(currentOwner(), notice)
         } else {

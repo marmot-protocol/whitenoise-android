@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
 import dev.ipf.whitenoise.android.state.openNativeAttachment
 import kotlinx.coroutines.Dispatchers

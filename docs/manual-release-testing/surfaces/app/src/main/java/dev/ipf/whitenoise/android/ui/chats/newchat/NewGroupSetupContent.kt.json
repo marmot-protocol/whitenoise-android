@@ -323,6 +323,14 @@
         "test_ids": [
           "NCH-002"
         ]
+      },
+      {
+        "surface": "Initial co-admin switch on Set Up Group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupContent.kt",
+        "anchor": "SelectedMemberRoleControl(",
+        "test_ids": [
+          "NCH-002"
+        ]
       }
     ],
     "source_coverage": [

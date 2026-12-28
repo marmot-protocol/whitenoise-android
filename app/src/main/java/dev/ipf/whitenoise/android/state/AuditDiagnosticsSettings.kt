@@ -86,6 +86,7 @@ internal class AuditDiagnosticsSettings(
     suspend fun refreshRetention() =
         retentionLock.withLock {
             retention = runCatchingCancellable { loadRetention() }
+            if (retention?.isSuccess == true) retentionSaveFailed = false
         }
 
     /** Updates the displayed value only after MDK returns the stored policy. */

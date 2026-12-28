@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AgentItemStateFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -11,8 +10,10 @@ import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
+import dev.ipf.whitenoise.android.ui.mdDoc
 import org.json.JSONObject
 
 /** Real marmot-agents sessions as the timeline rows MDK hands an app. */
@@ -115,8 +116,7 @@ internal object AgentRecordingFixtures {
             item: AgentItemFfi?,
         ): Int {
             val record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                StateRecords.messageRecord(
                     messageIdHex = "%064x".format(next),
                     direction = if (sender == VIEWER_ID) "sent" else "received",
                     groupIdHex = GROUP_ID,
@@ -125,10 +125,7 @@ internal object AgentRecordingFixtures {
                     contentTokens = document,
                     kind = kind,
                     tags = tags.map { MessageTagFfi(it) },
-                    sticker = null,
                     sourceEpoch = 1uL,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
                     recordedAt = BASE_TIME + next.toULong(),
                     receivedAt = BASE_TIME + next.toULong(),
                 )
@@ -145,9 +142,7 @@ internal object AgentRecordingFixtures {
 
     /** A Markdown document holding [text] as one plain paragraph, or nothing when it is empty. */
     private fun plainDocument(text: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
+        mdDoc(
             blocks =
                 if (text.isEmpty()) {
                     emptyList()

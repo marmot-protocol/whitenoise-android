@@ -59,8 +59,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The production Links tab lists only links the chat's link check accepts, and opens them only after the chat's
@@ -140,6 +142,7 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://xn--bcher-kva.example/path", launchedUrl())
     }
 
+    /** A retained link opens the same warning as in chat, with its whole destination and no message to go to. */
     @Test fun retainedLinkShowsNativeWarningAndTheWholeDestination() {
         val host = MarkdownLinkDisplayHostFfi("xn--bcher-kva.example", "bücher.example")
         val destination = "https://${host.ascii}/" + "long-path/".repeat(60) + "last-segment"
@@ -161,7 +164,7 @@ class MediaLibraryLinkOpenCoverageTest {
         val tiles =
             emptySharedMediaTiles().copy(
                 urls = listOf(entry),
-                urlSections = listOf(MediaMonthSection(0, listOf(IndexedValue(0, entry)))),
+                urlSections = listOf(MediaMonthSection(0, listOf(IndexedValue(0, entry)), ZoneId.systemDefault())),
             )
         composeRule.setUiOtherContent {
             UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
@@ -238,6 +241,8 @@ class MediaLibraryLinkOpenCoverageTest {
                 composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText("Shared in chat").performClick()
+            // Polling the latch alone doesn't deliver the state change to composition.
+            composeRule.waitForIdle()
             composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
             composeRule.onNodeWithText("new.example").assertIsDisplayed()
             val loading = "Loading shared content…"
@@ -293,6 +298,8 @@ class MediaLibraryLinkOpenCoverageTest {
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
 
             composeRule.runOnIdle { attachmentCategories = emptySet() }
+            // Polling the latch alone doesn't deliver the state change to composition.
+            composeRule.waitForIdle()
             composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
             composeRule.onNodeWithText("new.example").assertIsDisplayed()
             pages.releaseFullRead.countDown()
@@ -309,6 +316,34 @@ class MediaLibraryLinkOpenCoverageTest {
             assertEquals(2, pages.headReadCount)
         } finally {
             pages.close()
+            controller.onCleared()
+        }
+    }
+
+    /** Details must look again once its only known link expires, or a retained link would stay missing. */
+    @Test fun expiryOfTheOnlyDetailsLinkReadsTheNewestPageAgain() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val newestPageReads = AtomicInteger()
+        fixture.onTimelineMessages = {
+            // Set the deadline during the read so a slow start can't deliver a link that has already expired.
+            val expiresAt =
+                (System.currentTimeMillis() / 1_000L + 2L).toULong().takeIf { newestPageReads.incrementAndGet() == 1 }
+            val link =
+                record(group.groupIdHex, "01", 10uL, expiresAt = expiresAt)
+                    .copy(contentTokens = mdParagraphDoc(mdAutolink("https://disappearing.example/page")))
+            TimelinePageFfi(listOf(link), hasMoreBefore = false, hasMoreAfter = false)
+        }
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state) {} }
+            composeRule.waitUntil(10_000) {
+                composeRule.waitForIdle()
+                newestPageReads.get() == 2
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
             controller.onCleared()
         }
     }

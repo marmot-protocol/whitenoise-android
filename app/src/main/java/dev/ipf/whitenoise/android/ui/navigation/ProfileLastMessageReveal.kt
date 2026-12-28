@@ -7,7 +7,8 @@ import dev.ipf.whitenoise.android.ui.conversation.canonicalMessageId
 
 /**
  * The open context for a conversation opened from the profile sheet. A group-context profile's
- * latest-message row supplies [focusMessageId] (#4892); every other profile action opens plainly.
+ * latest-message row supplies [focusMessageId] (#4892). An [existingDirectChat] opens with the same
+ * initial transcript reveal as a Chats row.
  * The request id continues [previousFocusRequestId], the id series of the currently open context,
  * exactly like [MainShellStateHolder]'s list opens: a separate counter would collide with search
  * opens in the same mounted chat, and the focus effect would never rerun. Continuing the series
@@ -16,9 +17,10 @@ import dev.ipf.whitenoise.android.ui.conversation.canonicalMessageId
 internal fun profileConversationOpenContext(
     focusMessageId: String?,
     previousFocusRequestId: Long,
+    existingDirectChat: Boolean = false,
 ): ConversationOpenContext =
     if (focusMessageId == null) {
-        ConversationOpenContext()
+        ConversationOpenContext(chatListOpen = existingDirectChat)
     } else {
         ConversationOpenContext(
             focusMessageId = canonicalMessageId(focusMessageId),
@@ -52,57 +54,108 @@ internal fun MainShellStateHolder.profileOpenGroupAction(
                 profileConversationOpenContext(
                     focusMessageId,
                     selectedChatOpenContext.value.focusMessageRequestId,
+                    existingDirectChat = !justCreated && item.isDm(),
                 ),
             )
-        surfaceState.revealForProfileJump(this@profileOpenGroupAction, target, focusMessageId)
+        val returnsToDetails = surfaceState.revealForProfileOpen(this@profileOpenGroupAction, target, focusMessageId)
         dispatchShellNav(ShellNavEvent.OpenConversation(target))
+        // Only now, since bringing back a hidden chat forgets the return an earlier jump left pending.
+        if (returnsToDetails) surfaceState.returnToGroupDetailsOnBack.value = true
         clearPresentedProfile()
     }
 
-/** Whether a profile last-message jump must reveal the transcript and offer a return to group details. */
-internal data class ProfileLastMessageReveal(
+/** Transcript and Back behavior when a profile opens a conversation that is already selected. */
+internal data class ProfileConversationReveal(
     val revealTranscript: Boolean,
     val returnToGroupDetails: Boolean,
 )
 
 /**
- * The roster case (#4892): the jump targets the conversation already open underneath group
- * details, so the transcript must be revealed and Back must return to those details. A bubble
- * profile (details closed), another chat, or a plain profile open needs neither.
+ * The shell retains a same-chat details stack. Reveal the transcript for an existing DM's Message
+ * action, and preserve the return to details only for the focused roster jump (#4892).
  */
-internal fun profileLastMessageReveal(
+internal fun profileConversationReveal(
     current: ShellRoute.Conversation?,
     target: ShellRoute.Conversation,
     detailsOpen: Boolean,
     focusMessageId: String?,
-): ProfileLastMessageReveal {
-    val reveal =
-        focusMessageId != null &&
-            detailsOpen &&
-            current?.isSameChat(target.accountRef, target.groupIdHex) == true
-    return ProfileLastMessageReveal(revealTranscript = reveal, returnToGroupDetails = reveal)
+): ProfileConversationReveal {
+    val sameChat = current?.isSameChat(target.accountRef, target.groupIdHex) == true
+    val rosterJump = sameChat && detailsOpen && focusMessageId != null
+    return ProfileConversationReveal(
+        revealTranscript = rosterJump || (sameChat && target.open.chatListOpen),
+        returnToGroupDetails = rosterJump,
+    )
 }
 
 /**
- * Reveals the transcript for a profile last-message jump before its conversation opens (#4892):
- * closes details/composer settings on the shared surface, arms the one-shot return to group
- * details, and drops any chat-details sub-screens first so the open cannot retain them.
+ * Reveals an already-selected transcript before its profile open can retain detail sub-screens. Returns whether Back
+ * then goes to the details it covered.
  */
-internal fun ConversationSurfaceState.revealForProfileJump(
+private fun ConversationSurfaceState.revealForProfileOpen(
     holder: MainShellStateHolder,
     target: ShellRoute.Conversation,
     focusMessageId: String?,
-) {
+): Boolean {
     val decision =
-        profileLastMessageReveal(
+        profileConversationReveal(
             current = conversationRoot(holder.shellNavigator.stack),
             target = target,
             detailsOpen = showDetails.value,
             focusMessageId = focusMessageId,
         )
-    if (!decision.revealTranscript) return
+    if (!decision.revealTranscript) return false
+    revealTranscript(holder)
+    returnToGroupDetailsOnBack.value = false
+    return decision.returnToGroupDetails
+}
+
+/**
+ * Shows the transcript when [event] asks for the chat that is already open but hidden, or jumps to a message in it. The
+ * chat itself was asked for, not the details it was left on. A visible chat asked for without a message stays as it is.
+ */
+internal fun MainShellStateHolder.revealRequestedTranscript(event: ShellNavEvent) {
+    val target = event.requestedConversation ?: return
+    val open = conversationRoot(shellNavigator.stack)
+    if (open?.isSameChat(target.accountRef, target.groupIdHex) != true) return
+    val hidden = paneStops.conversationHidden
+    // The support chat passes the open context on, so only another one asks for a message.
+    val jumpsToMessage =
+        event is ShellNavEvent.JumpToConversation && target.open.focusMessageId != null && target.open != open.open
+    when {
+        // The event itself replaces every screen above the chat, so the route changes once.
+        event is ShellNavEvent.CommitNotificationRoute -> if (hidden) paneStops.openSurface?.closeSettings()
+        hidden || jumpsToMessage -> revealOpenTranscript()
+    }
+    if (hidden) forgetDetailsReturn()
+}
+
+/** Brings the open chat back on its transcript when the list hides it. Beside the list the chat stays as it is. */
+internal fun MainShellStateHolder.revealHiddenConversation() {
+    if (!paneStops.conversationHidden) return
+    revealOpenTranscript()
+    forgetDetailsReturn()
+    paneStops.revealConversation()
+}
+
+/** Back from a chat that was asked for anew leaves it, instead of the details an earlier jump came from. */
+private fun MainShellStateHolder.forgetDetailsReturn() {
+    paneStops.openSurface?.returnToGroupDetailsOnBack?.value = false
+}
+
+/** Shows the open chat's transcript in place of whatever covers it. */
+internal fun MainShellStateHolder.revealOpenTranscript() {
+    paneStops.openSurface?.revealTranscript(this)
+}
+
+/** Shows the open chat's transcript in place of its details, composer settings and chat-details sub-screens. */
+internal fun ConversationSurfaceState.revealTranscript(holder: MainShellStateHolder) {
+    closeSettings()
+    holder.dispatchShellNav(ShellNavEvent.CloseChatDetailsScreens)
+}
+
+/** Closes the chat's details and composer settings, which cover its transcript without being routes. */
+private fun ConversationSurfaceState.closeSettings() {
     showDetails.value = false
     showComposerSettings.value = false
-    returnToGroupDetailsOnBack.value = true
-    holder.dispatchShellNav(ShellNavEvent.CloseChatDetailsScreens)
 }

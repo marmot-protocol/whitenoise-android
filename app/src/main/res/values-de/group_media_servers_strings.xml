@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_media_servers">Medienserver</string>
+    <plurals name="group_media_server_count">
+        <item quantity="one">%1$d Server</item>
+        <item quantity="other">%1$d Server</item>
+    </plurals>
+    <string name="group_media_servers_none">Keine</string>
+    <string name="group_media_servers_intro">Verschlüsselte Medien werden der Reihe nach auf diese Server hochgeladen.</string>
+    <string name="group_media_servers_tap_to_load">Eigene Server laden erst beim Antippen.</string>
+    <string name="group_media_servers_section">Server</string>
+    <string name="group_media_server_number">Medienserver %1$d</string>
+    <string name="group_media_servers_text_only">Diese Gruppe wurde ohne Medienserver erstellt und kann keine Fotos oder Dateien teilen.</string>
+    <string name="group_media_servers_empty">Keine Medienserver konfiguriert.</string>
+    <string name="group_media_servers_admin_title">Admins verwalten diese Server</string>
+    <string name="group_media_servers_member_detail">Nur Admins können Medienserver ändern.</string>
+    <string name="group_media_servers_edit">Server bearbeiten</string>
+    <string name="group_media_servers_address">Serveradresse</string>
+    <string name="group_media_servers_add">Server hinzufügen</string>
+    <string name="group_media_servers_remove">Server %1$d entfernen</string>
+    <string name="group_media_servers_use_defaults">Standardserver verwenden</string>
+    <string name="group_media_servers_limit">Bis zu 16 Server</string>
+    <string name="group_media_servers_last">Eine Gruppe braucht mindestens einen Server</string>
+    <string name="group_media_servers_saving">Wird gespeichert…</string>
+    <string name="group_media_servers_error_https">Verwende eine https://-Adresse</string>
+    <string name="group_media_servers_error_invalid">Gib eine gültige Serveradresse ein</string>
+    <string name="group_media_servers_error_duplicate">Dieser Server ist bereits in der Liste</string>
+    <string name="group_media_servers_announced_added">Server %1$s hinzugefügt</string>
+    <string name="group_media_servers_announced_removed">Server %1$s entfernt</string>
+    <string name="group_media_servers_confirm_title">Medienserver aktualisieren?</string>
+    <string name="group_media_servers_confirm_message">Gilt nur für neue Medien. Bestehende Medien bleiben, wo sie sind.</string>
+    <string name="group_media_servers_confirm_added">Hinzugefügt: %1$s</string>
+    <string name="group_media_servers_confirm_removed">Entfernt: %1$s</string>
+    <string name="group_media_servers_confirm_reordered">Reihenfolge der Server geändert. Uploads nutzen die Server in der neuen Reihenfolge.</string>
+    <string name="group_media_servers_refused">Eine Serveradresse wurde abgelehnt. Prüfe die https://-Adresse und versuche es erneut.</string>
+    <string name="toast_couldnt_update_group_media_servers">Medienserver konnten nicht aktualisiert werden</string>
+    <string name="explanation_chat_info_media_servers">Zeige oder ändere die Blossom-Server, die verschlüsselte Medien für diese Gruppe speichern.</string>
+</resources>

@@ -2,10 +2,12 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: presentation-selection-autoread-off
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
-- assertVisible: Read messages aloud
 - assertVisible:
-    id: scoped_setting.tts_auto_read.option.false
+    id: chat_info.tts_auto_read
+    checked: true
+- assertNotVisible:
+    id: chat_info.tts_auto_read.reset
 - tapOn:
-    id: scoped_setting.tts_auto_read.option.false
+    id: chat_info.tts_auto_read
 - assertVisible:
     id: presentation.complete

@@ -2,15 +2,9 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -21,45 +15,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
-
-/** Legibility scrim for a footer overlaid on visual media (image/video). */
-@Composable
-private fun MediaScrimFooter(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier
-            .background(Color.Black.copy(alpha = ScrimAlpha.CHIP), RoundedCornerShape(percent = 50))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    ) {
-        content()
-    }
-}
-
-/** Time (+ outgoing status) overlaid on the bottom-right of a visual-media bubble. */
-@Composable
-internal fun BoxScope.MediaFooterOverlay(
-    timeText: String,
-    showStatus: Boolean,
-    status: MessageStatus,
-) {
-    MediaScrimFooter(
-        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
-    ) {
-        MessageInlineFooter(
-            timeText = timeText,
-            color = Color.White,
-            showStatus = showStatus,
-            status = status,
-            editedLabel = null,
-            onEditedClick = null,
-            statusContainerColor = Color.Black,
-            allowWrap = false,
-        )
-    }
-}
 
 /** Bottom-end edited, timestamp, and outgoing-status chrome. */
 @Composable

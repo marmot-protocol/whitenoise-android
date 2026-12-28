@@ -143,8 +143,14 @@ internal data class ConversationComposerAttachments(
 
     val hasPending: Boolean get() = mediaSlots.isNotEmpty() || documentUris.isNotEmpty() || imageDropImporting
 
-    /** Checks shelf changes made before recomposition as well as native-backed replacement and edits. */
-    fun captureHeldSendOwner(): () -> Boolean {
+    /** Whether Send has to wait for a pasted image or for picks that are not ready; [isReply] waits for them all. */
+    fun holdSend(isReply: Boolean) = imageDropImporting || draftState.blocksSend(mediaSlots, documentUris, isReply)
+
+    /**
+     * Captures the shelf at a Send that waits for its recipients. The result turns false once the picks change, even
+     * before recomposition, or a native-backed replacement, edit or pasted image is still settling.
+     */
+    fun captureWaitingSendOwner(): () -> Boolean {
         val media = mediaSlots
         val documents = documentUris
         val settlement = draftState.captureSendSettlement()

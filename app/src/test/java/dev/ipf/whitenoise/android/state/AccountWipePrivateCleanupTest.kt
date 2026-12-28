@@ -146,7 +146,7 @@ class AccountWipePrivateCleanupTest {
     private fun verifyFirstRunWipe(
         owner: String,
         completed: Boolean,
-    ) = runBlocking {
+    ) = runMainLooperTest {
         cleanupCompleted = completed
         val state = appState()
         state.firstRunChats.recordCreated(owner, "Linden")
@@ -163,7 +163,7 @@ class AccountWipePrivateCleanupTest {
     /** A take the filesystem refuses to delete makes the receipt incomplete and is deleted by the next retry. */
     @Test
     fun failedVoiceDraftDeletionPreventsACleanReceiptAndIsRetried() =
-        runBlocking {
+        runMainLooperTest {
             val removed = saveVoiceDraft(WIPED)
             val retained = saveVoiceDraft(SURVIVING)
             val chatDirectory = checkNotNull(removed.parentFile)
@@ -186,7 +186,7 @@ class AccountWipePrivateCleanupTest {
     /** A share original the filesystem refuses to delete keeps its lease and makes the receipt incomplete. */
     @Test
     fun failedInboundShareCleanupPreventsACleanReceipt() =
-        runBlocking {
+        runMainLooperTest {
             val files = PrivateShareFiles(context)
             val uri = stagedFile(files, account(WIPED).accountIdHex)
             val root = File(context.noBackupFilesDir, "inbound-share-files")
@@ -453,14 +453,14 @@ class AccountWipePrivateCleanupTest {
     /** A failed editor-session persistence keeps WipeReport incomplete, retries, and preserves surviving leases. */
     @Test
     fun failedEditorSessionRemovalPreventsACleanReceiptAndRetriesWhilePreservingSurvivingAccountSources() =
-        runBlocking {
+        runMainLooperTest {
             verifyFailedEditorWipeCleanupRetries(failSessionRemoval = true, failSourceReconcile = false)
         }
 
     /** A failed source-lease reconciliation keeps WipeReport incomplete, retries, and preserves surviving leases. */
     @Test
     fun failedEditorSourceReconciliationPreventsACleanReceiptAndRetriesWhilePreservingSurvivingAccountSources() =
-        runBlocking {
+        runMainLooperTest {
             verifyFailedEditorWipeCleanupRetries(failSessionRemoval = false, failSourceReconcile = true)
         }
 

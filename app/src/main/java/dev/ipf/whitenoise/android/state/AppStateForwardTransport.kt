@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.UnverifiedForwardException
 import dev.ipf.whitenoise.android.media.readWithin
 import dev.ipf.whitenoise.android.media.requireForwardable
+import dev.ipf.whitenoise.android.media.requireForwardableLocalOnly
 import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedDiskClaims
 import dev.ipf.whitenoise.android.ui.conversation.media.fileUploadCopyBytes
@@ -80,22 +81,27 @@ internal fun WhiteNoiseAppState.forwardTransport(
                     groupIdHex = sourceGroupIdHex,
                     messageIdHex = sourceMessageIdHex,
                     attachmentIndex = source.attachmentIndex,
+                    sourceMessageIdHex = source.nativeSourceMessageIdHex,
                 )
             return diagnostics.span({}, ForwardDiagnostics::sourceReady) {
-                materializeForwardAttachment(
-                    source = source,
-                    resolveAuthoritativeReference = {
-                        requireSourceAccount()
-                        diagnostics.span({}, ForwardDiagnostics::sourceReferenceResolved) {
-                            resolveAttachmentReference(request).also { requireSourceAccount() }
-                        }
-                    },
-                    downloadPlaintext = { reference ->
-                        requireSourceAccount()
-                        materializeAttachmentPlaintextIsolated(request, reference, diagnostics)
-                            .also { requireSourceAccount() }
-                    },
-                )
+                if (source.reference == null) {
+                    materializeLocalOnlyForwardAttachment(request, diagnostics).also { requireSourceAccount() }
+                } else {
+                    materializeForwardAttachment(
+                        source = source,
+                        resolveAuthoritativeReference = {
+                            requireSourceAccount()
+                            diagnostics.span({}, ForwardDiagnostics::sourceReferenceResolved) {
+                                resolveAttachmentReference(request).also { requireSourceAccount() }
+                            }
+                        },
+                        downloadPlaintext = { reference ->
+                            requireSourceAccount()
+                            materializeAttachmentPlaintextIsolated(request, reference, diagnostics)
+                                .also { requireSourceAccount() }
+                        },
+                    )
+                }
             }
         }
 
@@ -192,16 +198,7 @@ internal fun WhiteNoiseAppState.forwardTransport(
                     account,
                     targetGroupIdHex,
                     MediaUploadRequestFfi(
-                        attachments =
-                            message.attachments.map { attachment ->
-                                MediaUploadAttachmentRequestFfi(
-                                    fileName = attachment.fileName,
-                                    mediaType = attachment.mediaType,
-                                    plaintext = attachment.plaintextBytes,
-                                    dim = attachment.dim,
-                                    thumbhash = attachment.thumbhash,
-                                )
-                            },
+                        attachments = message.attachments.map(PendingAttachment::toUploadItem),
                         caption = message.caption,
                         send = false,
                         blossomServer = null,
@@ -230,14 +227,15 @@ internal fun WhiteNoiseAppState.forwardTransport(
                 if (lockRequestedAtMs != null) diagnostics?.commitLockAcquired(lockRequestedAtMs)
                 for (messageIndex in startIndex until messages.size) {
                     currentCoroutineContext().ensureActive()
-                    onBeforeMessagePublished(messageIndex)
                     requireDestinationAccount()
                     val message = messages[messageIndex]
                     val references = uploadedReferences[messageIndex].orEmpty()
                     if (message is PreparedForwardMessage.Media) {
                         check(references.isNotEmpty()) { "missing destination media references" }
                     }
-                    publishOne(targetGroupIdHex, messageIndex, message, references, clientTokenFor(messageIndex))
+                    publishOne(targetGroupIdHex, messageIndex, message, references, clientTokenFor(messageIndex)) {
+                        onBeforeMessagePublished(messageIndex)
+                    }
                     requireDestinationAccount()
                     onMessagePublished(messageIndex)
                 }
@@ -249,14 +247,19 @@ internal fun WhiteNoiseAppState.forwardTransport(
          * the deadline can stop waiting while a blocking native call is still running. The publish span covers
          * admission and engine handoff, with admission timed on its own. A healthy forward never asks for
          * convergence, matching the attachment fixture's contract; stalled and rejected publishes are resolved from
-         * the token's status instead.
+         * the token's status instead. [beforeAdmission] runs on the native lane right before a new admission's call,
+         * so a message MDK already owns is counted as sent and a deadline that passes while the admission waits for
+         * the lane still stops it. It also runs before a rejected token is reported, so a message that was never sent
+         * reports its passed deadline first (#6383).
          */
+        @Suppress("LongParameterList")
         private suspend fun publishOne(
             targetGroupIdHex: String,
             messageIndex: Int,
             message: PreparedForwardMessage,
             references: List<MediaAttachmentReferenceFfi>,
             token: String,
+            beforeAdmission: () -> Unit,
         ) {
             val admissionStartedAtMs = diagnostics?.startSpan()
             diagnostics.span(ForwardDiagnostics::publishStart, ForwardDiagnostics::publishReturn) {
@@ -265,34 +268,19 @@ internal fun WhiteNoiseAppState.forwardTransport(
                     token = token,
                     probe = { detachedNative { localSendStatus(account, targetGroupIdHex, token) } },
                     beforeAdmit = ::requireDestinationAccount,
-                    admit = { detachedNative { admit(targetGroupIdHex, message, references, token) } },
+                    beforeRejection = beforeAdmission,
+                    admit = {
+                        detachedNative {
+                            beforeAdmission()
+                            admitForward(account, targetGroupIdHex, message, references, token)
+                        }
+                    },
                     onAdmitted = {
                         if (admissionStartedAtMs != null) diagnostics?.admissionAccepted(admissionStartedAtMs)
                     },
                 )
             }
         }
-
-        /** Admits [message] to [targetGroupIdHex] under [token] through MDK's matching token-bound send. */
-        private suspend fun MarmotInterface.admit(
-            targetGroupIdHex: String,
-            message: PreparedForwardMessage,
-            references: List<MediaAttachmentReferenceFfi>,
-            token: String,
-        ): LocalSendAcceptanceFfi =
-            when (message) {
-                is PreparedForwardMessage.Text ->
-                    sendTextWithClientToken(account, targetGroupIdHex, message.text, token)
-                is PreparedForwardMessage.Media ->
-                    sendPreparedMediaWithClientToken(
-                        account,
-                        targetGroupIdHex,
-                        references,
-                        message.caption,
-                        token,
-                        null,
-                    )
-            }
 
         /** Runs short status/admission [block] on `marmotIo` outside this coroutine so cancel never blocks on it. */
         private suspend fun <T> detachedNative(block: suspend MarmotInterface.() -> T): T =
@@ -301,6 +289,38 @@ internal fun WhiteNoiseAppState.forwardTransport(
                 .await()
     }
 }
+
+/** Admits [message] to [targetGroupIdHex] for [account] under [token] through MDK's matching token-bound send. */
+private suspend fun MarmotInterface.admitForward(
+    account: String,
+    targetGroupIdHex: String,
+    message: PreparedForwardMessage,
+    references: List<MediaAttachmentReferenceFfi>,
+    token: String,
+): LocalSendAcceptanceFfi =
+    when (message) {
+        is PreparedForwardMessage.Text ->
+            sendTextWithClientToken(account, targetGroupIdHex, message.text, token)
+        is PreparedForwardMessage.Media ->
+            sendPreparedMediaWithClientToken(
+                account,
+                targetGroupIdHex,
+                references,
+                message.caption,
+                token,
+                null,
+            )
+    }
+
+/** Converts one materialized attachment into MDK's in-memory upload request item. */
+private fun PendingAttachment.toUploadItem() =
+    MediaUploadAttachmentRequestFfi(
+        fileName = fileName,
+        mediaType = mediaType,
+        plaintext = plaintextBytes,
+        dim = dim,
+        thumbhash = thumbhash,
+    )
 
 /**
  * Materializes one attachment's plaintext for forwarding without joining the
@@ -371,12 +391,42 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
 }
 
 /**
+ * Materializes a local-only retained slot whose wire descriptor was rejected (such as a legacy locator-less
+ * `imeta` tag) strictly from MarmotKit's owner-scoped retained store. Never falls back to network downloads
+ * or unverified host caches, and derives MIME and filename solely from MDK's byte verification.
+ */
+internal suspend fun WhiteNoiseAppState.materializeLocalOnlyForwardAttachment(
+    request: AttachmentTransferRequest,
+    diagnostics: ForwardDiagnostics? = null,
+    readRetained: suspend (AttachmentTransferRequest) -> ForwardPlaintext? = {
+        localOnlyPlaintext(it)
+    },
+): PendingAttachment {
+    val lookupStartedAtMs = diagnostics?.startSpan()
+    val retained = readRetained(request)
+    if (lookupStartedAtMs != null) {
+        diagnostics?.sourceLookup(
+            hit = retained != null,
+            startedAtMs = lookupStartedAtMs,
+            native = retained != null,
+        )
+    }
+    return (retained ?: throw AttachmentReferenceNotReadyException()).prepareLocalOnly()
+}
+
+/**
  * Copies MarmotKit's verified retained plaintext for one attachment into a private buffer, or null when absent. The
  * open carries the forward's cap, so an attachment declaring more is refused without being copied into a lease.
  */
 private suspend fun WhiteNoiseAppState.retainedForwardPlaintext(request: AttachmentTransferRequest): ForwardPlaintext? {
     val maxBytes = ConversationController.MEDIA_RETAINED_MAX_BYTES
     return readRetainedForwardPlaintext(maxBytes) { openNativeAttachment(request, maxBytes) }
+}
+
+/** Copies MarmotKit's verified retained plaintext for a local-only slot without a parsed remote descriptor. */
+private suspend fun WhiteNoiseAppState.localOnlyPlaintext(request: AttachmentTransferRequest): ForwardPlaintext? {
+    val maxBytes = ConversationController.MEDIA_RETAINED_MAX_BYTES
+    return readLocalOnlyRetainedPlaintext(maxBytes) { openNativeAttachment(request, maxBytes) }
 }
 
 /**
@@ -396,6 +446,24 @@ internal suspend fun readRetainedForwardPlaintext(
         open()?.useClosingOffMain { lease ->
             val verification = lease.forwardVerification(maxBytes)
             verification.requireForwardable()
+            ForwardPlaintext(lease.readWithin(maxBytes), verification)
+        }
+    } catch (_: AttachmentTooLargeToPresentException) {
+        throw ForwardPayloadTooLargeException()
+    }
+
+/**
+ * Copies an opened retained lease for a local-only rejected-descriptor slot, validating byte-sniffed safety via
+ * [requireForwardableLocalOnly] before copying up to [maxBytes] off the main dispatcher.
+ */
+internal suspend fun readLocalOnlyRetainedPlaintext(
+    maxBytes: Long = ConversationController.MEDIA_RETAINED_MAX_BYTES,
+    open: suspend () -> AttachmentPlaintext?,
+): ForwardPlaintext? =
+    try {
+        open()?.useClosingOffMain { lease ->
+            val verification = lease.forwardVerification(maxBytes)
+            verification.requireForwardableLocalOnly()
             ForwardPlaintext(lease.readWithin(maxBytes), verification)
         }
     } catch (_: AttachmentTooLargeToPresentException) {

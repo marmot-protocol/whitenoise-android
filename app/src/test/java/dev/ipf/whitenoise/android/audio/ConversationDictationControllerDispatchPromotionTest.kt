@@ -191,6 +191,7 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         }
 
+    /** After the handover Cancel, Send and Paste are all refused: one message goes out and none is pasted. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun cancellationAfterDispatchCannotHideOrRepeatTheSend() =
@@ -215,6 +216,7 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
             fixture.controller.send()
             fixture.controller.paste()
 
+            assertEquals("", fixture.drafts.getValue(key()).text)
             assertTrue(fixture.controller.deliveryInProgress)
             assertTrue(fixture.controller.blocksNewRequest)
             assertFalse(fixture.controller.completionActionsEnabled)
@@ -344,8 +346,11 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                     .getLogsForTag("WNDictation")
                     .mapNotNull { DictationDiagnosticSchema.fields(it.msg) }
                     .filter { it["event"] == "send_outcome" }
-            assertEquals(listOf("pending_visible", "durably_accepted"), sendOutcomes.map { it["outcome"] })
-            assertEquals(listOf(sessionId, sessionId), sendOutcomes.map { it["session"] })
+            assertEquals(
+                listOf("handed_over", "pending_visible", "durably_accepted"),
+                sendOutcomes.map { it["outcome"] },
+            )
+            assertEquals(List(3) { sessionId }, sendOutcomes.map { it["session"] })
             assertEquals(0L, sendOutcomes.last()["active_session"])
             assertFalse(fixture.controller.hasDurableSession)
             assertEquals(1, durableStops)
@@ -453,7 +458,7 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                     draft = TextFieldValue("Draft", TextRange(5)),
                     targetValidationScope = this,
                     sendTranscriptIfOriginUnchanged = { request ->
-                        assertTrue(request.beginDispatch())
+                        assertTrue(request.reserveDispatch())
                         if (reject) {
                             request.onDispatchRejectedBeforeTransport()
                             false
@@ -494,7 +499,7 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                     },
                     sendTranscriptIfOriginUnchanged = { request ->
                         sends++
-                        assertTrue(request.beginDispatch())
+                        assertTrue(request.reserveDispatch())
                         request.onDispatchRejectedBeforeTransport()
                         false
                     },

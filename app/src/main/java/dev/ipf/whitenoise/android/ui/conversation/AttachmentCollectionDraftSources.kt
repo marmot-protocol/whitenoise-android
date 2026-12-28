@@ -1,13 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
-import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
-import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionAdmission
@@ -22,11 +20,13 @@ import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.captureDraftSource
 import dev.ipf.whitenoise.android.state.consumeCollectionDraftFiles
 import dev.ipf.whitenoise.android.state.deferRestoredTaggedCaptionCleanup
+import dev.ipf.whitenoise.android.state.isReplyDraftCleanup
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.reconcilePendingAcceptedReplyCleanups
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendOwnedDraftIds
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
@@ -87,7 +87,8 @@ internal enum class CollectionAdmissionResult {
 /**
  * Journals [operation] on IO while keeping Main-confined [canQueue] rechecks on the caller's thread.
  * If the route or caption changed during the IO handoff, the unstarted operation is discarded before
- * settlement so no stale-route send begins and no Compose state is read off-Main.
+ * settlement so no stale-route send begins and no Compose state is read off-Main. [claimHandover] is asked last,
+ * so a send taken back during the journal write is discarded the same way.
  */
 @Suppress("LongParameterList") // Account, upload epoch, operation, admission fence, and Main route guard.
 internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
@@ -96,6 +97,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     operation: AttachmentCollectionOperation,
     admission: CollectionAdmission,
     canQueue: () -> Boolean,
+    claimHandover: () -> Boolean = { true },
 ): CollectionAdmissionResult {
     if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
     val canStart = {
@@ -105,7 +107,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     val started = withContext(Dispatchers.IO) { attachmentCollections.start(operation, admission, canStart) }
     return when {
         !started -> CollectionAdmissionResult.STORAGE_FAILED
-        canQueue() -> CollectionAdmissionResult.ADMITTED
+        canQueue() && claimHandover() -> CollectionAdmissionResult.ADMITTED
         else -> {
             attachmentCollections.discard(operation.id)
             CollectionAdmissionResult.ROUTE_CHANGED
@@ -117,17 +119,26 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
 internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
     account: String,
     controller: ConversationController,
+    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
 ) {
     val group = controller.group
     if (!group.isRetired && !group.unrecoverable) {
         reconcilePendingAcceptedReplyCleanups(account, group.groupIdHex)
-        restoreCollectionOperations(account, group.groupIdHex, readable = { canReadCollectionUri(appContext, it) })
+        restoreCollectionOperations(
+            account,
+            group.groupIdHex,
+            readable = { canReadCollectionUri(appContext, it) },
+            providerReadTimeoutMs = providerReadTimeoutMs,
+        )
+        dropEarlySendRows(account, group.groupIdHex)
     }
 }
 
 /**
  * Original draft IDs the composer shelf must not offer: those covered by a collection or awaiting a single-send
- * acceptance lookup, and those a send of this chat still owns in this process.
+ * acceptance lookup, and those a send of this chat still owns in this process. A reply keeps its picks on the shelf
+ * until acceptance, so its cleanup record hides only originals MDK accepted and Android has not yet removed. A send
+ * that took photos early may have no draft row for one, so it hides that photo's pick by the pick's own id.
  */
 internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
     account: String,
@@ -136,10 +147,14 @@ internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
     attachmentCollections.operations.value.values
         .filter { it.accountRef == account && it.groupIdHex == group }
         .flatMapTo(HashSet()) { operation ->
-            operation.items.mapNotNull { item ->
-                item.storedDraft?.attachmentId.takeUnless {
-                    item.state == CollectionItemState.SKIPPED ||
-                        item.state == CollectionItemState.CANCELLED
+            if (operation.isReplyDraftCleanup) {
+                operation.pendingDraftFiles.map { it.attachmentId }
+            } else {
+                operation.items.mapNotNull { item ->
+                    (item.storedDraft?.attachmentId ?: operation.earlyPickId(item)).takeUnless {
+                        item.state == CollectionItemState.SKIPPED ||
+                            item.state == CollectionItemState.CANCELLED
+                    }
                 }
             }
         } + sendOwnedDraftIds(account, group)
@@ -195,7 +210,7 @@ internal suspend fun ownCollectionDraftSources(
             if (body == null || descriptor == null) {
                 item.copy(storedDraft = body?.captureDraftSource())
             } else {
-                val target = files.fileFor(context, operation, index, collectionDraftSuffix(body))
+                val target = files.fileFor(context, operation, index, heldSuffix(body.mediaType))
                 item.copy(
                     uri =
                         copyStoredCollectionItem(
@@ -234,8 +249,18 @@ private suspend fun copyStoredCollectionItem(
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target, name).toString()
 }
 
-/** Gives the private file a filesystem-safe suffix independent of its display name. */
-private fun collectionDraftSuffix(pending: PendingAttachment): String {
-    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(pending.mediaType)
-    return sharedPlaintextSuffix(extension?.let { "body.$it" } ?: "body.bin")
-}
+/** Journals [operation] for [request], whose owner can take the send back until this admission succeeds. */
+internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
+    request: CollectionSendRequest,
+    operation: AttachmentCollectionOperation,
+    sessionEpoch: Long,
+    admission: CollectionAdmission,
+): CollectionAdmissionResult =
+    admitCollectionOperation(
+        operation.accountRef,
+        sessionEpoch,
+        operation,
+        admission,
+        request.sendAdmission.canQueue,
+        request.sendAdmission.handover::claim,
+    )

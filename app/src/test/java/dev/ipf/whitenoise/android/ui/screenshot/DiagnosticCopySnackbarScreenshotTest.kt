@@ -3,14 +3,10 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,13 +15,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -52,14 +45,17 @@ class DiagnosticCopySnackbarScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
     }
 
+    /** Renders the copyable diagnostic snackbar at [fontScale] and captures its snapshot. */
     private fun capture(
         fontScale: Float,
         fileSuffix: String,
         rtl: Boolean = false,
     ) {
-        composeRule.setContent {
+        composeRule.setScaledSurface(
+            look = ShotsLook(fontScale = fontScale, rtl = rtl),
+            modifier = Modifier.fillMaxSize().testTag(SCREEN_TAG),
+        ) {
             val hostState = remember { SnackbarHostState() }
-            val density = LocalDensity.current
             val message =
                 listOf(
                     stringResource(R.string.media_couldnt_open),
@@ -77,20 +73,11 @@ class DiagnosticCopySnackbarScreenshotTest : ShotsComposeV2Test() {
                     ),
                 )
             }
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(modifier = Modifier.fillMaxSize().testTag(SCREEN_TAG)) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            WhiteNoiseSnackbarHost(
-                                hostState = hostState,
-                                modifier = Modifier.align(Alignment.TopCenter),
-                            )
-                        }
-                    }
-                }
+            Box(modifier = Modifier.fillMaxSize()) {
+                WhiteNoiseSnackbarHost(
+                    hostState = hostState,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
         }
         composeRule.onNodeWithContentDescription("Copy").assertIsDisplayed()

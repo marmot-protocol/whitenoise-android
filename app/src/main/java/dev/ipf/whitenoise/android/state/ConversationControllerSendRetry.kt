@@ -14,8 +14,6 @@ internal suspend fun ConversationController.retryFailedMediaSend(
     current: TimelineMessage,
 ) {
     if (recoverCollectionRetry(account, key, current)) return
-    // The failed bubble's explicit Retry is a new send intent. Media still checks the current model before publishing.
-    retainedMediaUploads.get(key)?.releasedModelChoices = null
     val mediaOrder = retriedTimelineOrder(current.timelineOrder) { nextOptimisticTimelineOrder() }
     val mediaTempId = current.record.messageIdHex
     optimisticMessages[key] =

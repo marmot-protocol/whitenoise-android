@@ -13,6 +13,14 @@
         ]
       },
       {
+        "surface": "SupportRelayCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SupportScreen.kt",
+        "anchor": "fun SupportRelayCallout(",
+        "test_ids": [
+          "SET-018"
+        ]
+      },
+      {
         "surface": "SupportScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SupportScreen.kt",
         "anchor": "fun SupportScreen(",
@@ -142,6 +150,14 @@
         "anchor": "R.string.explanation_organize_support_start",
         "test_ids": [
           "SET-057"
+        ]
+      },
+      {
+        "surface": "Support keeps the account's relay warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SupportScreen.kt",
+        "anchor": "rememberRelaysOverdue(appState)",
+        "test_ids": [
+          "ONB-003"
         ]
       }
     ]

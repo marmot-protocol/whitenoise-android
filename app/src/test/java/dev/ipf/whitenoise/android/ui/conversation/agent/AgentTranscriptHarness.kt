@@ -2,12 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -15,9 +10,12 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
+import dev.ipf.whitenoise.android.state.RuntimeEventStream
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openRuntimeEventStream
+import dev.ipf.whitenoise.android.ui.conversation.conversationTestGroup
 import kotlinx.coroutines.runBlocking
 
 /** An account, the agent's profile name and a verified roster for transcript screenshots. */
@@ -36,7 +34,7 @@ internal class AgentTranscriptHarness {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence()),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { it },
                 accounts =
                     listOf(
@@ -59,18 +57,34 @@ internal class AgentTranscriptHarness {
         return state
     }
 
-    /** A chat with the agent alone, or a group where another person is present too. */
+    /**
+     * A chat with the agent alone, or a group where another person is present too. A [direct] chat with the agent alone
+     * is unnamed, so it presents as a direct message. [moreAgents] are members as well, and runtime changes come from
+     * [events] when given.
+     */
     fun controller(
         appState: WhiteNoiseAppState,
         group: Boolean,
+        direct: Boolean = false,
+        moreAgents: List<String> = emptyList(),
+        events: (() -> RuntimeEventStream)? = null,
     ): ConversationController {
         val memberIds =
-            listOfNotNull(AgentRecordingFixtures.VIEWER_ID, AgentRecordingFixtures.AGENT_ID, OTHER_ID.takeIf { group })
+            listOf(AgentRecordingFixtures.VIEWER_ID, AgentRecordingFixtures.AGENT_ID) +
+                listOfNotNull(OTHER_ID.takeIf { group }) + moreAgents
         val controller =
             ConversationController(
                 appState = appState,
-                initialGroup = group(if (group) "whitenoise-android" else "Agent"),
+                initialGroup =
+                    group(
+                        when {
+                            group -> "whitenoise-android"
+                            direct -> ""
+                            else -> "Agent"
+                        },
+                    ),
                 groupRosterReader = { _, _ -> roster(memberIds.map(::member)) },
+                runtimeEventStreamOpener = { events?.invoke() ?: appState.openRuntimeEventStream() },
             )
         runBlocking { controller.retryMembers() }
         return controller
@@ -104,59 +118,11 @@ internal class AgentTranscriptHarness {
 
     /** A legacy-profile group record named [name] with encrypted media configured. */
     private fun group(name: String) =
-        AppGroupRecordFfi(
-            groupIdHex = AgentRecordingFixtures.GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
+        conversationTestGroup(
+            groupId = AgentRecordingFixtures.GROUP_ID,
             name = name,
-            description = "",
-            admins = listOf(AgentRecordingFixtures.VIEWER_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.example")),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            reinitialized = false,
-            successorGroupIdHex = null,
-            successorStatus = null,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
+            adminId = AgentRecordingFixtures.VIEWER_ID,
         )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        /** Starts with no saved drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Drops draft writes. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

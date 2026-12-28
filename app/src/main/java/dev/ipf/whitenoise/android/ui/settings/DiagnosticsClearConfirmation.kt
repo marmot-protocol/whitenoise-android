@@ -9,7 +9,6 @@ import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
  * Confirms Diagnostics › Clear (#4097). Clearing drops the in-memory event log for good, so the dialog names that loss
  * and Clear takes the error colour. Cancel keeps every entry. [onDone] closes the dialog either way.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun DiagnosticsClearConfirmation(
     onClear: () -> Unit,

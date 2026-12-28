@@ -31,8 +31,8 @@ import org.robolectric.annotation.GraphicsMode
  * remote path, an in-flight delete-for-everyone disables the destructive
  * choices (the repeated-tap guard), and a failed operation leaves the surface
  * visible instead of silently vanishing under the error toast. The multi-select
- * dialog offers the for-everyone choice only when the selection carries at
- * least one for-everyone-capable message and shares the same in-flight guard.
+ * dialog offers the for-everyone choice only when at least one selected
+ * message permits it and closes as soon as the batch is accepted.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -202,45 +202,14 @@ class MessageDeleteDialogBehaviorTest {
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertIsEnabled()
     }
 
-    @Test
-    fun busyWrapperRejectsDismissalThenAcceptsItWhenIdle() {
-        val busy = mutableStateOf(true)
-        var dismissed = 0
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setThemed {
-            BatchMessageDeleteDialog(
-                selectedCount = 2,
-                breakdown = BatchDeleteBreakdown(deleteForEveryone = 0, hideLocally = 2),
-                deleteInFlight = busy.value,
-                onDeleteForEveryone = {},
-                onDeleteForMe = {},
-                onDismissRequest = { dismissed++ },
-            )
-        }
-        composeRule.mainClock.advanceTimeBy(400)
-        composeRule.onNodeWithText(string(R.string.cancel)).performClick()
-        composeRule.mainClock.advanceTimeBy(400)
-        composeRule.runOnIdle {
-            assertEquals(0, dismissed)
-            busy.value = false
-        }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.onNodeWithText(string(R.string.delete_for_me)).assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.cancel)).performClick()
-        composeRule.mainClock.advanceTimeBy(400)
-        composeRule.runOnIdle { assertEquals(1, dismissed) }
-    }
-
     private fun renderBatchDialog(
         selectedCount: Int,
         breakdown: BatchDeleteBreakdown,
-        deleteInFlight: Boolean = false,
     ) {
         composeRule.setThemed(darkTheme = false) {
             BatchMessageDeleteDialog(
                 selectedCount = selectedCount,
                 breakdown = breakdown,
-                deleteInFlight = deleteInFlight,
                 onDeleteForEveryone = {},
                 onDeleteForMe = {},
                 onDismissRequest = {},
@@ -266,45 +235,27 @@ class MessageDeleteDialogBehaviorTest {
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertDoesNotExist()
     }
 
+    /** Confirmation is gone while the app-owned mutation is still pending. */
     @Test
-    fun inFlightDisablesDestructiveChoicesButNotCancel() {
-        renderBatchDialog(
-            selectedCount = 3,
-            breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 1),
-            deleteInFlight = true,
-        )
-        composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertIsNotEnabled()
-        composeRule.onNodeWithText(string(R.string.delete_for_me)).assertIsNotEnabled()
-        composeRule.onNodeWithText(string(R.string.cancel)).assertIsEnabled()
-    }
-
-    /** Repeated taps on batch delete for everyone start only one delete. */
-    @Test
-    fun batchRepeatedTapsLaunchExactlyOneDelete() {
+    fun batchConfirmationClosesBeforeTheDeleteCompletes() {
         var everyoneTaps = 0
-        composeRule.setContent {
-            // Mirrors the screen wiring: the first tap flips the in-flight flag
-            // which disables the option before a second tap can land.
-            var inFlight by remember { mutableStateOf(false) }
-            WhiteNoiseTheme(darkTheme = false) {
-                BatchMessageDeleteDialog(
+        val inFlight = mutableStateOf(false)
+        composeRule.setThemed(darkTheme = false) {
+            if (!inFlight.value) {
+                BatchMessageDeleteConfirmation(
                     selectedCount = 2,
                     breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 0),
-                    deleteInFlight = inFlight,
-                    onDeleteForEveryone = {
-                        if (inFlight) return@BatchMessageDeleteDialog
+                    onDelete = {
                         everyoneTaps += 1
-                        inFlight = true
+                        inFlight.value = true
                     },
-                    onDeleteForMe = {},
-                    onDismissRequest = {},
+                    onDismiss = {},
                 )
             }
         }
         composeRule.onNodeWithText(string(R.string.delete_for_everyone)).performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(string(R.string.delete_for_everyone)).performClick()
-        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.delete_for_everyone)).assertDoesNotExist()
         assertEquals(1, everyoneTaps)
     }
 }

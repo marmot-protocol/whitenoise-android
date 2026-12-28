@@ -12,6 +12,15 @@ preserves all attempts. Use a new run root for an explicit reset. Blob hashes an
 authorization headers are never exported in the ledger. The private database and
 blob files must not be uploaded as CI artifacts.
 
+Creating a fixture group can upload and download the invite's group tree through the
+same blob server (mdk#4686 moved trees over 64 KiB there). The probes create and join
+every fixture group through `createJoinedFixtureGroup`, which brackets that setup with
+`/__invite-setup-start` and `/__invite-setup-end`. `invite_setup.py` leaves an upload
+that starts inside a window, and downloads of that blob in the same window, out of the
+ledger every checker reads and out of `/__ledger`. Every other request still counts, so
+a duplicate attachment upload or download still fails the exact checks. The main runner
+reports the left-out requests as `invite_setup_ledger` and `invite_setup_requests`.
+
 `Control` supports delayed headers, unknown-length bodies, paced chunks, an exact
 held prefix and explicit release without EOF. Strong ETag/Range/If-Range responses
 permit deterministic client resume tests; an incompatible validator causes a
@@ -483,3 +492,48 @@ relay. The blob server fails immediately or after the first photo. The test
 returns to the conversation, retries the failed message, and checks the receiver's
 native history and decrypted photos. Two cases exercise eviction from the bounded retry cache. One of those removes the first source before
 retry to exercise re-selection while the remaining photo can still send.
+
+### GIF Retry after resizing
+
+These two connected cases cover file removal and resize end to end for a single
+attachment and an album tile. Both also passed on the emulator with the tap guard
+disabled. To check that the guard prevents a second download, run the JVM
+[HeldGifRetryTest](../../docs/invariant-gates/HeldGifRetryTest.md). Its regression
+cases fail with the guard disabled.
+
+For MED-099 on the managed device, dispatch **Android Instrumented Tests** on the
+reviewed branch with `document_provider_matrix=true`. Check that the successful
+run, the `android-instrumented-apks-<full SHA>` artifact and its
+`source-revision.txt` all match the reviewed commit. Use the matching universal
+Preview Play debug app and test APKs for `dev.ipf.whitenoise.android.preview.pr900000`
+and `dev.ipf.whitenoise.android.preview.pr900000.test` under the foreground
+secondary test user. Reserve that pair for this run. Keep any unrelated install
+untouched.
+
+Select each of these literal methods separately in the device lane, in a fresh
+instrumentation process. No port arguments, probe flag or ADB reverse are needed.
+
+- `dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest#growingAlbumTileDoesNotDownloadAgain`
+- `dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest#largerDisplaySizeDoesNotDownloadAgain`
+
+Require one passing test per invocation. The managed pair skips on the system
+user. A skip is not evidence. To launch the same two methods from a host with
+the isolated pair already installed on a dedicated test phone, run
+
+```sh
+python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL" \
+  --physical-fixture-serial "$SERIAL" --package dev.ipf.whitenoise.android.preview.pr900000
+```
+
+For a disposable emulator, build the Dev Zapstore debug pair with
+`--init-script scripts/media-latency.init.gradle`, install both in place and run
+`python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL"`.
+The runner supplies the opt-in for this debug pair. It never installs or clears apps.
+
+Each method starts a relay and blob server on the device and creates two generated
+accounts. After one Retry tap, the server holds the first GIF GET until MDK has
+handled two explicit demands for the same attachment. The decoder withholds pixels
+until the transfer closes the download intent. The test waits for playback, evicts
+the original while keeping the still, grows the album tile or increases the single image’s
+Compose density into a larger decode bucket, then rotates to landscape and back. Both cases must keep the still and Retry with just one GET.
+The phone's display preferences stay unchanged.

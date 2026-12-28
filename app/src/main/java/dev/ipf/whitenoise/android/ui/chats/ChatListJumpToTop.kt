@@ -45,7 +45,6 @@ internal class ChatListJumpToTop(
 )
 
 /** Owns the control's visibility and each tap until the next tap, reader drag or dataset change. */
-@Suppress("LongParameterList")
 @Composable
 internal fun rememberChatListJumpToTop(
     listState: LazyListState,
@@ -139,7 +138,6 @@ private suspend fun ChatsController.awaitChatListHead(view: ChatListViewFfi, ini
  * navigation bar and lifts above the dictation capsule and the pen, centred on the pen's column, so
  * it never overlaps either of them.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListJumpToTopControl(
     visible: () -> Boolean,
@@ -164,7 +162,6 @@ internal fun ChatListJumpToTopControl(
 }
 
 /** The chat list's jump-to-top control: the shared floating disc. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListJumpToTopButton(
     onClick: () -> Unit,

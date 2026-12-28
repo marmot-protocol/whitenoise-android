@@ -104,7 +104,7 @@ internal suspend fun WhiteNoiseAppState.hideCompromiseWarning(accountRef: String
     return hidden
 }
 
-/** Records "Mine, don't link" for [slotIdHex] on [accountRef], kept on this device only (marmot#519). */
+/** Records a Yes for [slotIdHex] on [accountRef], kept on this device only (marmot#519). */
 internal fun WhiteNoiseAppState.markSignInMine(
     accountRef: String,
     slotIdHex: String,
@@ -113,7 +113,7 @@ internal fun WhiteNoiseAppState.markSignInMine(
     signInAlerts.markMine(accountRef, accountIdHex, slotIdHex)
 }
 
-/** The sign-ins answered "Mine, don't link" on this device for [accountRef]. */
+/** The sign-ins answered Yes on this device for [accountRef]. */
 internal fun WhiteNoiseAppState.signInsMarkedMine(accountRef: String): Set<String> {
     val accountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex ?: return emptySet()
     return signInAlerts.mine(accountIdHex)

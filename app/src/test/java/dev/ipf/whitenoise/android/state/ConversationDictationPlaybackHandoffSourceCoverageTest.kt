@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.propertyInitializerCall
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,7 +28,11 @@ class ConversationDictationPlaybackHandoffSourceCoverageTest {
             appState.contains("override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending"),
         )
         assertTrue(appState.contains("get() = dictation.controller"))
-        assertTrue(appState.contains("initializedConversationDictation()?.onAppForegrounded()"))
+        val lock = appState.propertyInitializerCall("appLock")
+        assertTrue("resumeForegroundWork = { resumeForegroundWorkAfterAppLock() }" in lock)
+        val resume = source("state/AppStateForegroundMaintenance.kt").functionBody("resumeForegroundWorkAfterAppLock")
+        assertTrue("if (!appInForeground) return" in resume)
+        assertTrue("initializedConversationDictation()?.onAppForegrounded()" in resume)
         val handoff = "host.conversationDictationMediaHandoff"
         assertTrue(dictation.contains("onBeforeRecognition = $handoff::beforeRecognition"))
         assertTrue(dictation.contains("onAfterAudioCapture = $handoff::afterAudioCapture"))

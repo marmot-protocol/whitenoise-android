@@ -28,7 +28,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -297,8 +300,10 @@ class NavigationControlAndroidTest {
         assertEquals(1, deletes)
         assertSame(capture, fixture.controller.state)
         assertTrue(fixture.writes.isEmpty())
+        // A full-window swipe may start on the status bar or the independently scrolling permission notice.
+        val actions = hasScrollAction() and hasAnyDescendant(hasTestTag("chats.selectionControls"))
         repeat(3) {
-            rule.onNodeWithTag("navigation.viewport").performTouchInput { swipeDown() }
+            rule.onNode(actions).performTouchInput { swipeDown() }
         }
         rule.onNodeWithContentDescription("Cancel").assertIsDisplayed().performClick()
         assertEquals(TextFieldValue(PRIVATE_DRAFT), fixture.draft)

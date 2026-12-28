@@ -412,7 +412,17 @@ class DownloadNeverOpensTest {
         composeRule.runOnIdle { fixture.calls.single().succeed(byteArrayOf(1, 2, 3, 4)) }
         awaitDescribed(appString(R.string.reply_media_video))
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val cached = requireNotNull(cachedVideoAttachmentFile(context, request(0).messageIdHex, 0, clip))
+        val cached =
+            requireNotNull(
+                cachedVideoAttachmentFile(
+                    context,
+                    request(0).messageIdHex,
+                    0,
+                    clip,
+                    MediaDownloadIntegrationFixture.ACCOUNT,
+                    MediaDownloadIntegrationFixture.GROUP,
+                ),
+            )
         composeRule.runOnIdle {
             // Simulate genuine eviction from both ephemeral playback and native retention (remote again).
             fixture.evictNativeAsset(0)
@@ -426,7 +436,14 @@ class DownloadNeverOpensTest {
         composeRule.runOnIdle { fixture.calls.last().succeed(byteArrayOf(1, 2, 3, 4)) }
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
-            cachedVideoAttachmentFile(context, request(0).messageIdHex, 0, clip) != null
+            cachedVideoAttachmentFile(
+                context,
+                request(0).messageIdHex,
+                0,
+                clip,
+                MediaDownloadIntegrationFixture.ACCOUNT,
+                MediaDownloadIntegrationFixture.GROUP,
+            ) != null
         }
         awaitDescribed(appString(R.string.reply_media_video))
         composeRule.runOnIdle { assertEquals("a tap on an evicted clip opened the viewer", 0, opens) }
@@ -446,7 +463,17 @@ class DownloadNeverOpensTest {
         composeRule.runOnIdle { fixture.calls.single().succeed(byteArrayOf(1, 2, 3, 4)) }
         awaitDescribed(appString(R.string.reply_media_video))
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val cached = requireNotNull(cachedVideoAttachmentFile(context, request(0).messageIdHex, 0, clip))
+        val cached =
+            requireNotNull(
+                cachedVideoAttachmentFile(
+                    context,
+                    request(0).messageIdHex,
+                    0,
+                    clip,
+                    MediaDownloadIntegrationFixture.ACCOUNT,
+                    MediaDownloadIntegrationFixture.GROUP,
+                ),
+            )
         composeRule.runOnIdle {
             dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
                 .retireIfTracked(cached)
@@ -484,7 +511,17 @@ class DownloadNeverOpensTest {
         composeRule.runOnIdle { fixture.calls.single().succeed(byteArrayOf(1, 2, 3, 4)) }
         awaitDescribed(appString(R.string.reply_media_video))
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val cached = requireNotNull(cachedVideoAttachmentFile(context, request(0).messageIdHex, 0, clip))
+        val cached =
+            requireNotNull(
+                cachedVideoAttachmentFile(
+                    context,
+                    request(0).messageIdHex,
+                    0,
+                    clip,
+                    MediaDownloadIntegrationFixture.ACCOUNT,
+                    MediaDownloadIntegrationFixture.GROUP,
+                ),
+            )
         composeRule.runOnIdle {
             assertTrue("the cached clip could not be evicted", cached.delete())
             overflow = 2

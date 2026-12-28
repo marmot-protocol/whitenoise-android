@@ -93,7 +93,7 @@ internal fun selectedMemberAvatarUrl(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun SelectedMembersReviewScreen(
     members: List<RecipientSearch.Candidate>,
     appState: WhiteNoiseAppState,
@@ -190,7 +190,6 @@ internal fun SelectedMembersReviewScreen(
  * can trail a member row.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun SelectedMemberRoleControl(
     name: String,
     admin: Boolean,

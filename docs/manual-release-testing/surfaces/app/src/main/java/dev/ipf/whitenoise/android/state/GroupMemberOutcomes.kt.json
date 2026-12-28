@@ -83,15 +83,6 @@
           "NCH-002",
           "GRP-005"
         ]
-      },
-      {
-        "surface": "setting:invite_result_detail_lines",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberOutcomes.kt",
-        "anchor": "R.string.invite_result_detail_lines",
-        "test_ids": [
-          "NCH-002",
-          "GRP-005"
-        ]
       }
     ]
   },

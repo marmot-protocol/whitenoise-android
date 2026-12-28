@@ -20,7 +20,7 @@ class AgentReplyChatSwitchTest {
                     appInForeground = false,
                     activeConversationGroupIdHex = null,
                     activeConversationAccountRef = null,
-                    appLockScreenVisible = false,
+                    appLockCoversApp = false,
                     categoryEnabled = { _, _, channel ->
                         checked = channel
                         false

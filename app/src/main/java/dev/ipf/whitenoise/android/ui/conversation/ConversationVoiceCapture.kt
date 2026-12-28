@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canSendWithSeededMembership
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingLifecycleEffect
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceReviewRecoveryMarker
@@ -98,7 +99,7 @@ internal fun rememberConversationVoiceCapture(
     val requestPermission = rememberVoicePermissionRequest(appState, LocalContext.current, ownerIsCurrent)
     val voiceRecordingController =
         rememberVoiceRecorderBinding(owner, key) {
-            ownerIsCurrent() && controller.canSendMessages && requestPermission()
+            ownerIsCurrent() && controller.canSendWithSeededMembership && requestPermission()
         }
     VoiceRecordingLifecycleEffect(voiceRecordingController)
     VoiceDraftPresentation(appState, key, voiceReview, voiceRecordingController, voiceReviewRecovery)

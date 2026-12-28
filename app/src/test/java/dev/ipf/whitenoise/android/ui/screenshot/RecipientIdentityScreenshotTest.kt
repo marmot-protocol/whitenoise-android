@@ -13,6 +13,8 @@ import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientLookupFeedback
+import dev.ipf.whitenoise.android.ui.chats.newchat.recipientLookupActions
 import dev.ipf.whitenoise.android.ui.share.GROUP_A
 import dev.ipf.whitenoise.android.ui.share.PEER_A
 import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_SCREEN_TEST_TAG
@@ -43,10 +45,8 @@ class RecipientIdentityScreenshotTest : ShotsComposeV2Test() {
                 query = TextFieldState(),
                 people = listOf(support, friend, unnamed),
                 selected = listOf(support),
-                searching = false,
-                failed = false,
-                incomplete = false,
-                actions = NewGroupRecipientActions({}, {}, {}, {}, {}, {}, { _, _ -> }),
+                lookup = RecipientLookupFeedback(),
+                actions = NewGroupRecipientActions({}, {}, {}, {}, recipientLookupActions(), {}, { _, _ -> }),
                 isValidNpub = { true },
             )
         }

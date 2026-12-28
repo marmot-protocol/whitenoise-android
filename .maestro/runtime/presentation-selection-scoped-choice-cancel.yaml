@@ -1,0 +1,12 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-selection-scoped-choice-cancel
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible: Wide group messages
+- assertVisible: "Use account default.*"
+- assertVisible: "On"
+- assertVisible: "Off"
+- assertVisible: Cancel
+- tapOn: Cancel
+- assertVisible:
+    id: presentation.complete

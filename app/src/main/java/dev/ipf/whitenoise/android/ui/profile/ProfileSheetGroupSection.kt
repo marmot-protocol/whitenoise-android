@@ -49,9 +49,9 @@ internal suspend fun openProfileLastMessageGroup(
 }
 
 /**
- * The group-scoped half of a member profile: the member's latest locally stored message (#4892) and
- * the moderation actions an admin may run on them. Each block renders only when its own inputs
- * exist, so profiles opened outside a group are unchanged.
+ * The group-scoped half of a member profile: the member's latest locally stored message (#4892), their
+ * invitation while it is pending (#5931) and the moderation actions an admin may run on them. Each
+ * block renders only when its own inputs exist, so profiles opened outside a group are unchanged.
  *
  * The latest-message lookup belongs to this composition, so dismissing the sheet, changing the
  * profile presentation, switching accounts or opening another group cancels the read and drops a
@@ -107,6 +107,7 @@ internal fun ProfileSheetGroupSection(
         )
     }
     if (adminController != null && personHex != null) {
+        ProfileSheetPendingInvite(appState, adminController, personHex)
         ProfileSheetAdminActions(
             adminController,
             appState,

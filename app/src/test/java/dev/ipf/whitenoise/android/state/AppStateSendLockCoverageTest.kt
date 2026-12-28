@@ -23,43 +23,6 @@ import java.io.File
  */
 @Suppress("LargeClass") // Structural send-path assertions share source parsers and lock invariants.
 class AppStateSendLockCoverageTest {
-    @Test
-    fun dictationSendRecordsTiming() {
-        val body = appStateFunctionBody("sendDictationTranscriptIfOriginUnchanged", conversationDictationSource())
-        val mountedControllerBody =
-            appStateFunctionBody("sendDictationThroughMountedController", conversationDictationSource())
-        val appStateSource = appStateSource().readText()
-        assertTrue(
-            "Mounted dictation must dispatch through the ordinary controller path",
-            "sendDictationThroughMountedController(liveReply.controller, request)" in body &&
-                Regex(
-                    """sendConversationText\(\s*controller,\s*request\.payload,\s*""" +
-                        """onSendSettled\s*=\s*request\.onTextSendSettled,\s*onAccepted\s*=\s*\{""" +
-                        """[^{}]*pendingShown\s*=\s*true[^{}]*request\.onPendingShown\(\)\s*\},?\s*\)""",
-                ).containsMatchIn(mountedControllerBody),
-        )
-        assertTrue(
-            "AppState must forward the dictation send entry point to the dictation owner",
-            "dictation.sendDictationTranscriptIfOriginUnchanged(request)" in appStateSource,
-        )
-        assertTrue(
-            "The dictation host must forward both send callbacks to AppState's ordinary conversation send",
-            "host.sendConversationText(" in mountedControllerBody &&
-                Regex(
-                    """override\s+suspend\s+fun\s+sendConversationText\([\s\S]*?\)\s*:\s*Boolean\s*=\s*""" +
-                        """this@WhiteNoiseAppState\.sendConversationText\(\s*controller\s*,\s*text\s*,\s*""" +
-                        """onSendSettled\s*=\s*onSendSettled\s*,\s*onAccepted\s*=\s*onAccepted\s*,?\s*\)""",
-                ).containsMatchIn(appStateSource),
-        )
-        assertTrue(
-            "The ordinary text publisher must record its marmotIo timing section",
-            "marmotIo(MarmotTraceSection.TEXT_SEND)" in controllerFunctionBody("send") ||
-                "marmotIo(MarmotTraceSection.TEXT_SEND)" in conversationControllerSource() ||
-                "marmotIo(MarmotTraceSection.TEXT_SEND)" in
-                controllersSource().resolveSibling("DurableLocalSends.kt").motionOwnerSource(),
-        )
-    }
-
     /** The gate sits inside the IO bridge before native mutation, with reply locking narrowed to admission. */
     @Test
     fun notificationMutationsCheckAppLockAtNativeAdmission() {
@@ -399,7 +362,8 @@ class AppStateSendLockCoverageTest {
         assertTrue(
             "the retention sweep core must be the engine's atomic gate+prune call",
             Regex(
-                """marmotIo\s*\{\s*sweepExpiredRetention\s*\(\s*accountRef\s*,\s*nowMillis\.toULong\(\)\s*\)\s*\}""",
+                """marmotIo\s*\{[^{}]*try\s*\{\s*""" +
+                    """sweepExpiredRetention\s*\(\s*accountRef\s*,\s*nowMillis\.toULong\(\)\s*\)\s*\}""",
             ).containsMatchIn(body),
         )
         assertFalse(
@@ -410,16 +374,22 @@ class AppStateSendLockCoverageTest {
 
     @Test
     fun retentionSweepOutcomeKeepsDiskEvictionTagScoped() {
-        val body = appStateFunctionBody("processRetentionSweepOutcome", sourceFile = retentionSweepSource())
+        val source = retentionSweepSource()
+        val outcomesBody = appStateFunctionBody("applyRetentionSweepOutcomes", sourceFile = source)
+        val evictionBody = appStateFunctionBody("evictExpiredRetentionMedia", sourceFile = source)
         assertTrue(
             "pruned groups must dismiss tray cards only when rows were actually pruned",
-            Regex("""prunedMessages\s*>\s*0uL""").containsMatchIn(body),
+            Regex("""prunedMessages\s*>\s*0uL""").containsMatchIn(outcomesBody),
+        )
+        assertTrue(
+            "retention sweep outcomes must evict expired media for pruned groups",
+            "evictExpiredRetentionMedia(" in outcomesBody,
         )
         assertTrue(
             "disk eviction must stay ciphertext-tag scoped; only the in-memory tier may drop the whole group slice",
-            "removeMediaDiskCacheTags(expiredCiphertextSha256)" in body &&
-                "removeMediaDiskCacheEntry(" !in body &&
-                "diskMediaCache.remove(" !in body,
+            "removeMediaDiskCacheTags(expiredCiphertextSha256)" in evictionBody &&
+                "removeMediaDiskCacheEntry(" !in evictionBody &&
+                "diskMediaCache.remove(" !in evictionBody,
         )
     }
 
@@ -447,7 +417,7 @@ class AppStateSendLockCoverageTest {
             "foreground sweeps must run the engine sweep with their own group's outcome handled in place",
             Regex(
                 """appState\.runRetentionSweep\s*\(\s*account\s*,\s*nowMillis\s*,\s*""" +
-                    """handledGroupIdHex\s*=\s*group\.groupIdHex\s*\)""",
+                    """handledGroupIdHex\s*=\s*group\.groupIdHex\s*[,)]""",
             ).containsMatchIn(body),
         )
         assertFalse(
@@ -663,11 +633,18 @@ class AppStateSendLockCoverageTest {
         val effect = functionBodyIn(source, "ConversationVoiceAutoplayChainEffect")
         val autoChain = functionBodyIn(source, "nextVoiceAutoplayRow")
         val visibility = conversationScreenSource().resolveSibling("AgentActivityProjection.kt").motionOwnerSource()
+        val timelineViews =
+            conversationScreenSource().resolveSibling("ConversationTimelineViews.kt").motionOwnerSource()
+        val unpublishedLocalHides = functionBodyIn(timelineViews, "unpublishedLocalHideIds")
+        val rowFilter = "row.record.messageIdHex !in unpublishedLocalHideIds() && conversationTimelineRowVisible(row)"
         assertTrue(
-            "Voice autoplay skips background agent, edit and group-system rows",
+            "Voice autoplay skips background agent, edit, device-hidden and group-system rows",
             "ConversationVoiceAutoplayChainEffect(controller, chat.id, appState, groupTitleCopy, scope)" in screen &&
                 "nextVoiceAutoplayRow(controller, completedKey)" in effect &&
-                "!conversationTimelineRowVisible(controller.timeline[nextIdx])" in autoChain &&
+                "!controller.isVisibleConversationRow(controller.timeline[nextIdx])" in autoChain &&
+                rowFilter in timelineViews &&
+                "batchDeletePresentation.pendingLocalHideIds.value" in unpublishedLocalHides &&
+                "cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)" in unpublishedLocalHides &&
                 "MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)" in autoChain &&
                 "if (MessageProjector.isEdit(row.record)) return false" in visibility,
         )
@@ -762,8 +739,8 @@ class AppStateSendLockCoverageTest {
         assertTrue("window replacement must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelinePage)
         assertTrue("live timeline updates must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelineChanges)
         assertTrue(
-            "direct record removal must clear delete and reaction overlays",
-            "deletedMessageIds = deletedMessageIds - messageIdHex" in removeProjectedRecord &&
+            "direct record removal must clear optimistic delete tombstones and reaction overlays",
+            "optimisticDeleteTombstones = optimisticDeleteTombstones - messageIdHex" in removeProjectedRecord &&
                 "reactionState.removeProjectedRecord(messageIdHex)" in removeProjectedRecord &&
                 "optimisticReactionChanges.entries.removeAll" in reactionRemoval &&
                 "change.targetMessageId == messageIdHex" in reactionRemoval &&
@@ -807,15 +784,9 @@ class AppStateSendLockCoverageTest {
         sourceFile: File = appStateSource(),
     ): String = sourceFile.motionOwnerSource().functionBody(functionName)
 
+    /** Reads one function of the notification delivery controller. */
     private fun notificationDeliveryFunctionBody(functionName: String): String =
         controllerFunctionBody(functionName, controllerFileName = "NotificationDeliveryController.kt")
-
-    private fun conversationDictationSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppConversationDictation.kt source file")
 
     private fun appStateSource(): File =
         listOf(

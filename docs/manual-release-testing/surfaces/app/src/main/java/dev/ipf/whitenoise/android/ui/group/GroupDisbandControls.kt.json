@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
         "anchor": "fun DisbandFailureRows(",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "GRP-073"
         ]
       },
       {
@@ -131,6 +132,30 @@
         "anchor": "R.string.group_disband_member_blockers",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:group_disband_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
+        "anchor": "R.string.group_disband_failed",
+        "test_ids": [
+          "GRP-073"
+        ]
+      },
+      {
+        "surface": "Disband failure reason: no longer an admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
+        "anchor": "R.string.group_change_reason_not_admin",
+        "test_ids": [
+          "GRP-073"
+        ]
+      },
+      {
+        "surface": "Disband failure reason: no longer a member",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDisbandControls.kt",
+        "anchor": "R.string.group_change_reason_not_member",
+        "test_ids": [
+          "GRP-073"
         ]
       }
     ],

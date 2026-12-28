@@ -12,7 +12,7 @@ internal object CodeSegmentNarrator {
         state: CodeLineState,
         line: String,
         offset: Int,
-    ): Boolean = narrateMatches(state, line, CodeSpeech.anyChar.findAll(line).toList(), offset, trimSemi = false)
+    ): Boolean = narrateMatches(state, line, CodeSpeech.anyChar.scanAll(line).toList(), offset, trimSemi = false)
 
     /** Narrates all lexed [segments] of [line] in source order with natural connectors. */
     fun narrateSegments(
@@ -81,7 +81,7 @@ internal object CodeSegmentNarrator {
         flags: SegmentFlags,
     ): Boolean {
         val slice = line.substring(seg.start, seg.end)
-        val matches = CodeSpeech.tokens.findAll(slice).toList()
+        val matches = CodeSpeech.tokens.scanAll(slice).toList()
         if (matches.isEmpty()) return false
         if (flags.emitted) state.builder.add(if (flags.afterDiffOrShebang) ", " else " ")
         return narrateMatches(state, slice, matches, offset + seg.start, trimSemi = flags.trimTrailingSemi)
@@ -114,7 +114,7 @@ internal object CodeSegmentNarrator {
         offset: Int,
         flags: SegmentFlags,
     ): Boolean {
-        val words = wordPattern.findAll(line.substring(seg.start, seg.end)).toList()
+        val words = wordPattern.scanAll(line.substring(seg.start, seg.end)).toList()
         if (words.isEmpty()) return false
         for ((index, word) in words.withIndex()) {
             val separator =
@@ -157,7 +157,7 @@ internal object CodeSegmentNarrator {
         state.builder.add("quote", quoteSpans, SpeechMappingKind.Replacement)
         val innerStart = seg.start + 1
         val innerEnd = seg.end - 1
-        val words = wordPattern.findAll(line.substring(innerStart, innerEnd)).toList()
+        val words = wordPattern.scanAll(line.substring(innerStart, innerEnd)).toList()
         for ((index, word) in words.withIndex()) {
             state.builder.add(if (index == 0) ", " else " ")
             val summary = TokenSpeechSummarizer.summarize(word.value, state.context)
@@ -220,7 +220,7 @@ internal object CodeSegmentNarrator {
     private fun narrateMatches(
         state: CodeLineState,
         slice: String,
-        matches: List<MatchResult>,
+        matches: List<TextMatch>,
         offset: Int,
         trimSemi: Boolean,
     ): Boolean {
@@ -249,8 +249,8 @@ internal object CodeSegmentNarrator {
         leafId: String,
         slice: String,
         offset: Int,
-        token: MatchResult,
-        semicolon: MatchResult,
+        token: TextMatch,
+        semicolon: TextMatch,
     ): List<SpeechSourceSpan> {
         val tokenEnd = token.range.last + 1
         val semiStart = semicolon.range.first

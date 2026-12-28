@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
@@ -176,22 +178,39 @@ internal class ConversationSendRetryIntegrationTest : ConversationSendRetryInteg
     @Test
     fun retentionHintSurvivesProjectionAndPageRefreshWhileExpiryIsPending() =
         runTest {
-            val recordedAt = (System.currentTimeMillis() / 1_000L).toULong()
-            val waitingProjection =
-                projectedMessage(recordedAt = recordedAt, retentionSeconds = null, retentionExpiresAt = null)
-            lateinit var controller: ConversationController
-            controller =
-                textController(group = group(disappearingMessageSecs = 30uL)) { _, _, _, _ ->
-                    applyProjection(controller, waitingProjection)
-                    successfulSendSummary()
-                }
-            controller.send("hello")
-            assertEquals(30uL, controller.timeline.single().retentionAtSendSeconds)
-            controller.testRefreshCurrentTimeline(ACCOUNT_REF) {
-                TimelinePageFfi(messages = listOf(waitingProjection), hasMoreBefore = false, hasMoreAfter = false)
+            assertRetentionThroughRefresh { pending ->
+                projectedMessage(pending.recordedAt)
             }
-            assertEquals(30uL, controller.timeline.single().retentionAtSendSeconds)
         }
+
+    /** A matching client token hands off retention when the projected timestamp is too old for the fallback. */
+    @Test
+    fun retentionHintSurvivesOlderProjectionWithMatchingClientToken() =
+        runTest {
+            assertRetentionThroughRefresh { pending ->
+                projectedMessage(pending.recordedAt - 2uL).copy(clientToken = pending.messageIdHex)
+            }
+        }
+
+    /** Checks the confirmed row's retention hint before and after the same record is paged in again. */
+    private suspend fun assertRetentionThroughRefresh(project: (AppMessageRecordFfi) -> TimelineMessageRecordFfi) {
+        lateinit var waitingProjection: TimelineMessageRecordFfi
+        lateinit var controller: ConversationController
+        controller =
+            textController(group = group(disappearingMessageSecs = 30uL)) { _, _, _, _ ->
+                waitingProjection = project(controller.soleTimelineRecord)
+                applyProjection(controller, waitingProjection)
+                successfulSendSummary()
+            }
+        controller.send("hello")
+        assertEquals(waitingProjection.messageIdHex, controller.soleTimelineRecord.messageIdHex)
+        assertEquals(30uL, controller.timeline.single().retentionAtSendSeconds)
+        controller.testRefreshCurrentTimeline(ACCOUNT_REF) {
+            TimelinePageFfi(messages = listOf(waitingProjection), hasMoreBefore = false, hasMoreAfter = false)
+        }
+        assertEquals(waitingProjection.messageIdHex, controller.soleTimelineRecord.messageIdHex)
+        assertEquals(30uL, controller.timeline.single().retentionAtSendSeconds)
+    }
 
     @Test
     fun ambiguousTimeoutAfterLocalProjectionCompletesDurableAcceptanceWithoutRepublishing() =

@@ -8,11 +8,13 @@ import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.openRuntimeEventStream
+import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevision
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Finds projected changes that can replace the preview or remove its source message (#4892). */
@@ -49,10 +51,27 @@ internal fun rememberProfileLastMessageRefresh(
     context: ProfileGroupContext?,
     start: (ProfileGroupContext) -> Unit,
 ) {
+    // A shown profile counts as a recovery reader, so an unreadable "Delete for me" list keeps being reread (#5909).
+    rememberHiddenMessageStoreRecoveryRevision(appState)
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect
-        snapshotFlow { appState.hiddenMessageIdsInGroup(context.accountRef, context.groupIdHex) }
-            .collect { hidden -> controller.refreshIfShownAffected(hidden) }
+        // An unreadable list answers null. Once it reads again, a lookup that came back Unavailable is retried,
+        // after waiting for a lookup in flight, which may have read the list while it was still unreadable.
+        var sawUnreadable = false
+        snapshotFlow { appState.hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex) }
+            .collect { hidden ->
+                if (hidden == null) {
+                    sawUnreadable = true
+                    return@collect
+                }
+                if (sawUnreadable) {
+                    sawUnreadable = false
+                    val settled =
+                        snapshotFlow { controller.state }.first { it != ProfileGroupLastMessageUiState.Loading }
+                    if (settled == ProfileGroupLastMessageUiState.Unavailable) controller.retry()
+                }
+                controller.refreshIfShownAffected(hidden)
+            }
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect

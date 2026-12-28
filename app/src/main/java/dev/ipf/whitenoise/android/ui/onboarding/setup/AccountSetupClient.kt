@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.whiteNoiseNip65Relays
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A single native subscription, released only after its reader has been cancelled and drained. */
 internal interface AccountSetupSubscription {
@@ -55,6 +56,9 @@ internal interface AccountSetupClient {
 
     /** Loads existing metadata so profile edits can preserve untouched fields. */
     suspend fun profile(): UserProfileMetadataFfi?
+
+    /** Reads MDK's saved choice to keep this account's setup off public indexers; Android keeps no copy. */
+    suspend fun selectedRelaysOnly(): Boolean
 }
 
 /** The revision and recovery epoch identify the displayed decision, even when native state advances. */
@@ -70,20 +74,31 @@ internal data class SetupRequest(
 )
 
 /** Holds one runtime instance for its entire lifetime; replacement runtimes get a new client. */
+@Suppress("TooManyFunctions") // One account's native setup boundary; each function is one MDK setup read or command.
 internal class MarmotAccountSetupClient(
     private val marmot: MarmotInterface,
     private val account: String,
     private val withLifetime: suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = { it() },
     private val withOwnedPreviewCleanup:
         suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = withLifetime,
+    replaceSavedDiscovery: Boolean = false,
     private val reconnectSigner: suspend () -> Unit = {},
 ) : AccountSetupClient {
     private val defaults = AccountSetupDefaults(marmot, account)
+
+    // Set on a restricted sign-in or a fresh restricted mount, and cleared once checks or a manual edit replace it.
+    private val discoveryReplacementPending = AtomicBoolean(replaceSavedDiscovery)
 
     /** Reads native setup state away from the UI dispatcher. */
     override suspend fun snapshot(): OnboardingSnapshotFfi? =
         withContext(Dispatchers.IO) {
             marmot.onboardingSnapshot(account)
+        }
+
+    /** Reads the saved selected-relays-only choice away from the UI dispatcher. */
+    override suspend fun selectedRelaysOnly(): Boolean =
+        withContext(Dispatchers.IO) {
+            marmot.accountSelectedRelaysOnly(account)
         }
 
     /** Acquires the native stream on IO and releases it if cancellation discards delivery. */
@@ -119,11 +134,18 @@ internal class MarmotAccountSetupClient(
         }
     }
 
-    /** Runs native preflight away from the UI dispatcher. */
+    /**
+     * Runs native preflight away from the UI dispatcher. A restricted sign-in or a fresh attempt for an already
+     * restricted account replaces the saved discovery list on its first run.
+     */
     override suspend fun run(): OnboardingSnapshotFfi =
         checkNotNull(
             withLifetime {
-                withContext(Dispatchers.IO) { defaults.advance(marmot.runOnboarding(account)) }
+                withContext(Dispatchers.IO) {
+                    val checked = marmot.runSetupChecks(account, discoveryReplacementPending.get())
+                    discoveryReplacementPending.set(false)
+                    defaults.advance(checked)
+                }
             },
         )
 
@@ -143,6 +165,9 @@ internal class MarmotAccountSetupClient(
         return withLifetime {
             withContext(Dispatchers.IO) {
                 val result = dispatch(request)
+                if (request.action == OnboardingActionFfi.EDIT_DISCOVERY_RELAYS) {
+                    discoveryReplacementPending.set(false)
+                }
                 val cancelledRelayDraft =
                     request.action == OnboardingActionFfi.CANCEL_REPAIR &&
                         request.step in setOf(OnboardingStepFfi.RELAYS, OnboardingStepFfi.INBOX_RELAYS)

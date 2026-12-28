@@ -28,7 +28,6 @@ private val DefaultSectionHeaderPadding =
  * The one label above a group of rows, cards or tiles: quiet label style, announced to TalkBack as a heading.
  * [modifier] applies to the heading text, or to the row around it when a [trailing] action is shown.
  */
-@Suppress("FunctionNaming")
 @Composable
 fun SectionHeader(
     text: String,

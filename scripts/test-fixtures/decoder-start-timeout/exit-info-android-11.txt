@@ -1,0 +1,36 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 1970-01-01 01:00:00.000
+  package: dev.ipf.whitenoise.android.dev.pr6452
+    Historical Process Exit for userId=10166
+        ApplicationExitInfo #0:
+          timestamp=2026-12-26 18:39:25.239
+          pid=29189
+          realUid=99004
+          packageUid=10166
+          definingUid=10166
+          user=0
+          process=dev.ipf.whitenoise.android.dev.pr6452:media_av_playback:dev.ipf.whitenoise.android.media.sandbox.MediaAvPlaybackService:av_playback_a6a4414c_2
+          reason=13 (OTHER KILLS BY SYSTEM)
+          status=0
+          importance=300
+          pss=0.00
+          rss=0.00
+          description=isolated not needed
+          state=empty
+          trace=null
+        ApplicationExitInfo #1:
+          timestamp=2026-12-26 18:37:44.750
+          pid=23913
+          realUid=99003
+          packageUid=10166
+          definingUid=10166
+          user=0
+          process=dev.ipf.whitenoise.android.dev.pr6452:media_av_playback:dev.ipf.whitenoise.android.media.sandbox.MediaAvPlaybackService:av_playback_a6a4414c_1
+          reason=7 (INITIALIZATION FAILURE)
+          status=0
+          importance=1000
+          pss=0.00
+          rss=0.00
+          description=start timeout
+          state=empty
+          trace=null

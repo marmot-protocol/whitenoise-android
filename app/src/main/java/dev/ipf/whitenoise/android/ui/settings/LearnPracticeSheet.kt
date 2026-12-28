@@ -30,7 +30,6 @@ private val PRACTICE_HEADROOM = 96.dp
  * reply between openings and across recreation for as long as the tour is open.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun LearnPracticeSheet(
     state: SaveableStateHolder,

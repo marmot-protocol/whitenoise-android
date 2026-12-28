@@ -141,6 +141,31 @@ internal class FileBackedPickBudget(
     // first staged snapshot decides. Until then an all-in-memory message uploads from bytes.
     private var uploadWriteBytes = 0L
     private var uploadsFromFiles = false
+    private val distinctStoredBytes = LinkedHashMap<String, Long>()
+    private var hasNonStoredItem = false
+    private var hasDuplicateStoredId = false
+
+    /** Returns an isolated worker budget snapshot so detached provider reads never mutate this budget. */
+    fun forkForWorker(workerStaging: FileBackedSendStaging): FileBackedPickBudget {
+        workerStaging.reserve(staging.largestUploadWriteBytes)
+        val fork = FileBackedPickBudget(directory, limits, usableBytes, workerStaging, reclaimCache)
+        fork.remainingCiphertextBytes = remainingCiphertextBytes
+        fork.uploadWriteBytes = uploadWriteBytes
+        fork.uploadsFromFiles = uploadsFromFiles
+        fork.distinctStoredBytes.putAll(distinctStoredBytes)
+        fork.hasNonStoredItem = hasNonStoredItem
+        fork.hasDuplicateStoredId = hasDuplicateStoredId
+        return fork
+    }
+
+    /** Adopts a snapshot produced by a forked worker onto this caller-owned budget and staging. */
+    fun adoptStagedFromWorker(source: StagedUploadSource) {
+        uploadWriteBytes += nativeCopies(source.byteCount)
+        hasNonStoredItem = true
+        uploadsFromFiles = true
+        staging.reserve(uploadWriteBytes + distinctStoredBytes.values.sum())
+        staging.staged(source)
+    }
 
     /** The largest pick the next item may be, given the per-file ceiling and what this message has used. */
     fun nextPickMaxBytes(): Long {
@@ -148,26 +173,72 @@ internal class FileBackedPickBudget(
         return minOf(limits.perFileBytes, batchRoom).coerceAtLeast(0L)
     }
 
+    /** Checks whether an item of [byteCount] bytes fits remaining ciphertext and disk bounds without reserving it. */
+    fun canAdmit(
+        byteCount: Long,
+        inMemory: Boolean,
+        storedDraftId: String? = null,
+    ): FileBackedPickFailure? {
+        val storedDraft = storedDraftId != null
+        val diskCopies =
+            when {
+                storedDraft -> nativeCopies(byteCount)
+                inMemory -> byteCount * FILE_BACKED_DISK_COPIES
+                else -> 0L
+            }
+        val storedCopy =
+            projectedStoredCopyBytes(
+                distinctStoredBytes,
+                hasNonStoredItem,
+                hasDuplicateStoredId,
+                storedDraftId,
+                byteCount,
+            )
+        val writeAfter = uploadWriteBytes + diskCopies + storedCopy
+        return when {
+            byteCount > nextPickMaxBytes() -> FileBackedPickFailure.TOO_LARGE
+            (storedDraft || (uploadsFromFiles && inMemory)) && !hasStorageFor(0L, writeAfter) ->
+                FileBackedPickFailure.STORAGE
+            else -> null
+        }
+    }
+
     /**
-     * Admits one album item of [byteCount] bytes and returns null, or returns why it cannot join: it no
-     * longer fits this message's ciphertext bound, or it is [inMemory] in a message that uploads from
-     * files and the two disk copies its upload will write do not fit beside the rest of the send.
+     * Admits one item of [byteCount] bytes and returns null, or returns why it cannot join. Direct stored-draft
+     * uploads reserve 1x MDK copy per item; non-direct mixed or duplicate stored sends also reserve 1x private copy
+     * per distinct stored ID alongside the 64 MiB reserve.
      */
     fun admit(
         byteCount: Long,
         inMemory: Boolean,
+        storedDraftId: String? = null,
     ): FileBackedPickFailure? {
-        val writeAfter = uploadWriteBytes + if (inMemory) byteCount * FILE_BACKED_DISK_COPIES else 0L
-        return when {
-            byteCount > nextPickMaxBytes() -> FileBackedPickFailure.TOO_LARGE
-            uploadsFromFiles && inMemory && !hasStorageFor(0L, writeAfter) -> FileBackedPickFailure.STORAGE
-            else -> {
-                remainingCiphertextBytes -= byteCount + FILE_BACKED_TAG_BYTES
-                uploadWriteBytes = writeAfter
-                if (uploadsFromFiles) staging.reserve(uploadWriteBytes)
-                null
+        val refusal = canAdmit(byteCount, inMemory, storedDraftId)
+        if (refusal != null) return refusal
+        val storedDraft = storedDraftId != null
+        val diskCopies =
+            when {
+                storedDraft -> nativeCopies(byteCount)
+                inMemory -> byteCount * FILE_BACKED_DISK_COPIES
+                else -> 0L
             }
+        remainingCiphertextBytes -= byteCount + FILE_BACKED_TAG_BYTES
+        uploadWriteBytes += diskCopies
+        if (storedDraftId != null) {
+            if (storedDraftId in distinctStoredBytes) {
+                hasDuplicateStoredId = true
+            } else {
+                distinctStoredBytes[storedDraftId] = byteCount
+            }
+            uploadsFromFiles = true
+        } else {
+            hasNonStoredItem = true
         }
+        if (uploadsFromFiles) {
+            val copyBytes = if (hasNonStoredItem || hasDuplicateStoredId) distinctStoredBytes.values.sum() else 0L
+            staging.reserve(uploadWriteBytes + copyBytes)
+        }
+        return null
     }
 
     /**
@@ -183,9 +254,10 @@ internal class FileBackedPickBudget(
         open: () -> InputStream?,
     ): FileBackedPick {
         val maxBytes = nextPickMaxBytes()
+        val projectedWrite = uploadWriteBytes + nativeCopies(declaredSize) + distinctStoredBytes.values.sum()
         return when {
             maxBytes <= 0L || declaredSize > maxBytes -> refused(FileBackedPickFailure.TOO_LARGE)
-            declaredSize > 0L && !hasStorageFor(declaredSize, uploadWriteBytes + nativeCopies(declaredSize)) ->
+            declaredSize > 0L && !hasStorageFor(declaredSize, projectedWrite) ->
                 refused(FileBackedPickFailure.STORAGE)
             else -> stageWithin(maxBytes, checkCancellation, accept, open)
         }
@@ -199,7 +271,7 @@ internal class FileBackedPickBudget(
     ): FileBackedPick =
         when {
             byteCount !in 1..nextPickMaxBytes() -> refused(FileBackedPickFailure.TOO_LARGE)
-            !hasStorageFor(byteCount, uploadWriteBytes + nativeCopies(byteCount)) ->
+            !hasStorageFor(byteCount, uploadWriteBytes + nativeCopies(byteCount) + distinctStoredBytes.values.sum()) ->
                 refused(FileBackedPickFailure.STORAGE)
             !prepareStagingDirectory(directory) -> refused(FileBackedPickFailure.STORAGE)
             else -> copyStored(byteCount, copy, accept)
@@ -212,12 +284,12 @@ internal class FileBackedPickBudget(
     ): FileBackedPick {
         val target =
             runCatching { Files.createTempFile(directory.toPath(), "draft-upload-", ".part").toFile() }
-                .getOrElse { return refused(FileBackedPickFailure.STORAGE) }
+                .getOrElse { return FileBackedPick(null, FileBackedPickFailure.STORAGE) }
         val source = StagedUploadSource(target, byteCount)
         var adopted = false
         return try {
             if (!copy(target) || target.length() != byteCount) {
-                refused(FileBackedPickFailure.UNREADABLE)
+                FileBackedPick(null, FileBackedPickFailure.UNREADABLE)
             } else {
                 acceptSnapshot(source, accept).also { adopted = it.source != null }
             }
@@ -239,11 +311,12 @@ internal class FileBackedPickBudget(
     ): FileBackedPick =
         when (val read = readStagedDocument(directory, maxBytes, checkCancellation, open)) {
             is StagedDocumentRead.Success -> acceptSnapshot(read.source, accept)
-            StagedDocumentRead.TooLarge -> refused(FileBackedPickFailure.TOO_LARGE)
-            StagedDocumentRead.Empty -> refused(FileBackedPickFailure.EMPTY)
+            StagedDocumentRead.TooLarge -> FileBackedPick(null, FileBackedPickFailure.TOO_LARGE)
+            StagedDocumentRead.Empty -> FileBackedPick(null, FileBackedPickFailure.EMPTY)
             // The partial copy is already deleted, so only a disk still inside the app's reserve reads as storage.
             StagedDocumentRead.Unreadable ->
-                refused(
+                FileBackedPick(
+                    null,
                     if (usableBytes() >= FILE_BACKED_DISK_RESERVE_BYTES) {
                         FileBackedPickFailure.UNREADABLE
                     } else {
@@ -256,26 +329,30 @@ internal class FileBackedPickBudget(
         source: StagedUploadSource,
         accept: (StagedUploadSource) -> Boolean,
     ): FileBackedPick {
-        val writeAfter = uploadWriteBytes + nativeCopies(source.byteCount)
-        val failure =
-            when {
-                !accept(source) -> FileBackedPickFailure.UNREADABLE
-                !hasStorageFor(0L, writeAfter) -> FileBackedPickFailure.STORAGE
-                else -> null
+        var handedOff = false
+        return try {
+            val writeAfter = uploadWriteBytes + nativeCopies(source.byteCount) + distinctStoredBytes.values.sum()
+            val failure =
+                when {
+                    !accept(source) -> FileBackedPickFailure.UNREADABLE
+                    !hasStorageFor(0L, writeAfter) -> FileBackedPickFailure.STORAGE
+                    else -> null
+                }
+            if (failure != null) {
+                refused(failure)
+            } else {
+                uploadWriteBytes += nativeCopies(source.byteCount)
+                hasNonStoredItem = true
+                uploadsFromFiles = true
+                staging.reserve(uploadWriteBytes + distinctStoredBytes.values.sum())
+                staging.staged(source)
+                handedOff = true
+                FileBackedPick(source, null)
             }
-        if (failure != null) {
-            source.closeQuietly()
-            return refused(failure)
+        } finally {
+            if (!handedOff) source.closeQuietly()
         }
-        uploadWriteBytes = writeAfter
-        uploadsFromFiles = true
-        staging.reserve(uploadWriteBytes)
-        staging.staged(source)
-        return FileBackedPick(source, null)
     }
-
-    /** The copies MDK writes for a staged item of [byteCount] bytes: its one staged file. */
-    private fun nativeCopies(byteCount: Long): Long = byteCount * (FILE_BACKED_DISK_COPIES - 1)
 
     /**
      * Whether [snapshotBytes] still to be copied fit on disk together with the largest upload of the send,
@@ -292,9 +369,30 @@ internal class FileBackedPickBudget(
         reclaimCache()
         return usableBytes() >= required
     }
+}
 
-    /** A pick that was not staged, carrying only the reason. */
-    private fun refused(failure: FileBackedPickFailure) = FileBackedPick(null, failure)
+/** The copies MDK writes for a staged item of [byteCount] bytes: its one staged file. */
+private fun nativeCopies(byteCount: Long): Long = byteCount * (FILE_BACKED_DISK_COPIES - 1)
+
+/** A pick that was not staged, carrying only the reason. */
+private fun refused(failure: FileBackedPickFailure) = FileBackedPick(null, failure)
+
+/** Private copy bytes required per distinct stored ID when a send mixes or duplicates stored draft files. */
+private fun projectedStoredCopyBytes(
+    distinctStoredBytes: Map<String, Long>,
+    hasNonStoredItem: Boolean,
+    hasDuplicateStoredId: Boolean,
+    storedDraftId: String?,
+    byteCount: Long,
+): Long {
+    val nonDirect =
+        hasNonStoredItem ||
+            hasDuplicateStoredId ||
+            storedDraftId == null ||
+            storedDraftId in distinctStoredBytes
+    if (!nonDirect) return 0L
+    val added = if (storedDraftId != null && storedDraftId !in distinctStoredBytes) byteCount else 0L
+    return distinctStoredBytes.values.sum() + added
 }
 
 /**

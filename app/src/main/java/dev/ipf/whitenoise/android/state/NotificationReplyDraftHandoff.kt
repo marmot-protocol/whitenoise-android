@@ -4,16 +4,38 @@ import androidx.annotation.MainThread
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMergeReceipt
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
+import dev.ipf.whitenoise.android.notifications.NotificationReplyDraft
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
+
+/**
+ * Adds an unsent notification reply to its chat's draft and reports whether it is there. One [requestKey] adds it once
+ * per process. A request replayed in a new process adds it again, because losing the reply is worse than repeating it.
+ */
+internal suspend fun WhiteNoiseAppState.saveUnsentNotificationReply(
+    target: NotificationTarget,
+    requestKey: String,
+    text: String,
+): Boolean =
+    withContext(Dispatchers.Main.immediate) {
+        notificationReplyDraftHandoff.stageWhenReady(
+            target.copy(replyDraft = NotificationReplyDraft(requestKey, text)),
+            waitMillis = UNSENT_REPLY_SAVE_WAIT_MILLIS,
+        ) { ensureNotificationActionRuntimeReady() }
+    }
+
+/** Background work has no navigation to hold up, so it outwaits a cold start's slow first writes. */
+private const val UNSENT_REPLY_SAVE_WAIT_MILLIS = 60_000L
 
 /** One process-local delivery receipt per accepted tap; MDK remains the only durable draft store. */
 @MainThread
@@ -29,10 +51,17 @@ internal class NotificationReplyDraftHandoff(
     private val deliveries = linkedMapOf<String, Delivery>()
     private val pending = linkedMapOf<String, PendingReply>()
 
-    /** A cancelled navigation waiter cannot cancel or replay an already-started local save. */
-    suspend fun stage(target: NotificationTarget): Boolean {
+    /**
+     * Saves the target's reply and waits for it, up to [waitMillis] from this call when given, and otherwise up to the
+     * one deadline that all navigation calls for this reply share. A cancelled waiter cannot cancel or replay an
+     * already-started local save.
+     */
+    suspend fun stage(
+        target: NotificationTarget,
+        waitMillis: Long? = null,
+    ): Boolean {
         val draft = target.replyDraft ?: return true
-        val intake = pending.getOrPut(draft.id) { PendingReply(target, nowMillis() + HANDOFF_WAIT_MILLIS) }
+        val intake = pending.getOrPut(draft.id) { pendingReply(target) }
         val previous = deliveries[draft.id]?.result
         previous?.let { cached ->
             val retryable = cached.isCancelled || (cached.isCompleted && !awaitDelivery(cached))
@@ -43,12 +72,26 @@ internal class NotificationReplyDraftHandoff(
                 Delivery(target.accountRef, scope.async { deliver(intake) })
             }
         val delivery = record.result
-        val remainingWait = (intake.deadlineMillis - nowMillis()).coerceAtLeast(0L)
+        val remainingWait = waitMillis ?: (intake.deadlineMillis - nowMillis()).coerceAtLeast(0L)
         val applied = withTimeoutOrNull(remainingWait) { awaitDelivery(delivery) } == true
         if (applied || !available(target)) pending.remove(draft.id)
         if (!applied && delivery.isCompleted) deliveries.remove(draft.id, record)
         pruneReceipts()
         return applied
+    }
+
+    /**
+     * Holds the target's reply while [ready] runs, then stages it. If [ready] fails, the reply stays for
+     * [retryPending]. Signing out or wiping the account during [ready] drops it, even when the account comes back.
+     */
+    suspend fun stageWhenReady(
+        target: NotificationTarget,
+        waitMillis: Long,
+        ready: suspend () -> Unit,
+    ): Boolean {
+        val held = target.replyDraft?.let { pending.getOrPut(it.id) { pendingReply(target) } }
+        ready()
+        return held?.retired != true && stage(target, waitMillis)
     }
 
     /** Recovery changes only a draft, never navigation; the original tap is already consumed. */
@@ -69,10 +112,13 @@ internal class NotificationReplyDraftHandoff(
         val deliveryIds = deliveries.filterValues { it.accountRef == accountRef }.keys
         val ids = pendingIds + deliveryIds
         ids.forEach { id ->
-            pending.remove(id)
+            pending.remove(id)?.retired = true
             deliveries.remove(id)?.result?.cancel()
         }
     }
+
+    /** Starts the one navigation deadline that later calls for this reply share. */
+    private fun pendingReply(target: NotificationTarget) = PendingReply(target, nowMillis() + HANDOFF_WAIT_MILLIS)
 
     /** Retire late successes before receipt eviction; report an actual failure only once, never on wait timeout. */
     private suspend fun deliver(intake: PendingReply): Boolean {
@@ -140,6 +186,7 @@ internal class NotificationReplyDraftHandoff(
     ) {
         val receipt = MessageDraftMergeReceipt()
         var failureReported = false
+        var retired = false
     }
 
     private class Delivery(

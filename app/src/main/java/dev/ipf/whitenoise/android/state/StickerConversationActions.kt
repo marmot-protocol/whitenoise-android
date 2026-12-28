@@ -12,17 +12,16 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMetrics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 // About 100 decoded stickers, so scrolling a large pack doesn't evict and re-download what was just shown. One budget
 // covers every signed-in account (StickerImages); memory pressure still trims it.
 private const val STICKER_IMAGE_CACHE_BYTES = 64L * 1024L * 1024L
-private const val STICKER_PACK_LIST_LIMIT = 100u
 
 /**
  * One account's sticker packs and decoded sticker images, shared by all of its conversations so a chat opens with
@@ -124,43 +123,27 @@ internal class AccountStickerRegistry(
 }
 
 /**
- * Sends [sticker] into this conversation through MDK, as a reply to [reply]'s message when one is
- * selected. A reply to a message that hasn't been sent yet gets the same notice as a text reply.
- * MDK owns delivery after durable admission. Cancellation propagates and other failures are shown.
+ * Sends [sticker] into this conversation through MDK, as a reply to [reply]'s message when one is selected. The
+ * sticker is in the chat as Pending at once, see [showTaggedSend] and [submitTaggedSend]. One that certainly was not
+ * sent is reported, cancellation propagates.
  */
-@Suppress("TooGenericExceptionCaught")
 internal suspend fun ConversationController.sendSticker(
     sticker: StickerFfi,
     reply: ReplySnapshot,
 ): Boolean {
-    val account = boundAccountRef?.takeIf { canSendMessages } ?: return false
-    val replyTags = replyTagsForSend(reply).getOrNull()
-    return if (replyTags == null) {
-        false
-    } else {
-        val groupId = group.groupIdHex
-        val token = UUID.randomUUID().toString()
-        try {
-            appState.withGroupCommitLock(account, groupId) {
-                check(canSendMessages)
-                appState.marmotIo {
-                    admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
-                        submitTaggedSticker(account, groupId, StickerKey.from(sticker).ref, replyTags, token)
-                    }
-                }
+    val account = boundAccountRef?.takeIf { canSendWithSeededMembership } ?: return false
+    val ref = StickerKey.from(sticker).ref
+    val send = showTaggedSend(account, reply) { it.copy(sticker = ref) } ?: return false
+    return submitTaggedSend(
+        send,
+        onNotSent = { failure ->
+            if (failure !is CancellationException) {
+                val detail = stickerFailureDetail(failure)
+                appState.presentFailure(R.string.sticker_send_failed, "STICKER_SEND", failure, detail)
             }
-            clearSentReply(reply)
-            true
-        } catch (throwable: Throwable) {
-            rethrowIfCancellation(throwable)
-            appState.presentFailure(
-                R.string.sticker_send_failed,
-                "STICKER_SEND",
-                throwable,
-                stickerFailureDetail(throwable),
-            )
-            false
-        }
+        },
+    ) {
+        submitTaggedSticker(it.account, it.record.groupIdHex, ref, it.tags, it.token)
     }
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
@@ -38,6 +39,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -264,6 +267,7 @@ internal fun MeasuredControlHandoff.capsuleHandoffShift(rtl: Boolean): Offset? {
 private data class DictationFooterSpace(
     val height: Dp,
     val capsuleSlot: Dp,
+    val belowPanel: Int,
 )
 
 private val LocalDictationFooterSpace = compositionLocalOf<DictationFooterSpace?> { null }
@@ -327,6 +331,8 @@ internal fun Modifier.floatingDictationFooter(): Modifier {
             Modifier
         } else {
             Modifier
+                // The window below a constrained panel already accounts for this part of the bottom inset.
+                .consumeWindowInsets(WindowInsets(bottom = space.belowPanel))
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .heightIn(max = space.height)
                 .onPlaced {
@@ -389,8 +395,8 @@ internal fun FloatingDictationLayout(
     composerFabMotion: MeasuredControlHandoff? = null,
 ) {
     val statusBars = WindowInsets.statusBars
-    val ime = WindowInsets.ime
-    val navigationBars = WindowInsets.navigationBars
+    val bottomBars = WindowInsets.ime.union(WindowInsets.navigationBars)
+    val window = LocalWindowInfo.current
     var rootTop by remember { mutableStateOf(0f) }
     var rootLeft by remember { mutableStateOf(0f) }
     val controlToken = remember(controlMotion) { Any() }
@@ -423,16 +429,15 @@ internal fun FloatingDictationLayout(
                             },
                     ),
                 ).takeIf { it.width > 0 && it.height > 0 }
-        // Only read window insets while a floating/inline dictation capsule is visible so keyboard
-        // animation frames never re-measure the whole shell when dictation is idle.
+        // Do not observe keyboard animation frames while dictation is idle.
         val safeTop = if (bubble != null) (statusBars.getTop(this) - rootTop).roundToInt().coerceAtLeast(0) else 0
-        val fallbackInset = if (bubble != null) maxOf(ime.getBottom(this), navigationBars.getBottom(this)) else 0
-        val capsuleHeight = bubble?.height ?: 0
-        val scaledGap = floatingControlGapPx(capsuleHeight)
-        val capsuleSlot = capsuleHeight + scaledGap
+        val below = if (bubble == null) 0 else window.spaceBelowPanel(rootTop, constraints.maxHeight)
+        val fallbackInset = if (bubble == null) 0 else (bottomBars.getBottom(this) - below).coerceAtLeast(0)
+        val scaledGap = floatingControlGapPx(bubble?.height ?: 0)
+        val capsuleSlot = (bubble?.height ?: 0) + scaledGap
         val handingBack = inlineControl && controlMotion?.active == true && !controlMotion.entranceActive
-        val footerSpace =
-            floatingDictationFooterSpace(capsuleSlot, inlineControl, constraints.maxHeight, fallbackInset, safeTop)
+        val safeHeight = (constraints.maxHeight - fallbackInset - safeTop).coerceAtLeast(0)
+        val footerSpace = floatingDictationFooterSpace(capsuleSlot, inlineControl, safeHeight, below)
         val floatingClearance = if (!inlineControl || handingBack) capsuleSlot.toDp() else 0.dp
         val body =
             subcompose("content", contentSlots.forSpace(DictationContentSpace(footerSpace, floatingClearance)))
@@ -507,18 +512,22 @@ internal fun FloatingDictationLayout(
     }
 }
 
+/** Bottom insets are measured from the window edge, which may be beyond this panel. */
+private fun WindowInfo.spaceBelowPanel(
+    top: Float,
+    height: Int,
+): Int = (containerSize.height - top.roundToInt() - height).coerceAtLeast(0)
+
 private fun Density.floatingDictationFooterSpace(
     capsuleSlot: Int,
     inlineControl: Boolean,
-    maxHeight: Int,
-    fallbackInset: Int,
-    safeTop: Int,
+    available: Int,
+    belowPanel: Int,
 ): DictationFooterSpace? =
     capsuleSlot.takeIf { it > 0 && !inlineControl }?.let { slot ->
-        val available = (maxHeight - fallbackInset - safeTop).coerceAtLeast(0)
         if (available < slot + 48.dp.roundToPx()) {
-            DictationFooterSpace(available.toDp(), slot.toDp())
+            DictationFooterSpace(available.toDp(), slot.toDp(), belowPanel)
         } else {
-            DictationFooterSpace((available - slot).toDp(), 0.dp)
+            DictationFooterSpace((available - slot).toDp(), 0.dp, belowPanel)
         }
     }

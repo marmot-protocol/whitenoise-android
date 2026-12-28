@@ -11,87 +11,123 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A second unanswered or declined request on one profile within an hour stops Link being offered there. */
+/** A request refused within the hour, beside another one, stops Link being offered on that profile. */
 class DeviceLinkRepeatedRequestsTest {
-    /** Waiting and unlinked endings count; anything this user or another device approved does not. */
+    /** Refused and mismatched requests count, waiting ones count beside them, and everyday endings never do. */
     @Test
-    fun onlyRequestsNobodyApprovedCountAsUnanswered() {
-        val unanswered =
+    fun onlyRefusedAndWaitingRequestsCount() {
+        val waiting = listOf(DeviceLinkPromptStateFfi.Preparing, DeviceLinkPromptStateFfi.Comparing(emptyList()))
+        val refused =
             listOf(
-                DeviceLinkPromptStateFfi.Preparing,
-                DeviceLinkPromptStateFfi.Comparing(emptyList()),
+                ended(DeviceLinkEndReasonFfi.CANCELLED),
+                ended(DeviceLinkEndReasonFfi.CODES_DIFFER),
+                ended(DeviceLinkEndReasonFfi.VERIFICATION_FAILED),
+                ended(DeviceLinkEndReasonFfi.REJECTED),
+            )
+        val other =
+            listOf(
                 DeviceLinkPromptStateFfi.CompetingRequests,
                 DeviceLinkPromptStateFfi.RateLimited(1u),
                 DeviceLinkPromptStateFfi.CannotLink(emptyList()),
                 DeviceLinkPromptStateFfi.UpdateNewDevice,
                 DeviceLinkPromptStateFfi.UpdateThisDevice,
                 DeviceLinkPromptStateFfi.TooManyDevices,
-                ended(DeviceLinkEndReasonFfi.TIMED_OUT),
-                ended(DeviceLinkEndReasonFfi.CANCELLED_ELSEWHERE),
-                ended(DeviceLinkEndReasonFfi.CODES_DIFFER),
-                ended(DeviceLinkEndReasonFfi.REJECTED),
-            )
-        val answered =
-            listOf(
                 DeviceLinkPromptStateFfi.Linking,
                 DeviceLinkPromptStateFfi.Linked,
                 DeviceLinkPromptStateFfi.AddedElsewhere("a", "b"),
+                ended(DeviceLinkEndReasonFfi.TIMED_OUT),
+                ended(DeviceLinkEndReasonFfi.CANCELLED_ELSEWHERE),
+                ended(DeviceLinkEndReasonFfi.CANNOT_LINK),
+                ended(DeviceLinkEndReasonFfi.UPDATE_OTHER_DEVICE),
                 ended(DeviceLinkEndReasonFfi.LINK_FAILED),
                 ended(DeviceLinkEndReasonFfi.ANSWERED_ELSEWHERE),
             )
-        unanswered.forEach { assertTrue(it.toString(), it.isUnanswered()) }
-        answered.forEach { assertFalse(it.toString(), it.isUnanswered()) }
+        waiting.forEach { assertEquals(it.toString(), true to false, it.isWaiting() to it.isRefused()) }
+        refused.forEach { assertEquals(it.toString(), false to true, it.isWaiting() to it.isRefused()) }
+        other.forEach { assertEquals(it.toString(), false to false, it.isWaiting() to it.isRefused()) }
     }
 
-    /** One request is not repeated; a second open one on the same profile marks both, and no other profile. */
+    /** Requests that only wait side by side are not repeated. One refused among them is, on that profile alone. */
     @Test
-    fun aSecondRequestOnTheSameProfileIsRepeated() {
-        val one = unansweredLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1"))), NOW)
-        val two =
-            unansweredLinkRequests(
-                one,
-                mapOf("a" to snapshot(prompt("p1"), prompt("p2")), "b" to snapshot(prompt("q"))),
-                NOW,
-            )
-        assertTrue(repeatedLinkRequestAccounts(one).isEmpty())
-        assertEquals(setOf("a"), repeatedLinkRequestAccounts(two))
+    fun aRequestBesideARefusedOneIsRepeated() {
+        val waiting = mapOf("a" to snapshot(prompt("p1"), prompt("p2")))
+        val refused = mapOf("a" to snapshot(prompt("p1", differ), prompt("p2")), "b" to snapshot(prompt("q", differ)))
+        assertTrue(repeated(emptyMap(), waiting).isEmpty())
+        assertEquals(setOf("a"), repeated(emptyMap(), refused))
     }
 
-    /** A declined request leaves MDK's list at once but still counts, so the next request is repeated. */
+    /** Trying again after a request timed out is not a warning sign. */
     @Test
-    fun aDeclinedRequestStillCounts() {
-        val seen = unansweredLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1"))), NOW)
-        val declined = unansweredLinkRequests(seen, mapOf("a" to snapshot()), NOW + 1_000L)
-        val next = unansweredLinkRequests(declined, mapOf("a" to snapshot(prompt("p2"))), NOW + 2_000L)
-        assertEquals(setOf("a"), repeatedLinkRequestAccounts(next))
+    fun retryingAfterATimeOutIsNotRepeated() {
+        val timedOut = mapOf("a" to snapshot(prompt("p1", ended(DeviceLinkEndReasonFfi.TIMED_OUT)), prompt("p2")))
+        assertTrue(repeated(emptyMap(), timedOut).isEmpty())
     }
 
-    /** A request the user linked stops counting, so a later request for another device is offered normally. */
+    /** A refused request MDK no longer lists still counts, so the next request is repeated. */
+    @Test
+    fun aRefusedRequestStillCountsOnceDropped() {
+        val seen = refusedLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1", differ))), NOW)
+        assertEquals(setOf("a"), repeated(seen, mapOf("a" to snapshot(prompt("p2")))))
+    }
+
+    /** A refusal stops counting if the request turns out approved, so a later request is offered normally. */
     @Test
     fun aLinkedRequestStopsCounting() {
-        val seen = unansweredLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1"))), NOW)
-        val linking =
-            unansweredLinkRequests(seen, mapOf("a" to snapshot(prompt("p1", DeviceLinkPromptStateFfi.Linking))), NOW)
-        val next = unansweredLinkRequests(linking, mapOf("a" to snapshot(prompt("p2"))), NOW)
-        assertTrue(repeatedLinkRequestAccounts(next).isEmpty())
+        val seen = mapOf("a" to mapOf("p1" to NOW))
+        val linking = mapOf("a" to snapshot(prompt("p1", DeviceLinkPromptStateFfi.Linking), prompt("p2")))
+        assertTrue(repeated(seen, linking).isEmpty())
     }
 
-    /** A request first seen more than an hour ago no longer counts. */
+    /** A request refused more than an hour ago no longer counts. */
     @Test
-    fun anHourOldRequestNoLongerCounts() {
-        val seen = unansweredLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1"))), NOW)
-        val later = NOW + REPEATED_LINK_REQUEST_WINDOW_MS
-        val next = unansweredLinkRequests(seen, mapOf("a" to snapshot(prompt("p2"))), later)
-        assertTrue(repeatedLinkRequestAccounts(next).isEmpty())
-        assertEquals(setOf("p2"), next["a"]?.keys)
+    fun anHourOldRefusalNoLongerCounts() {
+        val seen = mapOf("a" to mapOf("p1" to NOW - REPEATED_LINK_REQUEST_WINDOW_MS))
+        val snapshots = mapOf("a" to snapshot(prompt("p2")))
+        assertTrue(repeated(seen, snapshots).isEmpty())
+        assertEquals(setOf("a"), repeated(mapOf("a" to mapOf("p1" to NOW - 1L)), snapshots))
     }
 
     /** A profile that is no longer watched is forgotten. */
     @Test
     fun anUnwatchedProfileIsForgotten() {
-        val seen = unansweredLinkRequests(emptyMap(), mapOf("a" to snapshot(prompt("p1"), prompt("p2"))), NOW)
-        assertTrue(unansweredLinkRequests(seen, emptyMap(), NOW).isEmpty())
+        assertTrue(refusedLinkRequests(mapOf("a" to mapOf("p1" to NOW)), emptyMap(), NOW).isEmpty())
     }
+
+    /** A request that expired while the app was closed is gone at the next read, and that is not a refusal. */
+    @Test
+    fun retryingAfterAnUnseenExpiryIsNotRepeated() =
+        runTest {
+            var prompts = listOf(prompt("p1"))
+            val watcher =
+                DeviceLinkRequestWatcher(readSnapshot = { snapshot(*prompts.toTypedArray()) }, nowMs = { NOW })
+            watcher.reread("a")
+            prompts = listOf(prompt("p2"))
+            watcher.reread("a")
+            assertFalse(watcher.queue.notice!!.repeated)
+        }
+
+    /** A refusal that MDK never applied leaves one request waiting, which is not repeated on its own. */
+    @Test
+    fun aFailedRefusalAloneIsNotRepeated() =
+        runTest {
+            val watcher = DeviceLinkRequestWatcher(readSnapshot = { snapshot(prompt("p1")) }, nowMs = { NOW })
+            watcher.reread("a")
+            watcher.refuse(watcher.queue.notice!!)
+            watcher.reread("a")
+            assertFalse(watcher.queue.notice!!.repeated)
+        }
+
+    /** Two requests that both still wait are not repeated, even when one refusal hasn't reached MDK. */
+    @Test
+    fun aFailedRefusalBesideAWaitingRequestIsNotRepeated() =
+        runTest {
+            val watcher =
+                DeviceLinkRequestWatcher(readSnapshot = { snapshot(prompt("p1"), prompt("p2")) }, nowMs = { NOW })
+            watcher.reread("a")
+            watcher.refuse(watcher.queue.requests.first())
+            watcher.reread("a")
+            assertTrue(watcher.queue.requests.none { it.repeated })
+        }
 
     /**
      * Through the watcher: a request declined and then a second one makes that second request repeated, it takes the
@@ -106,6 +142,7 @@ class DeviceLinkRepeatedRequestsTest {
                 DeviceLinkRequestWatcher(readSnapshot = { snapshot(*prompts.toTypedArray()) }, nowMs = { now })
             watcher.reread("a")
             assertFalse(watcher.queue.notice!!.repeated)
+            watcher.refuse(watcher.queue.notice!!)
             prompts = emptyList()
             watcher.reread("a")
             assertNull(watcher.queue.notice)
@@ -122,9 +159,9 @@ class DeviceLinkRepeatedRequestsTest {
             )
         }
 
-    /** A repeated request that arrives during an open comparison turns the comparison into the warning. */
+    /** A second request during an open comparison leaves it alone; declining that one turns it into the warning. */
     @Test
-    fun anOpenComparisonTurnsRepeatedWhenAnotherRequestArrives() =
+    fun anOpenComparisonTurnsRepeatedWhenAnotherRequestIsDeclined() =
         runTest {
             var prompts = listOf(prompt("p1", DeviceLinkPromptStateFfi.Comparing(emptyList())))
             val watcher =
@@ -134,13 +171,25 @@ class DeviceLinkRepeatedRequestsTest {
             assertFalse(watcher.queue.presented!!.repeated)
             prompts = prompts + prompt("p2")
             watcher.reread("a")
+            assertFalse(watcher.queue.presented!!.repeated)
+            assertEquals("p2", watcher.queue.notice?.promptId)
+            watcher.refuse(watcher.queue.notice!!)
+            prompts = prompts.take(1)
+            watcher.reread("a")
             assertEquals("p1", watcher.queue.presented?.promptId)
             assertTrue(watcher.queue.presented!!.repeated)
-            assertEquals("p2", watcher.queue.notice?.promptId)
         }
 
     private companion object {
         const val NOW = 5_000_000L
+
+        /** The repeated profiles once [snapshots] are read after [before]. */
+        fun repeated(
+            before: Map<String, Map<String, Long>>,
+            snapshots: Map<String, DeviceLinkSnapshotFfi>,
+        ) = repeatedLinkRequestAccounts(refusedLinkRequests(before, snapshots, NOW), snapshots)
+
+        val differ = ended(DeviceLinkEndReasonFfi.CODES_DIFFER)
 
         fun ended(reason: DeviceLinkEndReasonFfi) = DeviceLinkPromptStateFfi.Ended(reason)
 

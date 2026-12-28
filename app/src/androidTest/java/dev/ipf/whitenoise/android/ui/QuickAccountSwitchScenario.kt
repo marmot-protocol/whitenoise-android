@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.stopNotificationListenerForAccountTeardown
 import dev.ipf.whitenoise.android.ui.account.otherAccountAvatarTag
 import dev.ipf.whitenoise.android.ui.chats.chatListFilterChipTag
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TOP_BAR_TAG

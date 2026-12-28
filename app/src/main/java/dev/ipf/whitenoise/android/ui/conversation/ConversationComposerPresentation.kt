@@ -49,6 +49,18 @@ internal fun blockedDmComposerGate(
         membershipGate
     }
 
+/**
+ * Whether the composer [gate] shows is final: the member list is verified and, in a direct chat, whether the peer is
+ * blocked is known. Before that the composer may be a placeholder that a notice replaces as soon as a check lands,
+ * which is not a change the person saw happen.
+ */
+internal fun composerSettled(
+    gate: ComposerGate,
+    membersVerified: Boolean,
+    directChat: Boolean,
+    blocked: Boolean?,
+): Boolean = gate == ComposerGate.COMPOSER && membersVerified && (!directChat || blocked != null)
+
 /** Read the live account-scoped mirror without treating a missing snapshot as unblocked. */
 internal fun blockedDmFromMirror(
     controller: ConversationController,
@@ -64,6 +76,13 @@ internal fun blockedDmFromMirror(
     }
 }
 
+/**
+ * What the bottom bar shows for [gate]. The first composer waits for the chat's opening agent reads, so it shows each
+ * agent's exact model at once (#6004). The wait changes only the bar, so message actions keep following [gate].
+ */
+internal fun ConversationController.shownComposerGate(gate: ComposerGate): ComposerGate =
+    if (gate == ComposerGate.COMPOSER && agentTimeline.sessionReads.opening) ComposerGate.PENDING else gate
+
 /** Reads the same transient state as ConversationScreen before either control surface is composed. */
 internal fun ConversationSurfaceState.hasVisibleComposer(
     controller: ConversationController,
@@ -75,16 +94,20 @@ internal fun ConversationSurfaceState.hasVisibleComposer(
         !searchOpen.value &&
         !hasSelectedMessages &&
         !initialTimelineBackfillNoProgress.value &&
-        !(controller.error != null && controller.timeline.none(::conversationTimelineRowVisible)) &&
-        blockedDmComposerGate(
-            membershipGate = conversationControllerComposerGate(controller, notificationOpenRequestId),
-            directPeerAccount = controller.dmPeerAccount,
-            blocked = blockedDmFromMirror(controller, blockMirror),
+        !(controller.error != null && controller.timeline.none(controller::isVisibleConversationRow)) &&
+        controller.shownComposerGate(
+            blockedDmComposerGate(
+                membershipGate = conversationControllerComposerGate(controller, notificationOpenRequestId),
+                directPeerAccount = controller.dmPeerAccount,
+                blocked = blockedDmFromMirror(controller, blockMirror),
+            ),
         ) == ComposerGate.COMPOSER
 
-/** The bottom bar's composer gate and blocked-DM action. */
+/** The bottom bar's composer gate, whether its composer is [settled] and the blocked-DM action. */
 internal class ConversationComposerPresentation(
     val gate: ComposerGate,
+    /** Whether the composer is past its membership and block checks, see [composerSettled]. */
+    val settled: Boolean,
     val unblockInFlight: State<Boolean>,
     val unblock: () -> Unit,
 )
@@ -135,9 +158,11 @@ internal fun rememberConversationComposerPresentation(
             blocked = dmBlocked.value,
         )
 
+    val settled = composerSettled(composerGate, controller.membersVerified, controller.isDm, dmBlocked.value)
+
     // One instance per gate and owner keeps the composer input that carries it equal across incoming messages.
-    return remember(composerGate, dmBlocked, blockedDmUnblockInFlight, conversationAccountRef, dmPeerAccount) {
-        ConversationComposerPresentation(composerGate, blockedDmUnblockInFlight) {
+    return remember(composerGate, settled, dmBlocked, blockedDmUnblockInFlight, conversationAccountRef, dmPeerAccount) {
+        ConversationComposerPresentation(composerGate, settled, blockedDmUnblockInFlight) {
             val account = conversationAccountRef
             val peer = dmPeerAccount
             val canUnblock = !blockedDmUnblockInFlight.value && composerGate == ComposerGate.BLOCKED

@@ -43,6 +43,14 @@
         "test_ids": [
           "PRO-016"
         ]
+      },
+      {
+        "surface": "Profile opened from an unanswered invitation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PendingProfileSheet.kt",
+        "anchor": "fun openedFrom(",
+        "test_ids": [
+          "PRO-021"
+        ]
       }
     ]
   }

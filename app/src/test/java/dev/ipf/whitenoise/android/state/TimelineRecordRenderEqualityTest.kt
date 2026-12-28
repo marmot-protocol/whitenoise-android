@@ -1,12 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,22 +101,11 @@ class TimelineRecordRenderEqualityTest {
 
     /** Builds a quoted reply whose nested Markdown is freshly allocated on every call. */
     private fun replyPreview(text: String) =
-        TimelineReplyPreviewFfi(
+        timelineReplyPreviewRecord(
             messageIdHex = "quoted",
-            replyToMessageIdHex = null,
             sender = "bob",
             plaintext = text,
             contentTokens = stateBNestedMarkdown(text),
-            kind = 9uL,
-            sticker = null,
-            mediaJson = null,
-            media = emptyList(),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            invalidationStatus = null,
-            thread = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
         )
 
     private fun reference() =

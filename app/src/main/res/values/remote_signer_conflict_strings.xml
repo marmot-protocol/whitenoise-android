@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_signer_error_account_bound">This account is already connected to a different signer on this device.</string>
+    <string name="remote_signer_error_client_key_in_use">This connection is already in use on this device. Start over with a new link from your signer.</string>
+</resources>

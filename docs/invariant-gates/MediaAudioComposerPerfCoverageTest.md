@@ -1,0 +1,11 @@
+# MediaAudioComposerPerfCoverageTest
+
+[Test](../../app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/MediaAudioComposerPerfCoverageTest.kt)
+
+## Invariant
+
+Dictation pinned-provider checks verify only the pinned provider without rescanning all installed packages and offload initial discovery off Main; audio-only voice playback skips the pre-play `probeUri` worker round-trip and detaches `AudioTrack`/stream/ephemeral-file teardown off Main; PDF open renders page 0 during initial inspect, seeds cache page 0 before publishing, uses count-based lazy items, and closes its transport off Main; raster fullscreen photo open skips eager `inspectViewerSource` on non-SVG inputs and defers inspection until zoom exceeds 1x; emoji picker memoizes static Unicode category sections across recents updates with grid `contentType` and memoized pick callbacks; composer Plus menu builds items inside `KeyboardSafePopup`; slash-command and mention pickers keep lazy list state across keystrokes without `key()` teardown; voice recording pause/resume and draft file unlinking run off Main; camera quality reads and stream/FD opens/closes run off Main; reaction details memoizes resolved names with early exit; location picker defers `MapView` instantiation past frame 1 and dispatches picks immediately; and `PhotoEditorCanvasDrawing` skips `saveLayer` when no strokes exist.
+
+## Owning primitive or boundary
+
+`audio/AndroidConversationDictationPlatform.kt`, `audio/ConversationDictationControllerRouting.kt`, `audio/RawVoicePlaybackPlayer.kt`, `media/sandbox/RawAvRenderSession.kt`, `media/sandbox/RawAudioTeardown.kt`, `ui/conversation/media/PdfDocumentPages.kt`, `ui/conversation/media/ViewerGifPreviewBudget.kt`, `ui/conversation/media/MediaViewerPage.kt`, `ui/conversation/composer/EmojiPickerContent.kt`, `ui/conversation/composer/ComposerAttachmentMenu.kt`, `ui/conversation/composer/AgentCommandSuggestions.kt`, `ui/conversation/composer/MentionPicker.kt`, `audio/VoiceRecordingController.kt`, `audio/VoiceNoteSessionOwner.kt`, `ui/conversation/media/ConversationCameraController.kt`, `ui/conversation/media/editor/PhotoEditorCanvasDrawing.kt`, `ui/conversation/reactions/ReactionDetailsPopupPositionProvider.kt`, `ui/conversation/share/PickerMap.kt`, `ui/conversation/share/LocationPickerScreen.kt`

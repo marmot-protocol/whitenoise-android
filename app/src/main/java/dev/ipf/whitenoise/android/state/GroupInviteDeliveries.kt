@@ -71,9 +71,13 @@ internal data class InviteDeliveryRecord(
     val deviceCount: Int = 1,
     val acceptedDeviceCount: Int = 0,
     val problem: InviteDeliveryProblemFfi? = null,
+    /** Unix seconds when MDK created the newest device Welcome of this invitation; 0 when it lists none. */
+    val createdAt: Long = 0L,
+    /** Commit that added this recipient, when MDK recorded one; distinguishes a re-invitation from an older commit. */
+    val inviteIdHex: String? = null,
 )
 
-/** Projects MDK's FFI delivery record into UI-safe status, device counts, and typed problem category. */
+/** Projects MDK's FFI delivery record into UI-safe status, device counts, typed problem, commit and Welcome time. */
 internal fun InviteDeliveryFfi.toRecord(): InviteDeliveryRecord =
     InviteDeliveryRecord(
         groupIdHex = groupIdHex,
@@ -82,6 +86,8 @@ internal fun InviteDeliveryFfi.toRecord(): InviteDeliveryRecord =
         deviceCount = deviceCount.toInt(),
         acceptedDeviceCount = acceptedDeviceCount.toInt(),
         problem = state.deliveryProblem(),
+        createdAt = devices.maxOfOrNull { it.createdAt.toLong() } ?: 0L,
+        inviteIdHex = inviteIdHex,
     )
 
 /** What a Members row adds about an invitation; an invitation with nothing to add has no note. */
@@ -156,7 +162,8 @@ internal fun InviteDeliveryRecord.note(): InviteDeliveryNote? =
         InviteDeliveryStatus.CANCELLED -> null
     }
 
-private fun recipientKey(hex: String): String = hex.trim().lowercase(Locale.ROOT)
+/** Case- and whitespace-insensitive key joining MDK invitation records to roster rows. */
+internal fun recipientKey(hex: String): String = hex.trim().lowercase(Locale.ROOT)
 
 /**
  * Each recipient's current invitation in [groupIdHex], keyed case-insensitively. MDK keeps one latest record per

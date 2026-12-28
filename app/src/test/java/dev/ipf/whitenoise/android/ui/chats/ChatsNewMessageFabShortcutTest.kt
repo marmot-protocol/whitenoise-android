@@ -85,6 +85,13 @@ class ChatsNewMessageFabShortcutTest {
         assertEquals(1, opens)
     }
 
+    /** Ctrl+N follows the button of a new account whose relays are still being set up (#6094). */
+    @Test fun newMessageWorksWhileANewAccountsRelaysAreSetUp() {
+        show(publishingSetup = { true }) { chatOrganizationRelays(configured = false) }
+        assertTrue(dispatchNewMessage())
+        assertEquals(1, opens)
+    }
+
     /**
      * A selector sheet that opens during the relay check takes window focus, so the carried Ctrl+N is cancelled and
      * New message never opens behind it when the check returns.
@@ -120,13 +127,16 @@ class ChatsNewMessageFabShortcutTest {
     /** Shows the FAB under this test's router, with [shown] as the floating control's visibility. */
     private fun show(
         shown: () -> Boolean = { true },
+        publishingSetup: suspend (String) -> Boolean = { false },
         load: suspend (String) -> AccountRelayListsFfi?,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalHardwareShortcutRouter provides router,
                 LocalFloatingControlShown provides shown(),
-            ) { WhiteNoiseTheme { ChatsNewMessageFab(app, { opens++ }, load) } }
+            ) {
+                WhiteNoiseTheme { ChatsNewMessageFab(app, { opens++ }, load, isPublishingSetup = publishingSetup) }
+            }
         }
     }
 }

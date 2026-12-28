@@ -38,7 +38,6 @@ internal data class AccountKeysIdentity(
 
 /** Public identity only. Runtime status is explicitly a session state, never evidence of relay connectivity. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun AccountKeysIdentityHeader(identity: AccountKeysIdentity) {
     Column(
         Modifier.padding(WhiteNoiseSpacing.Section).testTag("profile_keys.identity"),

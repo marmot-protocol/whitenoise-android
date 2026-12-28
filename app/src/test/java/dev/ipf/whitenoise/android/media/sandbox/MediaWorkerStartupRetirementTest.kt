@@ -22,7 +22,11 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Startup completion must preserve the grace of an input admitted through an earlier connection callback. */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = android.app.Application::class)
+@Config(
+    application = android.app.Application::class,
+    // The pool reads the virtual clock, so a slow machine cannot use up a retirement grace in real time.
+    instrumentedPackages = ["dev.ipf.whitenoise.android.media.sandbox.MediaWorkerPool"],
+)
 class MediaWorkerStartupRetirementTest {
     /** A bind return delayed beyond input admission and retirement cannot escalate that retirement early. */
     @Test
@@ -108,10 +112,6 @@ class MediaWorkerStartupRetirementTest {
             if (closeBeforeReturn) pool.close() else pool.retire(worker)
             assertTrue(bound.remote.retired.await(WAIT_MS, TimeUnit.MILLISECONDS))
             if (expireBeforeReturn) {
-                // Model elapsed parent nano time independently of Robolectric's Android Handler clock.
-                synchronized(lock) {
-                    worker.retiredAtNanos -= TimeUnit.MILLISECONDS.toNanos(MediaWorkerPool.RETIRE_ESCALATION_MS + 1)
-                }
                 advancePastGrace(pool)
                 assertFalse("An unresolved bind cannot be unbound yet", binding.isUnbound(bound))
             }

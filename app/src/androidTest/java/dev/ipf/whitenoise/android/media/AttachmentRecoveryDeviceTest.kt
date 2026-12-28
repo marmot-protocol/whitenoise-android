@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.findNativeAttachment
 import dev.ipf.whitenoise.android.state.nativeProgress
 import dev.ipf.whitenoise.android.state.nativeTarget
 import dev.ipf.whitenoise.android.state.retainedAsset
+import dev.ipf.whitenoise.android.state.stopNotificationListenerForAccountTeardown
 import dev.ipf.whitenoise.android.ui.conversation.media.saveMessageMediaAttachments
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

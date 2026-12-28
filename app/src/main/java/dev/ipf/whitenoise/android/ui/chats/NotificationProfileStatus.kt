@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.settings.notificationProfileActiveDetail
 import dev.ipf.whitenoise.android.ui.settings.notificationProfileActiveLabel
@@ -46,7 +47,6 @@ internal const val NOTIFICATION_PROFILE_QUICK_ACTION_TAG = "chats.notificationPr
  * Chat-list status for notification profiles: a top-bar button that opens the quick sheet, shown only when the
  * user turned on Show in chat list and a profile exists. The icon is tinted while a profile is on.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileQuickAction(appState: WhiteNoiseAppState) {
     val store = appState.notificationProfiles
@@ -82,7 +82,6 @@ internal fun NotificationProfileQuickAction(appState: WhiteNoiseAppState) {
 }
 
 /** Persistent chat-list notice while a profile is on; tapping it opens the quick sheet. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileChatListNotice(appState: WhiteNoiseAppState) {
     val store = appState.notificationProfiles
@@ -97,13 +96,12 @@ internal fun NotificationProfileChatListNotice(appState: WhiteNoiseAppState) {
 }
 
 /** One calm line naming the active profile and when it ends, on the same surface as other chat-list notices. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileBanner(
     active: ActiveNotificationProfile,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = rememberDisplayZone(),
 ) {
     val title = notificationProfileActiveLabel(active, zone)
     val detail = notificationProfileActiveDetail(active.profile)

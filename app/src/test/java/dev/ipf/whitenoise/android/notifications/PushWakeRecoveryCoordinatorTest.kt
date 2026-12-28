@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -384,8 +385,10 @@ class PushWakeRecoveryCoordinatorTest {
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override val backgroundConnectionEnabled = false
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Keep connected is never chosen for this host. */
+        override suspend fun keepConnectedMayRun() = false
 
         val triggers = mutableListOf<ForegroundStartTrigger>()
         val releasedStartIds = mutableListOf<Int>()
@@ -411,7 +414,11 @@ class PushWakeRecoveryCoordinatorTest {
 
         override fun onCapabilityFallbackUnavailable(generations: Set<Long>) = Unit
 
-        override fun onUserOwnedRuntimeExhausted() = Unit
+        /** These cases do not look at the stalled state. */
+        override fun onConnectionStalled(stalled: Boolean) = Unit
+
+        /** No further start command arrives in these cases. */
+        override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
 
@@ -478,8 +485,11 @@ class PushWakeRecoveryCoordinatorTest {
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override var backgroundConnectionEnabled = false
+        var backgroundConnectionEnabled = false
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Notifications count as allowed here, so [backgroundConnectionEnabled] alone answers. */
+        override suspend fun keepConnectedMayRun() = backgroundConnectionEnabled
 
         val triggers = mutableListOf<ForegroundStartTrigger>()
         val fallbackStarted = mutableListOf<Long>()
@@ -518,7 +528,11 @@ class PushWakeRecoveryCoordinatorTest {
             fallbackUnavailable += generations
         }
 
-        override fun onUserOwnedRuntimeExhausted() = Unit
+        /** These cases do not look at the stalled state. */
+        override fun onConnectionStalled(stalled: Boolean) = Unit
+
+        /** No further start command arrives in these cases. */
+        override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
 

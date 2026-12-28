@@ -83,44 +83,48 @@ internal fun rememberAttachmentOpener(): AttachmentOpener {
         }
     return remember(context, settings, confirmExternalOpen, requestInstallPermission) {
         { source, mediaType, fileName, persistence, dispatchGuard ->
-            val decision = confirmExternalOpen(source, mediaType, fileName, dispatchGuard)
-            if (decision == OpenDecision.Cancel) {
-                OpenAttachmentResult.DestinationNotVisible
-            } else {
-                val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
-                    openAttachmentExternally(
-                        context,
-                        requestedSource,
-                        requestedMediaType,
-                        requestedFileName,
-                        dispatchGuard = dispatchGuard,
-                    ).also { result ->
-                        if (decision == OpenDecision.OpenAndRemember && result == OpenAttachmentResult.Opened) {
-                            withContext(Dispatchers.Main.immediate) { settings?.updateAskBeforeOpeningFiles(false) }
+            try {
+                val decision = confirmExternalOpen(source, mediaType, fileName, dispatchGuard)
+                if (decision == OpenDecision.Cancel) {
+                    OpenAttachmentResult.DestinationNotVisible
+                } else {
+                    val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
+                        openAttachmentExternally(
+                            context,
+                            requestedSource,
+                            requestedMediaType,
+                            requestedFileName,
+                            dispatchGuard = dispatchGuard,
+                        ).also { result ->
+                            if (decision == OpenDecision.OpenAndRemember && result == OpenAttachmentResult.Opened) {
+                                withContext(Dispatchers.Main.immediate) { settings?.updateAskBeforeOpeningFiles(false) }
+                            }
                         }
                     }
+                    val requestPermission: InstallPermissionRequester = {
+                        requestInstallPermission(androidPackageInstallPermissionIntent(context))
+                    }
+                    if (persistence == null) {
+                        openAttachmentWithInstallerPermission(
+                            source = source,
+                            mediaType = mediaType,
+                            fileName = fileName,
+                            open = open,
+                            requestInstallPermission = requestPermission,
+                        )
+                    } else {
+                        openAttachmentWithPersistedInstallerPermission(
+                            source = source,
+                            mediaType = mediaType,
+                            fileName = fileName,
+                            open = open,
+                            requestInstallPermission = requestPermission,
+                            persistence = persistence,
+                        )
+                    }
                 }
-                val requestPermission: InstallPermissionRequester = {
-                    requestInstallPermission(androidPackageInstallPermissionIntent(context))
-                }
-                if (persistence == null) {
-                    openAttachmentWithInstallerPermission(
-                        source = source,
-                        mediaType = mediaType,
-                        fileName = fileName,
-                        open = open,
-                        requestInstallPermission = requestPermission,
-                    )
-                } else {
-                    openAttachmentWithPersistedInstallerPermission(
-                        source = source,
-                        mediaType = mediaType,
-                        fileName = fileName,
-                        open = open,
-                        requestInstallPermission = requestPermission,
-                        persistence = persistence,
-                    )
-                }
+            } finally {
+                source.releaseHandoffIfUndispatched()
             }
         }
     }

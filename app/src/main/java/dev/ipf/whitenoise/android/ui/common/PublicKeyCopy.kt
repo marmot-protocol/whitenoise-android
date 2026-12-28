@@ -88,7 +88,6 @@ internal fun Modifier.animatePublicKeyExpansion(expanded: Boolean): Modifier {
  * with the theme's focus highlight, Enter, D-pad centre or Space copies the key, and its widened touch margin still
  * copies, since no row action owns that margin.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun PublicKeyCopyText(
     label: String,
@@ -204,6 +203,19 @@ private suspend fun PointerInputScope.copyOnShortTap(
             up.consume()
             copy()
         }
+    }
+}
+
+/**
+ * The Copy public key action of a label that shows [npub], for a row that sets actions of its own. TalkBack lists the
+ * actions of the row it is on and not those of a label inside it, so such a row has to include this one.
+ */
+@Composable
+internal fun publicKeyCopyAction(npub: String): CustomAccessibilityAction {
+    val copy = rememberPublicKeyCopy(npub)
+    return CustomAccessibilityAction(stringResource(R.string.public_key_copy_action_with_value, npub)) {
+        copy()
+        true
     }
 }
 

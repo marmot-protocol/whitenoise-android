@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_count_heading_with_total">Relais du compte (%1$d)</string>
+    <string name="relay_count_guidance">Privilégiez 3 à 5 relais fiables pour vos invitations et votre profil.</string>
+</resources>

@@ -87,10 +87,44 @@ class NativeManageStorageAccessTest {
             assertTrue(native.removals.isEmpty())
         }
 
+    /** Zero-count native cleanup still catches an older journal backlog for every bulk mutation. */
+    @Test fun zeroCountBulkMutationsEachRequestJournalDrain() =
+        runBlocking {
+            var requests = 0
+            val access = access(FakeRemovalNative(null), requestDrain = { requests++ })
+            access.setKeepMedia(KeepMediaPeriod.Forever)
+            access.removeOlderThan(100, null)
+            access.removeChat("group")
+            assertEquals(3, requests)
+        }
+
+    /** Native failure may follow a committed removal; the final hook cannot depend on the returned count. */
+    @Test fun failureStillRequestsJournalAndRetiredOwnerDoesNot() =
+        runBlocking {
+            var requests = 0
+            val native = FakeRemovalNative("m1")
+            val items = listOf(attachment("m1", 10))
+            runCatching { access(native, requestDrain = { requests++ }).removeAttachments(items) }
+            assertEquals(1, requests)
+            runCatching { access(native, owns = false, requestDrain = { requests++ }).removeAttachments(items) }
+            assertEquals(1, requests)
+        }
+
+    /** An interrupted native command still schedules cleanup under admitted mutation ownership. */
+    @Test fun cancellationStillRequestsJournalDrain() =
+        runBlocking {
+            var requests = 0
+            val native = FakeRemovalNative(null, cancel = true)
+            val items = listOf(attachment("m1", 10))
+            runCatching { access(native, requestDrain = { requests++ }).removeAttachments(items) }
+            assertEquals(1, requests)
+        }
+
     /** Access over [native] for one account, owned while [owns] holds. */
     private fun access(
         native: FakeRemovalNative,
         owns: Boolean = true,
+        requestDrain: suspend () -> Unit = {},
     ): NativeManageStorageAccess {
         val runtime = AppMarmotRuntime(rootPath = "test", marmot = native.marmot)
         val state =
@@ -102,7 +136,7 @@ class NativeManageStorageAccessTest {
                 activeAccountRef = ACCOUNT,
                 initialMarmotRuntime = runtime,
             )
-        return NativeManageStorageAccess(ACCOUNT, runtime, state, owns = { owns })
+        return NativeManageStorageAccess(ACCOUNT, runtime, state, owns = { owns }, requestDrain = requestDrain)
     }
 
     /** An unheld voice playback copy, which a successful removal clears. */
@@ -115,6 +149,7 @@ class NativeManageStorageAccessTest {
     /** Resolves every attachment to a local reference and removes it, failing on [failOn]. */
     private class FakeRemovalNative(
         private val failOn: String?,
+        private val cancel: Boolean = false,
     ) {
         val removals = mutableListOf<String>()
         val marmot =
@@ -122,13 +157,15 @@ class NativeManageStorageAccessTest {
                 MarmotInterface::class.java.classLoader,
                 arrayOf(MarmotInterface::class.java),
             ) { proxy, method, arguments ->
-                when (method.name) {
+                when (method.name.substringBefore('-')) {
                     "attachmentLocalAssets" -> {
                         val targets = requireNotNull(arguments)[2] as List<*>
                         targets.map { localAssetFixture("ref:${messageId(it)}", 10uL) }
                     }
                     "controlAttachment" -> remove((requireNotNull(arguments)[1] as String).removePrefix("ref:"))
                     "clearAvatarCache" -> Unit
+                    "setAttachmentKeepMedia", "removeAttachmentsOlderThan", "removeChatAttachments" ->
+                        if (method.returnType == Long::class.javaPrimitiveType) 0L else 0uL
                     "toString" -> "FakeRemovalNative"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === arguments?.firstOrNull()
@@ -139,6 +176,7 @@ class NativeManageStorageAccessTest {
         /** Records the removal of [message], failing when it is [failOn]. */
         private fun remove(message: String): Boolean {
             removals += message
+            if (cancel) throw CancellationException("native cancelled")
             check(message != failOn) { "remove $message" }
             return true
         }

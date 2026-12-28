@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.app.NotificationManager
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -235,24 +238,27 @@ class FloatingDictationBottomObstacleCoverageTest {
             view = LocalView.current
             MaterialTheme(colorScheme = lightColorScheme(surface = Color.Green, surfaceTint = Color.Green)) {
                 CompositionLocalProvider(LocalFloatingDictationAnchor provides anchor) {
-                    Box(Modifier.size(240.dp, 420.dp).background(Color.Red).testTag("paint")) {
-                        FloatingDictationLayout(
-                            anchor = anchor,
-                            content = {
-                                Box(Modifier.fillMaxSize()) {
-                                    if (settings) {
-                                        SettingsBottomAction(Modifier.align(Alignment.BottomCenter)) {
-                                            Button(onClick = {}) { Text("Save") }
+                    // Paint is checked at the window edge where the synthetic navigation bar actually sits.
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.size(240.dp, 420.dp).background(Color.Red).testTag("paint")) {
+                            FloatingDictationLayout(
+                                anchor = anchor,
+                                content = {
+                                    Box(Modifier.fillMaxSize()) {
+                                        if (settings) {
+                                            SettingsBottomAction(Modifier.align(Alignment.BottomCenter)) {
+                                                Button(onClick = {}) { Text("Save") }
+                                            }
+                                        } else {
+                                            StickyFormActionBar(
+                                                Modifier.align(Alignment.BottomCenter).floatingDictationFooter(),
+                                            ) { Button(onClick = {}) { Text("Save") } }
                                         }
-                                    } else {
-                                        StickyFormActionBar(
-                                            Modifier.align(Alignment.BottomCenter).floatingDictationFooter(),
-                                        ) { Button(onClick = {}) { Text("Save") } }
                                     }
-                                }
-                            },
-                            control = { Box(Modifier.size(168.dp, 48.dp).testTag("capsule")) },
-                        )
+                                },
+                                control = { Box(Modifier.size(168.dp, 48.dp).testTag("capsule")) },
+                            )
+                        }
                     }
                 }
             }
@@ -329,6 +335,86 @@ class FloatingDictationBottomObstacleCoverageTest {
         )
         composeRule.onNodeWithText("Wide action 2").performScrollTo().assertIsDisplayed()
         composeRule.runOnIdle { assertTrue(requireNotNull(anchor.scrollingState).value > 0) }
+    }
+
+    /** Notification recovery remains reachable without taking the entire compact action viewport. */
+    @Test fun deniedNotificationsKeepBothTheActionAreaAndSettingsReachable() {
+        val manager = RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)
+        shadowOf(manager).setNotificationsEnabled(false)
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.size(280.dp, 140.dp)) {
+                    DictationNoticeRegion(showNotice = true) {
+                        Box(Modifier.fillMaxSize().testTag("actionArea"))
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Open settings").performScrollTo().assertIsDisplayed()
+        val area =
+            composeRule
+                .onNodeWithTag("actionArea")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val settings = composeRule.onNodeWithText("Open settings").fetchSemanticsNode().boundsInRoot
+        assertTrue("keep a full-size action available", area.height >= 48f)
+        assertTrue("settings must not cover selection", area.bottom <= settings.top)
+    }
+
+    /** A panel ending above the window bottom only loses the part the keyboard actually covers. */
+    @Test fun partialKeyboardOverlapKeepsTheActionAboveTheKeyboardAndBelowTheCapsule() {
+        lateinit var view: View
+        val anchor = FloatingDictationAnchor()
+        composeRule.setContent {
+            view = LocalView.current
+            MaterialTheme {
+                CompositionLocalProvider(LocalFloatingDictationAnchor provides anchor) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.size(240.dp, 420.dp).testTag("panel")) {
+                            FloatingDictationLayout(
+                                anchor = anchor,
+                                content = {
+                                    Box(Modifier.fillMaxSize()) {
+                                        SettingsBottomAction(Modifier.align(Alignment.BottomCenter)) {
+                                            Button(onClick = {}, modifier = Modifier.height(48.dp)) { Text("Save") }
+                                        }
+                                    }
+                                },
+                                control = { Box(Modifier.size(168.dp, 48.dp).testTag("capsule")) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val panel = composeRule.onNodeWithTag("panel").fetchSemanticsNode().boundsInWindow
+        val keyboardTop = panel.bottom.toInt() - 80
+        composeRule.runOnIdle {
+            val bottom = view.rootView.height - keyboardTop
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, bottom))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build()
+            ViewCompat.dispatchApplyWindowInsets(view.rootView, insets)
+        }
+        val action =
+            composeRule
+                .onNodeWithText("Save")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInWindow
+        val capsule =
+            composeRule
+                .onNodeWithTag("capsule")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInWindow
+        assertTrue("action must clear the keyboard", action.bottom <= keyboardTop)
+        assertTrue("capsule must clear the action", capsule.bottom <= action.top)
+        assertTrue("footer should use the visible panel", action.top > panel.center.y)
     }
 
     /** Short windows scroll full-size controls together instead of giving actions a zero-height viewport. */

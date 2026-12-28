@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import android.content.SharedPreferences
-
 /**
  * In-process monotonic generation per attachment token, guarded by [AttachmentDownloadIntentStore.LOCK].
  *
@@ -50,6 +48,7 @@ internal fun AttachmentDownloadIntentStore.setInteractiveState(
  */
 internal fun AttachmentDownloadIntentStore.armInteractive(request: AttachmentTransferRequest): Long =
     synchronized(AttachmentDownloadIntentStore.LOCK) {
+        stampArmLocked(request)
         val token = requestToken(request)
         val wasInteractive = token in readSet(AttachmentDownloadIntentStore.INTERACTIVE_IDENTITIES)
         val editor = preferences.edit()
@@ -64,6 +63,19 @@ internal fun AttachmentDownloadIntentStore.armInteractive(request: AttachmentTra
             generationLocked(token)
         }
     }
+
+/** An older job that observed a terminal state must yield to the accepted native Retry. */
+internal fun AttachmentDownloadIntentStore.restoreAutomaticAfterRetry(request: AttachmentTransferRequest) {
+    synchronized(AttachmentDownloadIntentStore.LOCK) {
+        val token = requestToken(request)
+        val editor = preferences.edit()
+        stageOwnedLocked(editor, AttachmentDownloadIntentStore.CANCELLED, request, add = false)
+        if (token in readSet(AttachmentDownloadIntentStore.INTERACTIVE_IDENTITIES)) {
+            bumpGenerationLocked(token)
+        }
+        editor.apply()
+    }
+}
 
 /**
  * Atomically revokes a user-cancelled transfer: suppresses automatic restart, clears interactive intent,
@@ -178,21 +190,4 @@ private fun AttachmentDownloadIntentStore.settleTerminalRunLocked(
             AttachmentTransferOutcome.Failed
         }
     return UserInitiatedSettlement(wantsReschedule = false, ledgerOutcome = ledgerOutcome)
-}
-
-/** Stages adding or removing [request] in [marks] and its account ownership index on [editor]. Caller holds lock. */
-private fun AttachmentDownloadIntentStore.stageOwnedLocked(
-    editor: SharedPreferences.Editor,
-    marks: String,
-    request: AttachmentTransferRequest,
-    add: Boolean,
-) {
-    val index = AttachmentDownloadIntentStore.OWNER_INDEXES.getValue(marks)
-    val token = requestToken(request)
-    val owner = accountToken(request.accountRef) + ":" + token
-    val tokens = readSet(marks)
-    val owners = readSet(index)
-    val nextTokens = if (add) tokens + token else tokens - token
-    val nextOwners = if (add) owners + owner else owners - owner
-    editor.putStringSet(marks, nextTokens).putStringSet(index, nextOwners)
 }

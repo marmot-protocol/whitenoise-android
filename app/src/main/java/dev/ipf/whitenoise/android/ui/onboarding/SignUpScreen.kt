@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,7 +51,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.IdentityMonogram
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
@@ -79,7 +77,6 @@ internal fun SignUpScreen(
     var photo by remember(controller) { mutableStateOf(controller.draft?.photo) }
     var preparingPhoto by remember(controller) { mutableStateOf(false) }
     var offline by remember(controller) { mutableStateOf(false) }
-    var leaveConfirmation by remember(controller) { mutableStateOf(false) }
     var preview by remember(photo) { mutableStateOf<ImageBitmap?>(null) }
     val stage = controller.stage
     val editable = controller.acceptedIdentity == null && !stage.busy && stage != SignUpStage.OwnerChanged
@@ -109,25 +106,16 @@ internal fun SignUpScreen(
             return
         }
         offline = false
-        if (stage == SignUpStage.PhotoFailed || stage == SignUpStage.PublishFailed) {
-            controller.retry()
-        } else {
-            // A nameless profile gets a pseudonym, shown in the field so the user sees what is published.
-            if (name.text.isBlank()) {
-                name.setTextAndPlaceCursorAtEnd(randomName(null))
-            }
-            controller.submit(SignUpProfileDraft(name.text.toString(), about.text.toString(), photo))
+        // A nameless profile gets a pseudonym, shown in the field so the user sees what is published.
+        if (name.text.isBlank()) {
+            name.setTextAndPlaceCursorAtEnd(randomName(null))
         }
+        controller.submit(SignUpProfileDraft(name.text.toString(), about.text.toString(), photo))
     }
 
-    /** Back asks to confirm leaving once an identity was accepted. */
+    /** Back leaves the form unless the account is being created right now. */
     fun back() {
-        if (stage.busy) return
-        if (controller.acceptedIdentity != null && stage != SignUpStage.OwnerChanged) {
-            leaveConfirmation = true
-        } else {
-            onBack()
-        }
+        if (!stage.busy) onBack()
     }
     BackHandler(onBack = ::back)
     SignUpContent(
@@ -140,7 +128,6 @@ internal fun SignUpScreen(
         offline = offline,
         onSuggestName = { name.setTextAndPlaceCursorAtEnd(randomName(name.text.toString())) },
         onSubmit = ::submit,
-        onContinueWithoutProfile = controller::continueWithoutProfile,
         onBack = ::back,
         photoControls = {
             SignUpPhotoControls(
@@ -152,24 +139,6 @@ internal fun SignUpScreen(
             )
         },
     )
-    if (leaveConfirmation) {
-        WhiteNoiseAlertDialog(
-            onDismissRequest = { leaveConfirmation = false },
-            title = { Text(stringResource(R.string.signup_profile_incomplete_title)) },
-            text = { Text(stringResource(R.string.signup_leave_profile_detail)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    leaveConfirmation = false
-                    controller.continueWithoutProfile()
-                }) {
-                    Text(stringResource(R.string.signup_continue_without_profile))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
 }
 
 /** Prototype 120 dp avatar, compact photo action, 24 dp sections, 16 dp field gaps and IME-aware 520 dp form. */
@@ -185,21 +154,11 @@ internal fun SignUpContent(
     offline: Boolean,
     onSuggestName: () -> Unit,
     onSubmit: () -> Unit,
-    onContinueWithoutProfile: () -> Unit,
     onBack: () -> Unit,
     photoControls: @Composable () -> Unit,
 ) {
-    val retry =
-        stage == SignUpStage.PhotoFailed || stage == SignUpStage.PublishFailed || stage == SignUpStage.CreateFailed
+    val retry = stage == SignUpStage.CreateFailed
     val stale = stage == SignUpStage.OwnerChanged
-    val loadingLabel =
-        stringResource(
-            when (stage) {
-                SignUpStage.UploadingPhoto -> R.string.media_uploading
-                SignUpStage.Publishing -> R.string.signup_publishing_profile
-                else -> R.string.creating_identity_title
-            },
-        )
     WhiteNoiseScaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -218,7 +177,7 @@ internal fun SignUpContent(
                     onClick = if (stale) onBack else onSubmit,
                     enabled = !preparingPhoto && !stage.busy && stage != SignUpStage.Complete,
                     loading = stage.busy,
-                    loadingLabel = loadingLabel,
+                    loadingLabel = stringResource(R.string.creating_identity_title),
                     modifier =
                         Modifier
                             .widthIn(max = OnboardingMaxContentWidth)
@@ -312,8 +271,6 @@ internal fun SignUpContent(
                 val error =
                     when (stage) {
                         SignUpStage.CreateFailed -> R.string.signup_create_failed
-                        SignUpStage.PhotoFailed -> R.string.signup_photo_failed
-                        SignUpStage.PublishFailed -> R.string.signup_publish_failed
                         SignUpStage.OwnerChanged -> R.string.signup_owner_changed
                         else -> null
                     }
@@ -324,14 +281,6 @@ internal fun SignUpContent(
                         icon = R.drawable.ic_error,
                         isError = true,
                     )
-                }
-                if (stage == SignUpStage.PhotoFailed || stage == SignUpStage.PublishFailed) {
-                    TextButton(
-                        onClick = onContinueWithoutProfile,
-                        modifier = Modifier.testTag("onboarding.sign_up.continue"),
-                    ) {
-                        Text(stringResource(R.string.signup_continue_without_profile))
-                    }
                 }
             }
         }

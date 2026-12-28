@@ -1,18 +1,12 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.settings.DeveloperBuildFacts
 import dev.ipf.whitenoise.android.ui.settings.DeveloperContent
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -40,25 +34,19 @@ class DeveloperScreenshotTest : ShotsComposeTest() {
         largeRtl: Boolean = false,
         staging: Boolean = false,
     ) {
-        composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (largeRtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                    DeveloperContent(
-                        developerMode = developerMode,
-                        streamingDebug = developerMode,
-                        build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20", staging),
-                        onDeveloperModeChange = {},
-                        onStreamingDebugChange = {},
-                        onBack = {},
-                        onOpenDiagnostics = {},
-                        onOpenKeyPackages = {},
-                    )
-                }
-            }
+        composeRule.setScaledContent(
+            ShotsLook(fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl),
+        ) {
+            DeveloperContent(
+                developerMode = developerMode,
+                streamingDebug = developerMode,
+                build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20", staging),
+                onDeveloperModeChange = {},
+                onStreamingDebugChange = {},
+                onBack = {},
+                onOpenDiagnostics = {},
+                onOpenKeyPackages = {},
+            )
         }
         if (staging) {
             composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("developer.staging"))

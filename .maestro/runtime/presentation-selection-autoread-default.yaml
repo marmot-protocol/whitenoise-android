@@ -2,8 +2,12 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: presentation-selection-autoread-default
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
-- assertVisible: Read messages aloud
-- assertVisible: "Use account default.*"
-- tapOn: "Use account default.*"
+- assertVisible:
+    id: chat_info.tts_auto_read
+    checked: false
+- assertVisible:
+    id: chat_info.tts_auto_read.reset
+- tapOn:
+    id: chat_info.tts_auto_read.reset
 - assertVisible:
     id: presentation.complete

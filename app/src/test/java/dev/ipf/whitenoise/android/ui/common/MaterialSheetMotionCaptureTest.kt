@@ -85,7 +85,7 @@ class MaterialSheetMotionCaptureTest {
 
     @Test fun captureAddRelay() =
         chapter("relay-sheet", { close ->
-            AddRelaySheet(existing = emptyList(), busy = false, rejectedUrl = null, onDismiss = close, onAdd = {
+            AddRelaySheet(existing = emptyList(), busy = false, rejectedUrls = emptyList(), onDismiss = close, onAdd = {
                 _,
                 _,
                 finish,

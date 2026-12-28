@@ -426,10 +426,6 @@ class AppPerformanceHotPathCoverageTest {
     fun chatListAndShellHotPathInvariantsHold() {
         val chatsScreen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt")
         assertTrue(
-            "ChatsScreen must skip mapping folder search options while global search is closed",
-            "val searchFolders = if (globalSearchState.isOpen) accountFolders else emptyList()" in chatsScreen,
-        )
-        assertTrue(
             "ChatsScreen must keep folder/search keying so departing GraphicsLayer snapshots do not alias RenderNodes",
             "key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen)" in chatsScreen,
         )
@@ -515,6 +511,28 @@ class AppPerformanceHotPathCoverageTest {
         assertTrue(
             "appendMarkdownInlines must fast-path plain text nodes without colons",
             "if (':' in content)" in markdown,
+        )
+    }
+
+    /** Conversation scroll-anchor capture, index resolution, and near-bottom avoid full-timeline ID copies. */
+    @Test
+    fun conversationScrollAnchorReusesVisibleTimelineWithoutEagerIdCopies() {
+        val conversationScreen =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        val scrollAnchor = conversationScreen.functionBody("currentScrollAnchor")
+        assertTrue(
+            "currentScrollAnchor must reuse visibleConversationTimeline without eager ID list maps",
+            "visibleConversationTimeline(" in scrollAnchor &&
+                ".map {" !in scrollAnchor &&
+                ".filter(" !in scrollAnchor,
+        )
+        assertTrue(
+            "resolveScrollAnchorIndex must reuse visibleConversationTimeline",
+            "visibleConversationTimeline(" in conversationScreen.functionBody("resolveScrollAnchorIndex"),
+        )
+        assertTrue(
+            "liveNearBottom must reuse visibleConversationTimeline",
+            "visibleConversationTimeline(" in conversationScreen.functionBody("liveNearBottom"),
         )
     }
 

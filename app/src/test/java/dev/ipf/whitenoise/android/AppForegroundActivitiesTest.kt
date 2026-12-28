@@ -40,6 +40,40 @@ class AppForegroundActivitiesTest {
         assertEquals(listOf(true, false), transitions)
     }
 
+    /** A chat list is about to draw from its activity's creation until the last such activity stops or is destroyed. */
+    @Test
+    fun conversationHostIsExpectedUntilTheLastOneStops() {
+        val main = Activity()
+        val recreated = Activity()
+        val camera = Activity()
+        val expected = mutableListOf<Boolean>()
+        val tracker =
+            AppForegroundActivities(
+                tracks = { true },
+                hostsConversation = { it !== camera },
+                onConversationHostChanged = {},
+                onChanged = { _, _ -> },
+                onConversationHostExpected = { expected += it },
+            )
+
+        tracker.onActivityCreated(camera, null)
+        tracker.onActivityPostStarted(camera)
+        assertFalse(tracker.expectsConversationHost)
+        tracker.onActivityCreated(main, null)
+        assertTrue(tracker.expectsConversationHost)
+        tracker.onActivityPostStarted(main)
+        tracker.onActivityPostStopped(main)
+        assertFalse("a stopped screen draws nothing", tracker.expectsConversationHost)
+        tracker.onActivityPostStarted(main)
+        tracker.onActivityCreated(recreated, null)
+        tracker.onActivityPostStopped(main)
+        tracker.onActivityDestroyed(main)
+        assertTrue(tracker.expectsConversationHost)
+        tracker.onActivityDestroyed(recreated)
+        assertFalse(tracker.expectsConversationHost)
+        assertEquals(listOf(true, false, true, false), expected)
+    }
+
     /** Trampoline activities and duplicate teardown callbacks do not manufacture a visibility edge. */
     @Test
     fun untrackedAndDuplicateCallbacksDoNotChangeTheLastVisibleActivity() {
@@ -82,6 +116,7 @@ class AppForegroundActivitiesTest {
         tracker.onActivityPostStarted(oldMain)
         tracker.clearRemovedTask()
         assertFalse(tracker.hasStartedActivity)
+        assertFalse(tracker.expectsConversationHost)
         assertEquals(listOf(true, false), transitions)
         tracker.onActivityPostStarted(newMain)
         tracker.onActivityPostStopped(oldMain)

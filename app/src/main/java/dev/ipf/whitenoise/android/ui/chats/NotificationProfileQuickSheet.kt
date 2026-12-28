@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -61,7 +62,6 @@ internal class NotificationProfileQuickActions(
 )
 
 /** Turn a profile on for a while, until its scheduled end or until turned off; or turn the active one off. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileQuickSheet(
     appState: WhiteNoiseAppState,
@@ -98,14 +98,13 @@ internal fun NotificationProfileQuickSheet(
 }
 
 /** The sheet body without state ownership, so tests can render each state with a fixed clock. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ColumnScope.NotificationProfileQuickSheetContent(
     profiles: List<NotificationProfile>,
     active: ActiveNotificationProfile?,
     selectedId: String?,
     actions: NotificationProfileQuickActions,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = rememberDisplayZone(),
     tapClock: NotificationProfileTapClock = NotificationProfileTapClock(),
 ) {
     WhiteNoiseSheetHeader(stringResource(R.string.notification_profiles_title))
@@ -131,7 +130,6 @@ internal fun ColumnScope.NotificationProfileQuickSheetContent(
 }
 
 /** The active profile, when it ends, and one clear way to turn it off. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ActiveProfileSummary(
     active: ActiveNotificationProfile,
@@ -165,7 +163,6 @@ private fun ActiveProfileSummary(
 }
 
 /** One radio row per profile with its schedule, so the user sees which profile they are turning on. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ProfileChoices(
     profiles: List<NotificationProfile>,
@@ -187,7 +184,6 @@ private fun ProfileChoices(
 }
 
 /** For one hour, until the profile's scheduled end, or until turned off; each applies at once. */
-@Suppress("FunctionNaming")
 @Composable
 private fun DurationChoices(
     profile: NotificationProfile,

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import org.junit.Assert.assertEquals
@@ -140,6 +141,7 @@ class ConversationSelfLeftStateTest {
         )
 }
 
+/** A stable, current-profile MLS state for [groupIdHex] with no encryption status from MDK. */
 private fun testMlsState(groupIdHex: String = ""): dev.ipf.marmotkit.AppGroupMlsStateFfi =
     dev.ipf.marmotkit.AppGroupMlsStateFfi(
         groupIdHex = groupIdHex,
@@ -153,4 +155,5 @@ private fun testMlsState(groupIdHex: String = ""): dev.ipf.marmotkit.AppGroupMls
         disbanding = false,
         disbandingBlockers = emptyList(),
         disbandRequest = null,
+        encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
     )

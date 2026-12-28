@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.provider.Settings
+import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
@@ -52,7 +53,10 @@ internal val ConversationDictationCallerAudioFailure.recognitionFailure: Convers
 @Suppress("MaxLineLength")
 internal class AndroidConversationDictationPlatform(
     private val context: Context,
+    /** Names and titles already in memory for the chat being dictated into, most useful first. */
+    private val preferredWords: (ConversationDictationTarget) -> Sequence<String> = { emptySequence() },
 ) : ConversationDictationPlatform {
+    private val modelReadiness = OfflineSpeechReadinessOwner(context)
     private var sessionRecognitionService: ComponentName? = null
     private var nextCallerAudioSessionId = 0L
     private val callerAudio =
@@ -68,7 +72,11 @@ internal class AndroidConversationDictationPlatform(
     private var sessionProviderSupportsContinuous = false
     private val dictationPreferences by lazy { ConversationDictationPreferences(context) }
 
-    override fun beginCaptureSession() = callerAudio.beginSession()
+    /** Starts a new gesture, so a recognizer that an earlier one checked but never used is released. */
+    override fun beginCaptureSession() {
+        modelReadiness.release()
+        callerAudio.beginSession()
+    }
 
     override fun followUpCaptureSupported(): Boolean = callerAudio.usedThisSession
 
@@ -314,19 +322,50 @@ internal class AndroidConversationDictationPlatform(
         }
     }
 
+    /** Asks only the freshly verified offline provider, on Android versions that define the question. */
+    override fun checkSpeechModel(onAnswer: (OfflineSpeechModelReadiness) -> Unit): ConversationDictationTimeoutHandle {
+        val offlineService =
+            sessionRecognitionService?.takeIf {
+                sessionProvider?.let { it.verifiedOffline && providerInstallationIsCurrent(it) } == true
+            }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && offlineService != null) {
+            modelReadiness.ask(offlineService, onAnswer)
+        } else {
+            super.checkSpeechModel(onAnswer)
+        }
+    }
+
+    /** Creates a session without a chat to read names from, so it carries no preferred words. */
+    override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession =
+        createSession({ emptySequence() }, listener)
+
+    /** Reads [target]'s cached names at the moment its request is sent. */
+    override fun createSession(
+        target: ConversationDictationTarget,
+        listener: ConversationDictationRecognitionListener,
+    ): ConversationDictationRecognitionSession = createSession({ preferredWords(target) }, listener)
+
     /** Creates one recognizer session pinned to Android's explicit or unambiguous installed service. */
-    override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession {
+    private fun createSession(
+        words: () -> Sequence<String>,
+        listener: ConversationDictationRecognitionListener,
+    ): ConversationDictationRecognitionSession {
         val selected =
             sessionRecognitionService?.takeIf { recognitionAvailable() }
                 ?: throw ConversationDictationProviderUnavailableException()
         val pinned = sessionProvider ?: throw ConversationDictationProviderUnavailableException()
         conversationDictationDiagnostic("event=create_recognizer ${selected.describeProvider()}")
+        val offline =
+            OfflineSpeechSession(
+                context = context,
+                preferredWords = { preferredSpeechWords(words(), context.packageManager.preferredWordsLimit(selected)) },
+            )
         return AndroidConversationDictationPlatformSession(
-            context = context,
-            recognitionService = selected,
             callerAudio = openCallerAudioStream(selected, pinned.verifiedOffline, listener),
+            recognizer =
+                modelReadiness.take(selected) ?: SpeechRecognizer.createSpeechRecognizer(context, selected),
             listener = listener,
-            waitForProvider = pinned.verifiedOffline,
+            offline = offline.takeIf { pinned.verifiedOffline },
             providerIsCurrent = { providerInstallationIsCurrent(pinned) },
         )
     }
@@ -430,7 +469,10 @@ internal class AndroidConversationDictationPlatform(
     override fun forceCallerAudioCaptureClosure(onClosed: () -> Unit): Boolean = callerAudio.forceClose(onClosed)
 
     /** Detaches the logical capture before discarding PCM and notifying the caller of recorder closure. */
-    override fun discardCallerAudio(onClosed: () -> Unit): Boolean = callerAudio.discard(onClosed)
+    override fun discardCallerAudio(onClosed: () -> Unit): Boolean {
+        modelReadiness.release()
+        return callerAudio.discard(onClosed)
+    }
 
     /** Reports what is already known about the resolved provider build, without asking it. */
     override fun callerAudioRequirement(): ConversationDictationCallerAudioRequirement {

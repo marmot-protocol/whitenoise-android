@@ -587,7 +587,7 @@ class ConversationGroupConvergenceParkedTest {
         appState = appState,
         initialGroup = conversationTimelineTestGroup(),
         groupRecoveryStatusReader = { _, _ -> healthyStatus() },
-        groupConvergenceParkedReader = { _, _ -> parked() },
+        groupConvergenceReader = { _, _ -> GroupConvergenceState(parked()) },
         groupConvergenceRetrier = retry,
         runtimeEventStreamOpener = events,
         historyNoticesReader = { emptyList() },

@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.media.EnvelopeCacheKeyProvider
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.PersistentDisplayAvatars
 import dev.ipf.whitenoise.android.media.PersistentDisplayThumbnails
+import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import java.io.File
 
 /**
@@ -36,6 +37,7 @@ internal fun createOriginalMediaCache(
                 legacyAlias = AndroidKeystoreDiskByteCacheKeyProvider.KEY_ALIAS,
             ),
         onMutation = onMutation,
+        bodyFenceAccount = ::attachmentCacheAccount,
     )
 
 /** Derivatives have their own encrypted namespace and never satisfy original-availability probes. */

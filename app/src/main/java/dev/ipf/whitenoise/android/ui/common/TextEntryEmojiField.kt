@@ -21,7 +21,6 @@ import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
  * [anchor] is the field this action sits in; the picker sheet then opens underneath the field.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun TextEntryEmojiFieldAction(
     value: TextFieldValue,
     enabled: Boolean,

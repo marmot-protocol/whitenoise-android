@@ -376,6 +376,28 @@ class ConversationNotificationLandingTest {
         assertNull(blank.messageIdFor("account-a", "ab".repeat(32)))
     }
 
+    /** A message sent between two placement attempts of the unread entry ends it before another attempt starts. */
+    @Test
+    fun aSendBeforeTheNextPlacementAttemptEndsTheUnreadEntry() {
+        val harness =
+            Harness(targetHeightDp = 80, notified = ABSENT, jump = JumpScript.MISSING, sendOnFirstPlacement = true)
+        harness.mount()
+        harness.awaitAnchored()
+        assertEquals("no placement may start after the send", 1, harness.placementLookups)
+        assertTrue(harness.writes.isEmpty())
+    }
+
+    /** A message sent while the engine is not ready for the notified message's window asks for no further window. */
+    @Test
+    fun aSendDuringANotReadyJumpAsksForNoFurtherWindow() {
+        val harness = Harness(targetHeightDp = 80, notified = ABSENT, jump = JumpScript.BUSY, sendDuringJump = true)
+        harness.mount()
+        harness.awaitAnchored(advanceClock = true)
+        assertEquals(1, harness.jumpCallCount)
+        assertTrue(harness.writes.isEmpty())
+        assertTrue(harness.unavailable.isEmpty())
+    }
+
     /** Unavailability is reported with the string that matches its cause. */
     @Test
     fun unavailabilityFeedbackDistinguishesGoneFromRetryable() {
@@ -401,12 +423,16 @@ class ConversationNotificationLandingTest {
         private val sentAfterOldestUnread: Boolean = false,
         private val dragDuringLandingLayout: Boolean = false,
         private val dark: Boolean = false,
+        private val sendOnFirstPlacement: Boolean = false,
+        private val sendDuringJump: Boolean = false,
     ) {
         private val timelineScript =
             ScriptedConversationTimelineSubscription(
                 snapshotPage = page(from = loadedFrom),
                 jumpOutcomes = jumpOutcomes(),
-            )
+            ).apply { beforeJumpReply = { if (sendDuringJump) acceptSend() } }
+        val jumpCallCount: Int
+            get() = timelineScript.jumpCallCount
         private val scripted =
             ScriptedConversationLiveSubscriptions(listOf(timelineScript), conversationTimelineTestGroup())
         val controller =
@@ -434,6 +460,12 @@ class ConversationNotificationLandingTest {
         var dragCount = 0
             private set
         private var landingResolutions = 0
+        private var navigation = MessageTargetNavigationOwner()
+        private val sendAccepted = mutableStateOf(false)
+
+        /** Times a placement asked where its row is, once per attempt that finds none. */
+        val placementLookups: Int
+            get() = landingResolutions
 
         /** The exact-message jump answer the engine gives while the target resolves. */
         private fun jumpOutcomes(): MutableList<ConversationJumpOutcome> =
@@ -446,6 +478,12 @@ class ConversationNotificationLandingTest {
                             TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TERMINAL, null),
                         ),
                     )
+                JumpScript.BUSY ->
+                    MutableList(BUSY_JUMPS) {
+                        ConversationJumpOutcome.Window(
+                            TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, null),
+                        )
+                    }
                 JumpScript.OLDER_WINDOW ->
                     mutableListOf(ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(page(from = 0))))
             }
@@ -559,6 +597,7 @@ class ConversationNotificationLandingTest {
                 entryProjectionAvailable = true,
                 notificationOpenRequestId = requestId.longValue,
                 seedTailAwaitingAuthoritative = false,
+                acceptedSendOwnsEntry = { sendAccepted.value },
                 notificationTargetMessageId = targetMessageId.value,
             )
 
@@ -579,15 +618,28 @@ class ConversationNotificationLandingTest {
         /** Begins a latest-wins navigation request, optionally already superseded or disposing the owner first. */
         private fun beginRequest(): MessageTargetNavigationOwner.Request {
             if (disposeOwnerOnBegin) owner.dispose()
-            val navigation = MessageTargetNavigationOwner()
+            navigation = MessageTargetNavigationOwner()
             val request = navigation.begin()
             if (!requestIsCurrent) navigation.begin()
             return request
         }
 
-        /** Resolves the landing row; on the second call starts a drag that supersedes the landing. */
+        /** Accepts a message the way the composer does: it owns the entry and ends the navigation in progress. */
+        private fun acceptSend() {
+            sendAccepted.value = true
+            navigation.begin()
+        }
+
+        /**
+         * Resolves the landing row; on the second call starts a drag that supersedes the landing. With
+         * [sendOnFirstPlacement] the first call finds no row and accepts a message before the next frame.
+         */
         private fun resolveLandingRow(anchor: ConversationScrollAnchor): Int? {
             landingResolutions += 1
+            if (sendOnFirstPlacement && landingResolutions == 1) {
+                acceptSend()
+                return null
+            }
             if (dragDuringLandingLayout && landingResolutions == DRAG_ON_RESOLUTION) {
                 writesAtDrag = writes.size
                 dragCount += 1
@@ -605,10 +657,14 @@ class ConversationNotificationLandingTest {
             return conversationTimelineListIndex(timelineIndex, live.size, trailingRows)
         }
 
-        /** Waits for the hidden landing to commit and publish its anchored state. */
-        fun awaitAnchored() {
+        /**
+         * Waits for the hidden landing to commit and publish its anchored state. With [advanceClock] the test clock
+         * runs too, so that a pause between two window requests ends.
+         */
+        fun awaitAnchored(advanceClock: Boolean = false) {
             val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(AWAIT_MILLIS)
             while (!anchored.value && System.nanoTime() <= deadlineNanos) {
+                if (advanceClock) composeRule.mainClock.advanceTimeBy(CLOCK_STEP_MILLIS)
                 composeRule.waitForIdle()
                 ShadowLooper.idleMainLooper()
                 Thread.sleep(POLL_MILLIS)
@@ -739,15 +795,17 @@ class ConversationNotificationLandingTest {
     }
 
     /** How the scripted engine answers the exact-message jump for the target. */
-    private enum class JumpScript { NONE, MISSING, NOT_READY, OLDER_WINDOW }
+    private enum class JumpScript { NONE, MISSING, NOT_READY, BUSY, OLDER_WINDOW }
 
     private companion object {
         const val POLL_MILLIS = 10L
+        const val CLOCK_STEP_MILLIS = 100L
         const val MESSAGE_COUNT = 12
         const val ROW_HEIGHT_DP = 72
         const val AWAIT_MILLIS = 10_000L
         const val LIST_TAG = "landing-list"
         const val DRAG_ON_RESOLUTION = 2
+        const val BUSY_JUMPS = 4
         const val PARTIAL_SCROLL_PX = -80f
         const val SETTLE_PUMPS = 20
         const val DRAG_ANCHOR_ID = "dragged-row"

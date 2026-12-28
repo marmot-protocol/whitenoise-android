@@ -34,6 +34,7 @@ class AiAgentsScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Mounts the AI agents screen under the requested look without live runtime calls. */
     private fun render(
         dark: Boolean,
         amoled: Boolean,
@@ -41,10 +42,8 @@ class AiAgentsScreenScreenshotTest : ShotsComposeTest() {
         fontScale: Float = 1f,
         rtl: Boolean = false,
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
-                AiAgentsContent(npub = npub, onBack = {}, onCopy = { _, _ -> true }, onOpenDocs = { true })
-            }
+        composeRule.setThemedContent(ShotsLook(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl)) {
+            AiAgentsContent(npub = npub, onBack = {}, onCopy = { _, _ -> true }, onOpenDocs = { true })
         }
     }
 

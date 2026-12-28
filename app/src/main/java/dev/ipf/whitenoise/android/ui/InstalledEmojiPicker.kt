@@ -10,13 +10,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.InstalledCustomEmojiFfi
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.installedEmojiByCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+
+private const val INSTALLED_EMOJI_RETRY_MILLIS = 250L
 
 /** Transient picker metadata. The image bytes are read from MDK only for visible cells. */
 internal class InstalledEmojiPicker(
@@ -52,6 +56,7 @@ internal class InstalledEmojiPicker(
         }
     }
 
+    /** Emoji with the same image share one entry. An emoji without a checksum is not cached. */
     private fun cacheKey(entry: InstalledCustomEmojiFfi): String? = entry.sha256.takeIf { it.isNotEmpty() }
 
     private companion object {
@@ -59,49 +64,67 @@ internal class InstalledEmojiPicker(
     }
 }
 
-/** Reads the active account's installed emoji. Changing owner immediately drops the old projection. */
-@Suppress("TooGenericExceptionCaught") // An unavailable native projection cannot replace device-local emoji.
+/**
+ * Reads the active account's installed emoji. Changing owner immediately drops the old projection. A failed read gets
+ * one retry, so a composer that stays open does not go without the account's sets.
+ *
+ * Installed emoji come from published sets, so their bytes are already public and they decode in the account's
+ * [MediaTrustDomain.PublicProfiles] worker, as stickers do.
+ */
 @Composable
 internal fun rememberInstalledEmojiPicker(appState: WhiteNoiseAppState?): InstalledEmojiPicker? {
     val account = appState?.activeAccountRef ?: return null
     val generation = appState.runtimeGeneration
     val revision = appState.emojiSetLibrary.revision
     return key(appState, account, generation, revision) {
+        val domain = MediaTrustDomain.publicProfiles(account)
         val cached = appState.emojiSetLibrary.cachedPicker(account, generation, revision)
         val picker by produceState<InstalledEmojiPicker?>(cached) {
             if (value != null) return@produceState
             val loadEpoch = appState.emojiSetLibrary.cacheEpoch()
-            try {
-                val entries = appState.marmotIo { installedEmojiByCode(installedCustomEmoji(account)) }
-                if (appState.activeAccountRef == account && appState.runtimeGeneration == generation) {
-                    val loaded =
-                        InstalledEmojiPicker(entries) { entry ->
-                            val bytes =
-                                appState.marmotIo {
-                                    readInstalledCustomEmoji(account, entry.setCoordinate, entry.shortcode)
-                                        .takeIf { it.emoji.sha256 == entry.sha256 }
-                                        ?.bytes
-                                }
-                            val art =
-                                withContext(Dispatchers.IO) {
-                                    bytes?.let { decodeEmojiImage(it)?.let(EmojiArt::Decoded) }
-                                }
-                            art.takeIf {
-                                appState.activeAccountRef == account && appState.runtimeGeneration == generation
-                            }
-                        }
-                    appState.emojiSetLibrary.putPicker(account, generation, revision, loadEpoch, loaded)
-                    value = loaded
+            val entries =
+                readInstalledEmoji(appState, account) ?: run {
+                    delay(INSTALLED_EMOJI_RETRY_MILLIS)
+                    readInstalledEmoji(appState, account)
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                value = null
+            if (entries != null && appState.activeAccountRef == account && appState.runtimeGeneration == generation) {
+                val loaded =
+                    InstalledEmojiPicker(entries) { entry ->
+                        val bytes =
+                            appState.marmotIo {
+                                readInstalledCustomEmoji(account, entry.setCoordinate, entry.shortcode)
+                                    .takeIf { it.emoji.sha256 == entry.sha256 }
+                                    ?.bytes
+                            }
+                        val art =
+                            withContext(Dispatchers.IO) {
+                                bytes?.let { decodeEmojiImage(it, domain)?.let(EmojiArt::Decoded) }
+                            }
+                        art.takeIf {
+                            appState.activeAccountRef == account && appState.runtimeGeneration == generation
+                        }
+                    }
+                appState.emojiSetLibrary.putPicker(account, generation, revision, loadEpoch, loaded)
+                value = loaded
             }
         }
         picker
     }
 }
+
+/** Reads [account]'s installed emoji by shortcode, or null when the read fails. */
+@Suppress("TooGenericExceptionCaught") // An unavailable native projection cannot replace device-local emoji.
+private suspend fun readInstalledEmoji(
+    appState: WhiteNoiseAppState,
+    account: String,
+): Map<String, InstalledCustomEmojiFfi>? =
+    try {
+        appState.marmotIo { installedEmojiByCode(installedCustomEmoji(account)) }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
 /** Keeps installed set thumbnails scoped to the composer picker and shortcode strip. */
 @Composable
@@ -124,7 +147,12 @@ internal fun rememberComposerEmojiLibrary(
 ): CustomEmojiSet {
     val local = LocalCustomEmoji.current
     return remember(local, installed, conversation) {
-        CustomEmojiSet(local.entries, installed ?: local.installed, conversation ?: local.conversation)
+        CustomEmojiSet(
+            local.entries,
+            installed ?: local.installed,
+            conversation ?: local.conversation,
+            local.undrawable,
+        )
     }
 }
 

@@ -33,9 +33,10 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerGallery
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
+import dev.ipf.whitenoise.android.ui.conversation.media.acquireMediaFileForExternalOpen
 import dev.ipf.whitenoise.android.ui.conversation.media.captureAttachmentRemovalFence
-import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.releaseHandoffIfUndispatched
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import dev.ipf.whitenoise.android.ui.medialibrary.AccountAttachmentPager
@@ -199,46 +200,40 @@ internal class GlobalAttachmentOpener(
             if (missing != null) {
                 missing(item)
             } else {
-                downloadLibraryFile(appState) {
-                    materializeDocumentFile(
-                        context,
-                        controller,
-                        message,
-                        index,
-                        reference,
-                        retained = null,
-                        requireVerification = false,
-                    )
-                }
+                downloadLibraryFile(context, controller, message, index, reference)
             }
             return
         }
         val file =
             runCatchingCancellable {
-                materializeDocumentFile(
-                    context,
-                    controller,
-                    message,
-                    index,
-                    reference,
-                    retained = null,
-                    requireVerification = true,
+                acquireMediaFileForExternalOpen(
+                    context = context,
+                    controller = controller,
+                    messageIdHex = message,
+                    attachmentIndex = index,
+                    reference = reference,
+                    mine = item.isOwnedBy(appState),
+                    removalFence = removalFence,
                 )
             }.getOrElse { error ->
                 appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
                 return
             }
-        // A closed opener or expired disappearing message must never reach another app.
-        if (closed || !removalFence.isCurrent()) return
-        // Rechecked at dispatch: confirmation or an install warning can stay open while the source expires.
-        val guard = AttachmentDispatchGuard(canDispatch = { !closed }, removalFence = removalFence)
-        val outcome =
-            runCatchingCancellable { openFile(file, reference.mediaType, reference.fileName, null, guard) }
-                .getOrElse { error ->
-                    appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
-                    return
-                }
-        if (!closed && removalFence.isCurrent()) appState.presentLibraryFileOpenOutcome(outcome)
+        try {
+            // A closed opener or expired disappearing message must never reach another app.
+            if (closed || !removalFence.isCurrent()) return
+            // Rechecked at dispatch: confirmation or an install warning can stay open while the source expires.
+            val guard = AttachmentDispatchGuard(canDispatch = { !closed }, removalFence = removalFence)
+            val outcome =
+                runCatchingCancellable { openFile(file, reference.mediaType, reference.fileName, null, guard) }
+                    .getOrElse { error ->
+                        appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
+                        return
+                    }
+            if (!closed && removalFence.isCurrent()) appState.presentLibraryFileOpenOutcome(outcome)
+        } finally {
+            file.releaseHandoffIfUndispatched()
+        }
     }
 
     /** Downloads the clip if needed, then plays it through the app's one voice player. */

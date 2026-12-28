@@ -119,7 +119,7 @@ internal fun ConversationController.liveCollectionTimeline(): AttachmentCollecti
     return if (operations.isEmpty()) {
         EMPTY_COLLECTION_TIMELINE
     } else {
-        collectionTimeline(operations, timeline.filter(::conversationTimelineRowVisible))
+        collectionTimeline(operations, visibleConversationTimeline())
     }
 }
 

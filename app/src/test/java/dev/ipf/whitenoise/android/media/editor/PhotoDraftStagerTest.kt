@@ -486,10 +486,48 @@ class PhotoDraftStagerTest {
             }
         }
 
-    /** A stager over in-memory stores whose picks decode in [outgoingDomain], single-use unless a test names one. */
+    /**
+     * Ten picks in a row, each occurrence of the same photo in its own slot, read none of the photos already in the
+     * draft. Picking one again restores it from its own body alone and adds no second copy.
+     */
+    @Test
+    fun tenPicksReadNoHeldPhotoAndARepeatedPickReadsOnlyItself() =
+        runTest {
+            val native = FileBackedDraftNative()
+            val fixture = fixture(draftGateway = MarmotMessageDraftGateway { native.marmot })
+            val bytes = pngBytes()
+            val uri = Uri.parse("content://photo-editor/ten-picks")
+            ShadowContentResolver.reset()
+            shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
+
+            val picks =
+                (0 until 10).map { index ->
+                    fixture.stager.stage(uri, "slot-$index", ACCOUNT, GROUP, MediaQuality.Standard)
+                        as PhotoDraftStageResult.Success
+                }
+
+            assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
+            assertEquals(picks.map { it.photo.attachment.id }, native.attachmentIds)
+            assertEquals(10, native.attachmentIds.toSet().size)
+
+            native.calls.clear()
+            val repeated =
+                fixture.stager.stage(uri, "slot-3", ACCOUNT, GROUP, MediaQuality.Standard)
+                    as PhotoDraftStageResult.Success
+            assertTrue(repeated.photo.restoredFromNative)
+            assertEquals(picks[3].photo.attachment.id, repeated.photo.attachment.id)
+            assertEquals(1, native.calls.count { it == "messageDraftAttachmentIfRevision" })
+            assertEquals(picks.map { it.photo.attachment.id }, native.attachmentIds)
+        }
+
+    /**
+     * A stager over in-memory stores whose picks decode in [outgoingDomain], single-use unless a test names one. Its
+     * drafts live in [draftGateway] when a test names one, otherwise in the fixture's in-memory gateway.
+     */
     private fun fixture(
         onEncode: () -> Unit = {},
         outgoingDomain: (String) -> MediaTrustDomain = { MediaTrustDomain.Unique },
+        draftGateway: MessageDraftGateway? = null,
     ): Fixture {
         val payloads = InMemoryEditorPayloads()
         val sources =
@@ -501,7 +539,7 @@ class PhotoDraftStagerTest {
         val sessions = EditorSessionStore(InMemoryEditorStrings())
         val gateway = InMemoryMessageDraftGateway()
         val dispatcher = UnconfinedTestDispatcher()
-        val drafts = MessageDraftRepository(gateway, sessions, dispatcher)
+        val drafts = MessageDraftRepository(draftGateway ?: gateway, sessions, dispatcher)
         val renderer =
             PhotoEditorRenderer(
                 renderDispatcher = dispatcher,

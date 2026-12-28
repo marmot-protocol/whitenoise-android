@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,7 +78,7 @@ import dev.ipf.whitenoise.android.ui.icons.filled.KeyboardArrowDown
 import dev.ipf.whitenoise.android.ui.icons.filled.KeyboardArrowUp
 import dev.ipf.whitenoise.android.ui.profile.AddIdentitySheet
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
-import dev.ipf.whitenoise.android.ui.updates.AppUpdateIconButton
+import dev.ipf.whitenoise.android.ui.updates.AppUpdateTopBarAction
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 
 /** Supplies shell-owned pixels only to the active signed-in account's top-bar button. */
@@ -124,7 +125,7 @@ internal class ChatListAccountSheets {
 
 /** Chat list header: the account avatars and quick switch, or the search field with its filter action. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod", "UnusedParameter", "FunctionNaming")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "UnusedParameter")
 @Composable
 internal fun ChatListTopBar(
     appState: WhiteNoiseAppState,
@@ -199,7 +200,7 @@ internal fun ChatListTopBar(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().searchCollapseHost(searchCollapse)) {
             val topBarWidthDp = maxWidth
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     CompositionLocalProvider(LocalSearchCollapse provides searchCollapse) {
                         when {
@@ -236,7 +237,7 @@ internal fun ChatListTopBar(
                             else ->
                                 ChatListInlineConnectivityIndicator(
                                     state = connectivityState,
-                                    modifier = Modifier.padding(start = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp),
                                 )
                         }
                     }
@@ -338,11 +339,7 @@ internal fun ChatListTopBar(
                         }
                     } else {
                         if (showProfileAction) NotificationProfileQuickAction(appState)
-                        AppUpdateIconButton(
-                            info = updateInfo,
-                            selfUpdateEnabled = selfUpdateEnabled,
-                            onOpenSettings = onOpenSettings,
-                        )
+                        AppUpdateTopBarAction(appState, updateInfo, selfUpdateEnabled, onOpenSettings)
                         IconButton(
                             onClick = onSearchOpen,
                             modifier = Modifier.controlHandoffEndpoint(searchHandoff, false),
@@ -393,7 +390,6 @@ internal fun ChatListTopBar(
 }
 
 /** The prototype's filter entry beside the search field: the menu opens with the keyboard dismissed. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListSearchFilterAction(
     state: GlobalSearchState,
@@ -575,7 +571,6 @@ private fun conversationSearchStatusText(
     }
 
 /** Keeps native caller state stable while the visual row follows the shared folder-pill composition. */
-@Suppress("LongParameterList", "FunctionNaming")
 @Composable
 internal fun ChatListFilterChips(
     chips: List<ChatFolderChipModel>,

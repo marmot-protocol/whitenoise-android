@@ -35,7 +35,8 @@
     "navigation": "Persistent shell chrome: dictation capsule and registered fixed action footers, including wrapped actions, constrained height and real IME insets.",
     "conversation/AttachmentCollectionProgress.kt": "Collection send progress: the expanded per-item state list under the composer accessory.",
     "conversation/stickers": "Sticker sheet installed-pack grid with loading, failed and empty tiles; pack browser with loading, none, no-match, unreachable, search and link lookup states.",
-    "conversation/InviteContextCard.kt": "Welcome request context card above the pending invite consent bar: inviter header, trust-signal rows, privacy disclosure, and large-font or compact-height overflow."
+    "conversation/InviteContextCard.kt": "Welcome request context card above the pending invite consent bar: inviter header, trust-signal rows, privacy disclosure, and large-font or compact-height overflow.",
+    "conversation/InvitePreview.kt": "Pending invite consent bar above the software keyboard: inviter header, lookalike warning, receiving account, and key-check status scroll while Accept and Decline stay pinned."
   },
   "exclusions": [
     {
@@ -142,7 +143,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "fadingVerticalScroll": 3
       },
       "family": "chats",
       "policy": "Keep the reminder actions reachable in a short window while reserving space for chat rows.",
@@ -761,6 +762,28 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "Only the reason scrolls when very large text or a short window bounds it; Discard and Retry stay outside the mask.",
+      "test_ids": [
+        "DIC-033"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "Only the dictated words scroll once they pass 240 dp; the explanation, Copy and Close stay outside the mask.",
+      "test_ids": [
+        "DIC-033"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
@@ -963,11 +986,26 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsScreen.kt",
       "calls": {
-        "whiteNoiseVerticalScroll": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "conversation/messages",
       "policy": "ordinary",
       "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "conversation/messages",
+      "policy": "ordinary",
+      "test_ids": [
+        "GRP-034",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -1190,6 +1228,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "group",
+      "policy": "Scroll the names of everyone selected on their own above a fixed height, so the question, Cancel and Remove stay in view.",
+      "test_ids": [
+        "GRP-072",
+        "SCR-001",
+        "SCR-002"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1,
@@ -1233,7 +1284,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MonthSectionedColumn.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
       },
@@ -1537,6 +1588,20 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "calls": {
         "fadingVerticalScroll": 2
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
       },
       "family": "settings",
       "policy": "ordinary",
@@ -1989,6 +2054,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SEC-031"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditContent.kt",
       "calls": {
         "SettingsList": 1
@@ -2045,34 +2125,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
-      "calls": {
-        "SettingsList": 1
-      },
-      "family": "settings",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsSetup.kt",
-      "calls": {
-        "SettingsList": 1
-      },
-      "family": "settings",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreen.kt",
       "calls": {
         "SettingsList": 1
@@ -2098,6 +2150,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-130"
       ]
     },
     {
@@ -2337,7 +2404,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMembersReviewDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",
       "calls": {
         "fadingVerticalScroll": 1
       },
@@ -2435,6 +2502,17 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShellNoticeLayout.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "navigation",
+      "policy": "Fade only clipped notification recovery content. Keep the selection controls and dictation capsule outside the notice viewport.",
+      "test_ids": [
+        "DIC-002"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchContent.kt",
       "calls": {
         "SettingsList": 1
@@ -2507,6 +2585,21 @@
       }
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-133"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
       "calls": {
         "whiteNoiseVerticalScroll": 1
@@ -2521,7 +2614,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsentPage.kt",
       "calls": {
         "whiteNoiseVerticalScroll": 1
       },
@@ -2594,6 +2687,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "Scroll recovery guidance when it exceeds the dialog viewport. Keep the title and actions outside the viewport.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SET-065"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
       "calls": {
         "SettingsList": 1
@@ -2608,16 +2714,31 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
       "calls": {
-        "fadingVerticalScroll": 2
+        "fadingVerticalScroll": 1
       },
       "family": "settings",
-      "policy": "Keep the sign-in details and linking instructions scrollable above the decision buttons.",
+      "policy": "Scroll recovery guidance when it exceeds the dialog viewport. Keep the title and OK button outside the viewport.",
       "test_ids": [
         "SCR-001",
         "SCR-002",
-        "SET-065"
+        "SET-064"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-064"
       ]
     },
     {
@@ -2707,7 +2828,21 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementPendingInvites.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "group",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMediaServersScreen.kt",
       "calls": {
         "SettingsList": 1
       },
@@ -2746,6 +2881,19 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/InvitePreview.kt",
+      "policy": "Scroll the invite header, lookalike warning, and key-check notice above pinned Accept and Decline actions when height is tight above the keyboard.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "CON-111"
       ]
     }
   ],

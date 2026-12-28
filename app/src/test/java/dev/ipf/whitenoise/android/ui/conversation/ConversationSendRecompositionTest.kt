@@ -28,7 +28,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
@@ -49,6 +48,8 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -473,20 +474,15 @@ private const val CONVERSATION_SCREEN = "dev.ipf.whitenoise.android.ui.conversat
 
 /** Parses text into one plain paragraph with soft breaks, like the engine's renderer for unformatted sends. */
 private fun plainParagraph(text: String): MarkdownDocumentFfi =
-    MarkdownDocumentFfi(
-        truncated = false,
-        blocks =
-            listOf(
-                MarkdownBlockFfi.Paragraph(
-                    text.split('\n').flatMapIndexed { index, line ->
-                        buildList {
-                            if (index > 0) add(MarkdownInlineFfi.SoftBreak)
-                            add(MarkdownInlineFfi.Text(line))
-                        }
-                    },
-                ),
-            ),
-        blankLinesBefore = ByteArray(0),
+    mdDoc(
+        mdParagraph(
+            text.split('\n').flatMapIndexed { index, line ->
+                buildList {
+                    if (index > 0) add(MarkdownInlineFfi.SoftBreak)
+                    add(MarkdownInlineFfi.Text(line))
+                }
+            },
+        ),
     )
 
 /** Composable body counts by fully qualified function name. */

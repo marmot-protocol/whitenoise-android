@@ -219,7 +219,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             "queue",
         )
         addGestureAndHeaderControls()
-        addTranslationAndHistoryControls()
+        addTranslationAndHelpControls()
         addAgentsAndKeysControls()
         addAboutAndSupportControls()
         addRelayControls()
@@ -306,10 +306,9 @@ private fun MutableList<SettingsSearchEntry>.addGestureAndHeaderControls() {
     control("Gestures.reset", R.string.reset_to_default, gestCat, gest, "search.GestureSettings.7", "reset")
 }
 
-/** Adds the translation, About and bug report links, and History backups controls. */
-private fun MutableList<SettingsSearchEntry>.addTranslationAndHistoryControls() {
+/** Adds the translation controls and the About and bug report links. */
+private fun MutableList<SettingsSearchEntry>.addTranslationAndHelpControls() {
     val help = R.string.help
-    val dataCat = R.string.data_usage_title
     val tr = SettingsDetail.Translation
     val trCat = R.string.translation_title
     control(
@@ -330,23 +329,6 @@ private fun MutableList<SettingsSearchEntry>.addTranslationAndHistoryControls() 
     )
     control("Help.about", R.string.about, help, SettingsDetail.About)
     control("Help.bug_report", R.string.report_a_bug, help, SettingsDetail.BugReport)
-    val hb = SettingsDetail.HistoryBackups
-    control(
-        "home.HistoryBackups",
-        R.string.history_backups,
-        dataCat,
-        hb,
-        summary = R.string.explanation_organize_hub_history_backups,
-        account = true,
-    )
-    control(
-        "HistoryBackups.restore",
-        R.string.history_backups_restore,
-        R.string.history_backups,
-        hb,
-        "search.HistoryBackups.4",
-        account = true,
-    )
 }
 
 /** Adds the AI agent setup and review controls and the profile public and private key controls. */

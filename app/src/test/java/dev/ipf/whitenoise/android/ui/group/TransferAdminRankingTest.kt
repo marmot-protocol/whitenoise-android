@@ -9,6 +9,7 @@ import org.junit.Test
 class TransferAdminRankingTest {
     private val names = HashMap<String, String>()
     private val npubs = HashMap<String, String>()
+    private val generatedNames = HashSet<String>()
     private val nora = member("aa", "Nora", body = "q")
     private val anna = member("bb", "Anna", body = "p")
     private val bob = member("cc", "Bob", body = "z")
@@ -43,12 +44,30 @@ class TransferAdminRankingTest {
         assertEquals(listOf(nora, noraLee, annora), rank("NORA", listOf(annora, noraLee, nora)))
     }
 
+    /** Accents matter neither in the query nor in the name, and the order by match quality stays (#6200). */
+    @Test fun accentsDoNotHideOrDemoteAName() {
+        val jose = member("ee", "José", body = "r")
+        val josefa = member("ff", "Josefa", body = "s")
+        assertEquals(listOf(jose, josefa), rank("jose", listOf(josefa, jose, bob)))
+        assertEquals(listOf(jose, josefa), rank("JOSÉ", listOf(josefa, jose, bob)))
+    }
+
     /** A short npub shown as the fallback name ranks as a key, below a name substring. */
     @Test fun fallbackKeyLabelRanksAsAKey() {
         val npub = "npub1" + "n".repeat(58)
         val labelled = member("ac", IdentityFormatter.short(npub, prefix = 10, suffix = 8), body = "n")
         val annnie = member("ae", "Annnie", body = "v")
         assertEquals(listOf(annnie, labelled), rank("nnn", listOf(labelled, annnie)))
+    }
+
+    /** A generated label remains searchable but cannot outrank an authored-name substring. */
+    @Test fun generatedLabelsDoNotReceiveNamePriority() {
+        val generated = member("ad", "Nora", body = "t")
+        generatedNames += generated.memberIdHex
+        val authored = member("ae", "Annora", body = "v")
+        assertEquals(listOf(authored, generated), rank("nora", listOf(generated, authored)))
+        generatedNames -= generated.memberIdHex
+        assertEquals(listOf(generated, authored), rank("nora", listOf(generated, authored)))
     }
 
     /** Ranking only reorders eligible rows: blank keeps them all in order and misses are dropped. */
@@ -69,6 +88,7 @@ class TransferAdminRankingTest {
             candidates = members,
             displayName = { names.getValue(it.memberIdHex) },
             npub = { npubs.getValue(it) },
+            hasRealName = { it !in generatedNames },
         )
 
     /** Builds an eligible member and records its name and npub, by default one repeated Bech32 character. */

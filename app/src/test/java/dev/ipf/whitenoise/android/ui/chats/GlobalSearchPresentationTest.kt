@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
@@ -148,7 +149,7 @@ class GlobalSearchPresentationTest {
         try {
             composeRule.setUiOtherContent {
                 ChatListIdentifierResult(
-                    resolution = IdentifierResolution.Resolved(npub, accountIdHex),
+                    lookup = resolvedLookup(npub, accountIdHex),
                     appState = app,
                     accountRef = null,
                     existingDirectChat = { null },
@@ -189,6 +190,14 @@ class GlobalSearchPresentationTest {
         assertTrue(GlobalSearchContentKind.FILES_DOCUMENTS in selection.value.selectedKinds)
         composeRule.onNodeWithTag(tag).performClick().assertIsNotSelected()
         assertTrue(selection.value.selectedKinds.isEmpty())
+    }
+
+    /** The state of a pasted key once it has been decoded on the device. */
+    private fun resolvedLookup(
+        npub: String,
+        accountIdHex: String,
+    ) = ChatListIdentifierLookup(ChatListIdentifierSearch.Identifier.Npub(npub)).apply {
+        resolution = IdentifierResolution.Resolved(npub, accountIdHex)
     }
 
     /** No account/runtime is bootstrapped to exercise the actual header's independent presentation callbacks. */

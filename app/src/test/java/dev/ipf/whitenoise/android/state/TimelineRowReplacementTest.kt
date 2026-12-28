@@ -228,6 +228,7 @@ internal fun hydratedRecord(
 /** Runs a check against a loaded controller and closes its scripted subscription. */
 internal suspend fun withSeededController(
     seed: List<TimelineMessageRecordFfi>,
+    clockMillis: () -> Long = System::currentTimeMillis,
     block: suspend (ConversationController) -> Unit,
 ) {
     val page = TimelinePageFfi(seed, hasMoreBefore = false, hasMoreAfter = false)
@@ -245,6 +246,7 @@ internal suspend fun withSeededController(
             initialMemberSnapshot = conversationTimelineMemberSnapshot(),
             groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
             startOnConstruction = true,
+            clockMillis = clockMillis,
         )
     try {
         shadowOf(Looper.getMainLooper()).idle()

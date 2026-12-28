@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_count_heading_with_total">帳號中繼（%1$d）</string>
+    <string name="relay_count_guidance">建議使用 3 到 5 個可靠的中繼，用於接收邀請和發佈個人資料。</string>
+</resources>

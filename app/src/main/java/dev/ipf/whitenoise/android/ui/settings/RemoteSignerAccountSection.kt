@@ -109,7 +109,6 @@ internal fun remoteSignerStatusRes(health: RemoteSignerHealth): Int =
  * Remembers the remote-signer actions for [accountIdHex], or null for any other account, and hosts their dialogs
  * and the full-screen re-pair flow.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun rememberRemoteSignerAccountActions(
     appState: WhiteNoiseAppState,
@@ -146,7 +145,6 @@ internal fun rememberRemoteSignerAccountActions(
 }
 
 /** Hosts disconnect, re-pairing, and permission re-review with independently scrolling grants. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun RemoteSignerAccountDialogs(
     appState: WhiteNoiseAppState,

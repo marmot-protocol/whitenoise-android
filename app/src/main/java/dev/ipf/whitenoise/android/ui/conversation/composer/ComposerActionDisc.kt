@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -87,26 +88,27 @@ private val SendSlotRingSize = 24.dp
 private val SendSlotRingStroke = 2.dp
 
 /**
- * Send's place while a translate-mode draft has no ready translation. It keeps the slot's width so neighbouring
- * shortcuts stay put, shows a non-interactive progress ring while [pending], and is empty after a failure or
- * before a target is chosen.
+ * Send's place while a tapped Send is still working, or while a translate-mode draft has no ready translation. It
+ * keeps the slot's width so neighbouring shortcuts stay put, shows a non-interactive progress ring named by
+ * [description] while [pending], and is empty after a failed translation or before a target is chosen.
  */
 @Composable
 @Suppress("FunctionNaming")
-internal fun ComposerTranslationSendSlot(
+internal fun ComposerSendProgressSlot(
     width: Dp,
     pending: Boolean,
     modifier: Modifier = Modifier,
+    @StringRes description: Int = R.string.translation_loading,
 ) {
     Box(modifier.width(width).height(48.dp).testTag("composer.send.slot"), contentAlignment = Alignment.Center) {
         if (pending) {
-            val description = stringResource(R.string.translation_loading)
+            val words = stringResource(description)
             CircularProgressIndicator(
                 modifier =
                     Modifier
                         .size(SendSlotRingSize)
                         .testTag("composer.send.progress")
-                        .semantics { contentDescription = description },
+                        .semantics { contentDescription = words },
                 strokeWidth = SendSlotRingStroke,
             )
         }

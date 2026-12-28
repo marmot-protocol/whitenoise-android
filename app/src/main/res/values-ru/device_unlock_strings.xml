@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unlock_cancelled">Разблокировка отменена. Ничего не изменилось.</string>
+    <string name="device_unlock_interrupted">Разблокировка прервана. Повторите попытку.</string>
+    <string name="device_unlock_failed">Не удалось подтвердить разблокировку. Повторите попытку.</string>
+</resources>

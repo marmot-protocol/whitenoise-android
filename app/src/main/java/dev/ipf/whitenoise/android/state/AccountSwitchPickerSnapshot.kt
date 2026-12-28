@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.ui.conversation.media.clearGiphyPictures
 import java.util.Locale
 
 /** The prepared snapshot, with picker profiles refreshed for edits that landed during activation. */
@@ -8,11 +9,21 @@ internal fun WhiteNoiseAppState.pickerSnapshot(prep: PreparedAccountSessionActiv
     return latestPickerProfiles(snapshot)
 }
 
-/** Drops the previous account's in-memory media, caches and notification settings at publication. */
+/** Drops the previous account's in-memory media, caches, handoffs and notification settings at publication. */
 internal fun WhiteNoiseAppState.clearPreviousAccountState(preserveRetainedAccountRef: String? = null) {
+    attachmentHandoffs.retireAccountsExcept(preserveRetainedAccountRef)
+    clearGiphyPictures()
     clearInMemoryMediaCaches(preserveRetainedAccountRef = preserveRetainedAccountRef)
     clearCrossAccountCaches(interactiveSwitch = true)
     notificationDelivery.localNotificationSettings = null
+}
+
+/** Retires prior-account handoffs and clears in-memory and cross-account caches when activating a new identity. */
+internal fun WhiteNoiseAppState.clearStateForCreatedIdentity(newAccountRef: String) {
+    attachmentHandoffs.retireAccountsExcept(newAccountRef)
+    clearGiphyPictures()
+    clearInMemoryMediaCaches()
+    clearCrossAccountCaches()
 }
 
 /** An authoritative profile edit can land while rows, avatars or shortcut removal are pending. */

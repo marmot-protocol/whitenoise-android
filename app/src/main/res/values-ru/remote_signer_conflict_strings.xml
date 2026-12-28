@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_signer_error_account_bound">Этот аккаунт уже подключён к другому приложению для подписи на этом устройстве.</string>
+    <string name="remote_signer_error_client_key_in_use">Это подключение уже используется на этом устройстве. Начните заново с новой ссылкой из приложения для подписи.</string>
+</resources>

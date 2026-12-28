@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.ui.conversation.PollMessageActionOwner
 import dev.ipf.whitenoise.android.ui.conversation.currentPollActionTarget
 import dev.ipf.whitenoise.android.ui.conversation.currentPollCopyText
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionMotion
+import java.util.UUID
 
 /**
  * One bubble's message actions: reply, Info, delete, react, copy, forward and edit, as the action menu, row
@@ -228,6 +229,7 @@ internal class MessageBubbleActions(
             val forwardPayload = resolveForwardPayload() ?: return
             // Keep the dimmed menu below the picker until its window is dismissed.
             onForwardMenuHandoff()
+            surfaces.forwardRequestId = UUID.randomUUID().toString()
             surfaces.forwardSnapshot = forwardPayload
             surfaces.forwardSheetOpen = true
         }

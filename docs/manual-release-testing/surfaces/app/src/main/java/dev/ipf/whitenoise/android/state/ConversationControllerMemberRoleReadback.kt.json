@@ -1,0 +1,36 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoleReadback.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "Role change fails after native handoff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoleReadback.kt",
+        "anchor": "R.string.toast_couldnt_update_admin",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "Role change failed while the verified role stayed the same",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoleReadback.kt",
+        "anchor": "R.string.error_try_again",
+        "test_ids": [
+          "GRP-070"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Unconfirmed role change checks the latest roster",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoleReadback.kt",
+        "anchor": "R.string.toast_group_member_change_unconfirmed",
+        "test_ids": [
+          "GRP-070"
+        ]
+      }
+    ]
+  }
+}

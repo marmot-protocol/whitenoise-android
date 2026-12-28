@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -19,25 +18,35 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.SwipeAction
 
+/** Places a chat-list row and moves it to [targetIndex]. A row that only moves skips its content. */
+@Composable
+internal fun LazyItemScope.ChatListPlacedRow(
+    item: ChatListItem,
+    targetIndex: Int,
+    placementDurationMillis: Int,
+    inputs: ChatListRowInputs,
+    actions: ChatsScreenActions,
+) {
+    val motion = if (inputs.searchActive) Modifier else chatListRowMotion(targetIndex, placementDurationMillis)
+    Box(motion) { ChatListRowContent(item, inputs, actions) }
+}
+
 /**
  * One chat-list row as the chat screen lays it out: swipe actions around the row and its context menu.
  *
- * It runs inside the screen's row content lambda, so it keeps recomposing with it and reads the screen's state where
- * it uses it.
+ * It skips while its row and the screen's inputs are unchanged, so typing in search leaves the rows alone (#5951). A
+ * value that changes with every edit is read when an action runs, never handed in.
  */
 @Composable
-@NonRestartableComposable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
-internal fun LazyItemScope.ChatListRowContent(
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+private fun LazyItemScope.ChatListRowContent(
     item: ChatListItem,
-    targetIndex: Int,
     inputs: ChatListRowInputs,
     actions: ChatsScreenActions,
 ) {
     val appState = inputs.screen.appState
     val controller = inputs.screen.controller
     val chatListActions = inputs.screen.chatListActions
-    val actionScope = inputs.screen.actionScope
     val visibleChatIds = inputs.screen.visibleChatIds
     val selectedFolder = inputs.screen.selectedFolder
     val groupTitleCopy = inputs.screen.groupTitleCopy
@@ -49,23 +58,14 @@ internal fun LazyItemScope.ChatListRowContent(
     var pendingLeaveAndDelete by inputs.selection.pendingLeaveAndDelete
     var pendingAbandonment by inputs.selection.pendingAbandonment
     val searchActive = inputs.searchActive
-    val rowPlacementDurationMillis = inputs.rowPlacementDurationMillis
-    val chatListInteractionsEnabled = inputs.chatListInteractionsEnabled
+    val acceptsInput = inputs.acceptsInput
     val actionMenuOwner = inputs.actionMenuOwner
     var actionSheetChatId by inputs.actionSheetChatId
     val chatDragSelection = inputs.chatDragSelection
-    val chatDragInputs = inputs.chatDragInputs
     val chatNavigation = inputs.chatNavigation
     val searchViewport = inputs.searchViewport
-    val rowId = actions.visibleRowIdOf(item)
-    Box(
-        modifier =
-            if (searchActive) {
-                Modifier
-            } else {
-                chatListRowMotion(targetIndex, rowPlacementDurationMillis)
-            },
-    ) {
+    val rowId = chatListRowId(item, searchActive)
+    Box {
         val menuAccount = appState.activeAccountRef
         val menuRuntime = appState.runtimeGeneration
         val menuToken = actionMenuOwner.token
@@ -100,32 +100,32 @@ internal fun LazyItemScope.ChatListRowContent(
         }
         val swipeSettings = appState.swipePreferences.state
         val swipeEnabled =
-            chatListInteractionsEnabled &&
-                !selectionMode &&
-                chatDragSelection.dragAnchorChatId == null &&
-                actionSheetChatId == null
+            !selectionMode && chatDragSelection.dragAnchorChatId == null && actionSheetChatId == null
         val latestSwipeAdmission by rememberUpdatedState<() -> Boolean> {
             val visible = rowId in visibleChatIds && item.group.groupIdHex !in leavingAndDeleting
-            menuActionsCurrent() && swipeEnabled && visible && appState.swipePreferences.state == swipeSettings
+            val admitted = menuActionsCurrent() && acceptsInput() && swipeEnabled
+            admitted && visible && appState.swipePreferences.state == swipeSettings
         }
         ChatSwipeActions(
             owner = rememberOwner(controller, rowId, menuAccount, menuRuntime, item.actions, item.projection),
             settings = swipeSettings,
             enabled = swipeEnabled,
+            acceptsInput = acceptsInput,
             leftAllowed = chatSwipeAllowed(swipeSettings.chatLeft, item, appState.activeAccount?.accountIdHex),
             rightAllowed =
                 chatSwipeAllowed(swipeSettings.chatRight, item, appState.activeAccount?.accountIdHex),
             hasUnread = item.effectiveHasUnread(appState.activeAccount?.accountIdHex),
             isMuted = item.engineMuted(),
             isPinned = item.pinned(),
+            gestureScope = { chatListActions.currentInputs().actionScope },
             onCommit = { action ->
+                // The action below keeps this commit's list values across the native row lookup, as before.
+                val commitInputs = chatListActions.currentInputs()
                 val owner =
                     controller.captureChatListActionOwner {
-                        actionScope.get() && latestSwipeAdmission()
+                        commitInputs.actionScope.get() && latestSwipeAdmission()
                     }
                 if (owner != null && menuActionsCurrent()) {
-                    // The action below keeps this commit's list values across the native row lookup, as before.
-                    val commitInputs = chatListActions.currentInputs()
                     appState.launchMutation {
                         val current = controller.resolveChatListActionItem(item.group.groupIdHex, owner)
                         val gestureCurrent =
@@ -169,7 +169,7 @@ internal fun LazyItemScope.ChatListRowContent(
                 appState = appState,
                 accountRef = controller.boundAccountRef,
                 isMuted = item.engineMuted(),
-                interactionsEnabled = chatListInteractionsEnabled,
+                acceptsInput = acceptsInput,
                 selectionMode = selectionMode,
                 selected = rowId in selectedChatIds,
                 menuHighlighted = actionSheetChatId == rowId,
@@ -210,7 +210,7 @@ internal fun LazyItemScope.ChatListRowContent(
                 onDragSelection = { pointerWindowY ->
                     if (menuActionsCurrent() && actionMenuOwner.isLatest(heldMenuToken[1])) {
                         chatDragSelection.moveChatDragPointer(pointerWindowY)
-                        chatDragSelection.updateChatDragSelection(pointerWindowY, chatDragInputs)
+                        chatDragSelection.updateChatDragSelection(pointerWindowY)
                     } else {
                         false
                     }
@@ -244,6 +244,8 @@ internal fun LazyItemScope.ChatListRowContent(
         ChatContextMenuLayout(menuToken, actionSheetChatId == rowId) { onPopupMountedChange ->
             val muted = item.engineMuted()
             val pinnedIndex = actions.pinnedIndexOf(item)
+            // A menu opened under an older search or filter must not act on the list that replaced it.
+            val openedScope = remember(menuToken) { chatListActions.currentInputs().actionScope }
             ChatContextMenu(
                 hasUnread = item.effectiveHasUnread(appState.activeAccount?.accountIdHex),
                 canMarkUnread = !item.removedFromGroup(appState.activeAccount?.accountIdHex),
@@ -270,15 +272,13 @@ internal fun LazyItemScope.ChatListRowContent(
                             }
                         }
                     },
-                onArchiveToggle = {
-                    chatListActions.archiveChats(listOf(item), archive = !item.group.archived)
-                },
+                onArchiveToggle = { chatListActions.archiveChats(listOf(item), archive = !item.group.archived) },
                 onMuteToggle = { chatListActions.toggleChatMute(item, muted) },
                 onPinToggle = { chatListActions.toggleChatPin(item) },
                 onMovePinned = { delta -> chatListActions.movePinnedChat(item, delta) },
                 onSelect = {
                     actions.clearChatSelection()
-                    selectedChatIds.addAll(enterChatListSelection(actions.visibleRowIdOf(item)))
+                    selectedChatIds.addAll(enterChatListSelection(rowId))
                 },
                 onDelete = {
                     pendingBulkDelete = PendingLocalChatDelete.capture(listOf(item), controller, appState)
@@ -314,7 +314,8 @@ internal fun LazyItemScope.ChatListRowContent(
                 modifier = Modifier.testTag("chat.menu.$rowId"),
                 canRunAction = {
                     val ownsMenu = actionSheetChatId == rowId && rowId in visibleChatIds
-                    ownsMenu &&
+                    openedScope.get() &&
+                        ownsMenu &&
                         item.group.groupIdHex !in leavingAndDeleting &&
                         actionMenuOwner.isCurrent(menuToken) &&
                         menuActionsCurrent()
@@ -327,7 +328,6 @@ internal fun LazyItemScope.ChatListRowContent(
 
 /** Mounts the row's popup only while opening or until Material finishes its exit. */
 @Composable
-@Suppress("FunctionNaming")
 private fun BoxScope.ChatContextMenuLayout(
     token: Any?,
     expanded: Boolean,

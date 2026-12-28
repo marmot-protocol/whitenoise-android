@@ -20,14 +20,6 @@
         ]
       },
       {
-        "surface": "R.string.learn_screen_account_history",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
-        "anchor": "R.string.learn_screen_account_history",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
         "surface": "R.string.learn_screen_account_key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
         "anchor": "R.string.learn_screen_account_key",

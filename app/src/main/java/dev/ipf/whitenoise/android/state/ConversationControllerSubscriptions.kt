@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.ui.conversation.agent.openAgents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -46,6 +47,8 @@ internal suspend fun ConversationController.runStart(account: String) {
     terminalLoadFailure = false
     try {
         timelineSession.runReadScope {
+            // Undispatched, so the first composition already knows whether its composer waits for the chat's agents.
+            val agentsJob = launch(start = CoroutineStart.UNDISPATCHED) { openAgents() }
             // Global relay catch-up is owned by the chat-list/foreground
             // lifecycle. The timeline and group handles below subscribe to
             // local projections, so opening them does not need another
@@ -67,7 +70,11 @@ internal suspend fun ConversationController.runStart(account: String) {
                     conversationHostStarted.collectLatest { hostState ->
                         if (hostState.started) {
                             if (resumedFromStop) groupRecovery.requestGroupConvergenceRead()
-                            groupRecovery.runGroupConvergenceEventLoop(account)
+                            // Scoped to this foreground period, so both stop when the conversation does.
+                            coroutineScope {
+                                launch { groupRecovery.recheckRecordedStalls(account) }
+                                groupRecovery.runGroupConvergenceEventLoop(account)
+                            }
                         } else {
                             resumedFromStop = true
                         }
@@ -79,6 +86,7 @@ internal suspend fun ConversationController.runStart(account: String) {
                 // A terminal initial-open failure returns normally from
                 // the subscription loop. Stop its infinite sibling so
                 // runStart can finish and release its lifecycle state.
+                agentsJob.cancel()
                 foregroundSweepJob.cancel()
                 seedThumbnailWarmJob.cancel()
                 convergenceEventsJob.cancel()
@@ -118,6 +126,9 @@ private fun ConversationController.discardInitialTimelineSeedForFailure(preserve
             nextTimeline = emptyList(),
             mayContainHiddenRows = false,
             mayHaveRetentionExpiries = false,
+            mayContainAgentItems = false,
+            mayContainAgentSettlements = false,
+            mayContainEmojiSources = false,
         )
     }
     // Failure is an authoritative resolution of the initial presentation:
@@ -217,6 +228,12 @@ internal fun ConversationController.reconcileReadySubscriptionReadState(
     }
 }
 
+/** Opens this conversation's live window. A group name saved before now is part of what it reads. */
+private suspend fun ConversationController.openLiveTimeline(account: String): ConversationTimelineSubscriptionHandle {
+    window.savedNameAtOpen = savedGroupName
+    return liveSubscriptions.openTimeline(account, group.groupIdHex, ConversationTimelinePageLimit)
+}
+
 /** Fills a sparse initial transcript before first publication. */
 private suspend fun ConversationController.selectInitialTimelineSnapshot(
     account: String,
@@ -270,9 +287,7 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
             val initialGroupDeferred =
                 async { runCatchingCancellable { openInitialGroupState(account, groupSubscriptionHolder) } }
             val openedTimeline =
-                timelineSession.openTimeline {
-                    liveSubscriptions.openTimeline(account, group.groupIdHex, ConversationTimelinePageLimit)
-                }
+                timelineSession.openTimeline { openLiveTimeline(account) }
             if (openedTimeline == null) {
                 initialGroupDeferred.cancel()
                 terminalReturn = true to false
@@ -425,11 +440,8 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
     val description = localGroupDescriptions.reconcile(named.groupIdHex, named.description)
     val update = if (description == named.description) named else named.copy(description = description)
     val previousGroup = group
-    if (update.leaveBlocked) observedBlockedLeave = true
-    if (update.selfMembership.isGroupEviction()) {
-        observedBlockedLeave = false
-        cancelledLeaveAwaitingRoster = false
-    }
+    blockedLeave = blockedLeave.reportedBy(update)
+    selfMembership.stays = blockedLeave != BlockedLeave.NONE && update.isJoinedAfterLeave()
     groupRecovery.advanceLifetime()
     val previousRetention = group.disappearingMessageSecs
     mutationPresentation.authoritativeGroupApplied()
@@ -499,7 +511,7 @@ private suspend fun ConversationController.refreshRecoveryAndMembers(roster: Def
 /** The first snapshot and live updates both require full readback after a blocked leave clears. */
 @VisibleForTesting
 internal suspend fun ConversationController.refreshMembersAfterGroupState(prefetchedRoster: Deferred<Result<GroupRosterFfi>>? = null) {
-    if (!observedBlockedLeave || group.leaveRequestPending || !refreshManagementState()) {
+    if (blockedLeave == BlockedLeave.NONE || group.leaveRequestPending || !refreshManagementState()) {
         refreshMembers(prefetchedRoster = prefetchedRoster)
     }
 }

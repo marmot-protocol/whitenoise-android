@@ -52,6 +52,16 @@
           "PRO-015"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Draw the agent row's stored avatar on the first frame",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemTimelineRow.kt",
+        "anchor": "rememberAgentAvatarPicture(hex, controller, appState",
+        "test_ids": [
+          "CON-064"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

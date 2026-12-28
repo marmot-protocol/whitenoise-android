@@ -29,9 +29,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -53,14 +51,14 @@ import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationActivity
 import dev.ipf.whitenoise.android.core.GroupSystemPreviewNames
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+import dev.ipf.whitenoise.android.core.chatRowTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WarmResumeInputTrace
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mentionDisplayNameFor
 import dev.ipf.whitenoise.android.state.messagePreviewForRetention
-import dev.ipf.whitenoise.android.state.openAccountProfileWith
+import dev.ipf.whitenoise.android.state.openChatRowProfile
 import dev.ipf.whitenoise.android.state.previewExpired
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
@@ -103,6 +101,7 @@ internal fun ChatListRow(
     accountRef: String? = appState.activeAccountRef,
     isMuted: Boolean,
     interactionsEnabled: Boolean = true,
+    acceptsInput: () -> Boolean = { true },
     selectionMode: Boolean,
     selected: Boolean,
     onOpen: () -> Unit,
@@ -144,11 +143,17 @@ internal fun ChatListRow(
         onOpenProfile = onOpenProfile,
         isMuted = isMuted,
         interactionsEnabled = interactionsEnabled,
+        acceptsInput = acceptsInput,
         modifier = modifier,
     )
 }
 
-/** Renders only immutable row projection and current account-owned draft/identity data; native work stays in owners. */
+/**
+ * Renders only immutable row projection and current account-owned draft/identity data; native work stays in owners.
+ *
+ * A row without [interactionsEnabled] never acts. [acceptsInput] is asked when a tap or hold lands, so the chat list
+ * can refuse input while its rows move without running them again.
+ */
 @Composable
 internal fun ChatRow(
     item: ChatListItem,
@@ -169,6 +174,7 @@ internal fun ChatRow(
     selected: Boolean = false,
     isMuted: Boolean = false,
     interactionsEnabled: Boolean = true,
+    acceptsInput: () -> Boolean = { true },
     menuHighlighted: Boolean = false,
     onActionsHeldChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -195,10 +201,10 @@ internal fun ChatRow(
     // derivedStateOf so the title is only recomputed when its snapshot reads
     // (item, the profile-presentation revision read inside chatMemberTitle)
     // actually change, instead of every chat-list recomposition pass.
-    // Routed through the shared `chatListItemDisplayTitle` so the same
-    // projection drives the search filter.
+    // Search and folders match the confirmed title behind it, so a name that
+    // is still being saved is only drawn here.
     val title by remember(item, groupTitleCopy, titleOverride) {
-        derivedStateOf { titleOverride ?: chatListItemDisplayTitle(item, appState, groupTitleCopy) }
+        derivedStateOf { titleOverride ?: chatRowTitle(item, appState, groupTitleCopy) }
     }
     // Membership-aware unread state (#625): a group the local user has been
     // removed from keeps a frozen unread badge in the projection. Suppress it
@@ -221,6 +227,7 @@ internal fun ChatRow(
                         if (interactionsEnabled) {
                             Modifier
                                 .longPressOrVerticalDrag(
+                                    acceptsInput = acceptsInput,
                                     onLongPressStart = { position ->
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         onActionsHeldChange(true)
@@ -242,6 +249,8 @@ internal fun ChatRow(
                                         onDragSelectionCancel?.invoke()
                                     },
                                 ).semantics {
+                                    // Read here, the flag updates the semantics without a run of this row.
+                                    if (!acceptsInput()) return@semantics
                                     onLongClick(label = actionsLabel) {
                                         onActionsHeldChange(false)
                                         onLongClick(null)
@@ -257,14 +266,8 @@ internal fun ChatRow(
     val openProfileLabel = stringResource(R.string.chat_list_search_open_profile)
     val profileActionModifier =
         if (!selectionMode && interactionsEnabled && openableDmAvatarAccount != null) {
-            Modifier.semantics {
-                customActions =
-                    listOf(
-                        CustomAccessibilityAction(openProfileLabel) {
-                            appState.openAccountProfileWith(openableDmAvatarAccount, onOpenProfile)
-                            true
-                        },
-                    )
+            Modifier.chatRowProfileAction(openProfileLabel, acceptsInput) {
+                appState.openChatRowProfile(item, accountRef, openableDmAvatarAccount, onOpenProfile)
             }
         } else {
             Modifier
@@ -282,6 +285,7 @@ internal fun ChatRow(
                 .testTag(rowTestTag)
                 .onPlaced { activatingCoordinates[0] = it },
         onClick = {
+            if (!acceptsInput()) return@ChatRowLayout
             if (!selectionMode && routeOrigin != null) {
                 val bounds = activatingCoordinates[0]?.takeIf { it.isAttached }?.motionBoundsOnScreen(view)
                 routeOrigin.activate(item.group.groupIdHex, bounds, onClick)
@@ -317,6 +321,7 @@ internal fun ChatRow(
                 openableDmAvatarAccount = openableDmAvatarAccount,
                 profileTapEnabled = !selectionMode,
                 interactionsEnabled = interactionsEnabled,
+                acceptsInput = acceptsInput,
                 pinned = pinned,
                 onOpenProfile = onOpenProfile,
             )
@@ -444,7 +449,6 @@ internal fun ChatRow(
  * One-line preview with native attachment decoration; direction belongs to the whole assembled text.
  * First-strong direction applies equally to captions with and without profile references.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowPreviewLine(
     preview: AnnotatedString,
@@ -510,7 +514,6 @@ internal fun ChatRowPreviewLine(
  * Deliberately a tonal label rather than a [Badge]: the accent colours next to
  * it carry unread alerts, and this is a settled state, not something to act on.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun EvictedLabel(modifier: Modifier = Modifier) {
     val description = stringResource(R.string.chat_row_removed_description)

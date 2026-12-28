@@ -4,28 +4,33 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
  * A yes/no confirmation on the app dialog; a destructive confirm takes the error role, and [dismissLabel] replaces
  * Cancel. [identity] is the body-content slot shown below [message] (the acting identity, an identifier, or the whole
  * body when [message] is null). The title and message draw custom emoji artwork, since they often quote a folder,
  * chat or person name. The tags, [confirmModifier] and [closeOnConfirm] exist for the few flows that keep the dialog
- * open while they run.
+ * open while they run. [scrollTitleWithBody] lets a long title scroll so the actions stay reachable in short windows.
  */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun ConfirmDialog(
     title: String,
@@ -47,7 +52,25 @@ internal fun ConfirmDialog(
     emojiLabels: Boolean = true,
     protectInput: Boolean = false,
     onDismissStart: () -> Unit = {},
+    scrollTitleWithBody: Boolean = false,
 ) {
+    val fixedTitle: (@Composable () -> Unit)? =
+        if (scrollTitleWithBody) {
+            null
+        } else {
+            {
+                if (protectInput) {
+                    ProtectDialogInput { snackbar ->
+                        Column {
+                            ConfirmText(title, emojiLabels)
+                            WhiteNoiseSnackbarHost(snackbar)
+                        }
+                    }
+                } else {
+                    ConfirmText(title, emojiLabels)
+                }
+            }
+        }
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         onDismissStart = onDismissStart,
@@ -72,37 +95,63 @@ internal fun ConfirmDialog(
                 Text(dismissLabel ?: stringResource(R.string.cancel))
             }
         },
-        title = {
-            if (protectInput) {
+        title = fixedTitle,
+        text = {
+            val scrollingTitle = title.takeIf { scrollTitleWithBody }
+            if (scrollTitleWithBody && protectInput) {
                 ProtectDialogInput { snackbar ->
                     Column {
-                        ConfirmText(title, emojiLabels)
                         WhiteNoiseSnackbarHost(snackbar)
+                        ConfirmationBody(
+                            title = scrollingTitle,
+                            message = message,
+                            identity = identity,
+                            emojiLabels = emojiLabels,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                     }
                 }
             } else {
-                ConfirmText(title, emojiLabels)
-            }
-        },
-        text = {
-            Column(
-                Modifier.fadingVerticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                message?.let { ConfirmText(it, emojiLabels) }
-                identity?.invoke()
+                ConfirmationBody(scrollingTitle, message, identity, emojiLabels)
             }
         },
     )
 }
 
-@Suppress("FunctionNaming")
+/** The scrolling body: the title when it scrolls too, then the message, with the identity below them. */
+@Composable
+private fun ConfirmationBody(
+    title: String?,
+    message: String?,
+    identity: (@Composable () -> Unit)?,
+    emojiLabels: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fadingVerticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
+    ) {
+        val headingModifier = Modifier.semantics { heading() }
+        if (title != null) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                    ConfirmText(title, emojiLabels, headingModifier)
+                }
+            }
+        }
+        message?.let { ConfirmText(it, emojiLabels) }
+        identity?.invoke()
+    }
+}
+
+/** Preserve the caller's choice of plain text for fixed notices and authored emoji elsewhere. */
 @Composable
 private fun ConfirmText(
     text: String,
     emoji: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    if (emoji) EmojiLabel(text) else Text(text)
+    if (emoji) EmojiLabel(text, modifier) else Text(text, modifier)
 }
 
 /**

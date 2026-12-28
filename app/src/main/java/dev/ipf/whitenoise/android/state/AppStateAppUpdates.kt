@@ -48,3 +48,18 @@ fun WhiteNoiseAppState.handleAppUpdateAction(context: Context = appContext) {
     }
     if (BuildConfig.SELF_UPDATE_ENABLED && latest == null) openZapstoreListing(context)
 }
+
+/** True while the person has hidden the window of a running update download. */
+val WhiteNoiseAppState.appSelfUpdateWindowHidden: Boolean get() = updates.selfUpdateWindowHidden
+
+/** Hides the window of a running update download or verification without cancelling it. */
+fun WhiteNoiseAppState.hideAppSelfUpdateWindow() = updates.hideSelfUpdateWindow()
+
+/** Shows the hidden window of a running update download again. */
+fun WhiteNoiseAppState.showAppSelfUpdateWindow() = updates.showSelfUpdateWindow()
+
+/** Closes the confirmation or failure window without the explicit cancel, so a kept download part survives. */
+fun WhiteNoiseAppState.dismissAppSelfUpdate() = updates.dismissSelfUpdate()
+
+/** Shows a hidden running update download or verification again, returning false when none runs. */
+fun WhiteNoiseAppState.reopenRunningAppSelfUpdate(): Boolean = updates.reopenRunningSelfUpdate()

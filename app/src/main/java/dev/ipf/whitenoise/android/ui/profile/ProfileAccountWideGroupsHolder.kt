@@ -3,17 +3,20 @@ package dev.ipf.whitenoise.android.ui.profile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.AccountWideRead
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
+import dev.ipf.whitenoise.android.state.groupsInvitingProfile
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.readAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.requestProfileGroupMembers
@@ -100,6 +103,28 @@ internal class ProfileAccountWideGroupsHolder(
     ) {
         if (!ownsCurrentAccount()) return
         appState.requestProfileGroupMembers(groupIds, retry)
+        recordUnresolved(groupIds, retry) { it.resolveMembersBeyondWindow(groupIds) }
+    }
+
+    /**
+     * Reads the rosters of [groupIds] from local storage, chats inside the window included, and requests
+     * nobody's profile. Every roster that could not be read is recorded as failed. [retry] works as in
+     * [requestMembers].
+     */
+    fun readMembersLocally(
+        groupIds: Set<String>,
+        retry: Boolean = false,
+    ) {
+        if (!ownsCurrentAccount()) return
+        recordUnresolved(groupIds, retry) { it.readMembersLocally(groupIds) }
+    }
+
+    /** Runs [resolve] on the current snapshot and records the groups it returns as failed. */
+    private fun recordUnresolved(
+        groupIds: Set<String>,
+        retry: Boolean,
+        resolve: suspend (AccountWideForwardTargets) -> Set<String>,
+    ) {
         val snapshot = value.snapshot
         if (snapshot == null) {
             if (retry) scope.launch { load() }
@@ -107,7 +132,7 @@ internal class ProfileAccountWideGroupsHolder(
         }
         if (retry) value = value.copy(failedGroupIds = value.failedGroupIds - groupIds)
         scope.launch {
-            val missing = snapshot.resolveMembersBeyondWindow(groupIds)
+            val missing = resolve(snapshot)
             if (value.snapshot === snapshot) {
                 value = value.copy(failedGroupIds = value.failedGroupIds - groupIds + missing)
             }
@@ -144,7 +169,9 @@ internal typealias ProfileGroupPickerProjection =
  * Remembers one profile group picker's state for [targetAccountIdHex] through [project]. It recomputes on
  * [WhiteNoiseAppState.forwardTargetsRevision] and the roster revision rather than on the visible chat-list
  * items, because those stay frozen while the chat list is hidden behind a conversation, and group changes
- * there must still reach a picker opened from a profile or a direct chat's settings.
+ * there must still reach a picker opened from a profile or a direct chat's settings. It also recomputes when a
+ * local invite for the target starts or settles, which changes neither revision. An invite for someone else only
+ * recomposes the caller.
  */
 @Composable
 internal fun rememberProfileGroupPickerState(
@@ -155,7 +182,12 @@ internal fun rememberProfileGroupPickerState(
 ): ProfileGroupPickerState {
     val liveGroupsRevision = appState.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
-    return remember(targetAccountIdHex, liveGroupsRevision, rosterRevision, accountWide) {
+    // Read only to recompose when the operation changes; the groups it still invites this target to are the key.
+    appState.profileGroupInvites.state
+        .collectAsState()
+        .value
+    val inviting = targetAccountIdHex?.let(appState::groupsInvitingProfile).orEmpty()
+    return remember(targetAccountIdHex, liveGroupsRevision, rosterRevision, inviting, accountWide) {
         targetAccountIdHex?.let { appState.project(it, accountWide) } ?: ProfileGroupPickerState.empty()
     }
 }

@@ -19,6 +19,23 @@
         "test_ids": [
           "SET-061"
         ]
+      },
+      {
+        "surface": "Account wipe retires scheduled follow availability and its native operation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateMaintenanceLifecycle.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.forgetWipedAccountDiscoveryAndVoice(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "Account teardown notification lifecycle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateMaintenanceLifecycle.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.stopNotificationListenerForAccountTeardown()",
+        "test_ids": [
+          "ACC-014",
+          "NTF-011"
+        ]
       }
     ]
   },

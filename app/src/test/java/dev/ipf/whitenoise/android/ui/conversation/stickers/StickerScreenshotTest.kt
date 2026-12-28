@@ -98,6 +98,7 @@ class StickerScreenshotTest : ShotsComposeTest() {
                 "Alice",
                 onOpenAuthor = {},
                 onSend = {},
+                launchChange = {},
                 onFailure = { _, _, _ -> },
                 onBack = {},
                 onClose = {},

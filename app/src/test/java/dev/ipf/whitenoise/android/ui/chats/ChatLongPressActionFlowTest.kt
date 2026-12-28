@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -365,7 +366,10 @@ private fun ProductionChatListPlacementHarness(
             orderedRowIds = itemIds,
             pinnedBoundaryIndex = null,
             leadingItemCount = 0,
+            datasetKey = ChatListDatasetKey(false, null, ""),
+            searchActive = false,
         ).inProgress
+    val latestPlacementInProgress = rememberUpdatedState(placementInProgress)
     LazyColumn(modifier = Modifier.cancelPointersAcrossChatListMotion(interactionsEnabled = !placementInProgress)) {
         itemIds.forEachIndexed { targetIndex, id ->
             item(key = id) {
@@ -374,7 +378,7 @@ private fun ProductionChatListPlacementHarness(
                         item = items.getValue(id),
                         appState = appState,
                         isMuted = false,
-                        interactionsEnabled = !placementInProgress,
+                        acceptsInput = { !latestPlacementInProgress.value },
                         selectionMode = false,
                         selected = false,
                         onOpen = { onOpen(id) },

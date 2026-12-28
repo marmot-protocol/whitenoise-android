@@ -20,6 +20,7 @@ internal enum class GroupMutationAction {
     EnableDisbanding,
     EnableAccountDevices,
     Disband,
+    GroupMediaServers,
 }
 
 internal data class ActiveGroupMutation(

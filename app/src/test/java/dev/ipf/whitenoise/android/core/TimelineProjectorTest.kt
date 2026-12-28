@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.TimelineReactionEmojiFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.state.timelineReplyPreviewRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -134,27 +135,10 @@ class TimelineProjectorTest {
             timelineRecord(
                 plaintext = "Current message",
                 replyPreview =
-                    TimelineReplyPreviewFfi(
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
+                    timelineReplyPreviewRecord(
                         messageIdHex = "parent",
                         sender = "alice",
                         plaintext = "Parent message",
-                        contentTokens =
-                            MarkdownDocumentFfi(
-                                truncated = false,
-                                blocks = emptyList(),
-                                blankLinesBefore = ByteArray(0),
-                            ),
-                        kind = 9uL,
-                        mediaJson = null,
-                        media = emptyList(),
-                        replyToMessageIdHex = null,
-                        thread = null,
-                        deleted = false,
-                        deletionSource = DeletionSourceFfi.UNKNOWN,
-                        invalidationStatus = null,
-                        sticker = null,
                     ),
                 reactions =
                     TimelineReactionSummaryFfi(
@@ -541,22 +525,15 @@ class TimelineProjectorTest {
         invalidationStatus: String? = null,
         mediaJson: String? = null,
         media: List<MediaAttachmentReferenceFfi> = emptyList(),
-    ) = TimelineReplyPreviewFfi(
-        retentionSeconds = null,
-        retentionExpiresAt = null,
+    ) = timelineReplyPreviewRecord(
         messageIdHex = "parent",
         sender = sender,
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         kind = kind,
         mediaJson = mediaJson,
         media = MessageAttachments.acceptedOutcomes(media),
-        replyToMessageIdHex = null,
-        thread = null,
         deleted = deleted,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
         invalidationStatus = invalidationStatus,
-        sticker = null,
     )
 
     /** The image attachment several projector cases hide behind a deleted or invalidated reply. */

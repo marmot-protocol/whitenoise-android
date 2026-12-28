@@ -1,0 +1,80 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+  "legacy_sha256": "2654bfb5d0284856d39fec1162189a373e30ea9467fd114a02bb5622dad155d8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Destination folder picker: R.string.destination_filter_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+        "anchor": "R.string.destination_filter_all",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      },
+      {
+        "surface": "Destination folder picker: R.string.destination_filter_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+        "anchor": "R.string.destination_filter_label",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      },
+      {
+        "surface": "Destination folder picker: R.string.destination_filter_selected",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+        "anchor": "R.string.destination_filter_selected",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      },
+      {
+        "surface": "Destination folder picker: fun destinationFolderInputsComplete(",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+        "anchor": "fun destinationFolderInputsComplete(",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      },
+      {
+        "surface": "rememberDestinationFolderRows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+        "anchor": "fun rememberDestinationFolderRows(",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      },
+      {
+        "surface": "DestinationFolderFilters",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+        "anchor": "fun DestinationFolderFilters(",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      },
+      {
+        "surface": "Selected pill revealed on the first selection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+        "anchor": "listState.requestScrollToItem(0)",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      },
+      {
+        "surface": "RevealSelectedPill",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationFolderFilters.kt",
+        "anchor": "fun RevealSelectedPill(",
+        "test_ids": [
+          "FLD-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

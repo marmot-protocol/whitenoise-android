@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.core.ForwardAttachmentSource
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.isSourceExpiredAt
 import dev.ipf.whitenoise.android.media.AndroidKeystoreDiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import kotlinx.coroutines.CoroutineDispatcher
@@ -167,6 +168,21 @@ internal class ForwardRequestPersistence(
     }
 
     /**
+     * Retires [account]'s unresolved forward once any source's saved disappearing deadline has passed at [nowSeconds],
+     * so expired text does not wait in the encrypted slot until its chat is reopened (#6383).
+     */
+    suspend fun removeExpired(
+        account: String,
+        nowSeconds: ULong,
+    ) {
+        val removed =
+            store.removeIf { request ->
+                request.sourceAccountRef == account && request.payloads.any { it.isSourceExpiredAt(nowSeconds) }
+            }
+        if (removed) changes.update { it + 1 }
+    }
+
+    /**
      * Reconciles the encrypted entry with an authoritative account inventory. This also completes cleanup when the
      * process died between native deletion and Android cleanup. An absent or superseded inventory cannot retire it.
      */
@@ -275,6 +291,7 @@ private const val KEY_EXPIRES_AT = "expiresAtSeconds"
 private const val KEY_ATTACHMENTS = "attachments"
 private const val KEY_ATTACHMENT_INDEX = "attachmentIndex"
 private const val KEY_REFERENCE = "reference"
+private const val KEY_NATIVE_SOURCE_MESSAGE = "nativeSourceMessageIdHex"
 private const val KEY_LOCATORS = "locators"
 private const val KEY_LOCATOR_KIND = "kind"
 private const val KEY_LOCATOR_VALUE = "value"
@@ -282,6 +299,7 @@ private const val KEY_CIPHERTEXT_SHA256 = "ciphertextSha256"
 private const val KEY_PLAINTEXT_SHA256 = "plaintextSha256"
 private const val KEY_NONCE_HEX = "nonceHex"
 private const val KEY_FILE_NAME = "fileName"
+private const val KEY_DISPLAY_NAME = "displayName"
 private const val KEY_MEDIA_TYPE = "mediaType"
 private const val KEY_MEDIA_VERSION = "mediaVersion"
 private const val KEY_SOURCE_EPOCH = "sourceEpoch"
@@ -347,6 +365,7 @@ private fun encodePayload(payload: ForwardMessagePayload): JSONObject =
                 .put(KEY_SOURCE_GROUP, payload.sourceGroupIdHex)
                 .put(KEY_SOURCE_MESSAGE, payload.sourceMessageIdHex)
                 .put(KEY_TEXT, payload.text)
+                .put(KEY_EXPIRES_AT, payload.expiresAtSeconds?.toString() ?: JSONObject.NULL)
         is ForwardMessagePayload.Media ->
             JSONObject()
                 .put(KEY_KIND, KIND_MEDIA)
@@ -360,7 +379,11 @@ private fun encodePayload(payload: ForwardMessagePayload): JSONObject =
                         payload.attachments.map { attachment ->
                             JSONObject()
                                 .put(KEY_ATTACHMENT_INDEX, attachment.attachmentIndex)
-                                .put(KEY_REFERENCE, encodeReference(attachment.reference))
+                                .put(KEY_REFERENCE, attachment.reference?.let(::encodeReference) ?: JSONObject.NULL)
+                                .put(
+                                    KEY_NATIVE_SOURCE_MESSAGE,
+                                    attachment.nativeSourceMessageIdHex ?: JSONObject.NULL,
+                                )
                         },
                     ),
                 )
@@ -374,6 +397,8 @@ private fun decodePayload(json: JSONObject): ForwardMessagePayload =
                 sourceGroupIdHex = json.getString(KEY_SOURCE_GROUP),
                 sourceMessageIdHex = json.getString(KEY_SOURCE_MESSAGE),
                 text = json.getString(KEY_TEXT),
+                // Text saved before forwards carried a deadline has no key, so it decodes as none (#6383).
+                expiresAtSeconds = json.optNullableString(KEY_EXPIRES_AT)?.toULong(),
             )
         KIND_MEDIA -> {
             val attachments = json.getJSONArray(KEY_ATTACHMENTS)
@@ -387,7 +412,13 @@ private fun decodePayload(json: JSONObject): ForwardMessagePayload =
                         val attachment = attachments.getJSONObject(index)
                         ForwardAttachmentSource(
                             attachmentIndex = attachment.getInt(KEY_ATTACHMENT_INDEX),
-                            reference = decodeReference(attachment.getJSONObject(KEY_REFERENCE)),
+                            reference =
+                                if (attachment.isNull(KEY_REFERENCE)) {
+                                    null
+                                } else {
+                                    decodeReference(attachment.getJSONObject(KEY_REFERENCE))
+                                },
+                            nativeSourceMessageIdHex = attachment.optNullableString(KEY_NATIVE_SOURCE_MESSAGE),
                         )
                     },
             )
@@ -411,6 +442,7 @@ private fun encodeReference(reference: MediaAttachmentReferenceFfi): JSONObject 
         .put(KEY_PLAINTEXT_SHA256, reference.plaintextSha256)
         .put(KEY_NONCE_HEX, reference.nonceHex)
         .put(KEY_FILE_NAME, reference.fileName)
+        .put(KEY_DISPLAY_NAME, reference.displayName)
         .put(KEY_MEDIA_TYPE, reference.mediaType)
         .put(KEY_MEDIA_VERSION, reference.version.name)
         .put(KEY_SOURCE_EPOCH, reference.sourceEpoch.toString())
@@ -436,6 +468,7 @@ private fun decodeReference(json: JSONObject): MediaAttachmentReferenceFfi {
         plaintextSha256 = json.getString(KEY_PLAINTEXT_SHA256),
         nonceHex = json.getString(KEY_NONCE_HEX),
         fileName = json.getString(KEY_FILE_NAME),
+        displayName = json.optString(KEY_DISPLAY_NAME, ""),
         mediaType = json.getString(KEY_MEDIA_TYPE),
         version = EncryptedMediaVersionFfi.valueOf(json.getString(KEY_MEDIA_VERSION)),
         sourceEpoch = json.getString(KEY_SOURCE_EPOCH).toULong(),
@@ -446,7 +479,7 @@ private fun decodeReference(json: JSONObject): MediaAttachmentReferenceFfi {
     )
 }
 
-/** The string at [key], or null when the value is JSON null. */
+/** The string at [key], or null when the value is JSON null or the key is absent. */
 private fun JSONObject.optNullableString(key: String): String? = if (isNull(key)) null else getString(key)
 
 /** True while [accountRef] can still own one side of a forwarding operation. */

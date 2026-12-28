@@ -13,11 +13,11 @@ import org.junit.Test
  * and ordinary footer measurement and placement.
  */
 class MessageBubbleMetadataFooterCoverageTest {
-    /** Recovery calls the controller and sits outside a media clock; failed sends and both branches keep their rule. */
+    /** Checks recovery placement and actions, plus inline footer eligibility in both body branches. */
     @Test
     fun recoveryAndInlineEligibilityFollowTheBodyState() {
         val body = source("BubbleContentBlocks.kt").functionBody("ColumnScope.BubbleBodyFooterAndRetry")
-        assertTrue(body.contains("val recoveryInFooter = showTimestamp && showOuterMetadata"))
+        assertTrue(body.contains("val recoveryInFooter = showTimestamp"))
         // Screenshot tests place these buttons without pressing them; a dropped call would leave a dead button.
         assertTrue(body.contains("controller.retryFailedSend(item)"))
         assertTrue(body.contains("controller.discardFailedSend(item)"))

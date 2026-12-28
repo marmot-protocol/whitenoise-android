@@ -12,11 +12,11 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
+import android.os.SystemClock
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** One automatic A/V worker at a time, retained until parent cleanup and kernel absence. */
@@ -25,14 +25,14 @@ internal class IsolatedAutomaticAvTransport(
     private val context: Context,
     private val instanceName: String = "automatic_av",
     private val processWitnessFactory: () -> KernelProcessWitness = ::KernelProcessWitness,
-    private val refusalClock: () -> Long = android.os.SystemClock::elapsedRealtime,
+    private val refusalClock: () -> Long = SystemClock::elapsedRealtime,
 ) : MediaDecodeTransport,
     java.io.Closeable {
     private val lane = AutomaticAvLane()
     private val bindingLock = Any()
     private val automaticIds = AtomicInteger()
     private val parentResources = MediaParentResources()
-    private val requests = AutomaticAvRequests(this, parentResources, lane)
+    internal val requests = AutomaticAvRequests(this, parentResources, lane)
     private var epoch = 0L
 
     @Volatile private var session: Session? = Session(epoch, sourceAccess(), refusalClock)
@@ -41,7 +41,7 @@ internal class IsolatedAutomaticAvTransport(
 
     @Volatile private var requestDispatched = false
 
-    @Volatile private var pending: Reply? = null
+    @Volatile private var pending: AutomaticAvReply? = null
     private var worker: Worker? = null
     private var operationWorker: Worker? = null
     private val callbackThread = lazy { HandlerThread("media-decoder-ipc").apply { start() } }
@@ -96,7 +96,10 @@ internal class IsolatedAutomaticAvTransport(
     }
 
     /** Register selected descriptor ownership with the automatic lane so cleanup participates in admission release. */
-    private fun sourceAccess(): MediaSourceAccess = MediaSourceAccess(context, parentResources)
+    private fun sourceAccess() = MediaSourceAccess(context, parentResources, onCleanupFinished = ::recheckWorker)
+
+    /** Check the worker held now, whose release may have waited for a source; one still in use is left alone. */
+    private fun recheckWorker() = synchronized(bindingLock) { worker }?.let(::disposeAutomatic)
 
     /** Snapshot the account session before entering the queue or opening a source. */
     internal fun activeSession(): Session? = session
@@ -107,7 +110,7 @@ internal class IsolatedAutomaticAvTransport(
     /** Create the bounded callback capability tied to one worker, reply id and account epoch. */
     private fun responseCapability(
         selected: Worker,
-        reply: Reply,
+        reply: AutomaticAvReply,
     ): Messenger =
         Messenger(
             object : android.os.Binder() {
@@ -162,7 +165,7 @@ internal class IsolatedAutomaticAvTransport(
 
     /** Hold each validated reply until the last call has ended and the worker's precise lifetime is settled. */
     private fun receiveReply(
-        reply: Reply,
+        reply: AutomaticAvReply,
         intermediate: Boolean,
         result: Bundle?,
     ) {
@@ -253,7 +256,7 @@ internal class IsolatedAutomaticAvTransport(
                     selected.reply.connected.countDown()
                 }
                 if (selected.retiring) retire(selected)
-                dispose(selected)
+                disposeAutomatic(selected)
             },
             // onServiceDisconnected: Revoke the endpoint without treating disconnection as proof that its kernel
             // process disappeared.
@@ -284,11 +287,8 @@ internal class IsolatedAutomaticAvTransport(
             selected.reply.ready.countDown()
             selected.reply.connected.countDown()
         }
-        dispose(selected)
+        disposeAutomatic(selected)
     }
-
-    /** Advance exact-generation cleanup only after its calls and retirement operation no longer own resources. */
-    private fun dispose(selected: Worker) = disposeAutomatic(selected)
 
     /** Close the selected automatic source and unbind once, retaining admission until process absence is proven. */
     @Suppress("ReturnCount", "CyclomaticComplexMethod") // One atomic process/unbind/caller retirement decision.
@@ -331,10 +331,7 @@ internal class IsolatedAutomaticAvTransport(
                 if (!selected.observationScheduled) {
                     selected.observationScheduled = true
                     val delay = AutomaticAvIdentity.automaticObservationDelay(selected.observationPolls++)
-                    handler.postDelayed({
-                        synchronized(bindingLock) { selected.observationScheduled = false }
-                        disposeAutomatic(selected)
-                    }, delay)
+                    handler.postDelayed({ observeAgain(selected) }, delay)
                 }
                 return
             }
@@ -342,6 +339,16 @@ internal class IsolatedAutomaticAvTransport(
         selected.binder?.let { binder -> runCatching { binder.unlinkToDeath(selected.deathRecipient, 0) } }
         if (closed && callbackThread.isInitialized()) callbacks.quitSafely()
         if (closed && retirementThread.isInitialized()) retirementExecutor.shutdown()
+    }
+
+    /** Repeat the release check. A start timeout ends the binding only once Android shows the app its record. */
+    private fun observeAgain(selected: Worker) {
+        val stopped = selected.startTimeout.recorded(selected.processWitness)
+        synchronized(bindingLock) {
+            selected.observationScheduled = false
+            if (stopped) selected.connectionEnded = true
+        }
+        disposeAutomatic(selected)
     }
 
     /** This lane accepts only A/V probes and waveforms; still images use their domain-bound transport. */
@@ -366,12 +373,7 @@ internal class IsolatedAutomaticAvTransport(
         edge: Int,
         poster: Boolean,
         domain: AutomaticAvDomain?,
-    ): MediaProbe? =
-        if (domain != null) {
-            requests.trustedFile(file, domain, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE))?.probe
-        } else {
-            probe(file, edge, poster)
-        }
+    ): MediaProbe? = requests.probe(file, edge, poster, domain)
 
     override fun probeBytes(
         bytes: ByteArray,
@@ -409,66 +411,68 @@ internal class IsolatedAutomaticAvTransport(
 
     /**
      * Admit one automatic operation at a time, in arrival order, with queue wait kept apart from its execution
-     * deadline. A named [request] may be claimed by the operation ahead and then never runs [block]. A retry
-     * [afterRetirement] holds its turn until the shared worker is gone, since admission refuses requests until then.
+     * deadline. A named [request] may be claimed by the operation ahead and then never runs [block]. Each one waits
+     * for a worker already gone to be released; a retry [afterRetirement] also waits for one that may still be alive.
+     * If that takes too long, a [wanted] request goes back to its place in line and any other one gives up.
+     * A [wanted] request asks only once, so it waits for the worker ahead like a retry does.
      */
     internal fun <T> serialized(
         selected: Session? = session,
         deadlineMs: Long = MediaDecodePolicy.DEADLINE_MS,
         request: Any? = null,
-        afterRetirement: Boolean = false,
+        wanted: (() -> Boolean)? = null,
+        afterRetirement: Boolean = wanted != null,
         block: (Operation) -> T?,
     ): T? {
         if (selected == null || closed) return null
-        // Queue admission has its own bound; it never spends the admitted exchange's budget.
-        return if (lane.enter(MediaDecodePolicy.DEADLINE_MS, request) != AutomaticAvLane.Turn.GRANTED) {
-            null
-        } else {
-            val ticket = Operation(selected, android.os.SystemClock.elapsedRealtime() + deadlineMs)
+        var output: T? = null
+        lane.takeTurns(request, wanted) {
+            val ticket = Operation(selected, SystemClock.elapsedRealtime() + deadlineMs)
             try {
-                val retired = !afterRetirement || (current(ticket) && awaitRetirement(ticket))
-                if (!retired || !current(ticket) || !parentResources.available()) {
-                    null
-                } else {
-                    val result = block(ticket)
-                    if (current(ticket)) {
-                        result
-                    } else {
-                        (result as? Bitmap)?.recycle()
-                        (result as? MediaProbe)?.let(::disposeProbe)
-                        (result as? AutomaticAvFileOutput)?.discard()
-                        null
-                    }
+                val gone = synchronized(bindingLock) { worker?.safeToCopy?.count == 0L } && parentResources.available()
+                val retired = !(afterRetirement || gone) || (current(ticket) && awaitRetirement(ticket))
+                if (retired && current(ticket) && parentResources.available()) {
+                    output = block(ticket).takeOrDiscard(ticket)
                 }
+                !retired && current(ticket)
             } finally {
-                val selectedWorker =
-                    synchronized(bindingLock) {
-                        operationWorker?.also { it.operationActive = false }.also { operationWorker = null }
-                    }
-                selectedWorker?.let(::dispose)
-                lane.leave()
+                synchronized(bindingLock) {
+                    operationWorker?.operationActive = false
+                    operationWorker = null
+                }
+                recheckWorker() // Its own worker, or an earlier one that waited for this operation's source.
             }
         }
+        return output
     }
 
-    /** Wait for the worker ahead to be confirmed gone, for as long as the retry would still have time to decode. */
+    /** Hands over a result while its [ticket] is still current, or frees it once the session was replaced. */
+    private fun <T> T?.takeOrDiscard(ticket: Operation): T? {
+        if (current(ticket)) return this
+        (this as? Bitmap)?.recycle()
+        (this as? MediaProbe)?.let(::disposeProbe)
+        (this as? AutomaticAvFileOutput)?.discard()
+        return null
+    }
+
+    /** Wait, while time to decode is left, for the worker ahead: its RETIRE call can end after the worker is gone. */
     private fun awaitRetirement(ticket: Operation): Boolean {
         val retiring = synchronized(bindingLock) { worker } ?: return true
-        val wait = remaining(ticket) - MediaDecodePolicy.RETRY_RESERVE_MS
-        return retiring.released.await(wait, TimeUnit.MILLISECONDS)
+        return retiring.released.await(remaining(ticket) - MediaDecodePolicy.RETRY_RESERVE_MS, TimeUnit.MILLISECONDS)
     }
 
     /** Return the current ticket execution budget; an obsolete account cannot regain time by waiting. */
-    internal fun remaining(ticket: Operation): Long {
-        val timeLeft = ticket.deadline - android.os.SystemClock.elapsedRealtime()
-        return timeLeft.coerceAtLeast(0L)
-    }
+    internal fun remaining(op: Operation): Long = (op.deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
 
     /** Wait only within the current ticket deadline and stop when account invalidation revokes the request. */
     private fun await(
         latch: CountDownLatch,
         ticket: Operation,
-    ): Boolean = latch.await(remaining(ticket), TimeUnit.MILLISECONDS)
+        startup: Boolean = false,
+    ): Boolean =
+        latch.await(remaining(ticket), TimeUnit.MILLISECONDS).also { ready ->
+            if (startup && !ready) ticket.startupTimedOut = true
+        }
 
     /** Preserve source-specific refusal tracking for the single-input callers. */
     internal fun exchange(
@@ -494,19 +498,14 @@ internal class IsolatedAutomaticAvTransport(
     ): List<AutomaticAvResult>? {
         requestDispatched = false
         val id = automaticIds.updateAndGet { if (it == Int.MAX_VALUE) 1 else it + 1 }
-        val reply = Reply(id, ticket.session, paired = second != null)
+        val reply = AutomaticAvReply(id, ticket.session, paired = second != null)
         val selected = reserveWorker(reply, ticket) ?: return null
         try {
             if (!connect(selected, ticket)) return null
             val target = admittedTarget(selected, ticket, dispatch = false) ?: return null
             identify(selected, target)
-            if (!await(selected.identityReady, ticket) ||
-                !selected.identityAccepted ||
-                !current(ticket)
-            ) {
-                return null
-            }
-
+            if (!await(selected.identityReady, ticket, startup = true)) return null
+            if (!selected.identityAccepted || !current(ticket)) return null
             // Only the calibrated READY permits selected-descriptor admission.
             if (admittedTarget(selected, ticket) == null) return null
             target.send(
@@ -536,13 +535,13 @@ internal class IsolatedAutomaticAvTransport(
         } finally {
             synchronized(bindingLock) { if (pending === reply) revokePending() }
             retire(selected)
-            dispose(selected)
+            disposeAutomatic(selected)
         }
     }
 
     /** Reserve time for confirmed retirement inside the existing execution budget. */
     private fun awaitPair(
-        reply: Reply,
+        reply: AutomaticAvReply,
         ticket: Operation,
     ) {
         if (!await(reply.firstReady, ticket)) return
@@ -562,7 +561,7 @@ internal class IsolatedAutomaticAvTransport(
 
     /** Reserve the single automatic worker for the current operation without replacing a retiring generation. */
     private fun reserveWorker(
-        reply: Reply,
+        reply: AutomaticAvReply,
         ticket: Operation,
     ): Worker? =
         synchronized(bindingLock) {
@@ -592,7 +591,9 @@ internal class IsolatedAutomaticAvTransport(
         synchronized(bindingLock) {
             val matching = current(ticket) && worker === selected
             val usable = selected.linked && !selected.retiring && parentResources.healthy()
-            if (!matching || !usable || remaining(ticket) == 0L) {
+            if (!matching || !usable) return@synchronized null
+            if (remaining(ticket) == 0L) {
+                ticket.startupTimedOut = true
                 null
             } else {
                 // Descriptor admission linearizes before a concurrent reset.
@@ -677,7 +678,7 @@ internal class IsolatedAutomaticAvTransport(
                 context.bindIsolatedService(
                     Intent(context, MediaAvDecodeService::class.java),
                     Context.BIND_AUTO_CREATE,
-                    workerInstanceName(instanceName, bindingSequence.incrementAndGet()),
+                    selected.startTimeout.instance,
                     callbackExecutor,
                     selected.connection,
                 )
@@ -701,8 +702,8 @@ internal class IsolatedAutomaticAvTransport(
                 }
                 selected.bound
             }
-        dispose(selected)
-        if (!bound || !await(selected.reply.connected, ticket)) return false
+        disposeAutomatic(selected)
+        if (!bound || !await(selected.reply.connected, ticket, startup = true)) return false
         return synchronized(bindingLock) {
             val matching = current(ticket) && worker === selected
             val usable = selected.linked && !selected.retiring
@@ -737,10 +738,11 @@ internal class IsolatedAutomaticAvTransport(
         var deadline: Long,
         var workerRefused: Boolean = false,
         var firstReplied: Boolean = false,
+        var startupTimedOut: Boolean = false,
     )
 
     private inner class Worker(
-        val reply: Reply,
+        val reply: AutomaticAvReply,
     ) {
         lateinit var connection: ServiceConnection
         var binder: IBinder? = null
@@ -754,6 +756,7 @@ internal class IsolatedAutomaticAvTransport(
         var disposed = false
         var holdReported = false
         val processWitness = processWitnessFactory()
+        val startTimeout = WorkerStartTimeout(context, instanceName, bindingSequence.incrementAndGet())
         val identityReady = CountDownLatch(1)
         val capability = responseCapability(this, reply)
 
@@ -771,21 +774,5 @@ internal class IsolatedAutomaticAvTransport(
         var retireRpcActive = false
         val dead = CountDownLatch(1)
         val deathRecipient = IBinder.DeathRecipient { died(this) }
-    }
-
-    private class Reply(
-        val id: Int,
-        val session: Session,
-        val paired: Boolean,
-    ) {
-        val connected = CountDownLatch(1)
-        val ready = CountDownLatch(1)
-        val completed = AtomicBoolean(false)
-
-        val firstReady = CountDownLatch(1)
-
-        @Volatile var first: Bundle? = null
-
-        @Volatile var result: Bundle? = null
     }
 }

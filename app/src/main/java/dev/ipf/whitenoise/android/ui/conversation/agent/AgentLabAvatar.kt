@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
 
 /**
  * Draws a provider mark on the caller's surface. Agents with an unknown or shared lab keep
@@ -38,7 +39,8 @@ internal fun AgentLabAvatar(
                 title = entry.name,
                 seed = entry.pubkeyHex,
                 size = size,
-                pictureUrl = entry.pictureUrl,
+                pictureUrl = senderAvatarPictureUrl(entry.pictureUrl, entry.picture),
+                picture = entry.picture,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
                 allowRemoteFetch = entry.allowRemoteAvatarFetch,
                 monogramOverride = fallbackMark?.monogram,

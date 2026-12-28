@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 
 /** A column viewport with the common edge treatment, retaining the caller's scroll and overscroll policy. */
 @Composable
-@Suppress("LongParameterList")
 internal fun Modifier.fadingVerticalScroll(
     state: ScrollState = rememberScrollState(),
     enabled: Boolean = true,
@@ -41,7 +40,6 @@ internal fun Modifier.fadingVerticalScroll(
 
 /** Standard lazy list with fades applied to scrolling content rather than the screen's fixed chrome. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun WhiteNoiseLazyColumn(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
@@ -71,7 +69,6 @@ internal fun WhiteNoiseLazyColumn(
 
 /** Standard vertical grid retaining the caller's cells, state, padding and arrangements. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun WhiteNoiseLazyVerticalGrid(
     columns: GridCells,
     modifier: Modifier = Modifier,

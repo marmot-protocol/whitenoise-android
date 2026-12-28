@@ -1,18 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
@@ -20,7 +15,6 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.PushRegistrationShareOutcomeFfi
 import dev.ipf.marmotkit.PushRegistrationShareStatusFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 
@@ -33,17 +27,7 @@ internal fun stateBMarkdown(): MarkdownDocumentFfi =
     )
 
 /** A [AppGroupEncryptedMediaComponentFfi] with the values most state tests share; tests copy in what they depend on. */
-internal fun stateBEncryptedMedia(): AppGroupEncryptedMediaComponentFfi =
-    AppGroupEncryptedMediaComponentFfi(
-        componentId = 0x8008u,
-        component = "marmot.group.encrypted-media.v1",
-        required = true,
-        version = EncryptedMediaVersionFfi.V1,
-        mediaFormat = "encrypted-media-v1",
-        allowedLocatorKinds = listOf("blossom-v1"),
-        defaultBlobEndpoints =
-            listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.example")),
-    )
+internal fun stateBEncryptedMedia(): AppGroupEncryptedMediaComponentFfi = StateRecords.encryptedMedia()
 
 /** A [AccountSummaryFfi] with the values most state tests share; tests copy in what they depend on. */
 internal fun stateBAccount(
@@ -102,74 +86,15 @@ internal fun stateBTimelineRecord(): TimelineMessageRecordFfi =
 
 /** A [AppGroupRecordFfi] with the values most state tests share; tests copy in what they depend on. */
 internal fun stateBGroupRecord(): AppGroupRecordFfi =
-    AppGroupRecordFfi(
+    StateRecords.groupRecord(
         groupIdHex = "",
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
-        profilePresent = false,
-        name = "",
-        description = "",
-        admins = emptyList(),
         relays = listOf("wss://relay.example"),
         nostrGroupIdHex = "",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia = stateBEncryptedMedia(),
-        disappearingMessageSecs = 0uL,
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        selfMembership = SelfMembershipFfi.MEMBER,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
     )
 
 /** A [ChatListRowFfi] with the values most state tests share; tests copy in what they depend on. */
-internal fun stateBChatRow(): ChatListRowFfi =
-    ChatListRowFfi(
-        groupIdHex = "",
-        pinned = false,
-        pinnedPosition = null,
-        archived = false,
-        pendingConfirmation = false,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
-        title = "",
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        manuallyMarkedUnread = false,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
-        updatedAt = 1uL,
-        selfMembership = SelfMembershipFfi.MEMBER,
-        conversationKind = ChatConversationKindFfi.UNKNOWN,
-        muted = false,
-        mutedUntilMs = null,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-    )
+internal fun stateBChatRow(): ChatListRowFfi = StateRecords.chatListRow(groupIdHex = "", title = "")
 
 /** A [AppMessageRecordFfi] with the values most state tests share; tests copy in what they depend on. */
 internal fun stateBMessageRecord(): AppMessageRecordFfi =

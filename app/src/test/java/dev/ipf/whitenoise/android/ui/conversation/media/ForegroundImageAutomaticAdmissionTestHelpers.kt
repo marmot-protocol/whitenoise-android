@@ -4,14 +4,21 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
@@ -246,3 +253,106 @@ internal fun ForegroundImageAutomaticAdmissionCoverageTest.assertNoRetry() {
 
 /** Returns valid synthetic PNG bytes for exercising the real preview decoder. */
 internal fun imageBytes() = msgMediaPng { it.eraseColor(0xff286a9a.toInt()) }
+
+/** Verifies an actionable MDK policy block renders calmly, clears on tap, and executes explicit demand. */
+internal fun ForegroundImageAutomaticAdmissionCoverageTest.verifyActionablePolicyBlockAndExplicitTap(
+    grid: Boolean,
+    reason: PolicyBlockReasonFfi,
+    captionRes: Int,
+    descriptionRes: Int,
+) {
+    setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+    applyPermissions()
+    fixture.automaticPolicyBlockReason = reason
+    fixture.automaticPolicyBlocks.set(1)
+    mountImage(grid = grid)
+    val desc = appString(descriptionRes)
+    val caption = appString(captionRes)
+    composeRule.waitUntil(FOREGROUND_ADMISSION_WAIT_MILLIS) {
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
+    }
+    assertNoRetry()
+    composeRule.onAllNodesWithContentDescription(appString(R.string.media_tap_to_download)).assertCountEquals(0)
+    if (grid) {
+        composeRule.onAllNodesWithText(caption).assertCountEquals(0)
+    } else {
+        composeRule.onNodeWithText(caption).assertIsDisplayed()
+    }
+    assertEquals(1, fixture.automaticDemands.get())
+    assertEquals(0, fixture.explicitDemands.get())
+
+    composeRule.onNodeWithContentDescription(desc).performClick()
+    awaitSingleTransfer()
+    composeRule.onAllNodesWithText(caption).assertCountEquals(0)
+    composeRule.onAllNodesWithContentDescription(desc).assertCountEquals(0)
+    composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+    awaitLoaded()
+    assertEquals(0, fixture.retryDemands.get())
+    assertEquals(1, fixture.explicitDemands.get())
+}
+
+/** Verifies a newer allowing permission revision clears a retained policy block and resumes automatically. */
+internal fun ForegroundImageAutomaticAdmissionCoverageTest.verifyPermissionRevisionClearsPolicyBlock() {
+    setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+    applyPermissions()
+    fixture.automaticPolicyBlockReason = PolicyBlockReasonFfi.UNTRUSTED_HOST
+    fixture.automaticPolicyBlocks.set(1)
+    mountImage(grid = false)
+    val desc = appString(R.string.media_download_untrusted_host)
+    composeRule.waitUntil(FOREGROUND_ADMISSION_WAIT_MILLIS) {
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
+    }
+    composeRule.onNodeWithText(appString(R.string.media_download_external_server)).assertIsDisplayed()
+
+    fixture.automaticPolicyBlockReason = null
+    composeRule.runOnIdle { fixture.state.refreshNativeAttachmentPermissions() }
+    awaitSingleTransfer()
+    composeRule.onAllNodesWithText(appString(R.string.media_download_external_server)).assertCountEquals(0)
+    composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+    awaitLoaded()
+    assertEquals(2, fixture.automaticDemands.get())
+}
+
+/** Verifies recycling a Compose slot to another message never leaks the prior slot's retained policy block. */
+internal fun ForegroundImageAutomaticAdmissionCoverageTest.verifyRecycledImageSlotClearsPolicyBlock() {
+    setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+    applyPermissions()
+    fixture.automaticPolicyBlockReason = PolicyBlockReasonFfi.UNTRUSTED_HOST
+    fixture.automaticPolicyBlocks.set(1)
+    var slotIndex by mutableIntStateOf(0)
+    composeRule.setContent {
+        WhiteNoiseTheme {
+            MediaImageBubble(
+                item =
+                    localTimelineMessage(
+                        timelineAppMessage(request(slotIndex).messageIdHex).copy(sender = "aa".repeat(32)),
+                    ),
+                reference = reference(slotIndex),
+                attachmentIndex = 0,
+                controller = controller,
+                appState = fixture.state,
+                onOpenConversationMedia = {},
+                mine = false,
+            )
+        }
+    }
+    val hostDesc = appString(R.string.media_download_untrusted_host)
+    composeRule.waitUntil(FOREGROUND_ADMISSION_WAIT_MILLIS) {
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithContentDescription(hostDesc).fetchSemanticsNodes().isNotEmpty()
+    }
+    composeRule.onNodeWithText(appString(R.string.media_download_external_server)).assertIsDisplayed()
+
+    fixture.automaticPolicyBlockReason = null
+    composeRule.runOnIdle { slotIndex = 1 }
+    awaitSingleTransfer()
+    composeRule.onAllNodesWithText(appString(R.string.media_download_external_server)).assertCountEquals(0)
+    composeRule.onAllNodesWithContentDescription(hostDesc).assertCountEquals(0)
+    composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+    composeRule.waitUntil(FOREGROUND_ADMISSION_WAIT_MILLIS) {
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithContentDescription(reference(1).fileName).fetchSemanticsNodes().isNotEmpty()
+    }
+}

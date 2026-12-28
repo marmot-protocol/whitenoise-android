@@ -64,17 +64,40 @@ class TtsAutoReadStateTest {
         val state = appState()
         state.save(SettingScope.Device, true)
 
-        state.toggleTtsAutoReadInChat(GROUP, on = true, accountRef = "account-a")
-        val deadline = System.currentTimeMillis() + WRITE_TIMEOUT_MS
-        while (state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, chat("account-a")) == null &&
-            System.currentTimeMillis() < deadline
-        ) {
-            ShadowLooper.idleMainLooper()
-            Thread.sleep(POLL_MS)
-        }
+        state.toggleTtsAutoReadInChat(GROUP, accountRef = "account-a")
+        awaitAutoReadWrites(state)
 
         assertEquals(false, state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, chat("account-a")))
         assertTrue(state.ttsAutoReadInGroup("group-2", "account-a"))
+    }
+
+    /** Both the device switch and the chat header must reverse a queued tap even before the first write lands. */
+    @Test
+    fun twoDeviceAndHeaderTapsRestoreTheirOriginalValues() {
+        val state = appState()
+        val order = state.scopedSettings.saveOrder
+        assertTrue(order.tryLock())
+        try {
+            repeat(2) { state.toggleTtsAutoReadDeviceDefault() }
+            repeat(2) { state.toggleTtsAutoReadInChat(GROUP, "account-a") }
+        } finally {
+            order.unlock()
+        }
+        awaitAutoReadWrites(state)
+        assertEquals(false, state.ttsAutoReadForDevice().explicitValue)
+        assertEquals(false, state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, chat("account-a")))
+        assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, chat("account-b")))
+    }
+
+    /** Let the ordered writes resume on Main before reading the committed snapshot. */
+    private fun awaitAutoReadWrites(state: WhiteNoiseAppState) {
+        val deadline = System.currentTimeMillis() + WRITE_TIMEOUT_MS
+        do {
+            ShadowLooper.idleMainLooper()
+            if (!state.scopedSettings.saveOrder.isLocked) return
+            Thread.sleep(POLL_MS)
+        } while (System.currentTimeMillis() < deadline)
+        error("Timed out waiting for auto-read preferences")
     }
 
     /** Until the import commits, the old file still decides, so the first chats opened after an upgrade match. */

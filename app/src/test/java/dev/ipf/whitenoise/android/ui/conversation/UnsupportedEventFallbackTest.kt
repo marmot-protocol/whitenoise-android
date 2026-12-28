@@ -15,7 +15,6 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -25,6 +24,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.summarizeUnsupportedEvent
 import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.putTimelineRecord
@@ -379,6 +379,7 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
         )
     }
 
+    /** Seeds the active conversation with the event kind, tags, and optional expiry under test. */
     private fun sampleRecord(
         id: String = "a1".repeat(32),
         kind: ULong,
@@ -387,27 +388,18 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
         tags: List<MessageTagFfi> = emptyList(),
         retentionExpiresAt: ULong? = null,
     ): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = id,
             direction = direction,
             groupIdHex = pollController.group.groupIdHex,
             sender = "b".repeat(64),
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
             kind = kind,
             tags = tags,
-            sourceEpoch = null,
             retentionSeconds = if (retentionExpiresAt != null) 60uL else null,
             retentionExpiresAt = retentionExpiresAt,
             recordedAt = 1_750_000_000uL,
             receivedAt = 1_750_000_000uL,
-            sticker = null,
         )
 
     private class StartedScreen : LifecycleOwner {

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.group
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -64,7 +63,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +73,7 @@ import dev.ipf.whitenoise.android.media.ImageSearchClient
 import dev.ipf.whitenoise.android.media.ImageSearchException
 import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.ExactLinkKeyboard
 import dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
@@ -83,6 +82,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.pickImageOrElse
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.settings.subtitleRes
 import dev.ipf.whitenoise.android.ui.theme.Radii
@@ -166,17 +166,12 @@ internal fun ImageSearchPreview(
     subtitle: String,
     presentation: ImagePreviewPresentation,
     // Web search results and typed URLs are no account's published profile: each decodes single-use.
-    imageLoader: suspend (String) -> ImageBitmap? = {
-        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
-    },
+    imageLoader: suspend (String) -> ImageBitmap? = ::loadWebImage,
     imageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {
     when (presentation) {
         ImagePreviewPresentation.Avatar ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(
                     title = title,
                     seed = seed,
@@ -184,6 +179,8 @@ internal fun ImageSearchPreview(
                     pictureUrl = previewUrl,
                     publicUrl = true,
                     pictureDomain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+                    // The user picked this address here, and it is nobody's profile picture, so no chat decides.
+                    permission = null,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -280,9 +277,7 @@ internal fun ImageSearchSheet(
     removeImageLabel: String? = null,
     applyImageLabel: String? = null,
     searchClient: ImageSearchClient = remember { DuckDuckGoImageSearchClient() },
-    resultImageLoader: suspend (String) -> ImageBitmap? = {
-        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
-    },
+    resultImageLoader: suspend (String) -> ImageBitmap? = ::loadWebImage,
     resultImageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {
     val sheetState = suppliedSheetState ?: rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -311,6 +306,10 @@ internal fun ImageSearchSheet(
     var results by remember { mutableStateOf<List<ImageSearchResult>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var searchErrorRes by remember { mutableStateOf<Int?>(null) }
+    val pickPhoto: () -> Unit = {
+        searchErrorRes = null
+        photoPicker.pickImageOrElse { searchErrorRes = R.string.photo_picker_unavailable }
+    }
     var requestId by remember { mutableIntStateOf(0) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val trimmedUrl = draftState.trimmedUrl
@@ -419,11 +418,7 @@ internal fun ImageSearchSheet(
                             icon = ImageVector.vectorResource(R.drawable.ic_image),
                             enabled = !inputBlocked,
                             loading = inputBlocked && pendingAction == GroupImageAction.PickPhoto,
-                            onClick = {
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
+                            onClick = pickPhoto,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -443,11 +438,7 @@ internal fun ImageSearchSheet(
                         icon = ImageVector.vectorResource(R.drawable.ic_image),
                         enabled = !inputBlocked,
                         loading = inputBlocked && pendingAction == GroupImageAction.PickPhoto,
-                        onClick = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
+                        onClick = pickPhoto,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -458,7 +449,7 @@ internal fun ImageSearchSheet(
                     placeholder = { Text("https://example.com/image.jpg") },
                     lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth().testTag("image_search.url"),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    keyboardOptions = ExactLinkKeyboard,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

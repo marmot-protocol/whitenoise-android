@@ -3,6 +3,48 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationState.Failed
 
+/**
+ * An explicit fresh Dictate gesture never opens a decision dialog and never destroys an earlier recording. A failure
+ * that is still on screen is settled first, and audio that was not transcribed is set aside for its own chat.
+ */
+internal fun ConversationDictationController.requestFreshComposerStart(
+    accountRef: String,
+    groupIdHex: String,
+    draft: TextFieldValue,
+    replyToMessageIdHex: String?,
+    outgoingTranslation: ConversationDictationTranslationChoice? = null,
+    editingMessageId: String? = null,
+): ConversationDictationComposerAccess {
+    if (!targetAvailableOrFalse(accountRef, groupIdHex)) {
+        return captureAccess(accountRef, groupIdHex).copy(
+            phase = ConversationDictationComposerPhase.TargetUnavailable,
+        )
+    }
+    val previousRevision = completionRevision(accountRef, groupIdHex)
+    if (!settleCurrentFailure()) {
+        // This chat cannot show what still blocks another one, so say where to look.
+        (state as? Failed)?.takeUnless { it.target.matchesConversation(accountRef, groupIdHex) }?.let {
+            onRecoveryElsewhere(it.target)
+        }
+    }
+    val startingDraft =
+        if (editingMessageId != null || completionRevision(accountRef, groupIdHex) != previousRevision) {
+            runCatching { readOriginDraft(accountRef, groupIdHex, editingMessageId)?.value }.getOrNull()
+        } else {
+            draft
+        }
+    return startingDraft?.let { value ->
+        requestComposerStart(
+            accountRef,
+            groupIdHex,
+            value,
+            replyToMessageIdHex,
+            outgoingTranslation,
+            editingMessageId,
+        )
+    } ?: captureAccess(accountRef, groupIdHex)
+}
+
 /** No queued restart: resolution only makes the next explicit Dictate gesture eligible. */
 internal fun ConversationDictationController.requestComposerStart(
     accountRef: String,
@@ -10,12 +52,14 @@ internal fun ConversationDictationController.requestComposerStart(
     draft: TextFieldValue,
     replyToMessageIdHex: String?,
     outgoingTranslation: ConversationDictationTranslationChoice? = null,
+    editingMessageId: String? = null,
 ): ConversationDictationComposerAccess {
     expireRetainedRecoveryIfDue()
-    val access = composerAccess(accountRef, groupIdHex)
+    val access = captureAccess(accountRef, groupIdHex)
     if (access.phase != ConversationDictationComposerPhase.Ready) return access
-    val started = requestStart(accountRef, groupIdHex, draft, replyToMessageIdHex, outgoingTranslation)
-    val rejected = composerAccess(accountRef, groupIdHex)
+    val started =
+        requestStart(accountRef, groupIdHex, draft, replyToMessageIdHex, outgoingTranslation, editingMessageId)
+    val rejected = captureAccess(accountRef, groupIdHex)
     return when {
         started -> access
         rejected.phase == ConversationDictationComposerPhase.Ready ->
@@ -26,19 +70,6 @@ internal fun ConversationDictationController.requestComposerStart(
         else -> rejected
     }
 }
-
-internal fun ConversationDictationController.parkedComposerAccess(
-    accountRef: String,
-    groupIdHex: String,
-): ConversationDictationComposerAccess? =
-    parkedRecoveries[ConversationDictationKey.from(accountRef, groupIdHex)]?.let { parked ->
-        ConversationDictationComposerAccess(
-            parked.failure.sessionId,
-            parked.actionGeneration,
-            ConversationDictationComposerPhase.RemainingAudio,
-            parked.failure.cause ?: parked.failure.reason,
-        )
-    }
 
 internal fun ConversationDictationController.failedComposerPhase(failed: Failed): ConversationDictationComposerPhase =
     when {
@@ -55,35 +86,7 @@ internal fun ConversationDictationController.failedComposerPhase(failed: Failed)
             }
     }
 
-@Suppress("ReturnCount") // A refused restore leaves the original recording in its slot.
-internal fun ConversationDictationController.restoreParkedRecovery(
-    access: ConversationDictationComposerAccess,
-): Boolean {
-    if (state !is ConversationDictationState.Idle || foregroundMicrophoneRequired) return false
-    val entry =
-        parkedRecoveries.entries.firstOrNull {
-            it.value.failure.sessionId == access.sessionId && it.value.actionGeneration == access.actionGeneration
-        } ?: return false
-    val parked = entry.value
-    val restored =
-        runCatching { targetAvailable(parked.failure.target) && parked.audio.restore() }.getOrDefault(false)
-    if (!restored) return false
-    parkedRecoveries.remove(entry.key)
-    draftTargetRemoved = false
-    captureClosureGeneration += 1L
-    notificationActionGeneration += 1L
-    completion.restoreDraftRecovery(parked.draft)
-    recognition.restore(parked.recognition)
-    retainedAudioFailure = parked.failure.cause ?: parked.failure.reason
-    finishRequested = true
-    // Keep for later is explicit local retention; resuming it never sends an old message automatically.
-    completion.intent.reset()
-    completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
-    recoveryHandedToComposer = true
-    state = parked.failure
-    return true
-}
-
+/** The current failure when [access] shows exactly it and its recording still waits for Retry or Discard. */
 internal fun ConversationDictationController.composerRecovery(access: ConversationDictationComposerAccess): Failed? {
     val owned =
         access.sessionId == state.sessionId &&
@@ -91,7 +94,6 @@ internal fun ConversationDictationController.composerRecovery(access: Conversati
             access.phase == ConversationDictationComposerPhase.RemainingAudio
     val failed = (state as? ConversationDictationState.Failed)?.takeIf { owned }
     return failed?.takeIf {
-        composerAccess(it.target.accountRef, it.target.groupIdHex).phase ==
-            ConversationDictationComposerPhase.RemainingAudio
+        failedComposerPhase(it) == ConversationDictationComposerPhase.RemainingAudio
     }
 }

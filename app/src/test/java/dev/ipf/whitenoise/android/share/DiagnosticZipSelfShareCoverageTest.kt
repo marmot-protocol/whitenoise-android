@@ -80,6 +80,23 @@ class DiagnosticZipSelfShareCoverageTest {
             assertTrue("The staged export stays for other recipients", archive.isFile)
         }
 
+    /** The importer that incoming shares use takes the archive in, once. */
+    @Test
+    fun productionImporterAdmitsAStagedArchiveOnce() =
+        runBlocking<Unit> {
+            val archive = stage()
+            val request = chooserRequest(archive)
+            val production = ShareFileImporter(context)
+
+            val imported = production.import(request)
+
+            assertEquals(emptyList<ShareImportError>(), imported.payload.importErrors)
+            val copy = PrivateShareFiles(context).resolve(imported.payload.streamUris.single())!!
+            assertArrayEquals(archive.readBytes(), copy.readBytes())
+            val replayed = production.import(request.copy(requestId = "replay"))
+            assertEquals(listOf(ShareImportError.Scheme), replayed.payload.importErrors)
+        }
+
     /**
      * A bound URI admits its archive once: an app the archive was shared with cannot replay the same URI to stage
      * it again, while an admission that failed verification leaves the binding for a real retry.
@@ -127,7 +144,7 @@ class DiagnosticZipSelfShareCoverageTest {
                         ByteArrayInputStream(byteArrayOf(1))
                     },
                     isAppOwnedProvider = { it.authority == authority },
-                    trustedSource = { stagedDiagnosticExportSource(context, it) },
+                    trustedSource = { trustedSelfShareSource(context, it) },
                 )
 
             val batch = async(Dispatchers.Default) { slowImporter.import(request(listOf(bound, external))) }
@@ -239,7 +256,7 @@ class DiagnosticZipSelfShareCoverageTest {
             { _, _ -> error("Must not query the app's own provider") },
             { _, _ -> error("Must not open the app's own provider") },
             isAppOwnedProvider = { it.authority == authority },
-            trustedSource = { stagedDiagnosticExportSource(context, it) },
+            trustedSource = { trustedSelfShareSource(context, it) },
         )
 
     /** Wraps arbitrary inbound URIs as one share request carrying the generic binary type. */

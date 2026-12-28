@@ -115,6 +115,28 @@ class ConversationViewportRestorationWiringTest {
         }
     }
 
+    /** A failed local hide that returns a newer row during the layout wait must not move the restore to that row. */
+    @Test
+    fun savedEffectFollowsItsMessageWhenAFailedHideReturnsANewerRowDuringTheLayoutWait() {
+        val fixture = EffectFixture()
+        val target = "2".repeat(64)
+        val pendingHides = fixture.controller.batchDeletePresentation.pendingLocalHideIds
+        try {
+            fixture.scrollRestore = ConversationScrollSnapshot(1, 23, anchorMessageIdHex = target)
+            composeRule.runOnUiThread { pendingHides.value = setOf("3".repeat(64)) }
+            fixture.writer.onFirstWrite = { pendingHides.value = emptySet() }
+            setEffectContent(fixture)
+            composeRule.runOnUiThread { fixture.publishAuthoritativePage() }
+            composeRule.waitForIdle()
+            assertEquals(0 to 23, fixture.writer.writes.first())
+            assertEquals(1 to 23, fixture.writer.writes.last())
+            assertEquals(ConversationScrollMode.ReadingHistory(target, 23), fixture.coordinator.value.mode)
+            assertEquals(1, fixture.completions)
+        } finally {
+            fixture.controller.onCleared()
+        }
+    }
+
     /** A saved restore waits until invite acceptance resolves, even after the timeline page is published. */
     @Test
     fun savedEffectWaitsForInviteAuthorityAfterTimelinePublication() {
@@ -224,7 +246,7 @@ class ConversationViewportRestorationWiringTest {
                         fixture.gate,
                     )
                 LazyColumn(state = list, modifier = Modifier.height(240.dp)) {
-                    items(fixture.controller.timeline.count(::conversationTimelineRowVisible)) {
+                    items(fixture.controller.visibleConversationTimeline().size) {
                         Text("row-$it", Modifier.height(40.dp))
                     }
                 }
@@ -263,11 +285,12 @@ class ConversationViewportRestorationWiringTest {
         val shown = mutableStateOf(true)
         val backfillStalled = mutableStateOf(false)
         var completions = 0
+        var scrollRestore = ConversationScrollSnapshot(1, 23)
 
-        /** Restoration inputs with a saved position at item 1, offset 23, and one unread message. */
+        /** Restoration inputs with [scrollRestore], by default item 1 at offset 23, and one unread message. */
         fun inputs() =
             ConversationViewportRestorationInputs(
-                scrollRestore = ConversationScrollSnapshot(1, 23),
+                scrollRestore = scrollRestore,
                 presentation = ConversationViewportPresentation(anchored.value, false),
                 structure = controller.conversationTimelineStructure(),
                 entryUnread = ConversationEntryUnreadSnapshot(3, "1".repeat(64)),
@@ -294,6 +317,7 @@ class ConversationViewportRestorationWiringTest {
     private class RecordingWriter : ConversationScrollWriter {
         override var firstVisibleItemIndex = 0
         val writes = mutableListOf<Pair<Int, Int>>()
+        var onFirstWrite: () -> Unit = {}
 
         override suspend fun scrollToItem(
             index: Int,
@@ -301,6 +325,7 @@ class ConversationViewportRestorationWiringTest {
         ) {
             firstVisibleItemIndex = index
             writes += index to scrollOffset
+            if (writes.size == 1) onFirstWrite()
         }
 
         override suspend fun animateScrollToItem(

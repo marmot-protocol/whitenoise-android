@@ -1,0 +1,49 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteNotices.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Pending Welcomes and expired invitations stay scoped to the account and group with independent read locks",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteNotices.kt",
+        "anchor": "internal class GroupInviteNotices(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Stale expired records do not clobber a re-invited member's live invitation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteNotices.kt",
+        "anchor": "internal fun isSuperseded(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Member row notice precedence between expired invitations, tracked deliveries and legacy pending Welcomes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteNotices.kt",
+        "anchor": "internal fun memberInviteNotice(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Exact placement and overview count for on-roster, off-roster, superseded and own-device expired invitations",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteNotices.kt",
+        "anchor": "internal fun expiredInvitePlacement(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Pending Welcome event filter avoids unfiltered GroupEvent storms",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInviteNotices.kt",
+        "anchor": "internal fun MarmotEventFfi.changesPendingWelcomes(",
+        "test_ids": [
+          "GRP-065"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

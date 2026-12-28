@@ -1,0 +1,46 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationViewportRestorationEffects.kt",
+  "legacy_sha256": "bd873619e3c8b228050ab73db05adf36a7ec46a03b1a4a5fef039d23c373d615",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationViewportRestorationEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationViewportRestorationEffects.kt",
+        "anchor": "fun ConversationViewportRestorationEffects(",
+        "test_ids": [
+          "CON-027",
+          "CON-002",
+          "CON-013",
+          "CON-014"
+        ]
+      },
+      {
+        "surface": "ConversationViewportStructureEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationViewportRestorationEffects.kt",
+        "anchor": "fun ConversationViewportStructureEffect(",
+        "test_ids": [
+          "CON-027",
+          "CON-003"
+        ]
+      },
+      {
+        "surface": "ConversationSavedViewportEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationViewportRestorationEffects.kt",
+        "anchor": "fun ConversationSavedViewportEffect(",
+        "test_ids": [
+          "CON-027"
+        ]
+      },
+      {
+        "surface": "ConversationEntryViewportEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationViewportRestorationEffects.kt",
+        "anchor": "fun ConversationEntryViewportEffect(",
+        "test_ids": [
+          "CON-027",
+          "CON-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

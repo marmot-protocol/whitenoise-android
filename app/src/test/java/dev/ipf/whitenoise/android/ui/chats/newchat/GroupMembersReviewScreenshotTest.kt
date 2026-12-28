@@ -138,7 +138,7 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
         var dismisses = 0
         setReviewDialog(
             members = listOf(RecipientSearch.Candidate(REVIEW_SECOND_MEMBER_HEX, "Alice", REVIEW_SECOND_MEMBER_NPUB)),
-            groups = listOf(MemberReviewGroup("group", "Garden club")),
+            groups = listOf(MemberReviewGroup("group", "Garden club", colorSeed = "group")),
             busy = true,
             onDismiss = { dismisses += 1 },
             onConfirm = { submits += 1 },
@@ -269,8 +269,8 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
             state = emptyAppState().withGroupReviewActorNpub(),
             groups =
                 listOf(
-                    MemberReviewGroup("garden-one", "Garden club"),
-                    MemberReviewGroup("garden-two", "Garden club"),
+                    MemberReviewGroup("garden-one", "Garden club", colorSeed = "garden-one"),
+                    MemberReviewGroup("garden-two", "Garden club", colorSeed = "garden-two"),
                 ),
             members = listOf(RecipientSearch.Candidate("b".repeat(64), "Alice", "")),
         )
@@ -347,7 +347,7 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
     /** A dozen destinations scroll in the body, so huge text never pushes the actions off screen. */
     @Test fun manyDestinationsKeepActionsAndLastGroupReachable() {
         setReviewDialog(
-            groups = (1..30).map { MemberReviewGroup("group-$it", "Group $it") },
+            groups = (1..30).map { MemberReviewGroup("group-$it", "Group $it", colorSeed = "group-$it") },
             members = listOf(publicCandidate("b".repeat(64), "Private member", "npub1member", "Member")),
             fontScale = 2f,
         )
@@ -392,7 +392,7 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
         assertEquals(0, submits)
         composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNodeWithContentDescription("Admin, Alice").assertIsOn()
-        composeRule.runOnIdle { group.value = MemberReviewGroup("orchard", "Orchard club") }
+        composeRule.runOnIdle { group.value = MemberReviewGroup("orchard", "Orchard club", colorSeed = "orchard") }
         composeRule.onNodeWithTag(DIALOG_TAG).assertDoesNotExist()
         assertEquals(0, submits)
     }
@@ -456,7 +456,7 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
     /** An unresolved public name shows exactly one shortened npub, below its destinations. */
     @Test fun unnamedMemberHasOneAbbreviatedIdentity() {
         setReviewDialog(
-            groups = listOf(GARDEN_GROUP, MemberReviewGroup("orchard", "Orchard club")),
+            groups = listOf(GARDEN_GROUP, MemberReviewGroup("orchard", "Orchard club", colorSeed = "orchard")),
             members = listOf(RecipientSearch.Candidate(UNNAMED_MEMBER_HEX, UNNAMED_MEMBER_NPUB, UNNAMED_MEMBER_NPUB)),
         )
         composeRule.onAllNodesWithText(UNNAMED_MEMBER_NPUB).assertCountEquals(0)
@@ -603,7 +603,7 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
 
     private companion object {
         const val DIALOG_TAG = "group.members.review.dialog"
-        val GARDEN_GROUP = MemberReviewGroup("garden", "Garden club")
+        val GARDEN_GROUP = MemberReviewGroup("garden", "Garden club", colorSeed = "garden")
         const val UNNAMED_MEMBER_HEX = "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
         const val UNNAMED_MEMBER_NPUB = "npub1yqsjygeyy5nzw2pf9g4jctfw9ucrzv3nxs6nvdec8yark0pa8clst3m4tg"
     }

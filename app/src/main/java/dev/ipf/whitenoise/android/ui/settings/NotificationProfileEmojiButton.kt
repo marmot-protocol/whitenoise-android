@@ -39,7 +39,6 @@ private const val DISABLED_EMOJI_ALPHA = 0.38f
  * The profile's circular emoji badge beside its name. With no emoji it shows the paused-notifications glyph
  * and opens the emoji picker; with one it offers to change or remove it.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileEmojiButton(
     emoji: String?,

@@ -30,17 +30,10 @@ internal data class NativeAttachmentHistoryMatch(
 internal fun AttachmentEntryFfi.matchingAttachment(
     request: AttachmentTransferRequest,
 ): NativeAttachmentHistoryMatch? {
-    if (!messageIdHex.equals(request.messageIdHex, ignoreCase = true)) return null
-    if (
-        request.sourceMessageIdHex != null &&
-        !sourceMessageIdHex.equals(request.sourceMessageIdHex, ignoreCase = true)
-    ) {
-        return null
-    }
+    val target = matchingAttachmentTarget(request) ?: return null
     val accepted = attachment as? MediaAttachmentOutcomeFfi.Accepted ?: return null
-    if (accepted.attachmentIndex.toInt() != request.attachmentIndex) return null
     return NativeAttachmentHistoryMatch(
-        target = NativeAttachmentTarget(messageIdHex, sourceMessageIdHex, accepted.attachmentIndex.toInt()),
+        target = target,
         reference = accepted.reference,
         category = category,
         sender = sender,
@@ -59,6 +52,34 @@ internal suspend fun WhiteNoiseAppState.findNativeAttachment(
     scanNativeAttachmentHistory(request.accountRef, request.groupIdHex, restartBudget, finish = { null }) {
         { entries -> entries.firstNotNullOfOrNull { it.matchingAttachment(request) } }
     }
+
+/**
+ * Resolves multiple attachment requests in one stable native history scan, stopping early once every request matches.
+ * Returns null when history kept changing past [restartBudget].
+ */
+internal suspend fun WhiteNoiseAppState.findNativeAttachments(
+    accountRef: String,
+    groupIdHex: String,
+    requests: List<AttachmentTransferRequest>,
+    restartBudget: Int = 1,
+): Map<AttachmentTransferRequest, NativeAttachmentHistoryMatch>? {
+    if (requests.isEmpty()) return emptyMap()
+    val distinct = requests.distinct()
+    var found = linkedMapOf<AttachmentTransferRequest, NativeAttachmentHistoryMatch>()
+    return scanNativeAttachmentHistory(accountRef, groupIdHex, restartBudget, finish = { found.toMap() }) {
+        found = linkedMapOf()
+        val visit: (List<AttachmentEntryFfi>) -> Map<AttachmentTransferRequest, NativeAttachmentHistoryMatch>? =
+            { entries ->
+                for (request in distinct) {
+                    if (request !in found) {
+                        entries.firstNotNullOfOrNull { it.matchingAttachment(request) }?.let { found[request] = it }
+                    }
+                }
+                found.toMap().takeIf { it.size == distinct.size }
+            }
+        visit
+    }
+}
 
 /**
  * The last verified category summary for one started Chat Details owner. The owner's coroutine serializes refreshes
@@ -141,7 +162,7 @@ internal fun AttachmentEntryFfi.isSharedAccepted(): Boolean =
  * supplies the result once history is exhausted.
  */
 @Suppress("ReturnCount") // The bounded restart loop returns each terminal native outcome directly.
-private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentHistory(
+internal suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentHistory(
     accountRef: String,
     groupIdHex: String,
     restartBudget: Int,

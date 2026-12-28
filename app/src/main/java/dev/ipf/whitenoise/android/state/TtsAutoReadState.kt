@@ -26,9 +26,9 @@ internal val TTS_AUTO_READ =
 /** The device default for reading unread messages aloud, and whether it was chosen. */
 internal fun WhiteNoiseAppState.ttsAutoReadForDevice() = settingForDevice(TTS_AUTO_READ_SETTING)
 
-/** Saves the device default that accounts and chats without their own choice follow. */
-internal fun WhiteNoiseAppState.updateTtsAutoReadDeviceDefault(enabled: Boolean) {
-    updateSetting(TTS_AUTO_READ_SETTING, SettingScope.Device, enabled)
+/** Toggle the device default in the same save order as the account and chat switches. */
+internal fun WhiteNoiseAppState.toggleTtsAutoReadDeviceDefault() {
+    toggleSetting(TTS_AUTO_READ_SETTING, SettingScope.Device)
 }
 
 /**
@@ -43,13 +43,13 @@ internal fun WhiteNoiseAppState.ttsAutoReadInGroup(
     return resolveSetting(TTS_AUTO_READ_SETTING, SettingScope.Chat(owner, groupIdHex)).value
 }
 
-/** Stores the opposite of [on] as chat [groupIdHex]'s own choice, as the header shortcut does. */
+/** Bind the header tap to this chat before the save waits for earlier edits. */
 internal fun WhiteNoiseAppState.toggleTtsAutoReadInChat(
     groupIdHex: String,
-    on: Boolean,
     accountRef: String?,
 ) {
-    updateSettingInChat(TTS_AUTO_READ_SETTING, groupIdHex, !on, accountRef)
+    val owner = settingOwner(accountRef) ?: return
+    toggleSetting(TTS_AUTO_READ_SETTING, SettingScope.Chat(owner, groupIdHex))
 }
 
 /** Commits surviving accounts' choices before a wipe retires their shared legacy chat records. */

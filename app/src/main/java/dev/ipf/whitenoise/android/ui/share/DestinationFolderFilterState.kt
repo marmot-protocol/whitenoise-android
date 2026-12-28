@@ -76,6 +76,12 @@ internal class DestinationFolderFilterState {
     }
 }
 
+/** Bundled destination-picker folder rows and whether every rule input for the active filter is complete. */
+internal data class DestinationFolderBundle(
+    val rows: List<Pair<ChatFolder, List<String>>>,
+    val complete: Boolean,
+)
+
 /** A commit may use only the explicit selection shown by the current list filter and search. */
 internal fun selectedDestinationsHidden(
     selected: List<String>,

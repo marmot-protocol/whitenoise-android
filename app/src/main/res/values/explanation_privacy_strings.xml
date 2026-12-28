@@ -59,7 +59,7 @@
     <string name="explanation_privacy_audit_refresh">Checks the current audit log delivery status again.</string>
     <string name="explanation_privacy_audit_retention">Chooses how long audit logs stay on this device. Choosing a shorter period asks you to confirm, then deletes older logs on this device, including ones still waiting to upload.</string>
     <string name="explanation_privacy_blocked_unblock">Unblocks this person. Tapping the row starts the unblock for this person only.</string>
-    <string name="explanation_privacy_conversation_mute">Silences ordinary message alerts in this conversation. Direct mentions can still notify you. Turn it off to get ordinary alerts again.</string>
+    <string name="explanation_privacy_conversation_mute">Silences every alert from this conversation, including mentions. Turn it off to get alerts again. To get only mentions, keep it off and leave only Mentions on.</string>
     <string name="explanation_privacy_conversation_vibration">Opens the vibration pattern choices for new messages in this conversation. You can preview each pattern once before choosing.</string>
     <string name="explanation_privacy_conversation_alert">Turns this category of alerts on or off for this conversation on this device. The line below it tells you when Android blocks the category or the chat is muted.</string>
     <string name="explanation_privacy_conversation_category">Opens Android\'s sound and notification settings for this category in this conversation. The line below shows whether this chat has its own setting or uses the global default.</string>

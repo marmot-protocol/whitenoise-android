@@ -53,7 +53,7 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** The export dialogs: raw consequence, encrypted password/result, delivery failure and expiry. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun ProfileKeysDialogs(
     ui: ProfileKeysUiState,
@@ -65,12 +65,7 @@ internal fun ProfileKeysDialogs(
 ) {
     val exportTitle: @Composable (Int) -> Unit = { title ->
         val titleText = stringResource(title)
-        val notice =
-            if (ui.exportScreenLockRequired) {
-                stringResource(R.string.toast_app_lock_screen_lock_required)
-            } else {
-                null
-            }
+        val notice = ui.exportUnlockFailure?.let { stringResource(it) }
         // Updating the description sends an Android content-change event from this live region.
         Column(
             modifier =
@@ -144,7 +139,6 @@ internal fun ProfileKeysDialogs(
 }
 
 /** Decorative action glyphs share button content colour and leave the label as the accessible name. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ProfileKeyActionLabel(
     text: String,
@@ -162,7 +156,7 @@ internal fun ProfileKeyActionLabel(
 
 /** Actual export feedback; callers keep operation ownership and clearing each error flag. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 internal fun ProfileKeyFeedbackDialogs(
     nativeExportError: Int?,
     shareErrorDialog: Boolean,
@@ -222,7 +216,6 @@ internal fun ProfileKeyFeedbackDialogs(
 }
 
 /** Consequence dialog for raw key export, secured against screenshots and overlays (#5395). */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun RawExportDialog(
     title: @Composable () -> Unit,
@@ -274,7 +267,7 @@ private fun RawExportDialog(
 }
 
 /** Two secure fields, the mismatch/help line and strength meter; matching fields unlock both destinations. */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 private fun ExportPasswordDialog(
     title: @Composable () -> Unit,
@@ -344,7 +337,6 @@ private fun ExportPasswordDialog(
 }
 
 /** Temporary account-owned encrypted result; copying and file export are separate deliberate actions. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun EncryptedBackupResultDialog(
     backup: String,
@@ -398,7 +390,6 @@ internal fun EncryptedBackupResultDialog(
 }
 
 /** Protected password inputs inside [ExportPasswordDialog]. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ExportPasswordFields(
     password: TextFieldState,
@@ -442,7 +433,6 @@ private fun ExportPasswordFields(
 }
 
 /** Protected encrypted backup preview body inside [EncryptedBackupResultDialog]. */
-@Suppress("FunctionNaming")
 @Composable
 private fun EncryptedBackupResultBody(backup: String) {
     SecretSurfaceProtection()
@@ -461,7 +451,6 @@ private fun EncryptedBackupResultBody(backup: String) {
 }
 
 /** Strength label and a linear meter in the strength colour, without the stop indicator. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ExportPasswordStrengthIndicator(strength: EncryptedBackupPassphraseStrength) {
     val color = strength.color()

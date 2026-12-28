@@ -2,6 +2,14 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+
+/** Clears transient actions when the native runtime changes. An account change alone keeps confirmed group changes. */
+internal fun WhiteNoiseAppState.clearTransientProfileAndRosterActions() {
+    profileSave.clear()
+    profileGroupInvites.clear()
+    groupRosterChanges.clear()
+}
 
 internal val WhiteNoiseAppState.profileGroupPickerRevision: Long
     get() = chatsController?.memberSnapshotsRevision ?: 0L
@@ -9,13 +17,54 @@ internal val WhiteNoiseAppState.profileGroupPickerRevision: Long
 internal val WhiteNoiseAppState.groupPresentationChatsController: ChatsController?
     get() = chatsController
 
-/** Add to Groups candidates for [accountIdHex], with chats beyond the window from [accountWide]. */
+/** The chat list's title for [groupIdHex] while the chat list shows [accountRef], or null when it is not listed. */
+internal fun WhiteNoiseAppState.chatTitle(
+    accountRef: String,
+    groupIdHex: String,
+): String? = chatItem(accountRef, groupIdHex)?.let(::chatRowTitle)
+
+/** The title the chat list shows for [item]. */
+internal fun WhiteNoiseAppState.chatRowTitle(item: ChatListItem): String {
+    val copy = notificationGroupTitleCopy(appContext)
+    return chatListItemDisplayTitle(item, this, copy)
+}
+
+/** The chat list's row for [groupIdHex] while the chat list shows [accountRef], or null when it is not listed. */
+internal fun WhiteNoiseAppState.chatItem(
+    accountRef: String,
+    groupIdHex: String,
+): ChatListItem? =
+    chatsController
+        ?.takeIf { it.accountRef == accountRef }
+        ?.let { it.items + it.archivedItems }
+        ?.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+
+/**
+ * Lowercase ids of the groups where the active account is still inviting [accountIdHex], from a group's member queue or
+ * from the running Add to groups operation.
+ */
+internal fun WhiteNoiseAppState.groupsInvitingProfile(accountIdHex: String): Set<String> {
+    val account = activeAccountRef ?: return emptySet()
+    val target = accountIdHex.trim()
+    return groupRosterChanges.groupsInviting(account, captureMemberChanges(account), target) +
+        profileGroupInvites.groupsInviting(target)
+}
+
+/**
+ * Add to Groups candidates for [accountIdHex], with chats beyond the window from [accountWide]. A group that is
+ * still inviting this person, from its Members page or from Add to groups, is left out until that invite settles.
+ */
 internal fun WhiteNoiseAppState.profileAddableGroupsState(
     accountIdHex: String,
     accountWide: ProfileAccountWideGroups = ProfileAccountWideGroups(),
-): ProfileGroupPickerState =
-    chatsController?.profileAddableGroupsState(accountIdHex, activeAccount?.accountIdHex, accountWide)
-        ?: ProfileGroupPickerState.empty()
+): ProfileGroupPickerState {
+    val state =
+        chatsController?.profileAddableGroupsState(accountIdHex, activeAccount?.accountIdHex, accountWide)
+            ?: return ProfileGroupPickerState.empty()
+    val inviting = groupsInvitingProfile(accountIdHex)
+    if (inviting.isEmpty()) return state
+    return state.copy(groups = state.groups.filterNot { it.group.groupIdHex.lowercase() in inviting })
+}
 
 /** Promote candidates for [accountIdHex], with chats beyond the window from [accountWide]. */
 internal fun WhiteNoiseAppState.profilePromotableGroupsState(
@@ -48,164 +97,109 @@ internal suspend fun WhiteNoiseAppState.profileMembershipController(
     }
 }
 
-/** Makes [targetRef] an admin of [groupIdHex] and returns the confirmation for the committed change. */
-suspend fun WhiteNoiseAppState.promoteProfileInGroup(
-    targetRef: String,
-    groupIdHex: String,
-): TransientNotice? {
-    val target = targetRef.trim()
-    val groupId = groupIdHex.trim()
-    val account = activeAccountRef
-    if (target.isEmpty() || groupId.isEmpty() || account == null) return null
-    val runtime = runtimeGeneration
-    val stillCurrent = { activeAccountRef == account && runtimeGeneration == runtime }
-    return runCatchingCancellable {
-        // The lock is released only while the user decides, and held again for the acknowledgement and retry.
-        val promoted =
-            withGroupCommitLock(account, groupId) {
-                if (!stillCurrent()) return@withGroupCommitLock false
-                runGroupChange(
-                    account,
-                    groupId,
-                    actionLabel = R.string.make_admin,
-                    affectedMemberIds = listOf(target),
-                ) {
-                    val result =
-                        marmotIo(MarmotTraceSection.PROMOTE_ADMIN) {
-                            promoteAdminDetailed(account, groupId, target)
-                        }
-                    if (stillCurrent()) chatsController?.applyProfileGroupDetails(account, result.details)
-                }
-                true
-            }
-        if (promoted && stillCurrent()) {
-            presentConversationTransient(
-                accountRef = account,
-                groupIdHex = groupId,
-                titleRes = R.string.toast_admin_added,
-            )
-        } else {
-            null
-        }
-    }.onFailure { error ->
-        if (stillCurrent()) {
-            presentFailure(R.string.toast_couldnt_update_admin, "PROFILE_GROUP_ADMIN_UPDATE", error)
-        }
-    }.getOrNull()
-}
-
 /**
- * Add one viewed profile to one or more selected groups. The profile sheet
- * does the eligibility filtering (admin-only, not already a member); this
- * method keeps the commit-producing calls serialized per group and surfaces
- * a single result toast after the fan-out completes. Returns true only when
- * every attempted group accepted the invite, so partial failures can keep the
- * picker open with the failed groups still selected for retry. Choosing Wait on
- * one group's change question skips only that group and is reported as part of
- * the result; cancellation still stops the fan-out.
+ * Accepts an already-reviewed profile and its role choices. The operation keeps the account that confirmed it, so
+ * switching accounts only hides it. That account's sign-out or wipe, or a new runtime, ends it.
  */
-@Suppress("LongMethod", "ReturnCount") // The fan-out and aggregate result share one failure accumulator.
-suspend fun WhiteNoiseAppState.inviteProfileToGroups(
+internal fun WhiteNoiseAppState.startProfileGroupInvites(
     targetRef: String,
-    targetGroupIds: List<String>,
+    recipientName: String,
+    selectedGroups: List<ProfileGroupInviteTarget>,
 ): Boolean {
-    val ref = targetRef.trim().takeIf { it.isNotEmpty() } ?: return false
+    val ref = targetRef.trim()
+    val account = activeAccountRef
+    val admitted = account != null && mayAskAboutMemberChange(account) && retainedAccountReactivationRef == null
+    if (ref.isEmpty() || account == null || !admitted) return false
+    val runtime = marmotOrNull() ?: return false
+    val captured = captureMemberChanges(account)
     val targets =
-        targetGroupIds
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }
-    if (targets.isEmpty()) return false
-    val account = activeAccountRef ?: return false
-    val runtime = runtimeGeneration
-    val stillCurrent = { activeAccountRef == account && runtimeGeneration == runtime }
-    var failures = 0
-    var waited = 0
-    var firstFailure: AppText? = null
-    var firstFailureThrowable: Throwable? = null
-    val acceptances = mutableListOf<InviteAcceptance>()
-    for (groupIdHex in targets) {
-        // A switch mid-fan-out ends it: the rest belonged to the previous account.
-        if (!stillCurrent()) return false
-        val attempt = inviteProfileToGroup(account, groupIdHex, ref, stillCurrent)
-        if (attempt == null) {
-            waited += 1
-            continue
-        }
-        attempt.onSuccess(acceptances::add)
-        attempt.onFailure { error ->
-            failures += 1
-            if (firstFailure == null) {
-                firstFailureThrowable = error
-                firstFailure = profileGroupInviteFailureDetail(error, ref)
-            }
-        }
-    }
-    if (!stillCurrent()) return false
-    val outcome =
-        ProfileGroupInviteOutcome(
-            attempted = targets.size,
-            failures = failures,
-            firstFailure = firstFailure,
-            waited = waited,
-            acceptances = acceptances,
-        )
-    presentProfileGroupInvite(outcome, firstFailureThrowable)
-    return outcome.completedSuccessfully
-}
-
-/** Shows the one toast that sums up a profile fan-out, with [failure]'s report when it is copyable. */
-private fun WhiteNoiseAppState.presentProfileGroupInvite(
-    outcome: ProfileGroupInviteOutcome,
-    failure: Throwable?,
-) {
-    profileGroupInviteToast(outcome)?.let { toast ->
-        if (toast.copyable && failure != null) {
-            presentFailure(
-                titleRes = toast.messageRes,
-                operationCode = "PROFILE_GROUP_INVITE",
-                throwable = failure,
-                detail = toast.detail ?: AppText.Resource(R.string.error_try_again),
-            )
-        } else if (!toast.copyable) {
-            presentTransient(toast.messageRes, toast.detail, kind = toast.kind)
-        } else if (toast.detail == null) {
-            present(toast.messageRes, copyable = toast.copyable)
-        } else {
-            present(toast.messageRes, toast.detail, copyable = toast.copyable)
-        }
-    }
+        selectedGroups
+            .map { it.copy(groupIdHex = it.groupIdHex.trim()) }
+            .filter { it.groupIdHex.isNotEmpty() }
+            .distinctBy { it.groupIdHex.lowercase() }
+    // A sign-out of this account may still fail, so only its completion ends the operation. Waiting destinations hold
+    // for it to end before they are sent.
+    val stillOwned = { keepsMemberChange(account, captured, runtime) }
+    return profileGroupInvites.start(
+        account = account,
+        recipientIdHex = ref,
+        recipientName = recipientName,
+        targets = targets,
+        stillOwned = stillOwned,
+        isShown = { activeAccountRef == account },
+        staysInView = { staysInView(account) },
+        reportHidden = { notAdded ->
+            val titles = notAdded.map { it.title }
+            reportHiddenMemberChangeFailure(account, R.string.toast_couldnt_add_members, titles, stillOwned)
+        },
+        invite = { group, stillWanted ->
+            val result =
+                inviteProfileToGroup(
+                    account = account,
+                    groupIdHex = group.groupIdHex,
+                    ref = ref,
+                    stillWanted = { stillWanted() && mayStartMemberChange(account, captured, runtime) },
+                    stillKept = stillOwned,
+                    makeAdmin = group.makeAdmin,
+                )
+            result?.fold(
+                onSuccess = { ProfileGroupInviteResult.Accepted(it) },
+                onFailure = { error ->
+                    if (error is GroupChangeDeclinedException) return@fold ProfileGroupInviteResult.Waited
+                    val detail = failureDetail(error, profileGroupInviteFailureDetail(account, error, ref))
+                    ProfileGroupInviteResult.Failed(privacySafeErrorPresentation("PROFILE_GROUP_INVITE", error, detail))
+                },
+            ) ?: ProfileGroupInviteResult.Unanswered
+        },
+    )
 }
 
 /**
- * Invites [ref] to one group of a profile fan-out. Returns null when the user chose to wait on that group's
- * change question, so only that group stays uninvited; cancellation still propagates and stops the fan-out.
- * Waiting for the group's lock can outlast [account] or the runtime, so the fan-out's [stillCurrent] is checked again
- * under the lock: a stale attempt calls nothing native and returns null, which the fan-out never reports because it
- * ends on the same check. A late result still returns, but only projects into the chat list while still current.
+ * Invites [ref] to one group of a profile fan-out. Fails with [GroupChangeDeclinedException] when the user chose to
+ * wait on that group's change question, and returns null when the change stopped applying before they chose. Either way
+ * only that group stays uninvited; cancellation still propagates and stops the fan-out.
+ * Waiting for the group's lock can outlast [account]'s sign-in or the runtime, so [stillWanted] is checked under the
+ * lock and again before dispatch. Once acknowledged, the retry finishes on the original runtime so the acknowledgement
+ * cannot carry over to another change. Nothing is asked, and no result is shown, while another account is in view.
  */
+@Suppress("LongParameterList")
 private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
     account: String,
     groupIdHex: String,
     ref: String,
-    stillCurrent: () -> Boolean,
+    stillWanted: () -> Boolean,
+    stillKept: () -> Boolean,
+    makeAdmin: Boolean,
 ): Result<InviteAcceptance>? =
     try {
         runCatchingCancellable {
-            withGroupCommitLock(account, groupIdHex) {
-                if (!stillCurrent()) return@withGroupCommitLock null
+            withMemberChangeLock(account, groupIdHex) {
+                if (!stillWanted()) return@withMemberChangeLock null
+                val members = listOf(ref)
+                val admins = members.takeIf { makeAdmin }.orEmpty()
+                val mayAsk = memberChangeQuestionCheck(account)
                 runGroupChange(
                     account,
                     groupIdHex,
                     invite = true,
+                    stillWanted = { mayAsk() && stillWanted() },
                     actionLabel = R.string.group_action_add_members,
-                    affectedMemberIds = listOf(ref),
+                    affectedMemberIds = members,
+                    initialAdminIds = admins.toSet(),
                 ) {
+                    val admitted = isAdmittedGroupChange()
                     val result =
                         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
-                            inviteMembersDetailed(account, groupIdHex, listOf(ref)).requireAcceptedInvite()
-                        }
-                    if (stillCurrent()) chatsController?.applyProfileGroupDetails(account, result.details)
+                            if (!admitted && !stillWanted()) return@marmotIo null
+                            if (makeAdmin) {
+                                inviteMembersDetailedWithInitialAdmins(account, groupIdHex, members, admins)
+                            } else {
+                                inviteMembersDetailed(account, groupIdHex, members)
+                            }
+                        }?.requireAcceptedInvite() ?: return@runGroupChange null
+                    if (activeAccountRef == account && stillKept()) {
+                        chatsController?.applyProfileGroupDetails(account, result.details)
+                    }
                     result.inviteAcceptance()
                 }
             }
@@ -213,21 +207,24 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
             onSuccess = { acceptance -> acceptance?.let { Result.success(it) } },
             onFailure = { Result.failure<InviteAcceptance>(it) },
         )
-    } catch (_: GroupChangeDeclinedException) {
-        null
+    } catch (declined: GroupChangeDeclinedException) {
+        if (declined.withdrawn) null else Result.failure(declined)
     }
 
-/** The detail the fan-out's toast gives for its first failed group, naming [ref] when it is about them. */
+/** The failure guidance for an invite, naming the recipient [ref] under [account]'s own nicknames when relevant. */
 private fun WhiteNoiseAppState.profileGroupInviteFailureDetail(
+    account: String,
     error: Throwable,
     ref: String,
-): AppText =
-    if (isDuplicateSignatureKeyError(error.readableMessage())) {
-        AppText.Resource(R.string.toast_couldnt_add_member_duplicate_detail, listOf(displayName(ref)))
+): AppText {
+    val nameFor: (String) -> String = { displayNameForAccount(account, it) }
+    return if (isDuplicateSignatureKeyError(error.readableMessage())) {
+        AppText.Resource(R.string.toast_couldnt_add_member_duplicate_detail, listOf(nameFor(ref)))
     } else {
         inviteFailureDetail(
             error,
-            ::displayName,
-            if (error is MarmotKitException.InvalidKeyPackageEvent) displayName(ref) else null,
+            nameFor,
+            if (error is MarmotKitException.InvalidKeyPackageEvent) nameFor(ref) else null,
         )
     }
+}

@@ -5,7 +5,6 @@ package dev.ipf.whitenoise.android.ui.chats
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,7 +19,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
+import dev.ipf.whitenoise.android.ui.screenshot.setThemedSurface
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -121,28 +121,27 @@ class GlobalAttachmentLibraryScreenshotTest : ShotsComposeTest() {
         onOpen: (GlobalAttachmentItem) -> Unit = {},
         onViewInChat: (GlobalAttachmentItem) -> Unit = {},
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (large) 2f else 1f, rtl = rtl) {
-                Surface(Modifier.width((width ?: if (large) 320 else 360).dp).height(720.dp)) {
-                    Box {
-                        GlobalAttachmentBrowser(
-                            items = items,
-                            kinds = kinds,
-                            loading = false,
-                            bottomPadding = 0.dp,
-                            actions =
-                                GlobalAttachmentCardActions(
-                                    senderLabel = { if (it.sender == "me") "You" else "Bea" },
-                                    onOpen = onOpen,
-                                    onViewInChat = onViewInChat,
-                                    timeLabel = { LABELS.getValue(it.messageIdHex) },
-                                ),
-                            paging = paging,
-                            zoneId = ZoneOffset.UTC,
-                            today = TODAY,
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(
+            look = ShotsLook(darkTheme = dark, amoled = amoled, fontScale = if (large) 2f else 1f, rtl = rtl),
+            modifier = Modifier.width((width ?: if (large) 320 else 360).dp).height(720.dp),
+        ) {
+            Box {
+                GlobalAttachmentBrowser(
+                    items = items,
+                    kinds = kinds,
+                    loading = false,
+                    bottomPadding = 0.dp,
+                    actions =
+                        GlobalAttachmentCardActions(
+                            senderLabel = { if (it.sender == "me") "You" else "Bea" },
+                            onOpen = onOpen,
+                            onViewInChat = onViewInChat,
+                            timeLabel = { LABELS.getValue(it.messageIdHex) },
+                        ),
+                    paging = paging,
+                    zoneId = ZoneOffset.UTC,
+                    today = TODAY,
+                )
             }
         }
     }

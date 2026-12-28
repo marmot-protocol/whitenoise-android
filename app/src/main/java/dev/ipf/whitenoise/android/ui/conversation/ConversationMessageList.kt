@@ -71,8 +71,6 @@ internal fun ConversationMessageList(
     val scrollIndicatorKeys = list.scrollIndicatorKeys
     val trailingRowCount = list.trailingRowCount
     val indicatorItemCount = list.indicatorItemCount
-    val hasRetentionHistoryBoundary = list.hasRetentionHistoryBoundary
-    val timelinePublication = list.timelinePublication
     val transcriptReadyToReveal = list.transcriptReadyToReveal
     val transcriptRevealReady = list.transcriptRevealReady
     var seededTailAlignmentRecoveryVisible by list.seededTailState.recoveryVisible
@@ -127,6 +125,7 @@ internal fun ConversationMessageList(
                 )
             },
         )
+        PlaceSearchResultOnFirstMeasure(navigationState.searchResultFirstMeasure, renderedTimeline)
         LazyColumn(
             state = listState,
             modifier =
@@ -136,7 +135,8 @@ internal fun ConversationMessageList(
                         timelineViewport,
                         CONVERSATION_TIMELINE_TAIL_GAP,
                         overlayPadding,
-                        timelinePublication,
+                        list.timelinePublication,
+                        trailingRowCount,
                     ).trackWhiteNoiseHeader(listState)
                     .transcriptReadingColumn(TRANSCRIPT_SIDE_GUTTER, readingPadding)
                     // Paint reads the reveal gate after this frame's measure, so
@@ -242,7 +242,7 @@ internal fun ConversationMessageList(
                     }
                 }
             }
-            if (hasRetentionHistoryBoundary) {
+            if (list.hasRetentionHistoryBoundary) {
                 item(key = "retention-history-boundary", contentType = TimelineContentType.RetentionBoundary) {
                     ConversationHistoryBoundary(controller.group.disappearingMessageSecs, modifier = headerMotion)
                 }

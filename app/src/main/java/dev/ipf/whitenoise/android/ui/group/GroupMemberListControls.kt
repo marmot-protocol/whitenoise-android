@@ -19,6 +19,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.common.ActiveFilterChip
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseActiveFilterRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -39,21 +40,48 @@ internal fun memberListViewChipTag(choice: Enum<*>): String = "chat_info.member_
 /**
  * The Members page's sort and role filter for one group and account. It survives recreation, starts at the default
  * for another group or account, and resets when the full page closes so the next visit opens in the default order.
+ * The linked-device choice also resets once the page stops offering it: the viewer may no longer see other members'
+ * status, or the group already has linked devices or can never have them. The returned state leaves that choice out at
+ * once, in the same composition.
  */
 @Composable
 internal fun rememberGroupMemberListViewState(
-    groupIdHex: String,
-    accountRef: String?,
+    controller: ConversationController,
     membersExpanded: Boolean,
+    canSeePeerStatus: Boolean,
 ): MutableState<GroupMemberListView> {
+    val accountRef = controller.appState.activeAccountRef
     val state =
-        rememberSaveable(groupIdHex, accountRef, stateSaver = GroupMemberListView.Saver) {
+        rememberSaveable(controller.group.groupIdHex, accountRef, stateSaver = GroupMemberListView.Saver) {
             mutableStateOf(GroupMemberListView.DEFAULT)
         }
     LaunchedEffect(state, membersExpanded) {
         if (!membersExpanded) state.value = GroupMemberListView.DEFAULT
     }
-    return state
+    LaunchedEffect(state, canSeePeerStatus) {
+        if (!canSeePeerStatus) state.value = state.value.copy(devices = GroupMemberDeviceFilter.AnyStatus)
+    }
+    return if (canSeePeerStatus) state else remember(state) { AnyDeviceStatusViewState(state) }
+}
+
+/**
+ * [saved] read without its linked-device choice, so the first composition that stops offering the choice no longer
+ * applies it, before the effect has cleared the saved value.
+ */
+private class AnyDeviceStatusViewState(
+    private val saved: MutableState<GroupMemberListView>,
+) : MutableState<GroupMemberListView> {
+    override var value: GroupMemberListView
+        get() = saved.value.copy(devices = GroupMemberDeviceFilter.AnyStatus)
+        set(view) {
+            saved.value = view
+        }
+
+    /** Reads the same view as [value]. */
+    override fun component1(): GroupMemberListView = value
+
+    /** Writes through [value]. */
+    override fun component2(): (GroupMemberListView) -> Unit = { value = it }
 }
 
 /**
@@ -67,6 +95,7 @@ internal fun rememberGroupMemberRosterLists(
     inputs: GroupDetailsMembersInputs,
     membersExpanded: Boolean,
     view: GroupMemberListView,
+    deviceStatus: GroupMemberDeviceStatus,
 ): GroupMemberRosterLists {
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
@@ -104,23 +133,28 @@ internal fun rememberGroupMemberRosterLists(
         }
     val pageView = if (membersExpanded) view else GroupMemberListView.DEFAULT
     val visibleMembers by
-        remember(displayedMembers, memberNames, roles, pageView, query, membersExpanded) {
+        remember(displayedMembers, memberNames, roles, pageView, query, membersExpanded, deviceStatus) {
             derivedStateOf {
                 when {
                     query.text.isNotEmpty() || !pageView.isDefault ->
-                        arrangeGroupMembers(displayedMembers, memberNames, roles, pageView, query)
+                        arrangeGroupMembers(displayedMembers, memberNames, roles, pageView, query, deviceStatus)
                     membersExpanded || displayedMembers.size <= GROUP_MEMBERS_PREVIEW_COUNT -> displayedMembers
                     else -> displayedMembers.take(GROUP_MEMBERS_PREVIEW_COUNT)
                 }
             }
         }
-    return GroupMemberRosterLists(displayedMembers, visibleMembers)
+    // Nobody invited has a readiness answer yet, so a specific linked-device choice leaves invitations out too.
+    val withInvites = pageView.devices == GroupMemberDeviceFilter.AnyStatus
+    return GroupMemberRosterLists(displayedMembers, visibleMembers, withInvites)
 }
 
-/** The filter entry beside member search: a plain icon that fills while a sort or role filter is active. */
+/** The filter entry beside member search: a plain icon that fills while a sort or filter is active. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun GroupMemberListViewButton(viewState: MutableState<GroupMemberListView>) {
+internal fun GroupMemberListViewButton(
+    viewState: MutableState<GroupMemberListView>,
+    deviceStatus: GroupMemberDeviceStatus,
+) {
     var view by viewState
     var menuOpen by remember { mutableStateOf(false) }
     val description =
@@ -139,15 +173,17 @@ internal fun GroupMemberListViewButton(viewState: MutableState<GroupMemberListVi
         WhiteNoiseDropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
-            items = memberListViewMenuItems(view) { view = it },
+            items = memberListViewMenuItems(view, deviceStatus) { view = it },
             modifier = Modifier.testTag(MEMBER_LIST_VIEW_MENU_TAG),
         )
     }
 }
 
+/** The sort, role and, where the page offers them, linked-device choices, then Clear all while any is active. */
 @Composable
 private fun memberListViewMenuItems(
     view: GroupMemberListView,
+    deviceStatus: GroupMemberDeviceStatus,
     onView: (GroupMemberListView) -> Unit,
 ): List<WhiteNoiseMenuItem> {
     val sortLabel = stringResource(R.string.member_list_sort_by)
@@ -174,6 +210,12 @@ private fun memberListViewMenuItems(
                 closesMenu = false,
             )
         }
+    val devices =
+        if (deviceStatus.canSeePeerStatus) {
+            memberDeviceMenuItems(view.devices, deviceStatus.hasAnswer) { onView(view.copy(devices = it)) }
+        } else {
+            emptyList()
+        }
     // Clear all joins once a choice is active, as in the chat search filter menu.
     val clearAll =
         if (view.isDefault) {
@@ -187,11 +229,35 @@ private fun memberListViewMenuItems(
                 ),
             )
         }
-    return sorts + roles + clearAll
+    return sorts + roles + devices + clearAll
+}
+
+/** The linked-device choices. Without an answer the section says so and only the neutral choice stays open. */
+@Composable
+private fun memberDeviceMenuItems(
+    selected: GroupMemberDeviceFilter,
+    hasAnswer: Boolean,
+    onSelect: (GroupMemberDeviceFilter) -> Unit,
+): List<WhiteNoiseMenuItem> {
+    val section =
+        stringResource(
+            if (hasAnswer) R.string.group_account_devices_title else R.string.group_member_device_filter_unavailable,
+        )
+    return GroupMemberDeviceFilter.entries.mapIndexed { index, choice ->
+        WhiteNoiseMenuItem(
+            label = stringResource(choice.labelRes()),
+            selected = selected == choice,
+            enabled = hasAnswer || choice == GroupMemberDeviceFilter.AnyStatus,
+            onClick = { onSelect(choice) },
+            modifier = Modifier.testTag(memberListViewMenuItemTag(choice)),
+            sectionLabel = section.takeIf { index == 0 },
+            closesMenu = false,
+        )
+    }
 }
 
 /**
- * The active sort and role as removable chips, with Clear all first so resetting stays one tap away even when the
+ * The active sort and filters as removable chips, with Clear all first so resetting stays one tap away even when the
  * choices empty the list. Shown on the full Members page only while the view differs from the default.
  */
 @Suppress("FunctionNaming")
@@ -206,6 +272,12 @@ internal fun GroupMemberListViewChips(viewState: MutableState<GroupMemberListVie
             },
             memberListViewChip(view.role.takeIf { it != GroupMemberRoleFilter.All }, view.role.labelRes()) {
                 view = view.copy(role = GroupMemberRoleFilter.All)
+            },
+            memberListViewChip(
+                view.devices.takeIf { it != GroupMemberDeviceFilter.AnyStatus },
+                view.devices.labelRes(),
+            ) {
+                view = view.copy(devices = GroupMemberDeviceFilter.AnyStatus)
             },
         )
     WhiteNoiseActiveFilterRow(

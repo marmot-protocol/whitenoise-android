@@ -58,6 +58,16 @@ class MentionComposerRankingTest {
         assertEquals(listOf(dotted, labelled), MentionComposer.filter("...n", listOf(labelled, dotted)))
     }
 
+    /** Generated labels stay selectable below real names, even when their displayed text is identical. */
+    @Test
+    fun generatedLabelsDoNotReceiveNamePriority() {
+        val generated = person("ad", "Nora", body = "t").copy(displayNameIsRealName = false)
+        val authored = person("ae", "Annora", body = "v")
+        assertEquals(listOf(authored, generated), MentionComposer.filter("nora", listOf(generated, authored)))
+        val renamed = generated.copy(displayNameIsRealName = true)
+        assertEquals(listOf(renamed, authored), MentionComposer.filter("nora", listOf(renamed, authored)))
+    }
+
     /** Ranking keeps the existing lowercase comparison, so `ipek` finds Ipek but not a dotless `ıpek`. */
     @Test
     fun rankingDoesNotWidenCaseMatching() {
@@ -65,6 +75,16 @@ class MentionComposerRankingTest {
         val dotless = person("a2", "\u0131pek", body = "x")
 
         assertEquals(listOf(ipek), MentionComposer.filter("ipek", listOf(dotless, ipek)))
+    }
+
+    /** Accents matter neither in the query nor in the name, and the order by match quality stays (#6200). */
+    @Test
+    fun accentsDoNotHideOrDemoteAName() {
+        val jose = person("a3", "José", body = "w")
+        val josefa = person("a4", "Josefa", body = "x")
+
+        assertEquals(listOf(jose, josefa), MentionComposer.filter("jose", listOf(josefa, jose, bob)))
+        assertEquals(listOf(jose, josefa), MentionComposer.filter("JOSÉ", listOf(josefa, jose, bob)))
     }
 
     /** Ties keep the caller's recency order, and a blank query keeps every row in order. */

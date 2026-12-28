@@ -37,7 +37,7 @@
         ]
       },
       {
-        "surface": "Automatic paging resumes toward the latest after an unread jump and while collection rows settle",
+        "surface": "Automatic paging continues from each newly loaded edge after the viewport measures the matching rows",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationPagingPrefetch.kt",
         "anchor": "internal suspend fun collectNewerPagingRequests(",
         "test_ids": [

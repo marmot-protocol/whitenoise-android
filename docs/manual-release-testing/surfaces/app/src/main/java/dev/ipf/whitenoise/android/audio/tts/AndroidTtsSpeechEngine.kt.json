@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Installed offline voice checked before each sentence, off the main thread",
+        "surface": "Installed offline voice checked off the main thread before each sentence, one playback-connection check covering the sentences already waiting",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/AndroidTtsSpeechEngine.kt",
         "anchor": "private fun enqueue(",
         "test_ids": [

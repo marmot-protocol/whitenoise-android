@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -42,16 +43,19 @@ class LocationPickerDeviceTest {
 
     private val close get() = rule.activity.getString(R.string.close)
     private val send get() = rule.activity.getString(R.string.location_send_this)
+    private val notFound get() = rule.activity.getString(R.string.location_not_found)
     private val useCurrent get() = rule.activity.getString(R.string.location_use_current)
 
+    /** A lookup without a position says so, keeps Send off and leaves recenter available. */
     @Test
-    fun failedLookupSendsNothingAndClosesOnDismiss() {
+    fun failedLookupSaysSoSendsNothingAndClosesOnDismiss() {
         val completed = CountDownLatch(1)
         show { _, _ ->
             completed.countDown()
             null
         }
         rule.waitUntil(WAIT_MS) { completed.count == 0L && lookupProgress().fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText(notFound).assertIsDisplayed()
         rule.onNodeWithContentDescription(useCurrent).assertIsEnabled()
         rule.onNodeWithText(send).assertIsNotEnabled()
         rule.onNodeWithContentDescription(close).performClick()
@@ -77,6 +81,7 @@ class LocationPickerDeviceTest {
         // Waiting through the rule keeps the picker's frames and effects running.
         rule.waitUntil(WAIT_MS) { entered.count == 0L }
         lookupProgress().assertCountEquals(1)
+        rule.onNodeWithText(notFound).assertDoesNotExist()
         rule.onNodeWithContentDescription(useCurrent).assertIsEnabled()
         rule.onNodeWithText(send).assertIsNotEnabled()
 

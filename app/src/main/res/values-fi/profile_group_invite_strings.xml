@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_group_invite_adding_person">Lisätään %1$s</string>
+    <string name="profile_group_invite_stopping">Pysäytetään ryhmäkutsuja…</string>
+    <string name="profile_group_invite_cancelled">Ryhmiin lisääminen pysäytettiin</string>
+    <string name="profile_group_invite_already_running">Odota, että käynnissä olevat ryhmäkutsut valmistuvat</string>
+    <plurals name="profile_group_invite_summary_failed">
+        <item quantity="one">%1$d ryhmäkutsu epäonnistui</item>
+        <item quantity="other">%1$d ryhmäkutsua epäonnistui</item>
+    </plurals>
+    <plurals name="profile_group_invite_summary_skipped">
+        <item quantity="one">Kutsu ohitettiin %1$d ryhmässä</item>
+        <item quantity="other">Kutsut ohitettiin %1$d ryhmässä</item>
+    </plurals>
+    <string name="profile_group_invite_details_title">Kutsut käyttäjälle %1$s</string>
+    <string name="profile_group_invite_pending">Odottaa</string>
+    <string name="profile_group_invite_adding">Lisätään…</string>
+    <string name="profile_group_invite_waited">Ohitettu (Odota)</string>
+    <string name="profile_group_invite_failed">Kutsu epäonnistui</string>
+    <string name="profile_group_invite_admin_status">%1$s · Ylläpitäjä</string>
+    <string name="profile_group_invite_copy_report">Kopioi virheraportti</string>
+    <plurals name="profile_group_invite_skipped_short">
+        <item quantity="one">%1$d ohitettu</item>
+        <item quantity="other">%1$d ohitettu</item>
+    </plurals>
+</resources>

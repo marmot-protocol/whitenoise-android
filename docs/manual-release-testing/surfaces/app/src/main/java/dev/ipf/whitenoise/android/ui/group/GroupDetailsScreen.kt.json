@@ -54,6 +54,14 @@
         "test_ids": [
           "SET-058"
         ]
+      },
+      {
+        "surface": "DM Add to groups busy notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
+        "anchor": "R.string.profile_group_invite_already_running",
+        "test_ids": [
+          "GRP-034"
+        ]
       }
     ],
     "settings_controls": [

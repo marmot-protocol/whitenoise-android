@@ -145,8 +145,8 @@ internal fun ConversationDictationController.probeCallerAudioSupport(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
-    val probeId = ++nextCallerAudioProbeId
-    pendingCallerAudioProbeId = probeId
+    val probeId = ++nextProviderQuestionId
+    pendingProviderQuestionId = probeId
     beginProviderCheck(sessionId, target)
     conversationDictationDiagnostic("event=caller_audio_probe_start")
     armSessionTimeout(sessionId, CALLER_AUDIO_PROBE_TIMEOUT_MILLIS, "caller_audio_probe") {
@@ -169,11 +169,11 @@ internal fun ConversationDictationController.probeCallerAudioSupport(
         }
     // A synchronous answer has already routed this session, and that routing can own a
     // readiness handle of its own, so only a still-pending probe adopts this one.
-    if (pendingCallerAudioProbeId == probeId) readinessHandle = handle else handle.cancel()
+    if (pendingProviderQuestionId == probeId) readinessHandle = handle else handle.cancel()
 }
 
 /** Enters the provider-check state for [target] and reports the readiness phase. */
-private fun ConversationDictationController.beginProviderCheck(
+internal fun ConversationDictationController.beginProviderCheck(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
@@ -196,10 +196,10 @@ internal fun ConversationDictationController.resolveCallerAudioProbe(
     target: ConversationDictationTarget,
     requirement: ConversationDictationCallerAudioRequirement,
 ) {
-    if (pendingCallerAudioProbeId != probeId) return
+    if (pendingProviderQuestionId != probeId) return
     val checking = state as? ConversationDictationState.CheckingProvider
     if (checking?.sessionId != sessionId) return
-    pendingCallerAudioProbeId = null
+    pendingProviderQuestionId = null
     recognitionDeadlines.clearSession()
     readinessHandle?.cancel()
     readinessHandle = null
@@ -286,7 +286,7 @@ internal fun ConversationDictationController.startWhenProviderAvailable(
     val available = platform.recognitionAvailable()
     conversationDictationDiagnostic("event=recognition_available available=$available")
     if (available) {
-        startRecognition(sessionId, target)
+        startWhenModelReady(sessionId, target)
     } else {
         fail(sessionId, target, ConversationDictationFailure.ProviderUnavailable)
     }

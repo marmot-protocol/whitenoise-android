@@ -23,8 +23,9 @@ import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.MarmotTraceSection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.messageSearchNativeGate
+import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevision
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -64,7 +65,7 @@ internal fun rememberGlobalSearchResults(
             scope = scope,
             environment =
                 GlobalSearchResultsEnvironment(
-                    hiddenMessageIds = { group -> appState.hiddenMessageIdsInGroup(active, group) },
+                    hiddenMessageIds = { group -> appState.hiddenMessageIdsInGroupOrNull(active, group) },
                     isCurrent = { appState.runtimeGeneration == generation && appState.activeAccountRef == active },
                 ),
         )
@@ -74,7 +75,7 @@ internal fun rememberGlobalSearchResults(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     if (started) GlobalSearchResultsRecheckEffects(appState, active, controller)
-    LaunchedEffect(controller, query) { controller.search(query, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS) }
+    LaunchedEffect(controller, query) { controller.search(query, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS) }
     // A return to a held session rechecks its rows at once, without the lifecycle wakeup's coalescing delay.
     LaunchedEffect(controller) { if (controller.stale) controller.refresh() }
     return controller
@@ -154,11 +155,10 @@ internal fun globalSearchResultsContent(
  * Rechecks loaded rows on the files and media library's triggers, narrowed to what can change them: a projection
  * update that edits, invalidates or restores a listed row or brings a new match, a block-list change, and the
  * earliest disappearing deadline among the loaded rows. Removed and deleted rows, and rows past their deadline,
- * leave at once without a reread. Wakeups coalesce and wait briefly, so a burst of updates costs one recheck
- * chain.
+ * leave at once without a reread. A recovered hide list rechecks too, because an unreadable one withheld matches.
+ * Wakeups coalesce and wait briefly, so a burst of updates costs one recheck chain.
  */
 @Composable
-@Suppress("FunctionNaming")
 private fun GlobalSearchResultsRecheckEffects(
     appState: WhiteNoiseAppState,
     account: String,
@@ -196,6 +196,14 @@ private fun GlobalSearchResultsRecheckEffects(
     LaunchedEffect(controller, controller.state.generation, emptyFirstPage) {
         if (emptyFirstPage) wakeups.send(Unit)
     }
+    // A chat whose "Delete for me" list cannot be read lists no matches, so a recovery of that list rechecks the
+    // loaded results without a query change (#5909). Recoveries before this session composed are not a change.
+    val hideListRecoveries = rememberHiddenMessageStoreRecoveryRevision(appState)
+    val seenRecoveries = remember(controller) { intArrayOf(hideListRecoveries) }
+    LaunchedEffect(controller, hideListRecoveries) {
+        if (hideListRecoveries != seenRecoveries[0]) wakeups.send(Unit)
+        seenRecoveries[0] = hideListRecoveries
+    }
     LaunchedEffect(controller, runtime) {
         if (runtime == null) return@LaunchedEffect
         // A runtime that cannot open a subscription is retried a few times, then left to the other triggers.
@@ -212,10 +220,9 @@ private fun GlobalSearchResultsRecheckEffects(
                             removals.trySend(Unit)
                         }
                     },
-                    // Asked after the subscription opened. A fresh query skips the probe: in practice its first
-                    // read starts only after the 275 ms keystroke debounce, so the subscription is usually open by
-                    // then, though nothing orders the two. A session with rows loaded — a return to a held
-                    // session — wakes, so rows changed while the reader was away are rechecked.
+                    // Asked after the subscription opened. A query with no page loaded yet skips the probe, though
+                    // nothing orders its first read after the subscription. A session with rows loaded wakes, so
+                    // rows changed before the subscription opened or while the reader was away are rechecked.
                     wakeOnOpen = { controller.state.batches > 0 },
                 )
             failures = if (opened) 0 else failures + 1

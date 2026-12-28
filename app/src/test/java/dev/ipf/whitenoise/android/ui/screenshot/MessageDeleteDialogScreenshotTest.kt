@@ -98,7 +98,6 @@ class MessageDeleteDialogScreenshotTest : ShotsComposeTest() {
             BatchMessageDeleteDialog(
                 selectedCount = 3,
                 breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 1),
-                deleteInFlight = false,
                 onDeleteForEveryone = {},
                 onDeleteForMe = {},
                 onDismissRequest = {},

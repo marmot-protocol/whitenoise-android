@@ -38,6 +38,14 @@
         ]
       },
       {
+        "surface": "LocationLookupRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "fun LocationLookupRow(",
+        "test_ids": [
+          "MED-012"
+        ]
+      },
+      {
         "surface": "LocationMapLabel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
         "anchor": "fun LocationMapLabel(",
@@ -75,6 +83,14 @@
         "surface": "string:share_location_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
         "anchor": "R.string.share_location_title",
+        "test_ids": [
+          "MED-012"
+        ]
+      },
+      {
+        "surface": "string:location_not_found",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt",
+        "anchor": "R.string.location_not_found",
         "test_ids": [
           "MED-012"
         ]

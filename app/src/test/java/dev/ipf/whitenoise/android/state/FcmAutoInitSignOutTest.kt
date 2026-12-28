@@ -32,7 +32,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** The only account signs out while the refreshed list still holds its signed-out entry. */
     @Test
     fun signingOutTheLastAccountTurnsAutoInitOff() =
-        runBlocking {
+        runMainLooperTest {
             val platform = RecordingNativePushFallbackPlatform(context)
             val state = appState(nativePushFallbackPlatform = platform)
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
@@ -44,7 +44,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** A selection in flight when the last signer is wiped cannot re-enable auto-init, read or keep a token. */
     @Test
     fun selectionResumedAfterLastSignerWipeLeavesAutoInitOffWithoutToken() =
-        runBlocking {
+        runMainLooperTest {
             val platform = RecordingNativePushFallbackPlatform(context)
             val tokenReads = AtomicInteger()
             val store = PushTokenStore.create(context)
@@ -80,7 +80,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** A last-signer wipe during a selection's token read finishes without waiting, auto-init off, token dropped. */
     @Test
     fun wipeDuringSelectionTokenReadLeavesAutoInitOffWithoutToken() =
-        runBlocking {
+        runMainLooperTest {
             val platform = RecordingNativePushFallbackPlatform(context)
             val store = PushTokenStore.create(context)
             lateinit var state: WhiteNoiseAppState
@@ -113,7 +113,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** A sign-out failing after its native-push disable commits leaves auto-init already off. */
     @Test
     fun incompleteSignOutAfterNativeDisableTurnsAutoInitOff() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome =
                 signOutOutcome.copy(localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"))
             listAccountsFailure = java.io.IOException("readback unavailable")
@@ -129,7 +129,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** Signing out while another signed-in account still uses Push never turns auto-init off. */
     @Test
     fun signOutWithAnotherPushAccountKeepsAutoInit() =
-        runBlocking {
+        runMainLooperTest {
             additionalAccounts =
                 listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             additionalNativePush[otherAccountRef] = true
@@ -144,7 +144,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** A wipe cancelled right after its native commit still turns auto-init off and owes FCM token deletion. */
     @Test
     fun wipeCancelledAfterItsNativeCommitTurnsAutoInitOff() =
-        runBlocking {
+        runMainLooperTest {
             val platform = RecordingNativePushFallbackPlatform(context)
             val store = PushTokenStore.create(context)
             store.setToken("cancelled-wipe-token")
@@ -163,7 +163,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** Wiping the only Push account turns auto-init off even while a signer on local delivery remains. */
     @Test
     fun wipingTheOnlyPushAccountBesideALocalSignerTurnsAutoInitOff() =
-        runBlocking {
+        runMainLooperTest {
             additionalAccounts =
                 listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             additionalNativePush[otherAccountRef] = false
@@ -177,7 +177,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** Wiping one Push account while another signer still uses Push never turns auto-init off. */
     @Test
     fun wipeWithAnotherPushAccountKeepsAutoInit() =
-        runBlocking {
+        runMainLooperTest {
             additionalAccounts =
                 listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             additionalNativePush[otherAccountRef] = true
@@ -191,7 +191,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** A wipe whose account list cannot be read afterwards leaves a durable registration sync to settle auto-init. */
     @Test
     fun wipeWithUnreadableAccountsAfterwardsRecordsPendingSync() =
-        runBlocking {
+        runMainLooperTest {
             additionalAccounts =
                 listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             val store = PushTokenStore.create(context)
@@ -224,7 +224,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** Online last-account wipe disables auto-init first, then deletes the FCM token and clears the marker (#5129). */
     @Test
     fun onlineLastAccountWipeDeletesFcmTokenAfterDisablingAutoInit() =
-        runBlocking {
+        runMainLooperTest {
             val platform = RecordingNativePushFallbackPlatform(context)
             val store = PushTokenStore.create(context)
             store.setToken("old-account-token")
@@ -244,7 +244,7 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
     /** Offline last-account wipe persists pending deletion across restarts and blocks token reads until deleted. */
     @Test
     fun offlineLastAccountWipeCompletesPendingDeleteBeforeNewAccountReadsToken() =
-        runBlocking {
+        runMainLooperTest {
             val offlinePlatform = RecordingNativePushFallbackPlatform(context).apply { failFcmTokenDeletes = true }
             val store = PushTokenStore.create(context)
             store.setToken("wiped-account-token")

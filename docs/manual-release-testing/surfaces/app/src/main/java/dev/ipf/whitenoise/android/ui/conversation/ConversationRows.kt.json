@@ -107,6 +107,14 @@
         "test_ids": [
           "CON-002"
         ]
+      },
+      {
+        "surface": "Date headings and the pinned date follow the current day",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationRows.kt",
+        "anchor": "fun rememberDaySeparatorLabel(",
+        "test_ids": [
+          "CON-002"
+        ]
       }
     ]
   },

@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
 /** Help: the bug report, reviewed before it leaves the app, and the build's own facts. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun HelpScreen(
     onBack: () -> Unit,
@@ -72,7 +71,6 @@ internal fun HelpScreen(
 }
 
 /** Report a bug over the shipped issue form, opened only from this screen's own action. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun BugReportScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -83,7 +81,7 @@ internal fun BugReportScreen(onBack: () -> Unit) {
  * What the hand-off does and what it does not attach, then one action. [onOpenReport] reports whether a
  * browser accepted it; a refusal keeps the screen and offers Retry.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 // One declarative report screen keeps its launcher failure state and action in the mounted owner.
 
@@ -170,7 +168,6 @@ internal fun BugReportContent(
  * About & licenses: the installed build, then the bundled notices and the privacy policy. [onOpenLicenses] opens the
  * notices as their own Settings page, which Back returns here from (#4095).
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun AboutScreen(
     appState: WhiteNoiseAppState,
@@ -207,7 +204,7 @@ internal fun AboutScreen(
 }
 
 /** The list itself: build facts are read from the package, and each hand-off states its own failure. */
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AboutContent(
     versionName: String,
@@ -338,7 +335,6 @@ internal enum class AboutOpenFailure(
 }
 
 /** A refused hand-off keeps the screen: Retry repeats the same reviewed action, Cancel closes. */
-@Suppress("FunctionNaming")
 @Composable
 private fun HelpOpenFailureDialog(
     title: String,

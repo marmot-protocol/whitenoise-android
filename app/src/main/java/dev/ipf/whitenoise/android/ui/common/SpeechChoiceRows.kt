@@ -92,7 +92,6 @@ internal fun revealScrollTarget(
  * height are laid out, when it starts below the fold. It runs once per dialog, so returning from an in-place editor
  * keeps the rows where they were. [budget] and [peek] are pixels, as for [choiceListHeightCap].
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun RevealSelectedRowOnce(
     rows: SpeechChoiceRows,
@@ -114,7 +113,6 @@ internal fun RevealSelectedRowOnce(
 }
 
 /** Smoothly swaps between the choice rows and an optional in-place editor while retaining scroll state. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
     choices: List<SpeechChoice>,

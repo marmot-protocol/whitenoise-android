@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -46,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.mdStrong
 import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import java.io.ByteArrayOutputStream
@@ -68,14 +70,7 @@ internal object ConversationMsgMediaFixtures {
         )
     }
 
-    object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    object NoDrafts : DraftPersistence by NoOpDraftPersistence
 
     fun runningLocalAccount(
         label: String,
@@ -236,6 +231,14 @@ internal object ConversationMsgMediaFixtures {
         assertTrue(state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
     }
 
+    /** Moves from Wi-Fi to metered mobile data, where the default settings load images only after a tap. */
+    fun MediaDownloadIntegrationFixture.holdAutomaticImages() {
+        val mobileData = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
+        state.network.activeNetworkTypesSnapshot = mobileData
+        state.refreshNativeAttachmentPermissions()
+        assertFalse(state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
+    }
+
     fun editedMarkdownState(
         messageIdHex: String,
         text: String,
@@ -311,8 +314,6 @@ internal object ConversationMsgMediaFixtures {
                     showStatus = false,
                     editedLabel = null,
                     onEditedClick = null,
-                    footerOnVisualMedia = false,
-                    footerOnPendingVisual = false,
                     invalidationWarning = null,
                     mine = false,
                     onExpand = {},

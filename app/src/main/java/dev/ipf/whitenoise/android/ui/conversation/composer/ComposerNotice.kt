@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 internal fun ComposerNotice(
     text: String,
     modifier: Modifier = Modifier,
+    title: String? = null,
     tone: ComposerNoticeTone = ComposerNoticeTone.Neutral,
     action: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -33,11 +34,26 @@ internal fun ComposerNotice(
                 Modifier
                     .fillMaxWidth()
                     .padding(
-                        horizontal = ComposerViewportHorizontalPadding,
-                        vertical = Dimens.spaceMd,
+                        start = ComposerViewportHorizontalPadding,
+                        end = ComposerViewportHorizontalPadding,
+                        top = Dimens.spaceMd,
+                        bottom = if (action != null) Dimens.spaceXs else Dimens.spaceMd,
                     ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color =
+                        when (tone) {
+                            ComposerNoticeTone.Neutral -> MaterialTheme.colorScheme.onSurface
+                            ComposerNoticeTone.Error -> MaterialTheme.colorScheme.error
+                        },
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = Dimens.spaceXxs),
+                )
+            }
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,

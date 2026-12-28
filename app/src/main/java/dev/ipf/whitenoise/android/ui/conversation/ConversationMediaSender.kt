@@ -11,26 +11,28 @@ import dev.ipf.whitenoise.android.audio.VoiceRecorder
 import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
 import dev.ipf.whitenoise.android.state.ATTACHMENT_CHUNK_MAX_ITEMS
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.captureDraftForSend
+import dev.ipf.whitenoise.android.state.canSendWithSeededMembership
+import dev.ipf.whitenoise.android.state.draftToClear
 import dev.ipf.whitenoise.android.state.withSafeUploadFileName
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataChoices
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickFailure
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendLimits
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedVideoCheck
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadResult
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
-import dev.ipf.whitenoise.android.ui.conversation.media.dropUnconfirmedPdfMetadata
 import dev.ipf.whitenoise.android.ui.conversation.media.isVideoMediaType
 import dev.ipf.whitenoise.android.ui.conversation.media.nativeFileBackedSendLimits
 import dev.ipf.whitenoise.android.ui.conversation.media.releaseUnadoptedStagedSources
 import dev.ipf.whitenoise.android.ui.conversation.media.removePreparedDocumentMetadata
 import dev.ipf.whitenoise.android.ui.conversation.media.removePreparedVideoMetadata
+import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
 import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
@@ -39,7 +41,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.buildVCard
 import dev.ipf.whitenoise.android.ui.conversation.share.contactVCardFileName
 import dev.ipf.whitenoise.android.ui.conversation.share.formatContactShareText
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 // Keep picker limits aligned with the retained-upload LRU. A larger value
@@ -60,6 +62,7 @@ internal class ConversationMediaSender(
     internal val context: Context,
     fileBackedLimits: () -> FileBackedSendLimits? = ::nativeFileBackedSendLimits,
     usableSpace: (java.io.File) -> Long = ::usableSpaceFor,
+    internal val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
     internal val onRevealSent: () -> Unit,
 ) {
     private val attachmentReader =
@@ -69,6 +72,7 @@ internal class ConversationMediaSender(
             fileBackedLimits,
             usableSpace,
             controller::outgoingMediaTrustDomain,
+            providerReadTimeoutMs,
         )
 
     /** The composer's PDFs that keep their metadata and which of them the person chose to send as they are. */
@@ -143,7 +147,9 @@ internal class ConversationMediaSender(
                         listOf(attachment),
                         null,
                         canQueue = {
-                            canSend() && controller.canSendMessages && controller.replySelectionVersion == replyVersion
+                            canSend() &&
+                                controller.canSendWithSeededMembership &&
+                                controller.replySelectionVersion == replyVersion
                         },
                         outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                         replyTarget = replyTarget,
@@ -169,9 +175,16 @@ internal class ConversationMediaSender(
         val visualFailureToast: Int,
         val imageStorageUnavailable: Boolean = false,
         val videoMetadataRefused: Boolean = false,
+        val providerTimedOut: Boolean = false,
+        val providerSaturated: Boolean = false,
     ) {
         val isEmpty: Boolean
             get() = images.isEmpty() && documents.attachments.isEmpty()
+
+        val documentFailureMessageRes: Int?
+            get() =
+                documents.failures.firstOrNull()?.messageResource
+                    ?: DocumentReadFailure.UNREADABLE.messageResource.takeIf { isEmpty && providerSaturated }
     }
 
     /**
@@ -179,7 +192,8 @@ internal class ConversationMediaSender(
      * [ATTACHMENT_CHUNK_MAX_ITEMS], goes as one message; several picks become a collection operation whose
      * bounded chunks carry the caption on chunk 1 only. The picks keep their draft's outgoing worker for the whole
      * send, its reads, pending previews and just-sent thumbnails, while a pick made after this call starts a new
-     * draft. The draft's worker retires once the send has ended and no sent pick remains staged.
+     * draft. The draft's worker retires once the send has ended and no sent pick remains staged. A send with
+     * [unpreparedPhotos] is always a collection, which copies those photos and prepares them after acceptance.
      */
     @Suppress("LongMethod") // The collection hand-off precedes the unchanged single-message path.
     fun sendStagedAttachments(
@@ -193,34 +207,35 @@ internal class ConversationMediaSender(
         onSettled: (lateSettlement: Boolean) -> Unit = {},
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
-        releasedModelChoices: AgentModelPromptChoices? = null,
+        unpreparedPhotos: Map<String, String> = emptyMap(),
         admission: StagedSendAdmission = StagedSendAdmission(),
     ) {
         val replyTarget = controller.replyingTo?.messageIdHex
         val replyVersion = controller.replySelectionVersion
         val completion = stagedSendCompletion(onAccepted, onRejected, onSettled, admission, replyTarget, replyVersion)
-        // A reply is one message read wholly into memory, so it keeps the one-message limit; the shelf stays.
+        // A reply is one message, so it keeps the one-message attachment limit; the shelf stays.
         val replyTooLarge = replyTarget != null && imageSlots.size + documentUris.size > ATTACHMENT_CHUNK_MAX_ITEMS
         if (replyTooLarge || (imageSlots.isEmpty() && documentUris.isEmpty())) {
             if (replyTooLarge) appState.present(R.string.media_album_too_large)
             return completion.reject()
         }
-        val pendingDraftClear = appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
-        val trimmedCaption = caption.trim().takeIf { it.isNotBlank() }
+        val pendingDraftClear = controller.draftToClear(admission.tappedDraft)
+        val outgoingCaption = admission.publishedCaption(caption).takeIf { it.isNotBlank() }
         val sendDrafts = controller.beginOutgoingSend(imageSlots.map { it.id } + documentUris.map { it.toString() })
-        if (replyTarget == null && imageSlots.size + documentUris.size > 1) {
+        val pickCount = imageSlots.size + documentUris.size
+        if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotos.keys)) {
             // Several picks become one ordered collection operation, sent as bounded chunks (#2576).
             val request =
                 CollectionSendRequest(
                     imageSlots,
                     documentUris,
-                    trimmedCaption,
+                    outgoingCaption,
                     preparedImageAttachments,
                     preparedDocumentAttachments,
                     pendingDraftClear,
                     keepPdfMetadata,
-                    releasedModelChoices,
-                    admission.canQueue,
+                    unpreparedPhotos,
+                    admission,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
         }
@@ -242,7 +257,7 @@ internal class ConversationMediaSender(
                         documentUris,
                         preparedImageAttachments,
                         preparedDocumentAttachments,
-                        allowFileBacked = replyTarget == null,
+                        allowFileBacked = true,
                         staging = FileBackedSendStaging { stagedSources += it },
                         keepPdfMetadata = keepPdfMetadata,
                     ).let { preparedForReplySend(it, imageSlots.size, documentUris.size, replyTarget != null) }
@@ -250,11 +265,10 @@ internal class ConversationMediaSender(
                 val seeded =
                     seedPreparedAttachments(
                         prepared,
-                        trimmedCaption,
+                        outgoingCaption,
                         outboundVisibleStartedAtElapsedMs,
                         replyTarget,
                         replyVersion,
-                        releasedModelChoices = releasedModelChoices,
                         admission = admission.copy(draftCaption = admission.draftCaption ?: caption),
                     )
                 adoptedSources = adoptedStagedSources(controller, seeded)
@@ -267,12 +281,18 @@ internal class ConversationMediaSender(
             } finally {
                 controller.endOutgoingSend(sendDrafts)
                 releaseUnadoptedStagedSources(stagedSources.toList(), adoptedSources)
-                if (!accepted) {
-                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { sourceLease?.release() }
-                    completion.reject()
-                }
+                if (!accepted) withContext(NonCancellable) { rejectStagedSend(sourceLease, completion) }
             }
         }
+    }
+
+    /** Gives back the sources of a send that was not accepted, then tells the composer it keeps its picks. */
+    private suspend fun rejectStagedSend(
+        sourceLease: PrivateShareSendLease?,
+        completion: StagedMediaSendCompletion,
+    ) {
+        withContext(Dispatchers.IO) { sourceLease?.release() }
+        completion.reject()
     }
 
     /** Replies cannot silently drop failed picks; all prepared items share one typed native draft. */
@@ -284,11 +304,17 @@ internal class ConversationMediaSender(
     ): PreparedStagedAttachments? {
         val incomplete = prepared.images.size != imageCount || prepared.documents.attachments.size != documentCount
         if (isReply && incomplete) {
-            // A document that could not be read says why (for example too large) rather than "draft changed",
-            // and so does a video refused because its private metadata could not be removed.
-            val documentFailure = prepared.documents.failures.firstOrNull()
-            val videoRefusal = prepared.visualFailureToast.takeIf { prepared.videoMetadataRefused }
-            appState.present(documentFailure?.messageResource ?: videoRefusal ?: R.string.media_reply_draft_conflict)
+            // Surface document, video-metadata, size, or storage failures instead of a generic draft conflict.
+            val firstDocumentFailure = prepared.documents.failures.firstOrNull()
+            val documentFailure = firstDocumentFailure?.messageResource
+            val visualFailure =
+                when {
+                    prepared.videoMetadataRefused -> prepared.visualFailureToast
+                    prepared.imageOverflowed || prepared.documents.albumOverflowed -> R.string.media_album_too_large
+                    prepared.imageStorageUnavailable -> R.string.share_import_storage
+                    else -> null
+                }
+            appState.present(documentFailure ?: visualFailure ?: R.string.media_reply_draft_conflict)
             return null
         }
         return if (acceptPreparedAttachments(prepared, imageCount)) {
@@ -304,15 +330,15 @@ internal class ConversationMediaSender(
     }
 
     /**
-     * Reads the shelf's visual album and documents for one send. [allowFileBacked] lets picks that do
-     * not fit the in-memory budget be staged to private files; the album shares one file-backed budget.
-     * Replies pass false: native reply drafts carry attachment bytes, so every reply pick stays in memory.
-     * [staging] hears about every snapshot as soon as it exists, so a preparation that fails part-way can
-     * still be cleaned up by its caller, and reserves disk for the whole send across the album and documents.
-     * Prepared draft attachments, including native drafts an older app version saved, are re-checked for private
-     * video metadata before anything reuses them, visual drafts by reported type and Files drafts by content. A
-     * video that cannot be cleaned is refused, never sent as saved. [pickKey] turns a slot id or document URI into
-     * the pick its draft is looked up by, so a resumed collection's items never take a composer pick's draft.
+     * Reads the shelf's visual album and documents for one message send. [allowFileBacked] lets picks that do
+     * not fit the in-memory budget be staged to private files, sharing one file-backed message budget across
+     * images and documents. [staging] hears about every snapshot as soon as it exists, so a preparation that
+     * fails part-way can still be cleaned up by its caller, and reserves disk for the whole send across the
+     * album and documents. Prepared draft attachments, including native drafts an older app version saved, are
+     * re-checked for private video metadata before anything reuses them, visual drafts by reported type and
+     * Files drafts by content. A video that cannot be cleaned is refused, never sent as saved. [pickKey] turns
+     * a slot id or document URI into the pick its draft is looked up by, so a resumed collection's items never
+     * take a composer pick's draft. [firstByteMs] is how long an unprepared visual pick may take to open.
      */
     @Suppress("LongParameterList") // The shelf, its prepared bytes, its file budget, staging and its draft keys.
     internal suspend fun prepareStagedAttachments(
@@ -325,44 +351,50 @@ internal class ConversationMediaSender(
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
         pickKey: (String) -> String = { it },
         ownedMime: Map<android.net.Uri, String> = emptyMap(),
+        firstByteMs: Long = providerReadTimeoutMs,
     ): PreparedStagedAttachments {
-        // Reading the native limit is a binding call, so it stays off Main.
         val albumFileBudget =
-            if (allowFileBacked) {
-                withContext(Dispatchers.IO) { attachmentReader.fileBackedBudget(staging) }
-            } else {
-                null
-            }
+            if (allowFileBacked) withContext(Dispatchers.IO) { attachmentReader.fileBackedBudget(staging) } else null
         val checkedImages = withContext(Dispatchers.IO) { removePreparedVideoMetadata(preparedImageAttachments) }
-        val rawImages = readStagedImages(imageSlots, checkedImages, albumFileBudget, pickKey, ownedMime)
+        val rawImages = readStagedImages(imageSlots, checkedImages, albumFileBudget, pickKey, ownedMime, firstByteMs)
         val images = limitAttachmentsToBudget(rawImages.attachments, MEDIA_ALBUM_MAX_TOTAL_BYTES)
         val documentBudget = (MEDIA_ALBUM_MAX_TOTAL_BYTES - images.totalBytes).coerceAtLeast(0L)
         val documents =
             if (documentUris.isEmpty()) {
                 DocumentReadOutcome(emptyList(), emptySet(), albumOverflowed = false, totalBytes = 0L)
             } else {
-                readStagedDocuments(
-                    documentUris,
+                val cleanDocs =
                     withContext(Dispatchers.IO) {
                         removePreparedDocumentMetadata(preparedDocumentAttachments, keepPdfMetadata)
-                    },
+                    }
+                readStagedDocuments(
+                    documentUris,
+                    cleanDocs,
                     documentBudget,
                     allowFileBacked,
                     staging,
+                    albumFileBudget,
                     keepPdfMetadata,
                     pickKey,
                     ownedMime,
                 )
             }
-        // Only a missing visual pick reads the notice. getType is provider IPC that may stall
-        // arbitrarily, and the send calls this from Main.
+        val skipMimeProbe = rawImages.providerTimedOut || rawImages.providerSaturated
         val pickHasVideo =
             rawImages.attachments.size < imageSlots.size &&
-                withContext(Dispatchers.IO) {
-                    imageSlots.any {
-                        ensureActive()
-                        isVideoMediaType(ownedMime[it.uri] ?: safeGetType(context.contentResolver, it.uri))
-                    }
+                imageSlots.any { slot ->
+                    val mime =
+                        ownedMime[slot.uri]
+                            ?: if (skipMimeProbe) {
+                                ""
+                            } else {
+                                val probe =
+                                    runBoundedProviderRead(providerReadTimeoutMs, authority = slot.uri.authority) {
+                                        safeGetType(context.contentResolver, slot.uri)
+                                    }
+                                (probe as? ProviderReadResult.Completed)?.value.orEmpty()
+                            }
+                    isVideoMediaType(mime)
                 }
         return PreparedStagedAttachments(
             images = images.attachments,
@@ -376,6 +408,8 @@ internal class ConversationMediaSender(
                 },
             imageStorageUnavailable = rawImages.storageUnavailable,
             videoMetadataRefused = rawImages.videoMetadataRefused,
+            providerTimedOut = rawImages.providerTimedOut || documents.providerTimedOut,
+            providerSaturated = rawImages.providerSaturated || documents.providerSaturated,
         )
     }
 
@@ -393,49 +427,40 @@ internal class ConversationMediaSender(
         bytesBudget: Long,
         allowFileBacked: Boolean,
         staging: FileBackedSendStaging,
+        fileBacked: FileBackedPickBudget?,
         keepPdfMetadata: Set<android.net.Uri>,
         pickKey: (String) -> String,
         ownedMime: Map<android.net.Uri, String>,
     ): DocumentReadOutcome {
-        val attachments = mutableListOf<PendingAttachment>()
-        var totalBytes = 0L
-        val failures = mutableSetOf<DocumentReadFailure>()
-        var overflowed = false
+        val acc = DocumentReadAccumulator()
         documentUris.forEach { uri ->
             // A sent document keeps its draft's worker for its thumbhash and its pending preview.
             val domain = controller.outgoingMediaTrustDomain(pickKey(uri.toString()))
-            val remaining = (bytesBudget - totalBytes).coerceAtLeast(0L)
+            val remaining = (bytesBudget - acc.totalBytes).coerceAtLeast(0L)
             if (remaining == 0L && !allowFileBacked) {
-                overflowed = true
+                acc.albumOverflowed = true
                 return@forEach
             }
             val staged = preparedDocuments.ready[uri]
-            val firstOfUri = attachments.size
+            val firstOfUri = acc.attachments.size
             val keeps = uri in keepPdfMetadata
             val storedPdf =
-                staged?.let {
-                    appState.prepareStoredPdfForSend(controller, it, allowFileBacked, keeps) {
-                        attachmentReader.fileBackedBudget(staging)
-                    }
-                }
+                staged?.let { appState.prepareStoredPdfForSend(controller, it, allowFileBacked, keeps) { fileBacked } }
             if (storedPdf != null) {
-                attachments += storedPdf.attachments.map { it.withSafeUploadFileName().copy(outgoingDomain = domain) }
-                failures += storedPdf.failures
+                val owned = storedPdf.attachments.map { it.withSafeUploadFileName().copy(outgoingDomain = domain) }
+                acc.attachments += owned
+                acc.failures += storedPdf.failures
             } else if (uri in preparedDocuments.refused) {
-                failures += DocumentReadFailure.VIDEO_METADATA
+                acc.failures += DocumentReadFailure.VIDEO_METADATA
             } else if (staged != null && staged.plaintextBytes.size.toLong() <= remaining) {
-                attachments += staged.withSafeUploadFileName().copy(outgoingDomain = domain)
-                totalBytes += staged.plaintextBytes.size
+                acc.attachments += staged.withSafeUploadFileName().copy(outgoingDomain = domain)
+                acc.totalBytes += staged.plaintextBytes.size
             } else if (staged != null && !allowFileBacked) {
-                overflowed = true
+                acc.albumOverflowed = true
             } else if (staged != null) {
-                val copied =
-                    withContext(Dispatchers.IO) {
-                        val budget = attachmentReader.fileBackedBudget(staging)
-                        stageDraftDocumentToFile(staged, budget)
-                    }
-                attachments += copied.attachments.map { it.withSafeUploadFileName().copy(outgoingDomain = domain) }
-                failures += copied.failures
+                val copied = withContext(Dispatchers.IO) { stageDraftDocumentToFile(staged, fileBacked) }
+                acc.attachments += copied.attachments.map { it.withSafeUploadFileName().copy(outgoingDomain = domain) }
+                acc.failures += copied.failures
             } else {
                 val read =
                     attachmentReader.readPickedDocuments(
@@ -446,16 +471,17 @@ internal class ConversationMediaSender(
                         pickKey,
                         ownedMime,
                         keepPdfMetadata,
+                        fileBacked,
                     )
-                attachments += read.attachments.map { it.copy(outgoingDomain = domain) }
-                totalBytes += read.totalBytes
-                failures += read.failures
-                overflowed = overflowed || read.albumOverflowed
+                val owned = read.attachments.map { it.copy(outgoingDomain = domain) }
+                acc.merge(read.copy(attachments = owned))
             }
-            totalBytes -=
-                withContext(Dispatchers.IO) { attachments.dropUnconfirmedPdfMetadata(firstOfUri, failures, keeps) }
+            acc.totalBytes -=
+                withContext(Dispatchers.IO) {
+                    acc.attachments.finalizeStagedDocument(firstOfUri, acc.failures, keeps, staged != null, fileBacked)
+                }
         }
-        return DocumentReadOutcome(attachments, failures, overflowed, totalBytes)
+        return acc.outcome()
     }
 
     /**
@@ -465,18 +491,16 @@ internal class ConversationMediaSender(
      * for its private metadata is reported, never re-read or sent as saved. Each slot decodes in the draft of
      * its pick, [pickKey] of its id.
      */
+    @Suppress("LongParameterList") // The slots, what is prepared, the file budget, their draft keys and their patience.
     private suspend fun readStagedImages(
         imageSlots: List<PendingMediaSlot>,
         preparedImages: PreparedVideoCheck<String>,
         fileBacked: FileBackedPickBudget?,
         pickKey: (String) -> String,
         ownedMime: Map<android.net.Uri, String>,
+        firstByteTimeoutMs: Long,
     ): VisualReadOutcome {
-        val attachments = mutableListOf<PendingAttachment>()
-        var overflowed = false
-        var storageUnavailable = false
-        var videoMetadataRefused = false
-        var inMemoryBytes = 0L
+        val acc = VisualReadAccumulator()
         imageSlots.forEach { slot ->
             // A sent pick keeps its draft's worker for its pending preview and its just-sent thumbnail.
             val pick = pickKey(slot.id)
@@ -487,20 +511,20 @@ internal class ConversationMediaSender(
             // The disk check asks the filesystem for free space, so it runs on the IO pool rather than Main.
             val refusal =
                 if (prepared != null && fileBacked != null) {
-                    withContext(Dispatchers.IO) { fileBacked.admit(prepared.byteCount, !prepared.isFileBacked) }
+                    withContext(Dispatchers.IO) { fileBacked.admitAttachment(prepared) }
                 } else {
                     null
                 }
             if (slot.id in preparedImages.refused) {
-                videoMetadataRefused = true
+                acc.videoMetadataRefused = true
             } else if (refusal != null) {
-                overflowed = overflowed || refusal == FileBackedPickFailure.TOO_LARGE
-                storageUnavailable = storageUnavailable || refusal == FileBackedPickFailure.STORAGE
+                acc.overflowed = acc.overflowed || refusal == FileBackedPickFailure.TOO_LARGE
+                acc.storageUnavailable = acc.storageUnavailable || refusal == FileBackedPickFailure.STORAGE
             } else if (prepared != null) {
-                attachments += prepared.withSafeUploadFileName().copy(outgoingDomain = domain)
-                inMemoryBytes += prepared.plaintextBytes.size
+                acc.attachments += prepared.withSafeUploadFileName().copy(outgoingDomain = domain)
+                acc.consumedBytes += prepared.plaintextBytes.size
             } else {
-                val remaining = (MEDIA_ALBUM_MAX_TOTAL_BYTES - inMemoryBytes).coerceAtLeast(0L)
+                val remaining = (MEDIA_ALBUM_MAX_TOTAL_BYTES - acc.consumedBytes).coerceAtLeast(0L)
                 val read =
                     attachmentReader.readPickedImages(
                         listOf(slot.uri),
@@ -508,15 +532,12 @@ internal class ConversationMediaSender(
                         if (fileBacked == null) MEDIA_ALBUM_MAX_TOTAL_BYTES else remaining,
                         pick,
                         ownedMime[slot.uri],
+                        firstByteTimeoutMs,
                     )
-                attachments += read.attachments.map { it.copy(outgoingDomain = domain) }
-                inMemoryBytes += read.attachments.sumOf { it.plaintextBytes.size.toLong() }
-                overflowed = overflowed || read.albumOverflowed
-                storageUnavailable = storageUnavailable || read.storageUnavailable
-                videoMetadataRefused = videoMetadataRefused || read.videoMetadataRefused
+                acc.mergeOutcome(read, domain)
             }
         }
-        return VisualReadOutcome(attachments, overflowed, storageUnavailable, videoMetadataRefused)
+        return acc.outcome()
     }
 
     /** Presents one notice for what preparation dropped or refused, and reports whether anything is left to send. */
@@ -542,8 +563,7 @@ internal class ConversationMediaSender(
         } else if (prepared.imageStorageUnavailable) {
             appState.present(R.string.share_import_storage)
         } else {
-            val failure = prepared.documents.failures.firstOrNull()
-            if (failure != null) appState.present(failure.messageResource)
+            prepared.documentFailureMessageRes?.let(appState::present)
         }
         return !prepared.isEmpty
     }

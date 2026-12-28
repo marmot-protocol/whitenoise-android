@@ -25,10 +25,11 @@ internal fun setupFinding(
 ): OnboardingFindingFfi =
     OnboardingFindingFfi(issue, endpoint, context, purpose, outcome, capability, actions, observedRevision)
 
-/** A completed device notice reporting [discovery], with one other package published at each of [publishedAt]. */
+/** A device notice reporting [discovery], with one other package published at each of [publishedAt]. */
 internal fun setupDeviceNotice(
     discovery: OnboardingDeviceDiscoveryFfi,
     publishedAt: List<ULong> = emptyList(),
+    discoveryComplete: Boolean = true,
 ): OnboardingSingleDeviceNoticeFfi =
     OnboardingSingleDeviceNoticeFfi(
         discovery = discovery,
@@ -44,6 +45,6 @@ internal fun setupDeviceNotice(
                     client = null,
                 )
             },
-        discoveryComplete = true,
+        discoveryComplete = discoveryComplete,
         acknowledgedAt = null,
     )

@@ -102,7 +102,7 @@ class StartupProfileRecoveryAndroidTest {
         val app =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = blocked.label,
@@ -134,16 +134,5 @@ class StartupProfileRecoveryAndroidTest {
 
         /** The listener coroutine owns cancellation in this fixture. */
         override fun close() = Unit
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        /** Startup begins without any persisted drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** The startup fixture has no draft writes to retain. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

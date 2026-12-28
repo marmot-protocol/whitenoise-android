@@ -1,14 +1,17 @@
 // Bug-fix invariant gate. A pull request that closes a bug must change a gate
-// registered in docs/invariant-gates.md, name an applicable registered gate, or
+// registered under docs/invariant-gates/, name an applicable registered gate, or
 // declare an allowed exemption with a reason. Everything else passes untouched.
 // The check only reads GitHub API metadata, including the proposed registry as
 // raw text, so it never runs pull-request code, needs no secrets and works for
 // fork pull requests with a read-only token.
 
 const REGISTRY_PATH = 'docs/invariant-gates.md'
+const RECORD_DIRECTORY = 'docs/invariant-gates'
 const REGISTRY_START = '<!-- invariant-gates:start -->'
 const REGISTRY_END = '<!-- invariant-gates:end -->'
 const REGISTRY_ROW = /^\| \[`([A-Za-z0-9_]+)`\]\(\.\.\/([^)\s]+)\) \|/
+const RECORD_NAME = /^([A-Za-z0-9_]+)\.md$/
+const RECORD_CONTENT = /^# ([A-Za-z0-9_]+)\n\n\[Test\]\(\.\.\/\.\.\/([^)\s]+)\)\n\n## Invariant\n\n([\s\S]+?)\n\n## Owning primitive or boundary\n\n([\s\S]+)$/
 const GATE_LINE = /^invariant gate:[ \t]*(.*)$/gim
 const EXEMPTION_LINE = /^invariant gate exemption:[ \t]*(.*)$/gim
 const EXEMPTION_REASON = /^`?([a-z][a-z-]*)`?[ \t]*(?:[—–:-][ \t]*)?(.*)$/i
@@ -56,6 +59,27 @@ function parseRegistry(markdown) {
   for (const line of text.slice(start, end).split('\n')) {
     const match = REGISTRY_ROW.exec(line.trim())
     if (match && isTestSourcePath(match[2])) gates.set(match[1], match[2])
+  }
+  return gates
+}
+
+/** Reads the effective registry, including historical PR heads that still contain the marked table. */
+function parseRegistrations(markdown, records) {
+  const gates = parseRegistry(markdown)
+  const registeredPaths = new Set(gates.values())
+  for (const [filename, document] of records) {
+    const name = RECORD_NAME.exec(filename)?.[1]
+    const match = RECORD_CONTENT.exec(document.replace(/\r\n?/g, '\n').trimEnd())
+    if (!name || !match || match[1] !== name || !isTestSourcePath(match[2]) ||
+        !match[2].endsWith(`/${name}.kt`) || !match[3].trim() || !match[4].trim()) {
+      throw new Error(`Invalid invariant gate record ${RECORD_DIRECTORY}/${filename}.`)
+    }
+    const file = match[2]
+    if (gates.has(name) || registeredPaths.has(file)) {
+      throw new Error(`Duplicate invariant gate registration for ${name} or ${file}.`)
+    }
+    gates.set(name, file)
+    registeredPaths.add(file)
   }
   return gates
 }
@@ -286,29 +310,45 @@ async function loadPullRequest(github, { owner, repo, number }) {
   return { body, headSha, closingIssues }
 }
 
-/**
- * Fetches the pull request's proposed registry as raw text through the contents API at its head commit. Pull
- * request commits, including fork commits, are addressable by SHA in the base repository, so no pull-request code
- * is checked out or executed. A registry absent at that commit reads as an empty table.
- */
-async function fetchRegistry(github, { owner, repo, headSha }) {
-  try {
-    const { data } = await github.rest.repos.getContent({
-      owner,
-      repo,
-      path: REGISTRY_PATH,
-      ref: headSha,
-      mediaType: { format: 'raw' },
-    })
-    return typeof data === 'string' ? data : ''
-  } catch (error) {
-    if (error.status === 404) return ''
-    throw error
+const REGISTRY_QUERY = `query($owner: String!, $repo: String!, $legacy: String!, $records: String!) {
+  repository(owner: $owner, name: $repo) {
+    legacy: object(expression: $legacy) { ... on Blob { text isBinary isTruncated } }
+    records: object(expression: $records) {
+      ... on Tree { entries { name mode type object { ... on Blob { text isBinary isTruncated } } } }
+    }
   }
+}`
+
+/** Fetches the candidate's registry as text in one request, without checking out candidate code. */
+async function fetchRegistry(github, { owner, repo, headSha }) {
+  const { repository } = await github.graphql(REGISTRY_QUERY, {
+    owner,
+    repo,
+    legacy: `${headSha}:${REGISTRY_PATH}`,
+    records: `${headSha}:${RECORD_DIRECTORY}`,
+  })
+  const { legacy, records } = repository
+  const readText = (blob, file) => {
+    if (blob?.isBinary !== false || blob?.isTruncated !== false || typeof blob.text !== 'string') {
+      throw new Error(`Could not read the full invariant registry text at ${file}.`)
+    }
+    return blob.text
+  }
+  if (records !== null && !Array.isArray(records?.entries)) {
+    throw new Error(`Could not read invariant gate records in ${RECORD_DIRECTORY}.`)
+  }
+  const documents = (records?.entries ?? []).map(entry => {
+    if (entry.mode !== 0o100644 || entry.type !== 'blob' || !RECORD_NAME.test(entry.name)) {
+      throw new Error(`Invalid invariant gate record ${RECORD_DIRECTORY}/${entry.name}.`)
+    }
+    return [entry.name, readText(entry.object, `${RECORD_DIRECTORY}/${entry.name}`)]
+  })
+  const markdown = legacy === null ? '' : readText(legacy, REGISTRY_PATH)
+  return parseRegistrations(markdown, documents)
 }
 
 /**
- * Loads the pull request's live description, closing issues, files and proposed registry, then fails the job on a
+ * Loads live pull request metadata, reads the proposed registry for closing bugs, and fails the job on a
  * gate violation. Tests may pass [registryMarkdown] to skip the registry fetch.
  */
 async function run({ github, context, core, registryMarkdown }) {
@@ -317,7 +357,12 @@ async function run({ github, context, core, registryMarkdown }) {
   const number = context.payload.pull_request.number
   const { body, headSha, closingIssues } = await loadPullRequest(github, { owner, repo, number })
   const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: number, per_page: 100 })
-  const registry = parseRegistry(registryMarkdown ?? await fetchRegistry(github, { owner, repo, headSha }))
+  let registry = new Map()
+  if (closingIssues.some(isBugIssue)) {
+    registry = registryMarkdown === undefined
+      ? await fetchRegistry(github, { owner, repo, headSha })
+      : parseRegistry(registryMarkdown)
+  }
   const outcome = evaluate({ closingIssues, files, body, registry })
   if (outcome.status === 'fail') {
     core.setFailed(outcome.message)
@@ -334,6 +379,7 @@ module.exports = {
   evaluate,
   isBugIssue,
   parseDeclaration,
+  parseRegistrations,
   parseRegistry,
   run,
   visibleProse,

@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.withLock
 
 /** MDK's sign-in review reads and answers for one runtime, so tests can stand in for the native library. */
@@ -48,7 +49,11 @@ internal data class SignInListState(
     val loaded: Boolean = false,
     val checking: Boolean = false,
     val checkFailed: Boolean = false,
-)
+    val initialLoadFailed: Boolean = false,
+) {
+    /** True when either the first local read or a relay check failed and retry should be shown. */
+    val failed: Boolean get() = checkFailed || initialLoadFailed
+}
 
 /** A review action the user started. */
 internal enum class SignInReviewAction {
@@ -67,17 +72,20 @@ internal data class SignInReviewFailure(
 /**
  * Mirrors one account's unrecognized sign-ins and compromise warning from MDK and sends the user's answers. The
  * answers stay separate calls with separate meanings: Not now keeps the sign-in listed, Reject records it as not the
- * user's on every device, Dismiss only ends a prompt another device already answered, and Mine, don't link sets it
+ * user's on every device, Dismiss only ends a prompt another device already answered, and Yes sets it
  * aside and has [keepMine] remember it on this device. Dismissing the warning marks it seen here and changes nothing
- * else. Late results after [retire] or an ownership change are dropped.
+ * else. An answer started before [retire] still finishes, and its failure is handed on; results that arrive after an
+ * ownership change are dropped.
  */
 @Stable
 internal class SignInReviewController(
     accountRef: String,
     private val native: SignInReviewNative,
     owns: () -> Boolean = { true },
+    actionScope: CoroutineScope? = null,
+    onUnseenFailure: (SignInReviewFailure) -> Unit = {},
     private val keepMine: (slotIdHex: String) -> Unit = {},
-) : RetirableAccountOwner<SignInReviewAction, SignInReviewFailure>(accountRef, owns) {
+) : RetirableAccountOwner<SignInReviewAction, SignInReviewFailure>(accountRef, owns, actionScope, onUnseenFailure) {
     var list by mutableStateOf(SignInListState())
         private set
 
@@ -106,7 +114,14 @@ internal class SignInReviewController(
             val items = read { native.compromiseWarning(accountRef) }
             val fresh = read { native.startedFresh(accountRef) }
             if (!current) return
-            if (signIns != null && checks == checksBefore) list = list.copy(signIns = signIns, loaded = true)
+            if (checks == checksBefore) {
+                list =
+                    when {
+                        signIns != null -> list.copy(signIns = signIns, loaded = true, initialLoadFailed = false)
+                        !list.loaded -> list.copy(initialLoadFailed = true)
+                        else -> list
+                    }
+            }
             if (items != null) warning = items
             if (fresh != null) startedFresh = fresh
         }
@@ -126,23 +141,26 @@ internal class SignInReviewController(
 
     /**
      * Checks the relays now. A check that reached no relay keeps the list and sets [SignInListState.checkFailed]; it
-     * is never shown as "no sign-ins".
+     * is never shown as "no sign-ins". It outlives its caller, so a page reopened meanwhile sees the check end.
      */
-    suspend fun check() {
-        runExclusive(SignInReviewAction.Check) {
-            list = list.copy(checking = true)
-            val checked = read { native.checkSignIns(accountRef) }
-            if (current) {
-                list =
-                    if (checked == null) {
-                        list.copy(checking = false, checkFailed = true)
-                    } else {
-                        checks++
-                        SignInListState(signIns = checked, loaded = true)
-                    }
+    suspend fun check() =
+        outliveCaller {
+            runExclusive(SignInReviewAction.Check) {
+                list = list.copy(checking = true)
+                val checked = read { native.checkSignIns(accountRef) }
+                if (current) {
+                    list =
+                        if (checked == null) {
+                            list.copy(checking = false, checkFailed = true)
+                        } else {
+                            checks++
+                            SignInListState(signIns = checked, loaded = true)
+                        }
+                } else {
+                    list = list.copy(checking = false)
+                }
             }
         }
-    }
 
     /** Sends the user's [response] for the sign-in in [slotIdHex]. */
     suspend fun answer(
@@ -151,7 +169,7 @@ internal class SignInReviewController(
     ) = act(SignInReviewAction.Answer) { native.answerSignIn(accountRef, slotIdHex, response) }
 
     /**
-     * Answers Mine, don't link for [signIn]: a sign-in still waiting is set aside in MDK (Not now), then this device
+     * Answers Yes for [signIn]: a sign-in still waiting is set aside in MDK (Not now), then this device
      * remembers it as the user's so it is never announced again. MDK has no answer that says this yet (marmot#519),
      * so other devices still list it. Nothing is remembered when MDK refuses the answer.
      */

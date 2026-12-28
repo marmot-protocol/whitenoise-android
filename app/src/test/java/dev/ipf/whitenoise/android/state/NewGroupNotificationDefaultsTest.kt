@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -114,7 +115,7 @@ class NewGroupNotificationDefaultsTest {
             }
         }
 
-    /** Starts with no preference override, matching first discovery and keeping tests isolated. */
+    /** Signs in "alice" with no saved preference. A mute is only sent for an account that is signed in. */
     private fun freshState(): WhiteNoiseAppState {
         val context = RuntimeEnvironment.getApplication()
         context
@@ -126,14 +127,23 @@ class NewGroupNotificationDefaultsTest {
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts = emptyList(),
+            accounts = listOf(stateBAccount("alice", "alice")),
             activeAccountRef = "alice",
         )
     }
 
     /** Returns authoritative native settings without manufacturing an Android-owned mute store. */
     private class MuteGateway : ChatMuteGateway {
-        var current = ChatNotificationSettingsFfi("alice", "alice", "group", false, null, 1)
+        var current =
+            ChatNotificationSettingsFfi(
+                "alice",
+                "alice",
+                "group",
+                false,
+                null,
+                1,
+                ChatNotificationModeFfi.ALL,
+            )
         val commands = mutableListOf<Boolean>()
 
         /** Reads only the synthetic account/group addressed by this test. */

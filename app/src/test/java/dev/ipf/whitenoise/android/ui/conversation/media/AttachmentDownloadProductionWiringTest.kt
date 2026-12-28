@@ -162,14 +162,16 @@ class AttachmentDownloadProductionWiringTest {
         val file = source("MediaFileBubble.kt").normalized()
 
         assertFalse("materializeMediaFileOrNotify(" in file)
-        assertTrue("materialize = { materializeMediaFile(" in file)
+        assertTrue("materialize = { acquireMediaFileForExternalOpenOrNull(" in file)
         assertTrue("awaitNextDurableAvailability = { controller.awaitNextAttachmentAvailability(" in file)
         assertTrue("awaitDurableWorkFinished = { controller.attachmentTransferRequest(" in file)
         assertTrue("attachmentDownloadWorkState(context, transfer)" in file)
         assertTrue("isCachedAfterDurableWork = { controller.hasCachedAttachmentAfterHydration(" in file)
-        assertTrue("onTerminalFailure = { if (appState.attachmentOpens.consume(request))" in file)
-        assertTrue("AttachmentOpenTrace.finish(request, \"download_failed\")" in file)
-        assertTrue("appState.present(couldntLoadMessage)" in file)
+        assertTrue("onTerminalFailure = { storageFull -> if (appState.attachmentOpens.consume(request))" in file)
+        assertTrue(
+            "AttachmentOpenTrace.finish(request, if (storageFull) \"storage_full\" else \"download_failed\")" in file,
+        )
+        assertTrue("presentUnavailableFile(appState, storageFull)" in file)
     }
 
     /** Interactive downloads enqueue durable work through one acquisition owner; terminal failure clears priority. */

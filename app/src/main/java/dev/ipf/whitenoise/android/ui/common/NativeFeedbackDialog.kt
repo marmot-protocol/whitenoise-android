@@ -15,7 +15,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ToastMessage
 
 /** Keeps a native operation result visible above a full-screen window, including safe-report Copy. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NativeFeedbackDialog(
     feedback: ToastMessage,

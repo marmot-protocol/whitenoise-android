@@ -1,0 +1,176 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProfileGroupInviteStatusHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "fun ProfileGroupInviteStatusHost(",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "ProfileGroupInviteStatusIcon",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "fun ProfileGroupInviteStatusIcon(",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "ProfileGroupInviteStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "fun ProfileGroupInviteStatus(",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "ProfileGroupInviteDetails",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "fun ProfileGroupInviteDetails(",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "ProfileGroupInviteResultRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "fun ProfileGroupInviteResultRow(",
+        "test_ids": [
+          "GRP-034",
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_summary_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.plurals.profile_group_invite_summary_failed",
+        "test_ids": [
+          "GRP-034",
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_summary_skipped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.plurals.profile_group_invite_summary_skipped",
+        "test_ids": [
+          "GRP-034",
+          "GRP-032",
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Background operation copy: forward_cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.forward_cancelled",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_adding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_adding",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_adding_person",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_adding_person",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_admin_status",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_admin_status",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_cancelled",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_copy_report",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_copy_report",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_details_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_details_title",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_failed",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_pending",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_stopping",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_stopping",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_waited",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.profile_group_invite_waited",
+        "test_ids": [
+          "GRP-034",
+          "GRP-032",
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Background operation copy: profile_group_invite_skipped_short",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.plurals.profile_group_invite_skipped_short",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Background operation copy: toast_invitations_started_for_groups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ProfileGroupInviteStatus.kt",
+        "anchor": "R.string.toast_invitations_started_for_groups",
+        "test_ids": [
+          "GRP-034",
+          "GRP-050"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

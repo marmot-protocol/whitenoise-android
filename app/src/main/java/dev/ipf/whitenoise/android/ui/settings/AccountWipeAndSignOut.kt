@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.state.SignOutCompletion
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.retireDeviceUnlinkedNotice
+import dev.ipf.whitenoise.android.state.scheduleAttachmentRemovalDrain
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -58,21 +59,33 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** Sign out and wipe: teardown spinner, explanatory sheet and the typed confirmation, unchanged from before. */
+/**
+ * Sign out and wipe, in order: the backup step when no saved copy of the key is recorded, the explanatory sheet, the
+ * typed keyword, then the device credential while App Lock is on, and only then the wipe (#6379, #6380). The
+ * teardown spinner covers a running sign-out. [onSaveKey] opens the key export from the backup step.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AccountWipeFlow(
     appState: WhiteNoiseAppState,
     ui: ProfileKeysUiState,
+    onSaveKey: () -> Unit,
 ) {
     if (appState.signOutInProgress) {
         SignOutProgressDialog()
     }
+    // Remembered here, not in the typed check, which closes before the device credential answers.
+    val startWipe = rememberAccountWipeStart(appState)
 
     if (WIPE_ENGINE_FFI_AVAILABLE && ui.wipeSheet) {
-        SignOutAndWipeSheet(
-            onConfirm = {
+        AccountWipeExplanation(
+            appState = appState,
+            onSaveKey = {
+                ui.wipeSheet = false
+                onSaveKey()
+            },
+            onContinue = {
                 ui.wipeSheet = false
                 ui.wipeConfirmInput = TextFieldState()
                 ui.wipeConfirm = true
@@ -109,7 +122,7 @@ internal fun AccountWipeFlow(
                 // wipeInProgress (not signOutInProgress) drives the
                 // app-root staged progress sheet (#350), which survives
                 // that nav reset.
-                if (requested != null) launchAccountWipe(appState, requested, epoch)
+                if (requested != null) startWipe(requested, epoch)
             },
         )
     }
@@ -119,19 +132,23 @@ internal fun AccountWipeFlow(
  * Signs the active account out and wipes it on the process-lifetime scope, showing the app-root staged progress and
  * reporting the outcome. The typed confirmation runs on the app scope so navigation cannot interrupt cleanup.
  */
-private fun launchAccountWipe(
+internal fun launchAccountWipe(
     appState: WhiteNoiseAppState,
     requested: String,
     epoch: Int,
 ) {
     appState.wipeInProgress = true
     appState.launchMutation {
+        var transitioned = false
         runAccountWipeMutation(
             onUnconfirmed = { error ->
                 Log.w("AccountWipe", "Wipe outcome could not be confirmed: ${error.javaClass.simpleName}")
                 appState.present(R.string.toast_wipe_outcome_unconfirmed, copyable = true)
             },
-            onFinished = { appState.wipeInProgress = false },
+            onFinished = {
+                appState.wipeInProgress = false
+                if (transitioned) appState.scheduleAttachmentRemovalDrain()
+            },
         ) {
             if (appState.activeAccountRef != requested || appState.runtimeGeneration != epoch) {
                 return@runAccountWipeMutation
@@ -143,6 +160,7 @@ private fun launchAccountWipe(
                     // Cleanup after the removal is published can still throw.
                     appState.retireDeviceUnlinkedNotice(requested)
                 }
+            transitioned = report != null
             if (report == null) {
                 // Total FFI failure: nothing was wiped and the
                 // runtime state was restored — this one is
@@ -163,7 +181,6 @@ private fun launchAccountWipe(
  * the defaults, and Erase all app data passes its own wording, keyword and button. Its title scrolls with the body
  * (see [ProfileKeyWipeConfirmationBody]) so only the actions stay fixed.
  */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ProfileKeyWipeConfirmationDialog(
     input: TextFieldState,
@@ -221,7 +238,6 @@ internal fun ProfileKeyWipeConfirmationDialog(
  * than the keyword field, so the field could never be fully on screen. The title keeps the title slot's style,
  * colour and 16 dp gap, so the dialog looks the same whenever nothing needs to scroll.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun ProfileKeyWipeConfirmationBody(
     title: String,
@@ -264,7 +280,6 @@ private fun ProfileKeyWipeConfirmationBody(
  * contained loading indicator over the window dim.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun SignOutProgressDialog() {
     Dialog(
@@ -301,8 +316,11 @@ internal fun signOutActiveAccount(
     // and the account-change nav reset pops this screen — a
     // screen-scoped job would be cancelled mid-teardown.
     appState.launchMutation {
+        var transitioned = false
         try {
-            when (appState.signOutActiveAccount(deleteKeyPackages)) {
+            val completion = appState.signOutActiveAccount(deleteKeyPackages)
+            transitioned = completion != null && completion != SignOutCompletion.AccountCleanupIncomplete
+            when (completion) {
                 SignOutCompletion.Complete -> appState.presentTransient(R.string.toast_signed_out)
                 // Native local sign-out is confirmed, but its reply
                 // was lost or reported relay cleanup failures. This
@@ -321,6 +339,7 @@ internal fun signOutActiveAccount(
             }
         } finally {
             appState.signOutInProgress = false
+            if (transitioned) appState.scheduleAttachmentRemovalDrain()
         }
     }
 }
@@ -332,7 +351,7 @@ internal fun signOutActiveAccount(
  * settings switch row, then performs the actual sign-out via [onConfirm].
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun SignOutSheet(
     onConfirm: (deleteKeyPackages: Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -390,14 +409,14 @@ internal fun SignOutSheet(
 }
 
 /**
- * Destructive "Sign out & wipe" sheet (#348). Lists exactly what gets destroyed
- * and that signing back in starts fresh, then hands off to a type-to-confirm
- * dialog via [onConfirm]. Only shown when the engine FFI exists
- * ([WIPE_ENGINE_FFI_AVAILABLE]); the copy describes the full teardown the engine
- * sub-issue will perform.
+ * Destructive "Sign out & wipe" sheet (#348). Lists exactly what gets destroyed, then hands off to a type-to-confirm
+ * dialog via [onConfirm]. It promises a second sign-in with the same key only when a saved copy is recorded, and
+ * with [noSavedCopy] it says that none is (#6379). Only shown when the engine FFI exists
+ * ([WIPE_ENGINE_FFI_AVAILABLE]).
  */
 @Composable
-private fun SignOutAndWipeSheet(
+internal fun SignOutAndWipeSheet(
+    noSavedCopy: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -412,7 +431,12 @@ private fun SignOutAndWipeSheet(
                         R.string.sign_out_and_wipe_sheet_destroyed_keychain,
                         R.string.sign_out_and_wipe_sheet_destroyed_relays,
                     ),
-                footerRes = R.string.sign_out_and_wipe_sheet_fresh_start,
+                footerRes =
+                    if (noSavedCopy) {
+                        R.string.sign_out_and_wipe_sheet_no_saved_copy
+                    } else {
+                        R.string.sign_out_and_wipe_sheet_fresh_start
+                    },
             ),
         onConfirm = onConfirm,
         onDismiss = onDismiss,

@@ -5,7 +5,10 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.SharedMediaOwnership
+import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import dev.ipf.whitenoise.android.ui.conversation.media.OutboundShareAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.ShareSourceReadException
 import dev.ipf.whitenoise.android.ui.conversation.media.shareAttachmentsExternally
@@ -156,6 +159,8 @@ internal suspend fun shareSelectedPhotos(
     photos: List<SharedMediaTile>,
     chooserTitle: String,
     currentPhotos: suspend () -> List<SharedMediaTile>?,
+    acquireHandoff: (suspend (SharedMediaTile) -> OwnedAttachmentHandoff?)? = null,
+    ownership: suspend (SharedMediaTile) -> SharedMediaOwnership? = { null },
     source: suspend (SharedMediaTile) -> AttachmentPlaintext,
 ) {
     require(photos.isNotEmpty()) { "No photos selected" }
@@ -170,7 +175,13 @@ internal suspend fun shareSelectedPhotos(
             accountRef = accountRef,
             attachments =
                 photos.map { photo ->
-                    OutboundShareAttachment(photo.reference, photo.messageIdHex) { readPhoto(photo, source) }
+                    OutboundShareAttachment(
+                        reference = photo.reference,
+                        messageIdHex = photo.messageIdHex,
+                        attachmentIndex = photo.attachmentIndex,
+                        acquireHandoff = acquireHandoff?.let { acquire -> { readPhotoHandoff(photo, acquire) } },
+                        ownership = ownership(photo),
+                    ) { readPhoto(photo, source) }
                 },
             chooserTitle = chooserTitle,
             beforeLaunch = { requireSharedPhotosAvailable(unavailable()) },
@@ -181,6 +192,29 @@ internal suspend fun shareSelectedPhotos(
         throw sharedPhotosFailure(failure, if (settled) null else unavailable(), photos)
     }
 }
+
+/**
+ * [failure] of reading [photo], tagged with it, unless the disk is full: that is no fault of the photo, so it stays
+ * selected and the share names the missing space.
+ */
+private fun photoReadFailure(
+    photo: SharedMediaTile,
+    failure: Exception,
+): Exception = failure as? MarmotKitException.StorageFull ?: SharedPhotoReadException(photo, failure)
+
+/** Acquires [photo]'s handoff lease, tagging read failures with the photo so it can be deselected. */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun readPhotoHandoff(
+    photo: SharedMediaTile,
+    acquire: suspend (SharedMediaTile) -> OwnedAttachmentHandoff?,
+): OwnedAttachmentHandoff? =
+    try {
+        acquire(photo)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (failure: Exception) {
+        throw photoReadFailure(photo, failure)
+    }
 
 /** Cancels once the gallery lost the share, and fails while any selected photo is [unavailable]. */
 private fun requireSharedPhotosAvailable(unavailable: List<SharedMediaTile>?) {
@@ -199,7 +233,7 @@ private suspend fun readPhoto(
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (failure: Exception) {
-        throw SharedPhotoReadException(photo, failure)
+        throw photoReadFailure(photo, failure)
     }
 
 /**

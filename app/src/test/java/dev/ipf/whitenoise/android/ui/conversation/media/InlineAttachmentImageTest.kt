@@ -373,7 +373,7 @@ class InlineAttachmentImageTest {
     ) {
         InlineAttachmentImage(
             image,
-            InlineAnimationSource(identity, enabled, read),
+            InlineAnimationSource(identity, enabled, readLocalBytes = read),
             "GIF",
             ContentScale.Crop,
             Modifier.size(64.dp),

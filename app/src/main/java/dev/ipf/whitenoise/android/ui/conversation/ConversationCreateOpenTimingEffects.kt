@@ -27,6 +27,7 @@ internal fun ConversationCreateOpenTimingEffects(
     appState: WhiteNoiseAppState,
     composerGate: ComposerGate,
 ) {
+    val shownGate = controller.shownComposerGate(composerGate)
     var createOpenConversationTiming by remember(chatId) {
         mutableStateOf(ChatCreateOpenConversationTimingState())
     }
@@ -48,9 +49,9 @@ internal fun ConversationCreateOpenTimingEffects(
                 )
         }
     }
-    LaunchedEffect(chatId, composerGate, createOpenConversationTiming.frameReadyMarked) {
+    LaunchedEffect(chatId, shownGate, createOpenConversationTiming.frameReadyMarked) {
         if (!appState.hasActiveChatCreateOpenTiming()) return@LaunchedEffect
-        if (composerGate != ComposerGate.COMPOSER) return@LaunchedEffect
+        if (shownGate != ComposerGate.COMPOSER) return@LaunchedEffect
         val stage =
             chatCreateOpenConversationTimingStage(
                 createOpenConversationTiming,
@@ -65,8 +66,8 @@ internal fun ConversationCreateOpenTimingEffects(
                 )
         }
     }
-    LaunchedEffect(controller, composerGate) {
-        if (composerGate == ComposerGate.COMPOSER) {
+    LaunchedEffect(controller, shownGate) {
+        if (shownGate == ComposerGate.COMPOSER) {
             withFrameNanos { }
             controller.markComposerReadyForPresentationTiming()
         }

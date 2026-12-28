@@ -16,6 +16,12 @@ import dev.ipf.whitenoise.android.ui.common.GroupNameEmojiField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
+/** The name field accepts emoji only for an admin while no group change runs. */
+internal fun groupNameEmojiEditable(
+    canEdit: Boolean,
+    mutationInFlight: Boolean,
+): Boolean = canEdit && !mutationInFlight
+
 /** Group fields that share the settings footer's adaptive width and side insets. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable

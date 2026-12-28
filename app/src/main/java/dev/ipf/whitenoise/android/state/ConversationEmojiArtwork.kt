@@ -162,8 +162,13 @@ internal class ReceivedCodeTexts {
 
 /** Loaded rows whose text names a non-built-in code and whose own images could define it; built-ins always win. */
 internal fun ConversationController.emojiSourceRows(texts: ReceivedCodeTexts): List<EmojiSourceRow> {
+    val currentTimeline = timeline
+    if (!timelineMayContainEmojiSources) {
+        texts.endPass()
+        return emptyList()
+    }
     val rows =
-        timeline.mapNotNull { item ->
+        currentTimeline.mapNotNull { item ->
             val record = item.record
             val candidate =
                 record.messageIdHex !in deletedMessageIds &&

@@ -24,6 +24,15 @@ class ShortcodeComposerTest {
         assertNull(ShortcodeComposer.activeQuery(":pa", 4))
     }
 
+    /** The longest allowed query still opens, and an unbroken run past it never does (#6461). */
+    @Test
+    fun theLongestQueryOpensAndLongerRunsDoNot() {
+        val longest = "a".repeat(64)
+        assertEquals(ShortcodeComposer.ActiveQuery(0, longest), ShortcodeComposer.activeQuery(":$longest", 65))
+        assertNull(ShortcodeComposer.activeQuery(":" + "a".repeat(75_000), 75_001))
+        assertNull(ShortcodeComposer.activeQuery("a".repeat(75_000), 75_000))
+    }
+
     @Test
     fun insertionReplacesTheTokenAndKeepsTheRest() {
         val active = ShortcodeComposer.ActiveQuery(3, "pa")

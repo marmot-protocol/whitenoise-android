@@ -55,7 +55,7 @@ class LargeGroupInviteWarningScreenshotTest : ShotsComposeTest() {
                 Surface(Modifier.fillMaxSize()) {
                     GroupMembersReviewDialog(
                         appState = state,
-                        groups = listOf(MemberReviewGroup("garden", "Garden club")),
+                        groups = listOf(MemberReviewGroup("garden", "Garden club", colorSeed = "garden")),
                         members = listOf(RecipientSearch.Candidate("b".repeat(64), "Alice", "")),
                         busy = false,
                         onDismiss = {},

@@ -1,14 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
+import dev.ipf.whitenoise.android.state.StateRecords
 
 /** A received chat timeline record with [plaintext] and, when given, its already parsed [contentTokens]. */
 internal fun eventCardTimelineRecord(
@@ -17,42 +16,17 @@ internal fun eventCardTimelineRecord(
     timelineAt: ULong = 1uL,
     contentTokens: MarkdownDocumentFfi = EMPTY_MARKDOWN_DOCUMENT,
     deleted: Boolean = false,
-) = TimelineMessageRecordFfi(
-    agentItem = null,
-    agentItemFirstEventMissing = false,
-    clientToken = null,
+) = StateRecords.timelineRecord(
     messageIdHex = messageIdHex,
-    sourceMessageIdHex = null,
     direction = "received",
     groupIdHex = "g",
     sender = "s",
     plaintext = plaintext,
     contentTokens = contentTokens,
-    kind = 9uL,
-    tags = emptyList(),
     timelineAt = timelineAt,
     receivedAt = timelineAt,
-    replyToMessageIdHex = null,
-    replyPreview = null,
-    mediaJson = null,
-    media = emptyList(),
-    thread = null,
-    poll = null,
-    groupSystem = null,
-    hasReports = false,
-    edit = null,
     reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
     deleted = deleted,
-    deletionSource = DeletionSourceFfi.UNKNOWN,
-    deletedByMessageIdHex = null,
-    invalidationStatus = null,
-    sourceEpoch = null,
-    retentionSeconds = null,
-    retentionExpiresAt = null,
-    sticker = null,
-    importedFrom = null,
-    recipientConfirmed = false,
-    historyImportProvenance = null,
 )
 
 /** A one-paragraph Markdown document holding a `nostr:` URI for each of [bech32References]. */

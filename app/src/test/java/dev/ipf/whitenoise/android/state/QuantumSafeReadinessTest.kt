@@ -114,7 +114,7 @@ class QuantumSafeReadinessTest {
     @Test fun serializedReadinessCollectorSerializesOverlappingTriggers() =
         runBlocking {
             withTimeout(5_000L) {
-                val registry = startedLifecycleRegistry()
+                val owner = StartedLifecycleOwner()
                 val signals = MutableStateFlow(0L)
                 val firstStarted = CompletableDeferred<Unit>()
                 val releaseFirst = CompletableDeferred<Unit>()
@@ -132,7 +132,7 @@ class QuantumSafeReadinessTest {
                 val job =
                     launch {
                         collectSerializedQuantumSafeReadiness(
-                            lifecycle = registry,
+                            lifecycle = owner.lifecycle,
                             signalFlow = signals,
                             followEvents = { trigger ->
                                 firstStarted.await()
@@ -163,7 +163,7 @@ class QuantumSafeReadinessTest {
                 signals.value = 1L
                 releaseFirst.complete(Unit)
                 secondFinished.await()
-                registry.currentState = Lifecycle.State.DESTROYED
+                owner.lifecycle.currentState = Lifecycle.State.DESTROYED
                 job.cancelAndJoin()
                 assertEquals(1, maxConcurrent.get())
                 assertEquals(listOf(false, true), observed)
@@ -174,7 +174,7 @@ class QuantumSafeReadinessTest {
     @Test fun failedReadinessRefreshClearsPreviouslyReadyBadge() =
         runBlocking {
             withTimeout(5_000L) {
-                val registry = startedLifecycleRegistry()
+                val owner = StartedLifecycleOwner()
                 val signals = MutableStateFlow(0L)
                 val readyPublished = CompletableDeferred<Unit>()
                 val cleared = CompletableDeferred<Unit>()
@@ -189,7 +189,7 @@ class QuantumSafeReadinessTest {
                 val job =
                     launch {
                         collectSerializedQuantumSafeReadiness(
-                            lifecycle = registry,
+                            lifecycle = owner.lifecycle,
                             signalFlow = signals,
                             followEvents = {},
                             fetchStatus = { if (calls.incrementAndGet() == 1) readyStatus else null },
@@ -203,21 +203,15 @@ class QuantumSafeReadinessTest {
                 readyPublished.await()
                 signals.value = 1L
                 cleared.await()
-                registry.currentState = Lifecycle.State.DESTROYED
+                owner.lifecycle.currentState = Lifecycle.State.DESTROYED
                 job.cancelAndJoin()
                 assertEquals(listOf(true, false), observed)
             }
         }
 
-    private fun startedLifecycleRegistry(): LifecycleRegistry {
-        lateinit var registry: LifecycleRegistry
-        val owner =
-            object : LifecycleOwner {
-                override val lifecycle: Lifecycle get() = registry
-            }
-        registry = LifecycleRegistry(owner)
-        registry.currentState = Lifecycle.State.STARTED
-        return registry
+    /** The registry holds its owner only weakly, so each test keeps the owner for as long as it uses the lifecycle. */
+    private class StartedLifecycleOwner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.STARTED }
     }
 
     private fun slot(

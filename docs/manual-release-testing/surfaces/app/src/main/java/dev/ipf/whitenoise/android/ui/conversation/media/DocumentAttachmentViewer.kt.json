@@ -131,6 +131,16 @@
           "MED-056"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Document viewer Save finishes after the viewer closes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
+        "anchor": "actions::save",
+        "test_ids": [
+          "MED-108"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

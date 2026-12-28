@@ -31,10 +31,11 @@ internal fun copiedMessage(
     replacement: Person?,
     boundedText: Boolean = false,
     timeShiftMs: Long = 0L,
+    displayText: CharSequence? = message.text,
 ): NotificationCompat.MessagingStyle.Message =
     NotificationCompat.MessagingStyle
         .Message(
-            if (boundedText) boundedNotificationMessageText(message.text ?: "") else message.text,
+            if (boundedText) boundedNotificationMessageText(displayText ?: "") else displayText,
             message.timestamp + timeShiftMs,
             replacement ?: message.person,
         ).also { copy ->

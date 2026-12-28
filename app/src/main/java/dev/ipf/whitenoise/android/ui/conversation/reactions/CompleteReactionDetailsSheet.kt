@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ReactionDetailsState
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 
 /**
  * Owns an exact-message read for a chat bubble's or group activity's details sheet, opened on [initialEmoji], clearing
@@ -70,7 +70,7 @@ internal fun CompleteReactionDetailsSheet(
             initialEmoji = initialEmoji,
             summaryClearance = summaryClearance,
             horizontalAlignment = horizontalAlignment,
-            allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) },
+            allowRemoteAvatarFetch = { sender -> !controller.remotePictureBlockedFor(sender) },
         )
     }
 }

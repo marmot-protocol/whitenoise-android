@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "fun TerminalGroupComposerNotice(",
         "test_ids": [
-          "GRP-057"
+          "GRP-057",
+          "SET-138"
         ]
       },
       {
@@ -21,14 +22,6 @@
       }
     ],
     "settings_controls": [
-      {
-        "surface": "Chat upgrade — dismiss",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
-        "anchor": "R.string.dismiss",
-        "test_ids": [
-          "GRP-057"
-        ]
-      },
       {
         "surface": "Chat upgrade — group upgrade dismiss message",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
@@ -54,6 +47,22 @@
         ]
       },
       {
+        "surface": "Chat upgrade — group upgrade dismissed notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.group_upgrade_dismissed_notice",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "Chat upgrade — group upgrade missing title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.group_upgrade_missing_title",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
         "surface": "Chat upgrade — group upgrade missing",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "R.string.group_upgrade_missing",
@@ -67,6 +76,15 @@
         "anchor": "R.string.group_upgrade_pending",
         "test_ids": [
           "GRP-057"
+        ]
+      },
+      {
+        "surface": "Chat upgrade — stop waiting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.group_upgrade_stop_waiting",
+        "test_ids": [
+          "GRP-057",
+          "SET-138"
         ]
       }
     ]

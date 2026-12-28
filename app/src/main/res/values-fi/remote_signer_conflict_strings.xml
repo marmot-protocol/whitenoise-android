@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_signer_error_account_bound">Tämä tili on jo yhdistetty toiseen allekirjoittajaan tällä laitteella.</string>
+    <string name="remote_signer_error_client_key_in_use">Tämä yhteys on jo käytössä tällä laitteella. Aloita alusta uudella linkillä allekirjoittajastasi.</string>
+</resources>

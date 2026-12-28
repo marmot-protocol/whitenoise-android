@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.whitenoise.android.core.GroupProjector
 
 /**
  * Restores this account's source avatar identity before MDK's selected display URL/hash rewrite.
@@ -31,6 +32,24 @@ internal fun WhiteNoiseAppState.currentGroupAvatarItem(
         ?.takeIf { accountRef != null && it.boundAccountRef == accountRef }
         ?.currentGroupAvatarItem(groupIdHex)
 }
+
+/**
+ * Seed of the color behind an open conversation's initials, matching its chat row: [avatarAccount], else MDK's
+ * [selectedPeer] while the members of an unnamed direct chat are still loading, else the group.
+ */
+internal fun chatColorSeed(
+    group: AppGroupRecordFfi,
+    avatarAccount: String?,
+    selectedPeer: String?,
+    memberCount: Int,
+): String =
+    avatarAccount
+        ?: selectedPeer?.takeIf { it.isNotBlank() && GroupProjector.lendsPeerAvatar(group, memberCount) }
+        ?: group.groupIdHex
+
+/** Seed of the color behind this conversation's initials, the same one its chat row uses. */
+internal val ConversationController.avatarColorSeed: String
+    get() = chatColorSeed(group, avatarAccount, window.header?.selected?.peerId, memberCount)
 
 /** Keeps retry admission at the existing controller boundary. */
 internal fun WhiteNoiseAppState.requestProfileGroupMembers(

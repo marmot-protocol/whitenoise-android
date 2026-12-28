@@ -35,6 +35,7 @@ internal fun SmartFolderAddFilter(
     onDismiss: () -> Unit,
     onDone: (SmartFolderFilter.Condition) -> Unit,
     firstFilter: Boolean = false,
+    pendingSendsHydrated: Boolean = false,
 ) {
     var field by rememberSaveable { mutableStateOf<FolderField?>(null) }
     val selected = field
@@ -65,6 +66,7 @@ internal fun SmartFolderAddFilter(
                 onDismiss = onDismiss,
                 onRemove = null,
                 onDone = onDone,
+                pendingSendsHydrated = pendingSendsHydrated,
             )
         }
     }

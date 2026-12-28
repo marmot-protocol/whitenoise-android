@@ -6,15 +6,25 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.agent.prependAgentMention
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
-/** Checks the captured target before a new admission. Retries first recover any existing ownership. */
+/**
+ * Checks the captured target before a new admission. Retries first recover any existing ownership.
+ * [handover] is claimed after every other check, so Paste or Cancel wins until the MDK send call itself.
+ */
 internal suspend fun MarmotInterface.admitDetachedDictationText(
-    request: ConversationDictationSendRequest,
+    handover: DetachedDictationHandover,
     text: String,
-    clientToken: String,
-    probeExistingAdmission: Boolean,
     targetStillCurrent: suspend () -> Boolean,
 ): SendSummaryFfi? {
+    val request = handover.request
+    val clientToken = handover.clientToken
+    val probeExistingAdmission = handover.claimed
     val recovered =
         if (probeExistingAdmission) recoveredLocalSend(request.accountRef, request.groupIdHex, clientToken) else null
     if (recovered != null) return recovered
@@ -26,7 +36,7 @@ internal suspend fun MarmotInterface.admitDetachedDictationText(
                 val replyOk = storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
                 selected.draft?.mediaAttachments.isNullOrEmpty() && replyOk
             } == true
-    return if (canAdmit && targetStillCurrent()) {
+    return if (canAdmit && targetStillCurrent() && handover.claim()) {
         sendComposerTextWithToken(
             account = request.accountRef,
             group = request.groupIdHex,
@@ -37,6 +47,38 @@ internal suspend fun MarmotInterface.admitDetachedDictationText(
         )
     } else {
         null
+    }
+}
+
+/**
+ * One detached dictation's client token and its handover, which happens at most once across every retry.
+ *
+ * The first MDK send call may already own the message when it fails, so from [claim] on the send only finishes
+ * or recovers, and Paste and Cancel stay off. Before it, a retry starts over as if nothing had been sent.
+ */
+internal class DetachedDictationHandover private constructor(
+    val request: ConversationDictationSendRequest,
+    private val owner: CoroutineContext,
+) {
+    val clientToken: String = UUID.randomUUID().toString()
+
+    @Volatile
+    var claimed = false
+        private set
+
+    /** Asks the dictation on its own thread, where Paste and Cancel compete for the same claim. */
+    suspend fun claim(): Boolean {
+        if (!claimed) withContext(owner) { claimed = request.beginDispatch() }
+        return claimed
+    }
+
+    companion object {
+        /** Binds the claim to the calling coroutine's dispatcher, the dictation controller's own. */
+        suspend fun of(request: ConversationDictationSendRequest) =
+            DetachedDictationHandover(
+                request,
+                currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext,
+            )
     }
 }
 

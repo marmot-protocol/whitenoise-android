@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 
@@ -86,7 +87,7 @@ internal fun rememberWorkingAgentTurns(
                 mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current)
             }
         }.value
-    val canSendControls = controller.canSendMessages && !controller.group.pendingConfirmation
+    val canSendControls = controller.canSendAgentControl && !controller.group.pendingConfirmation
     return rememberEqualInstance(composerStopTurns(merged, canSendControls))
 }
 

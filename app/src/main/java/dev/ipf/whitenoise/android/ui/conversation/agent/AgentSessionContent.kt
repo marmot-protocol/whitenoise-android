@@ -59,6 +59,7 @@ internal fun AgentSessionContent(
                 // Each setting already animates its height. An outer size tween would lag behind it.
                 AgentSessionControls(
                     session,
+                    item.sessionCanSend,
                     actions.copy(enabled = expanded && actions.enabled),
                     Modifier.padding(horizontal = WhiteNoiseSpacing.Related),
                 )
@@ -69,11 +70,13 @@ internal fun AgentSessionContent(
 
 /**
  * Lists the new-session button, each setting, the agent's own actions and its slash-command help, with requests
- * disabled while the viewer cannot send.
+ * disabled while the viewer cannot send. Settings and New session act on the current session item whatever its state
+ * (D-175, D-190); without [sessionCanSend] only own actions stay disabled.
  */
 @Composable
 private fun AgentSessionControls(
     session: AgentItemBody.Session,
+    sessionCanSend: Boolean,
     actions: AgentItemActions,
     modifier: Modifier,
 ) {
@@ -81,6 +84,7 @@ private fun AgentSessionControls(
     val rights = session.rights
     val viewer = actions.viewerPubkeyHex
     val canPrompt = actions.canSend && rights.allowsPrompt(viewer)
+    val canRunOwnActions = canPrompt && sessionCanSend
     Column(modifier.fillMaxWidth()) {
         AgentRequestStatusLabel(actions)
         // Settings read as rows with their current value; the session's actions follow as buttons.
@@ -96,8 +100,8 @@ private fun AgentSessionControls(
         }
         session.actions.forEach { action ->
             TextButton(
-                enabled = canPrompt,
-                onClick = { if (canPrompt) actions.onSend(AgentRequest.Own(action.id, action.label)) },
+                enabled = canRunOwnActions,
+                onClick = { if (canRunOwnActions) actions.onSend(AgentRequest.Own(action.id, action.label)) },
             ) {
                 Text(action.label)
             }
@@ -114,30 +118,34 @@ private fun AgentSessionControls(
 internal val AgentSessionSetting.needsPath: Boolean
     get() = options.isEmpty() && (id == "folder" || id == "cwd")
 
-/** The choice list follows the current session, even when choices arrive while it is open. */
+/**
+ * The choice list follows the current session, even when choices arrive while it is open. A typed path outlives the
+ * closed row, so a request the send step refuses can be corrected by opening the setting again.
+ */
 @Composable
 internal fun AgentSessionSettingControl(
     setting: AgentSessionSetting,
     actions: AgentItemActions,
 ) {
     var expanded by rememberSaveable(setting.id) { mutableStateOf(false) }
+    val input = remember(setting.id, setting.value) { TextFieldState(initialText = setting.value.orEmpty()) }
     AgentSessionSettingRow(setting, expanded, actions.canSend) { expanded = !expanded }
     val apply: (String) -> Unit = { value ->
         if (expanded && actions.canSend) {
             expanded = false
-            actions.onSend(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+            actions.onSend(AgentRequest.Set(setting.id, value, setting.requestSummary(value)))
         }
     }
     AgentActivityDetailsReveal(expanded, rememberAgentDisclosure(setting.id, expanded)) { modifier ->
         Column(modifier) {
             if (setting.needsPath) {
-                AgentSessionSettingInput(setting, expanded && actions.canSend, apply)
+                AgentSessionSettingInput(setting, input, expanded && actions.canSend, apply)
             } else {
                 setting.choiceNotice?.let { AgentSessionHelp(stringResource(it)) }
                 Column(Modifier.selectableGroup()) {
                     setting.options.forEach { value ->
                         WhiteNoiseChoiceRow(
-                            title = value,
+                            title = setting.displayOption(value),
                             selected = value == setting.value,
                             onClick = { apply(value) },
                             enabled = actions.canSend && value != setting.value,
@@ -179,7 +187,7 @@ private fun AgentSessionSettingRow(
                 color =
                     if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            setting.value?.let { value ->
+            setting.displayValue?.let { value ->
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium,
@@ -194,14 +202,14 @@ private fun AgentSessionSettingRow(
 /** Material's two-line list row height for a setting and its value. */
 private val AgentSettingRowMinHeight = 56.dp
 
-/** Free-text editor for a setting, enabling Apply only for a non-blank value that differs from the current one. */
+/** Edits [input] as free text, enabling Apply only for a non-blank value that differs from the current one. */
 @Composable
 private fun AgentSessionSettingInput(
     setting: AgentSessionSetting,
+    input: TextFieldState,
     enabled: Boolean,
     onApply: (String) -> Unit,
 ) {
-    val input = remember(setting.id, setting.value) { TextFieldState(initialText = setting.value.orEmpty()) }
     val value = input.text.toString().trim()
     WhiteNoiseTextField(
         state = input,

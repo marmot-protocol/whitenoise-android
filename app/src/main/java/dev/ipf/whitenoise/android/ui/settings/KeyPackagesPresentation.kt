@@ -15,6 +15,9 @@ internal data class DeviceSecurityReadOutcome(
     val failed: Boolean,
 )
 
+/** The outcome of asking about a device that has no status, which is all a screen without an account can know. */
+internal val NoDeviceStatus = DeviceSecurityReadOutcome(status = null, failed = false)
+
 /**
  * Reads device security status without retaining stale slots if a refresh fails: on failure or unexpected
  * disappearance of previously loaded slots, clears slots and marks [DeviceSecurityReadOutcome.failed].

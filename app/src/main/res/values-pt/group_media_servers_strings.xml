@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_media_servers">Servidores de mídia</string>
+    <plurals name="group_media_server_count">
+        <item quantity="one">%1$d servidor</item>
+        <item quantity="other">%1$d servidores</item>
+    </plurals>
+    <string name="group_media_servers_none">Nenhum</string>
+    <string name="group_media_servers_intro">Mídias criptografadas são enviadas a estes servidores em ordem.</string>
+    <string name="group_media_servers_tap_to_load">Servidores personalizados carregam só ao tocar.</string>
+    <string name="group_media_servers_section">Servidores</string>
+    <string name="group_media_server_number">Servidor %1$d</string>
+    <string name="group_media_servers_text_only">Este grupo foi criado sem servidores de mídia, portanto não pode compartilhar fotos nem arquivos.</string>
+    <string name="group_media_servers_empty">Nenhum servidor de mídia configurado.</string>
+    <string name="group_media_servers_admin_title">Administradores controlam estes servidores</string>
+    <string name="group_media_servers_member_detail">Apenas administradores podem alterar os servidores de mídia.</string>
+    <string name="group_media_servers_edit">Editar servidores</string>
+    <string name="group_media_servers_address">Endereço do servidor</string>
+    <string name="group_media_servers_add">Adicionar servidor</string>
+    <string name="group_media_servers_remove">Remover servidor %1$d</string>
+    <string name="group_media_servers_use_defaults">Usar servidores padrão</string>
+    <string name="group_media_servers_limit">Até 16 servidores</string>
+    <string name="group_media_servers_last">Um grupo precisa de pelo menos um servidor</string>
+    <string name="group_media_servers_saving">Salvando…</string>
+    <string name="group_media_servers_error_https">Use um endereço https://</string>
+    <string name="group_media_servers_error_invalid">Digite um endereço de servidor válido</string>
+    <string name="group_media_servers_error_duplicate">Este servidor já está na lista</string>
+    <string name="group_media_servers_announced_added">Servidor %1$s adicionado</string>
+    <string name="group_media_servers_announced_removed">Servidor %1$s removido</string>
+    <string name="group_media_servers_confirm_title">Atualizar servidores de mídia?</string>
+    <string name="group_media_servers_confirm_message">Vale apenas para novas mídias. As existentes permanecem onde estão.</string>
+    <string name="group_media_servers_confirm_added">Adicionados: %1$s</string>
+    <string name="group_media_servers_confirm_removed">Removidos: %1$s</string>
+    <string name="group_media_servers_confirm_reordered">Ordem dos servidores atualizada. Os envios tentarão os servidores na nova ordem.</string>
+    <string name="group_media_servers_refused">Um endereço de servidor não foi aceito. Verifique o endereço https:// e tente novamente.</string>
+    <string name="toast_couldnt_update_group_media_servers">Não foi possível atualizar os servidores de mídia</string>
+    <string name="explanation_chat_info_media_servers">Veja ou altere os servidores Blossom que armazenam as mídias criptografadas deste grupo.</string>
+</resources>

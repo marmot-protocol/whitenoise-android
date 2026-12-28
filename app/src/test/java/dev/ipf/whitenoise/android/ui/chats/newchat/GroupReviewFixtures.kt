@@ -81,7 +81,7 @@ internal fun ComposeContentTestRule.showGroupMembersReview(
                     onBack = {},
                     onConfirm = onConfirm,
                     confirmLabel = "Add member",
-                    reviewGroup = MemberReviewGroup("garden", "Garden club", image = groupImage),
+                    reviewGroup = MemberReviewGroup("garden", "Garden club", image = groupImage, colorSeed = "garden"),
                     initialAdminIds = admins.toSet(),
                     onInitialAdminChange = { person, admin ->
                         if (admin) admins.add(person.accountIdHex) else admins.remove(person.accountIdHex)

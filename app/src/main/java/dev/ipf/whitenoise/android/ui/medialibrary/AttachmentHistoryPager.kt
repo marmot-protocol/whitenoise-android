@@ -14,7 +14,7 @@ import java.io.IOException
 /**
  * Shared serialization, typed native handle ownership, range restoration, and terminal disposal for
  * [AccountAttachmentPager] and [GroupAttachmentPager]. Subclasses own their Compose state, batching,
- * [keepBaselineOnAdditions], and [holdDuringChange] policies.
+ * [keepBaselineOnAdditions], and [heldRowChanges] policies.
  */
 internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoCloseable, E, K : Any>(
     private val isCurrent: () -> Boolean,
@@ -23,12 +23,14 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     private val readPage: suspend (C?) -> AttachmentPageOutcome<C, V, E>,
     private val readVersion: suspend () -> V,
     initialRestoreCount: Int = 0,
+    initialRestoreThrough: K? = null,
+    initialRestoreLimit: Int? = null,
 ) : AutoCloseable {
     /** Retains the prior baseline across an additions refresh so a racing deletion stops tail-seeking. */
     protected open val keepBaselineOnAdditions: Boolean = false
 
-    /** Holds the previously published rows on screen while a change reread rebuilds the loaded range. */
-    protected open val holdDuringChange: Boolean = false
+    /** Changes that can be reread while keeping the previously published rows on screen. */
+    protected open val heldRowChanges: Set<AttachmentHistoryChangeFfi> = emptySet()
 
     /** Optional per-entry admission filter applied inside [readNext] while cleanup owns the page handles. */
     protected open val admitsEntry: (E) -> Boolean = { true }
@@ -39,9 +41,18 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     private var closed = false
     private var busy = false
     private var holding = false
-    private var restoreThrough: K? = null
+    private val keepRowsOnRestart: Boolean
+        get() = holding && AttachmentHistoryChangeFfi.RESTART_REQUIRED in heldRowChanges
+    private var restoreThrough = initialRestoreThrough
     private var restoreCount = initialRestoreCount.coerceAtLeast(0)
+    private var restoreLimit = initialRestoreLimit
     private var retryProbe = false
+    private val hasPendingRestore: Boolean
+        get() = restoreThrough != null || restoreCount > 0
+
+    /** Changes when the screen must discard projections of the previously published rows. */
+    protected var projectionGeneration = 0
+        private set
 
     /** Working pagination state; assigning publishes immediately unless [holding] is active. */
     protected var work = AttachmentPageState<E>(resuming = initialRestoreCount > 0)
@@ -50,7 +61,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
             if (!holding) publishState()
         }
 
-    /** Probes the change token, rebuilding the loaded range after native additions or invalidation. */
+    /** Probes for changes and completes any interrupted restoration. */
     suspend fun refresh() =
         operation {
             val previous = baseline
@@ -63,12 +74,17 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
                 retryProbe = false
                 if (change != AttachmentHistoryChangeFfi.UNCHANGED) {
                     val additions = change == AttachmentHistoryChangeFfi.ADDITIONS
-                    restoreThrough = if (additions) work.entries.lastOrNull()?.let(slotKey) else null
-                    restoreCount = work.entries.size
-                    if (holdDuringChange) holding = true
-                    clearCollection(keepBaseline = keepBaselineOnAdditions && additions)
-                    restoreRange()
+                    if (!hasPendingRestore) {
+                        restoreThrough = if (additions) work.entries.lastOrNull()?.let(slotKey) else null
+                        restoreCount = work.entries.size
+                        restoreLimit = null
+                    } else if (!additions) {
+                        restoreThrough = null
+                    }
+                    holding = change in heldRowChanges
+                    clearCollection(keepBaseline = keepBaselineOnAdditions && additions, additions = additions)
                 }
+                if (change != AttachmentHistoryChangeFfi.UNCHANGED || hasPendingRestore) restoreRange()
             }
         }
 
@@ -78,7 +94,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
             refresh()
         } else {
             operation {
-                if (restoreThrough != null || restoreCount > 0) {
+                if (hasPendingRestore) {
                     restoreRange()
                 } else if (!work.initialized || work.hasMore) {
                     readStep()
@@ -150,7 +166,6 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
         val restart: suspend () -> Unit = {
             checkCurrent()
             restoreThrough = null
-            restoreCount = 0
             clearCollection()
             if (!restartAllowed) throw IOException("Attachment history changed during refresh")
             readNext(restartAllowed = false)
@@ -179,7 +194,11 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
                 check(read.hasMore == (read.nextCursor != null)) { "Invalid attachment page continuation" }
                 cursor?.close()
                 cursor = read.nextCursor
-                if (destructive) restoreThrough = null
+                if (destructive) {
+                    restoreThrough = null
+                    projectionGeneration++
+                    holding = keepRowsOnRestart
+                }
                 if (!work.initialized) {
                     baseline?.close()
                     baseline = read.version
@@ -202,18 +221,23 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
     /** Publishes [work] to the subclass's Compose state. */
     protected abstract fun publishState()
 
-    /** Rereads from the head until [restoreThrough] reappears, [restoreCount] rows load, or history ends. */
+    /** Rereads the prior range up to its tail, the restore budget, or the end of local history. */
     private suspend fun restoreRange() {
         do {
             readStep()
             val target = restoreThrough
             val restored =
-                if (target != null) work.entries.any { slotKey(it) == target } else work.entries.size >= restoreCount
+                if (target != null) {
+                    work.entries.any { slotKey(it) == target } || restoreLimit?.let { work.entries.size >= it } == true
+                } else {
+                    work.entries.size >= restoreCount
+                }
             if (restored || !work.hasMore) {
                 restoreThrough = null
                 restoreCount = 0
+                restoreLimit = null
             }
-        } while (restoreThrough != null || restoreCount > 0)
+        } while (hasPendingRestore)
         holding = false
         work = work.copy(resuming = false)
     }
@@ -224,6 +248,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
         mutex.withLock {
             if (closed || !isCurrent()) return@withLock
             val fail = { failure: AccountAttachmentFailure ->
+                if (holding) projectionGeneration++
                 holding = false
                 if (!closed && isCurrent()) work = work.copy(loading = false, failure = failure, resuming = false)
             }
@@ -242,6 +267,7 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
             } finally {
                 busy = false
                 if (holding) {
+                    projectionGeneration++
                     holding = false
                     publishState()
                 }
@@ -250,14 +276,21 @@ internal abstract class AttachmentHistoryPager<C : AutoCloseable, V : AutoClosea
         }
 
     /** Drops rows and cursor, optionally retaining a baseline witness until the replacement head arrives. */
-    private fun clearCollection(keepBaseline: Boolean = false) {
+    private fun clearCollection(
+        keepBaseline: Boolean = false,
+        additions: Boolean = false,
+    ) {
         cursor?.close()
         cursor = null
         if (!keepBaseline) {
             baseline?.close()
             baseline = null
         }
-        work = AttachmentPageState(batches = work.batches)
+        if (!additions) {
+            projectionGeneration++
+            holding = keepRowsOnRestart
+        }
+        work = AttachmentPageState(batches = work.batches, resuming = work.resuming)
     }
 }
 

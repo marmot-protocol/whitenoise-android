@@ -9,12 +9,15 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import dev.ipf.whitenoise.android.core.ChatListMessageSearch
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private const val SEARCH_MENTION_NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
 
 class ChatRowNativeProjectionTest {
     /** Native draft text overrides stale Android-owned draft state. */
@@ -185,6 +188,80 @@ class ChatRowNativeProjectionTest {
             "ask @Sam today",
             spanResolved.text.substring(spanResolved.highlightStart, spanResolved.highlightEnd),
         )
+    }
+
+    /** A search window crossing a parsed mention preserves its label, fallback and query highlight. */
+    @Test fun searchResultRestoresLeftClippedParsedMention() {
+        val needle = "mention snippet verification ping"
+        val body = "@$SEARCH_MENTION_NPUB $needle"
+        val result = mentionSearchResult(body, needle, parsedSearchMention(SEARCH_MENTION_NPUB))
+        val pending = abbreviatedPendingSnippet(result.snippet, result.mentionBech32s)
+        val resolved = resolveSearchResultMention(result)
+
+        assertEquals("@Sam $needle", resolved.text)
+        assertEquals("@npub180c... $needle", pending.text)
+        assertEquals(needle, resolved.text.substring(resolved.highlightStart, resolved.highlightEnd))
+        assertEquals(needle, pending.text.substring(pending.highlightStart, pending.highlightEnd))
+    }
+
+    /** Left clipping preserves the ellipsis and maps matched accents and supplementary text in UTF-16. */
+    @Test fun searchResultRetainsLeadingEllipsisAndExactUnicodeHighlight() {
+        val matchedText = "Écho 🦊 bientôt"
+        val body = "Préface 🐾\n@$SEARCH_MENTION_NPUB  $matchedText au refuge"
+        val result = mentionSearchResult(body, "écho 🦊 bientôt")
+        val resolved = resolveSearchResultMention(result)
+
+        assertEquals("\u2026@Sam $matchedText au refuge", resolved.text)
+        assertEquals(6, resolved.highlightStart)
+        assertEquals(matchedText, resolved.text.substring(resolved.highlightStart, resolved.highlightEnd))
+    }
+
+    /** Unparsed literals and non-picker-shaped references cannot widen the snippet. */
+    @Test fun searchResultKeepsOriginalWindowForIneligibleMentions() {
+        val needle = "mention snippet verification ping"
+        val body = "@$SEARCH_MENTION_NPUB $needle"
+        val code = MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", body)
+        val otherMention = parsedSearchMention("npub1" + "q".repeat(58))
+        val embedded = "email$body"
+        val uppercase = "@NPUB1${SEARCH_MENTION_NPUB.removePrefix("npub1")} $needle"
+        val cases =
+            listOf(
+                body to listOf(code),
+                body to listOf(otherMention),
+                embedded to emptyList(),
+                uppercase to emptyList(),
+            )
+
+        for ((text, blocks) in cases) {
+            val result = mentionSearchResult(text, needle, *blocks.toTypedArray())
+            assertEquals(ChatListMessageSearch.buildSnippet(text, needle), result.snippet)
+        }
+    }
+
+    /** Admits a timeline fixture through the same query that supplies actual search rows. */
+    private fun mentionSearchResult(
+        text: String,
+        needle: String,
+        vararg blocks: MarkdownBlockFfi,
+    ): GlobalSearchResult {
+        val tokens = MarkdownDocumentFfi(blocks.toList(), truncated = false, blankLinesBefore = ByteArray(blocks.size))
+        val record =
+            GlobalSearchTestFixtures.record(group = "group-1", id = "mention", at = 1_700_000_000uL, text = text).copy(
+                contentTokens = tokens,
+            )
+        return checkNotNull(GlobalSearchResultsQuery(needle).admit(record, hiddenIds = { emptySet() }, nowMillis = 0L))
+    }
+
+    /** Models one profile reference returned by the SDK's Markdown parser. */
+    private fun parsedSearchMention(npub: String): MarkdownBlockFfi {
+        val reference = MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, npub)
+        return MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.NostrMention(reference)))
+    }
+
+    /** Resolves the selected result snippet using the mention ranges used by the row. */
+    private fun resolveSearchResultMention(result: GlobalSearchResult): SnippetHighlight {
+        val mentions = searchSnippetMentions(result.snippet.text, result.mentionBech32s) { "sam-hex" }
+        return resolveSearchSnippetMentions(result.snippet, mentions) { "Sam" }
     }
 
     /** Prose and details mentions resolve via MDK tokens while fenced code-block mentions stay raw. */

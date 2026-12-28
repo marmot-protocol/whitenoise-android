@@ -7,7 +7,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -18,6 +17,7 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mentionDisplayNameFor
 import dev.ipf.whitenoise.android.state.resolveNotificationPreviewText
@@ -227,7 +227,7 @@ class ProfileReferencePresentationCoverageTest {
         val unknownNpub = "npub1" + "z".repeat(58)
         val note = MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, "note1" + "q".repeat(58))
         val parsed =
-            MarkdownDocumentFfi(
+            mdDoc(
                 blocks =
                     listOf(
                         MarkdownBlockFfi.Paragraph(
@@ -252,8 +252,6 @@ class ProfileReferencePresentationCoverageTest {
                         ),
                         MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", MEMBER_NPROFILE),
                     ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
             )
         val rendered =
             messageDetailsContentText(
@@ -305,7 +303,7 @@ class ProfileReferencePresentationCoverageTest {
 
         val longChunk = "x".repeat(20_000)
         val longDocument =
-            MarkdownDocumentFfi(
+            mdDoc(
                 blocks =
                     listOf(
                         MarkdownBlockFfi.Paragraph(
@@ -321,8 +319,6 @@ class ProfileReferencePresentationCoverageTest {
                         MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(longChunk))),
                         MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("$longChunk-TAIL"))),
                     ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
             )
         val longRendered = messageDetailsContentText(detailsRecord("raw", longDocument), "Poll", ::detailsMentionName)
         assertTrue(longRendered.text.startsWith("Line one\nLine two @Alice\n\n"))
@@ -332,11 +328,7 @@ class ProfileReferencePresentationCoverageTest {
     /** Message Details falls back to full plaintext when sibling caps would elide content or project blank. */
     @Test fun messageDetailsPreservesTailPastSiblingCapsAndThematicBreakOnlyMessages() {
         val manyParagraphs =
-            MarkdownDocumentFfi(
-                blocks = (1..300).map { MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Paragraph $it"))) },
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-            )
+            mdDoc(blocks = (1..300).map { MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Paragraph $it"))) })
         val manyParagraphsPlaintext = (1..300).joinToString("\n\n") { "Paragraph $it" }
         val renderedParagraphs =
             messageDetailsContentText(
@@ -354,11 +346,7 @@ class ProfileReferencePresentationCoverageTest {
                 }
             }
         val manyLinesDoc =
-            MarkdownDocumentFfi(
-                blocks = listOf(MarkdownBlockFfi.Paragraph(manyLinesInlines)),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-            )
+            mdDoc(mdParagraph(manyLinesInlines))
         val manyLinesPlaintext = (1..300).joinToString("\n") { "Line $it" }
         val renderedLines =
             messageDetailsContentText(
@@ -369,11 +357,7 @@ class ProfileReferencePresentationCoverageTest {
         assertTrue(renderedLines.text.endsWith("Line 300"))
 
         val thematicOnly =
-            MarkdownDocumentFfi(
-                blocks = listOf(MarkdownBlockFfi.ThematicBreak),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-            )
+            mdDoc(blocks = listOf(MarkdownBlockFfi.ThematicBreak))
         val renderedThematic =
             messageDetailsContentText(
                 record = detailsRecord(plaintext = "---", tokens = thematicOnly),
@@ -464,26 +448,20 @@ class ProfileReferencePresentationCoverageTest {
             else -> null
         }
 
+    /** Keeps message metadata fixed while varying the body and its supplied tokens. */
     private fun detailsRecord(
         plaintext: String,
         tokens: MarkdownDocumentFfi,
         kind: ULong = 9uL,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = StateRecords.messageRecord(
         messageIdHex = "aa".repeat(32),
-        direction = "received",
         groupIdHex = "bb".repeat(32),
         sender = "cc".repeat(32),
         plaintext = plaintext,
         contentTokens = tokens,
         kind = kind,
-        tags = emptyList(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
         recordedAt = 1_800_000_000uL,
         receivedAt = 1_800_000_000uL,
-        sticker = null,
     )
 
     /** Uses the existing published MDK identity vectors; AST construction is not native parsing evidence. */

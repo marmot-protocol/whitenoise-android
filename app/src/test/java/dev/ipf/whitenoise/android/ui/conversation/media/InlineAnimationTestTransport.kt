@@ -55,3 +55,13 @@ internal fun showInlineTestConversation(
         .apply { isAccessible = true }
         .invoke(state, visibility)
 }
+
+/** Makes the chat the place where attachments open, as the app shell does while the transcript is on screen. */
+internal fun openInlineTestChat(state: dev.ipf.whitenoise.android.state.WhiteNoiseAppState) =
+    state.attachmentOpens.setDestination(
+        dev.ipf.whitenoise.android.state.AttachmentOpenDestination(
+            accountRef = dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.ACCOUNT,
+            groupIdHex = dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.GROUP,
+            navigationGeneration = 1L,
+        ),
+    )

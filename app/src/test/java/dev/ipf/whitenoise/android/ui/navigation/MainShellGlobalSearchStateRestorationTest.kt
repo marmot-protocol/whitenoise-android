@@ -57,7 +57,7 @@ class MainShellGlobalSearchStateRestorationTest {
             requireNotNull(holder).update { it.copy(query = "home", folderFilters = setOf("saved")) }
         }
         composeRule.runOnIdle {
-            home = requireNotNull(holder).scopedState
+            home = requireNotNull(holder).scopedState()
             requireNotNull(holder).beginConversationSearch(
                 "group",
                 requireNotNull(home).copy(isOpen = true, query = "chat", folderFilters = emptySet()),
@@ -66,11 +66,11 @@ class MainShellGlobalSearchStateRestorationTest {
         }
         restoration.emulateSavedInstanceStateRestore()
         composeRule.runOnIdle {
-            assertEquals("chat", requireNotNull(holder).scopedState.query)
+            assertEquals("chat", requireNotNull(holder).scopedState().query)
             assertEquals("group", requireNotNull(holder).conversationReturn?.groupId)
             assertEquals("saved", requireNotNull(holder).finishConversationSearch()?.previousFolderId)
         }
-        composeRule.runOnIdle { assertEquals(home, requireNotNull(holder).scopedState) }
+        composeRule.runOnIdle { assertEquals(home, requireNotNull(holder).scopedState()) }
         composeRule.runOnIdle {
             requireNotNull(holder).beginConversationSearch("group", requireNotNull(home).copy(isOpen = true), null)
         }
@@ -99,11 +99,11 @@ class MainShellGlobalSearchStateRestorationTest {
         composeRule.runOnIdle {
             val owner = requireNotNull(holder)
             owner.update { it.copy(isOpen = true, query = "alice") }
-            assertTrue(owner.recents.record(owner.scopedState.accountScopeToken, chat))
+            assertTrue(owner.recents.record(owner.scopedState().accountScopeToken, chat))
         }
         composeRule.runOnIdle {
             val owner = requireNotNull(holder)
-            assertTrue(owner.beginConversationSearch("group", owner.scopedState.copy(query = "inside"), null))
+            assertTrue(owner.beginConversationSearch("group", owner.scopedState().copy(query = "inside"), null))
         }
         composeRule.runOnIdle {
             val owner = requireNotNull(holder)
@@ -111,11 +111,11 @@ class MainShellGlobalSearchStateRestorationTest {
         }
         composeRule.runOnIdle {
             val owner = requireNotNull(holder)
-            assertEquals("Back restores the active search", "alice", owner.scopedState.query)
+            assertEquals("Back restores the active search", "alice", owner.scopedState().query)
             assertEquals(listOf(chat), owner.recents.entries)
         }
         val personal = requireNotNull(holder)
-        val personalToken = personal.scopedState.accountScopeToken
+        val personalToken = personal.scopedState().accountScopeToken
         composeRule.runOnIdle { account.value = "work" }
         composeRule.runOnIdle {
             val work = requireNotNull(holder)
@@ -124,7 +124,7 @@ class MainShellGlobalSearchStateRestorationTest {
             personal.recents.record(personalToken, profile)
             assertFalse(work.recents.record(personalToken, profile))
             assertTrue(work.recents.entries.isEmpty())
-            assertTrue(work.recents.record(work.scopedState.accountScopeToken, profile))
+            assertTrue(work.recents.record(work.scopedState().accountScopeToken, profile))
         }
         restoration.emulateSavedInstanceStateRestore()
         composeRule.runOnIdle {
@@ -144,7 +144,7 @@ class MainShellGlobalSearchStateRestorationTest {
         val chat = GlobalSearchRecent.Chat("group")
         composeRule.runOnIdle {
             val state = requireNotNull(holder)
-            state.recents.record(state.scopedState.accountScopeToken, chat)
+            state.recents.record(state.scopedState().accountScopeToken, chat)
         }
         restoration.emulateSavedInstanceStateRestore()
         composeRule.runOnIdle { assertEquals(listOf(chat), requireNotNull(holder).recents.entries) }
@@ -181,7 +181,7 @@ class MainShellGlobalSearchStateRestorationTest {
             SideEffect { holder = owner }
             if (showSearch.value) {
                 val list = owner.viewport.listState(false)
-                ChatListSearchTopResetEffect(list, dataset(owner.scopedState), true, owner.viewport.resetState(false))
+                ChatListSearchTopResetEffect(list, dataset(owner.scopedState()), true, owner.viewport.resetState(false))
                 if (resultsReady.value) {
                     LazyColumn(state = list) {
                         items(titleHits.size, key = { "title-$it" }) { Text(titleHits[it], Modifier.height(48.dp)) }
@@ -216,7 +216,7 @@ class MainShellGlobalSearchStateRestorationTest {
             val owner = rememberMainShellGlobalSearchState(account.value, 1)
             SideEffect { holder = owner }
             val list = owner.viewport.listState(false)
-            ChatListSearchTopResetEffect(list, dataset(owner.scopedState), true, owner.viewport.resetState(false))
+            ChatListSearchTopResetEffect(list, dataset(owner.scopedState()), true, owner.viewport.resetState(false))
             LazyColumn(state = list) {
                 items(50, key = { "result-$it" }) { Text("Result $it", Modifier.height(48.dp)) }
             }
@@ -250,7 +250,7 @@ class MainShellGlobalSearchStateRestorationTest {
             val owner = rememberMainShellGlobalSearchState("personal", 1)
             SideEffect { holder = owner }
             if (showSearch.value) {
-                GlobalSearchGridResetEffect(owner.viewport, dataset(owner.scopedState), true)
+                GlobalSearchGridResetEffect(owner.viewport, dataset(owner.scopedState()), true)
                 LazyVerticalGrid(columns = GridCells.Fixed(1), state = owner.viewport.attachmentGrid) {
                     items(50, key = { "attachment-$it" }) { Text("Attachment $it", Modifier.height(48.dp)) }
                 }
@@ -323,11 +323,12 @@ class MainShellGlobalSearchStateRestorationTest {
         assertHolderState({ holder }, expectedSearchState(runtimeGeneration = 2, includeAccountOwnedFilters = false))
     }
 
+    /** Checks the search the current holder presents. */
     private fun assertHolderState(
         holder: () -> MainShellGlobalSearchStateHolder?,
         expected: GlobalSearchState,
     ) {
-        composeRule.runOnIdle { assertEquals(expected, requireNotNull(holder()).scopedState) }
+        composeRule.runOnIdle { assertEquals(expected, requireNotNull(holder()).scopedState()) }
     }
 }
 

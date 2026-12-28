@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_group_invite_adding_person">正在加入 %1$s</string>
+    <string name="profile_group_invite_stopping">正在停止群組邀請…</string>
+    <string name="profile_group_invite_cancelled">已停止加入群組</string>
+    <string name="profile_group_invite_already_running">請等待目前的群組邀請完成</string>
+    <plurals name="profile_group_invite_summary_failed">
+        <item quantity="other">%1$d 則群組邀請失敗</item>
+    </plurals>
+    <plurals name="profile_group_invite_summary_skipped">
+        <item quantity="other">已略過 %1$d 個群組的邀請</item>
+    </plurals>
+    <string name="profile_group_invite_details_title">給 %1$s 的邀請</string>
+    <string name="profile_group_invite_pending">等待中</string>
+    <string name="profile_group_invite_adding">正在加入…</string>
+    <string name="profile_group_invite_waited">已略過（等待）</string>
+    <string name="profile_group_invite_failed">邀請失敗</string>
+    <string name="profile_group_invite_admin_status">%1$s · 管理員</string>
+    <string name="profile_group_invite_copy_report">複製錯誤報告</string>
+    <plurals name="profile_group_invite_skipped_short">
+        <item quantity="other">已略過 %1$d 個</item>
+    </plurals>
+</resources>

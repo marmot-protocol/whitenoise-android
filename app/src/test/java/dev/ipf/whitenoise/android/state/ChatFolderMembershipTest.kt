@@ -6,10 +6,12 @@ import dev.ipf.marmotkit.ChatListQueryErrorFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListViewQueryFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -103,6 +105,57 @@ class ChatFolderMembershipTest {
             membership.refresh("acct", mapOf("f" to pinned))
             advanceUntilIdle()
             assertNull(membership.current("acct", "f", pinned))
+        }
+
+    /** Refreshing hydrated pending-send IDs keeps the last answer available while reading the replacement. */
+    @Test fun pendingSendIdRefreshRetainsPreviousMembershipUntilReplacementLands() =
+        runTest {
+            val pendingRule =
+                ChatFolderRule(
+                    smartFilter =
+                        SmartFolderCodec.encode(
+                            SmartFolderFilter.Group(
+                                children = listOf(SmartFolderFilter.Condition(FolderField.PENDING_SEND)),
+                            ),
+                        ),
+                )
+            val firstQuery =
+                requireNotNull(
+                    chatFolderQuery(pendingRule, emptySet(), emptySet(), SmartFolderAccountFacts.of(listOf("aa"))),
+                )
+            val secondQuery =
+                requireNotNull(
+                    chatFolderQuery(
+                        pendingRule,
+                        emptySet(),
+                        emptySet(),
+                        SmartFolderAccountFacts.of(listOf("aa", "bb")),
+                    ),
+                )
+            val secondGate = CompletableDeferred<Unit>()
+            val membership =
+                membership { query ->
+                    when {
+                        query.view != ChatListViewFfi.CHATS -> emptyList()
+                        query.filter == secondQuery.filter -> {
+                            secondGate.await()
+                            listOf("aa", "bb")
+                        }
+                        else -> listOf("aa")
+                    }
+                }
+            membership.refresh("acct", mapOf("pending" to firstQuery))
+            advanceUntilIdle()
+            assertEquals(listOf("aa"), membership.current("acct", "pending", firstQuery)?.ids)
+
+            // Refresh with updated hydrated IDs: while the replacement read is suspended, last answer stays current.
+            membership.refresh("acct", mapOf("pending" to secondQuery))
+            runCurrent()
+            assertEquals(listOf("aa"), membership.current("acct", "pending", secondQuery)?.ids)
+
+            secondGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("aa", "bb"), membership.current("acct", "pending", secondQuery)?.ids)
         }
 
     /** A store whose native read answers with [read]. */

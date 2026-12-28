@@ -17,10 +17,11 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("uploadMedia(" in body)
         assertTrue("send = false" in body)
         assertTrue("uploadedReferences[messageIndex]" in body)
-        assertTrue("sendPreparedMediaWithClientToken(" in body)
+        val admit = transportSource().readText().functionBody("MarmotInterface.admitForward")
+        assertTrue("sendPreparedMediaWithClientToken(" in admit)
         assertFalse(
             Regex("sendPreparedMediaWithClientToken\\([^)]*source\\.reference", RegexOption.DOT_MATCHES_ALL)
-                .containsMatchIn(body),
+                .containsMatchIn(admit),
         )
     }
 
@@ -55,7 +56,8 @@ class ForwardProductionBoundaryCoverageTest {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
         val start = appForwardingSource().readText().functionBody("start")
         assertTrue("buildTransport(sourceAccount, account, diagnostics)" in start)
-        assertTrue("forwardTransport(source, destination, diagnostics)" in appStateSource().readText())
+        val factory = appForwardingSource().readText().substringAfter("fun WhiteNoiseAppState.createAppForwarding(")
+        assertTrue("forwardTransport(source, destination, diagnostics)" in factory)
         assertTrue("fun requireSourceAccount()" in body)
         assertTrue("fun requireDestinationAccount()" in body)
         assertTrue("isForwardOwnerSignedIn(sourceAccount)" in body)
@@ -142,8 +144,10 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("clientTokenFor(messageIndex)" in body)
         assertTrue("admitForwardPublish(" in body)
         assertTrue("detachedNative { localSendStatus(account, targetGroupIdHex, token) }" in body)
-        assertTrue("sendTextWithClientToken(account, targetGroupIdHex, message.text, token)" in body)
-        assertTrue("sendPreparedMediaWithClientToken(" in body)
+        val admit = transportSource().readText().functionBody("MarmotInterface.admitForward")
+        assertTrue("admitForward(account, targetGroupIdHex, message, references, token)" in body)
+        assertTrue("sendTextWithClientToken(account, targetGroupIdHex, message.text, token)" in admit)
+        assertTrue("sendPreparedMediaWithClientToken(" in admit)
         assertTrue("beforeAdmit = ::requireDestinationAccount" in body)
         assertFalse("retryGroupConvergence" in transportSource().readText())
         assertFalse("onvergence" in forwardDiagnosticsSource().readText())
@@ -155,9 +159,10 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("operation.start(session)" in start)
         assertTrue("session.release()" in start)
         assertTrue(
-            Regex("""internal val forwarding\s*=\s*AppForwarding\(\s*scope\s*=\s*mutationsScope,""")
-                .containsMatchIn(appStateSource().readText()),
+            "internal val forwarding = createAppForwarding(mutationsScope)" in appStateSource().readText(),
         )
+        val factory = appForwardingSource().readText().substringAfter("fun WhiteNoiseAppState.createAppForwarding(")
+        assertTrue(Regex("""AppForwarding\(\s*scope\s*=\s*scope,""").containsMatchIn(factory))
         assertTrue("scope.launch" in owner)
         assertTrue("candidate.state.first { !it.isActive }" in owner)
         assertTrue("candidate.retryFailed()" in retry)

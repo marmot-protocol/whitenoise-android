@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -54,6 +55,8 @@ import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.WindowInsetsSettleTracker
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.navigation.profileConversationOpenContext
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -68,6 +71,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -84,6 +89,51 @@ class ConversationSearchFirstFrameAndroidTest {
 
     @Test
     fun olderSearchHitSurvivesPauseDuringFirstPlacement() = assertFirstDrawAtHit(pauseDuringPlacement = true)
+
+    /** A plain Profile Message open draws the conversation chrome while the first page is still held. */
+    @Test
+    fun profileMessageOpenDrawsChromeBeforeHistoryArrives() {
+        val firstPageReply = CountDownLatch(1)
+        val fixture = composeRule.runOnUiThread { OlderSearchHitFixture(firstPageReply = firstPageReply) }
+        val mounted = mutableStateOf(true)
+        val open = profileConversationOpenContext(null, previousFocusRequestId = 0L, existingDirectChat = true)
+        try {
+            composeRule.setContent {
+                if (mounted.value) {
+                    fixture.RenderConversation(
+                        0.dp,
+                        routeInMotion = false,
+                        focusFromSearch = false,
+                        chatListOpen = open.chatListOpen,
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.firstPageRequested }
+            composeRule.mainClock.advanceTimeBy(PROFILE_LOADER_GRACE_MS)
+            awaitRootDraw(composeRule.activity, fixture)
+            composeRule.onNodeWithTag(CONVERSATION_TOP_BAR_TAG).assertIsDisplayed()
+            composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+            composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertDoesNotExist()
+            composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).assertDoesNotExist()
+            composeRule.runOnUiThread { assertFalse(fixture.latestWindowReady) }
+
+            firstPageReply.countDown()
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+                val viewport = fixture.viewport.get()
+                viewport?.visibleItems?.any { it.key == "msg:${fixture.latestId}" } == true
+            }
+            composeRule
+                .onNodeWithTag(messageBubbleRowTestTag(fixture.latestId), useUnmergedTree = true)
+                .assertIsDisplayed()
+        } finally {
+            firstPageReply.countDown()
+            composeRule.runOnUiThread {
+                mounted.value = false
+                fixture.controller.onCleared()
+            }
+        }
+    }
 
     /** A roster profile jump shows the older message and consumes Back inside the conversation. */
     @Test
@@ -330,10 +380,12 @@ class ConversationSearchFirstFrameAndroidTest {
 }
 
 private const val DRAW_TIMEOUT_MS = 10_000L
+private const val PROFILE_LOADER_GRACE_MS = 1_500L
 
 /** The recent page excludes the hit and the exact jump returns enough newer rows to require scrolling. */
 private class OlderSearchHitFixture(
     preferences: SharedPreferences? = null,
+    firstPageReply: CountDownLatch? = null,
 ) : ConversationScrollEvidenceSink {
     private val group = conversationTimelineTestGroup()
     private val members = conversationTimelineMemberSnapshot()
@@ -342,6 +394,7 @@ private class OlderSearchHitFixture(
             timelineRecord(index.toString(16).padStart(64, '0'), index.toULong(), "Fixture message $index")
         }
     val targetId = rows.first().messageIdHex
+    val latestId = rows.last().messageIdHex
     val jumpRequested = CompletableDeferred<Unit>()
     val jumpReply = CompletableDeferred<Unit>()
     private val olderPage = TimelinePageOutcome.Advanced(timelinePage(*rows.toTypedArray()))
@@ -352,6 +405,7 @@ private class OlderSearchHitFixture(
                 mutableListOf(TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, null)),
             jumpOutcomes = mutableListOf(ConversationJumpOutcome.Window(olderPage)),
         ).apply {
+            beforeSnapshotReply = { firstPageReply?.await(2 * DRAW_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
             beforeJumpReply = {
                 jumpRequested.complete(Unit)
                 jumpReply.await()
@@ -387,6 +441,8 @@ private class OlderSearchHitFixture(
             controller.hasPublishedAuthoritativeTimeline && !controller.isLoading && controller.timeline.isNotEmpty()
     val targetWindowReady: Boolean
         get() = controller.timeline.any { it.record.messageIdHex == targetId }
+    val firstPageRequested: Boolean
+        get() = window.snapshotCallCount > 0
 
     var startedRootDraws = 0
         private set
@@ -442,6 +498,7 @@ private class OlderSearchHitFixture(
         routeInMotion: Boolean,
         surfaceState: ConversationSurfaceState? = null,
         focusFromSearch: Boolean = true,
+        chatListOpen: Boolean = true,
         onBack: () -> Unit = {},
     ) {
         ObserveRootDraws()
@@ -456,7 +513,7 @@ private class OlderSearchHitFixture(
                         surfaceState = surfaceState,
                         focusMessageId = targetId.takeIf { focusFromSearch },
                         focusFromSearch = focusFromSearch,
-                        chatListOpen = true,
+                        chatListOpen = chatListOpen,
                         routeTransitionInProgress = routeInMotion,
                     )
                 }

@@ -414,6 +414,10 @@ internal class FakeSetupClient(
     var snapshotOverride: OnboardingSnapshotFfi? = null
     var executeResult: ((SetupRequest) -> OnboardingSnapshotFfi?)? = null
 
+    /** MDK's saved selected-relays-only choice, or a read failure when null. */
+    var savedSelectedRelaysOnly: Boolean? = false
+    var selectedRelaysOnlyReads = 0
+
     /** Counts authoritative rereads so activation tests can assert fresh readiness checks. */
     override suspend fun snapshot(): OnboardingSnapshotFfi {
         snapshotReads++
@@ -429,6 +433,12 @@ internal class FakeSetupClient(
 
     /** Returns fixture metadata for field-preservation tests. */
     override suspend fun profile(): UserProfileMetadataFfi? = metadata
+
+    /** Counts reads of the saved choice and fails like an unreadable native read when none is scripted. */
+    override suspend fun selectedRelaysOnly(): Boolean {
+        selectedRelaysOnlyReads++
+        return checkNotNull(savedSelectedRelaysOnly) { "Synthetic selected-relays read failure" }
+    }
 
     override suspend fun retryFailedCheck(
         request: SetupRequest,

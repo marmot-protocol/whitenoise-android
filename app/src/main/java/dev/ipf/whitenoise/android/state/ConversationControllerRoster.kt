@@ -15,6 +15,90 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Pins each confirmation to its account until that account signs out or is wiped, so a switch keeps it. */
+internal fun ConversationController.currentRosterChangeOwner(): GroupRosterQueueOwner? {
+    val account = conversationAccountRef ?: return null
+    return GroupRosterQueueOwner(account, group.groupIdHex, appState.captureMemberChanges(account))
+        .forVisit(appState.accountSwitchHandoff.capture())
+        .takeIf(this::ownsRosterChange)
+}
+
+/** Whether a confirmed change still belongs to its account, even while a sign-out or wipe that may fail is running. */
+internal fun ConversationController.keepsRosterChange(owner: GroupRosterQueueOwner): Boolean =
+    conversationAccountRef == owner.accountRef &&
+        group.groupIdHex == owner.groupIdHex &&
+        appState.keepsMemberChange(owner.accountRef, owner.memberChanges, conversationMarmot)
+
+/** Whether a confirmed change may still be sent for its own account, in view or not. */
+internal fun ConversationController.maySendRosterChange(owner: GroupRosterQueueOwner): Boolean =
+    conversationAccountRef == owner.accountRef &&
+        group.groupIdHex == owner.groupIdHex &&
+        appState.mayStillChangeMembers(owner.accountRef, owner.memberChanges, conversationMarmot)
+
+/** The check just before a confirmed change is sent. See [mayStartMemberChange]. */
+internal fun ConversationController.mayStartRosterChange(owner: GroupRosterQueueOwner): Boolean =
+    keepsRosterChange(owner) &&
+        appState.mayStartMemberChange(owner.accountRef, owner.memberChanges, conversationMarmot)
+
+/** Whether [owner]'s account is also in view, so its change may be confirmed, shown and asked about here. */
+internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwner): Boolean =
+    maySendRosterChange(owner) &&
+        appState.runtimeGeneration == conversationRuntimeGeneration &&
+        owner.feedbackVisit?.let(appState.accountSwitchHandoff::isCurrent) != false &&
+        appState.mayAskAboutMemberChange(owner.accountRef)
+
+/** The [memberChangeQuestionCheck] of one attempt at [owner]'s change. */
+internal fun ConversationController.rosterQuestionCheck(owner: GroupRosterQueueOwner): () -> Boolean {
+    val mayAsk = appState.memberChangeQuestionCheck(owner.accountRef)
+    return { mayAsk() && keepsRosterChange(owner) }
+}
+
+/** Pending overlays for the currently owned account, runtime and group. */
+internal val ConversationController.queuedRosterChanges: List<OptimisticGroupRosterMutation>
+    get() = currentRosterChangeOwner()?.let(appState.groupRosterChanges::pending).orEmpty()
+
+/** Presentation captured at review time for a pending recipient. */
+internal fun ConversationController.pendingInviteLabel(memberIdHex: String): SubmittedMemberLabel? =
+    queuedRosterChanges
+        .filterIsInstance<OptimisticGroupRosterMutation.Invite>()
+        .firstNotNullOfOrNull { invite -> invite.memberLabels[memberIdHex.lowercase()] }
+
+/** An authorized admin may cancel only their own invitation before native handoff. */
+internal fun ConversationController.canCancelPendingInvite(memberIdHex: String): Boolean =
+    canAdministerMembersFromAuthoritativeRoster() &&
+        currentRosterChangeOwner()?.let { appState.groupRosterChanges.canCancelPendingInvite(it, memberIdHex) } == true
+
+/** Drops the exact unsent recipient from this group's queue. */
+internal fun ConversationController.cancelPendingInvite(memberIdHex: String): Boolean =
+    canAdministerMembersFromAuthoritativeRoster() &&
+        currentRosterChangeOwner()?.let { appState.groupRosterChanges.cancelPendingInvite(it, memberIdHex) } == true
+
+/** Pending roster work and other group commands keep separate admission slots. */
+internal val ConversationController.rosterMutationInFlight: Boolean get() = queuedRosterChanges.isNotEmpty()
+internal val ConversationController.otherGroupMutationInFlight: Boolean get() = mutationPresentation.inFlight
+internal val ConversationController.invitationInFlight: Boolean
+    get() = queuedRosterChanges.any { it is OptimisticGroupRosterMutation.Invite }
+
+/** Removals and role changes are exclusive for a member already in the roster. */
+internal fun OptimisticGroupRosterMutation.ownsMember(target: String): Boolean =
+    when (this) {
+        is OptimisticGroupRosterMutation.Removal -> memberIds.any { it.equals(target, ignoreCase = true) }
+        is OptimisticGroupRosterMutation.SetAdmin -> memberIdHex.equals(target, ignoreCase = true)
+        is OptimisticGroupRosterMutation.Invite -> false
+    }
+
+/** An independent roster target stays available while a different roster change is pending. */
+internal fun ConversationController.isRosterTargetBusy(memberIdHex: String): Boolean {
+    if (otherGroupMutationInFlight) return true
+    return isMemberMutationPending(memberIdHex)
+}
+
+/** True if this account and group already accepted any of the selected recipients. */
+internal fun ConversationController.inviteAlreadyAdmitted(refs: List<String>): Boolean =
+    queuedRosterChanges.filterIsInstance<OptimisticGroupRosterMutation.Invite>().any { invite ->
+        invite.memberRefs.any { pending -> refs.any { it.equals(pending, ignoreCase = true) } }
+    }
+
 /** Starts a roster read only while this controller still owns its account presentation. */
 private fun ConversationController.beginMemberRosterRefresh(): Long? =
     synchronized(liveSubscriptionLock) {
@@ -235,8 +319,7 @@ internal fun ConversationController.markActiveAccountRemovedFromMembers(account:
     val activeAccountIdHex = conversationAccountIdHex ?: return
     mutationPresentation.authoritativeGroupApplied()
     inviteConfirmationAuthority.invalidate()
-    observedBlockedLeave = false
-    cancelledLeaveAwaitingRoster = false
+    blockedLeave = BlockedLeave.NONE
     // Engine-confirmed removal (UseAfterEviction). Record the same
     // local-left marker the leaveGroup() success path sets so
     // a later authoritative roster result that races ahead of eviction can't re-add
@@ -272,7 +355,7 @@ private fun ConversationController.applyResolvedGroupRoster(
     returnedRowCount: Int,
     returnedMembership: SelfMembershipFfi,
     settledDeparture: Boolean,
-    freshLeaveReadback: Boolean = false,
+    read: MemberRead = MemberRead.OTHER,
 ): AppliedGroupDetails? {
     val previousRetention = group.disappearingMessageSecs
     val previousGroup = group
@@ -288,7 +371,7 @@ private fun ConversationController.applyResolvedGroupRoster(
         return null
     }
     val applied = resolution.applied
-    val restoredAfterCancel = reconcileBlockedLeaveReadback(resolution, freshLeaveReadback)
+    val restoredAfterCancel = reconcileBlockedLeaveReadback(resolution, read)
     mutationPresentation.authoritativeGroupApplied()
     val reconciled =
         if (restoredAfterCancel) applied.group else reconcileTerminalSelfMembership(applied.group, previousGroup)
@@ -328,25 +411,25 @@ private fun ConversationController.applyResolvedGroupRoster(
 /** Retires a provisional leave only after the current native roster proves the outcome. */
 private fun ConversationController.reconcileBlockedLeaveReadback(
     resolution: GroupRosterResolution,
-    freshLeaveReadback: Boolean,
+    read: MemberRead,
 ): Boolean {
     val incoming = resolution.applied.group
-    if (incoming.leaveBlocked) observedBlockedLeave = true
+    // These reads leave out an outstanding leave, so only one that mentions it reports anything.
+    if (incoming.leaveRequestPending) blockedLeave = blockedLeave.reportedBy(incoming)
     val restored =
-        freshLeaveReadback &&
-            observedBlockedLeave &&
+        blockedLeave.endsWithMemberRead(read, window.capabilities?.participation, group.selfMembership) &&
             resolution.containsLocalMember &&
             incoming.isJoinedAfterLeave() &&
             !group.selfMembership.isGroupEviction()
     val settled =
         incoming.selfMembership.isGroupEviction() ||
             incoming.isRetired ||
-            (freshLeaveReadback && incoming.hasSettledDeparture() && !resolution.containsLocalMember)
-    if (restored || settled) {
-        observedBlockedLeave = false
-        cancelledLeaveAwaitingRoster = false
+            (read != MemberRead.OTHER && incoming.hasSettledDeparture() && !resolution.containsLocalMember)
+    if (restored || settled) blockedLeave = BlockedLeave.NONE
+    if (restored) {
+        selfMembership.clearSelfLeft()
+        window.endedLeave.mark(window.frame, timelineSubscription?.latestWindowFrame())
     }
-    if (restored) selfMembership.clearSelfLeft()
     return restored
 }
 
@@ -394,22 +477,39 @@ private fun ConversationController.logGroupRosterInvariant(
     )
 }
 
+/** An agreeing point read cannot rule out older records still queued on the group-state stream. */
+private fun ConversationController.resolveGroupDetails(details: GroupDetailsFfi): GroupRosterResolution {
+    val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
+    if (resolution.invariant != null) return resolution
+    val applied = resolution.applied
+    val group = applied.group
+    val name = localGroupNames.reconcileRecord(group.groupIdHex, group.name)
+    val description = localGroupDescriptions.reconcileRecord(group.groupIdHex, group.description)
+    return if (name == group.name && description == group.description) {
+        resolution
+    } else {
+        val profile = group.copy(name = name, description = description)
+        resolution.copy(applied = applied.copy(group = profile))
+    }
+}
+
 /** Returns whether committed details were applied, invalidating any roster refresh launched earlier. */
 internal fun ConversationController.applyMutationDetails(
     account: String,
     details: GroupDetailsFfi,
-    freshLeaveReadback: Boolean = false,
+    read: MemberRead = MemberRead.OTHER,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
-    val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
+    val current = details.keepingLeaveOf(group, conversationAccountIdHex)
+    val resolution = resolveGroupDetails(current)
     val applied =
         applyResolvedGroupRoster(
             account = account,
             resolution = resolution,
             returnedRowCount = details.members.size,
             returnedMembership = details.group.selfMembership,
-            settledDeparture = details.group.hasSettledDeparture(),
-            freshLeaveReadback = freshLeaveReadback,
+            settledDeparture = current.group.hasSettledDeparture(),
+            read = read,
         ) ?: return false
     publishAppliedGroupDetailsToChatList(account, applied)
     return true

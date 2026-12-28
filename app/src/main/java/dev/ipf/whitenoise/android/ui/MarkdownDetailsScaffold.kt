@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentDisclosure
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 private val LocalMarkdownDisclosurePrefix = staticCompositionLocalOf { "" }
@@ -44,11 +43,7 @@ internal fun MarkdownDetailsScaffold(
     activeLeafPrefixes: List<String> = emptyList(),
     content: @Composable () -> Unit,
 ) {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val activeInDetails =
-        remember(highlightResolver, activeLeafPrefixes) {
-            (highlightResolver as? TtsActiveLeafPrefixMatcher)?.hasActiveLeafUnder(activeLeafPrefixes) == true
-        }
+    val activeInDetails = rememberTtsActiveUnder(activeLeafPrefixes)
     val statePath = LocalMarkdownDisclosurePrefix.current + path
     val childPrefix = "$statePath|"
     val expansion = ctx.disclosureExpansion
@@ -60,7 +55,7 @@ internal fun MarkdownDetailsScaffold(
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
-                .clickable { expansion[statePath] = !expanded }
+                .agentDisclosure(expandable = true, expanded) { expansion[statePath] = !expanded }
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

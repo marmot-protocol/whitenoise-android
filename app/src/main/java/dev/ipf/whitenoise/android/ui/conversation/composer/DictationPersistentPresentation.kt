@@ -68,6 +68,7 @@ internal fun Modifier.persistentDictationChrome(
     status: String,
     chromeVisibility: () -> Float,
     movingChromeSize: () -> Size?,
+    announceStatusChanges: Boolean = true,
 ): Modifier =
     drawWithCache {
         val radius = CornerRadius(24.dp.toPx())
@@ -102,6 +103,6 @@ internal fun Modifier.persistentDictationChrome(
             clipRect(left, top, left + chrome.width, top + chrome.height) { this@onDrawWithContent.drawContent() }
         }
     }.semantics {
-        liveRegion = LiveRegionMode.Polite
+        if (announceStatusChanges) liveRegion = LiveRegionMode.Polite
         stateDescription = status
     }

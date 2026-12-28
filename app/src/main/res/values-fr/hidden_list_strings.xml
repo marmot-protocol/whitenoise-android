@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Certains messages ne sont pas affichés, car votre liste « Supprimer pour moi » ne peut pas être ouverte.</string>
+    <string name="hidden_list_clear_title">Effacer votre liste « Supprimer pour moi » ?</string>
+    <string name="hidden_list_clear_body">Les messages que vous avez supprimés pour vous réapparaîtront dans toutes les discussions et tous les profils de cet appareil. Cette action est irréversible.\n\nWhite Noise ne peut pas ouvrir la liste et n’affiche donc pas les messages qu’il ne peut pas vérifier. Redémarrer votre appareil peut résoudre le problème sans l’effacer.</string>
+    <string name="hidden_list_clear">Effacer la liste</string>
+    <string name="hidden_list_clear_failed">Impossible d’effacer la liste. Réessayez.</string>
+</resources>

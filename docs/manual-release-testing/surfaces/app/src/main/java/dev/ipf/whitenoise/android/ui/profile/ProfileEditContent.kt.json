@@ -50,6 +50,22 @@
           "PRO-001",
           "PRO-002"
         ]
+      },
+      {
+        "surface": "ProfileEditAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditContent.kt",
+        "anchor": "fun ProfileEditAction(",
+        "test_ids": [
+          "PRO-001"
+        ]
+      },
+      {
+        "surface": "ProfileSavingStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditContent.kt",
+        "anchor": "fun ProfileSavingStatus(",
+        "test_ids": [
+          "PRO-001"
+        ]
       }
     ],
     "settings_controls": [

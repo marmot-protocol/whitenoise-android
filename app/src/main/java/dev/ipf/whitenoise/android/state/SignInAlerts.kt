@@ -58,6 +58,7 @@ internal data class SignInDevicesRequest(
     val id: Long,
     val accountOpened: Boolean = false,
     val linkReportGeneration: Int? = null,
+    val openReview: Boolean = false,
 ) {
     /** A report may wait for unlock, but a profile or runtime change cancels its handoff. */
     fun isStaleLinkReport(
@@ -67,6 +68,13 @@ internal data class SignInDevicesRequest(
         linkReportGeneration != null &&
             (linkReportGeneration != runtimeGeneration || accountRef != activeAccountRef)
 }
+
+/** One-shot request to open Sign-ins to review for [accountRef] within [runtimeGeneration]. */
+internal data class SignInReviewEntryRequest(
+    val accountRef: String,
+    val runtimeGeneration: Int,
+    val id: Long,
+)
 
 /**
  * The app-wide view of every signed-in account's sign-in alerts, outside the Devices screen: the chat-list banner,
@@ -84,6 +92,9 @@ internal class SignInAlerts(
         private set
 
     var devicesRequest by mutableStateOf<SignInDevicesRequest?>(null)
+        private set
+
+    var signInReviewRequest by mutableStateOf<SignInReviewEntryRequest?>(null)
         private set
 
     // Bumped on every write so composables reading what the store keeps are redrawn.
@@ -124,6 +135,7 @@ internal class SignInAlerts(
             accountIds.remove(accountRef)
             heldBack = heldBack - accountRef
             if (snapshots.containsKey(accountRef)) snapshots = snapshots - accountRef
+            if (signInReviewRequest?.accountRef == accountRef) signInReviewRequest = null
             notifications.withdrawReview(accountRef)
             notifications.withdrawCompromise(accountRef)
         }
@@ -147,13 +159,25 @@ internal class SignInAlerts(
             revision++
         }
 
-    /** The sign-ins the user answered "Mine, don't link" on this device for the account [accountIdHex]. */
+    /** The sign-ins the user answered Yes on this device for the account [accountIdHex]. */
     fun mine(accountIdHex: String): Set<String> {
         revision
         return store.read(accountIdHex).mine
     }
 
-    /** Records "Mine, don't link" for [slotIdHex] on this device. The sign-in stops being announced at once. */
+    /** What this device remembers for the account [accountIdHex]. */
+    fun record(accountIdHex: String): SignInAlertRecord {
+        revision
+        return store.read(accountIdHex)
+    }
+
+    /** Changes what this device remembers for the account [accountIdHex], without announcing anything. */
+    fun update(
+        accountIdHex: String,
+        change: (SignInAlertRecord) -> SignInAlertRecord,
+    ) = synchronized(lock) { write(accountIdHex, change(store.read(accountIdHex))) }
+
+    /** Records a Yes for [slotIdHex] on this device. The sign-in stops being announced at once. */
     fun markMine(
         accountRef: String,
         accountIdHex: String,
@@ -186,15 +210,52 @@ internal class SignInAlerts(
     fun requestDevices(
         accountRef: String,
         linkReportGeneration: Int? = null,
+        openReview: Boolean = false,
     ) {
         synchronized(lock) {
             if (linkReportGeneration == null || devicesRequest == null) {
+                signInReviewRequest = null
                 devicesRequest =
                     SignInDevicesRequest(
                         accountRef,
                         ++requests,
                         linkReportGeneration = linkReportGeneration,
+                        openReview = openReview,
                     )
+            }
+        }
+    }
+
+    /** Schedules a one-shot push into Sign-ins to review for [accountRef] in [runtimeGeneration]. */
+    fun requestSignInReview(
+        accountRef: String,
+        runtimeGeneration: Int,
+    ) {
+        synchronized(lock) {
+            signInReviewRequest = SignInReviewEntryRequest(accountRef, runtimeGeneration, ++requests)
+        }
+    }
+
+    /** Consumes a matching Sign-ins to review request, returning true once per request. */
+    fun consumeSignInReview(
+        accountRef: String,
+        runtimeGeneration: Int,
+    ): Boolean =
+        synchronized(lock) {
+            val current = signInReviewRequest
+            if (current != null && current.accountRef == accountRef && current.runtimeGeneration == runtimeGeneration) {
+                signInReviewRequest = null
+                true
+            } else {
+                false
+            }
+        }
+
+    /** Clears any pending Sign-ins to review request for [accountRef], or all when null. */
+    fun clearSignInReview(accountRef: String? = null) {
+        synchronized(lock) {
+            if (accountRef == null || signInReviewRequest?.accountRef == accountRef) {
+                signInReviewRequest = null
             }
         }
     }

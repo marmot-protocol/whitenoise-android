@@ -381,7 +381,8 @@ private fun AgentSelectorSingleAgentBody(
     modifier: Modifier = Modifier,
 ) {
     val quick = entry.quickSettings
-    val hasModelRow = quick.any { it.setting.id == AGENT_MODEL_SETTING_ID }
+    // A Model row without a value leaves the header to name the model, or to say there is none yet.
+    val hasModelRow = quick.any { it.setting.id == AGENT_MODEL_SETTING_ID && !it.setting.value.isNullOrBlank() }
     Column(
         modifier
             .boundedIntrinsicWidth(IntrinsicSize.Max)
@@ -419,7 +420,7 @@ private fun AgentSelectorSingleAgentBody(
                 AgentSelectorRow(
                     icon = setting.setting.icon,
                     label = setting.setting.label,
-                    value = setting.setting.value,
+                    value = setting.setting.displayValue,
                     position = (backCount + targetCount + row) to totalRows,
                     enabled = setting.enabled,
                     onClick = { onSetting(setting.setting) },
@@ -486,7 +487,7 @@ internal fun AgentSelectorOptionsContent(
                     onClick = { onChoose(option) },
                     text = {
                         Text(
-                            option,
+                            setting.displayOption(option),
                             style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

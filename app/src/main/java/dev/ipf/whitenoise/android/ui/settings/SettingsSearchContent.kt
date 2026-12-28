@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,6 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
 import kotlinx.coroutines.delay
 
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSearchField(
     query: String,
@@ -67,7 +67,6 @@ internal fun SettingsSearchField(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSearchResults(
     results: List<SettingsSearchDocument>,
@@ -213,11 +212,11 @@ internal fun settingsSearchEligibilitySnapshot(
 
 internal val LocalSettingsSearchTarget = staticCompositionLocalOf<SettingsSearchEntry?> { null }
 internal val LocalSettingsSearchRevealConsumed = staticCompositionLocalOf { false }
+internal val LocalSettingsSearchRevealReady = compositionLocalOf { true }
 internal val LocalSettingsSearchOnReveal = staticCompositionLocalOf<() -> Unit> { {} }
 internal val LocalSettingsSearchItemKey = staticCompositionLocalOf<Any?> { null }
 
 /** A visual/accessibility reveal, never an invocation of the existing control's action. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSearchRowReveal(
     rowKey: String?,
@@ -230,18 +229,24 @@ internal fun SettingsSearchRowReveal(
     val selected =
         anchoredTarget != null && anchoredTarget.rowKey == rowKey && anchoredTarget.itemKey == itemKey
     val consumed = LocalSettingsSearchRevealConsumed.current
+    val revealReady = LocalSettingsSearchRevealReady.current
     val onReveal = LocalSettingsSearchOnReveal.current
     val revealedText =
         stringResource(R.string.settings_search_revealed, target?.let { stringResource(it.titleRes) }.orEmpty())
     val requester = remember { BringIntoViewRequester() }
-    var highlighted by remember(target?.id) { mutableStateOf(selected && !consumed) }
-    LaunchedEffect(selected, target?.id) {
-        if (selected && !consumed) {
-            androidx.compose.runtime.withFrameNanos { }
-            requester.bringIntoView()
-            onReveal()
-            delay(SETTINGS_SEARCH_HIGHLIGHT_MILLIS)
-            highlighted = false
+    var highlighted by remember(target?.id) { mutableStateOf(selected && !consumed && revealReady) }
+    LaunchedEffect(selected, target?.id, revealReady) {
+        if (selected && !consumed && revealReady) {
+            highlighted = true
+            try {
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                requester.bringIntoView()
+                onReveal()
+                delay(SETTINGS_SEARCH_HIGHLIGHT_MILLIS)
+            } finally {
+                highlighted = false
+            }
         }
     }
     Box(

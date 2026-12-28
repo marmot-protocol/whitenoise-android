@@ -40,6 +40,15 @@
         "test_ids": [
           "AXY-001"
         ]
+      },
+      {
+        "surface": "ConfirmationBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ConfirmDialog.kt",
+        "anchor": "fun ConfirmationBody(",
+        "test_ids": [
+          "AXY-001",
+          "SEC-025"
+        ]
       }
     ],
     "settings_controls": [

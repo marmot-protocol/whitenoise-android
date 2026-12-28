@@ -5,6 +5,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.state.AttachmentDownloadIntentStore
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentInstallerHandoffCoordinator
@@ -410,7 +411,8 @@ class AttachmentOpenLifecycleTest {
                         awaitDurableWorkFinished = { workerFinished.await() },
                         isCachedAfterDurableWork = { false },
                         onWaitingForDurableAvailability = {},
-                        onTerminalFailure = {
+                        onTerminalFailure = { storageFull ->
+                            assertFalse("a failed download was reported as a full disk", storageFull)
                             failureCount++
                             openIntentPending = false
                         },
@@ -423,6 +425,31 @@ class AttachmentOpenLifecycleTest {
             assertEquals(1, materializeAttempts)
             assertEquals(1, failureCount)
             assertFalse(openIntentPending)
+        }
+
+    /** A full disk ends the open on its first attempt, because no later download signal can make the copy fit. */
+    @Test
+    fun aFullDiskEndsThePendingOpenAtOnceAndSaysSo() =
+        runTest {
+            var materializeAttempts = 0
+            val failures = mutableListOf<Boolean>()
+            val opened =
+                materializePersistedAttachmentOpen<String>(
+                    materialize = {
+                        materializeAttempts++
+                        throw MarmotKitException.StorageFull("synthetic native reserve")
+                    },
+                    durableAvailabilityExpected = true,
+                    awaitNextDurableAvailability = { awaitCancellation() },
+                    awaitDurableWorkFinished = { awaitCancellation() },
+                    isCachedAfterDurableWork = { true },
+                    onWaitingForDurableAvailability = { error("a full disk must not wait for a download") },
+                    onTerminalFailure = { storageFull -> failures += storageFull },
+                )
+
+            assertNull(opened)
+            assertEquals(1, materializeAttempts)
+            assertEquals(listOf(true), failures)
         }
 
     @Test

@@ -400,6 +400,10 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('time.monotonic() + 25 * 60', step)
         self.assertLess(step.index('UNIT_TEST_DEADLINE_MONOTONIC='),
                         step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
+        # Without this export the supervisor never records a slow compile.
+        self.assertIn('export SLOW_BUILD_RECORD_AFTER_SECONDS=900', step)
+        self.assertLess(step.index('export SLOW_BUILD_RECORD_AFTER_SECONDS='),
+                        step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', step)
         self.assertIn('-I scripts/compile-task-timings.init.gradle', step)
         init_script = (ROOT / 'scripts/compile-task-timings.init.gradle').read_text()
@@ -890,6 +894,16 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertIn(f"if: matrix.phase == '{phase}'", step)
         self.assertIn('android-ci-reports-build-contracts-${{ matrix.phase }}', self.build_contracts)
         self.assertIn('android-ci-gradle-profiles-build-contracts-${{ matrix.phase }}', self.build_contracts)
+
+    def test_shipping_apks_must_carry_a_matching_install_time_profile(self):
+        """The R8 APKs, not only the unminified benchmark APK, are checked in CI and by the release script."""
+        step = self.named_step(self.build_contracts, 'Verify the shipping APK Baseline Profile')
+        self.assertIn("        if: endsWith(matrix.phase, 'ZapstoreRelease')\n", step)
+        self.assertIn('PROFILE_APK_PATH: ${{ steps.shipping_apk.outputs.path }}', step)
+        self.assertIn('bash scripts/verify-baseline-profile.sh "$PROFILE_APK_PATH" "$merged"', step)
+        self.assertNotIn('continue-on-error', step)
+        release = (WORKFLOW.parents[2] / 'scripts/release.sh').read_text()
+        self.assertIn('  bash "$REPO_DIR/scripts/verify-baseline-profile.sh" "$apk"\n}\n', release)
 
     def test_shipping_phases_fail_the_required_check_on_a_dex_budget_violation(self):
         """Each shipping phase budgets its own unsigned R8 build, and nothing turns a failure into a pass."""
@@ -1606,6 +1620,11 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
         checkout = self.named_step(self.compile_tests, 'Checkout')
         self.assertIn('fetch-depth: 2', checkout)
+        changes_checkout = self.named_step(self.changes, 'Checkout')
+        self.assertIn('fetch-depth: 0', changes_checkout)
+        self.assertIn('filter: blob:none', changes_checkout)
+        contracts_checkout = self.named_step(self.build_contracts, 'Checkout')
+        self.assertIn('fetch-depth: 2', contracts_checkout)
         changed = self.named_step(self.compile_tests, 'Verify changed JVM test classes')
         self.assertIn("github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true'", changed)
         self.assertIn('needs.changes.outputs.pr_base', changed)
@@ -1846,7 +1865,8 @@ class AndroidCiGateTest(unittest.TestCase):
         test_tasks = self.app_build.split('tasks.withType<Test>().configureEach {', 1)[1]
         test_tasks = test_tasks.split('\ntasks.register<Test>', 1)[0]
         match = re.search(
-            r'\n    inputs\s*\.file\(rootProject\.file\("docs/invariant-gates\.md"\)\)'
+            r'\n    inputs\s*\.files\(\s*rootProject\.file\("docs/invariant-gates\.md"\),'
+            r'\s*rootProject\.fileTree\("docs/invariant-gates"\),\s*\)'
             r'\s*\.withPropertyName\("invariantGateRegistry"\)'
             r'\s*\.withPathSensitivity\(PathSensitivity\.RELATIVE\)',
             test_tasks,

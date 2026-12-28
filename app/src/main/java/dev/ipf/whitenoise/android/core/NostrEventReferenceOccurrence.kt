@@ -234,7 +234,8 @@ private fun URI.isHttp(): Boolean =
 internal fun MarkdownNostrHrpFfi.isPublicEventHrp(): Boolean =
     this == MarkdownNostrHrpFfi.NOTE || this == MarkdownNostrHrpFfi.NEVENT || this == MarkdownNostrHrpFfi.NADDR
 
-private const val MAX_MARKDOWN_DESTINATION_LENGTH = 8_192
+/** Longest link destination the app parses, shared by message references and profile websites. */
+internal const val MAX_MARKDOWN_DESTINATION_LENGTH = 8_192
 private const val MAX_EVENT_REFERENCES_PER_MESSAGE = 3
 private val WHITESPACE = Regex("\\s+")
 private const val NIP19_BODY_CHARS = "ac-hj-np-z02-9"

@@ -50,6 +50,14 @@
           "SET-068",
           "GRP-030"
         ]
+      },
+      {
+        "surface": "A step-down question raised after the page closed waits on the restored invitation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvite.kt",
+        "anchor": "R.string.invite_decline_step_down_message",
+        "test_ids": [
+          "SET-068"
+        ]
       }
     ],
     "composable_surfaces": [

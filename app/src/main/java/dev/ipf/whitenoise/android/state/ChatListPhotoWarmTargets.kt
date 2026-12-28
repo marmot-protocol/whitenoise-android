@@ -57,7 +57,10 @@ private fun WhiteNoiseAppState.appendUncachedPhotoWarmTargets(
     return added
 }
 
-/** True for an undeleted, unexpired, unhidden photo preview from an unblocked sender in a valid group. */
+/**
+ * True for an undeleted, unexpired, unhidden photo preview from an unblocked sender in a valid group. A preview whose
+ * hide list cannot be read is not warmed (#5909).
+ */
 private fun WhiteNoiseAppState.isWarmablePhotoPreview(
     accountRef: String,
     groupIdHex: String,
@@ -74,7 +77,7 @@ private fun WhiteNoiseAppState.isWarmablePhotoPreview(
         wellFormed &&
         visible &&
         !runtimeMirrors.blocks.isBlocked(preview.sender) &&
-        !hiddenMessageIdsInGroup(accountRef, groupIdHex).containsMessageId(preview.messageIdHex)
+        hiddenMessageIdsInGroupOrNull(accountRef, groupIdHex)?.containsMessageId(preview.messageIdHex) == false
 }
 
 /** The current wall-clock time in whole Unix seconds, never negative. */

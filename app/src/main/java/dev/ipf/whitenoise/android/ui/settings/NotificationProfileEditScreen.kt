@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfileChat
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePerson
@@ -25,16 +24,13 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfileSchedule
 import dev.ipf.whitenoise.android.notifications.normalizedNotificationProfileEmoji
 import dev.ipf.whitenoise.android.notifications.normalizedNotificationProfileName
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.notificationProfiles
-import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.rememberEmojiSheetFieldAnchor
 import dev.ipf.whitenoise.android.ui.common.rememberEmojiSheetOpener
-import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -89,7 +85,7 @@ private val ProfileScheduleSaver =
  * Creates or edits one profile in place. Edits stay in this draft until Save; Back with changes asks before
  * discarding. Allowed chats are chosen for the active account and other accounts' choices are preserved.
  */
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun NotificationProfileEditScreen(
     appState: WhiteNoiseAppState,
@@ -346,8 +342,7 @@ internal fun NotificationProfileEditScreen(
     }
 }
 
-/** The active account's loaded chats, multi-select, with the same rows Chat folders offers. */
-@Suppress("FunctionNaming")
+/** All of the active account's chats, multi-select, with the same rows Chat folders offers. */
 @Composable
 private fun AllowedChatsPicker(
     appState: WhiteNoiseAppState,
@@ -355,14 +350,7 @@ private fun AllowedChatsPicker(
     onToggle: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val groupTitleCopy = rememberGroupTitleCopy()
-    val profileRevision = appState.profileRevisionForCompose
-    val rows =
-        remember(appState.chatListItems, appState.archivedChatListItems, profileRevision, groupTitleCopy) {
-            allLoadedFolderChats(appState.chatListItems, appState.archivedChatListItems).map {
-                chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy))
-            }
-        }
+    val rows = rememberChatPickerRows(appState, rememberAllAccountChats(appState))
     WhiteNoiseEntityPickerSheet(
         title = stringResource(R.string.notification_profile_allowed_chats),
         description = stringResource(R.string.notification_profile_allowed_hint),
@@ -379,7 +367,6 @@ private fun AllowedChatsPicker(
 }
 
 /** People the active account knows from its chats, multi-select; they notify in any chat while the profile is on. */
-@Suppress("FunctionNaming")
 @Composable
 private fun AllowedPeoplePicker(
     appState: WhiteNoiseAppState,
@@ -387,7 +374,7 @@ private fun AllowedPeoplePicker(
     onToggle: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val known = rememberSettingsPeople(appState)
+    val known = rememberSettingsPeople(appState, rememberAllAccountChats(appState))
     val rows =
         remember(appState, appState.activeAccountRef, known, selectedIds, appState.profileRevisionForCompose) {
             withSavedPeople(known, selectedIds, appState::displayName)
@@ -407,7 +394,6 @@ private fun AllowedPeoplePicker(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationProfileDeleteDialog(
     name: String,
@@ -426,7 +412,6 @@ private fun NotificationProfileDeleteDialog(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationProfileDiscardDialog(
     onDismiss: () -> Unit,

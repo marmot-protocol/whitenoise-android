@@ -238,6 +238,15 @@ internal fun ConversationController.ownsTimelineHandle(handle: ConversationTimel
         !accountTeardownRequested && timelineSubscription === handle && window.readySubscription === handle
     }
 
+/**
+ * At the row cap, MDK makes room for newer rows by shifting the anchor towards index zero. If it
+ * is already there, anchoring on the current raw tail keeps the same window and restores room.
+ */
+internal fun InstalledConversationWindow.forwardPagingAnchor(): String? =
+    page.messages.lastOrNull()?.messageIdHex?.takeIf {
+        page.hasMoreAfter && page.messages.size == CONVERSATION_WINDOW_MAX_ROWS.toInt() && frame.anchor.index == 0u
+    }
+
 /** True when [other] keeps the same following/parked mode, forward availability, and message slice (#5784). */
 internal fun InstalledConversationWindow.sameWindowPosition(other: InstalledConversationWindow?): Boolean {
     if (other == null) return false

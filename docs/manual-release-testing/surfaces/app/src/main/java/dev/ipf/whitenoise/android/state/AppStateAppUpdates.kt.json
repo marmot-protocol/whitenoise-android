@@ -19,6 +19,14 @@
           "DIC-021",
           "SYS-008"
         ]
+      },
+      {
+        "surface": "Hiding and reopening the update download window",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAppUpdates.kt",
+        "anchor": "fun WhiteNoiseAppState.hideAppSelfUpdateWindow(",
+        "test_ids": [
+          "SYS-018"
+        ]
       }
     ]
   },

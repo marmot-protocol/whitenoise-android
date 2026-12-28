@@ -81,7 +81,7 @@ class LargeGroupInviteWarningUiTest {
             if (open) {
                 GroupMembersReviewDialog(
                     appState = reviewState,
-                    groups = listOf(MemberReviewGroup("garden", "Garden club")),
+                    groups = listOf(MemberReviewGroup("garden", "Garden club", colorSeed = "garden")),
                     members = listOf(alice, bob),
                     busy = false,
                     onDismiss = {
@@ -117,7 +117,7 @@ class LargeGroupInviteWarningUiTest {
         composeRule.setUiOtherContent {
             GroupMembersReviewDialog(
                 appState = reviewState,
-                groups = listOf(MemberReviewGroup("garden", "Garden club")),
+                groups = listOf(MemberReviewGroup("garden", "Garden club", colorSeed = "garden")),
                 members = listOf(alice),
                 busy = false,
                 onDismiss = {},
@@ -142,7 +142,7 @@ class LargeGroupInviteWarningUiTest {
                 onBack = {},
                 onConfirm = { submits++ },
                 confirmLabel = "Add members",
-                reviewGroup = MemberReviewGroup("garden", "Garden club"),
+                reviewGroup = MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
                 reviewDescription = LARGE_GROUP_WARNING,
             )
         }
@@ -167,7 +167,7 @@ class LargeGroupInviteWarningUiTest {
                 onBack = {},
                 onConfirm = { submits++ },
                 confirmLabel = "Add member",
-                reviewGroup = MemberReviewGroup("garden", "Garden club"),
+                reviewGroup = MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
                 reviewDescription = LARGE_GROUP_WARNING,
             )
         }
@@ -192,7 +192,7 @@ class LargeGroupInviteWarningUiTest {
                 onBack = {},
                 onConfirm = { submitted = admins.toSet() },
                 confirmLabel = "Add member",
-                reviewGroup = MemberReviewGroup("garden", "Garden club"),
+                reviewGroup = MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
                 reviewDescription = LARGE_GROUP_WARNING,
                 initialAdminIds = admins.toSet(),
                 onInitialAdminChange = { person, admin ->
@@ -220,7 +220,7 @@ class LargeGroupInviteWarningUiTest {
                 onBack = {},
                 onConfirm = { submits++ },
                 confirmLabel = "Add member",
-                reviewGroup = MemberReviewGroup("garden", "Garden club"),
+                reviewGroup = MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
                 reviewDescription = description,
             )
         }
@@ -261,7 +261,7 @@ class LargeGroupInviteWarningUiTest {
                     onBack = {},
                     onConfirm = {},
                     confirmLabel = "Add member",
-                    reviewGroup = MemberReviewGroup("group-a", "Garden club"),
+                    reviewGroup = MemberReviewGroup("group-a", "Garden club", colorSeed = "group-a"),
                     reviewDescription = if (warn) LARGE_GROUP_WARNING else null,
                     reviewOpen = reviewOpen,
                     footer = { if (warn) LargeGroupInviteWarningBanner() },

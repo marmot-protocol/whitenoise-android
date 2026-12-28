@@ -92,6 +92,7 @@ class InstrumentedArtifactRetentionTest(unittest.TestCase):
             'python3 -m unittest scripts/test_outbound_share_visibility.py',
             'python3 -m unittest scripts/test_select_android_cmdline_tools.py',
             'python3 -m unittest scripts/test_check_instrumented_required_cases.py',
+            'python3 -m unittest scripts/test_report_instrumented_failures.py',
             'python3 -m unittest scripts/test_select_instrumented_lanes.py',
         ])
         self.assertEqual(workflow.count('scripts/test_instrumented_artifact_retention.py'), 1)

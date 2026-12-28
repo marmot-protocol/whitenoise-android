@@ -67,6 +67,22 @@
         "test_ids": [
           "MED-044"
         ]
+      },
+      {
+        "surface": "Video tile tap opens a clip confirmed on the phone while it is still being prepared",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt",
+        "anchor": "fun tapOpensLocally(",
+        "test_ids": [
+          "MED-037"
+        ]
+      },
+      {
+        "surface": "A video tile holds its copy until a saved poster has been looked up, so a clip on the phone with a saved poster and length is not copied after a restart",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt",
+        "anchor": "persistedVideoPosterSettled(binding, state, decodeRequest)",
+        "test_ids": [
+          "MED-037"
+        ]
       }
     ]
   },

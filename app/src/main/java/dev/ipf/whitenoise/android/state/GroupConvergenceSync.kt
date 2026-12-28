@@ -12,6 +12,23 @@ internal const val GROUP_CONVERGENCE_EVENT_RETRY_MILLIS = 5_000L
 /** Follow-up reads allowed in a row when group-state edges keep making the parked answer stale. */
 internal const val MAX_GROUP_CONVERGENCE_STALE_REREADS = 2
 
+/** The parked flag and the epoch available for the exact chat in the same SDK read. */
+data class GroupConvergenceState(
+    val parked: Boolean,
+    val epoch: ULong? = null,
+)
+
+/** Reuses the parked-state read to get epoch evidence when MDK returns the requested chat. */
+internal suspend fun WhiteNoiseAppState.readGroupConvergence(
+    account: String,
+    groupIdHex: String,
+): GroupConvergenceState =
+    marmotIo {
+        val state = groupMlsState(account, groupIdHex)
+        val epoch = state.epoch.takeIf { state.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+        GroupConvergenceState(state.convergenceParked, epoch)
+    }
+
 /**
  * Whether [this] is MDK's raw group-state event for [groupIdHex] under [accountRef]. MDK fires it when a chat's
  * convergence parks or resumes, even though the group record itself stays the same, so the conversation's own

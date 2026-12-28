@@ -19,7 +19,11 @@ internal object TokenSpeechSummarizer {
     private const val IDENTIFIER_ACRONYM = "[A-Z]++[0-9]++|[A-Z]{2,}s?(?=[A-Z][a-z]|(?![A-Za-z0-9]))"
     private const val CAMEL_IDENTIFIER_BODY = "$IDENTIFIER_LEAD(?:$IDENTIFIER_WORD|$IDENTIFIER_ACRONYM)++"
 
-    /** Regex fragment matching opaque tokens atomically inside prose or code scanners. */
+    /**
+     * Regex fragment matching opaque tokens atomically inside prose or code scanners. A padded base64 token is a whole
+     * `[A-Za-z0-9+/]` run, so that alternative never starts inside one: tried from every offset, it rescanned the rest
+     * of the run each time, and a 32,000-character run took seconds (#6384).
+     */
     val candidatePattern: String =
         listOf(
             "(?i:(?:(?<![\\p{L}\\p{N}_])nostr:)?(?:npub|nprofile|note|nevent|naddr|nsec)1" +
@@ -27,7 +31,7 @@ internal object TokenSpeechSummarizer {
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![\\p{L}\\p{N}])",
             "0[xX][0-9a-fA-F]{16,}(?![\\p{L}\\p{N}])",
             "eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(?![\\p{L}\\p{N}])",
-            "(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[0-9+/])" +
+            "(?<![A-Za-z0-9+/])(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[0-9+/])" +
                 "(?![A-Za-z0-9+/]*[a-z]{6,})(?!$CAMEL_IDENTIFIER_BODY=)" +
                 "(?:[A-Za-z0-9+/]{4}){5,}(?:[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==)(?![\\p{L}\\p{N}=])",
             "(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{16,}(?![\\p{L}\\p{N}])",

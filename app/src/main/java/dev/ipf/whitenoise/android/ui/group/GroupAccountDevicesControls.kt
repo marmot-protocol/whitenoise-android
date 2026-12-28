@@ -3,15 +3,11 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.annotation.StringRes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -22,9 +18,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.accountDevicesActivationReason
-import dev.ipf.whitenoise.android.state.accountDevicesRevision
-import dev.ipf.whitenoise.android.state.ownsAccountDevicesRead
-import dev.ipf.whitenoise.android.state.readAccountDevicesReadiness
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -41,44 +34,24 @@ internal fun rememberGroupAccountDevicesConfirmation(controller: ConversationCon
     return remember(controller, owner, controller.isSelfAdmin) { mutableStateOf(false) }
 }
 
-/** Refreshes Group Info readiness after a group or role change and invalidates an obsolete confirmation. */
+/**
+ * MDK's answer to whether this group can take linked devices as it is now, requested when the details open and again
+ * whenever the group changes. Null until read, and null when linked devices are not part of this build. An obsolete
+ * confirmation closes through [onEligibilityLost]. The controller keeps the answer for the next visit.
+ */
 @Composable
 internal fun observeGroupAccountDevicesReadiness(
     controller: ConversationController,
     onEligibilityLost: () -> Unit,
 ): AccountDevicesReadinessFfi? {
-    val canRead = linkedDevicesAvailable() && controller.isSelfMember && controller.ownsAccountDevicesRead()
-    val revision = controller.accountDevicesRevision() to controller.isSelfAdmin
-    val readiness =
-        rememberAccountDevicesRead(
-            owner = controller,
-            enabled = canRead,
-            revision = revision,
-            read = controller::readAccountDevicesReadiness,
-        )
+    val devices = controller.accountDevices
+    val revision = if (linkedDevicesAvailable()) devices.revision else null
+    LaunchedEffect(devices, revision) { revision?.let(devices::request) }
+    val readiness = devices.currentReadiness
     val activation = readiness?.activation
     val eligibilityLost = activation != null && activation != AccountDevicesActivationFfi.ELIGIBLE
     LaunchedEffect(eligibilityLost, controller.isSelfMember, controller.isSelfAdmin) {
         if (eligibilityLost || !controller.isSelfMember || !controller.isSelfAdmin) onEligibilityLost()
-    }
-    return readiness
-}
-
-/**
- * MDK's answer to whether this group can take linked devices, read when the details open and again whenever
- * [revision] changes, which the caller advances after any group change or refusal. Null until read, and null when
- * linked devices are not part of this build.
- */
-@Composable
-internal fun <T> rememberAccountDevicesRead(
-    owner: Any,
-    enabled: Boolean,
-    revision: Any,
-    read: suspend () -> T?,
-): T? {
-    var readiness by remember(owner, enabled, revision) { mutableStateOf<T?>(null) }
-    LaunchedEffect(owner, enabled, revision) {
-        readiness = if (enabled) read() else null
     }
     return readiness
 }
@@ -134,16 +107,6 @@ internal fun SettingsGroupScope.groupAccountDevicesRows(
     }
 }
 
-/** Keeps the blocker index stable across unrelated Group Info recompositions. */
-@Composable
-internal fun rememberGroupAccountDeviceBlockers(
-    readiness: AccountDevicesReadinessFfi?,
-    isAdmin: Boolean,
-): Map<String, AccountDevicesBlockFfi> =
-    remember(readiness, isAdmin) {
-        groupAccountDeviceBlockers(readiness, isAdmin)
-    }
-
 /**
  * Indexes the blockers MDK disclosed to this admin. The blocker account ID and the roster's
  * `memberIdHex` come from the same credential identity in MDK.
@@ -158,19 +121,9 @@ internal fun groupAccountDeviceBlockers(
         emptyMap()
     }
 
-/** Renders the reason on the affected member's existing row. */
-@Composable
-internal fun AccountDeviceBlockerLine(block: AccountDevicesBlockFfi) {
-    Text(
-        text = stringResource(accountDevicesBlockReason(block)),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
 /** The explanation for a single account's readiness blocker. */
 @StringRes
-private fun accountDevicesBlockReason(block: AccountDevicesBlockFfi): Int =
+internal fun accountDevicesBlockReason(block: AccountDevicesBlockFfi): Int =
     when (block) {
         AccountDevicesBlockFfi.NEEDS_UPDATE -> R.string.group_linked_devices_block_update
         AccountDevicesBlockFfi.NEEDS_REPLACEMENT -> R.string.group_linked_devices_block_rejoin

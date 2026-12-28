@@ -56,8 +56,8 @@ internal class AttachmentDownloadIntentStore(
      */
     fun suppressAutomatic(request: AttachmentTransferRequest) = updateOwned(CANCELLED, request, true)
 
-    /** Explicit user intent outranks an earlier cancel and reopens the automatic path. */
-    fun restoreAutomatic(request: AttachmentTransferRequest) = updateOwned(CANCELLED, request, false)
+    /** A native Retry reopens automatic demand and supersedes any earlier interactive run. */
+    fun restoreAutomatic(request: AttachmentTransferRequest) = restoreAutomaticAfterRetry(request)
 
     fun isAutomaticSuppressed(request: AttachmentTransferRequest): Boolean = requestToken(request) in readSet(CANCELLED)
 
@@ -240,7 +240,10 @@ internal class AttachmentDownloadIntentStore(
      * dispatcher can ever claim it and launch what the download fetched.
      */
     fun markDownloadIntent(request: AttachmentOpenRequest) {
-        updateSet(DOWNLOAD_IDENTITIES) { it + openRequestToken(request) }
+        synchronized(LOCK) {
+            stampArmLocked(request.transferRequest)
+            updateSet(DOWNLOAD_IDENTITIES) { it + openRequestToken(request) }
+        }
     }
 
     /** Whether an in-place download of this attachment is still armed for its destination. */
@@ -493,10 +496,29 @@ internal class AttachmentDownloadIntentStore(
         marks: String,
         request: AttachmentTransferRequest,
         add: Boolean,
-    ) = updateIndexed(marks) { tokens, owners ->
+    ) {
+        synchronized(LOCK) {
+            val editor = preferences.edit()
+            stageOwnedLocked(editor, marks, request, add)
+            editor.apply()
+        }
+    }
+
+    /** Stages the mark and its account ownership on [editor]. Caller holds [LOCK]. */
+    internal fun stageOwnedLocked(
+        editor: SharedPreferences.Editor,
+        marks: String,
+        request: AttachmentTransferRequest,
+        add: Boolean,
+    ) {
+        val index = OWNER_INDEXES.getValue(marks)
         val token = requestToken(request)
         val owner = accountToken(request.accountRef) + OPEN_TOKEN_SEPARATOR + token
-        if (add) (tokens + token) to (owners + owner) else (tokens - token) to (owners - owner)
+        val tokens = readSet(marks)
+        val owners = readSet(index)
+        val nextTokens = if (add) tokens + token else tokens - token
+        val nextOwners = if (add) owners + owner else owners - owner
+        editor.putStringSet(marks, nextTokens).putStringSet(index, nextOwners)
     }
 
     /** Updates the [marks] set and its account ownership index in one preferences commit. */

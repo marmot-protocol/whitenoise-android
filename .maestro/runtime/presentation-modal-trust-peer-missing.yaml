@@ -1,0 +1,32 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-trust-peer-missing
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    id: "peer.key.header.warning"
+- tapOn:
+    id: "peer.key.header.warning"
+- assertVisible:
+    text: ".*Check .*Ada.*s devices.*"
+- assertVisible:
+    text: "One isn’t quantum-safe. Ask if they added a device. If not, someone else may have."
+- assertVisible:
+    id: "confirmation.confirm"
+    containsChild:
+      text: "^Hide$"
+- assertNotVisible:
+    text: "Continue anyway"
+- assertNotVisible:
+    text: "Retry checking keys"
+- tapOn:
+    id: "confirmation.cancel"
+- assertNotVisible:
+    id: "confirmation.confirm"
+- assertVisible:
+    id: "peer.key.header.warning"
+- tapOn:
+    id: "peer.key.header.warning"
+- tapOn:
+    id: "confirmation.confirm"
+- assertVisible:
+    id: "presentation.complete"

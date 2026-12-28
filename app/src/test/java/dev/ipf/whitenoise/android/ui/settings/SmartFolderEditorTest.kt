@@ -251,6 +251,17 @@ class SmartFolderEditorTest {
         assertFalse(conditions.containsKey(FolderField.MUTED))
     }
 
+    /** More options in a rule says whether it is open, which its chevron alone tells only by sight. */
+    @Test fun ruleOptionsReportTheirExpandedState() {
+        render(SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD))))
+        composeRule.onNodeWithTag("folder.condition.0").performClick()
+        val options = composeRule.onNodeWithTag("folder.conditionOptions").performScrollTo()
+        val expanded = context.getString(R.string.smart_folder_quick_expanded)
+        val collapsed = context.getString(R.string.smart_folder_quick_collapsed)
+        options.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsed)).performClick()
+        options.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expanded))
+    }
+
     /** Existing exclusions remain discoverable when group options are collapsed. */
     @Test fun extraLogicIsOptionalButAnExistingExclusionStaysVisible() {
         render(SmartFolderFilter.Group(not = true, children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD))))
@@ -295,15 +306,19 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.condition.3").assertDoesNotExist()
     }
 
-    /** Checks that the pending preset retains the usual archive and acceptance constraints. */
+    /** Checks that the pending preset shows the hint before hydration and hides it once hydrated. */
     @Test fun pendingPresetRequiresAPendingSendInTheDefaultScope() {
-        val root = renderPanel(null)
+        val hydrated = mutableStateOf(false)
+        val root = renderPanel(null, pendingSendsHydrated = hydrated)
         choosePreset(R.string.smart_folder_pending)
         composeRule.onNodeWithText(context.getString(R.string.smart_folder_pending_hint)).assertExists()
         composeRule.onNodeWithTag("folder.group.").assertExists()
         val defaults = defaultSmartFolder()
         val pending = SmartFolderFilter.Condition(FolderField.PENDING_SEND, FolderMode.PRESENT)
         assertEquals(defaults.copy(children = defaults.children + pending), root.value)
+        hydrated.value = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.smart_folder_pending_hint)).assertDoesNotExist()
     }
 
     /** Only replacement of existing rules requires confirmation. */
@@ -544,13 +559,19 @@ class SmartFolderEditorTest {
         initial: SmartFolderFilter.Group?,
         legacy: Boolean = false,
         unreadable: Boolean = false,
+        pendingSendsHydrated: MutableState<Boolean> = mutableStateOf(false),
     ): MutableState<SmartFolderFilter.Group?> {
         val state = mutableStateOf(initial)
         composeRule.setUiOtherContent {
             Surface {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     SmartFolderRulePanel(
-                        SmartFolderPanelState(unreadable || state.value != null, state.value, legacy),
+                        SmartFolderPanelState(
+                            unreadable || state.value != null,
+                            state.value,
+                            legacy,
+                            pendingSendsHydrated.value,
+                        ),
                         FolderPeople(emptyList()) { null },
                         onChange = { state.value = it },
                         legacyControls = {},

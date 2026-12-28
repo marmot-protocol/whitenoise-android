@@ -6,6 +6,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -145,12 +148,13 @@ class TtsCatalogueRecoveryTest {
             closeOn = Runnable::run,
         ).apply { openOn = openThread }
 
+    /** Suspends on the controller's state until it reaches [TtsState.Paused], failing after a bounded timeout. */
     private fun awaitPaused(controller: TtsController) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (controller.state.value !is TtsState.Paused && System.nanoTime() < deadline) {
-            Thread.sleep(10)
-        }
-        assertTrue("hung catalogue refusal must reach recoverable Paused", controller.state.value is TtsState.Paused)
+        val paused =
+            runBlocking {
+                withTimeoutOrNull(TimeUnit.SECONDS.toMillis(5)) { controller.state.first { it is TtsState.Paused } }
+            }
+        assertTrue("hung catalogue refusal must reach recoverable Paused", paused is TtsState.Paused)
     }
 
     private fun verifyWedgedStop(

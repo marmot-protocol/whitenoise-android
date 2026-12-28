@@ -48,8 +48,9 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
             inviterIdentity = { "npub1trustedinviter" },
             modifier = Modifier.width(360.dp).testTag(CARD_TAG),
         )
+        composeRule.onNodeWithText("Group recovery").assertIsDisplayed()
         composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/group_recovery_card_light.png")
-        composeRule.onNodeWithText("Restore offer from Marmot Friend").performClick()
+        composeRule.onNodeWithText("Review restore from Marmot Friend").performClick()
         composeRule
             .onNodeWithText("Only restore if you trust them. A newer group version alone isn’t proof.")
             .assertExists()
@@ -72,14 +73,14 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
                 onDecline = {},
             )
         }
-        composeRule.onNodeWithText("Restore offer from Ann").performClick()
+        composeRule.onNodeWithText("Review restore from Ann").performClick()
         composeRule.onNodeWithText("Restore this group?").assertExists()
         composeRule.runOnIdle { status = statusWith(offer("valid", "bob")) }
         composeRule.onNodeWithText("Restore this group?").assertDoesNotExist()
-        composeRule.onNodeWithText("Restore offer from Ann").assertDoesNotExist()
-        composeRule.onNodeWithText("Restore offer from Bob").assertExists()
+        composeRule.onNodeWithText("Review restore from Ann").assertDoesNotExist()
+        composeRule.onNodeWithText("Review restore from Bob").assertExists()
         composeRule.runOnIdle { status = statusWith() }
-        composeRule.onNodeWithText("Restore offer from Bob").assertDoesNotExist()
+        composeRule.onNodeWithText("Review restore from Bob").assertDoesNotExist()
     }
 
     /** The confirmation stays readable with its trust line in dark, large-text RTL. */
@@ -94,7 +95,7 @@ class GroupRecoveryCardScreenshotTest : ShotsComposeTest() {
             inviterName = { "Marmot Friend" },
             inviterIdentity = { "npub1trustedinviter" },
         )
-        composeRule.onNodeWithText("Restore offer from Marmot Friend").performClick()
+        composeRule.onNodeWithText("Review restore from Marmot Friend").performClick()
         composeRule.onNodeWithText("Restore group").assertExists()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_recovery_confirmation_dark_large_rtl.png")
     }

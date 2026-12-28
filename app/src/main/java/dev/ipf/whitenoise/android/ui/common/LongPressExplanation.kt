@@ -88,7 +88,6 @@ internal class ExplanationHostState {
 internal fun rememberExplanationHostState(): ExplanationHostState = remember { ExplanationHostState() }
 
 /** Draws [state]'s sheet; a hidden host, such as one under the app lock, drops it instead. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ExplanationSheetHost(
     state: ExplanationHostState,
@@ -102,7 +101,6 @@ internal fun ExplanationSheetHost(
 }
 
 /** Provides holding to explain for [content] with its own sheet, for surfaces outside the app root. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ExplanationHost(content: @Composable () -> Unit) {
     val state = rememberExplanationHostState()
@@ -115,7 +113,6 @@ internal fun ExplanationHost(content: @Composable () -> Unit) {
  * at that window y. The modal sheet's focusable window would take focus from a focused editor and close the keyboard.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 private fun ExplanationSheet(
     explanation: Explanation,
@@ -140,7 +137,6 @@ private fun ExplanationSheet(
 }
 
 /** The explanation's title with a close button over its body, which scrolls, edge-faded, when its height is bounded. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ColumnScope.ExplanationContent(
     explanation: Explanation,

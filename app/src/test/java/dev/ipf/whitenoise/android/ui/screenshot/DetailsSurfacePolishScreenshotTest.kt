@@ -34,6 +34,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -49,9 +50,12 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_FACT_TAG
 import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
+import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.group.ChatInfoQuickActions
 import dev.ipf.whitenoise.android.ui.group.ConversationMuteControl
+import dev.ipf.whitenoise.android.ui.group.GROUP_INFO_COPY_MEMBER_LIST_TAG
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.profile.PROFILE_MESSAGE_ACTION_TAG
 import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
@@ -219,7 +223,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
                 app,
                 profileHex = PEER_HEX,
                 profile = wiseBeeProfile(),
-                runtime = upgradedChatRuntime(group.groupIdHex),
+                runtime = quantumSafeChatRuntime(group.groupIdHex),
             )
         renderGroupDetails(group, members, darkTheme = true, amoled = true, state = state)
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -233,10 +237,26 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         val developerTools = composeRule.onNodeWithTag("chat_info.developer_tools")
         assertTrue(developerTools.fetchSemanticsNode().boundsInRoot.bottom <= footerTop)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot.png")
+        assertDeveloperToolsAgree(state)
     }
 
-    /** Supplies a deterministic upgraded-chat status to the real overview. */
-    private fun upgradedChatRuntime(groupId: String): AppMarmotRuntime {
+    /** Developer tools gives the footer's answer for the same chat, and only while Developer mode is on. */
+    private fun assertDeveloperToolsAgree(state: WhiteNoiseAppState) {
+        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
+        composeRule.onNodeWithTag(GROUP_INFO_COPY_MEMBER_LIST_TAG).assertExists()
+        composeRule.onNodeWithTag(CHAT_ENCRYPTION_FACT_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { state.updateDeveloperMode(true) }
+        val confirmed = hasText(app.getString(ChatEncryptionStatus.QUANTUM_SAFE.titleRes))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodes(hasTestTag(CHAT_ENCRYPTION_FACT_TAG) and confirmed)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+    }
+
+    /** Supplies a chat that MDK reports as created post-quantum, with no ReInit component, to the real overview. */
+    private fun quantumSafeChatRuntime(groupId: String): AppMarmotRuntime {
         val mlsState =
             AppGroupMlsStateFfi(
                 groupIdHex = groupId,
@@ -245,12 +265,13 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
                 epoch = 1uL,
                 memberCount = 2u,
                 unrecoverable = false,
-                requiredAppComponents = listOf(0x8010u),
+                requiredAppComponents = listOf(0x8011u),
                 disbandingEnabled = false,
                 disbanding = false,
                 disbandingBlockers = emptyList(),
                 disbandRequest = null,
                 convergenceParked = false,
+                encryptionStatus = GroupEncryptionStatusFfi.POST_QUANTUM,
             )
         val marmot =
             Proxy.newProxyInstance(
@@ -344,7 +365,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_details_reset_row_light.png")
         composeRule.onNodeWithText(reset).performClick()
         composeRule.onNodeWithText(app.getString(R.string.group_reset_dialog_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag("group.action.acting_account").assertIsDisplayed()
+        composeRule.onNodeWithTag("group.action.acting_account").assertDoesNotExist()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_details_reset_dialog_light.png")
     }
 

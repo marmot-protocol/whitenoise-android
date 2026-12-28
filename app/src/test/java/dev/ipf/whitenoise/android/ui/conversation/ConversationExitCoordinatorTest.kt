@@ -65,13 +65,22 @@ class ConversationExitCoordinatorTest {
     @Test
     fun conversationScreenRoutesEveryListExitThroughTheCoordinator() {
         val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
-        assertTrue(screen.contains("val exitConversation ="))
-        assertTrue(screen.contains("rememberConversationExitHandler("))
-        assertTrue(screen.contains("ConversationTopBar("))
+        val coordinator = sourceFile("ConversationExitCoordinator.kt").motionOwnerSource()
+        val topBar = sourceFile("ConversationTopBarSlot.kt").motionOwnerSource()
+        val bottomBar = sourceFile("ConversationBottomBarSlot.kt").motionOwnerSource()
+        val navigation = sourceFile("ConversationNavigationState.kt").motionOwnerSource()
+        assertTrue(screen.contains("rememberExits("))
+        assertTrue(screen.contains("val exitConversation = exits.back"))
+        assertTrue(coordinator.contains("rememberConversationExitHandler(identity, imeIsOpen, onBack)"))
+        assertTrue(coordinator.contains("rememberConversationExitHandler(identity, imeIsOpen, onReturnToChats)"))
+        assertTrue(screen.contains("ConversationTopBarSlot("))
+        assertTrue(screen.contains("ConversationBottomBarSlot("))
         assertTrue(screen.contains("exitConversation = exitConversation"))
-        assertTrue(screen.contains("onBack = input.exitConversation"))
-        assertTrue(screen.contains("ConversationBackAction.NAVIGATE_UP -> exitConversation()"))
+        assertTrue(topBar.contains("onBack = input.exitConversation"))
+        assertTrue(bottomBar.contains("onBack = input.exitConversation"))
+        assertTrue(navigation.contains("ConversationBackAction.NAVIGATE_UP -> exitConversation()"))
         assertTrue(screen.contains("onLeft = exitConversation"))
+        assertTrue(screen.contains("onProfileGroupInvitesStarted = exits.returnToChats"))
         listOf(
             "ConversationBackAction.NAVIGATE_UP -> onBack()",
             "onLeft = onBack",
@@ -79,7 +88,10 @@ class ConversationExitCoordinatorTest {
             "if (controller.declineInvite()) onBack()",
             "if (controller.leaveGroup()) onBack()",
         ).forEach { bypass ->
-            assertFalse("Conversation list exit bypasses the coordinator: $bypass", screen.contains(bypass))
+            assertFalse(
+                "Conversation list exit bypasses the coordinator: $bypass",
+                listOf(screen, topBar, bottomBar, navigation).any { it.contains(bypass) },
+            )
         }
     }
 

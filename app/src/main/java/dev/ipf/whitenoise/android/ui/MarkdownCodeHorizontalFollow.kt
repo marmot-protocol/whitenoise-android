@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -34,20 +35,15 @@ import kotlin.math.roundToInt
 
 /** Width of the edge fade applied to horizontally scrollable code and math blocks. */
 internal val MARKDOWN_CODE_OVERFLOW_FADE_WIDTH = 16.dp
+
+/** Horizontal whitespace that pans with the code text. */
+internal val MARKDOWN_CODE_CONTENT_INSET = Dimens.spaceMd
+
 private const val MAX_CODE_FOLLOW_MARGIN_DIVISOR = 4f
 
 /**
- * Optional capability implemented by projection-backed highlight resolvers to answer whether
- * the active TTS sentence touches any leaf under one of [pathPrefixes] (such as a collapsed `<details>` body).
- */
-internal interface TtsActiveLeafPrefixMatcher {
-    /** True when the active spoken sentence contains a source leaf matching any prefix in [pathPrefixes]. */
-    fun hasActiveLeafUnder(pathPrefixes: List<String>): Boolean
-}
-
-/**
  * Keeps the active TTS word or sentence inside a horizontally scrollable code/math block visible within
- * the non-faded viewport `[scrollState.value + fadePx, scrollState.value + viewportWidthPx - fadePx]`.
+ * the clear part of the viewport, including the first or last edge once its fade is gone.
  * Never fights an active user horizontal drag, and waits for an in-progress programmatic pan to settle
  * before revealing the latest target so rapid updates never strand the final word off-screen.
  */
@@ -59,10 +55,19 @@ internal fun MarkdownCodeHorizontalFollowEffect(
     highlight: TtsLeafHighlight?,
     viewportWidthPx: Int,
     fadePx: Float,
+    contentInsetPx: Int = 0,
 ) {
     val activeRange = highlight?.word ?: highlight?.sentence
     val latestManualScroll = rememberManualHorizontalScrollActive(scrollState)
-    LaunchedEffect(scrollState, scrollState.maxValue, layoutResult, activeRange, viewportWidthPx, fadePx) {
+    LaunchedEffect(
+        scrollState,
+        scrollState.maxValue,
+        layoutResult,
+        activeRange,
+        viewportWidthPx,
+        fadePx,
+        contentInsetPx,
+    ) {
         if (layoutResult == null || activeRange == null || scrollState.maxValue <= 0) return@LaunchedEffect
         if (latestManualScroll.value) return@LaunchedEffect
         if (!awaitHorizontalScrollSettle(scrollState, latestManualScroll::value)) return@LaunchedEffect
@@ -73,8 +78,8 @@ internal fun MarkdownCodeHorizontalFollowEffect(
                 maxValuePx = scrollState.maxValue,
                 viewportWidthPx = viewportWidthPx,
                 fadePx = fadePx,
-                tokenLeftPx = leftPx,
-                tokenRightPx = rightPx,
+                tokenLeftPx = leftPx + contentInsetPx,
+                tokenRightPx = rightPx + contentInsetPx,
             ) ?: return@LaunchedEffect
         scrollState.animateScrollTo(targetX)
     }
@@ -120,12 +125,13 @@ internal fun rememberMarkdownCodeHorizontalFollowReporter(
     layoutResult: TextLayoutResult?,
     viewportWidthPx: Int,
 ): TtsSentenceLayoutReporter? {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val highlight = remember(highlightResolver, leafId, text) { highlightResolver?.invoke(leafId, text) }
-    val fadePx = with(LocalDensity.current) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
+    val highlight = rememberTtsLeafHighlight(leafId, text)
+    val density = LocalDensity.current
+    val fadePx = with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
+    val contentInsetPx = with(density) { MARKDOWN_CODE_CONTENT_INSET.roundToPx() }
     var leafCoordinates by remember(leafId, text) { mutableStateOf<LayoutCoordinates?>(null) }
     val outerReporter = LocalTtsSentenceLayoutReporter.current
-    MarkdownCodeHorizontalFollowEffect(scrollState, layoutResult, highlight, viewportWidthPx, fadePx)
+    MarkdownCodeHorizontalFollowEffect(scrollState, layoutResult, highlight, viewportWidthPx, fadePx, contentInsetPx)
     observeCodeHorizontalScrollCoordinates(scrollState, leafId, text, layoutResult, leafCoordinates)
     return rememberCapturingSentenceReporter(outerReporter) { leafCoordinates = it }
 }
@@ -205,7 +211,7 @@ internal fun codeHighlightHorizontalSpan(
 
 /**
  * Computes a target horizontal scroll offset that keeps [tokenLeftPx]..[tokenRightPx] inside the
- * non-faded viewport `[scrollValuePx + fadePx, scrollValuePx + viewportWidthPx - fadePx]`, or null when
+ * viewport, with clearance only on edges that still fade, or null when
  * the token is already comfortably visible or no scroll is needed.
  */
 @Suppress("LongParameterList", "ReturnCount")
@@ -219,8 +225,8 @@ internal fun codeHorizontalFollowTargetX(
 ): Int? {
     if (maxValuePx <= 0 || viewportWidthPx <= 0 || tokenRightPx <= tokenLeftPx) return null
     val clearMargin = min(fadePx.coerceAtLeast(0f), viewportWidthPx / MAX_CODE_FOLLOW_MARGIN_DIVISOR)
-    val visibleLeft = scrollValuePx + clearMargin
-    val visibleRight = scrollValuePx + viewportWidthPx - clearMargin
+    val visibleLeft = scrollValuePx + if (scrollValuePx > 0) clearMargin else 0f
+    val visibleRight = scrollValuePx + viewportWidthPx - if (scrollValuePx < maxValuePx) clearMargin else 0f
     if (tokenLeftPx >= visibleLeft && tokenRightPx <= visibleRight) return null
     val target = (tokenLeftPx - clearMargin).roundToInt().coerceIn(0, maxValuePx)
     return target.takeUnless { it == scrollValuePx }

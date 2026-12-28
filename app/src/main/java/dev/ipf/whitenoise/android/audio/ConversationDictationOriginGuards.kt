@@ -23,11 +23,14 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
     if (target == null || sessionId == null || accountRef == null) return
     val activeOrigin =
         inActiveRecognitionState &&
-            !deliveryInProgress &&
+            !sendHoldsDraft &&
             target.matchesConversation(accountRef, groupIdHex)
     val mismatched =
-        editingMessageId != null ||
+        if (target.editingMessageId != null || editingMessageId != null) {
+            target.editingMessageId != editingMessageId
+        } else {
             !target.replyToMessageIdHex.equals(replyToMessageIdHex, ignoreCase = true)
+        }
     if (activeOrigin && mismatched) originReplyInvalidatedSessionId = sessionId
 }
 
@@ -36,6 +39,7 @@ internal fun ConversationDictationController.noteOriginTranslationChoiceInvalida
     accountRef: String,
     groupIdHex: String,
 ) {
+    keepQueuedWordsInDraft(accountRef, groupIdHex, onlyTranslated = true)
     val target = state.target ?: return
     val sessionId = state.sessionId ?: return
     if (
@@ -45,6 +49,29 @@ internal fun ConversationDictationController.noteOriginTranslationChoiceInvalida
     ) {
         originTranslationInvalidatedSessionId = sessionId
     }
+}
+
+/**
+ * Makes the recordings that wait for this chat join its draft instead of being sent. The person changed the translation
+ * since they were queued, which stays editable while another chat's dictation is transcribed. This also holds for a
+ * recording queued with Translate off, because sending would leave the edit out. A changed choice alone concerns
+ * [onlyTranslated] recordings.
+ */
+internal fun ConversationDictationController.keepQueuedWordsInDraft(
+    accountRef: String,
+    groupIdHex: String,
+    onlyTranslated: Boolean = false,
+) {
+    followUp.queue =
+        followUp.queue.map { pending ->
+            val target = pending.target
+            val concerned = !onlyTranslated || target.outgoingTranslation != null
+            if (concerned && target.matchesConversation(accountRef, groupIdHex)) {
+                pending.copy(target = target.copy(translationEditedSince = true))
+            } else {
+                pending
+            }
+        }
 }
 
 /**
@@ -61,6 +88,7 @@ internal fun ConversationDictationController.targetAvailable(
         state.target == target && state.sessionId != null && originReplyInvalidatedSessionId == state.sessionId
     return when {
         replyInvalidated || !targetAvailable(target.accountRef, target.groupIdHex) -> false
+        target.editingMessageId != null -> messageEditOpen(target) ?: allowDetachedReply
         else ->
             when (targetReplyAvailable(target.accountRef, target.groupIdHex, target.replyToMessageIdHex)) {
                 true -> true

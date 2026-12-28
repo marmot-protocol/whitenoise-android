@@ -109,9 +109,9 @@ internal fun AccountKeysScreen(
             !appState.signOutInProgress &&
             !appState.wipeInProgress
 
-    // Copying or exporting the key, plain or encrypted, retires the chat list's reminder to save it (#4279).
-    fun markPrivateKeySaved() {
-        if (ownsAccount()) accountIdHex?.let(appState.privateKeyReminders::markKeySaved)
+    /** A clipboard copy, plain or encrypted, retires the chat list's reminder (#4279) but is no saved copy (#6379). */
+    fun markPrivateKeyCopied() {
+        if (ownsAccount()) accountIdHex?.let(appState.privateKeyReminders::markKeyCopied)
     }
 
     fun launchExport(
@@ -139,7 +139,7 @@ internal fun AccountKeysScreen(
             return
         }
         val passphrase = if (encrypted) ui.password.text.toString() else ""
-        ui.exportScreenLockRequired = false
+        ui.exportUnlockFailure = null
         ui.clearPasswords()
         ui.exportBusy = true
         ui.exportOperation.start(
@@ -180,7 +180,7 @@ internal fun AccountKeysScreen(
         )
     }
 
-    ProfileKeysEffects(ui, lifecycle, rawAuthentication::cancel, hasLocalKey, appState)
+    ProfileKeysEffects(ui, lifecycle, rawAuthentication::interrupt, hasLocalKey, appState)
     val copier = rememberClipboardCopier()
 
     ProtectDialogInput {
@@ -237,7 +237,7 @@ internal fun AccountKeysScreen(
                                 if (secret != null) {
                                     copySensitiveToClipboard(context, privateKeyLabel, secret)
                                     ui.copiedKey = CopiedProfileKey.Private
-                                    markPrivateKeySaved()
+                                    markPrivateKeyCopied()
                                 }
                             },
                         )
@@ -260,7 +260,7 @@ internal fun AccountKeysScreen(
             if (backup != null && !backup.isExpired() && canDeliverSecret()) {
                 copySensitiveToClipboard(context, encryptedBackupLabel, backup.content)
                 ui.copiedKey = CopiedProfileKey.Encrypted
-                markPrivateKeySaved()
+                markPrivateKeyCopied()
             } else {
                 ui.encryptedBackup = null
             }
@@ -275,7 +275,7 @@ internal fun AccountKeysScreen(
             }
         },
     )
-    AccountWipeFlow(appState = appState, ui = ui)
+    AccountWipeFlow(appState = appState, ui = ui, onSaveKey = { if (hasLocalKey) ui.openEncryptedExport() })
     if (showSignOut) {
         SignOutSheet(
             onConfirm = { deleteKeyPackages ->
@@ -288,7 +288,7 @@ internal fun AccountKeysScreen(
 }
 
 /** The three prototype groups: public key, private key (local signing only) and export, then the wipe action. */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 private fun ProfileKeysList(
     identity: AccountKeysIdentity?,
@@ -418,7 +418,7 @@ private fun ProfileKeysList(
                         R.string.sign_out_and_wipe,
                         onWipe,
                         R.drawable.ic_delete,
-                        R.string.explanation_account_keys_wipe,
+                        wipeExplanation(hasLocalKey),
                         modifier = Modifier.testTag(WIPE_ACTION_TAG),
                         destructive = true,
                     )
@@ -429,7 +429,6 @@ private fun ProfileKeysList(
 }
 
 /** Masked or revealed private key with the visibility toggle; the value's semantics say which state it is in. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PrivateKeyValueRow(
     context: SettingsRowContext,
@@ -471,7 +470,6 @@ private fun PrivateKeyValueRow(
  * middle-ellipsized line; with [fullPublicKey] the public key shows in full, grouped for comparison (#3321).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun ProfileKeyValueRow(
     context: SettingsRowContext,
@@ -516,7 +514,6 @@ private fun ProfileKeyValueRow(
 }
 
 /** Copy button for the account public key row, disabled until the canonical npub has warmed. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PublicKeyCopyButton(
     enabled: Boolean,

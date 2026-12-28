@@ -61,15 +61,6 @@
         ]
       },
       {
-        "surface": "R.string.cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "ONB-002",
-          "ONB-003"
-        ]
-      },
-      {
         "surface": "R.string.close",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
         "anchor": "R.string.close",
@@ -82,15 +73,6 @@
         "surface": "R.string.creating_identity_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
         "anchor": "R.string.creating_identity_title",
-        "test_ids": [
-          "ONB-002",
-          "ONB-003"
-        ]
-      },
-      {
-        "surface": "R.string.media_uploading",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
-        "anchor": "R.string.media_uploading",
         "test_ids": [
           "ONB-002",
           "ONB-003"
@@ -150,15 +132,6 @@
         ]
       },
       {
-        "surface": "R.string.signup_continue_without_profile",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
-        "anchor": "R.string.signup_continue_without_profile",
-        "test_ids": [
-          "ONB-002",
-          "ONB-003"
-        ]
-      },
-      {
         "surface": "R.string.signup_create_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
         "anchor": "R.string.signup_create_failed",
@@ -176,54 +149,9 @@
         ]
       },
       {
-        "surface": "R.string.signup_leave_profile_detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
-        "anchor": "R.string.signup_leave_profile_detail",
-        "test_ids": [
-          "ONB-002",
-          "ONB-003"
-        ]
-      },
-      {
         "surface": "R.string.signup_owner_changed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
         "anchor": "R.string.signup_owner_changed",
-        "test_ids": [
-          "ONB-002",
-          "ONB-003"
-        ]
-      },
-      {
-        "surface": "R.string.signup_photo_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
-        "anchor": "R.string.signup_photo_failed",
-        "test_ids": [
-          "ONB-002",
-          "ONB-003"
-        ]
-      },
-      {
-        "surface": "R.string.signup_profile_incomplete_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
-        "anchor": "R.string.signup_profile_incomplete_title",
-        "test_ids": [
-          "ONB-002",
-          "ONB-003"
-        ]
-      },
-      {
-        "surface": "R.string.signup_publish_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
-        "anchor": "R.string.signup_publish_failed",
-        "test_ids": [
-          "ONB-002",
-          "ONB-003"
-        ]
-      },
-      {
-        "surface": "R.string.signup_publishing_profile",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpScreen.kt",
-        "anchor": "R.string.signup_publishing_profile",
         "test_ids": [
           "ONB-002",
           "ONB-003"

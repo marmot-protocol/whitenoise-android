@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_media_servers">Medya sunucuları</string>
+    <plurals name="group_media_server_count">
+        <item quantity="one">%1$d sunucu</item>
+        <item quantity="other">%1$d sunucu</item>
+    </plurals>
+    <string name="group_media_servers_none">Yok</string>
+    <string name="group_media_servers_intro">Şifreli medya sırayla bu sunuculara yüklenir.</string>
+    <string name="group_media_servers_tap_to_load">Özel sunucular yalnızca dokunulduğunda yüklenir.</string>
+    <string name="group_media_servers_section">Sunucular</string>
+    <string name="group_media_server_number">Sunucu %1$d</string>
+    <string name="group_media_servers_text_only">Bu grup medya sunucuları olmadan oluşturulduğundan fotoğraf veya dosya paylaşamaz.</string>
+    <string name="group_media_servers_empty">Yapılandırılmış medya sunucusu yok.</string>
+    <string name="group_media_servers_admin_title">Bu sunucuları yöneticiler kontrol eder</string>
+    <string name="group_media_servers_member_detail">Medya sunucularını yalnızca yöneticiler değiştirebilir.</string>
+    <string name="group_media_servers_edit">Sunucuları düzenle</string>
+    <string name="group_media_servers_address">Sunucu adresi</string>
+    <string name="group_media_servers_add">Sunucu ekle</string>
+    <string name="group_media_servers_remove">Sunucu %1$d öğesini kaldır</string>
+    <string name="group_media_servers_use_defaults">Varsayılan sunucuları kullan</string>
+    <string name="group_media_servers_limit">En fazla 16 sunucu</string>
+    <string name="group_media_servers_last">Bir grupta en az bir sunucu olmalıdır</string>
+    <string name="group_media_servers_saving">Kaydediliyor…</string>
+    <string name="group_media_servers_error_https">Bir https:// adresi kullanın</string>
+    <string name="group_media_servers_error_invalid">Geçerli bir sunucu adresi girin</string>
+    <string name="group_media_servers_error_duplicate">Bu sunucu zaten listede</string>
+    <string name="group_media_servers_announced_added">%1$s sunucusu eklendi</string>
+    <string name="group_media_servers_announced_removed">%1$s sunucusu kaldırıldı</string>
+    <string name="group_media_servers_confirm_title">Medya sunucuları güncellensin mi?</string>
+    <string name="group_media_servers_confirm_message">Yalnızca yeni medya için geçerlidir. Mevcut medya olduğu yerde kalır.</string>
+    <string name="group_media_servers_confirm_added">Eklenenler: %1$s</string>
+    <string name="group_media_servers_confirm_removed">Kaldırılanlar: %1$s</string>
+    <string name="group_media_servers_confirm_reordered">Sunucu sırası güncellendi. Yüklemeler sunucuları yeni sırayla dener.</string>
+    <string name="group_media_servers_refused">Bir sunucu adresi kabul edilmedi. https:// adresini kontrol edip yeniden deneyin.</string>
+    <string name="toast_couldnt_update_group_media_servers">Medya sunucuları güncellenemedi</string>
+    <string name="explanation_chat_info_media_servers">Bu grup için şifreli medyayı depolayan Blossom sunucularını görüntüleyin veya değiştirin.</string>
+</resources>

@@ -9,7 +9,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -258,17 +257,6 @@ class AppLockTimestampPersistenceTest {
                 Dispatchers.resetMain()
             }
         }
-
-    /**
-     * Cancels and joins every coroutine scope the state owns, so no I/O continuation resumes onto Main while the
-     * test resets it.
-     */
-    private suspend fun WhiteNoiseAppState.cancelAndJoinScopes() {
-        val scopes = ConversationMediaSendFixtures.fixtureScopes(this)
-        val jobs = (listOf(ttsAutoReadWatcher) + scopes.map { it.coroutineContext.job }).distinct()
-        jobs.forEach { it.cancel() }
-        jobs.forEach { it.join() }
-    }
 
     /** Build credentialed host state with a controlled blocking sink and I/O dispatcher. */
     private fun state(

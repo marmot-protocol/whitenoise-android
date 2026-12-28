@@ -110,12 +110,14 @@ internal suspend fun recordDisplayThumbnailReadOutcome(hit: Boolean) {
 
 /**
  * Waits for the single encoder within the presentation's lifetime, retaining only a weak bitmap while queued.
- * An L1 revisit retries deferred persistence; cancellation or source removal prevents late publication.
+ * An L1 revisit retries deferred persistence; cancellation or source removal prevents late publication. A video
+ * poster passes its [durationMs], which is stored with the pixels.
  */
 internal suspend fun WhiteNoiseAppState.persistDisplayThumbnail(
     request: DisplayThumbnailRequest,
     pixels: WeakReference<Bitmap>,
     maxEdgePx: Int,
+    durationMs: Long = 0L,
 ) {
     val owner = currentCoroutineContext().job
     // A stored size skips the native check, which runs before the one write permit so no encode waits behind
@@ -145,7 +147,7 @@ internal suspend fun WhiteNoiseAppState.persistDisplayThumbnail(
                 displayThumbnailTracer.trace("WhiteNoise.displayThumbnail.write") {
                     displayThumbnails.write(
                         request.source,
-                        MediaThumbnail(bitmap, maxEdgePx),
+                        MediaThumbnail(bitmap, maxEdgePx, durationMs),
                         request.generation,
                         sourceMessageIdHex = target.sourceMessageIdHex,
                     ) {

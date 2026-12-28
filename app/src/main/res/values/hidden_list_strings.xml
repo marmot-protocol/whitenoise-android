@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Some messages aren’t shown because your Delete for me list can’t be opened.</string>
+    <string name="hidden_list_clear_title">Clear your Delete for me list?</string>
+    <string name="hidden_list_clear_body">Messages you deleted for yourself will appear again in every chat and profile on this device. This can’t be undone.\n\nWhite Noise can’t open the list, so it holds back messages it can’t check. Restarting your device may fix this without clearing it.</string>
+    <string name="hidden_list_clear">Clear list</string>
+    <string name="hidden_list_clear_failed">Couldn’t clear the list. Try again.</string>
+</resources>

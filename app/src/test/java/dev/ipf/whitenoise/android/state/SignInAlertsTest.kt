@@ -102,7 +102,7 @@ class SignInAlertsTest {
         assertEquals(listOf("review:$ACCOUNT:1:true", "compromise:$ACCOUNT"), recorder.calls)
     }
 
-    /** Mine, don't link takes the sign-in out of review at once and withdraws its notification; it is kept. */
+    /** Yes takes the sign-in out of review at once and withdraws its notification; it is kept. */
     @Test
     fun mineEndsTheReviewAndWithdraws() {
         alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
@@ -113,7 +113,7 @@ class SignInAlertsTest {
         assertEquals(setOf("a"), alerts.mine(ID))
     }
 
-    /** A sign-in marked Mine, don't link before it was read never notifies. */
+    /** A sign-in answered Yes before it was read never notifies. */
     @Test
     fun aSignInMarkedMineNeverNotifies() {
         alerts.markMine(ACCOUNT, ID, "a")

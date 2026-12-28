@@ -241,6 +241,14 @@
           "SCR-003",
           "SCR-004"
         ]
+      },
+      {
+        "surface": "Library date headings follow the current day",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalAttachmentBrowser.kt",
+        "anchor": "today: LocalDate = DateTimeFormatState.wallClockRevision",
+        "test_ids": [
+          "FIND-017"
+        ]
       }
     ]
   },

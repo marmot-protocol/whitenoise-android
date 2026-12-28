@@ -4,7 +4,9 @@ import android.util.Log
 import androidx.work.NetworkType
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.DiskByteCache
+import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,6 +37,7 @@ internal interface AppAttachmentDownloadsHost {
     fun cacheMediaPlaintext(
         cacheKey: String,
         plaintext: ByteArray,
+        bodyToken: AttachmentBodyFence.Token?,
     ): Boolean
 
     /** Begins a host performance telemetry attempt for [operation]. */
@@ -84,14 +87,20 @@ internal class AppAttachmentDownloads(
 
     /**
      * Cancels every in-flight download (their Deferred may hold plaintext or a retained-media outcome) and drops
-     * both indexes so the next session starts cold.
+     * both indexes so the next session starts cold. Only a fetch that a running Save needs goes on: an account switch
+     * does not stop a Save, while Sign out and Sign Out & Wipe have stopped the account's Saves by now.
      */
     internal fun cancelAll() {
         synchronized(inFlightDownloadsLock) {
             inFlightDownloads.values.forEach { it.cancel() }
             inFlightDownloads.clear()
         }
-        inFlightAttachmentAcquisitions.cancelAll()
+        inFlightAttachmentAcquisitions.cancelAll(keep = AttachmentSaveSettlement::needsFetch)
+    }
+
+    /** Cancels the fetches of [accountRef], which is wiped while another account is on screen. */
+    internal fun cancelAccount(accountRef: String) {
+        inFlightAttachmentAcquisitions.cancelAll(keep = { attachmentCacheAccount(it) != accountRef })
     }
 
     /**
@@ -132,9 +141,12 @@ internal class AppAttachmentDownloads(
                         accountRef = request.accountRef,
                         priority = priority,
                     ) {
+                        val bodyToken = AttachmentBodyFence.capture(request.accountRef)
                         host.cachedMediaPlaintext(cacheKey)
-                            ?: withContext(Dispatchers.IO) { host.diskMediaCache.get(cacheKey) }
-                                ?.also { host.cacheMediaPlaintext(cacheKey, it) }
+                            ?: bodyToken?.let { token ->
+                                withContext(Dispatchers.IO) { host.diskMediaCache.get(cacheKey) }
+                                    ?.also { host.cacheMediaPlaintext(cacheKey, it, token) }
+                            }
                             // Publication can also win while the disk lookup
                             // is suspended. L1 remains confined to this scope.
                             ?: host.cachedMediaPlaintext(cacheKey)
@@ -207,7 +219,8 @@ internal class AppAttachmentDownloads(
 
     /** Exposes only active owner lifetime, never a second retained attachment record. */
     @Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
-    internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = inFlightAttachmentAcquisitions.isActive(cacheKey)
+    internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean =
+        inFlightAttachmentAcquisitions.isActive(cacheKey)
 
     /**
      * Promotes a queued owner, marks it escalated so its own demand asks MDK explicitly once it runs, and reports
@@ -350,7 +363,8 @@ private class WhiteNoiseAppAttachmentDownloadsHost(
     override fun cacheMediaPlaintext(
         cacheKey: String,
         plaintext: ByteArray,
-    ) = state.cacheMediaPlaintext(cacheKey, plaintext)
+        bodyToken: AttachmentBodyFence.Token?,
+    ) = state.cacheMediaPlaintext(cacheKey, plaintext, bodyToken)
 
     override fun beginHostPerformance(operation: HostPerformanceOperationFfi) = state.beginHostPerformance(operation)
 

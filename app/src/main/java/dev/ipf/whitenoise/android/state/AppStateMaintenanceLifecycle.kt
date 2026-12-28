@@ -4,7 +4,10 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatHistoryImportStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val POST_LINK_READ_RETRY_MILLIS = 1_000L
 
@@ -42,9 +45,10 @@ internal fun WhiteNoiseAppState.maintenanceAccountRefs(summaries: List<AccountSu
         }.map(AccountSummaryFfi::label)
         .toList()
 
-/** Pushes the current eligible signed-in account refs to [WhiteNoiseAppState.maintenanceLifecycle]. */
+/** Updates background owners when the eligible signed-in account inventory changes. */
 internal fun WhiteNoiseAppState.syncMaintenanceAccounts(summaries: List<AccountSummaryFfi> = accounts) {
     maintenanceLifecycle.onAccountsChanged(maintenanceAccountRefs(summaries))
+    mutationsScope.launch { friendsOnMarmot.reconcile() }
 }
 
 /** Notifies [WhiteNoiseAppState.maintenanceLifecycle] once [runtime] has completed native `start()`. */
@@ -52,14 +56,26 @@ internal fun WhiteNoiseAppState.notifyMaintenanceRuntimeStarted(runtime: MarmotI
     maintenanceLifecycle.onRuntimeStarted(runtime, runtimeGeneration, maintenanceAccountRefs())
 }
 
-/** Reconciles [WhiteNoiseAppState.maintenanceLifecycle] after a runtime-generation bump or replacement. */
+/** Reconciles background owners after a runtime-generation bump or replacement. */
 internal fun WhiteNoiseAppState.notifyMaintenanceRuntimeGenerationChanged(generation: Int) {
     val runtime = marmotOrNull()
+    mutationsScope.launch { friendsOnMarmot.reconcile() }
     maintenanceLifecycle.onRuntimeGenerationChanged(
         generation = generation,
         runtime = runtime,
         started = runtime != null,
     )
+}
+
+/** Cancels reconnect producers before stopping the passive notification receiver. */
+internal suspend fun WhiteNoiseAppState.stopNotificationListenerForAccountTeardown() {
+    accountSession.stopListenersForAccountTeardown()
+}
+
+/** Retires account-owned discovery and voice state after the wipe journal accepts the cleanup. */
+internal suspend fun WhiteNoiseAppState.forgetWipedAccountDiscoveryAndVoice(accountRef: String) {
+    withContext(Dispatchers.Main.immediate) { friendsOnMarmot.forget(accountRef) }
+    receivedVoiceTranscripts.forgetAccount(accountRef)
 }
 
 /** Requests maintenance resume for the duration of [block] without waiting for any account worker. */

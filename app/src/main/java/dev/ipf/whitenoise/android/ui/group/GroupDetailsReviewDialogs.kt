@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.forgetGroupLocal
 import dev.ipf.whitenoise.android.state.isRetired
+import dev.ipf.whitenoise.android.state.isRosterTargetBusy
 import dev.ipf.whitenoise.android.state.leaveGroup
 import dev.ipf.whitenoise.android.state.removeMember
 import dev.ipf.whitenoise.android.state.stepDownAsAdmin
@@ -39,7 +40,6 @@ internal fun GroupDetailsReviewDialogs(
     val reviewRuntime = inputs.review.reviewRuntime
     val actingMemberHex = inputs.review.actingMemberHex
     val reviewIdentity = inputs.review.reviewIdentity
-    val mutationsBlocked = inputs.review.mutationsBlocked
     val mutationOwnerCurrent = inputs.review.mutationOwnerCurrent
     val abandonment = inputs.review.abandonment
     if (showTransferAdmin) {
@@ -102,7 +102,7 @@ internal fun GroupDetailsReviewDialogs(
                     reviewedRoster != currentRoster() || !controller.isSelfMember -> false
                     administration &&
                         !controller.canClaimAdministrationReview(allowDmDeparture = departureHandover) -> false
-                    activeMutation != null || controller.mutationInFlight -> false
+                    controller.blocksGroupReview(confirm, activeMutation) -> false
                     appState.signOutInProgress || appState.wipeInProgress -> false
                     else -> {
                         pendingConfirm = null
@@ -240,10 +240,11 @@ internal fun GroupDetailsReviewDialogs(
             )
         } else if (model != null) {
             key(confirm::class) {
+                val validConfirmation = memberHex != null && currentReview && mutationOwnerCurrent
                 GroupDetailsConfirmation(
                     ownerKey = reviewTicket,
                     identity = identity,
-                    confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
+                    confirmEnabled = validConfirmation && !controller.blocksGroupReview(confirm, activeMutation),
                     model = model,
                     onDismiss = dismissReview,
                 )
@@ -284,6 +285,17 @@ internal fun GroupDetailsReviewDialogs(
         )
     }
 }
+
+/** A removal waits only on its own target, while other reviews keep the general group mutation gate. */
+private fun ConversationController.blocksGroupReview(
+    confirm: DetailsConfirm,
+    activeMutation: ActiveGroupMutation?,
+): Boolean =
+    activeMutation != null ||
+        when (confirm) {
+            is DetailsConfirm.RemoveMember -> isRosterTargetBusy(confirm.member.memberIdHex)
+            else -> mutationInFlight
+        }
 
 /** Re-read each authority fence when claiming an administration confirmation. */
 private fun ConversationController.canClaimAdministrationReview(allowDmDeparture: Boolean = false): Boolean =

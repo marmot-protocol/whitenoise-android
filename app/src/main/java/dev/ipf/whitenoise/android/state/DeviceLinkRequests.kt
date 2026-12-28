@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
+import dev.ipf.whitenoise.android.ui.devices.DeviceManagement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
  * A link request on one of this installation's profiles, named by MDK's opaque prompt id. [open] says whether it
  * still needs this user or is still in progress; a settled request only reports its outcome. [repeated] says Link is
  * no longer offered for it, because its profile had more requests lately than one person linking would make.
+ * [blockedSlot] names the sign-in of a request that was refused for it, until the user dismisses that notice.
  */
 internal data class DeviceLinkRequest(
     val accountRef: String,
@@ -26,6 +28,7 @@ internal data class DeviceLinkRequest(
     val open: Boolean = true,
     val comparing: Boolean = false,
     val repeated: Boolean = false,
+    val blockedSlot: String? = null,
 ) {
     val id: Pair<String, String> get() = accountRef to promptId
 }
@@ -70,7 +73,8 @@ internal fun deviceLinkRequests(
                     prompt.requestedAt.toLong(),
                     open = prompt.state.isOpen(),
                     comparing = prompt.state is DeviceLinkPromptStateFfi.Comparing,
-                    repeated = accountRef in repeatedAccounts && prompt.state.isUnanswered(),
+                    repeated = accountRef in repeatedAccounts && prompt.state.isWaiting(),
+                    blockedSlot = prompt.blockedSlot(),
                 )
             }
         }.sortedWith(
@@ -93,14 +97,15 @@ internal data class DeviceLinkRequestQueue(
 ) {
     /**
      * The one request the chat list announces: an open request that is neither on screen nor put off, a repeated one
-     * first and otherwise the oldest, so a burst of requests still makes one notice.
+     * first and otherwise the oldest, so a burst of requests still makes one notice. Without one, it is the newest
+     * request that was blocked, which can't be opened and only says why.
      */
     val notice: DeviceLinkRequest?
-        get() =
-            requests
-                .filter { it.open && it.id != presented?.id && it.id !in dismissed }
-                .sortedByDescending(DeviceLinkRequest::repeated)
-                .firstOrNull()
+        get() {
+            val announced = requests.filter { it.id != presented?.id && it.id !in dismissed }
+            val open = announced.filter(DeviceLinkRequest::open).sortedByDescending(DeviceLinkRequest::repeated)
+            return open.firstOrNull() ?: announced.lastOrNull { it.blockedSlot != null }
+        }
 
     /** The queue after MDK's latest [requests]. Requests MDK no longer lists are forgotten. */
     fun offer(requests: List<DeviceLinkRequest>): DeviceLinkRequestQueue {
@@ -142,8 +147,8 @@ internal data class DeviceLinkRequestQueue(
  * again until one read succeeds.
  *
  * MDK forgets a declined request at once and a settled one minutes after it settles. For one hour, the watcher
- * keeps when it first saw each unanswered request, including across process restarts. That is
- * all it needs to tell repeated requests apart; see [unansweredLinkRequests].
+ * keeps when it first saw each refused request, including across process restarts. That is
+ * all it needs to tell repeated requests apart; see [refusedLinkRequests].
  */
 @Stable
 @Suppress("TooManyFunctions")
@@ -154,6 +159,7 @@ internal class DeviceLinkRequestWatcher(
     private val nowMs: () -> Long = ::monotonicNowMs,
     private val historyNowMs: () -> Long = nowMs,
     private val records: DeviceLinkRequestRecords? = null,
+    private val blockedNotices: BlockedLinkNotices? = null,
 ) {
     var snapshots by mutableStateOf<Map<String, DeviceLinkSnapshotFfi>>(emptyMap())
         private set
@@ -172,10 +178,13 @@ internal class DeviceLinkRequestWatcher(
     /** Whether the shell was last reported blocked, so a tap on the chat list's notice opens nothing until unlock. */
     var blocked by mutableStateOf(false)
 
-    /** Per profile, when each unanswered request was first seen, by [historyNowMs]. */
-    private var unanswered = records?.unanswered?.read().orEmpty()
+    /** Per profile, when each refused request was first seen, by [historyNowMs]. */
+    private var refused = records?.refused?.read().orEmpty()
 
     val attempts: DeviceLinkAttemptHistory? get() = records?.attempts
+
+    /** Device management whose page closed during an action, kept so a reopened page shows that action. */
+    var unfinishedManagement: DeviceManagement? = null
 
     private var watchedAccounts: Set<String>? = null
 
@@ -245,36 +254,36 @@ internal class DeviceLinkRequestWatcher(
     fun forgetAccount(accountRef: String) {
         synchronized(stateLock) {
             records?.attempts?.markPendingRemoval { it == accountRef }
-            records?.unanswered?.markPendingRemoval { it == accountRef }
+            records?.refused?.markPendingRemoval { it == accountRef }
             retireInFlightReadsLocked { it == accountRef }
-            unanswered = unanswered - accountRef
+            refused = refused - accountRef
             accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
             watchedAccounts = watchedAccounts?.minus(accountRef)
             successfulReads = successfulReads - accountRef
             publish(snapshots - accountRef, persistRecords = false)
         }
         attempts?.forget(accountRef)
-        records?.unanswered?.forgetAccount(accountRef)
+        records?.refused?.forgetAccount(accountRef)
     }
 
     /** Durably removes persisted and in-memory link-request records for every account [match] selects. */
     fun removeAccounts(match: AccountResidueMatch) {
         synchronized(stateLock) {
             records?.attempts?.markPendingRemoval(match::label)
-            records?.unanswered?.markPendingRemoval(match::label)
+            records?.refused?.markPendingRemoval(match::label)
             retireInFlightReadsLocked(match::label)
-            val remainingUnanswered = unanswered.filterKeys { !match.label(it) }
+            val remainingRefused = refused.filterKeys { !match.label(it) }
             val remainingSnapshots = snapshots.filterKeys { !match.label(it) }
             val inMemoryChanged =
-                remainingUnanswered.size != unanswered.size || remainingSnapshots.size != snapshots.size
-            unanswered = remainingUnanswered
+                remainingRefused.size != refused.size || remainingSnapshots.size != snapshots.size
+            refused = remainingRefused
             watchedAccounts = watchedAccounts?.filterNotTo(mutableSetOf(), match::label)
             successfulReads = successfulReads.filterKeys { !match.label(it) }
             if (inMemoryChanged) publish(remainingSnapshots, persistRecords = false)
         }
         beforeDurableRemovalForTests?.invoke()
         records?.attempts?.removeAccounts(match::label)
-        records?.unanswered?.removeAccounts(match::label)
+        records?.refused?.removeAccounts(match::label)
     }
 
     /**
@@ -323,6 +332,21 @@ internal class DeviceLinkRequestWatcher(
         }
     }
 
+    /**
+     * Remembers that the user refused [request], before MDK is told. MDK then drops the request without saying why, and
+     * its own event can remove it, and the screen that sent the command, before the command returns.
+     */
+    fun refuse(request: DeviceLinkRequest) {
+        synchronized(stateLock) {
+            if (!owns() || request.accountRef !in snapshots) return
+            val seen = refused[request.accountRef].orEmpty()
+            if (request.promptId in seen) return
+            refused = refused + (request.accountRef to seen + (request.promptId to historyNowMs()))
+            records?.refused?.write(refused)
+            publish(snapshots)
+        }
+    }
+
     /** Re-evaluates settled outcomes after the active profile changes. */
     fun reoffer() = synchronized(stateLock) { publish(snapshots) }
 
@@ -343,7 +367,10 @@ internal class DeviceLinkRequestWatcher(
         opened?.let { attempts?.reviewed(it) }
     }
 
-    /** Puts the notice for [request] off until MDK drops it, without answering it. */
+    /**
+     * Puts the notice for [request] off until MDK drops it, without answering it. A blocked request's notice also stays
+     * away for later requests of the same sign-in.
+     */
     fun dismiss(request: DeviceLinkRequest) {
         val shouldMarkReviewed =
             synchronized(stateLock) {
@@ -352,11 +379,22 @@ internal class DeviceLinkRequestWatcher(
                 open
             }
         if (shouldMarkReviewed) attempts?.reviewed(request)
+        request.blockedSlot?.takeIf(String::isNotEmpty)?.let { slot ->
+            blockedNotices?.dismiss(request.accountRef, slot)
+            reoffer()
+        }
     }
 
     /** Closes the presented request without answering it; the chat list announces it again. */
     fun close() {
         synchronized(stateLock) { queue = queue.close() }
+    }
+
+    /** Closes [request] only if it is still the presented request, so a late failure never dismisses a newer one. */
+    fun closeIfPresented(request: DeviceLinkRequest) {
+        synchronized(stateLock) {
+            if (queue.presented?.id == request.id) queue = queue.close()
+        }
     }
 
     private fun publish(
@@ -366,21 +404,32 @@ internal class DeviceLinkRequestWatcher(
         val now = nowMs()
         linkedAwaitingCount = awaitingChatCount(snapshots, next, linkedAwaitingCount, now)
         val historyTime = historyNowMs()
-        val previous = unanswered
+        val previous = refused
         val unreadAccounts = previous.filterKeys { it !in next && watchedAccounts?.contains(it) != false }
-        unanswered = unansweredLinkRequests(previous, next, historyTime) +
+        refused = refusedLinkRequests(previous, next, historyTime) +
             unreadAccounts
                 .mapValues { (_, prompts) ->
                     prompts.filterValues { historyTime - it in 0 until REPEATED_LINK_REQUEST_WINDOW_MS }
                 }.filterValues { it.isNotEmpty() }
         if (persistRecords) {
-            if (unanswered != previous) records?.unanswered?.write(unanswered)
+            if (refused != previous) records?.refused?.write(refused)
             watchedAccounts?.let { accounts -> attempts?.observe(next, accounts) }
         }
         snapshots = next
-        val repeated = repeatedLinkRequestAccounts(unanswered)
-        val visible = deviceLinkRequests(next, repeated).filter { it.open || canPresentOutcome(it.accountRef) }
+        val repeated = repeatedLinkRequestAccounts(refused, next)
+        val visible =
+            deviceLinkRequests(next, repeated).map(::withoutDismissedBlock).filter { request ->
+                val blocked = request.blockedSlot != null && request.id != queue.presented?.id
+                request.open || blocked || canPresentOutcome(request.accountRef)
+            }
         queue = queue.offer(visible)
+    }
+
+    /** [request], no longer announced as blocked once the user dismissed that notice for its sign-in. */
+    private fun withoutDismissedBlock(request: DeviceLinkRequest): DeviceLinkRequest {
+        val slot = request.blockedSlot ?: return request
+        val dismissed = blockedNotices?.isDismissed(request.accountRef, slot) == true
+        return if (dismissed) request.copy(blockedSlot = null) else request
     }
 
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior snapshot.
@@ -448,5 +497,6 @@ internal fun WhiteNoiseAppState.runtimeLinkRequests() =
             canPresentOutcome = { account -> activeAccountRef == account },
             historyNowMs = System::currentTimeMillis,
             records = DeviceLinkRequestRecords(appContext),
+            blockedNotices = AppBlockedLinkNotices(this),
         )
     }

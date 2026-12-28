@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.media
 
 import android.util.AtomicFile
+import dev.ipf.whitenoise.android.media.editor.EditorEncryptedPayloadStore
+import dev.ipf.whitenoise.android.media.editor.editorSourceDir
+import dev.ipf.whitenoise.android.media.editor.envelopeEditorPayloads
+import dev.ipf.whitenoise.android.media.editor.legacyEditorSourceDir
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -99,6 +103,51 @@ class EnvelopeDiskCacheKeysTest {
         assertEquals(0, cache.size())
     }
 
+    /**
+     * Issue #5965: once the editor source key is unwrapped, storing and reading photos of any size and number uses no
+     * further Keystore operation, and a cold start pays one unwrap. Before, every 256 KB chunk of every photo used it.
+     */
+    @Test
+    fun editorSourcesUseTheKeystoreOnlyToUnlockTheirKey() {
+        val legacyUses = AtomicInteger()
+        val photo = ByteArray(PHOTO_BYTES) { it.toByte() }
+        val writer = editorPayloads(legacyUses)
+        repeat(ENTRIES) { assertTrue(writer.put("lease-$it", photo)) }
+        repeat(ENTRIES) { assertArrayEquals(photo, writer.get("lease-$it")) }
+
+        println("keystore key uses for $ENTRIES editor sources of $PHOTO_BYTES bytes each: ${kekUses.get()}")
+        assertEquals(1, kekUses.get())
+
+        kekUses.set(0)
+        val reopened = editorPayloads(legacyUses)
+        reopened.prepare()
+        repeat(ENTRIES) { assertArrayEquals(photo, reopened.get("lease-$it")) }
+
+        assertEquals(1, kekUses.get())
+        assertEquals(0, legacyUses.get())
+    }
+
+    /** The editor payload store over [fixture], counting uses of the wrapping key and of the pre-upgrade key. */
+    private fun editorPayloads(legacyUses: AtomicInteger): EditorEncryptedPayloadStore {
+        val envelope =
+            EnvelopeCacheKeyProvider(
+                AtomicFile(keyFile),
+                { kek.also { kekUses.incrementAndGet() } },
+                {},
+                { true },
+            )
+        val legacy = DiskByteCacheKeyProvider { kek.also { legacyUses.incrementAndGet() } }
+        return envelopeEditorPayloads(
+            editorSourceDir(fixture),
+            legacyEditorSourceDir(fixture),
+            envelope,
+            legacy,
+            {},
+            EDITOR_BUDGET,
+            EDITOR_BUDGET,
+        )
+    }
+
     private fun envelopeCache(): DiskByteCache {
         val envelope =
             EnvelopeCacheKeyProvider(
@@ -113,5 +162,7 @@ class EnvelopeDiskCacheKeysTest {
     private companion object {
         const val ENTRIES = 12
         const val BUDGET = 1L shl 20
+        const val PHOTO_BYTES = 1_200_000
+        const val EDITOR_BUDGET = 64L shl 20
     }
 }

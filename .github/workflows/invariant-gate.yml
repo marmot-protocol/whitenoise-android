@@ -1,7 +1,7 @@
 name: Invariant gate
 
 # A pull request to master or develop that closes a bug must change, name or exempt a
-# registered invariant gate (docs/invariant-gates.md). The job reads PR metadata
+# registered invariant gate (docs/invariant-gates/). The job reads PR metadata
 # with the default read-only token, needs no secrets and runs for fork pull
 # requests. `edited` re-runs it when the description gains or changes its
 # declaration. It compiles nothing and is independent of the visual gate.
@@ -44,6 +44,7 @@ jobs:
             .github/scripts
             .github/workflows/invariant-gate.yml
             docs/invariant-gates.md
+            docs/invariant-gates/
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -56,6 +57,7 @@ jobs:
             .github/scripts
             .github/workflows/invariant-gate.yml
             docs/invariant-gates.md
+            docs/invariant-gates/
           sparse-checkout-cone-mode: false
           persist-credentials: false
 

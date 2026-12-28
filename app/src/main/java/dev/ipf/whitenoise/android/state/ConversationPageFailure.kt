@@ -69,7 +69,9 @@ internal fun ConversationController.reportPageFailure(
             }
         guard.recordFailure(
             revision = requestedRevision ?: timelineSubscription?.latestWindowFrame()?.revision,
-            waitForReplacement = cause is MarmotWindowNotReady || cause is MarmotWindowDeadline,
+            waitForReplacement =
+                direction == ConversationSearchPageDirection.OLDER &&
+                    (cause is MarmotWindowNotReady || cause is MarmotWindowDeadline),
         )
         val attempt = guard.consecutiveFailures
         // Recovery may already have committed while the not-ready/deadline reply was in flight.

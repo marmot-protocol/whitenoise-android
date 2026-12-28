@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -70,8 +71,8 @@ private class ShellTopRenderer(
     /** Draws [route] keyed by its composition. */
     private val drawRoute: ShellRouteDraw = { route -> key(shellCompositionKey(route)) { render.value(route) } }
 
-    /** Draws the latest top inside the frame. */
-    val draw: @Composable () -> Unit = { frame.value(latestTop.value, drawRoute) }
+    /** Keeps route saved-state keys independent of NavDisplay's process-local scene class hash. */
+    val draw: @Composable () -> Unit = movableContentOf { frame.value(latestTop.value, drawRoute) }
 }
 
 /**

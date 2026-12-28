@@ -95,8 +95,8 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
 
     /** Available Settings update row uses the requested green emblem and real release-version wording. */
     @Test fun settingsScreenAvailableUpdateLight() {
-        render(darkTheme = false, latestVersion = "2026.12.22")
-        composeRule.onNodeWithText("Version 2026.12.22 is available on Zapstore.").assertIsDisplayed()
+        render(darkTheme = false, latestVersion = "2026.12.29")
+        composeRule.onNodeWithText("Version 2026.12.29 is available on Zapstore.").assertIsDisplayed()
         capture("settings_screen_available_update_light")
     }
 
@@ -134,7 +134,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
 
     private fun captureVersionFooter(name: String) {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings.version_footer"))
-        composeRule.onNodeWithText("Version 2026.12.21").assertIsDisplayed()
+        composeRule.onNodeWithText("Version 2026.12.28").assertIsDisplayed()
         capture(name)
     }
 
@@ -188,11 +188,33 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("dictation.pause_other_audio").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Pause other audio").assertExists()
         composeRule
-            .onNodeWithText("Pauses music and podcasts while you dictate", substring = true)
+            .onNodeWithText("Applies when you dictate inside White Noise", substring = true)
             .assertExists()
             .performScrollTo()
         assertEquals(false, appState.conversationDictationPreferences.current().pauseOtherAudio)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_settings_pause_other_audio_rtl_large.png")
+    }
+
+    /** The external-media switch and its whole explanation in the dark theme. */
+    @Test fun dictationPauseOtherAudioDark() = capturePauseOtherAudio("dark", ShotsLook.Dark)
+
+    /** Doubled text on a narrow phone wraps the explanation and leaves the switch beside it. */
+    @Test
+    @Config(qualifiers = "w320dp-h780dp-mdpi")
+    fun dictationPauseOtherAudioLargeFont() = capturePauseOtherAudio("large_font", ShotsLook(fontScale = 2f))
+
+    /** Scrolls to the end of the external-media switch and captures it in [look]. */
+    private fun capturePauseOtherAudio(
+        name: String,
+        look: ShotsLook,
+    ) {
+        renderDictationSettings(dictationAppState(), look = look, osttInstalled = true)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dictation.pause_other_audio"))
+        composeRule
+            .onNodeWithText("Applies when you dictate inside White Noise", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_settings_pause_other_audio_$name.png")
     }
 
     @Test fun dictationSettingsMissingOsttOpensListing() {
@@ -278,7 +300,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
         // the fixture draw the prominent placement above an "Up to date" subtitle.
         val appUpdateInfo =
             AppUpdateInfo(
-                installedVersion = "2026.12.21",
+                installedVersion = "2026.12.28",
                 latestVersion = latestVersion,
                 checkedAtMillis = null,
                 dismissedVersion = null,
@@ -301,7 +323,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
                 ),
             profileCount = profileCount,
             appUpdateInfo = appUpdateInfo,
-            versionName = "2026.12.21",
+            versionName = "2026.12.28",
             onBack = {},
             onOpenShareConnect = {},
             onAddProfile = {},

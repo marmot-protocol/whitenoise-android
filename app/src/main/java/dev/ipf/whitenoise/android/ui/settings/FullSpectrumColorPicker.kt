@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.state.HsvColor
 import dev.ipf.whitenoise.android.state.opaqueArgbToHsv
 import dev.ipf.whitenoise.android.state.parseOpaqueColorHex
 import dev.ipf.whitenoise.android.state.tonalBubbleColorPresets
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -54,7 +55,7 @@ import java.util.Locale
  * live swatch. Every accepted colour is reported through [onColorSelected]; [onValidityChanged] follows the hex
  * field so callers can hold Save while the text is not a colour.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun FullSpectrumColorPicker(
     selectedArgb: Long?,
@@ -160,7 +161,6 @@ internal fun FullSpectrumColorPicker(
 }
 
 /** Keep the last slider colour visible while the user is editing an incomplete value. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ColorHexField(
     hex: TextFieldState,
@@ -179,6 +179,7 @@ private fun ColorHexField(
             label = { Text(stringResource(R.string.color_hex)) },
             supportingText = if (error == null) null else ({ Text(error) }),
             errorMessage = error,
+            keyboardOptions = ExactTextKeyboard,
             lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier.weight(1f).testTag("color.hex"),
         )
@@ -186,7 +187,6 @@ private fun ColorHexField(
 }
 
 /** The ten preset swatches as a wrapping row of 48 dp radio-style circles. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ColorPresetRow(
     selectedArgb: Long?,
@@ -225,7 +225,6 @@ private fun ColorPresetRow(
  * One 48 dp circle. The selected preset carries a 3 dp on-surface ring, the rest a 1 dp outline. Given
  * [pressSource], it draws that press highlight inside its own circle, so the ring is not clipped twice.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun ColorSwatch(
     argb: Long,
@@ -248,7 +247,6 @@ private fun ColorSwatch(
 }
 
 /** Label above a slider; the label doubles as the slider's accessible name and carries the current value. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ColorSlider(
     label: String,

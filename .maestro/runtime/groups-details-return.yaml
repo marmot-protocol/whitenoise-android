@@ -21,12 +21,12 @@ name: groups-details-return
 - tapOn: "Maestro group"
 - assertVisible:
     id: "chat_info.list"
+# A group with only people offers no Agent activity entry; it would sit just above Chat settings.
 - scrollUntilVisible:
     element:
-      text: "Agent activity"
+      id: "chat_info.chat_settings"
     direction: DOWN
-- tapOn: "Agent activity"
-- assertVisible: "No agent activity in this part of the chat"
+- assertNotVisible:
+    id: "chat_info.agent_activity"
 - back
 - runFlow: ../fixtures/assert-fixture-conversation.yaml
-- assertNotVisible: "No agent activity in this part of the chat"

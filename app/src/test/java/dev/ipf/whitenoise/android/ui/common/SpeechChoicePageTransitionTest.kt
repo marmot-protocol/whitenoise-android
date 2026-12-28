@@ -21,6 +21,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -127,6 +128,26 @@ class SpeechChoicePageTransitionTest {
         } finally {
             rule.mainClock.autoAdvance = true
         }
+    }
+
+    /** A choice page without its own match rule finds an accented name by its plain spelling. */
+    @Test
+    fun defaultSearchIgnoresAccents() {
+        rule.setContent {
+            WhiteNoiseTheme {
+                WhiteNoiseChoicePage(
+                    title = "Voice",
+                    choices = listOf("José", "Maria").map { WhiteNoisePageChoice(value = it, title = it) },
+                    selected = "Maria",
+                    onSelect = {},
+                    onDismiss = {},
+                    searchPlaceholder = "Search",
+                )
+            }
+        }
+        rule.onNodeWithTag(WHITE_NOISE_CHOICE_PAGE_SEARCH_TAG).performTextReplacement("jose")
+        rule.onNodeWithTag("choice_page.row.1").assertDoesNotExist()
+        rule.onNodeWithTag("choice_page.row.0").assertIsDisplayed()
     }
 
     private fun mountDialog(

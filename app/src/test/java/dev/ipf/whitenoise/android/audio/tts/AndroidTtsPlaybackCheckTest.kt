@@ -39,8 +39,9 @@ class AndroidTtsPlaybackCheckTest {
             val engine = offlineEngine(tts, thread)
             engine.recordRefusals()
             engine.speak("First.", "u0")
-            engine.speak("Second.", "u1")
             tts.allSpoken.awaitSignal()
+            // Submitted once the first has its check, so that check does not cover it.
+            engine.speak("Second.", "u1")
 
             awaitParkedIn(handOffThread, "awaitSilent")
             assertEquals("no read while the first sentence is audible", 1, tts.voiceReads)
@@ -300,6 +301,259 @@ class AndroidTtsPlaybackCheckTest {
         assertEquals(listOf("u0:${TextToSpeech.ERROR}"), refused)
     }
 
+    /** With an applied voice, each check loads the voice list once and never asks for the current voice as well. */
+    @Test
+    fun eachCheckOfAnAppliedVoiceLoadsTheVoiceListOnce() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        val engine = offlineEngine(tts)
+        engine.recordRefusals()
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+        val currentReads = tts.voiceReads
+        val listReads = tts.listReads
+
+        engine.speak("First.", "u0")
+        engine.speak("Second.", "u1")
+
+        assertEquals(listOf("u0", "u1"), tts.spokenIds)
+        assertEquals("one voice-list read per check", listReads + 2, tts.listReads)
+        assertEquals("no current-voice read", currentReads, tts.voiceReads)
+    }
+
+    /** A single list read still refuses an applied voice that the list no longer holds. */
+    @Test
+    fun removedAppliedVoiceIsRefused() = assertListRefusesTheAppliedVoice(emptySet())
+
+    /** A single list read still refuses an applied voice that the list holds twice. */
+    @Test
+    fun appliedVoiceListedTwiceIsRefused() {
+        val twice = setOf(voice("Offline", Locale.US, 300), voice("Offline", Locale.US, 200))
+        assertListRefusesTheAppliedVoice(twice)
+    }
+
+    /** A single list read still refuses an applied voice that now needs the network. */
+    @Test
+    fun appliedVoiceNeedingTheNetworkIsRefused() {
+        val needsNetwork = Voice("Offline", Locale.US, 300, 100, true, emptySet())
+        assertListRefusesTheAppliedVoice(setOf(needsNetwork))
+    }
+
+    /** Applies an offline voice, changes what the playback connection lists, and expects the sentence refused. */
+    private fun assertListRefusesTheAppliedVoice(listed: Set<Voice>) {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        val engine = offlineEngine(tts)
+        val refused = engine.recordRefusals()
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+        tts.listedVoices = listed
+
+        engine.speak("Private.", "u0")
+
+        assertEquals(emptyList<String?>(), tts.spokenIds)
+        assertEquals(listOf("u0:${TextToSpeech.ERROR}"), refused)
+    }
+
+    /**
+     * A five-sentence message submitted the way the queue does, three ahead, takes two checks in silence: each one
+     * covers the sentences then waiting, so they reach the engine while the one before still plays.
+     */
+    @Test
+    fun oneCheckCoversTheSentencesAlreadyWaiting() =
+        onHeldHandOffs { tts, engine, held ->
+            val listReads = tts.listReads
+            repeat(3) { engine.speak("Sentence $it.", "u$it") }
+            held.run()
+            assertEquals("all three wait in the engine", listOf("u0", "u1", "u2"), tts.spokenIds)
+
+            requireNotNull(tts.listener).onDone("u0")
+            engine.speak("Sentence 3.", "u3")
+            requireNotNull(tts.listener).onDone("u1")
+            engine.speak("Sentence 4.", "u4")
+            requireNotNull(tts.listener).onDone("u2")
+            held.run()
+
+            assertEquals(listOf("u0", "u1", "u2", "u3", "u4"), tts.spokenIds)
+            assertEquals("two checks for five sentences", listReads + 2, tts.listReads)
+        }
+
+    /** A check covers no more than the queue's look-ahead, however many sentences wait behind it. */
+    @Test
+    fun oneCheckCoversNoMoreThanTheLookAhead() =
+        onHeldHandOffs { tts, engine, held ->
+            val listReads = tts.listReads
+            tts.finishAtOnce = true
+            repeat(4) { engine.speak("Sentence $it.", "u$it") }
+            held.run()
+
+            assertEquals(listOf("u0", "u1", "u2", "u3"), tts.spokenIds)
+            assertEquals(listReads + 2, tts.listReads)
+        }
+
+    /** A sentence submitted after a check read the voice list was not waiting for it, so it gets its own check. */
+    @Test
+    fun sentenceSubmittedAfterTheVoiceReadGetsItsOwnCheck() =
+        onHeldHandOffs { tts, engine, held ->
+            tts.finishAtOnce = true
+            engine.speak("First.", "u0")
+            tts.afterNextListRead = {
+                tts.listedVoices = emptySet()
+                engine.speak("Second.", "u1")
+            }
+
+            held.run()
+            held.run()
+
+            assertEquals("the withdrawn voice gets no second sentence", listOf("u0"), tts.spokenIds)
+        }
+
+    /** A sentence submitted while a check waits for silence is waiting when the voice is read, so it is covered. */
+    @Test
+    fun sentenceSubmittedDuringTheSilenceWaitIsCovered() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), expectedSpeaks = 1)
+        tts.finishAtOnce = false
+        onHandOffThread { thread ->
+            val handOffThread = thread.submit<Thread> { Thread.currentThread() }.get(5, TimeUnit.SECONDS)
+            val engine = offlineEngine(tts, thread)
+            engine.recordRefusals()
+            assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+            val listReads = tts.listReads
+            engine.speak("First.", "u0")
+            tts.allSpoken.awaitSignal()
+            engine.speak("Second.", "u1")
+            awaitParkedIn(handOffThread, "awaitSilent")
+
+            engine.speak("Third.", "u2")
+            requireNotNull(tts.listener).onDone("u0")
+            thread.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertEquals("the third goes with the second", listOf("u0", "u1", "u2"), tts.spokenIds)
+            assertEquals(listReads + 2, tts.listReads)
+        }
+    }
+
+    /** The queue submits its next sentence while it is told one ended, so the waiting check covers that one too. */
+    @Test
+    fun sentenceSubmittedFromTheEndingReportIsCovered() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), expectedSpeaks = 1)
+        tts.finishAtOnce = false
+        onHandOffThread { thread ->
+            val handOffThread = thread.submit<Thread> { Thread.currentThread() }.get(5, TimeUnit.SECONDS)
+            val engine = offlineEngine(tts, thread)
+            val queueNext: (String?) -> Unit = {
+                // A check that did not wait for this report would read the voice list meanwhile.
+                tts.voicesStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS)
+                engine.speak("Third.", "u2")
+            }
+            engine.setCallbacks({}, queueNext, { _, _ -> }, { _, _, _, _ -> }, { _, _ -> })
+            assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+            val listReads = tts.listReads
+            engine.speak("First.", "u0")
+            tts.allSpoken.awaitSignal()
+            engine.speak("Second.", "u1")
+            awaitParkedIn(handOffThread, "awaitSilent")
+            tts.voicesStarted = CountDownLatch(1)
+
+            requireNotNull(tts.listener).onDone("u0")
+            thread.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertEquals(listOf("u0", "u1", "u2"), tts.spokenIds)
+            assertEquals(listReads + 2, tts.listReads)
+        }
+    }
+
+    /** A sentence handed over from inside the report of an ended one does not wait for the report it is part of. */
+    @Test
+    fun sentenceHandedOverInsideTheReportDoesNotWaitForIt() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        tts.finishAtOnce = false
+        val engine = offlineEngine(tts)
+        engine.setCallbacks({}, { engine.speak("Second.", "u1") }, { _, _ -> }, { _, _, _, _ -> }, { _, _ -> })
+        engine.speak("First.", "u0")
+
+        onHandOffThread { callbacks ->
+            callbacks.submit { requireNotNull(tts.listener).onDone("u0") }.get(5, TimeUnit.SECONDS)
+        }
+
+        assertEquals(listOf("u0", "u1"), tts.spokenIds)
+    }
+
+    /** A stop between two hand-overs of one check sends nothing more, and the next sentence is checked afresh. */
+    @Test
+    fun stopBetweenCoveredHandOversSendsNothingMore() =
+        onHeldHandOffs { tts, engine, held ->
+            val listReads = tts.listReads
+            repeat(3) { engine.speak("Sentence $it.", "u$it") }
+            held.run(1)
+
+            engine.stop()
+            held.run()
+            assertEquals(listOf("u0", "stop"), tts.events)
+
+            engine.speak("Again.", "u3")
+            held.run()
+            assertEquals(listOf("u0", "stop", "u3"), tts.events)
+            assertEquals(listReads + 2, tts.listReads)
+        }
+
+    /** A language change between a check and a covered hand-over makes that sentence check the new voice. */
+    @Test
+    fun languageChangeBetweenCoveredHandOversChecksAgain() =
+        onHeldHandOffs { tts, engine, held ->
+            engine.speak("First.", "u0")
+            engine.speak("Second.", "u1")
+            held.run(1)
+            requireNotNull(tts.listener).onDone("u0")
+
+            assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.UK))
+            val listReads = tts.listReads
+            held.run()
+
+            assertEquals(listOf("u0", "u1"), tts.spokenIds)
+            assertEquals(listReads + 1, tts.listReads)
+        }
+
+    /** An engine change after a check still keeps a covered sentence in the app. */
+    @Test
+    fun engineChangeKeepsCoveredSentencesInTheApp() {
+        var routeIsCurrent = true
+        onHeldHandOffs(providerRouteIsCurrent = { routeIsCurrent }) { tts, engine, held ->
+            engine.speak("First.", "u0")
+            engine.speak("Second.", "u1")
+            held.run(1)
+
+            routeIsCurrent = false
+            held.run()
+
+            assertEquals(listOf("u0"), tts.spokenIds)
+        }
+    }
+
+    /**
+     * Runs [block] on an engine whose voice checks read the playback connection, with its language applied and no
+     * sentence ending unless [block] says so. Hand-offs wait until [block] runs them, all or a given number.
+     */
+    private fun onHeldHandOffs(
+        providerRouteIsCurrent: () -> Boolean = { true },
+        block: (CountingVoiceTextToSpeech, AndroidTtsSpeechEngine, HeldHandOffs) -> Unit,
+    ) {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        tts.finishAtOnce = false
+        val held = HeldHandOffs()
+        val engine =
+            AndroidTtsSpeechEngine(
+                tts,
+                enginePackage = "engine.a",
+                requireOfflineVoice = true,
+                handOff = held,
+                providerRouteIsCurrent = providerRouteIsCurrent,
+            )
+        engine.recordRefusals()
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+        try {
+            block(tts, engine, held)
+        } finally {
+            held.close()
+        }
+    }
+
     /** An engine that requires an installed offline voice and checks it over the playback connection. */
     private fun offlineEngine(
         tts: TextToSpeech,
@@ -340,8 +594,32 @@ class AndroidTtsPlaybackCheckTest {
         quality: Int,
     ) = Voice(name, locale, quality, 100, false, emptySet())
 
+    /** Keeps hand-offs until the test runs them, so it can act between two of them. */
+    private class HeldHandOffs : Executor {
+        private val tasks = ArrayDeque<Runnable>()
+        private val thread = Executors.newSingleThreadExecutor()
+
+        /** Holds [command] until [run]. */
+        override fun execute(command: Runnable) {
+            tasks.add(command)
+        }
+
+        /** Runs up to [count] held hand-offs in order, failing instead of hanging on one still waiting for silence. */
+        fun run(count: Int = Int.MAX_VALUE) {
+            repeat(minOf(count, tasks.size)) { thread.submit(tasks.removeFirst()).get(HANG_GUARD_S, TimeUnit.SECONDS) }
+        }
+
+        /** Ends the hand-off thread, interrupting a hand-off that is still waiting. */
+        fun close() {
+            thread.shutdownNow()
+        }
+    }
+
     private companion object {
         /** Long enough for a check that should not run yet to show that it ran. */
         const val SETTLE_MS = 200L
+
+        /** How long one hand-off may take before the test counts it as stuck. */
+        const val HANG_GUARD_S = 5L
     }
 }

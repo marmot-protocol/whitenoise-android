@@ -167,16 +167,23 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/EraseAllAppData.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/PendingEraseCleanup.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData*.kt'
+      # The translation owner reset test mounts this route across an authoritative group change.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/audio/AttachmentPcmDecoderDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/MdkReferenceDecoderFfiIntegrationTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/NetworkPolicyFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/ProfileImageDialSafetyIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentOpenDispatchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentProgressDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/HighBitDepthImageDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/LoopbackBlossomServer.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/OutgoingMediaNamesDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/RetainedLocalForwardFfiFixtures.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/RetainedLocalForwardFfiIntegrationTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/RetainedSessionSqlCipherFixture.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/TranscriptSaveStagingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationActionDeviceLockDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareFixtureContentsDeviceTest.kt'
@@ -186,12 +193,13 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationTapAccountBindingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/AppLockCredentialAvailabilityDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/EraseCleanupRecoveryDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HistoryBackupMaintenanceAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/ExternalTreeInvite*.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/NostrEventPreviewProcessRecreationFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/QuickReactionMigrationAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupProfileRecoveryAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupSelfProfilePresentationFfiIntegrationTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/translation/ConversationTranslationOwnerResetDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerImeEditSequenceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/ClocklessDropdownMenuAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/DropdownMenuAndroidTest.kt'
@@ -227,7 +235,6 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/RemoteSignerDisconnectAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsSecureFlagAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/ProfileKeyWipeConfirmationAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsRecoveryWordsHostAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteCloseAndroidTest.kt'
       # The wipe confirmation's 200% RTL keyboard geometry depends on its own layout, its action labels and the
       # shared dialog width and renderers; Robolectric gives dialog windows the full screen, so only the emulator
@@ -240,6 +247,20 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListContinuityAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListHeldHeadDeviceFixture.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/SearchSourceNavigationAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupRecreationTest.kt'
+      - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupTestFixtures.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookup.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientSearchField.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientResolution.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientDirectorySearch.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientUserSearch.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientSearchSource.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewChatFlow.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewMessagePresentation.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientPickerScreen.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListAvatarFirstFrameDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderFadeFrameProbe.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt'
@@ -299,6 +320,7 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListConnectionResumeDeviceTest.kt'
       - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/state/ConversationLiveSubscriptionsTestSupport.kt'
+      - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/state/GroupRecords.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineHandoff.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptDrawProbe.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreEffects.kt'
@@ -606,6 +628,27 @@ jobs:
       RELEASE_VERIFY_REPORT_DIR: app/build/reports/outbound-share-contract
 
     steps:
+      # The job name is the same for every suite because check readers match it, so a
+      # green focused run would look like a full pass. State the suite here instead.
+      - name: State the selected connected suite
+        shell: bash
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
+        run: |
+          focused="$(jq -r '[(. // {}) | to_entries[] | select(.value == true) | .key]
+            - ["connected_shards", "maestro_negative_control"] | join(", ")' <<< "$DISPATCH_INPUTS")"
+          if [[ "$CI_EVENT" == pull_request ]]; then
+            suite='pull request smoke classes only. This is NOT the full suite.'
+          elif [[ -n "$focused" ]]; then
+            suite="$focused only. This is NOT the full suite."
+          elif (( INSTRUMENTED_SHARD_COUNT > 1 )); then
+            suite="full suite, shard $INSTRUMENTED_SHARD_INDEX only ($INSTRUMENTED_SHARD_COUNT shards, counted from 0)."
+          else
+            suite='full suite.'
+          fi
+          echo "Selected connected suite: $suite" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Reject AV trace selection without explicit trace dispatch
         if: inputs.media_trace_target == 'av' && (!inputs.media_startup_trace || github.event_name != 'workflow_dispatch')
         run: exit 2
@@ -715,6 +758,7 @@ jobs:
           exit 2
 
       - name: Run connected Android tests
+        id: connected_tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ inputs.range_selection_only && inputs.range_selection_api || inputs.outbound_share_only && inputs.outbound_share_api || inputs.media_sandbox_only && inputs.media_sandbox_api || 34 }}
@@ -730,6 +774,18 @@ jobs:
           # android-emulator-runner executes this input through /bin/sh. Keep it
           # to one command and delegate conditional selection to the executable.
           script: ./scripts/run-android-instrumented-tests.sh "${{ github.event_name }}" "${{ inputs.review_demo_e2e }}" "${{ inputs.document_provider_matrix }}" "${{ inputs.responsiveness_only }}" "${{ inputs.media_sandbox_only }}" "${{ inputs.outbound_share_only }}" "${{ inputs.mdk_adoption_only }}" "${{ inputs.media_startup_trace }}" "${{ inputs.media_sandbox_api }}" "${{ inputs.range_selection_only }}" "${{ inputs.media_trace_target || 'healthy' }}"
+
+      # Explains the failure above. It runs only once the job has failed, so it cannot change the result.
+      - name: Name failed connected tests
+        if: failure() && steps.connected_tests.outcome == 'failure'
+        run: |
+          {
+            echo '```'
+            python3 scripts/report_instrumented_failures.py \
+              app/build/outputs/androidTest-results \
+              cryptoBenchmark/build/outputs/androidTest-results
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload instrumented test reports
         if: always()

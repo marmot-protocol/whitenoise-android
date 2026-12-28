@@ -5,15 +5,15 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotDeploymentFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.enforceAppOwnedAttachmentAcquisitionPolicy
-import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
@@ -34,6 +34,7 @@ internal class FixtureSession(
     val marmot: Marmot,
     val relays: List<String>,
     val blobPort: Int,
+    private val appMarmot: MarmotInterface = marmot,
 ) {
     val accounts = mutableListOf<String>()
     private val states = mutableMapOf<String, WhiteNoiseAppState>()
@@ -45,22 +46,20 @@ internal class FixtureSession(
         val receiver = marmot.createIdentity(relays, relays)
         accounts += receiver.label
         marmot.enforceAppOwnedAttachmentAcquisitionPolicy(listOf(receiver.label, sender.label))
+        val members = listOf(receiver.accountIdHex)
         val group =
-            marmot
-                .createGroup(sender.label, "Generated fixture", listOf(receiver.accountIdHex), null)
-                .requireCreatedGroupId()
-        ControlledAttachmentProbe.awaitReceivedGroup(marmot, receiver.label, group)
+            createJoinedFixtureGroup(marmot, blobPort, sender.label, "Generated fixture", members, receiver.label)
         return FixturePeers(sender, receiver, group)
     }
 
     /** Builds a fixture-only state for [account]; its drafts and caches never touch the installed app. */
     suspend fun state(account: String): WhiteNoiseAppState =
         states.getOrPut(account) {
-            val runtime = AppMarmotRuntime(root.absolutePath, marmot)
+            val runtime = AppMarmotRuntime(root.absolutePath, appMarmot)
             withContext(Dispatchers.Main.immediate) {
                 WhiteNoiseAppState(
                     context = context,
-                    draftStore = DraftStore(DiscardedDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = emptyList(),
                     activeAccountRef = account,
@@ -109,17 +108,5 @@ internal class FixtureSession(
                     attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
                 ),
             )
-    }
-
-    /** The generated session has no persisted user draft. */
-    private object DiscardedDrafts : DraftPersistence {
-        /** Never reads installed draft storage. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards only generated-fixture draft writes. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

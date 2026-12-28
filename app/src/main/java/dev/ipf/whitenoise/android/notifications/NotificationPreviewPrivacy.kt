@@ -48,7 +48,8 @@ internal fun notificationWithoutPreview(
             .addExtras(previewRoutingExtras(original))
     preserveGenericConversation(context, original, builder, shortcut)
     addSafeNotificationActions(context, original, builder)
-    return builder.build().also { it.publicVersion = genericPublicVersion(context, original) }
+    val hidden = builder.build().also { it.publicVersion = genericPublicVersion(context, original) }
+    return NotificationMarkReadNotice.render(context, hidden, NotificationMarkReadNotice.read(original))
 }
 
 /**

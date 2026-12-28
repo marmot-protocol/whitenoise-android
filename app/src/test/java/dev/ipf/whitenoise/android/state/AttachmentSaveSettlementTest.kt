@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Settling an account's Saves refuses new ones for that account only, and admits Saves again once it returns. */
 class AttachmentSaveSettlementTest {
@@ -47,6 +48,69 @@ class AttachmentSaveSettlementTest {
             assertEquals("saved", AttachmentSaveSettlement.track(WIPED) { "saved" })
         }
 
+    /** A Save still fetching its file must not make the settlement wait, and must not write when the fetch returns. */
+    @Test
+    fun aSaveStillFetchingIsStoppedWithoutWaitingForItsFetch() =
+        runBlocking {
+            val fetching = CompletableDeferred<Unit>()
+            val fetched = CompletableDeferred<Unit>()
+            val wrote = AtomicBoolean()
+            val save =
+                launch(Dispatchers.Default) {
+                    runCatching {
+                        AttachmentSaveSettlement.track(WIPED) {
+                            AttachmentSaveSettlement.fetching {
+                                fetching.complete(Unit)
+                                withContext(NonCancellable) { fetched.await() }
+                            }
+                            wrote.set(true)
+                        }
+                    }
+                }
+            try {
+                fetching.await()
+                withTimeout(TIMEOUT_MS) { AttachmentSaveSettlement.holding(WIPED) {} }
+                assertTrue("the fetch goes on without the settlement", save.isActive)
+            } finally {
+                fetched.complete(Unit)
+            }
+            save.join()
+            assertFalse("a settled Save must not write once its fetch returns", wrote.get())
+        }
+
+    /** Only a Save that nothing has stopped keeps the fetch of its attachments through an account switch. */
+    @Test
+    fun aSaveNeedsItsFetchUntilItsAccountSettles() =
+        runBlocking {
+            val fetched = CompletableDeferred<Unit>()
+            val fetching = CompletableDeferred<Unit>()
+            val save =
+                launch(Dispatchers.Default) {
+                    runCatching {
+                        AttachmentSaveSettlement.track(WIPED, setOf(ATTACHMENT)) {
+                            assertTrue(AttachmentSaveSettlement.isSaving())
+                            AttachmentSaveSettlement.fetching {
+                                fetching.complete(Unit)
+                                withContext(NonCancellable) { fetched.await() }
+                            }
+                        }
+                    }
+                }
+            try {
+                fetching.await()
+                assertTrue(AttachmentSaveSettlement.needsFetch(ATTACHMENT))
+                assertFalse("another attachment is not kept", AttachmentSaveSettlement.needsFetch("other-attachment"))
+                assertFalse("the caller itself is no Save", AttachmentSaveSettlement.isSaving())
+                AttachmentSaveSettlement.holding(WIPED) {
+                    assertFalse("a stopped Save needs nothing", AttachmentSaveSettlement.needsFetch(ATTACHMENT))
+                }
+            } finally {
+                fetched.complete(Unit)
+            }
+            save.join()
+            assertFalse(AttachmentSaveSettlement.needsFetch(ATTACHMENT))
+        }
+
     @Test
     fun aHeldAccountRefusesSavesUntilItsBlockReturns() =
         runBlocking {
@@ -69,6 +133,7 @@ class AttachmentSaveSettlementTest {
     private companion object {
         const val WIPED = "settlement-wiped"
         const val OTHER = "settlement-other"
+        const val ATTACHMENT = "settlement-attachment"
         const val TIMEOUT_MS = 5_000L
     }
 }

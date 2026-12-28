@@ -8,8 +8,9 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 /**
  * Set the per-group disappearing-message retention. `0` disables it; any
  * positive value is the NIP-40 expiration the engine applies to outgoing
- * kind:445 events. Optimistically updates the local group so the row
- * reflects the new value without waiting for the group-state subscription.
+ * kind:445 events. The timer's row shows the new value at once. The group
+ * itself keeps the confirmed one until the change succeeds, so nothing
+ * expires because of a timer that may still fail.
  */
 suspend fun ConversationController.updateMessageRetention(disappearingMessageSecs: ULong): Boolean =
     withMutationLockResult(false) {
@@ -19,15 +20,8 @@ suspend fun ConversationController.updateMessageRetention(disappearingMessageSec
         // before this completes, sending the retention change to the wrong store.
         val account = conversationAccountRef ?: return@withMutationLockResult false
         runCatchingCancellable {
-            appState.withGroupCommitLock(account, group.groupIdHex) {
-                appState.runGroupChange(
-                    account,
-                    group.groupIdHex,
-                    actionLabel = R.string.disappearing_messages,
-                    retentionSeconds = disappearingMessageSecs,
-                ) {
-                    appState.marmotIo { updateMessageRetention(account, group.groupIdHex, disappearingMessageSecs) }
-                }
+            whileShowing(PendingGroupEdit(retentionSeconds = disappearingMessageSecs)) {
+                commitMessageRetention(account, disappearingMessageSecs)
             }
             appState.retentionWakes.invalidate()
             val previousRetention = group.disappearingMessageSecs
@@ -51,6 +45,21 @@ suspend fun ConversationController.updateMessageRetention(disappearingMessageSec
         }.getOrDefault(false)
     }
 
+/** Commits the timer with the existing group-change admission flow, which can ask the user first. */
+private suspend fun ConversationController.commitMessageRetention(
+    account: String,
+    seconds: ULong,
+) = appState.withGroupCommitLock(account, group.groupIdHex) {
+    appState.runGroupChange(
+        account,
+        group.groupIdHex,
+        actionLabel = R.string.disappearing_messages,
+        retentionSeconds = seconds,
+    ) {
+        appState.marmotIo { updateMessageRetention(account, group.groupIdHex, seconds) }
+    }
+}
+
 /** Cancel the durable leave for the bound account, then read membership from MDK. */
 internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =
     withMutationLockResult(false) {
@@ -64,10 +73,11 @@ internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =
         }
         // MDK can durably cancel before its membership projection is updated.
         // Read back even after a native error or an already-cancelled request.
-        refreshManagementState()
+        readAfterCancellation(account, groupId)
         if (!ownsBlockedLeaveAction(account, groupId)) return@withMutationLockResult false
         val stayed = isSelfMember && !showsBlockedLeave && !group.leaveRequestPending
-        if (!stayed) {
+        // Once MDK reported the leave as over, the error no longer says that the cancellation failed.
+        if (!stayed && blockedLeave.isOutstanding) {
             result.exceptionOrNull()?.let {
                 recordMutationFailure(R.string.toast_couldnt_cancel_leave, "GROUP_CANCEL_LEAVE", it)
             }
@@ -76,37 +86,7 @@ internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =
     }
 
 /** Details and capabilities share one native frontier; later group updates supersede this read. */
-suspend fun ConversationController.refreshManagementState(): Boolean {
-    val account = conversationAccountRef ?: return false
-    var applied = false
-    val requestToken = managementStateLifetime.advance()
-    val authorityEpoch = mutationPresentation.groupAuthorityEpoch
-    val rosterGeneration = memberRosterRefreshGeneration.capture()
-    val runtimeGeneration = appState.runtimeGeneration
-    val groupId = group.groupIdHex
-    val activeAccount = appState.activeAccountRef
-    val startingGroup = group
-    runCatchingCancellable {
-        groupSnapshotReader(account, groupId)
-    }.onSuccess { refreshed ->
-        managementStateLifetime.runIfCurrent(requestToken) {
-            val staleRead =
-                !ownsCurrentMemberRead(rosterGeneration, runtimeGeneration) ||
-                    mutationPresentation.groupAuthorityEpoch != authorityEpoch
-            val changedOwner = group != startingGroup || appState.activeAccountRef != activeAccount
-            val wrongTarget =
-                !refreshed.details.group.groupIdHex
-                    .equals(groupId, ignoreCase = true) ||
-                    !refreshed.managementState.myAccountIdHex.equals(conversationAccountIdHex, ignoreCase = true) ||
-                    !matchesConversation(account, groupId)
-            if (staleRead || changedOwner || wrongTarget) return@runIfCurrent
-            applied = applyManagementSnapshot(account, refreshed.details, refreshed.managementState)
-        }
-    }.onFailure {
-        if (BuildConfig.DEBUG) Log.w("DMConversation", "management state refresh failed", it)
-    }
-    return applied
-}
+suspend fun ConversationController.refreshManagementState(): Boolean = refreshListedSnapshot(forMutation = false)
 
 /** Install and require the lifecycle component in one admin commit. */
 suspend fun ConversationController.enableGroupDisbanding(): Boolean =
@@ -173,9 +153,9 @@ suspend fun ConversationController.acknowledgeDisbandFailure(): Boolean =
  * overflow) fall back to the generic "Left chat" copy.
  */
 suspend fun ConversationController.leaveGroup(displayName: String? = null): Boolean =
-    withMutationLockResult(false) {
+    leavingThisChat {
         lastMutationError = null
-        val account = conversationAccountRef ?: return@withMutationLockResult false
+        val account = conversationAccountRef ?: return@leavingThisChat false
         val activeAccountIdHex = conversationAccountIdHex
         // Decide the leave from a live roster read rather than the in-memory
         // `members` count, which can be stale (#811). If the roster is just
@@ -192,7 +172,7 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
             )
         if (!soleMember && !GroupProjector.canLeaveGroup(group, activeAccountIdHex, liveMemberCount)) {
             appState.present(R.string.toast_make_another_admin_before_leaving, R.string.toast_group_needs_admin)
-            return@withMutationLockResult false
+            return@leavingThisChat false
         }
         var demotedBeforeLeave = false
         runCatchingCancellable {
@@ -256,39 +236,44 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
  * duplicate commits or conflicting overlays can start.
  */
 suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
-    mutationPresentation.runIfIdle(false) {
-        lastMutationError = null
-        val account = conversationAccountRef ?: return@runIfIdle false
-        val groupIdHex = group.groupIdHex
-        val intent = mutationPresentation.beginArchive(archived)
-        val chatListIntent = appState.attachedChatList.beginChatListArchiveIntent(account, groupIdHex, archived)
-        val authorityEpochBefore = mutationPresentation.groupAuthorityEpoch
-        try {
-            runCatchingCancellable {
-                appState.withGroupCommitLock(account, groupIdHex) {
-                    val updated = groupArchivedUpdater(account, groupIdHex, archived)
-                    // A newer authoritative application (subscription update
-                    // or details round-trip) that landed while this commit
-                    // was in flight wins over the late success; the engine's
-                    // own archive-change event reconverges the projection.
-                    if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
-                        if (mutationPresentation.ownsCurrentPresentation()) group = updated
-                        appState.attachedChatList.applyLocalGroupUpdate(updated, account)
+    if (rosterMutationInFlight) {
+        false
+    } else {
+        mutationPresentation.runIfIdle(false) {
+            lastMutationError = null
+            val account = conversationAccountRef ?: return@runIfIdle false
+            val groupIdHex = group.groupIdHex
+            val intent = mutationPresentation.beginArchive(archived)
+            val chatListIntent = appState.attachedChatList.beginChatListArchiveIntent(account, groupIdHex, archived)
+            val authorityEpochBefore = mutationPresentation.groupAuthorityEpoch
+            try {
+                runCatchingCancellable {
+                    appState.withGroupCommitLock(account, groupIdHex) {
+                        val answer = groupArchivedUpdater(account, groupIdHex, archived)
+                        val updated = answer.keepingDepartureOf(group)
+                        // A newer authoritative application (subscription update
+                        // or details round-trip) that landed while this commit
+                        // was in flight wins over the late success; the engine's
+                        // own archive-change event reconverges the projection.
+                        if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
+                            if (mutationPresentation.ownsCurrentPresentation()) group = updated
+                            appState.attachedChatList.applyLocalGroupUpdate(updated, account)
+                        }
                     }
-                }
-                presentConversationTransient(
-                    if (archived) R.string.toast_chat_archived else R.string.toast_chat_restored,
-                )
-                true
-            }.onFailure {
-                recordMutationFailure(R.string.toast_couldnt_update_chat, "GROUP_ARCHIVE_UPDATE", it)
-            }.getOrDefault(false)
-        } finally {
-            // Identity-compared so a newer action's intent is never cleared
-            // by an older completion, and account/group switches (which
-            // rebind the chat list) cannot receive this stale settle.
-            mutationPresentation.finishArchive(intent)
-            appState.attachedChatList.finishChatListArchiveIntent(account, groupIdHex, chatListIntent)
+                    presentConversationTransient(
+                        if (archived) R.string.toast_chat_archived else R.string.toast_chat_restored,
+                    )
+                    true
+                }.onFailure {
+                    recordMutationFailure(R.string.toast_couldnt_update_chat, "GROUP_ARCHIVE_UPDATE", it)
+                }.getOrDefault(false)
+            } finally {
+                // Identity-compared so a newer action's intent is never cleared
+                // by an older completion, and account/group switches (which
+                // rebind the chat list) cannot receive this stale settle.
+                mutationPresentation.finishArchive(intent)
+                appState.attachedChatList.finishChatListArchiveIntent(account, groupIdHex, chatListIntent)
+            }
         }
     }
 

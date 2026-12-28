@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -65,11 +66,17 @@ internal fun resolvedProfileDisplayName(
     ProfileSanitizer.displayName(profileDisplayName)
         ?: notificationDisplayNameHint(notificationDisplayNameHint)
 
-/** Combines bootstrap and account relays without changing their first-seen order. */
-internal fun profileLookupRelays(
+/**
+ * Bootstrap and account relays in first-seen order, without those MarmotKit refuses and at most as many as it accepts,
+ * since one of either kind fails the whole lookup. Refreshes are frequent, so relays past the limit are not asked.
+ */
+internal fun MarmotInterface.profileLookupRelays(
     bootstrapRelays: List<String>,
     activeAccountRelays: List<String>,
-): List<String> = (bootstrapRelays + activeAccountRelays).distinct()
+): List<String> {
+    val classified = classifyRelayEndpoints(bootstrapRelays + activeAccountRelays)
+    return relayListRefreshBatches(classified).firstOrNull().orEmpty()
+}
 
 /**
  * UTF-16 budget for a flattened notification body: two units per code point, so a body of
@@ -422,7 +429,9 @@ internal class NotificationConversationTitleResolver(
 internal fun notificationGroupTitleCopy(context: Context) =
     dev.ipf.whitenoise.android.core.GroupTitleCopy(
         inviteFromFormat = context.getString(R.string.group_title_invite_from),
-        groupOfPeopleFormat = context.getString(R.string.group_title_people_count),
+        peopleCount = { count ->
+            context.resources.getQuantityString(R.plurals.group_title_people_count, count, count)
+        },
         unknownTitle = context.getString(R.string.unknown),
         soleMemberTitle = context.getString(R.string.just_you),
     )
@@ -496,10 +505,16 @@ internal class NotificationAvatarCoordinator(
     private val senderAvatarUrl: suspend (NotificationUpdateFfi) -> String?,
     private val groupAvatarUrl: suspend (NotificationUpdateFfi) -> String?,
 ) {
-    /** Warms the pictures used by the posted card; a reaction needs only its sender's picture. */
+    /**
+     * Warms the pictures used by the posted card; a reaction needs only its sender's picture. With [senderStored]
+     * MDK already holds the sender's picture, so its address is resolved as a fallback but not contacted (#6081).
+     * A download that had to wait asks [mayRequest] again when its turn comes.
+     */
     suspend fun preWarm(
         update: NotificationUpdateFfi,
         engineMuted: Boolean,
+        senderStored: Boolean = false,
+        mayRequest: () -> Boolean = { true },
     ): PreWarmedNotificationAvatars {
         val eligible =
             shouldPreWarmNotificationAvatars(
@@ -512,14 +527,15 @@ internal class NotificationAvatarCoordinator(
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(update.accountRef)
-        preWarmIfUnlocked(target.senderAvatarUrl, published, target.senderAccountIdHex)
+        val senderId = target.senderAccountIdHex
+        preWarmIfUnlocked(target.senderAvatarUrl.takeUnless { senderStored }, published, mayRequest, senderId)
         val sender =
-            if (target.senderAccountIdHex != null && !remoteAvatarFetchLocked()) {
+            if (senderId != null && !remoteAvatarFetchLocked()) {
                 bestEffort { senderAvatarUrl(update) }
             } else {
                 null
             }
-        preWarmIfUnlocked(sender, published, target.senderAccountIdHex)
+        preWarmIfUnlocked(sender.takeUnless { senderStored }, published, mayRequest, senderId)
         val group =
             if (target.resolveGroupAvatar && !remoteAvatarFetchLocked()) {
                 bestEffort { groupAvatarUrl(update) }
@@ -527,7 +543,7 @@ internal class NotificationAvatarCoordinator(
                 null
             }
         // A group's URL picture has host-chosen bytes, so it decodes single-use, never in the conversation's worker.
-        preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
+        preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, mayRequest, publicUrl = true)
         return if (remoteAvatarFetchLocked()) {
             PreWarmedNotificationAvatars(null, null)
         } else {
@@ -536,12 +552,13 @@ internal class NotificationAvatarCoordinator(
     }
 
     /**
-     * Prevents remote avatar fetches while device lock or App Lock blocks them. The picture decodes in
-     * [domain]: the public profiles for a sender, single-use for a group's URL.
+     * Prevents remote avatar fetches while device lock or App Lock blocks them, or once [mayRequest] refuses. The
+     * picture decodes in [domain]: the public profiles for a sender, single-use for a group's URL.
      */
     private fun preWarmIfUnlocked(
         url: String?,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+        mayRequest: () -> Boolean,
         owner: String? = null,
         publicUrl: Boolean = false,
     ) {
@@ -552,7 +569,7 @@ internal class NotificationAvatarCoordinator(
             owner = owner,
             publicUrl = publicUrl,
             allowPreWarm = { !remoteAvatarFetchLocked() },
-            allowRemoteFetch = { !remoteAvatarFetchLocked() },
+            allowRemoteFetch = { !remoteAvatarFetchLocked() && mayRequest() },
         )
     }
 

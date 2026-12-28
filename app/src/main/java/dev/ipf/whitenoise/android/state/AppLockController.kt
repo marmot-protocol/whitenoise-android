@@ -66,6 +66,13 @@ internal class AppLockController(
     var screenVisible by mutableStateOf(false)
         private set
 
+    /**
+     * Whether the lock screen is what the user sees now. [screenVisible] stays true after they leave the app without
+     * unlocking, when nothing is on screen to cover (#6351). Also read off Main.
+     */
+    val coversApp: Boolean
+        get() = screenVisible && appInForeground()
+
     /** Admission for foreground work that requires an unobscured screen, also read off Main. */
     val foregroundWorkAllowed: Boolean
         get() = foregroundEvaluated && appInForeground() && !screenVisible && !evaluationPending

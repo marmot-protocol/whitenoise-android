@@ -75,6 +75,10 @@ class MarkdownTtsFollowTest {
 
         // Token near the far right clamps to maxValuePx.
         assertEquals(700, codeHorizontalFollowTargetX(200, 700, 300, 16f, tokenLeftPx = 850f, tokenRightPx = 980f))
+
+        // The resting inset is clear when the corresponding fade is gone, even for a wide token.
+        assertNull(codeHorizontalFollowTargetX(0, 700, 300, 16f, tokenLeftPx = 12f, tokenRightPx = 62f))
+        assertNull(codeHorizontalFollowTargetX(700, 700, 300, 16f, tokenLeftPx = 724f, tokenRightPx = 988f))
     }
 
     /** Verifies a collapsed `<details>` disclosure auto-expands when active TTS speech enters its body. */
@@ -117,7 +121,7 @@ class MarkdownTtsFollowTest {
         assertTrue("auto-expanded details leaf must report layout", "b0/d/b0" in reportedLeaves)
     }
 
-    /** Verifies wide code blocks pan horizontally when the active TTS word moves off the right edge. */
+    /** Verifies wide code blocks expose both edge words and use the scrolled inset when following a middle word. */
     @Test
     fun wideCodeBlockAutoScrollsHorizontallyToKeepActiveWordVisible() {
         val code =
@@ -133,8 +137,9 @@ class MarkdownTtsFollowTest {
         val projection = markdownDocumentToSpeakableProjection(document)
         val prepared = preparedHighlightSpeech(projection)
         val resolver = TtsHighlightProjectionResolver(projection, prepared)
-        val tokenStart = code.indexOf("finalTargetToken")
-        val tokenEnd = tokenStart + "finalTargetToken".length
+        val middleStart = code.indexOf("secondIdentifier")
+        val middleEnd = middleStart + "secondIdentifier".length
+        var measured: TextLayoutResult? = null
         var activeWordStart by mutableIntStateOf(0)
         var activeWordEnd by mutableIntStateOf(3)
 
@@ -145,6 +150,7 @@ class MarkdownTtsFollowTest {
                     MarkdownMessageBody(
                         document = document,
                         ttsLeafHighlightResolver = resolver.resolverFor(passage, "m1"),
+                        ttsSentenceLayoutReporter = { _, _, result, _ -> if (result != null) measured = result },
                     )
                 }
             }
@@ -159,16 +165,26 @@ class MarkdownTtsFollowTest {
         assertEquals(0f, initialRange.value(), 1f)
 
         composeRule.runOnIdle {
-            activeWordStart = tokenStart
-            activeWordEnd = tokenEnd
+            activeWordStart = middleStart
+            activeWordEnd = middleEnd
         }
         composeRule.waitForIdle()
-        val scrolledRange =
-            composeRule.onNodeWithText(code).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
-        assertTrue(
-            "wide code block must pan to reveal finalTargetToken: ${scrolledRange.value()}/${scrolledRange.maxValue()}",
-            scrolledRange.value() > 50f,
-        )
+        val left = requireNotNull(measured).getBoundingBox(middleStart).left
+        assertEquals("the leading inset moves the spoken word", left + 12f - 16f, initialRange.value(), 1f)
+
+        composeRule.runOnIdle {
+            activeWordStart = code.lastIndexOf("42")
+            activeWordEnd = code.length
+        }
+        composeRule.waitForIdle()
+        assertEquals(initialRange.maxValue(), initialRange.value(), 1f)
+
+        composeRule.runOnIdle {
+            activeWordStart = 0
+            activeWordEnd = 3
+        }
+        composeRule.waitForIdle()
+        assertEquals(0f, initialRange.value(), 1f)
     }
 
     /** Verifies a target arriving during an active programmatic pan is still revealed on settle even if paused. */

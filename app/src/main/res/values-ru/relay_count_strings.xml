@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_count_heading_with_total">Реле аккаунта (%1$d)</string>
+    <string name="relay_count_guidance">Старайтесь использовать от 3 до 5 надёжных реле для приглашений и профиля.</string>
+</resources>

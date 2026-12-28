@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -36,6 +37,7 @@ private fun AppText.resolveForCompose(): String =
                 stringResource(resId, *args.toTypedArray())
             }
         is AppText.Plural -> pluralStringResource(resId, quantity, quantity)
+        is AppText.People -> resolve(LocalContext.current)
     }
 
 /** Keeps native failure details and canonical retry identity actionable at large text sizes. */

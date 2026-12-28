@@ -1,0 +1,46 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: groups-members-select-cancel
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible:
+    text: Maestro group
+- tapOn: Maestro group
+- runFlow: ../fixtures/assert-fixture-conversation.yaml
+- tapOn: Maestro group
+- assertVisible:
+    id: chat_info.list
+- scrollUntilVisible:
+    element:
+      id: chat_info.all_members
+    direction: DOWN
+- tapOn:
+    id: chat_info.all_members
+- assertVisible:
+    id: chat_info.members_screen
+- tapOn:
+    id: chat_info.member_selection.start
+- assertVisible:
+    text: 0 selected
+- tapOn: Maestro Bob
+- assertVisible:
+    text: 1 selected
+- tapOn:
+    id: chat_info.member_selection.remove
+- assertVisible:
+    text: "Remove 1 member\\?"
+- tapOn:
+    id: confirmation.cancel
+- assertNotVisible:
+    text: "Remove 1 member\\?"
+- assertVisible:
+    text: 1 selected
+- back
+- assertNotVisible:
+    text: 1 selected
+- assertVisible:
+    id: chat_info.members_screen
+- assertVisible:
+    text: Maestro Bob
+- back
+- assertVisible:
+    id: chat_info.list

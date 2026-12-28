@@ -326,6 +326,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
         }
     }
 
+    /** Opening search over the unread filter shows every chat of the folder, and none from outside it. */
     @Test fun openingSearchRestoresAllChatsInTheSelectedFolder() {
         val appState = testAppState()
         val unread = "d1".repeat(32)
@@ -357,7 +358,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
                     {},
                     { _, _, _, _ -> },
                     selectedFolderId = folder.id,
-                    globalSearchState = search,
+                    currentSearch = { search },
                     onGlobalSearchStateChange = { transform -> search = transform(search) },
                 )
             }

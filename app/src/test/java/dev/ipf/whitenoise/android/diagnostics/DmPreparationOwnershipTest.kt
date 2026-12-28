@@ -22,8 +22,9 @@ class DmPreparationOwnershipTest {
             val records = mutableListOf<Map<String, Any>>()
             val interaction = DmCreationInteraction(records::add)
             val coordinator = NewMessageRecipientPreparationCoordinator()
-            val key = NewMessageRecipientPreparationKey("a", 1, "q", "p", 0)
-            for (next in listOf(key, key.copy(retryKey = 1), key.copy(retryKey = 1, chatRevision = 2))) {
+            val key = NewMessageRecipientPreparationKey("a", 1, "q", "p")
+            val replaced = key.copy(runtimeGeneration = 2)
+            for (next in listOf(key, replaced, replaced.copy(chatRevision = 2))) {
                 coordinator
                     .prepare(
                         this,
@@ -54,7 +55,7 @@ class DmPreparationOwnershipTest {
             val records = mutableListOf<Map<String, Any>>()
             val interaction = DmCreationInteraction(records::add)
             val coordinator = NewMessageRecipientPreparationCoordinator()
-            val key = NewMessageRecipientPreparationKey("a", 1, "q", "p", 0)
+            val key = NewMessageRecipientPreparationKey("a", 1, "q", "p")
             coordinator.prepare(
                 this,
                 key,
@@ -66,7 +67,7 @@ class DmPreparationOwnershipTest {
             coordinator
                 .prepare(
                     this,
-                    key.copy(retryKey = 1),
+                    key.copy(runtimeGeneration = 2),
                     prewarm = {},
                     lookup = { NewMessageDirectChatResolution(null, true) },
                     diagnosticAttempt = interaction.preparation(),

@@ -743,6 +743,8 @@ internal fun ChatListHeadReorderMotionHarness(
             orderedRowIds = itemIds,
             pinnedBoundaryIndex = pinnedCount,
             leadingItemCount = leadingItemCount,
+            datasetKey = datasetKey,
+            searchActive = false,
             placementDurationMillis = rowPlacementDurationMillis,
             resumeEpoch = resumeBaseline.epoch,
             listState = listState,
@@ -753,7 +755,7 @@ internal fun ChatListHeadReorderMotionHarness(
             datasetKey = datasetKey,
             isActiveList = true,
             scrollCorrectionInProgress = scrollCorrectionInProgress,
-            placementStartedOutsideViewport = rowPlacement.startedOutsideViewport,
+            rowPlacement = rowPlacement,
             resumeBaseline = resumeBaseline,
         )
     val interactionsEnabled = !headReorderInProgress && !rowPlacement.inProgress

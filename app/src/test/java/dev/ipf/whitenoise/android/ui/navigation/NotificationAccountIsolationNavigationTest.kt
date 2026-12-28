@@ -76,6 +76,72 @@ class NotificationAccountIsolationNavigationTest {
         verifyInactiveAccountTapIsolation(preloadFinishesFirst = true)
     }
 
+    /** The previous account landing and a new tap can reach the shell in the same composition. */
+    @Test
+    fun sameFrameAccountChangeDoesNotRetireNewerNotificationSwitch() {
+        verifySameFrameTap(SOURCE_ACCOUNT)
+    }
+
+    /** A tap for the arriving account must survive the reset even when no second switch is needed. */
+    @Test
+    fun sameFrameTapForArrivingAccountKeepsItsChatOpen() {
+        verifySameFrameTap(TARGET_ACCOUNT)
+    }
+
+    /** Deliver both inputs in one frame and verify the tap does not take over a later manual switch. */
+    private fun verifySameFrameTap(tappedAccount: String) {
+        val gate = AccountRouteOrderGate(preloadFinishesFirst = true)
+        gate.releaseActivation.countDown()
+        val state = appState(fakeMarmot(gate))
+        state.setAppInForeground(true)
+        val holder = MainShellStateHolder(state, SavedStateHandle())
+        val routed = routedTarget(tappedAccount)
+        val inbound = mutableStateOf<NotificationTarget?>(null)
+        val requestId = mutableLongStateOf(0L)
+        val handled = CopyOnWriteArrayList<Long>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MainShell(
+                    appState = state,
+                    stateHolder = holder,
+                    inboundNotificationTarget = inbound.value,
+                    inboundNotificationRequestId = requestId.longValue,
+                    onNotificationTargetHandled = { _, handledRequestId ->
+                        handled += handledRequestId
+                        inbound.value = null
+                    },
+                )
+            }
+        }
+        try {
+            composeRule.runOnIdle {
+                setActiveAccountRefForTest(state, TARGET_ACCOUNT)
+                inbound.value = routed.notificationTarget
+                requestId.longValue = routed.notificationRequestId
+            }
+            awaitCondition(
+                failureMessage = { "new tap lost ownership: " + HeldRouteSnapshot.of(holder, state, handled) },
+            ) {
+                handled.isNotEmpty() &&
+                    holder.notificationFirstFrame.gate == null &&
+                    state.activeAccountRef == tappedAccount
+            }
+            assertEquals(listOf(routed.notificationRequestId), handled.toList())
+            assertEquals(SHARED_GROUP, holder.selectedChat.value?.id)
+            val opened = holder.selectedChatOpenContext.value
+            assertEquals(routed.notificationRequestId, opened.notificationRouteTraceRequestId)
+            assertEquals(tappedAccount, opened.notificationTarget?.accountRef)
+            if (tappedAccount == SOURCE_ACCOUNT) assertEquals(tappedAccount, opened.pinnedAccountRef)
+
+            val other = if (tappedAccount == SOURCE_ACCOUNT) TARGET_ACCOUNT else SOURCE_ACCOUNT
+            composeRule.runOnIdle { setActiveAccountRefForTest(state, other) }
+            awaitCondition { holder.selectedChat.value == null && state.activeAccountRef == other }
+            assertEquals(listOf(routed.notificationRequestId), handled.toList())
+        } finally {
+            composeRule.runOnIdle { holder.release() }
+        }
+    }
+
     /** A failed draft read still opens and consumes the route, and later navigation is not hijacked. */
     @Test
     fun failedNotificationDraftStillOpensAndConsumesItsRouteWithoutLaterNavigationHijack() {
@@ -415,6 +481,60 @@ class NotificationAccountIsolationNavigationTest {
 
         composeRule.runOnIdle { selectedChatId.value = LINKED_GROUP }
         awaitCondition { observed.lastOrNull() == Triple(TARGET_ACCOUNT, LINKED_GROUP, true) }
+    }
+
+    /**
+     * Hiding the timeline for Details or Members clears notification ownership while keeping the open conversation
+     * route published. An unstable account or leaving composition clears the published route too.
+     */
+    @Test
+    fun ownershipEffectKeepsRouteWhenTimelineHidesAndClearsOnUnstableAccountOrDispose() {
+        val timelineVisible = mutableStateOf(true)
+        val navigationAccountStable = mutableStateOf(true)
+        val composed = mutableStateOf(true)
+        val routes = CopyOnWriteArrayList<Pair<String?, String?>>()
+        val ownership = CopyOnWriteArrayList<Triple<String?, String?, Boolean>>()
+
+        composeRule.setContent {
+            if (composed.value) {
+                ConversationNotificationOwnershipEffect(
+                    selectedChatId = SHARED_GROUP,
+                    selectedGroupIdHex = SHARED_GROUP,
+                    renderedChatId = SHARED_GROUP,
+                    renderedAccountRef = TARGET_ACCOUNT,
+                    navigationAccountStable = navigationAccountStable.value,
+                    timelineVisible = timelineVisible.value,
+                    onRouteChanged = { accountRef, groupIdHex ->
+                        routes += accountRef to groupIdHex
+                    },
+                    onOwnershipChanged = { accountRef, groupIdHex, dismissOpened ->
+                        ownership += Triple(accountRef, groupIdHex, dismissOpened)
+                    },
+                )
+            }
+        }
+
+        awaitCondition {
+            routes.lastOrNull() == (TARGET_ACCOUNT to SHARED_GROUP) &&
+                ownership.lastOrNull() == Triple(TARGET_ACCOUNT, SHARED_GROUP, true)
+        }
+
+        composeRule.runOnIdle { timelineVisible.value = false }
+        awaitCondition { ownership.lastOrNull() == Triple(null, null, true) }
+        assertEquals(TARGET_ACCOUNT to SHARED_GROUP, routes.lastOrNull())
+
+        composeRule.runOnIdle { navigationAccountStable.value = false }
+        awaitCondition { routes.lastOrNull() == (null to null) }
+        assertEquals(Triple(null, null, true), ownership.lastOrNull())
+
+        composeRule.runOnIdle {
+            navigationAccountStable.value = true
+            timelineVisible.value = true
+        }
+        awaitCondition { routes.lastOrNull() == (TARGET_ACCOUNT to SHARED_GROUP) }
+
+        composeRule.runOnIdle { composed.value = false }
+        awaitCondition { routes.lastOrNull() == (null to null) }
     }
 
     /**

@@ -42,7 +42,6 @@ internal fun Modifier.interactionUsefulDraw(
 
 /** Arms a fling probe when [state] starts a drag and settles it when scrolling stops. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun InteractionFlingProbe(
     state: ScrollableState,
     kind: PerformanceInteraction,

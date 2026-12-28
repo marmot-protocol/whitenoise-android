@@ -86,7 +86,6 @@ internal fun abandonmentDepartureCallbacks(
  * starts, so a repeated tap cannot submit twice, and a stale account, runtime or bind submits nothing. The row
  * disappears optimistically, and a failure restores it with the same readable notice and retry as a local delete.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatAbandonmentHost(
     request: PendingChatAbandonment,

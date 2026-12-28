@@ -56,7 +56,6 @@ import java.util.Date
 private enum class AuditLogPickerBodyState { Loading, Error, Empty, Files }
 
 /** Loads the audit file inventory only while the picker is open. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SelectAuditLogExportDialog(
     appState: WhiteNoiseAppState,
@@ -103,7 +102,6 @@ internal fun SelectAuditLogExportDialog(
  * Material expressive loading indicator that settings rows show while busy.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun AuditLogPickerDialog(
     result: Result<List<AuditLogFileFfi>>?,
@@ -162,7 +160,6 @@ internal fun AuditLogPickerDialog(
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming")
 @Composable
 private fun AuditLogPickerBody(
     result: Result<List<AuditLogFileFfi>>?,
@@ -212,7 +209,6 @@ private fun AuditLogPickerBody(
  * Presents one selectable file on the shared dialog check row: date and size over the file name, kept to one line
  * with the middle elided. The check box is decorative, so the row is the single accessibility target.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun AuditLogPickerRow(
     file: AuditLogFileFfi,

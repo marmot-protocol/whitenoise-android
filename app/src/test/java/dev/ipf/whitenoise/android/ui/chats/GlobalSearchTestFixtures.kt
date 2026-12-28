@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
@@ -14,6 +13,7 @@ import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.state.StateRecords
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 
@@ -76,9 +76,10 @@ internal object GlobalSearchTestFixtures {
     private const val ACCOUNT = "personal"
 
     /** A controller whose batches run as children of the test, with the given local hides, owner check and clock. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun TestScope.controller(
         reader: GlobalSearchTimelineReader,
-        hidden: (String) -> Set<String> = { emptySet() },
+        hidden: (String) -> Set<String>? = { emptySet() },
         isCurrent: () -> Boolean = { true },
         nowMillis: () -> Long = { NOW_MILLIS },
     ) = GlobalSearchResultsController(
@@ -90,6 +91,7 @@ internal object GlobalSearchTestFixtures {
                 isCurrent = isCurrent,
                 nowMillis = nowMillis,
                 ioDispatcher = StandardTestDispatcher(testScheduler),
+                clock = testScheduler.timeSource,
             ),
     )
 
@@ -228,15 +230,8 @@ internal object GlobalSearchTestFixtures {
         deleted: Boolean = false,
         expiresAt: ULong? = null,
         invalidation: String? = null,
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
-        hasReports = false,
-        poll = null,
+    ) = StateRecords.timelineRecord(
         messageIdHex = id,
-        sourceMessageIdHex = null,
-        sourceEpoch = null,
         retentionSeconds = expiresAt?.let { 1uL },
         retentionExpiresAt = expiresAt,
         direction = "received",
@@ -245,24 +240,10 @@ internal object GlobalSearchTestFixtures {
         plaintext = text,
         contentTokens = EMPTY_TOKENS,
         kind = kind,
-        tags = emptyList(),
-        sticker = null,
         timelineAt = at,
         receivedAt = at,
-        replyToMessageIdHex = null,
-        replyPreview = null,
-        mediaJson = null,
-        media = emptyList(),
-        thread = null,
-        groupSystem = null,
         reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-        edit = null,
         deleted = deleted,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
         invalidationStatus = invalidation,
-        recipientConfirmed = false,
-        importedFrom = null,
-        historyImportProvenance = null,
     )
 }

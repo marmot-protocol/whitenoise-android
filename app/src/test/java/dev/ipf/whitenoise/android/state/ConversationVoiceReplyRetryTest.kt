@@ -57,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 
 /** Exercises voice and contact reply hand-off through the shipping media sender without touching composer drafts. */
@@ -521,7 +522,8 @@ class ConversationVoiceReplyRetryTest {
         private val failFirstUpload: Boolean,
         private val capturedRevision: MessageDraftRevisionFfi? = null,
     ) {
-        val calls = mutableListOf<String>()
+        // Background profile lookups reach this fake from IO threads while the test reads it.
+        val calls = CopyOnWriteArrayList<String>()
         var uploads = 0
         var admittedReplyTarget: String? = null
         var admittedCaption: String? = null

@@ -1,13 +1,16 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
-/** Opens only the canonical ID returned by create/recovery, with ownership checks at each boundary. */
+/**
+ * Hands only the canonical ID returned by create/recovery to [openCurrentChat], with an ownership check at each
+ * boundary. Leaving the screen does not stop the stages, so [openCurrentChat] decides whether anything may open.
+ */
 internal suspend fun runGroupCreationStages(
     owner: GroupCreationSession,
     createOrRetry: suspend () -> String?,
     openCurrentChat: suspend (String) -> Unit,
 ) {
-    owner.ensureCurrent()
+    owner.ensureOwnsCreation()
     val canonicalId = createOrRetry() ?: return
-    owner.ensureCurrent()
+    owner.ensureOwnsCreation()
     openCurrentChat(canonicalId)
 }

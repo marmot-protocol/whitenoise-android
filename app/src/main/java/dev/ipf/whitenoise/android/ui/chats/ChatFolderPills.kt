@@ -66,7 +66,7 @@ private val COUNTED_FOLDER_PILL_PADDING = PaddingValues(start = FilterChipDefaul
 
 /** Native folder order/rules/counts remain input facts; this row only presents and reveals the selected destination. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongMethod", "LongParameterList", "FunctionNaming", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ChatFolderPills(
     chips: List<ChatFolderChipModel>,
@@ -220,7 +220,6 @@ private suspend fun LazyListState.revealFolder(
 /**
  * One folder destination filter. On AMOLED the active pill uses a gray outline as its selection cue.
  */
-@Suppress("LongParameterList", "FunctionNaming")
 @Composable
 internal fun ChatFolderPill(
     label: String,
@@ -266,7 +265,6 @@ internal fun ChatFolderPill(
  * expose the complete name.
  */
 @Composable
-@Suppress("FunctionNaming")
 private fun FolderPillLabel(
     label: String,
     maxWidth: Dp?,
@@ -310,7 +308,6 @@ internal fun chatFolderChipAccessibleDescription(
 
 /** The root pill; while exclusions split the row it also opens the separate Chats folder's editor. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 private fun AllChatsPill(
     selected: Boolean,
     unreadCount: ULong?,

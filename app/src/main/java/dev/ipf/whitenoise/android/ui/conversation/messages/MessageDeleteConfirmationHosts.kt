@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteScope
 internal fun BatchMessageDeleteConfirmation(
     selectedCount: Int,
     breakdown: BatchDeleteBreakdown,
-    deleteInFlight: Boolean,
     onDelete: (BatchDeleteScope) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -18,7 +17,6 @@ internal fun BatchMessageDeleteConfirmation(
     BatchMessageDeleteDialog(
         selectedCount = selectedCount,
         breakdown = breakdown,
-        deleteInFlight = deleteInFlight,
         onDeleteForEveryone = { onDelete(BatchDeleteScope.EVERYONE) },
         onDeleteForMe = { onDelete(BatchDeleteScope.LOCAL_ONLY) },
         onDismissRequest = onDismiss,
