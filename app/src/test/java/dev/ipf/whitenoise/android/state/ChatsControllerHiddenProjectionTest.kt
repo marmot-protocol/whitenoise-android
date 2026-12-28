@@ -145,7 +145,7 @@ class ChatsControllerHiddenProjectionTest {
             addChat(controller, "twin-0", sortAt = 0uL, name = "Twins") { it.copy(archived = true) }
             controller.recompute()
             val reused = controller.launcherTargets()
-            assertEquals(listOf(GROUP, "twin-0", "twin-a", "twin-b"), reused.map { it.group.groupIdHex })
+            assertEquals(listOf("twin-0", "twin-a", "twin-b", GROUP), reused.map { it.group.groupIdHex })
             assertEquals(controller.forwardTargets(), reused)
         }
     }

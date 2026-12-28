@@ -31,6 +31,28 @@ class ChatListSortEquivalenceTest {
         }
     }
 
+    /** Chats alike in every other key must not swap places when the list is rebuilt from another order. */
+    @Test
+    fun alikeChatsSortTheSameFromEveryStartingOrder() {
+        val twins =
+            (0 until 3).map { index ->
+                val twin =
+                    item(
+                        index = index,
+                        activityAt = 1_700_000_000uL,
+                        pinned = false,
+                        pinnedPosition = null,
+                        pendingConfirmation = false,
+                        activitySequence = 0uL,
+                    )
+                val named = twin.projection?.copy(title = "Twins", groupName = "Twins")
+                twin.copy(group = twin.group.copy(name = "Twins"), projection = named)
+            }
+        val ids = twins.map { it.id }
+        assertEquals(ids, sortChatListItems(twins).map { it.id })
+        assertEquals(ids, sortChatListItems(twins.reversed()).map { it.id })
+    }
+
     @Test
     fun theFixturesActuallyReachEveryTieBreak() {
         // Guards the test above: a fixture set that never produces a draft, a
