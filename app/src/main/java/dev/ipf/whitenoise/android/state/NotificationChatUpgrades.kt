@@ -2,8 +2,16 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
+import dev.ipf.whitenoise.android.notifications.NotificationProfilesState
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -81,14 +89,161 @@ internal suspend fun WhiteNoiseAppState.prepareChatPreferences(
     owner: String,
     incomingId: String,
     resolve: suspend (String, String) -> String? = { account, previous ->
-        marmotIo { presentedChatListRow(account, previous)?.row?.groupIdHex }
+        readNotificationUpgradeTarget(account, previous)
     },
-) {
-    val identity = chatUpgradeOwner(owner) ?: return
-    withContext(Dispatchers.IO) {
-        chatMuteOwner.upgrades.prepare(this@prepareChatPreferences, identity, incomingId, resolve)
+): List<NotificationUpgradePostGate> {
+    val identity = chatUpgradeOwner(owner) ?: return emptyList()
+    val selectionEpoch = chatMuteOwner.upgradeSelectionLifetime.capture().takeIf { activeAccountRef == owner }
+    return withContext(Dispatchers.IO) {
+        chatMuteOwner.upgrades.prepare(this@prepareChatPreferences, identity, incomingId, selectionEpoch, resolve)
     }
 }
+
+/** An unverified predecessor cannot change a child channel already in use for an unrelated chat. */
+internal suspend fun WhiteNoiseAppState.upgradePostGates(update: NotificationUpdateFfi) =
+    prepareChatPreferences(update.accountRef, update.groupIdHex).let { gates ->
+        val shortcut = conversationShortcutId(update.accountRef, update.groupIdHex)
+        if (shortcut == null || gates.none(::isUnconfirmedUpgrade)) return@let gates
+        val existing =
+            withContext(Dispatchers.IO) {
+                conversationNotificationRouting.existingChild(
+                    NotificationChannelSpec.forUpdate(update),
+                    shortcut,
+                    conversationVibrationPreferences.pattern(update.accountRef, update.groupIdHex),
+                )
+            }
+        if (existing == null) gates else gates.filterNot(::isUnconfirmedUpgrade)
+    }
+
+/** An unrecorded relationship does not determine delivery for an existing conversation channel. */
+private fun isUnconfirmedUpgrade(gate: NotificationUpgradePostGate): Boolean =
+    when (gate) {
+        is NotificationUpgradePostGate.Delivery -> false
+        is NotificationUpgradePostGate.Verification -> !gate.recorded
+    }
+
+/** Use a fresh native read when a first post waits on an unverified predecessor. */
+internal suspend fun WhiteNoiseAppState.readNotificationUpgradeTarget(
+    account: String,
+    previous: String,
+): String? = marmotIo { presentedChatListRow(account, previous)?.row?.groupIdHex }
+
+/** A foreground move belongs to a selection. A background move belongs to its signed-in account. */
+internal data class ChatUpgradeMove(
+    val owner: ChatUpgradeOwner,
+    val previous: String,
+    val target: String,
+    val selectionEpoch: Long?,
+    val cleanupEpoch: Long,
+) {
+    private class NotificationChoices {
+        @Volatile var readyTarget: String? = null
+    }
+
+    private var notificationChoices = NotificationChoices()
+
+    /** Null until the channel and all delivery choices are ready to use. */
+    val notificationTarget: String? get() = notificationChoices.readyTarget
+
+    /** First posts already waiting on this predecessor must see the latest verified attempt finish. */
+    fun continueNotificationMove(previous: ChatUpgradeMove) {
+        notificationChoices = previous.notificationChoices
+        if (!target.equals(previous.target, ignoreCase = true)) notificationChoices.readyTarget = null
+    }
+
+    /** Account and platform cleanup both bound a delayed attempt. */
+    suspend fun current(app: WhiteNoiseAppState): Boolean = owns(app) && receiptCurrent(app) && owns(app)
+
+    /** The receipt can still use a redacted alert after a selection change, but never after cleanup. */
+    suspend fun receiptCurrent(app: WhiteNoiseAppState): Boolean =
+        ownsAccount(app) &&
+            withContext(Dispatchers.IO) {
+                upgradeStillAllowed(cleanupEpoch, owner.label, previous, target)
+            } &&
+            ownsAccount(app)
+
+    /** Recheck this fence in the serialized stores without acquiring the Android channel lock. */
+    fun owns(app: WhiteNoiseAppState): Boolean =
+        ownsAccount(app) &&
+            app.ownsUpgradeSelection(
+                owner.label,
+                selectionEpoch,
+            )
+
+    /** An account removal, sign-out or replacement invalidates the previously captured identity. */
+    fun ownsAccount(app: WhiteNoiseAppState): Boolean = app.chatUpgradeOwner(owner.label) == owner
+
+    /** Recheck account ownership inside the migration's serialized writes. */
+    suspend fun apply(app: WhiteNoiseAppState): Boolean =
+        app.moveChatPreferences(
+            owner,
+            previous,
+            target,
+            cleanupEpoch,
+            notificationChoicesReady = { notificationChoices.readyTarget = it },
+        ) { owns(app) }
+
+    /** The incoming group may inherit local choices only after the native read verifies the old id. */
+    suspend fun reconcileNotification(
+        app: WhiteNoiseAppState,
+        resolve: suspend (String, String) -> String?,
+        recorded: Boolean = false,
+    ): ChatUpgradeCheck =
+        app.chatMuteOwner.upgrades.withLookup(owner, previous) {
+            if (!owns(app)) return@withLookup ChatUpgradeCheck(complete = false)
+            val result = runCatchingCancellable { resolve(owner.label, previous) }
+            when {
+                result.isFailure ->
+                    ChatUpgradeCheck(
+                        complete = false,
+                        postGate = NotificationUpgradePostGate.Verification(this, recorded),
+                    )
+                !target.equals(result.getOrNull(), ignoreCase = true) -> ChatUpgradeCheck(complete = true)
+                else -> app.chatMuteOwner.upgrades.movePreferences(app, this)
+            }
+        }
+}
+
+/** Discovery output plus the exact immutable store snapshots inspected, so Session stays current after reloads. */
+internal data class NotificationPreferenceDiscovery(
+    val preferenceIds: Set<String>,
+    val pendingMoves: Map<String, String>,
+    val inventory: Long,
+    val members: Set<String>,
+    val unmutedMembers: Set<String>,
+    val modes: ChatNotificationState,
+    val alerts: Map<String, Boolean>,
+    val vibration: Long,
+    val profiles: NotificationProfilesState,
+)
+
+/** A first post waits for either a keyed verification or a verified move's delivery choices. */
+internal sealed interface NotificationUpgradePostGate {
+    val move: ChatUpgradeMove
+
+    data class Verification(
+        override val move: ChatUpgradeMove,
+        val recorded: Boolean = false,
+    ) : NotificationUpgradePostGate
+
+    data class Delivery(
+        override val move: ChatUpgradeMove,
+    ) : NotificationUpgradePostGate
+}
+
+/** Whether the lookup can be cached and any unfinished work that gates posting to its target. */
+internal data class ChatUpgradeCheck(
+    val complete: Boolean,
+    val postGate: NotificationUpgradePostGate? = null,
+)
+
+/** Foreground captures are retired by a selection change, even after returning to the same account. */
+private fun WhiteNoiseAppState.ownsUpgradeSelection(
+    owner: String,
+    selectionEpoch: Long?,
+): Boolean =
+    selectionEpoch == null ||
+        (activeAccountRef == owner && chatMuteOwner.upgradeSelectionLifetime.isCurrent(selectionEpoch))
 
 /**
  * A single notification receiver owns this cache. A new account, runtime or immutable settings
@@ -96,8 +251,14 @@ internal suspend fun WhiteNoiseAppState.prepareChatPreferences(
  * same chat need no native calls. Bound the cache independently of account size.
  */
 internal class NotificationChatUpgrades {
+    private data class ScheduledMove(
+        val move: ChatUpgradeMove,
+        val job: Job,
+    )
+
     private val mutex = Mutex()
     private val lookups = Array(LOOKUP_STRIPES) { Mutex() }
+    private val moveRetries = mutableMapOf<Pair<ChatUpgradeOwner, String>, ScheduledMove>()
 
     /** Order foreground and background reads through publication, without retaining a lock per chat. */
     suspend fun <T> withLookup(
@@ -107,6 +268,69 @@ internal class NotificationChatUpgrades {
     ): T {
         val key = owner to previous.lowercase()
         return lookups[Math.floorMod(key.hashCode(), lookups.size)].withLock { lookup() }
+    }
+
+    /** Called under [withLookup]. Newer verified work supersedes an earlier retry for the same predecessor. */
+    suspend fun movePreferences(
+        app: WhiteNoiseAppState,
+        move: ChatUpgradeMove,
+    ): ChatUpgradeCheck {
+        if (!move.current(app)) {
+            return ChatUpgradeCheck(complete = false, postGate = NotificationUpgradePostGate.Delivery(move))
+        }
+        val key = move.owner to move.previous.lowercase()
+        val previous = synchronized(moveRetries) { moveRetries[key] }
+        previous?.let { move.continueNotificationMove(it.move) }
+        // A foreground probe of the same replacement must not retire an account-owned retry on the next switch.
+        val attempt = previous?.move?.takeIf { it.shouldContinueFor(app, move) } ?: move
+        val moved = attempt.apply(app)
+        val retryNeeded = !moved && attempt.current(app)
+        val scheduled =
+            synchronized(moveRetries) {
+                val pending = moveRetries[key]
+                if (retryNeeded && pending?.move == attempt) return@synchronized pending
+                moveRetries.remove(key)
+                pending?.job?.cancel()
+                if (!retryNeeded) return@synchronized null
+                val job = app.mutationsScope.launch(start = CoroutineStart.LAZY) { retryMove(app, attempt) }
+                ScheduledMove(attempt, job).also {
+                    moveRetries[key] = it
+                    job.invokeOnCompletion {
+                        synchronized(moveRetries) {
+                            if (moveRetries[key]?.job === job) moveRetries.remove(key)
+                        }
+                    }
+                }
+            }
+        scheduled?.job?.start()
+        val canPost = move.owns(app) && move.target.equals(move.notificationTarget, ignoreCase = true)
+        return ChatUpgradeCheck(moved, if (canPost) null else NotificationUpgradePostGate.Delivery(move))
+    }
+
+    /** A foreground read of the same target must keep an existing account-owned background retry. */
+    private suspend fun ChatUpgradeMove.shouldContinueFor(
+        app: WhiteNoiseAppState,
+        newer: ChatUpgradeMove,
+    ): Boolean =
+        newer.selectionEpoch != null &&
+            selectionEpoch == null &&
+            target.equals(newer.target, ignoreCase = true) &&
+            current(app)
+
+    /** Retry only the failed predecessor under the same lock as its foreground and push reads. */
+    private suspend fun retryMove(
+        app: WhiteNoiseAppState,
+        move: ChatUpgradeMove,
+    ) {
+        var attempt = 0
+        while (move.current(app)) {
+            delay(chatUpgradeRetryDelayMillis(attempt++))
+            val finished =
+                withLookup(move.owner, move.previous) {
+                    !move.current(app) || move.apply(app)
+                }
+            if (finished) return
+        }
     }
 
     private val sessions = mutableMapOf<String, Session>()
@@ -163,8 +387,10 @@ internal class NotificationChatUpgrades {
         discovery: NotificationPreferenceDiscovery,
     ) {
         val preferenceIds: Set<String> = discovery.preferenceIds
+        private val pendingMoves = discovery.pendingMoves
         private val inventory = discovery.inventory
         private val members = discovery.members
+        private val unmutedMembers = discovery.unmutedMembers
         private val modes = discovery.modes
         private val alerts = discovery.alerts
         private val vibration = discovery.vibration
@@ -176,36 +402,49 @@ internal class NotificationChatUpgrades {
             identity == app.chatUpgradeOwner(identity.label) &&
                 inventory == ChatUpgradeResources.revision &&
                 members === app.memberMutePreferences.state.value &&
+                unmutedMembers === app.memberMutePreferences.explicitUnmutes() &&
                 modes === app.chatMutePreferences.state.value &&
                 alerts === app.conversationAlertPreferences.state.value &&
-                vibration === app.conversationVibrationPreferences.state.value &&
+                vibration == app.conversationVibrationPreferences.revision() &&
                 profiles === app.notificationProfiles.state.value
+
+        /** A failed lookup for a known different successor does not gate this receipt. */
+        private fun gateForIncoming(
+            gate: NotificationUpgradePostGate,
+            incomingId: String,
+        ): NotificationUpgradePostGate? =
+            when (gate) {
+                is NotificationUpgradePostGate.Verification -> {
+                    val recorded = pendingMoves[gate.move.previous]?.equals(incomingId, ignoreCase = true)
+                    gate.takeIf { recorded != false }?.copy(recorded = recorded == true)
+                }
+                is NotificationUpgradePostGate.Delivery -> gate
+            }
 
         /** Cache a completed lookup only while every result still belongs to this signed-in account. */
         suspend fun reconcile(
             app: WhiteNoiseAppState,
             incomingId: String,
+            selectionEpoch: Long?,
             resolve: suspend (String, String) -> String?,
-        ) {
-            if (incomingId in checked || preferenceIds.isEmpty() || !current(app)) return
+        ): List<NotificationUpgradePostGate> {
+            if (incomingId in checked || preferenceIds.isEmpty() || !current(app)) return emptyList()
+            val postGates = mutableListOf<NotificationUpgradePostGate>()
             var complete = true
             for (id in preferenceIds) {
                 if (id.equals(incomingId, ignoreCase = true)) continue
                 val epoch = NotificationChannelWriteGuard.captureEpoch()
-                val success =
-                    app.chatMuteOwner.upgrades.withLookup(identity, id) {
-                        if (app.chatUpgradeOwner(identity.label) != identity) return@withLookup false
-                        val result = runCatchingCancellable { resolve(identity.label, id) }
-                        val matches = incomingId.equals(result.getOrNull(), ignoreCase = true)
-                        result.isSuccess && (!matches || app.moveChatPreferences(identity, id, incomingId, epoch))
-                    }
-                if (app.chatUpgradeOwner(identity.label) != identity) return
-                if (!success) complete = false
+                val move = ChatUpgradeMove(identity, id, incomingId, selectionEpoch, epoch)
+                val result = move.reconcileNotification(app, resolve)
+                result.postGate?.let { gateForIncoming(it, incomingId) }?.let(postGates::add)
+                if (!move.owns(app)) return postGates
+                if (!result.complete) complete = false
             }
             if (complete) {
                 checked += incomingId
                 if (checked.size > MAX_CHECKED_CHATS) checked.remove(checked.first())
             }
+            return postGates
         }
     }
 
@@ -214,27 +453,29 @@ internal class NotificationChatUpgrades {
         app: WhiteNoiseAppState,
         identity: ChatUpgradeOwner,
         incomingId: String,
+        selectionEpoch: Long?,
         resolve: suspend (String, String) -> String?,
-    ) {
+    ): List<NotificationUpgradePostGate> =
         mutex.withLock {
             val signedIn = app.accounts.filterNot { it.signedOut }.mapTo(hashSetOf()) { it.label }
             sessions.keys.retainAll(signedIn)
             val owner = identity.label
-            if (app.chatUpgradeOwner(owner) != identity) return@withLock
+            if (!app.ownsUpgradeSelection(owner, selectionEpoch) || app.chatUpgradeOwner(owner) != identity) {
+                return@withLock emptyList()
+            }
             val session =
                 sessions[owner]?.takeIf { it.current(app) }
                     ?: run {
                         var ready = true
                         val discovery =
                             app.discoverNotificationPreferences(owner, listOf(incomingId)) { ready = false }
-                        if (app.chatUpgradeOwner(owner) != identity) return@withLock
+                        if (app.chatUpgradeOwner(owner) != identity) return@withLock emptyList()
                         Session(identity, discovery).also {
                             if (ready) sessions[owner] = it else sessions.remove(owner)
                         }
                     }
-            session.reconcile(app, incomingId, resolve)
+            session.reconcile(app, incomingId, selectionEpoch, resolve)
         }
-    }
 
     private companion object {
         const val MAX_CHECKED_CHATS = 256

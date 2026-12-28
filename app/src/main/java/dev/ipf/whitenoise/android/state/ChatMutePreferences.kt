@@ -80,15 +80,20 @@ class ChatMutePreferences(
         account: String,
         previousId: String,
         currentId: String,
+        stillCurrent: () -> Boolean = { true },
     ) {
         val from = compositeKeyOrNull(account, previousId)
         val to = compositeKeyOrNull(account, currentId)
         if (from != null && to != null && from != to) {
             synchronized(mutationLock) {
-                val modes = _state.value.notificationModes.toMutableMap()
+                val previous = _state.value.notificationModes
+                val modes = previous.toMutableMap()
                 val mode = modes.remove(from) ?: return
                 modes.putIfAbsent(to, mode)
-                persistModes(preferences.edit(), modes).apply()
+                if (!stillCurrent()) return
+                val saved = persistModes(preferences.edit(), modes).commit()
+                if (!saved) persistModes(preferences.edit(), previous).apply()
+                check(saved) { "chat notification mode not saved" }
                 _state.value = ChatNotificationState(modes)
             }
         }

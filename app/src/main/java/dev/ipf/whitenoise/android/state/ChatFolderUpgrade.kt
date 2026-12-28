@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** An exclusion alone can be the only surviving reference to a retired chat. */
 internal fun ChatFolderPreferences.upgradeCandidates(account: String): Set<String> =
@@ -17,14 +17,17 @@ internal suspend fun ChatFolderPreferences.moveChatFolders(
     account: String,
     previousId: String,
     currentId: String,
+    stillCurrent: () -> Boolean = { true },
 ) {
     val old = normalizedLowerHex(previousId)
     val head = normalizedLowerHex(currentId)
     if (old == null || head == null || old == head) return
     // Serialize behind earlier Main-thread edits so they cannot resurrect the retired id on disk.
-    suspendCoroutine<Unit> { continuation ->
+    suspendCancellableCoroutine<Unit> { continuation ->
         secureStore.enqueueWrite {
-            continuation.resumeWith(runCatching { replaceFolderEntries(account, old, head) })
+            continuation.resumeWith(
+                runCatching { replaceFolderEntries(account, old, head) { continuation.isActive && stillCurrent() } },
+            )
         }
     }
 }
@@ -44,16 +47,18 @@ private fun ChatFolderPreferences.replaceFolderEntries(
     account: String,
     old: String,
     head: String,
+    stillCurrent: () -> Boolean,
 ) {
     synchronized(diskWriteLock) {
         synchronized(mutationLock) {
+            if (!stillCurrent()) return
             val current = loadAccountForMigration(account)
             val updated =
                 current.copy(
                     membership = current.membership.replaceChat(old, head, current.exclusions),
                     exclusions = current.exclusions.replaceChat(old, head, current.membership),
                 )
-            if (current != updated) persistFolders(account, updated, durable = true)
+            if (current != updated && stillCurrent()) persistFolders(account, updated, durable = true)
         }
     }
 }

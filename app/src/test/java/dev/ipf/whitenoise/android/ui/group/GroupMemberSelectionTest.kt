@@ -32,7 +32,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.switchActiveAccountForTest
+import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -252,10 +252,10 @@ class GroupMemberSelectionTest : GroupMemberSelectionPageTest() {
         open(listOf(ANA, BEN))
         hold(ANA)
         openReview()
-        composeRule.runOnIdle { controller.appState.switchActiveAccountForTest("account-b") }
+        composeRule.runOnIdle { controller.appState.replaceActiveAccountForTest("account-b") }
         composeRule.onNodeWithTag(CONFIRM).assertDoesNotExist()
         composeRule.onNodeWithTag(COUNT).assertDoesNotExist()
-        composeRule.runOnIdle { controller.appState.switchActiveAccountForTest(ACCOUNT_REF) }
+        composeRule.runOnIdle { controller.appState.replaceActiveAccountForTest(ACCOUNT_REF) }
         composeRule.onNodeWithTag(COUNT).assertDoesNotExist()
         composeRule.onNodeWithTag(CONFIRM).assertDoesNotExist()
         assertTrue(native.calls.isEmpty())

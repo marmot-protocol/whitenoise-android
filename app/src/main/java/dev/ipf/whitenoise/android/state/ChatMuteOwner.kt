@@ -1,7 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
 
 /** The muted flag and timed-mute expiry one screen shows for a chat. */
 internal data class ChatMuteDisplay(
@@ -17,8 +23,19 @@ internal data class ChatMuteDisplay(
  */
 internal class ChatMuteOwner {
     val upgrades = NotificationChatUpgrades()
+    val upgradeSelectionLifetime = StalenessGuard()
     private val committedResults = mutableStateMapOf<String, ChatNotificationSettingsFfi>()
     private val pendingCommands = mutableStateMapOf<String, Int>()
+
+    /** Keep the Compose selection observable and retire earlier preference moves when it changes. */
+    fun accountSelection(
+        initial: String?,
+        preferences: SharedPreferences,
+    ): ReadWriteProperty<Any?, String?> =
+        AccountSelection(
+            initial ?: preferences.getString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, null),
+            upgradeSelectionLifetime,
+        )
 
     /** Keys with a command in flight. */
     internal val pendingKeys: Set<String> get() = pendingCommands.keys.toSet()
@@ -115,5 +132,26 @@ internal class ChatMuteOwner {
             val remaining = (pendingCommands[key] ?: 0) - 1
             if (remaining <= 0) pendingCommands.remove(key) else pendingCommands[key] = remaining
         }
+    }
+}
+
+private class AccountSelection(
+    initial: String?,
+    private val lifetime: StalenessGuard,
+) : ReadWriteProperty<Any?, String?> {
+    private var label by mutableStateOf(initial)
+
+    override fun getValue(
+        thisRef: Any?,
+        property: KProperty<*>,
+    ): String? = label
+
+    /** A switch away and back invalidates work captured before the first change. */
+    override fun setValue(
+        thisRef: Any?,
+        property: KProperty<*>,
+        value: String?,
+    ) {
+        if (value != label) lifetime.advance { label = value }
     }
 }

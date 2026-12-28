@@ -36,13 +36,16 @@ internal fun Context.copyUpgradedChannels(
             }
         if (replacements.isNotEmpty()) {
             ChatUpgradeResources(this).remember(account, listOf(current), stillCurrent)
-            check(recordConversationChannelOwners(this, account, aliases.keys + aliases.values))
+            val shortcuts = aliases.keys + aliases.values
+            check(recordConversationChannelOwners(this, account, shortcuts, stillCurrent = stillCurrent))
         }
         // Persist scope before cloning. A replay must not mistake our copy for a user's legacy choice.
-        routing.moveScopes(aliases, existing)
+        routing.moveScopes(aliases, existing, stillCurrent)
         replacements.forEach { (source, replacement) ->
             val (id, parent, shortcut) = replacement
-            manager.createNotificationChannel(copyChild(source, id, parent, shortcut, previews))
+            val child = copyChild(source, id, parent, shortcut, previews)
+            check(stillCurrent())
+            manager.createNotificationChannel(child)
         }
     }
 }

@@ -69,6 +69,9 @@ internal data class NotificationFirstPost(
     val lateCorrectionPermit: NotificationLateCorrectionPermit = NotificationLateCorrectionPermit(),
     val contentRemovalVersion: Long = 0L,
     val profileDirectConversation: Boolean = false,
+    val pendingUpgradeMoves: List<NotificationUpgradePostGate> = emptyList(),
+    val fallbackPredecessors: Set<String> = emptySet(),
+    val upgradeChoicesReady: Boolean = false,
 )
 
 /** Privacy-safe stages exposed to deterministic JVM and device timing probes. */

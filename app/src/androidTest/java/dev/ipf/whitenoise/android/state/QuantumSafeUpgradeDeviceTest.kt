@@ -104,8 +104,11 @@ class QuantumSafeUpgradeDeviceTest {
                 )
 
                 verifyChatUpgradeOnDevice(alice.state, joined)
-                verifyBackgroundChannelUpgrade(bob.state, group)
-                bob.native.sendText(bob.account.label, group, "quantum-safe upgrade check")
+                verifyFirstNotificationAfterChatUpgrade(bob.state, group) {
+                    retryWhileWorkerBusy {
+                        alice.native.sendText(alice.account.label, group, "quantum-safe upgrade check")
+                    }
+                }
             }
         }
 

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
@@ -49,7 +50,7 @@ class ChatUpgradePreferenceCoverageTest {
             "sign_in_alerts" to Decision.NotPerChat("per-account sign-in alerts"),
             "translation_choices" to
                 Decision.Migrated(
-                    "moveTranslationChoices(appContext, account, previousId, target)",
+                    "moveTranslationChoices(appContext, account, previousId, target, stillCurrent)",
                     "translationChoiceGroupIds(appContext, owner)",
                 ),
             "whitenoise.attachment_installer_handoff.keystore" to
@@ -58,23 +59,23 @@ class ChatUpgradePreferenceCoverageTest {
                 Decision.NotPerChat("ephemeral automatic attachment network-wait records"),
             "whitenoise.chat_folders" to
                 Decision.Migrated(
-                    "chatFolderPreferences.moveChatFolders(account, previousId, target)",
+                    "chatFolderPreferences.moveChatFolders(account, previousId, target, current)",
                     "chatFolderPreferences.upgradeCandidates(owner)",
                 ),
             "whitenoise.chat_folders.keystore" to
                 Decision.Migrated(
-                    "chatFolderPreferences.moveChatFolders(account, previousId, target)",
+                    "chatFolderPreferences.moveChatFolders(account, previousId, target, current)",
                     "chatFolderPreferences.upgradeCandidates(owner)",
                 ),
             "whitenoise.chat_mute" to
                 Decision.Migrated(
-                    "chatMutePreferences.moveNotifyMode(account, previousId, target)",
+                    "chatMutePreferences.moveNotifyMode(account, previousId, target, current)",
                     "chatMutePreferences.state.value",
                 ),
             "whitenoise.contact_details.keystore" to Decision.NotPerChat("per-contact private nicknames and notes"),
             "whitenoise.conversation_alerts" to
                 Decision.Migrated(
-                    "conversationAlertPreferences.moveAlertChoices(account, previousId, target)",
+                    "conversationAlertPreferences.moveAlertChoices(account, previousId, target, current)",
                     "conversationAlertPreferences.groupIdsForAccount(owner, knownIds)",
                 ),
             "whitenoise.conversation_channel_owners" to
@@ -83,14 +84,14 @@ class ChatUpgradePreferenceCoverageTest {
                 Decision.Migrated("appContext.copyUpgradedChannels(", "ChatUpgradeInventory"),
             "whitenoise.conversation_vibration" to
                 Decision.Migrated(
-                    "conversationVibrationPreferences.moveVibrationPattern(account, previousId, target)",
+                    "conversationVibrationPreferences.moveVibrationPattern(account, previousId, target, current)",
                     "conversationVibrationPreferences.groupIdsForAccount(owner)",
                 ),
             "whitenoise.device_link_offers" to Decision.NotPerChat("per-account device-link offer state"),
             "whitenoise.drafts.keystore" to Decision.NotPerChat("legacy draft migration source"),
             "whitenoise.hidden_messages.keystore" to
                 Decision.Migrated(
-                    "moveHiddenMessagesForGroup(account, previousId, target)",
+                    "moveHiddenMessagesForGroup(account, previousId, target, stillCurrent)",
                     "hiddenMessagesStore::groupIdsForAccount",
                 ),
             "whitenoise.known_agent_accounts" to Decision.NotPerChat("per-account known agent pubkeys"),
@@ -98,12 +99,12 @@ class ChatUpgradePreferenceCoverageTest {
             "whitenoise.lookalike_dismissals" to Decision.NotPerChat("per-contact lookalike warning dismissals"),
             "whitenoise.member_mute" to
                 Decision.Migrated(
-                    "memberMutePreferences.moveMemberMutes(account, previousId, target)",
+                    "memberMutePreferences.moveMemberMutes(account, previousId, target, current)",
                     "memberMutePreferences.groupIdsForAccount(owner)",
                 ),
             "whitenoise.member_mute.keystore" to
                 Decision.Migrated(
-                    "memberMutePreferences.moveMemberMutes(account, previousId, target)",
+                    "memberMutePreferences.moveMemberMutes(account, previousId, target, current)",
                     "memberMutePreferences.groupIdsForAccount(owner)",
                 ),
             "whitenoise.notification_action_retries" to
@@ -112,12 +113,12 @@ class ChatUpgradePreferenceCoverageTest {
                 Decision.NotPerChat("ephemeral repeat-caller ring timestamps keyed by sender"),
             "whitenoise.notification_profiles" to
                 Decision.Migrated(
-                    "notificationProfiles.moveAllowedChat(account, previousId, target)",
+                    "notificationProfiles.moveAllowedChat(account, previousId, target, current)",
                     "notificationProfiles.allowedChatGroupIdsForAccount(owner)",
                 ),
             "whitenoise.notification_profiles.keystore" to
                 Decision.Migrated(
-                    "notificationProfiles.moveAllowedChat(account, previousId, target)",
+                    "notificationProfiles.moveAllowedChat(account, previousId, target, current)",
                     "notificationProfiles.allowedChatGroupIdsForAccount(owner)",
                 ),
             "whitenoise.notification_replies" to
@@ -130,12 +131,12 @@ class ChatUpgradePreferenceCoverageTest {
             "whitenoise.push.tokens.keystore" to Decision.NotPerChat("per-account MIP-05 push tokens"),
             "whitenoise.tts_auto_read" to
                 Decision.Migrated(
-                    "ttsAutoReadPreferences.moveConversationOverride(account, previousId, target)",
+                    "ttsAutoReadPreferences.moveConversationOverride(account, previousId, target, current)",
                     "ttsAutoReadPreferences.state.value.overrides",
                 ),
             "whitenoise.wave_dismissals" to
                 Decision.Migrated(
-                    "moveWaveHiDismissals(appContext, account, previousId, target)",
+                    "moveWaveHiDismissals(appContext, account, previousId, target, stillCurrent)",
                     "waveHiDismissalGroupIds(appContext, owner)",
                 ),
         )
@@ -155,7 +156,7 @@ class ChatUpgradePreferenceCoverageTest {
                 ),
             AgentMessageTargetPreferences.CHAT_KEY_PREFIX to
                 Decision.Migrated(
-                    "agentMessageTargetPreferences.moveGroup(account, previousId, target)",
+                    "agentMessageTargetPreferences.moveGroup(account, previousId, target, stillCurrent)",
                     "agentMessageTargetPreferences.chatGroupIds(owner)",
                 ),
             ActionColorPreferences.PREFIX to Decision.NotPerChat("per-account global action color"),
@@ -203,16 +204,19 @@ class ChatUpgradePreferenceCoverageTest {
     @Test
     fun chatUpgradeWiresRemainingMoversAndCandidateDiscovery() {
         val upgrade = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgrade.kt")
+        val recovery = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeRecovery.kt")
         assertTrue(
-            "moveChatPreferences must call moveRemainingChatPreferences",
-            "moveRemainingChatPreferences(account, previousId, target)" in upgrade.functionBody("moveChatPreferences"),
+            "finishChatPreferencesMove must call moveRemainingChatPreferences",
+            "moveRemainingChatPreferences(account, previousId, target, current)" in
+                upgrade.functionBody("finishChatPreferencesMove"),
         )
         assertTrue(
-            "chatPreferenceIds must include remainingChatPreferenceIds",
-            "remainingChatPreferenceIds(owner, inventoryUnavailable)" in upgrade.functionBody("chatPreferenceIds"),
+            "chatPreferenceRecovery must include remainingChatPreferenceIds",
+            "remainingChatPreferenceIds(owner, inventoryUnavailable)" in
+                recovery.functionBody("chatPreferenceRecovery"),
         )
         val notificationIdsDecl =
-            upgrade
+            recovery
                 .substringAfter("fun WhiteNoiseAppState.notificationPreferenceIds(")
                 .substringBefore("internal suspend fun WhiteNoiseAppState.discoverNotificationPreferences(")
         assertTrue(
@@ -222,8 +226,26 @@ class ChatUpgradePreferenceCoverageTest {
         assertTrue(
             "discoverNotificationPreferences must include notificationProfiles.allowedChatGroupIdsForAccount",
             "notificationProfiles.allowedChatGroupIdsForAccount(owner)" in
-                upgrade.functionBody("discoverNotificationPreferences"),
+                recovery.functionBody("discoverNotificationPreferences"),
         )
+    }
+
+    /** Account-switch fixtures must exercise the owner fence through the project's setter helper. */
+    @Test
+    fun accountSwitchFixturesDoNotReadTheComposeDelegate() {
+        val sourceSets = appModuleFile("src")
+        val fieldName = "activeAccountRef"
+        val directLookup = "\"$fieldName\\${'$'}delegate\""
+        val genericLookup = Regex("\\.delegate<[^>]+>\\(\\s*" + Regex.escape("\"$fieldName\""))
+        val violations =
+            sourceSets
+                .walkTopDown()
+                .onEnter { it.parentFile != sourceSets || it.name == "androidTest" || it.name.startsWith("test") }
+                .filter { it.isFile && it.extension == "kt" }
+                .filter { file -> file.readText().let { directLookup in it || genericLookup.containsMatchIn(it) } }
+                .map { it.relativeTo(sourceSets).path }
+                .toList()
+        assertTrue("Use replaceActiveAccountForTest in $violations", violations.isEmpty())
     }
 
     /**
@@ -234,17 +256,18 @@ class ChatUpgradePreferenceCoverageTest {
     @Test
     fun chatUpgradeMovesAndDiscoversScopedChatSettings() {
         val upgrade = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgrade.kt")
+        val recovery = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeRecovery.kt")
         val settings = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeLocalPreferences.kt")
         assertTrue(
-            "moveChatPreferences must move scoped chat settings",
-            "moveChatSettings(owner, previousId, target, current)" in upgrade.functionBody("moveChatPreferences"),
+            "finishChatPreferencesMove must move scoped chat settings",
+            "moveChatSettings(owner, previousId, target, current)" in upgrade.functionBody("finishChatPreferencesMove"),
         )
         val mover = settings.functionBody("moveChatSettings")
         assertTrue("moveChatSettings must keep save order", "scopedSettings.saveOrder.withLock" in mover)
         assertTrue("moveChatSettings must carry every legacy family", "SCOPED_SETTINGS_MIGRATIONS, current)" in mover)
         assertTrue(
             "restoreChatUpgrades must discover chats with canonical scoped values",
-            "scopedSettings.chatIds(" in upgrade.functionBody("restoreChatUpgrades"),
+            "scopedSettings.chatIds(" in recovery.functionBody("restoreChatUpgrades"),
         )
     }
 
@@ -266,15 +289,18 @@ class ChatUpgradePreferenceCoverageTest {
 
     private fun assertEvidence(decisions: Map<String, Decision>) {
         val upgrade = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgrade.kt")
+        val recovery = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeRecovery.kt")
         val local = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeLocalPreferences.kt")
         val resources = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeResources.kt")
         val moveBodies =
             upgrade.functionBody("moveChatPreferences") + "\n" +
+                upgrade.functionBody("finishChatPreferencesMove") + "\n" +
+                local.functionBody("moveChatDeliveryChoices") + "\n" +
                 local.functionBody("moveRemainingChatPreferences")
         val candidateBodies =
-            upgrade.functionBody("chatPreferenceIds") + "\n" +
-                upgrade.functionBody("notificationPreferenceIds") + "\n" +
-                upgrade.functionBody("discoverNotificationPreferences") + "\n" +
+            recovery.functionBody("chatPreferenceRecovery") + "\n" +
+                recovery.functionBody("notificationPreferenceIds") + "\n" +
+                recovery.functionBody("discoverNotificationPreferences") + "\n" +
                 local.functionBody("remainingChatPreferenceIds") + "\n" +
                 resources
         decisions.forEach { (store, decision) ->

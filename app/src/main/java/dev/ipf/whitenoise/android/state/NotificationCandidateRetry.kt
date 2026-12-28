@@ -58,7 +58,90 @@ private class WaitingCandidate(
     val isWanted: () -> Boolean,
 ) {
     var ambiguousRowLookups: Int = 0
+    private var upgradeGates = firstPost.pendingUpgradeMoves
+
+    /** A recorded move remains a known predecessor while a fresh native read is unavailable. */
+    val fallbackPredecessors: Set<String>
+        get() =
+            upgradeGates.mapNotNullTo(mutableSetOf()) { gate ->
+                when (gate) {
+                    is NotificationUpgradePostGate.Delivery -> gate.move.previous
+                    is NotificationUpgradePostGate.Verification -> gate.move.previous.takeIf { gate.recorded }
+                }
+            }
+
+    /** Pending delivery choices can delay this post, and a retired account or target ends it. */
+    @Suppress("ReturnCount") // Every retirement ends the candidate before another native read or platform write.
+    suspend fun upgradeStatus(app: WhiteNoiseAppState): NotificationUpgradeStatus {
+        if (!isWanted()) return NotificationUpgradeStatus.Retired
+        val pending = mutableListOf<NotificationUpgradePostGate>()
+        for (gate in upgradeGates) {
+            val move = gate.move
+            if (!move.receiptCurrent(app)) return NotificationUpgradeStatus.Retired
+            val stillWaiting = reconcileGate(app, gate)
+            if (!move.receiptCurrent(app)) return NotificationUpgradeStatus.Retired
+            val matches = move.notificationTarget?.equals(update.groupIdHex, ignoreCase = true)
+            if (matches == false) return NotificationUpgradeStatus.Retired
+            if (stillWaiting != null) pending += stillWaiting
+        }
+        upgradeGates = pending
+        return if (pending.isEmpty()) NotificationUpgradeStatus.Ready else NotificationUpgradeStatus.Waiting
+    }
+
+    /** Rechecks a pending relationship when its selection still owns the native lookup. */
+    @Suppress("ReturnCount") // A completed move and a retired selection need no native read.
+    private suspend fun reconcileGate(
+        app: WhiteNoiseAppState,
+        gate: NotificationUpgradePostGate,
+    ): NotificationUpgradePostGate? {
+        val move = gate.move
+        if (move.notificationTarget != null) return null
+        if (gate !is NotificationUpgradePostGate.Verification || !move.owns(app)) return gate
+        val verified = move.reconcileNotification(app, app::readNotificationUpgradeTarget, recorded = gate.recorded)
+        return verified.postGate ?: gate.takeIf { !verified.complete && move.notificationTarget == null }
+    }
+
+    /** Chooses the appropriate kind of card and starts enrichment for an eligible first write. */
+    suspend fun postAfterWait(
+        app: WhiteNoiseAppState,
+        attempt: NotificationFirstPost,
+        state: NotificationCandidateState,
+        alertChoicesUnavailable: Boolean,
+    ): CandidatePost {
+        val outcome =
+            if (alertChoicesUnavailable) {
+                postWithoutUpgradeChoices(app, attempt, state)
+            } else {
+                app.postDecidedCandidate(update, attempt, receivedAtElapsedMs, state)
+            }
+        if (outcome == CandidatePost.Enrichable) {
+            app.scheduleNotificationEnrichment(update, attempt, receivedAtElapsedMs)
+        }
+        return outcome
+    }
+
+    /** Keeps an unread receipt visible without claiming the successor's conversation channel. */
+    private suspend fun postWithoutUpgradeChoices(
+        app: WhiteNoiseAppState,
+        attempt: NotificationFirstPost,
+        state: NotificationCandidateState,
+    ): CandidatePost =
+        when (state) {
+            NotificationCandidateState.Unread, NotificationCandidateState.UnreadHiddenListUnavailable ->
+                if (app.postWithoutContent(update, attempt, receivedAtElapsedMs, silent = true)) {
+                    CandidatePost.Settled
+                } else {
+                    CandidatePost.Refused
+                }
+            is NotificationCandidateState.AgentFailure -> CandidatePost.WaitingForUpgrade
+            else -> {
+                PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
+                CandidatePost.Settled
+            }
+        }
 }
+
+private enum class NotificationUpgradeStatus { Ready, Waiting, Retired }
 
 /** What came of the card a decided candidate asked for. */
 private enum class CandidatePost {
@@ -70,6 +153,18 @@ private enum class CandidatePost {
 
     /** The write was turned down. */
     Refused,
+
+    /** A verified agent failure still needs its restored delivery choices. */
+    WaitingForUpgrade,
+    ;
+
+    /** Keeps a refused write pending only when the change that refused it could pass. */
+    fun settlesAttempt(refusalPassing: () -> Boolean): Boolean =
+        when (this) {
+            Enrichable, Settled -> true
+            Refused -> !refusalPassing()
+            WaitingForUpgrade -> false
+        }
 }
 
 /**
@@ -82,6 +177,7 @@ internal suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
     firstPost: NotificationFirstPost,
     receivedAtElapsedMs: Long,
 ): Boolean {
+    val pendingUpgradeMoves = firstPost.pendingUpgradeMoves
     appStateDebug {
         "notification eligibility outcome=${if (firstPost.shouldPost) "post" else "skip"} " +
             "trigger=${update.trigger} app_lock=${appLock.coversApp} engine_muted=${firstPost.engineMuted}"
@@ -102,15 +198,21 @@ internal suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
     )
     val readScope = currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)
     val mayRetry = {
-        firstPost.shouldPost &&
+        (firstPost.shouldPost || pendingUpgradeMoves.isNotEmpty()) &&
             readScope?.isUnopened?.invoke() != false &&
             notificationCandidateGate.retries.tryAcquire()
     }
-    if (isReadAgain(candidateState) && mayRetry()) {
+    if ((pendingUpgradeMoves.isNotEmpty() || isReadAgain(candidateState)) && mayRetry()) {
         retryCandidate(update, firstPost, receivedAtElapsedMs)
         return false
     }
-    val outcome = postDecidedCandidate(update, firstPost, receivedAtElapsedMs, candidateState)
+    val outcome =
+        if (pendingUpgradeMoves.isNotEmpty()) {
+            PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
+            CandidatePost.Settled
+        } else {
+            postDecidedCandidate(update, firstPost, receivedAtElapsedMs, candidateState)
+        }
     if (outcome == CandidatePost.Refused && isRefusalPassing(firstPost.epoch, sweeps) && mayRetry()) {
         retryCandidate(update, firstPost, receivedAtElapsedMs)
     }
@@ -174,9 +276,12 @@ private suspend fun WhiteNoiseAppState.postWithoutContent(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
     receivedAtElapsedMs: Long,
+    silent: Boolean = false,
 ): Boolean {
     val posted =
-        showRedactedNotificationUpdate(update, firstPost) { noteNotificationWritten(update, receivedAtElapsedMs) }
+        showRedactedNotificationUpdate(update, firstPost, silent) {
+            noteNotificationWritten(update, receivedAtElapsedMs)
+        }
     PushWakeDiagnostics.event(if (posted) PushWakeEvent.Posted else PushWakeEvent.Suppressed)
     return posted
 }
@@ -198,17 +303,30 @@ internal fun WhiteNoiseAppState.noteNotificationWritten(
  * Takes a candidate up again after each of [notificationCandidateRetryDelaysMillis], off the serial listener. MDK
  * reports each notification once, so without this a read that failed while the database was busy would lose the
  * alert. It still fails closed: nothing is posted until a read succeeds, and a candidate that stays unreadable is
- * withheld. An unread message whose hide list alone stays shut does not use the later waits: a push wake may be over
- * by then. Opening the message's own chat ends it, even if the chat is left again before the next read. The caller has
- * taken a place in the gate's retries, which this gives back.
+ * withheld. A message verified unread can use a quiet card on the first retry while delivery choices are unavailable,
+ * because a one-shot push wake can end before the later waits. Opening the message's own chat ends the wait. This gives
+ * back the place the caller took in the gate's retries.
  */
 private fun WhiteNoiseAppState.retryCandidate(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
     receivedAtElapsedMs: Long,
 ) {
+    /** Non-upgrade waits retain the account-inventory check they used at arrival. */
+    fun isAccountPresent(): Boolean = accounts.any { it.label == update.accountRef }
+
     val retries = notificationCandidateGate.retries
-    val accountKnown = isAccountPresent(update.accountRef)
+    val accountKnown = isAccountPresent()
+    val upgradeReceipt = firstPost.pendingUpgradeMoves.isNotEmpty()
+
+    /** A quiet upgrade fallback may survive selection changes, but never a replacement of its signed-in account. */
+    fun stillOwnsReceipt(): Boolean =
+        if (upgradeReceipt) {
+            isNotificationUpgradeOwnerCurrent(firstPost, requireSelection = false)
+        } else {
+            !accountKnown || isAccountPresent()
+        }
+
     // Undispatched, so no opening of the chat fits between the caller's last check and this watch.
     notificationScope.launch(start = CoroutineStart.UNDISPATCHED) {
         try {
@@ -216,7 +334,7 @@ private fun WhiteNoiseAppState.retryCandidate(
                 watchingConversationOpen(update.accountRef, update.groupIdHex) { isUnopened ->
                     val candidate =
                         WaitingCandidate(update, firstPost, receivedAtElapsedMs) {
-                            isUnopened() && (!accountKnown || isAccountPresent(update.accountRef))
+                            isUnopened() && stillOwnsReceipt()
                         }
                     val waits = notificationCandidateRetryDelaysMillis
                     waits.indices.any { index ->
@@ -232,9 +350,6 @@ private fun WhiteNoiseAppState.retryCandidate(
     }
 }
 
-/** Whether [accountRef] is one of this device's accounts. */
-private fun WhiteNoiseAppState.isAccountPresent(accountRef: String): Boolean = accounts.any { it.label == accountRef }
-
 /**
  * One further read of a candidate. Returns false when it must be taken up again: its state is still unreadable, or
  * the app was opened or left or expired messages were swept during this attempt. Each attempt therefore captures its
@@ -248,41 +363,65 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
 ): Boolean {
     val update = candidate.update
     try {
-        if (!candidate.isWanted()) {
+        val upgrade = candidate.upgradeStatus(this)
+        if (upgrade == NotificationUpgradeStatus.Retired) {
             PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
             return true
         }
-        val epoch = notificationPostEpoch.capture()
-        val sweeps = ConversationCardPostSynchronizer.sweepGeneration
-        // The chat may have been muted since the message arrived. The last read falls back to what arrival knew.
-        val engineMuted =
-            engineNotificationMutedOrNull(update) ?: if (last) candidate.firstPost.engineMuted else return false
-        val attempt = candidate.firstPost.copy(epoch = epoch, engineMuted = engineMuted)
-        if (!candidate.isWanted() || !isCandidateRetryAllowed(update, attempt)) {
-            val passing = candidate.isWanted() && isRefusalPassing(epoch, sweeps)
-            if (!passing) PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
-            return !passing
-        }
-        var rowLookupAmbiguous = false
-        val candidateState =
-            notificationStateAfterWait(update, attempt) {
-                rowLookupAmbiguous = true
-                ++candidate.ambiguousRowLookups >= AMBIGUOUS_ROW_SETTLE_ATTEMPTS
-            }
-        if (!rowLookupAmbiguous) candidate.ambiguousRowLookups = 0
-        if (candidateState == NotificationCandidateState.Unknown) return false
-        if (!candidate.isWanted()) {
-            PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
-            return true
-        }
-        val outcome = postDecidedCandidate(update, attempt, candidate.receivedAtElapsedMs, candidateState)
-        if (outcome == CandidatePost.Enrichable) {
-            scheduleNotificationEnrichment(update, attempt, candidate.receivedAtElapsedMs)
-        }
-        return outcome != CandidatePost.Refused || !isRefusalPassing(epoch, sweeps)
+        val choicesUnavailable = upgrade == NotificationUpgradeStatus.Waiting
+        return settleReadyCandidate(candidate, last, alertChoicesUnavailable = choicesUnavailable)
     } finally {
         notificationProfileRepeats.finish(update, posted = false, nowMs = System.currentTimeMillis())
     }
+}
+
+/** Reads and posts a waiting candidate after its delivery choices have settled. */
+@Suppress("ReturnCount") // Every refusal ends this read before it can post.
+private suspend fun WhiteNoiseAppState.settleReadyCandidate(
+    candidate: WaitingCandidate,
+    last: Boolean,
+    alertChoicesUnavailable: Boolean = false,
+): Boolean {
+    val update = candidate.update
+    val epoch = notificationPostEpoch.capture()
+    // The upgrade receipt is pinned to its signed-in owner. Re-read policy after another account clears shared caches.
+    val accountCacheEpoch =
+        if (candidate.firstPost.pendingUpgradeMoves.isEmpty()) {
+            candidate.firstPost.accountCacheEpoch
+        } else {
+            profileCacheLifetime.capture()
+        }
+    val sweeps = ConversationCardPostSynchronizer.sweepGeneration
+    // The chat may have been muted since the message arrived. The last read falls back to what arrival knew.
+    val engineMuted =
+        engineNotificationMutedOrNull(update) ?: if (last) candidate.firstPost.engineMuted else return false
+    val attempt =
+        candidate.firstPost.copy(
+            epoch = epoch,
+            accountCacheEpoch = accountCacheEpoch,
+            engineMuted = engineMuted,
+            fallbackPredecessors = if (alertChoicesUnavailable) candidate.fallbackPredecessors else emptySet(),
+            upgradeChoicesReady = !alertChoicesUnavailable && candidate.firstPost.pendingUpgradeMoves.isNotEmpty(),
+        )
+    if (!candidate.isWanted() || !isCandidateRetryAllowed(update, attempt)) {
+        val passing = candidate.isWanted() && isRefusalPassing(epoch, sweeps)
+        if (!passing) PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
+        return !passing
+    }
+    var rowLookupAmbiguous = false
+    val candidateState =
+        notificationStateAfterWait(update, attempt) {
+            rowLookupAmbiguous = true
+            ++candidate.ambiguousRowLookups >= AMBIGUOUS_ROW_SETTLE_ATTEMPTS
+        }
+    if (!rowLookupAmbiguous) candidate.ambiguousRowLookups = 0
+    if (candidateState == NotificationCandidateState.Unknown) return false
+    if (!candidate.isWanted()) {
+        PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
+        return true
+    }
+    val outcome = candidate.postAfterWait(this, attempt, candidateState, alertChoicesUnavailable)
+    return outcome.settlesAttempt { isRefusalPassing(epoch, sweeps) }
 }
 
 /** Whether the captured first post may still be written. The write itself decides about a reaction's quote. */
@@ -298,6 +437,7 @@ private fun WhiteNoiseAppState.isCandidateRetryAllowed(
         requireUnlocked = false,
         directConversation = update.isDm || firstPost.profileDirectConversation,
         reserveRepeat = true,
+        fallbackPredecessors = firstPost.fallbackPredecessors,
     )
 
 /**

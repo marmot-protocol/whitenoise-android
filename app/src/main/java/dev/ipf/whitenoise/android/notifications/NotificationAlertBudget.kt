@@ -1,7 +1,35 @@
 package dev.ipf.whitenoise.android.notifications
 
+import dev.ipf.marmotkit.NotificationTriggerFfi
+import dev.ipf.marmotkit.NotificationUpdateFfi
+
 /** Fresh arrivals inside this window after an audible alert are shown silently: one ring per burst. */
 internal const val NOTIFICATION_ALERT_BURST_WINDOW_MS = 10_000L
+private const val ALERT_DIAGNOSTIC_KEY_LENGTH = 16
+
+/** Rewrites skip the first-post budget. A reservation is returned to the presenter to settle at the platform write. */
+internal fun NotificationAlertBudget.reserveForFirstPost(
+    update: NotificationUpdateFfi,
+    forceSilent: Boolean,
+    nowMillis: () -> Long,
+    spokenAudioPlaying: () -> Boolean,
+): NotificationAlertReservation? {
+    if (forceSilent) return null
+    val reservation =
+        reserve(
+            nowMs = nowMillis(),
+            isMention = update.isMention,
+            accountRef = update.accountRef,
+            spokenAudioPlaying = { update.trigger == NotificationTriggerFfi.NEW_MESSAGE && spokenAudioPlaying() },
+        )
+    if (reservation.decision.silent) {
+        notificationDebug {
+            val key = update.notificationKey.take(ALERT_DIAGNOSTIC_KEY_LENGTH)
+            "silent first post key=$key reason=${reservation.decision}"
+        }
+    }
+    return reservation
+}
 
 /** What a first post may do about sound and vibration. Every outcome still writes the card. */
 enum class NotificationAlertDecision(

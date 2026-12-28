@@ -72,10 +72,12 @@ internal class ChatUpgradeResources(
      * Unverified candidates and interrupted migrations both require a fresh native read on startup.
      * This always reads with the key: discovery is retried when that fails, which a copy in memory hides.
      */
-    fun pending(account: String): Set<String> =
+    fun pendingEntries(account: String): Map<String, String> =
         synchronized(lock) {
             val entries = store.accountEntries(account, fresh = true)
-            entries.filter { (id, value) -> value == id || value.startsWith(PENDING) }.keys
+            entries
+                .filter { (id, value) -> value == id || value.startsWith(PENDING) }
+                .mapValues { it.value.removePrefix(PENDING) }
         }
 
     /** Capture known source ids before a local snapshot can hide the old rows. */
@@ -188,6 +190,9 @@ internal class ChatUpgradeResources(
         }
     }
 }
+
+/** Candidate-only callers do not need to distinguish interrupted moves from unverified source ids. */
+internal fun ChatUpgradeResources.pending(account: String): Set<String> = pendingEntries(account).keys
 
 /** Match directory and channel hashes against local groups once, before the native sync starts. */
 internal class ChatUpgradeInventory(

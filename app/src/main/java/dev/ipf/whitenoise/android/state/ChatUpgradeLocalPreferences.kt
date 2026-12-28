@@ -1,12 +1,37 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
 import dev.ipf.whitenoise.android.translation.TRANSLATION_CHAT_KEY_PREFIX
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_LOCK
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_LOCK
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import kotlinx.coroutines.sync.withLock
+
+/** Move the choices required for the first post, independently of folders and other local display settings. */
+internal fun WhiteNoiseAppState.moveChatDeliveryChoices(
+    account: String,
+    previousId: String,
+    target: String,
+    current: () -> Boolean,
+    notificationChoicesReady: (String) -> Unit,
+): ChatUpgradeDelivery {
+    val platformMoved =
+        runCatchingCancellable {
+            appContext.copyUpgradedChannels(account, previousId, target, conversationNotificationRouting, current)
+        }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }.isSuccess
+    if (!current()) return ChatUpgradeDelivery(platformMoved = false, profileFailure = null)
+    chatMutePreferences.moveNotifyMode(account, previousId, target, current)
+    conversationAlertPreferences.moveAlertChoices(account, previousId, target, current)
+    conversationVibrationPreferences.moveVibrationPattern(account, previousId, target, current)
+    memberMutePreferences.moveMemberMutes(account, previousId, target, current)
+    val profileFailure =
+        runCatchingCancellable { notificationProfiles.moveAllowedChat(account, previousId, target, current) }
+            .exceptionOrNull()
+    if (platformMoved && profileFailure == null && current()) notificationChoicesReady(target)
+    return ChatUpgradeDelivery(platformMoved, profileFailure)
+}
 
 /**
  * Moves the remaining device-local per-chat preferences across an MLS group upgrade (#5402) without clobbering newer
@@ -16,17 +41,18 @@ internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(
     account: String,
     previousId: String,
     target: String,
+    stillCurrent: () -> Boolean,
 ) {
     var firstFailure: Throwable? = null
     val steps: List<suspend () -> Unit> =
         listOf(
-            { agentMessageTargetPreferences.moveGroup(account, previousId, target) },
-            { moveWaveHiDismissals(appContext, account, previousId, target) },
-            { moveTranslationChoices(appContext, account, previousId, target) },
-            { moveHiddenMessagesForGroup(account, previousId, target) },
-            { notificationProfiles.moveAllowedChat(account, previousId, target) },
+            { agentMessageTargetPreferences.moveGroup(account, previousId, target, stillCurrent) },
+            { moveWaveHiDismissals(appContext, account, previousId, target, stillCurrent) },
+            { moveTranslationChoices(appContext, account, previousId, target, stillCurrent) },
+            { moveHiddenMessagesForGroup(account, previousId, target, stillCurrent) },
         )
     for (step in steps) {
+        if (!stillCurrent()) break
         val failure = runCatchingCancellable { step() }.exceptionOrNull()
         if (failure != null && firstFailure == null) firstFailure = failure
     }
@@ -60,6 +86,7 @@ internal fun moveWaveHiDismissals(
     account: String,
     previousId: String,
     currentId: String,
+    stillCurrent: () -> Boolean = { true },
 ) {
     val invalid =
         account.isBlank() ||
@@ -79,14 +106,22 @@ internal fun moveWaveHiDismissals(
                     }
             }
         if (matching.isEmpty()) return
+        val previous = matching.associate { it.toPair() }.toMutableMap()
         val editor = preferences.edit()
         matching.forEach { (oldKey, value) ->
             val messageId = oldKey.removePrefix(prefix).substringAfter(':')
             val newKey = "$prefix$currentId:$messageId"
-            if ((value as? Boolean) == true && !preferences.contains(newKey)) editor.putBoolean(newKey, true)
+            if ((value as? Boolean) == true && !preferences.contains(newKey)) {
+                previous[newKey] = null
+                editor.putBoolean(newKey, true)
+            }
             editor.remove(oldKey)
         }
-        check(editor.commit()) { "wave dismissal move not saved" }
+        if (!stillCurrent()) return
+        if (!editor.commit()) {
+            preferences.restoreScopedPreferenceValues(previous)
+            error("wave dismissal move not saved")
+        }
     }
 }
 
@@ -115,6 +150,7 @@ internal fun moveTranslationChoices(
     account: String,
     previousId: String,
     currentId: String,
+    stillCurrent: () -> Boolean = { true },
 ) {
     val invalid =
         account.isBlank() ||
@@ -134,14 +170,22 @@ internal fun moveTranslationChoices(
                         ?.equals(previousId, ignoreCase = true) == true
             }
         if (matching.isEmpty()) return
+        val previous = matching.associate { it.toPair() }.toMutableMap()
         val editor = preferences.edit()
         matching.forEach { (oldKey, value) ->
             val suffix = translationChatGroupAndSuffix(oldKey.removePrefix(prefix))?.second.orEmpty()
             val newKey = "$prefix$currentId$suffix"
-            if (!preferences.contains(newKey) && value is String) editor.putString(newKey, value)
+            if (!preferences.contains(newKey) && value is String) {
+                previous[newKey] = null
+                editor.putString(newKey, value)
+            }
             editor.remove(oldKey)
         }
-        check(editor.commit()) { "translation choice move not saved" }
+        if (!stillCurrent()) return
+        if (!editor.commit()) {
+            preferences.restoreScopedPreferenceValues(previous)
+            error("translation choice move not saved")
+        }
     }
 }
 
@@ -188,6 +232,7 @@ internal suspend fun WhiteNoiseAppState.moveChatSettings(
 ): Result<Unit> {
     val settingOwner = SettingOwner(owner.label, owner.accountId)
     return scopedSettings.saveOrder.withLock {
+        if (!current()) return@withLock Result.success(Unit)
         val separate = SCOPED_SETTINGS_MIGRATIONS.values.distinct().filter { it.legacyFile != null }
         val imported = migrateScopedSettings(migrations = separate)
         if (imported.isFailure) return@withLock imported

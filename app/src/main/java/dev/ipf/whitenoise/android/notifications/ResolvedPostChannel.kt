@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationChannel
+import android.app.NotificationManager.IMPORTANCE_LOW
+import android.app.NotificationManager.IMPORTANCE_NONE
+
 /**
  * Resolved Android notification channel for one post pass. [quiet] is a channel the user lowered to low importance or
  * below, so its card is written silently. [soundless] is a channel with no sound and no vibration, such as Agent
@@ -11,6 +15,22 @@ internal data class ResolvedPostChannel(
     val quiet: Boolean,
     val soundless: Boolean = false,
 )
+
+/** Applies platform quietness and permits a redacted alert only on a still-existing expected channel. */
+internal fun resolvedPostChannel(
+    channelId: String,
+    channel: NotificationChannel?,
+    alertOnlyOnExistingChannelId: String?,
+    forceQuiet: Boolean,
+): ResolvedPostChannel {
+    val missingAlertChannel = alertOnlyOnExistingChannelId != null && channel?.id != alertOnlyOnExistingChannelId
+    val lowered = channel != null && channel.importance in IMPORTANCE_NONE..IMPORTANCE_LOW
+    return ResolvedPostChannel(
+        channelId = channelId,
+        quiet = forceQuiet || missingAlertChannel || lowered,
+        soundless = channel != null && channel.sound == null && !channel.shouldVibrate(),
+    )
+}
 
 /** True when a post on this channel cannot ring, so it must not hold the account's audible alert. */
 private val ResolvedPostChannel.cannotRing: Boolean get() = quiet || soundless

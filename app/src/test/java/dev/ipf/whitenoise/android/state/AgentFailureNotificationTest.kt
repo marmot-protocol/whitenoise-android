@@ -5,6 +5,7 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
 import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AgentItemStateFfi
+import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.MarmotKitException
@@ -13,6 +14,7 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.AgentFailureRegistry
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
@@ -93,6 +95,23 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             pumpFor(NO_POST_WINDOW_MS)
             assertCardShowsOnlyFixedSentence()
         }
+
+    /** An agent failure waits for delivery choices and alerts when the recorded predecessor can be read. */
+    @Test
+    fun failedTurnSurvivesAWaitingUpgradeReceipt() {
+        installLocalStoreTestKeys()
+        val previous = "a3b4"
+        val resources = ChatUpgradeResources(context)
+        resources.remember(ACCOUNT_REF, listOf(previous)) { true }
+        assertEquals(GROUP_ID, resources.begin(ACCOUNT_REF, previous, GROUP_ID) { true })
+        val attempts = AtomicInteger()
+        withFixture(predecessor = previous, verificationReads = attempts) { fixture ->
+            deliver(fixture, failure(fixture))
+            awaitMainLooper { cardActive() || !fixture.appState.notificationCandidateGate.retries.hasPending }
+            assertTrue("the failure survived its first waiting attempt", attempts.get() >= 3)
+            assertCardShowsOnlyFixedSentence()
+        }
+    }
 
     /** A repeated delivery and a later failed version of the same turn stay quiet; another turn alerts. */
     @Test
@@ -436,6 +455,8 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
     /** Runs [block] against a started app whose timeline is this test's rows. */
     private fun withFixture(
         subscribe: Boolean = true,
+        predecessor: String? = null,
+        verificationReads: AtomicInteger = AtomicInteger(),
         block: suspend (NotificationBootstrapTestFixture) -> Unit,
     ) = runBlocking {
         NotificationBootstrapTestFixture(
@@ -446,6 +467,17 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             // Startup forgets remembered agents of accounts that are not on this device.
             accounts = listOf(stateBAccount(ACCOUNT_REF, ME)),
             onChatListRow = { _, _ -> marker.get() },
+            onPresentedChatListRow = { account, group ->
+                if (account == ACCOUNT_REF && group == predecessor) {
+                    if (verificationReads.incrementAndGet() < 3) error("predecessor read unavailable")
+                    MarmotWindowTestFakes
+                        .windowSnapshot(ChatListViewFfi.CHATS, listOf(marker.get()))
+                        .rows
+                        .single()
+                } else {
+                    null
+                }
+            },
             onTimelineQuery = { _, query -> page(query) },
             onChatNotificationSettings = { account, group ->
                 ChatNotificationSettingsFfi(account, ME, group, muted.get(), null, 0L, ChatNotificationModeFfi.ALL)

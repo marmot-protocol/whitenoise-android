@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.state.normalizedTrimmed
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 /** A bounded set of portable notification vibration choices. */
 enum class ConversationVibrationPattern(
@@ -27,8 +28,11 @@ class ConversationVibrationPreferences(
     private val preferences by lazy {
         providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     }
-    private val _state by lazy { MutableStateFlow(readSelections(preferences)) }
+    private val _state by lazy { MutableStateFlow(readSelections(preferences).overrides()) }
     val state: StateFlow<Map<String, ConversationVibrationPattern>> by lazy { _state.asStateFlow() }
+
+    /** Includes explicit defaults that are omitted from the effective override map. */
+    internal fun revision(): Long = selectionRevision.get()
 
     fun pattern(
         accountRef: String,
@@ -38,6 +42,7 @@ class ConversationVibrationPreferences(
         return readSelections(preferences)[key] ?: ConversationVibrationPattern.SYSTEM_DEFAULT
     }
 
+    /** Saves an explicit choice, including System default, for this conversation. */
     fun setPattern(
         accountRef: String,
         groupIdHex: String,
@@ -46,16 +51,13 @@ class ConversationVibrationPreferences(
         val key = compositeKeyOrNull(accountRef, groupIdHex) ?: return
         synchronized(mutationLock) {
             val current = readSelections(preferences)
-            val updated =
-                if (pattern == ConversationVibrationPattern.SYSTEM_DEFAULT) {
-                    current - key
-                } else {
-                    current + (key to pattern)
-                }
-            _state.value = updated
+            // An explicit reset on a successor outranks any earlier predecessor choice.
+            val updated = current + (key to pattern)
             if (updated != current) {
                 preferences.edit().putStringSet(KEY_SELECTIONS, encodeSelections(updated)).apply()
+                selectionRevision.incrementAndGet()
             }
+            _state.value = updated.overrides()
         }
     }
 
@@ -64,16 +66,22 @@ class ConversationVibrationPreferences(
         account: String,
         previousId: String,
         currentId: String,
+        stillCurrent: () -> Boolean = { true },
     ) {
         val from = compositeKeyOrNull(account, previousId)
         val to = compositeKeyOrNull(account, currentId)
         if (from != null && to != null && from != to) {
             synchronized(mutationLock) {
-                val selections = readSelections(preferences).toMutableMap()
+                val previous = readSelections(preferences)
+                val selections = previous.toMutableMap()
                 val pattern = selections.remove(from) ?: return
                 selections.putIfAbsent(to, pattern)
-                preferences.edit().putStringSet(KEY_SELECTIONS, encodeSelections(selections)).apply()
-                _state.value = selections
+                if (!stillCurrent()) return
+                val saved = preferences.edit().putStringSet(KEY_SELECTIONS, encodeSelections(selections)).commit()
+                if (!saved) preferences.edit().putStringSet(KEY_SELECTIONS, encodeSelections(previous)).apply()
+                check(saved) { "chat vibration pattern not saved" }
+                selectionRevision.incrementAndGet()
+                _state.value = selections.overrides()
             }
         }
     }
@@ -88,6 +96,7 @@ class ConversationVibrationPreferences(
             }.toSet()
     }
 
+    /** Removes every selection belonging to an account being removed. */
     fun removeAccounts(removeAccount: (String) -> Boolean) {
         synchronized(mutationLock) {
             val current = readSelections(preferences)
@@ -95,8 +104,9 @@ class ConversationVibrationPreferences(
             if (updated.size != current.size) {
                 val saved = preferences.edit().putStringSet(KEY_SELECTIONS, encodeSelections(updated)).commit()
                 check(saved) { "vibration cleanup not saved" }
+                selectionRevision.incrementAndGet()
             }
-            _state.value = updated
+            _state.value = updated.overrides()
         }
     }
 
@@ -105,6 +115,7 @@ class ConversationVibrationPreferences(
         private const val KEY_SELECTIONS = "selections"
         private const val FIELD_SEPARATOR = "\u0000"
         private val mutationLock = Any()
+        private val selectionRevision = AtomicLong()
 
         fun compositeKeyOrNull(
             accountRef: String?,
@@ -114,6 +125,10 @@ class ConversationVibrationPreferences(
             val group = normalizedLowerHex(groupIdHex)
             return if (account != null && group != null) "$account|$group" else null
         }
+
+        /** The UI observes only deviations from the system default. */
+        private fun Map<String, ConversationVibrationPattern>.overrides(): Map<String, ConversationVibrationPattern> =
+            filterValues { it != ConversationVibrationPattern.SYSTEM_DEFAULT }
 
         private fun encodeSelections(values: Map<String, ConversationVibrationPattern>): Set<String> =
             values.mapTo(HashSet()) { (key, pattern) -> "${pattern.name}$FIELD_SEPARATOR$key" }
@@ -127,7 +142,6 @@ class ConversationVibrationPreferences(
                     if (fields.size != 2) return@mapNotNull null
                     ConversationVibrationPattern.entries
                         .firstOrNull { it.name == fields[0] }
-                        ?.takeUnless { it == ConversationVibrationPattern.SYSTEM_DEFAULT }
                         ?.let { fields[1] to it }
                 }.toMap()
     }

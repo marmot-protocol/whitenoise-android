@@ -156,38 +156,36 @@ internal suspend fun WhiteNoiseAppState.scopedMembers(update: NotificationUpdate
 }
 
 /** Pre-eligibility inputs loaded concurrently so one notification receipt pays one roundtrip instead of three. */
-internal data class NotificationReceiptEligibilityInputs(
+internal data class NotificationEligibility(
     val engineMuted: Boolean,
     val directConversation: Boolean,
+    val pendingUpgradeMoves: List<NotificationUpgradePostGate>,
 )
 
 /** Overlaps mute settings, direct-chat classification, agent probes, and member-mute readiness. */
-internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs(
-    update: NotificationUpdateFfi,
-    readEngineMuted: suspend () -> Boolean,
-    awaitMemberMutesReady: suspend () -> Unit,
-): NotificationReceiptEligibilityInputs =
+internal suspend fun WhiteNoiseAppState.readReceiptEligibility(update: NotificationUpdateFfi): NotificationEligibility =
     coroutineScope {
-        val muted = async(start = CoroutineStart.UNDISPATCHED) { readEngineMuted() }
+        val muted = async(start = CoroutineStart.UNDISPATCHED) { engineNotificationMuted(update) }
         val direct =
             async(start = CoroutineStart.UNDISPATCHED) {
                 update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
             }
         val mutesReady =
             async(start = CoroutineStart.UNDISPATCHED) {
-                awaitMemberMutesReady()
-                prepareChatPreferences(update.accountRef, update.groupIdHex)
+                memberMutePreferences.awaitReady()
+                upgradePostGates(update)
             }
         val agentProbe =
             async(start = CoroutineStart.UNDISPATCHED) {
                 rememberAgentSender(update)
                 rememberAgentCompletion(update, directConversation = direct.await())
             }
-        mutesReady.await()
+        val pendingUpgradeMoves = mutesReady.await()
         agentProbe.await()
-        NotificationReceiptEligibilityInputs(
+        NotificationEligibility(
             engineMuted = muted.await(),
             directConversation = direct.await(),
+            pendingUpgradeMoves = pendingUpgradeMoves,
         )
     }
 

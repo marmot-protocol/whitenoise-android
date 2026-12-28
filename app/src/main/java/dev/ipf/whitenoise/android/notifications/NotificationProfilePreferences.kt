@@ -154,6 +154,7 @@ internal class NotificationProfilePreferences(
         account: String,
         previousId: String,
         currentId: String,
+        stillCurrent: () -> Boolean = { true },
     ) {
         val oldChat = normalizedChat(NotificationProfileChat(account, previousId))
         val newChat = normalizedChat(NotificationProfileChat(account, currentId))
@@ -173,6 +174,7 @@ internal class NotificationProfilePreferences(
                         },
                 )
             if (updated == current) return
+            if (!stillCurrent()) return
             check(persistDurablyLocked(updated)) { "notification profile chat move not saved" }
             if (preferences.contains(STATE_KEY)) preferences.edit().remove(STATE_KEY).commit()
             _state.value = updated

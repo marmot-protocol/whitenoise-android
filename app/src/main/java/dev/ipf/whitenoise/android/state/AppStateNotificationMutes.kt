@@ -1,13 +1,17 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.notifications.ConversationAlertPreferences
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPolicy
+import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.notifications.NotificationProfileRepeats
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverridePreferences
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.isNotificationProfileMessage
 import dev.ipf.whitenoise.android.notifications.notificationProfileSuppresses
 import dev.ipf.whitenoise.android.notifications.retainConversationChannelOwners
@@ -73,27 +77,52 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
     engineMuted: Boolean,
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
+    fallbackPredecessors: Set<String> = emptySet(),
+): Boolean {
+    val allowedByLocalPolicy = localNotificationPolicyAllows(update, engineMuted)
+    val predecessorChoicesAllow =
+        allowedByLocalPolicy &&
+            fallbackPredecessors.all { id ->
+                val predecessor = update.copy(groupIdHex = id)
+                localNotificationPolicyAllows(predecessor, engineMuted) &&
+                    existingNotificationUpgradeChild(predecessor)?.importance != NotificationManager.IMPORTANCE_NONE
+            }
+    return predecessorChoicesAllow &&
+        !suppressedByNotificationProfile(update, directConversation, reserveRepeat, fallbackPredecessors)
+}
+
+/** Looks up a chat's existing child without creating or changing any Android channel. */
+internal fun WhiteNoiseAppState.existingNotificationUpgradeChild(update: NotificationUpdateFfi): NotificationChannel? {
+    val shortcut = conversationShortcutId(update.accountRef, update.groupIdHex) ?: return null
+    return conversationNotificationRouting.existingChild(
+        NotificationChannelSpec.forUpdate(update),
+        shortcut,
+        conversationVibrationPreferences.pattern(update.accountRef, update.groupIdHex),
+    )
+}
+
+private fun WhiteNoiseAppState.localNotificationPolicyAllows(
+    update: NotificationUpdateFfi,
+    engineMuted: Boolean,
 ): Boolean {
     val visibility = suppression
-    val allowedByLocalPolicy =
-        LocalNotificationPolicy.shouldPost(
-            update = update,
-            appInForeground = visibility.conversationHostInForeground,
-            activeConversationGroupIdHex =
-                visibility.activeConversationGroupIdHex?.let { id ->
-                    boundChats(visibility.activeConversationAccountRef)?.upgrades?.verified?.get(id) ?: id
-                },
-            activeConversationAccountRef = visibility.activeConversationAccountRef,
-            appLockCoversApp = appLock.coversApp,
-            conversationNotifyMode = chatMutePreferences::mode,
-            engineMuted = engineMuted,
-            senderMutedInGroup = memberMutePreferences::isMuted,
-            categoryEnabled = conversationAlertPreferences::choice,
-            profileMuted = { account, author ->
-                profileNotificationOverrides.get(account, author).mode == ProfileNotificationMode.MUTED
+    return LocalNotificationPolicy.shouldPost(
+        update = update,
+        appInForeground = visibility.conversationHostInForeground,
+        activeConversationGroupIdHex =
+            visibility.activeConversationGroupIdHex?.let { id ->
+                boundChats(visibility.activeConversationAccountRef)?.upgrades?.verified?.get(id) ?: id
             },
-        )
-    return allowedByLocalPolicy && !suppressedByNotificationProfile(update, directConversation, reserveRepeat)
+        activeConversationAccountRef = visibility.activeConversationAccountRef,
+        appLockCoversApp = appLock.coversApp,
+        conversationNotifyMode = chatMutePreferences::mode,
+        engineMuted = engineMuted,
+        senderMutedInGroup = memberMutePreferences::isMuted,
+        categoryEnabled = conversationAlertPreferences::choice,
+        profileMuted = { account, author ->
+            profileNotificationOverrides.get(account, author).mode == ProfileNotificationMode.MUTED
+        },
+    )
 }
 
 private var notificationProfileRepeatHolder: Pair<Context, NotificationProfileRepeats>? = null
@@ -115,12 +144,18 @@ private fun WhiteNoiseAppState.suppressedByNotificationProfile(
     update: NotificationUpdateFfi,
     directConversation: Boolean,
     reserveRepeat: Boolean,
+    fallbackPredecessors: Set<String>,
 ): Boolean {
     val active = notificationProfiles.active() ?: return false
     val profile = active.profile
     val eligibleForRepeat = profile.allowRepeatedMessages && isNotificationProfileMessage(update)
     val suppressed =
-        notificationProfileSuppresses(profile, update, directConversation = directConversation) &&
+        notificationProfileSuppresses(
+            profile,
+            update,
+            directConversation = directConversation,
+            allowedChatAliases = fallbackPredecessors,
+        ) &&
             !(
                 eligibleForRepeat &&
                     notificationProfileRepeats.admit(profile.id, update, System.currentTimeMillis(), reserveRepeat)

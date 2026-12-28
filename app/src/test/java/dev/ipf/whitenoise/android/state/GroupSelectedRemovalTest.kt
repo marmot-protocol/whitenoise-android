@@ -102,7 +102,7 @@ class GroupSelectedRemovalTest {
             held.await()
             val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
             waitUntil { controller.presentedMembers.size == 1 }
-            controller.appState.switchActiveAccountForTest("bea")
+            controller.appState.replaceActiveAccountForTest("bea")
             release.complete(Unit)
             holder.await()
             assertTrue(removal.await().getOrDefault(false))
@@ -130,7 +130,7 @@ class GroupSelectedRemovalTest {
             }
             val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
             waitUntil { controller.presentedMembers.size == 1 }
-            controller.appState.switchActiveAccountForTest("bea")
+            controller.appState.replaceActiveAccountForTest("bea")
             release.complete(Unit)
             holder.await()
             assertFalse(removal.await().getOrDefault(true))
@@ -158,7 +158,7 @@ class GroupSelectedRemovalTest {
             }
             val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
             waitUntil { controller.presentedMembers.size == 1 }
-            controller.appState.switchActiveAccountForTest("bea")
+            controller.appState.replaceActiveAccountForTest("bea")
             release.complete(Unit)
             holder.await()
             assertFalse(removal.await().getOrDefault(true))

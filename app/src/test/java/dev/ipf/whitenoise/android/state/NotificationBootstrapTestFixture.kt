@@ -208,6 +208,7 @@ internal class NotificationBootstrapTestFixture(
     groupIdHex: String = "group-a",
     hostPreferences: SharedPreferences? = null,
     messageDraftRepository: MessageDraftRepository? = null,
+    private val onPresentedChatListRow: ((accountRef: String, groupIdHex: String) -> PresentedChatRowFfi?)? = null,
 ) : AutoCloseable {
     init {
         // Lets writes through the process-wide pacer at once until close; pacing is not under test.
@@ -485,8 +486,12 @@ internal class NotificationBootstrapTestFixture(
                         )
                 }
                 "presentedChatListRow" -> {
-                    val rows = onPresentedRows?.invoke(arguments.str(0)) ?: presentedChatListSnapshot(chatListRows).rows
-                    rows.firstOrNull { it.row.groupIdHex == arguments.str(1) }
+                    val account = arguments.str(0)
+                    val group = arguments.str(1)
+                    onPresentedChatListRow?.invoke(account, group) ?: run {
+                        val rows = onPresentedRows?.invoke(account) ?: presentedChatListSnapshot(chatListRows).rows
+                        rows.firstOrNull { it.row.groupIdHex == group }
+                    }
                 }
                 "readAvatarAssets" ->
                     onReadAvatarAssets?.invoke(arguments.str(0), arguments.strList(1)) ?: emptyList<AvatarBytesFfi>()

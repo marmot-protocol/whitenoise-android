@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.MutableState
 import dev.ipf.marmotkit.AppInvitePlanFfi
 import dev.ipf.marmotkit.AppInvitePlanMemberFailureFfi
 import dev.ipf.marmotkit.AppInvitePlanMemberStatusFfi
@@ -246,7 +245,7 @@ class GroupInvitePlanReconciliationTest {
                 GroupInvitePlanTestFixture(
                     planFactory = { _, _ -> plan },
                     selectedOverride = { listOf(PEER) },
-                    onInviteAttempt = { switchActiveAccount(fixture.state, "bob") },
+                    onInviteAttempt = { fixture.state.replaceActiveAccountForTest("bob") },
                     plansReader = { listOf(plan) },
                 )
             fixture.exercise {
@@ -271,17 +270,6 @@ class GroupInvitePlanReconciliationTest {
                 assertEquals("AliceCarol", lookup.displayName(OTHER))
             }
         }
-
-    /** Switches [state]'s active account via its Compose state delegate to simulate an in-flight account switch. */
-    @Suppress("UNCHECKED_CAST")
-    private fun switchActiveAccount(
-        state: WhiteNoiseAppState,
-        account: String,
-    ) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
-        field.isAccessible = true
-        (field.get(state) as MutableState<String?>).value = account
-    }
 
     /** Verifies recorded GroupCreation reconciliation log outcomes in order. */
     private fun assertReconciliationOutcomes(outcomes: List<String>) {

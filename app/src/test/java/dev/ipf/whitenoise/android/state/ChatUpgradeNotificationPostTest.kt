@@ -1,0 +1,506 @@
+package dev.ipf.whitenoise.android.state
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import dev.ipf.marmotkit.ChatListViewFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
+import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
+import dev.ipf.whitenoise.android.notifications.ConversationCardOp
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
+import dev.ipf.whitenoise.android.notifications.EXTRA_CONTENT_REDACTED
+import dev.ipf.whitenoise.android.notifications.InMemorySharedPreferences
+import dev.ipf.whitenoise.android.notifications.NotificationChannels
+import dev.ipf.whitenoise.android.notifications.NotificationProfile
+import dev.ipf.whitenoise.android.notifications.NotificationProfileChat
+import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
+import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.overrideSharedPreferences
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.security.ProviderException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Covers the production typed notification entry point while a confirmed preference move is pending. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ChatUpgradeNotificationPostTest {
+    /** A blocked channel move postpones the first post until the original quiet channel can be copied. */
+    @Test
+    fun firstPushPreservesThePredecessorsQuietChannelAfterACommitFailure() = verifyFirstPushAfterRoutingFailure()
+
+    /** An unrelated switch must not invalidate a background receipt or its account-owned transfer. */
+    @Test
+    fun aBackgroundReceiptSurvivesProductionAccountSwitch() =
+        verifyFirstPushAfterRoutingFailure(initialSelection = "foreground-a") { fixture, _ ->
+            switchToForegroundC(fixture, previousSelection = "foreground-a")
+        }
+
+    /** Leaving the receipt's own account retires its selected move but preserves a quiet card for that account. */
+    @Test
+    fun leavingTheReceiptsSignedInAccountPostsWithoutCreatingItsChildChannel() =
+        verifyFirstPushAfterRoutingFailure(expectFallback = true) { fixture, _ ->
+            switchToForegroundC(fixture, previousSelection = "account-a")
+        }
+
+    /** A completed transfer can still deliver on its restored child after the selection that started it ends. */
+    @Test
+    fun leavingACompletedReceiptsAccountKeepsItsRestoredChildChannel() =
+        verifyFirstPushAfterRoutingFailure { fixture, routes ->
+            routes.failCommits = false
+            val pending =
+                fixture.runWithMainLooperPumping {
+                    fixture.appState.prepareChatPreferences("account-a", "bb22")
+                }
+            assertTrue("the delivery choices have moved", pending.isEmpty())
+            assertTrue(
+                "the original receipt is still waiting",
+                fixture.appState.notificationCandidateGate.retries.hasPending,
+            )
+            switchToForegroundC(fixture, previousSelection = "account-a")
+        }
+
+    /** Drives a genuine account switch and observes that it invalidated the shared notification caches. */
+    private suspend fun switchToForegroundC(
+        fixture: NotificationBootstrapTestFixture,
+        previousSelection: String,
+    ) {
+        val app = fixture.appState
+        val cacheEpoch = app.profileCacheLifetime.capture()
+        assertEquals(previousSelection, app.activeAccountRef)
+        assertTrue(fixture.runOnMainLooperPumping { app.setActiveAccount("foreground-c") })
+        assertEquals("foreground-c", app.activeAccountRef)
+        assertTrue(cacheEpoch != app.profileCacheLifetime.capture())
+    }
+
+    /** Blocks the migration with a real routing commit failure before exercising the waiting first receipt. */
+    private fun verifyFirstPushAfterRoutingFailure(
+        initialSelection: String = "account-a",
+        expectFallback: Boolean = false,
+        onPending: (suspend (NotificationBootstrapTestFixture, InMemorySharedPreferences) -> Unit)? = null,
+    ) = runBlocking {
+        installLocalStoreTestKeys()
+        val application = RuntimeEnvironment.getApplication()
+        shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val account = "account-a"
+        val old = "aa11"
+        val head = "bb22"
+        val routes = InMemorySharedPreferences()
+        val context =
+            application.overrideSharedPreferences("whitenoise.conversation_notification_routing") { routes }
+        val row = StateRecords.chatListRow(groupIdHex = head, title = "Upgraded chat")
+        val presented = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
+        val accounts = listOf(StateRecords.accountSummary(account, "aa")) + additionalSelections(onPending != null)
+        NotificationBootstrapTestFixture(
+            context = context,
+            accounts = accounts,
+            initialActiveAccountRef = initialSelection,
+            groupIdHex = head,
+            chatListRows = listOf(row),
+            emitStartupNotification = false,
+            onPresentedChatListRow = { label, id -> presented.takeIf { label == account && id == old } },
+        ).use { fixture ->
+            fixture.bootstrap()
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            val from = checkNotNull(conversationShortcutId(account, old))
+            val to = checkNotNull(conversationShortcutId(account, head))
+            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+            val before = ConversationNotificationChannels.conversationChannelId(parent, from)
+            val after = ConversationNotificationChannels.conversationChannelId(parent, to)
+            NotificationChannels.ensureChannels(context)
+            seedQuietPredecessorChannel(manager, before, parent, from)
+            seedRoutingPreferences(context, account, old, from)
+            routes.failCommits = true
+            try {
+                fixture.runWithMainLooperPumping {
+                    fixture.appState.processNotificationUpdateForTest(fixture.update)
+                }
+                assertTrue("the verified transfer reached the failed routing write", routes.failedCommitCalls > 0)
+                assertNull(
+                    "the first post must not lock in the default successor channel",
+                    manager.getNotificationChannel(after),
+                )
+                onPending?.invoke(fixture, routes)
+            } finally {
+                routes.failCommits = false
+            }
+            fixture.awaitNotificationPosted()
+            if (expectFallback) {
+                assertQuietFallback(fixture, parent, after)
+            } else {
+                assertQuietSuccessor(manager, after, fixture)
+            }
+        }
+    }
+
+    /** Adds unrelated signed-in accounts only in tests that drive a selection transition. */
+    private fun additionalSelections(needed: Boolean) =
+        if (needed) {
+            listOf(StateRecords.accountSummary("foreground-a", "bb"), StateRecords.accountSummary("foreground-c", "cc"))
+        } else {
+            emptyList()
+        }
+
+    /** Gives the predecessor a routing choice so the first move must persist its replacement scope. */
+    private fun seedRoutingPreferences(
+        context: Context,
+        account: String,
+        old: String,
+        shortcut: String,
+    ) {
+        ChatUpgradeResources(context).remember(account, listOf(old)) { true }
+        val routing = ConversationNotificationRoutingPreferences(context)
+        assertTrue(
+            routing.set(
+                shortcut,
+                OverridableConversationNotificationCategory.REACTIONS,
+                ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT,
+            ),
+        )
+    }
+
+    /** A first receipt retries a failed native lookup even when discovery has no recorded destination. */
+    @Test
+    fun firstPushRetriesAnUnverifiedPredecessorLookup() = verifyLookupRetry(recordedMove = false)
+
+    /** A durable pending move still requires a fresh native lookup after restart. */
+    @Test
+    fun firstPushRetriesARecordedPredecessorLookupAfterRestart() = verifyLookupRetry(recordedMove = true)
+
+    /** A recorded, temporarily unreadable predecessor keeps its local mention-only choice. */
+    @Test
+    fun recordedPredecessorMentionOnlyStillSuppressesAnOrdinaryMessage() =
+        verifyLookupRetry(recordedMove = true, expectFallback = false) { fixture, account, old, _ ->
+            fixture.appState.chatMutePreferences.setMode(account, old, ChatNotifyMode.MENTIONS_ONLY)
+        }
+
+    /** A permanently unreadable predecessor keeps the account's mute for this message's sender. */
+    @Test
+    fun recordedPredecessorMemberMuteStillSuppressesTheMutedSender() =
+        verifyLookupRetry(recordedMove = true, expectFallback = false) { fixture, account, old, _ ->
+            fixture.appState.setMemberMutedInGroup(account, old, fixture.update.sender.accountIdHex, muted = true)
+        }
+
+    /** A blocked Android conversation channel remains blocked while delivery choices are unresolved. */
+    @Test
+    fun recordedPredecessorBlockedChannelStillSuppressesAQuietFallback() =
+        verifyLookupRetry(recordedMove = true, expectFallback = false, importance = NotificationManager.IMPORTANCE_NONE)
+
+    /** The profile's explicit predecessor entry allows the same logical conversation while it moves. */
+    @Test
+    fun profileAllowingTheRecordedPredecessorAllowsTheQuietFallback() =
+        verifyLookupRetry(recordedMove = true, expectFallback = true) { fixture, account, old, _ ->
+            allowOnlyChatInActiveProfile(fixture, account, old)
+        }
+
+    /** A profile already saved for the successor also allows the same logical conversation. */
+    @Test
+    fun profileAllowingTheSuccessorAllowsTheQuietFallback() =
+        verifyLookupRetry(recordedMove = true, expectFallback = true) { fixture, account, _, successor ->
+            allowOnlyChatInActiveProfile(fixture, account, successor)
+        }
+
+    /** An unrelated profile entry gives the receipt no exemption. */
+    @Test
+    fun profileAllowingAnUnrelatedChatKeepsTheFallbackSilent() =
+        verifyLookupRetry(recordedMove = true, expectFallback = false) { fixture, account, _, _ ->
+            allowOnlyChatInActiveProfile(fixture, account, "cc33")
+        }
+
+    /** A sweep refuses the early redacted write, and the same waiting receipt retries it. */
+    @Test
+    fun sweepRefusingTheFirstQuietWriteKeepsTheWaitingReceipt() {
+        val swept = AtomicBoolean(false)
+        val oldHook = ConversationCardPostSynchronizer.testHook
+        ConversationCardPostSynchronizer.testHook =
+            object : ConversationCardTestHook {
+                override fun onBarrier(
+                    op: ConversationCardOp,
+                    barrier: ConversationCardBarrier,
+                    notificationTag: String,
+                    notificationId: Int,
+                ) {
+                    if (op == ConversationCardOp.SHOW_NOTIFY &&
+                        barrier == ConversationCardBarrier.AFTER_REGISTER &&
+                        swept.compareAndSet(false, true)
+                    ) {
+                        ConversationCardPostSynchronizer.markDismissed(notificationTag, notificationId, swept = true)
+                    }
+                }
+            }
+        try {
+            verifyLookupRetry(recordedMove = true, expectFallback = true)
+            assertTrue("the sweep refused the first registered card", swept.get())
+        } finally {
+            ConversationCardPostSynchronizer.testHook = oldHook
+        }
+    }
+
+    private fun allowOnlyChatInActiveProfile(
+        fixture: NotificationBootstrapTestFixture,
+        account: String,
+        group: String,
+    ) {
+        val profile =
+            NotificationProfile("saved", "Saved", setOf(NotificationProfileChat(account, group)), false, null, 0L)
+        with(fixture.appState.notificationProfiles) {
+            assertTrue(save(profile))
+            assertTrue(turnOn(profile.id, untilMs = null))
+        }
+    }
+
+    /** Restores native reads after processing one receipt and checks that the same receipt can post. */
+    private fun verifyLookupRetry(
+        recordedMove: Boolean,
+        expectFallback: Boolean? = null,
+        importance: Int = NotificationManager.IMPORTANCE_LOW,
+        configurePolicy: (NotificationBootstrapTestFixture, String, String, String) -> Unit = { _, _, _, _ -> },
+    ) = runBlocking {
+        installLocalStoreTestKeys()
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val account = "account-a"
+        val old = "aa11"
+        val head = "bb22"
+        val resources = ChatUpgradeResources(context)
+        resources.remember(account, listOf(old)) { true }
+        if (recordedMove) assertEquals(head, resources.begin(account, old, head) { true })
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        val from = checkNotNull(conversationShortcutId(account, old))
+        val to = checkNotNull(conversationShortcutId(account, head))
+        val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+        val after = ConversationNotificationChannels.conversationChannelId(parent, to)
+        NotificationChannels.ensureChannels(context)
+        val before = ConversationNotificationChannels.conversationChannelId(parent, from)
+        seedQuietPredecessorChannel(manager, before, parent, from, importance)
+        val row = StateRecords.chatListRow(groupIdHex = head, title = "Upgraded chat")
+        val presented = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
+        val available = AtomicBoolean(false)
+        val failures = AtomicInteger()
+        NotificationBootstrapTestFixture(
+            context = context,
+            accounts = listOf(StateRecords.accountSummary(account, "aa")),
+            groupIdHex = head,
+            chatListRows = listOf(row),
+            emitStartupNotification = false,
+            onPresentedChatListRow = { label, id ->
+                if (label != account || id != old) {
+                    null
+                } else {
+                    if (!available.get()) {
+                        failures.incrementAndGet()
+                        error("predecessor read unavailable")
+                    }
+                    presented
+                }
+            },
+        ).use { fixture ->
+            fixture.bootstrap()
+            configurePolicy(fixture, account, old, head)
+            fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(fixture.update) }
+            assertTrue("the first receipt must attempt the keyed predecessor read", failures.get() > 0)
+            assertNull(
+                "no default channel may lock in while verification is pending",
+                manager.getNotificationChannel(after),
+            )
+            assertNull(fixture.activeCardNotificationOrNull())
+            if (expectFallback == null) {
+                available.set(true)
+                fixture.awaitNotificationPosted()
+                assertQuietSuccessor(manager, after, fixture)
+            } else {
+                assertWaitingFallback(fixture, failures, parent, after, expectFallback)
+            }
+        }
+    }
+
+    /** Waits for the unavailable keyed read to be tried again and verifies the fallback policy. */
+    private suspend fun assertWaitingFallback(
+        fixture: NotificationBootstrapTestFixture,
+        failures: AtomicInteger,
+        parent: String,
+        after: String,
+        expectFallback: Boolean,
+    ) {
+        val readsAfterArrival = failures.get()
+        awaitMainLooper(timeoutMillis = 12_000L) { !fixture.appState.notificationCandidateGate.retries.hasPending }
+        assertTrue("the waiting receipt must retry the unavailable predecessor", failures.get() > readsAfterArrival)
+        if (expectFallback) {
+            assertQuietFallback(fixture, parent, after)
+        } else {
+            assertNull(fixture.activeCardNotificationOrNull())
+        }
+    }
+
+    /** A permanently failed profile store leaves a quiet first card within the push wake budget. */
+    @Test
+    fun permanentlyUnreadableProfileStoreStillAllowsAQuietRedactedCard() {
+        verifyUnreadableProfileFallback(copiedChild = false)
+    }
+
+    /** A copied Android child may still alert while the failed profile store keeps the content redacted. */
+    @Test
+    fun copiedSuccessorChannelCanAlertWithoutExposingContent() = verifyUnreadableProfileFallback(copiedChild = true)
+
+    private fun verifyUnreadableProfileFallback(copiedChild: Boolean) =
+        runBlocking {
+            installLocalStoreTestKeys()
+            val context = RuntimeEnvironment.getApplication()
+            shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val account = "account-a"
+            val old = "aa11"
+            val head = "bb22"
+            val profile = NotificationProfile("saved", "Saved", emptySet(), false, null, 0L)
+            assertTrue(NotificationProfilePreferences(context).save(profile))
+            ChatUpgradeResources(context).remember(account, listOf(old)) { true }
+            val to = checkNotNull(conversationShortcutId(account, head))
+            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+            val after = ConversationNotificationChannels.conversationChannelId(parent, to)
+            if (copiedChild) seedAudiblePredecessorChannel(context, parent, account, old)
+            val row = StateRecords.chatListRow(groupIdHex = head, title = "Upgraded chat")
+            val presented = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
+            val rejections = AtomicInteger()
+            NotificationProfilePreferences.installKeyProvider(
+                object : SecureStoreKeyProvider {
+                    override fun secretKey(): Nothing {
+                        rejections.incrementAndGet()
+                        throw ProviderException("profile storage unavailable")
+                    }
+                },
+            )
+            val oldDelays = notificationCandidateRetryDelaysMillis
+            try {
+                notificationCandidateRetryDelaysMillis = listOf(20L, 15_000L)
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(StateRecords.accountSummary(account, "aa")),
+                    groupIdHex = head,
+                    chatListRows = listOf(row),
+                    emitStartupNotification = false,
+                    onPresentedChatListRow = { label, id -> presented.takeIf { label == account && id == old } },
+                ).use { fixture ->
+                    fixture.bootstrap()
+                    fixture.runWithMainLooperPumping {
+                        fixture.appState.processNotificationUpdateForTest(fixture.update)
+                    }
+                    awaitMainLooper(timeoutMillis = 2_000L) { fixture.activeCardNotificationOrNull() != null }
+                    assertTrue("delivery-choice lookup must reach the unavailable store", rejections.get() > 0)
+                    if (copiedChild) {
+                        assertAudibleRedactedFallback(fixture, after)
+                    } else {
+                        assertQuietFallback(fixture, parent, after)
+                    }
+                }
+            } finally {
+                notificationCandidateRetryDelaysMillis = oldDelays
+                installLocalStoreTestKeys()
+            }
+        }
+
+    private fun seedAudiblePredecessorChannel(
+        context: Context,
+        parent: String,
+        account: String,
+        group: String,
+    ) {
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        val shortcut = checkNotNull(conversationShortcutId(account, group))
+        val id = ConversationNotificationChannels.conversationChannelId(parent, shortcut)
+        manager.createNotificationChannel(
+            NotificationChannel(id, "Predecessor chat", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setConversationId(parent, shortcut)
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
+                )
+            },
+        )
+    }
+
+    private fun assertAudibleRedactedFallback(
+        fixture: NotificationBootstrapTestFixture,
+        successorChannel: String,
+    ) {
+        val card = checkNotNull(fixture.activeCardNotificationOrNull())
+        val context = fixture.appState.appContext
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        val copied = checkNotNull(manager.getNotificationChannel(successorChannel))
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, copied.importance)
+        assertEquals(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), copied.sound)
+        assertEquals(successorChannel, card.channelId)
+        assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+        assertTrue(
+            card.extras
+                .getCharSequence(Notification.EXTRA_TEXT)
+                .toString()
+                .contains(context.getString(R.string.notification_hidden_content)),
+        )
+        assertEquals("the copied child can alert", Notification.GROUP_ALERT_CHILDREN, card.groupAlertBehavior)
+    }
+
+    /** A quiet fallback uses the shared parent and leaves the child available for a later verified transfer. */
+    private fun assertQuietFallback(
+        fixture: NotificationBootstrapTestFixture,
+        parent: String,
+        after: String,
+    ) {
+        val card = checkNotNull(fixture.activeCardNotificationOrNull()) { "the quiet fallback must post a card" }
+        val context = fixture.appState.appContext
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        val text = card.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertTrue(text.contains(context.getString(R.string.notification_hidden_content)))
+        assertEquals(parent, card.channelId)
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, card.groupAlertBehavior)
+        assertNull(manager.getNotificationChannel(after))
+    }
+
+    /** The verified successor inherits the old Android channel's alerting behavior. */
+    private fun assertQuietSuccessor(
+        manager: NotificationManager,
+        after: String,
+        fixture: NotificationBootstrapTestFixture,
+    ) {
+        val restored = checkNotNull(manager.getNotificationChannel(after))
+        assertEquals(NotificationManager.IMPORTANCE_LOW, restored.importance)
+        assertNull(restored.sound)
+        val card = checkNotNull(fixture.activeCardNotificationOrNull())
+        assertEquals(after, card.channelId)
+        assertFalse("a completed move posts the normal card", card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+    }
+
+    /** Uses a genuine conversation child instead of a default Android parent. */
+    private fun seedQuietPredecessorChannel(
+        manager: NotificationManager,
+        channelId: String,
+        parent: String,
+        shortcut: String,
+        importance: Int = NotificationManager.IMPORTANCE_LOW,
+    ) {
+        manager.createNotificationChannel(
+            NotificationChannel(channelId, "Quiet chat", importance).apply {
+                setConversationId(parent, shortcut)
+                setSound(null, null)
+            },
+        )
+    }
+}

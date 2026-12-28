@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.MutableState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
@@ -111,7 +110,7 @@ class GroupChangeCommitLockTest {
             awaitUntil { state.groupChangeConfirmations.pending != null }
             val question = checkNotNull(state.groupChangeConfirmations.pending)
             assertEquals(ACCOUNT, question.target.accountRef)
-            switchActiveAccount(state, "bob")
+            state.replaceActiveAccountForTest("bob")
             assertFalse(state.ownsGroupChange(question.target))
             awaitUntil { state.groupChangeConfirmations.pending == null }
             question.answer(proceed = true)
@@ -231,17 +230,6 @@ class GroupChangeCommitLockTest {
         withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) {
             while (!done()) delay(POLL_MILLIS)
         }
-    }
-
-    /** Replaces the active account the way a switch does, without the native work around it. */
-    @Suppress("UNCHECKED_CAST")
-    private fun switchActiveAccount(
-        state: WhiteNoiseAppState,
-        account: String,
-    ) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
-        field.isAccessible = true
-        (field.get(state) as MutableState<String?>).value = account
     }
 
     /** A runtime whose every call is answered by [answer] with the method's name. */

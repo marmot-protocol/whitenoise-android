@@ -42,18 +42,24 @@ internal class AgentMessageTargetPreferences(
         accountRef: String,
         previousId: String,
         currentId: String,
+        stillCurrent: () -> Boolean = { true },
     ) {
-        val oldKey = chatKey(accountRef, previousId)
-        val newKey = chatKey(accountRef, currentId)
-        val movable = oldKey != null && newKey != null && oldKey != newKey
-        if (!movable) return
+        val oldKey = chatKey(accountRef, previousId) ?: return
+        val newKey = chatKey(accountRef, currentId) ?: return
+        if (oldKey == newKey) return
         synchronized(mutationLock) {
             if (!preferences.contains(oldKey)) return
-            val oldTarget = normalizedPubkeyHex(runCatching { preferences.getString(oldKey, null) }.getOrNull())
+            val stored = preferences.all[oldKey]
+            val oldTarget = normalizedPubkeyHex(stored as? String)
             val hasNew = preferences.contains(newKey)
             val editor = preferences.edit().remove(oldKey)
             if (!hasNew && oldTarget != null) editor.putString(newKey, oldTarget)
-            check(editor.commit()) { "agent message target move not saved" }
+            if (!stillCurrent()) return
+            if (!editor.commit()) {
+                val previous = if (hasNew) mapOf(oldKey to stored) else mapOf(oldKey to stored, newKey to null)
+                preferences.restoreScopedPreferenceValues(previous)
+                error("agent message target move not saved")
+            }
         }
     }
 

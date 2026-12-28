@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.app.NotificationManager
-import android.app.NotificationManager.IMPORTANCE_LOW
 import android.os.Build
 import androidx.core.content.LocusIdCompat
 import dev.ipf.marmotkit.NotificationUpdateFfi
@@ -85,6 +84,8 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
     senderNameOverride: String?,
     redactContent: Boolean,
     vibrationPattern: ConversationVibrationPattern,
+    alertOnlyOnExistingChannelId: String? = null,
+    forceQuiet: Boolean = false,
     isWriteAllowed: () -> Boolean,
 ): ResolvedPostChannel? =
     withContext(Dispatchers.Default) {
@@ -106,7 +107,7 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
                 }
             } ?: conversationShortcutId(update.accountRef, update.groupIdHex)?.takeIf { redactContent }?.let { id ->
                 val category = NotificationChannelSpec.forUpdate(update)
-                conversationNotificationRouting.existingChildId(category, id, vibrationPattern)
+                conversationNotificationRouting.existingChild(category, id, vibrationPattern)?.id
             } ?: conversationNotificationRouting
                 .resolveForPost(
                     channel = NotificationChannelSpec.forUpdate(update),
@@ -124,9 +125,5 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
             runCatching {
                 context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(validChannelId)
             }.getOrNull()
-        ResolvedPostChannel(
-            channelId = validChannelId,
-            quiet = channel != null && channel.importance in NotificationManager.IMPORTANCE_NONE..IMPORTANCE_LOW,
-            soundless = channel != null && channel.sound == null && !channel.shouldVibrate(),
-        )
+        resolvedPostChannel(validChannelId, channel, alertOnlyOnExistingChannelId, forceQuiet)
     }

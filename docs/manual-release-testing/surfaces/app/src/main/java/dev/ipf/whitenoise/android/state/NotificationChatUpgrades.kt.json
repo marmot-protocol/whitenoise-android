@@ -1,0 +1,15 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationChatUpgrades.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Finish a pending preference move after a single push for a verified replacement chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationChatUpgrades.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.prepareChatPreferences(",
+        "test_ids": ["GRP-057"]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

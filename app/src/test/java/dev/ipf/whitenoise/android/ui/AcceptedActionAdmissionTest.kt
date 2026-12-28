@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui
 
 import android.content.Context
 import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,6 +28,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.auditDiagnosticsSettings
 import dev.ipf.whitenoise.android.state.observedPeerKey
 import dev.ipf.whitenoise.android.state.peerKeyOwner
+import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.state.resolvePeerKey
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSettingsLayer
 import dev.ipf.whitenoise.android.ui.conversation.composer.TerminalGroupComposerNotice
@@ -80,7 +80,7 @@ class AcceptedActionAdmissionTest {
 
     /** Switching accounts while the alert is read again still applies the choice made on the first account. */
     @Test fun aKeyDecisionSurvivesAnAccountSwitch() {
-        val applied = decideKey { state -> state.delegate<MutableState<String?>>("activeAccountRef").value = OTHER_REF }
+        val applied = decideKey { state -> state.replaceActiveAccountForTest(OTHER_REF) }
 
         assertEquals(true, applied)
         assertEquals(listOf(CONFIRM_KEY), ended.filter { it == CONFIRM_KEY })

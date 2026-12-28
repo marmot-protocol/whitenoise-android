@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.MutableState
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
@@ -190,19 +189,11 @@ internal class ScriptedRosterNative(
     }
 }
 
-/** Moves the active account the way a switch does, without the rest of the switch. */
-@Suppress("UNCHECKED_CAST")
-internal fun WhiteNoiseAppState.switchActiveAccountForTest(accountRef: String) {
-    val field = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
-    field.isAccessible = true
-    (field.get(this) as MutableState<String?>).value = accountRef
-}
-
 /** Goes to bob's account and back, each as its own request. The label is alice's again, in a later activation. */
 internal fun WhiteNoiseAppState.visitAnotherAccountForTest() {
     for (account in listOf("bob", "alice")) {
         val request = accountSwitchHandoff.beginRequest(account)
-        switchActiveAccountForTest(account)
+        replaceActiveAccountForTest(account)
         accountSwitchHandoff.finishRequest(request)
     }
 }

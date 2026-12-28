@@ -73,7 +73,7 @@ class GroupMemberChangeReadbackTest {
     /** The ways the account leaves the screen while an answer is on its way. */
     private val departures: Map<String, WhiteNoiseAppState.() -> Unit> =
         mapOf(
-            "account switch" to { switchActiveAccountForTest("bob") },
+            "account switch" to { replaceActiveAccountForTest("bob") },
             "account switch and back" to { visitAnotherAccountForTest() },
             "sign-out" to { signOutInProgress = true },
             "wipe" to { wipeInProgress = true },
@@ -235,8 +235,11 @@ class GroupMemberChangeReadbackTest {
             }
         entered.await()
         val state = controller.appState
-        state.visitAnotherAccountForTest()
-        resume.complete(Unit)
+        try {
+            state.visitAnotherAccountForTest()
+        } finally {
+            resume.complete(Unit)
+        }
         assertFalse(result.await())
         val title =
             if (grantLanded) R.string.toast_granted_but_couldnt_step_down else R.string.toast_couldnt_update_admin

@@ -19,6 +19,7 @@ internal fun WhiteNoiseAppState.isNotificationGenerationPostAllowed(
     requireUnlocked: Boolean,
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
+    fallbackPredecessors: Set<String> = emptySet(),
 ): Boolean {
     val lockAllowsPost = !requireUnlocked || !appLock.coversApp
     val runtimeAllowsPost =
@@ -37,7 +38,7 @@ internal fun WhiteNoiseAppState.isNotificationGenerationPostAllowed(
         runtimeAllowsPost &&
         contentAvailable &&
         quoteAvailable &&
-        shouldPostNotification(update, engineMuted, directConversation, reserveRepeat)
+        shouldPostNotification(update, engineMuted, directConversation, reserveRepeat, fallbackPredecessors)
 }
 
 internal fun WhiteNoiseAppState.isNotificationEnrichmentAllowed(
@@ -62,7 +63,8 @@ internal fun WhiteNoiseAppState.isNotificationEnrichmentAllowed(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
 ): Boolean =
-    isQueuedReactionQuoteCurrent(update, firstPost) &&
+    isNotificationUpgradeOwnerCurrent(firstPost) &&
+        isQueuedReactionQuoteCurrent(update, firstPost) &&
         isNotificationEnrichmentAllowed(
             update = update,
             postEpoch = firstPost.epoch,
@@ -70,6 +72,54 @@ internal fun WhiteNoiseAppState.isNotificationEnrichmentAllowed(
             engineMuted = firstPost.engineMuted,
             directConversation = update.isDm || firstPost.profileDirectConversation,
         )
+
+/** A completed move or a quiet fallback may outlive selection, but must keep the same signed-in owner. */
+internal fun WhiteNoiseAppState.isNotificationUpgradeOwnerCurrent(
+    firstPost: NotificationFirstPost,
+    requireSelection: Boolean = true,
+): Boolean {
+    val move = firstPost.pendingUpgradeMoves.firstOrNull()?.move ?: return true
+    return if (requireSelection && !firstPost.upgradeChoicesReady) move.owns(this) else move.ownsAccount(this)
+}
+
+/** Writes a first card without any decrypted content, when content or channel choices are unavailable. */
+internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
+    update: NotificationUpdateFfi,
+    firstPost: NotificationFirstPost,
+    silent: Boolean = false,
+    onNotificationWritten: () -> Unit,
+): Boolean {
+    val existingAlertChannel =
+        if (silent && firstPost.fallbackPredecessors.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                runCatching { existingNotificationUpgradeChild(update)?.id }.getOrNull()
+            }
+        } else {
+            null
+        }
+    return localNotificationPresenter.show(
+        update = update.copy(reactedToPreview = null),
+        tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
+        redactContent = true,
+        silentUpdate = silent,
+        alertOnlyOnExistingChannelId = existingAlertChannel,
+        shortNpub = ::cachedShortNpubOrUnknown,
+        onNotificationWritten = onNotificationWritten,
+        isPostStillAllowed = {
+            isNotificationUpgradeOwnerCurrent(firstPost, requireSelection = !silent) &&
+                isNotificationGenerationPostAllowed(
+                    update = update.copy(reactedToPreview = null),
+                    postEpoch = firstPost.epoch,
+                    accountCacheEpoch = firstPost.accountCacheEpoch,
+                    engineMuted = firstPost.engineMuted,
+                    requireUnlocked = false,
+                    directConversation = update.isDm || firstPost.profileDirectConversation,
+                    reserveRepeat = true,
+                    fallbackPredecessors = firstPost.fallbackPredecessors,
+                )
+        },
+    )
+}
 
 /**
  * Identity eviction cannot make an already-captured opaque reaction quote eligible again. Any removal in the

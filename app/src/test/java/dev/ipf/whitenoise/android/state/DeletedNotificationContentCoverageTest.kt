@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.appMainKotlinFiles
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,10 +18,16 @@ class DeletedNotificationContentCoverageTest {
     /** Every content write rechecks the generation fence that carries the removal mark. */
     @Test
     fun everyCardWriteRechecksTheContentFence() {
-        val content = source("state/AppStateNotificationContent.kt")
-        val source = source("state/AppState.kt") + content + source("state/InviteNameRefresh.kt")
-        val shows = callArguments(source, "localNotificationPresenter.show(")
-        val refreshes = callArguments(source, "localNotificationPresenter.refreshLateIdentityImage(")
+        val show = "localNotificationPresenter.show("
+        val refresh = "localNotificationPresenter.refreshLateIdentityImage("
+        val sources =
+            appMainKotlinFiles()
+                .asSequence()
+                .map(File::readText)
+                .filter { show in it || refresh in it }
+                .toList()
+        val shows = sources.flatMap { callArguments(it, show) }
+        val refreshes = sources.flatMap { callArguments(it, refresh) }
         assertTrue("expected the initial, redacted, enrichment and invite-name writes", shows.size >= 4)
         assertTrue("expected a late picture write", refreshes.isNotEmpty())
         val writes = shows.map { it to "isPostStillAllowed" } + refreshes.map { it to "isRefreshCurrent" }
@@ -51,11 +59,11 @@ class DeletedNotificationContentCoverageTest {
     @Test
     fun liveRewritesAndGroupingRequireTheCurrentPayload() {
         val liveWrite =
-            source("notifications/NotificationCardPublisher.kt")
+            mainSource("notifications/NotificationCardPublisher.kt")
                 .substringAfter("private fun notificationWriteIsLive(")
                 .substringBefore("fun canPublishPreviewShortcut(")
         assertTrue("ConversationCardPostedRegistry.isCurrentPayload(" in liveWrite)
-        val grouping = source("notifications/NotificationGroupReconciler.kt")
+        val grouping = mainSource("notifications/NotificationGroupReconciler.kt")
         assertTrue("canAdoptLegacyPayload(live)" in grouping)
         assertTrue(
             "ConversationCardPostedRegistry.isCurrentPayload(" in
@@ -68,7 +76,7 @@ class DeletedNotificationContentCoverageTest {
     /** Rewriting a card after dropping its newest message rebuilds its signed contentIntent for newestKeptId. */
     @Test
     fun contentReconcilerRebuildsContentIntentWhenNewestKeptMessageChanges() {
-        val reconciler = source("notifications/ConversationNotificationContentReconciler.kt")
+        val reconciler = mainSource("notifications/ConversationNotificationContentReconciler.kt")
         val rewrite = reconciler.substringAfter("private fun rewriteWithEntries(")
         assertTrue(
             "reconciler must rebuild contentIntent when newestKeptId changes",
@@ -76,15 +84,6 @@ class DeletedNotificationContentCoverageTest {
                 "interactions.conversationPendingIntentForTarget(" in rewrite,
         )
     }
-
-    /** The source file under the app's main package. */
-    private fun source(relative: String): String =
-        listOf("src/main", "app/src/main")
-            .map { "$it/java/dev/ipf/whitenoise/android/$relative" }
-            .map(::File)
-            .firstOrNull { it.exists() }
-            ?.readText()
-            ?: error("Missing $relative")
 
     /** The argument list of every call to [call] in [source]. */
     private fun callArguments(
