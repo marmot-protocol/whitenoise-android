@@ -5,12 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.profile.AddAccountSheetContent
 import dev.ipf.whitenoise.android.ui.profile.AddProfileSession
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -85,14 +88,70 @@ class SavedProfileSignInMessageTest {
         assertNoticeUntilUserEdits(session.signInField)
     }
 
+    @Test
+    fun onboardingBackDoesNotCarryTheSavedProfileNoticeIntoAnotherSignIn() {
+        renderSavedFeedback()
+        composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
+        composeRule.onNodeWithTag("onboarding.welcome.sign_in").performScrollTo().performClick()
+        composeRule.onNodeWithTag(KEY_FIELD).assertIsDisplayed()
+        savedProfileNotice().assertDoesNotExist()
+    }
+
+    @Test
+    fun onboardingAmberLoginDismissesThePriorSavedProfileNotice() {
+        var starts = 0
+        renderSavedFeedback(onAmber = { starts++ })
+        composeRule.onNodeWithTag("onboarding.sign_in.amber").performClick()
+        composeRule.runOnIdle { assertEquals(1, starts) }
+        savedProfileNotice().assertDoesNotExist()
+    }
+
+    @Test
+    fun onboardingRemoteSignerDoesNotCarryThePriorSavedProfileNotice() {
+        var starts = 0
+        renderSavedFeedback(onRemoteSigner = { starts++ })
+        composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").performClick()
+        composeRule.runOnIdle { assertEquals(1, starts) }
+        savedProfileNotice().assertDoesNotExist()
+    }
+
+    private fun renderSavedFeedback(
+        onAmber: () -> Unit = {},
+        onRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
+    ) {
+        val feedback = mutableStateOf<Int?>(R.string.sign_in_profile_saved_not_opened)
+        val signInField = SignInFieldState()
+        val signingIn = mutableStateOf(true)
+        composeRule.setUiOtherContent {
+            OnboardingContent(
+                creatingIdentity = false,
+                signingInBusy = false,
+                onIdentityChange = {},
+                onCreateIdentity = {},
+                onImportIdentity = {},
+                importErrorRes = feedback.value,
+                onImportErrorChange = { feedback.value = it },
+                signInField = signInField,
+                signingInState = signingIn,
+                amberSignerAvailable = true,
+                onLoginWithAmber = onAmber,
+                onUseRemoteSigner = onRemoteSigner,
+            )
+        }
+        savedProfileNotice().assertIsDisplayed()
+    }
+
+    private fun string(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
+
+    private fun savedProfileNotice() = composeRule.onNodeWithText(string(R.string.sign_in_profile_saved_not_opened))
+
     private fun submitKey() {
         composeRule.onNodeWithTag(KEY_FIELD).performTextInput("nsec1" + "q".repeat(58))
         composeRule.onNodeWithTag(SUBMIT).performClick()
     }
 
     private fun assertNoticeUntilUserEdits(field: SignInFieldState) {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val notice = composeRule.onNodeWithText(context.getString(R.string.sign_in_profile_saved_not_opened))
+        val notice = savedProfileNotice()
         notice.assertIsDisplayed()
         composeRule.onNodeWithTag(SUBMIT).assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals("", field.key.text.toString()) }

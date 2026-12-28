@@ -86,6 +86,7 @@ internal fun OnboardingContent(
 ) {
     var signingIn by signingInState
     val busy = creatingIdentity || signingInBusy || loggingInWithAmber || reactivatingAccountLabel != null
+    val dismissSavedProfileNotice = { clearSavedProfileNotice(importErrorRes, onImportErrorChange) }
     if (signingIn) {
         SignInContent(
             identity = identity,
@@ -97,6 +98,7 @@ internal fun OnboardingContent(
             onErrorChange = onImportErrorChange,
             onBack = {
                 onOfflineErrorDismiss()
+                dismissSavedProfileNotice()
                 signingIn = false
                 onSignInCancelled()
             },
@@ -109,8 +111,17 @@ internal fun OnboardingContent(
             amberSignerAvailable = amberSignerAvailable,
             loggingInWithAmber = loggingInWithAmber,
             amberSignInStage = amberSignInStage,
-            onLoginWithAmber = onLoginWithAmber,
-            onUseRemoteSigner = onUseRemoteSigner,
+            onLoginWithAmber = {
+                dismissSavedProfileNotice()
+                onLoginWithAmber()
+            },
+            onUseRemoteSigner =
+                onUseRemoteSigner?.let { start ->
+                    { entry: RemoteSignerEntry ->
+                        dismissSavedProfileNotice()
+                        start(entry)
+                    }
+                },
             groupSignerOptions = true,
         )
     } else {
@@ -130,6 +141,14 @@ internal fun OnboardingContent(
             onOfflineRetry = onOfflineRetry,
         )
     }
+}
+
+/** Clears feedback for the prior saved profile while preserving unrelated sign-in errors. */
+private fun clearSavedProfileNotice(
+    errorRes: Int?,
+    onImportErrorChange: (Int?) -> Unit,
+) {
+    if (errorRes == SignInStep.SavedNotOpened.messageRes) onImportErrorChange(null)
 }
 
 /** Flexible monochrome mark above a 520 dp action column; no editor or outgoing IME owns this screen. */
