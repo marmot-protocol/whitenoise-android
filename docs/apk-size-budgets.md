@@ -21,10 +21,11 @@ packaging or release-bundle verification.
 Each limit is the baseline plus its allowance, rounded **up** to a whole MiB
 (1,048,576 bytes). Staging keeps a 10% allowance, which permits modest dependency and
 code growth while making a larger increase a review decision. Production uses a 121%
-allowance to give a fixed 256 MiB ceiling, so ordinary growth does not block a release
-and appears only in the component size report. Neither limit is a measured platform or
-service maximum. The checker validates the arithmetic in the configuration and accepts
-an allowance up to 200%.
+allowance to give a fixed 256 MiB ceiling, so ordinary growth does not block a
+release. The budget check logs each APK's total size and remaining headroom, and the
+component size report shows which parts of the APK take up the space. Neither limit is
+a measured platform or service maximum. The checker validates the arithmetic in the
+configuration and accepts an allowance up to 200%.
 
 The bases come from successful signed builds and their component reports:
 
