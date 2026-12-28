@@ -44,10 +44,7 @@ internal fun WhiteNoiseAppState.chatUpgradeOwner(label: String?): ChatUpgradeOwn
             ?.let { ChatUpgradeOwner(it.label, it.accountIdHex, runtimeGeneration) }
     }
 
-/**
- * A bind or runtime replacement invalidates the entire read, even when switching back to the same account.
- * A move that did not finish is remembered and retried, whoever asked for the read.
- */
+/** A bind or runtime replacement invalidates the entire read, even when switching back to the same account. */
 @Suppress("ReturnCount")
 internal suspend fun ChatsController.readChatUpgrade(
     requestedId: String,
@@ -69,28 +66,19 @@ internal suspend fun ChatsController.readChatUpgrade(
         if (!current()) return@withLookup null
         val record = runCatchingCancellable { read(owner.label, requestedId) }.getOrNull() ?: return@withLookup null
         if (current() && record.isStitchedSuccessorOf(requestedId)) {
-            var failed = false
-            appState.moveChatPreferences(owner, requestedId, record.groupIdHex, cleanupEpoch) { failed = true }
-            if (current()) {
-                upgrades.moves.note(requestedId, failed)
-                if (failed) upgrades.retryDiscoveryLater(owner, epoch)
-                upgrades.confirm(requestedId, record.groupIdHex)
-            }
+            appState.moveChatPreferences(owner, requestedId, record.groupIdHex, cleanupEpoch)
+            if (current()) upgrades.confirm(requestedId, record.groupIdHex)
         }
         record.takeIf { current() }
     }
 }
 
-/**
- * The engine carries its own mutes. Only transfer the app's account-scoped presentation choices here.
- * [failed] runs when a step of the move did not finish, which leaves it for a later attempt.
- */
+/** The engine carries its own mutes. Only transfer the app's account-scoped presentation choices here. */
 internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     owner: ChatUpgradeOwner,
     previousId: String,
     currentId: String,
     cleanupEpoch: Long = NotificationChannelWriteGuard.captureEpoch(),
-    failed: () -> Unit = {},
 ): Boolean =
     withContext(Dispatchers.IO) {
         val account = owner.label
@@ -111,10 +99,7 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                             conversationNotificationRouting,
                             current,
                         )
-                    }.onFailure {
-                        appStateDebug(it) { "chat platform upgrade pending" }
-                        failed()
-                    }
+                    }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
                 if (!current()) return@withLock false
                 chatMutePreferences.moveNotifyMode(account, previousId, target)
                 conversationAlertPreferences.moveAlertChoices(account, previousId, target)
@@ -129,18 +114,13 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                     ).firstNotNullOfOrNull { it.exceptionOrNull() }
                 moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
                     if (platform.isSuccess && remainingFailure == null) {
-                        runCatching { resources.complete(account, previousId, movedTo.groupIdHex, current) }
-                            .onFailure { failed() }
-                            .getOrThrow()
+                        resources.complete(account, previousId, movedTo.groupIdHex, current)
                     }
                 }
                 remainingFailure?.let { throw it }
                 platform.isSuccess && current()
             }
-        }.onFailure {
-            appStateDebug(it) { "chat preferences upgrade pending" }
-            failed()
-        }.getOrDefault(false)
+        }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }.getOrDefault(false)
     }
 
 /** A removal committed while a native read was suspended invalidates both sides of that read. */
@@ -220,8 +200,6 @@ internal class ChatUpgradeProbes(
     private val discoveryRetryLock = Any()
     private var discoveryRetryJob: Job? = null
     private var discoveryRetryAttempt = 0
-    val moves = ChatUpgradeMoves(chats)
-
     internal var discoveryRetryDelayMillis: (Int) -> Long = { attempt ->
         (INITIAL_DISCOVERY_RETRY_MS shl attempt.coerceIn(0, MAX_DISCOVERY_RETRY_SHIFT))
             .coerceAtMost(MAX_DISCOVERY_RETRY_MS)
@@ -246,7 +224,6 @@ internal class ChatUpgradeProbes(
     fun clear() {
         pending.clear()
         verified.clear()
-        moves.clear()
         cancelDiscoveryRetry()
         retryingDiscovery.set(false)
     }
@@ -266,16 +243,6 @@ internal class ChatUpgradeProbes(
         synchronized(discoveryRetryLock) {
             discoveryRetryJob?.isActive == true
         }
-
-    /** Remembers that discovery for [owner] is not finished and runs it again after a backoff. */
-    fun retryDiscoveryLater(
-        owner: ChatUpgradeOwner,
-        epoch: Long,
-    ) {
-        val upgrades = chats.appState.chatMuteOwner.upgrades
-        upgrades.noteDiscoveryUnavailable(owner)
-        scheduleDiscoveryRetry(owner, epoch)
-    }
 
     /** Schedules an account-scoped cold-start discovery retry with backoff for the active chat-list binding. */
     fun scheduleDiscoveryRetry(
@@ -489,7 +456,6 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
     val owner = appState.chatUpgradeOwner(accountRef)?.takeIf { it.label == appState.activeAccountRef } ?: return
     val epoch = bindEpoch
     val current = groupRecordsById
-    val failuresBefore = appState.chatMuteOwner.upgrades.discoveryFailures
     var inventoryUnavailable = false
     val candidates =
         withContext(Dispatchers.IO) {
@@ -498,26 +464,22 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
                     inventoryUnavailable = true
                 }
             val scoped = appState.scopedSettings.chatIds(SettingOwner(owner.label, owner.accountId))
-            // A chat whose move failed is retried even while its retired row is still in the list.
-            (previous.keys + choices + scoped) - current.keys + upgrades.moves.failed
+            (previous.keys + choices + scoped) - current.keys
         }
     if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
-    if (inventoryUnavailable) upgrades.retryDiscoveryLater(owner, epoch)
-    var unread = false
-    for (id in candidates) {
-        if (!upgrades.moves.attempt(id)) unread = true
-        if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
-    }
-    // The inventory can be read from memory while a store's key is unavailable, so a failed move needs the retry too.
-    // Only a pass that saved everything ends it; ending it earlier would restart the backoff on every attempt.
-    // A failure noted since this pass began, by itself or by a pass for a newer snapshot, keeps its retry.
-    if (upgrades.moves.needAnotherPass(unread)) {
-        upgrades.retryDiscoveryLater(owner, epoch)
-    } else if (appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner, failuresBefore)) {
+    if (inventoryUnavailable) {
+        appState.chatMuteOwner.upgrades.noteDiscoveryUnavailable(owner)
+        upgrades.scheduleDiscoveryRetry(owner, epoch)
+    } else {
+        appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner)
         upgrades.cancelDiscoveryRetry()
+    }
+    for (id in candidates) {
+        if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) break
+        readChatUpgrade(id)
     }
 }
 
 private const val INITIAL_DISCOVERY_RETRY_MS = 500L
-private const val MAX_DISCOVERY_RETRY_MS = 300_000L
-private const val MAX_DISCOVERY_RETRY_SHIFT = 10
+private const val MAX_DISCOVERY_RETRY_MS = 30_000L
+private const val MAX_DISCOVERY_RETRY_SHIFT = 6

@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
-import dev.ipf.whitenoise.android.media.sandbox.localStoreTestKey
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
@@ -103,14 +102,21 @@ class ChatUpgradeMigrationTest {
     @Test
     fun notificationSessionRetriesUnavailableInventoryAndFailedMove() =
         runTest {
-            val provider = FailableKeyProvider()
+            val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+            val provider =
+                object : SecureStoreKeyProvider {
+                    @Volatile var available = true
+
+                    override fun secretKey(): javax.crypto.SecretKey {
+                        if (!available) throw java.security.ProviderException("unavailable")
+                        return key
+                    }
+                }
+            ChatUpgradeResources.installKeyProvider(provider)
             try {
-                // Saved by an earlier process, so this one has nothing cached when the key is unavailable.
-                ChatUpgradeResources.installKeyProvider(localStoreTestKey(0))
-                ChatUpgradeResources(appState().appContext).remember(OTHER_ACCOUNT, listOf(old)) { true }
-                ChatUpgradeResources.installKeyProvider(provider)
                 val app = appState()
                 val resources = app.conversationAlertPreferences.resources
+                resources.remember(OTHER_ACCOUNT, listOf(old)) { true }
                 val reads = mutableListOf<String>()
                 provider.available = false
                 app.prepareChatPreferences(OTHER_ACCOUNT, head) { _, id ->
@@ -133,62 +139,6 @@ class ChatUpgradeMigrationTest {
                 }
                 assertEquals(listOf(old, old), reads)
                 assertEquals(setOf(old), resources.predecessors(OTHER_ACCOUNT, head))
-            } finally {
-                installLocalStoreTestKeys()
-            }
-        }
-
-    /** The inventory stays readable from memory when its key fails, but nothing moves before the move is saved. */
-    @Test
-    fun unavailableKeyStopsANewMoveEvenWhenTheInventoryIsInMemory() =
-        runTest {
-            val provider = FailableKeyProvider()
-            ChatUpgradeResources.installKeyProvider(provider)
-            try {
-                val app = appState()
-                val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
-                val resources = app.conversationAlertPreferences.resources
-                resources.remember(ACCOUNT, listOf(old)) { true }
-                app.saveAutoRead(ACCOUNT, old, true)
-
-                provider.available = false
-                assertFalse(app.moveChatPreferences(owner, old, head))
-                assertEquals(mapOf(old to old), resources.entries(ACCOUNT))
-                assertEquals(true, app.autoReadAt(ACCOUNT, old))
-                assertNull(app.autoReadAt(ACCOUNT, head))
-
-                provider.available = true
-                assertTrue(app.moveChatPreferences(owner, old, head))
-                assertEquals(true, app.autoReadAt(ACCOUNT, head))
-                assertTrue(resources.pending(ACCOUNT).isEmpty())
-            } finally {
-                installLocalStoreTestKeys()
-            }
-        }
-
-    /** A move saved earlier may continue without the key, but stays pending until its completion is saved. */
-    @Test
-    fun recordedMoveStaysPendingUntilTheKeyReturns() =
-        runTest {
-            val provider = FailableKeyProvider()
-            ChatUpgradeResources.installKeyProvider(provider)
-            try {
-                val app = appState()
-                val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
-                val resources = app.conversationAlertPreferences.resources
-                app.saveAutoRead(ACCOUNT, old, true)
-                assertEquals(head, resources.begin(ACCOUNT, old, head) { true })
-
-                provider.available = false
-                app.moveChatPreferences(owner, old, head)
-                assertEquals(setOf(old), resources.pending(ACCOUNT))
-                assertEquals(true, app.autoReadAt(ACCOUNT, head))
-
-                provider.available = true
-                app.saveAutoRead(ACCOUNT, head, false)
-                assertTrue(app.moveChatPreferences(owner, old, head))
-                assertEquals(false, app.autoReadAt(ACCOUNT, head))
-                assertTrue(resources.pending(ACCOUNT).isEmpty())
             } finally {
                 installLocalStoreTestKeys()
             }
@@ -422,4 +372,22 @@ class ChatUpgradeMigrationTest {
             assertEquals(setOf(old, head), appState().chatPreferenceIds(ACCOUNT, emptyList()))
             assertTrue(app.chatPreferenceIds(OTHER_ACCOUNT, emptyList()).isEmpty())
         }
+
+    /** Saves [account]'s Read messages aloud choice for chat [group]. */
+    private suspend fun WhiteNoiseAppState.saveAutoRead(
+        account: String,
+        group: String,
+        on: Boolean,
+    ) = saveSetting(TTS_AUTO_READ_SETTING, chatOf(account, group), on).getOrThrow()
+
+    /** [account]'s own Read messages aloud choice for chat [group], or null when it inherits. */
+    private fun WhiteNoiseAppState.autoReadAt(
+        account: String,
+        group: String,
+    ) = scopedSettings.explicit(TTS_AUTO_READ_SETTING, chatOf(account, group))
+
+    private fun WhiteNoiseAppState.chatOf(
+        account: String,
+        group: String,
+    ) = SettingScope.Chat(checkNotNull(settingOwner(account)), group)
 }

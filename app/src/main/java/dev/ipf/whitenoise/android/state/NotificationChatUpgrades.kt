@@ -114,32 +114,17 @@ internal class NotificationChatUpgrades {
 
     @Volatile private var starting: Map<String, ChatUpgradeOwner> = emptyMap()
 
-    /** Counts recorded failures, so that a pass can tell whether one was recorded while it ran. */
-    var discoveryFailures = 0
-        get() = synchronized(pendingDiscoveryRetries) { field }
-        private set
-
     /** Records that cold-start preference discovery hit an unavailable store for [owner] and must retry. */
     fun noteDiscoveryUnavailable(owner: ChatUpgradeOwner) {
-        synchronized(pendingDiscoveryRetries) {
-            pendingDiscoveryRetries[owner.label] = owner
-            discoveryFailures++
-        }
+        synchronized(pendingDiscoveryRetries) { pendingDiscoveryRetries[owner.label] = owner }
     }
 
-    /**
-     * Ends the pending discovery retry for [owner] after a pass that read and saved everything. Returns false and
-     * keeps the retry when a failure was recorded after [failuresBefore], the count from when that pass began.
-     */
-    fun clearDiscoveryRetry(
-        owner: ChatUpgradeOwner,
-        failuresBefore: Int,
-    ): Boolean =
+    /** Clears any pending cold-start discovery retry for [owner] once inventory reads succeed cleanly. */
+    fun clearDiscoveryRetry(owner: ChatUpgradeOwner) {
         synchronized(pendingDiscoveryRetries) {
-            if (discoveryFailures != failuresBefore) return@synchronized false
             if (pendingDiscoveryRetries[owner.label] == owner) pendingDiscoveryRetries.remove(owner.label)
-            true
         }
+    }
 
     /** Whether [currentOwner] still needs a cold-start preference discovery retry after an earlier store failure. */
     fun needsDiscoveryRetry(
