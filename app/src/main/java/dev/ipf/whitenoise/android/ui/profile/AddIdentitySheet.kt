@@ -213,6 +213,7 @@ internal fun AddIdentitySheet(
     }
 }
 
+/** Clears the submitted key and keeps this sheet visible when the saved profile could not open. */
 private fun AddProfileSession.finishIdentityImport(
     context: Context,
     submitted: String,

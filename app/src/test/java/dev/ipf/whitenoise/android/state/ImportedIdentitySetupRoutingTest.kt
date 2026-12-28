@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -197,6 +198,45 @@ class ImportedIdentitySetupRoutingTest {
             } finally {
                 wipe?.cancel()
                 runWithMainLooperPumping { wipe?.join() }
+                runWithMainLooperPumping { fixture.state.accountSetup.close() }
+            }
+        }
+
+    /** The saved nsec receipt is retired if failed startup cleared its runtime without replacing the generation. */
+    @Test
+    fun savedNsecReceiptIsRetiredWhenStartupClearsItsRuntime() = assertSavedReceiptAfterRuntimeClear(amber = false)
+
+    /** Amber stops reconciling its saved receipt when failed startup clears the captured runtime. */
+    @Test
+    fun savedAmberReceiptIsRetiredWhenStartupClearsItsRuntime() = assertSavedReceiptAfterRuntimeClear(amber = true)
+
+    private fun assertSavedReceiptAfterRuntimeClear(amber: Boolean) =
+        runBlocking {
+            lateinit var fixture: Fixture
+            fixture = Fixture(amber, recoveryRequired = false, onLegacyLogin = { fixture.clearRuntime() })
+            val epoch = fixture.state.runtimeGeneration
+            try {
+                val result =
+                    runCatching {
+                        runWithMainLooperPumping {
+                            if (amber) {
+                                fixture.state.loginWithAmber()
+                            } else {
+                                fixture.state.importIdentity("nsec1" + "q".repeat(58))
+                            }
+                        }
+                    }
+                assertTrue(fixture.calls.contains(if (amber) "loginExternalSigner" else "login"))
+                assertNull(fixture.state.marmotOrNull())
+                assertEquals(epoch, fixture.state.runtimeGeneration)
+                assertTrue(
+                    "the saved receipt is cancelled when its runtime disappears",
+                    result.exceptionOrNull() is CancellationException,
+                )
+                assertFalse(fixture.calls.contains("registerExternalSigner"))
+                assertEquals("existing", fixture.state.activeAccountRef)
+                assertNull(fixture.state.transientNotice)
+            } finally {
                 runWithMainLooperPumping { fixture.state.accountSetup.close() }
             }
         }
@@ -455,7 +495,10 @@ class ImportedIdentitySetupRoutingTest {
                         if (acceptNsecSetup) pending else failSuspendedCall(arguments, checkNotNull(nsecSetupFailure))
                     "login" -> imported
                     "loginRecoveringIncompleteSetup" -> imported
-                    "loginExternalSigner" -> imported
+                    "loginExternalSigner" -> {
+                        onLegacyLogin?.invoke()
+                        imported
+                    }
                     "registerExternalSigner" -> {
                         val signer = arguments?.get(1) as dev.ipf.marmotkit.ExternalAccountSignerFfi
                         registeredSigners += (arguments.first() as String) to signer.publicKey()
@@ -518,6 +561,14 @@ class ImportedIdentitySetupRoutingTest {
             // Amber reports a key in another encoding, which the runtime normalizes to the account's hex key.
             state.amberPublicKeyRequest = { AmberPublicKeyResult("npub1reported", Nip55.AMBER_PACKAGE) }
             setPhase(AppPhase.Ready)
+        }
+
+        /** Models the same-generation runtime loss after a saved receipt, without starting another native runtime. */
+        fun clearRuntime() {
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, null)
         }
 
         /** Waits until the mounted setup has run its checks once, by either native call. */

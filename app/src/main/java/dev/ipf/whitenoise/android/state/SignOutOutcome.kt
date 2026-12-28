@@ -54,6 +54,7 @@ internal suspend fun WhiteNoiseAppState.activateSignOutSuccessor(
     ownerIsCurrent: () -> Boolean,
     onActivated: () -> Unit,
 ): AccountSessionActivationReceipt? {
+    /** Attempts the successor under the current sign-out selection and captures a refusal for one retry. */
     suspend fun activate(
         label: String,
         selection: Long,

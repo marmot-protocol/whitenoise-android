@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
@@ -110,6 +111,25 @@ class AddProfileSessionTest {
         val current = old.copy(diagnosticReport = "operation=IDENTITY_CREATE", copyable = true)
         session.recordNativeFeedback(OnboardingAction.Creating, old, current, null, null)
         assertEquals(current, session.feedback)
+    }
+
+    /** The modal mirrors only the current Amber attempt's saved-profile result as a non-copyable notice. */
+    @Test fun nativeAmberSavedProfileShowsOnlyFreshFeedback() {
+        val session = AddProfileSession({ true }, {})
+        session.begin(OnboardingAction.AmberLogin)
+        val title = AppText.Resource(R.string.sign_in_profile_saved_not_opened)
+        val previous = TransientNotice(1L, title)
+        session.recordNativeFeedback(OnboardingAction.AmberLogin, null, null, previous, previous)
+        assertEquals(null, session.feedback)
+        val unrelated = TransientNotice(2L, AppText.Resource(R.string.toast_identity_imported))
+        session.recordNativeFeedback(OnboardingAction.AmberLogin, null, null, previous, unrelated)
+        assertEquals(null, session.feedback)
+        session.recordNativeFeedback(OnboardingAction.AmberLogin, null, null, previous, previous.copy(id = 3L))
+        assertEquals(
+            "saved feedback appears in Add Profile",
+            ToastMessage(title, tier = NoticeTier.Confirmation),
+            session.feedback,
+        )
     }
 
     /** The native Amber cancellation notice stays a cancellation, without fabricated login or recovery success. */

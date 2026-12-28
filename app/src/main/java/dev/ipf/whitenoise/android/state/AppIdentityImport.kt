@@ -271,7 +271,8 @@ internal class AppIdentityImport(
         expectedEpoch: Int,
         expectedSelection: Long? = null,
     ): IdentityImportOutcome {
-        val ownsRuntime = { host.runtimeGeneration == expectedEpoch && host.marmot() === expectedRuntime }
+        val runtime = requireImportRuntime(expectedRuntime)
+        val ownsRuntime = { host.runtimeGeneration == expectedEpoch && host.marmotOrNull() === runtime }
         host.withAccountLifetime {
             if (!ownsRuntime()) throw CancellationException("Import runtime was replaced")
             host.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
@@ -302,6 +303,7 @@ internal class AppIdentityImport(
         return IdentityImportOutcome.Success
     }
 
+    /** Retires a superseded receipt before it can announce saved or opened feedback. */
     private fun requireCurrentImportSelection(
         selection: Long?,
         runtimeCurrent: Boolean = true,
@@ -342,7 +344,7 @@ internal class AppIdentityImport(
             fun requireRuntime() {
                 if (
                     host.runtimeGeneration != epoch ||
-                    host.marmot() !== runtime ||
+                    host.marmotOrNull() !== runtime ||
                     !host.accountSession.handoff.isCurrent(selection)
                 ) {
                     throw CancellationException("Amber owner was replaced")

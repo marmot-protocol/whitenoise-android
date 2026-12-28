@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +22,6 @@ import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
 import dev.ipf.whitenoise.android.state.signOutHandoverPending
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
-import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFlow
@@ -298,16 +296,6 @@ internal fun importIdentityErrorRes(identity: String): Int =
         // plaintext keys only, so an encrypted backup reads as import-failed.
         IdentityEntryInput.Kind.EncryptedSecretKey -> R.string.identity_entry_error_import_failed
     }
-
-private fun finishOnboardingIdentityImport(
-    context: Context,
-    field: SignInFieldState,
-    step: SignInStep,
-): Int? {
-    clearSensitiveClipboard(context)
-    field.replaceText("")
-    return if (step == SignInStep.SavedNotOpened) SignInStep.SavedNotOpened.messageRes else null
-}
 
 /** What the sign-in surface should do once the engine has answered. */
 internal sealed interface SignInStep {

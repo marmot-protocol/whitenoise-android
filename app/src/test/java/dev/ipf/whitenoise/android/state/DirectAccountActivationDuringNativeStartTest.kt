@@ -117,11 +117,8 @@ internal class DirectAccountActivationDuringNativeStartTest : StoredChatsBeforeN
         withOneFailingInventoryRead({ importIdentity(identity) }, importProfile = true) { result ->
             assertEquals("the previous profile stays open", SELF, activeAccountRef)
             assertTrue("native saved the imported profile", accounts.any { it.label == OTHER })
-            assertFalse("saving the profile is not an import failure", result == IdentityImportOutcome.Failed)
-            assertFalse(
-                "the sheet must not report a completed sign-in",
-                signInStepFor(result, identity) == SignInStep.SignedIn,
-            )
+            assertEquals(IdentityImportOutcome.SavedNotOpened, result)
+            assertEquals(SignInStep.SavedNotOpened, signInStepFor(result, identity))
         }
     }
 

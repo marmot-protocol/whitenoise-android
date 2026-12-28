@@ -9,10 +9,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -71,15 +69,10 @@ internal fun SignInContent(
     val field = signInField ?: remember { SignInFieldState(identity) }
     val key = field.key
     val changed by rememberUpdatedState(onIdentityChange)
-    var lastReportedKey by remember(key) { mutableStateOf(key.text.toString()) }
 
     /** Reports a key edit once per distinct value. */
     fun reportKeyEdit(value: String) {
-        field.discardPasteForDifferentValue(value)
-        if (value != lastReportedKey) {
-            lastReportedKey = value
-            changed(value)
-        }
+        if (field.consumeEdit(value)) changed(value)
     }
     if (signInField == null) {
         LaunchedEffect(identity) {

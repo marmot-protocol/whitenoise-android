@@ -112,7 +112,12 @@ class AccountSetupRecoveryTest {
     @Test
     fun importedIdentityActivationChecksItsRuntime() {
         val import = mainSource("state/AppIdentityImport.kt")
-        assertTrue("AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime)" in import)
+        val runtimeGuard =
+            Regex("""AccountSessionActivationRequest\(\s*summary\.label,\s*shouldActivate = ownsRuntime[,)]""")
+        assertTrue(
+            "The import activation request uses the runtime ownership check",
+            runtimeGuard.containsMatchIn(import),
+        )
     }
 
     /** The one-call recovery keeps MDK's standalone reset API out of the app. */
