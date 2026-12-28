@@ -1511,11 +1511,11 @@ that class is still loading. Before reading the list and before each class,
 `ScreenClassPreloader` checks whether to stop. A rotation does not stop it.
 Preloading also ends without a crash when the process runs out of memory (a
 `VirtualMachineError`). The app starts normally if the thread cannot be created.
-Any other failure skips only that class.
-`ScreenClassPreloader` does nothing on low-RAM devices. A process started by a
-push, a tile, a receiver, or a widget loads nothing until one of these two
-activities starts. The notification profile tile opens the main activity to ask
-for the app lock, so preloading starts then too.
+If Android refuses the low priority, nothing is loaded. Any other failure skips
+only that class. On low-RAM devices `ScreenClassPreloader` does not start a
+thread. A process started by a push, a tile, a receiver, or a widget loads
+nothing until one of these two activities starts. The notification profile tile
+opens the main activity to ask for the app lock, so preloading starts then too.
 
 It calls `Class.forName(name, true, loader)` to load, link, verify, and
 initialize each class, so the main thread has nothing left to do for it. Loading

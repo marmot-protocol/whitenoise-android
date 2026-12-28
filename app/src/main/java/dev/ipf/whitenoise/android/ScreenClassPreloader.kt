@@ -48,25 +48,25 @@ internal class ScreenClassPreloader(
     }
 }
 
-/** Reads the packaged list on a background-priority thread. Without R8 there is no list, and the thread just ends. */
+/**
+ * Reads the packaged list on a background-priority thread. Without R8 there is no list, and the thread just ends.
+ * Low-RAM devices start no thread.
+ */
 @Suppress("MissingUseCall") // The reader of the stream closes it.
 internal fun screenClassPreloader(
     context: Context,
+    lowerPriority: () -> Unit = { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) },
     openList: () -> InputStream = { context.assets.open(SCREEN_CLASSES_ASSET) },
 ) = ScreenClassPreloader(
-    readNames = {
-        if (context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != false) {
-            emptyList()
-        } else {
-            openList().bufferedReader().use { it.readLines() }
-        }
-    },
+    readNames = { openList().bufferedReader().use { it.readLines() } },
     // Initializing completes the work that Main would do. The list has no class with code to run for it.
     load = { name -> Class.forName(name, true, context.classLoader) },
     launch = { work ->
-        thread(name = "wn-screen-classes") {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-            work()
+        if (context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == false) {
+            thread(name = "wn-screen-classes") {
+                // At normal priority the work would compete with the first screen, so it is skipped instead.
+                if (runCatching(lowerPriority).isSuccess) work()
+            }
         }
     },
 )

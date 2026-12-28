@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +19,8 @@ import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private const val WAIT_SECONDS = 10L
 
@@ -202,14 +205,40 @@ class ScreenClassPreloaderTest {
         assertTrue(probeInitialized)
     }
 
-    /** Memory matters more than the first frame there. */
+    /** Memory matters more than the first frame there, so not even the thread starts. */
     @Test
-    fun lowRamDevicesLoadNothing() {
+    fun lowRamDevicesStartNoThread() {
         val context = RecordingContext()
         shadowOf(context.getSystemService(ActivityManager::class.java)).setIsLowRamDevice(true)
-        screenClassPreloader(context) { "kotlin.Pair".byteInputStream() }
+        val started = AtomicBoolean()
+        screenClassPreloader(context, lowerPriority = { started.set(true) }) { "kotlin.Pair".byteInputStream() }
             .onForegroundChanged(foreground = true, changingConfigurations = false)
         joinWorker()
+        assertFalse(started.get())
+        assertEquals(emptyList<String>(), context.requested.toList())
+    }
+
+    /** A failure on the running thread would otherwise end the app. */
+    @Test
+    fun aRefusedPriorityLoadsNothingAndDoesNotCrash() {
+        val context = RecordingContext()
+        val crash = AtomicReference<Throwable>()
+        val refused = CountDownLatch(1)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, failure -> crash.set(failure) }
+        try {
+            val refuse = {
+                refused.countDown()
+                throw SecurityException("priority")
+            }
+            screenClassPreloader(context, lowerPriority = refuse) { "kotlin.Pair".byteInputStream() }
+                .onForegroundChanged(foreground = true, changingConfigurations = false)
+            assertTrue(refused.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            joinWorker()
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+        assertNull(crash.get())
         assertEquals(emptyList<String>(), context.requested.toList())
     }
 
