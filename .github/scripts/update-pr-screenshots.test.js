@@ -230,14 +230,14 @@ test('replaces the generated section without changing surrounding text', () => {
 })
 
 /** Run the large PR path with separate merge-base and target commits. */
-async function largeComparison(before, after, truncated = false) {
+async function renderComparison(before, after, { truncated = false, listed } = {}) {
   const updates = []
   const failures = []
   const github = {
-    paginate: async () => assert.fail('listFiles cannot return this diff'),
+    paginate: async () => listed ?? assert.fail('listFiles cannot return this diff'),
     rest: {
       pulls: {
-        get: async () => ({ data: { ...pr, changed_files: 6511, number: 42, body: 'Release' } }),
+        get: async () => ({ data: { ...pr, changed_files: listed?.length ?? 6511, number: 42, body: 'Release' } }),
         update: async request => updates.push(request.body),
       },
       repos: {
@@ -276,7 +276,7 @@ async function largeComparison(before, after, truncated = false) {
 test('large releases compare the merge base to the head and show only changed baselines', async () => {
   const screen = 'app/src/test/snapshots/settings.png'
   const kept = 'app/src/test/snapshots/unchanged.png'
-  const { body, failures } = await largeComparison(
+  const { body, failures } = await renderComparison(
     { [screen]: 'old', [kept]: 'same' },
     { [screen]: 'new', [kept]: 'same' },
   )
@@ -288,30 +288,30 @@ test('large releases compare the merge base to the head and show only changed ba
 })
 
 test('large releases with only removed baselines still fail coverage', async () => {
-  const { failures, body } = await largeComparison({ 'app/src/test/snapshots/gone.png': 'old' }, {})
+  const { failures, body } = await renderComparison({ 'app/src/test/snapshots/gone.png': 'old' }, {})
   assert.match(body, /gone\.png/)
   assert.equal(failures.length, 1)
 })
 
 test('incomplete tree metadata cannot pass the large PR check', async () => {
-  await assert.rejects(largeComparison({}, {}, true), /truncated/i)
+  await assert.rejects(renderComparison({}, {}, { truncated: true }), /truncated/i)
 })
 
 test('large releases still detect UI changes beyond the file limit without counting unchanged PNGs', async () => {
   const before = { 'app/src/test/snapshots/same.png': 'unchanged' }
-  const { failures } = await largeComparison(before, { ...before, 'app/src/main/res/values/strings.xml': 'new' })
+  const { failures } = await renderComparison(before, { ...before, 'app/src/main/res/values/strings.xml': 'new' })
   assert.equal(failures.length, 1)
 })
 
 test('large documentation changes do not require a screenshot', async () => {
-  const { failures } = await largeComparison({}, { 'docs/guide.md': 'new' })
+  const { failures } = await renderComparison({}, { 'docs/guide.md': 'new' })
   assert.deepEqual(failures, [])
 })
 
 test('the full overflow list includes removals and links to the run summary', async () => {
   const prefix = 'app/src/test/snapshots/'
   const after = Object.fromEntries(Array.from({ length: 1200 }, (_, i) => [prefix + 'screen_' + i + '.png', 'new']))
-  const { body, summary } = await largeComparison({ [prefix + 'gone.png']: 'old' }, after)
+  const { body, summary } = await renderComparison({ [prefix + 'gone.png']: 'old' }, after)
   assert.doesNotMatch(body, /Files changed/)
   assert.match(body, /marmot\/base\/actions\/runs\/345/)
   assert.match(body, /common-sha.*head-sha/)
@@ -323,8 +323,20 @@ test('the full overflow list includes removals and links to the run summary', as
 test('a list larger than the step summary keeps the exact local comparison without a dead link', async () => {
   const after = Object.fromEntries(Array.from({ length: 5000 }, (_, i) =>
     ['app/src/test/snapshots/' + 'x'.repeat(210) + i + '.png', 'new']))
-  const { body, summary } = await largeComparison({}, after)
+  const { body, summary } = await renderComparison({}, after)
   assert.equal(summary, '')
   assert.doesNotMatch(body, /actions\/runs|Files changed/)
   assert.match(body, /git diff --name-status --no-renames common-sha\.\.\.head-sha/)
+})
+
+test('a small PR uses the merge base for the original image after a rename', async () => {
+  const listed = [{
+    filename: 'app/src/test/snapshots/new.png',
+    previous_filename: 'app/src/test/snapshots/old.png',
+    status: 'renamed',
+  }]
+  const { body } = await renderComparison({}, {}, { listed })
+  assert.match(body, /common-sha\/app\/src\/test\/snapshots\/old\.png/)
+  assert.match(body, /head-sha\/app\/src\/test\/snapshots\/new\.png/)
+  assert.doesNotMatch(body, /base-sha/)
 })

@@ -121,13 +121,17 @@ function replaceSection(body, section) {
  * immutable metadata without checking out PR code in pull_request_target.
  */
 async function visualFiles(github, repo, pr) {
-  if ((pr.changed_files ?? 0) < 3000) {
-    const files = await github.paginate(github.rest.pulls.listFiles, {
+  const large = pr.changed_files >= 3000
+  let files = []
+  if (!large) {
+    files = await github.paginate(github.rest.pulls.listFiles, {
       ...repo,
       pull_number: pr.number,
       per_page: 100,
     })
-    return { files, beforeSha: pr.base.sha }
+    if (!files.some(file => file.filename.startsWith(SNAPSHOT_PREFIX) && file.filename.endsWith('.png'))) {
+      return { files }
+    }
   }
 
   const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
@@ -135,6 +139,9 @@ async function visualFiles(github, repo, pr) {
     basehead: `${pr.base.sha}...${pr.head.sha}`,
     per_page: 1,
   })
+  const beforeSha = comparison.merge_base_commit.sha
+  if (!large) return { files, beforeSha }
+
   const { data: head } = await github.rest.git.getCommit({ ...repo, commit_sha: pr.head.sha })
 
   /** A partial tree could incorrectly report existing baselines as removed. */
@@ -148,7 +155,6 @@ async function visualFiles(github, repo, pr) {
 
   const before = await index(comparison.merge_base_commit.commit.tree.sha)
   const after = await index(head.tree.sha)
-  const files = []
   for (const [filename, sha] of after) {
     if (before.get(filename) !== sha) {
       files.push({ filename, status: before.has(filename) ? 'modified' : 'added' })
@@ -157,7 +163,7 @@ async function visualFiles(github, repo, pr) {
   for (const filename of before.keys()) {
     if (!after.has(filename)) files.push({ filename, status: 'removed' })
   }
-  return { files, beforeSha: comparison.merge_base_commit.sha }
+  return { files, beforeSha }
 }
 
 /** Put long lists in the run summary, with filenames treated as literal text. */
