@@ -57,6 +57,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutRouter
+import dev.ipf.whitenoise.android.ui.keyboard.installHardwareShortcuts
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
@@ -98,7 +100,40 @@ class ConversationDragSelectionPopupAndroidTest {
 
     /** A secondary mouse click opens the real window for the clicked message. */
     @Test
-    fun rightClickOpensActionsForTheClickedMessage() {
+    fun rightClickOpensActionsForTheClickedMessage() =
+        withMouseActionConversation { target ->
+            val targetText = composeRule.onNodeWithText("Second message", useUnmergedTree = true)
+            targetText.assertIsDisplayed().performMouseInput { click() }
+            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+            targetText.performMouseInput { rightClick() }
+            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+            val inOverlay = hasAnyAncestor(hasTestTag(FOCUSED_OVERLAY_FRAME_TEST_TAG))
+            composeRule
+                .onNode(inOverlay and hasContentDescription("Second message", substring = true))
+                .assertIsDisplayed()
+            composeRule
+                .onNode(inOverlay and hasContentDescription("First message", substring = true))
+                .assertDoesNotExist()
+            saveScreenshot("secondary-click-message-actions")
+            assertOtherMessageHasNoSecondaryMenuWhileSelectingText(target.messageIdHex)
+        }
+
+    /** Android reports an inserted primary press through generic motion even when the pointer stays still. */
+    @Test
+    fun stationaryMouseChordDoesNotOpenMessageActions() =
+        withMouseActionConversation {
+            val target = composeRule.onNodeWithText("Second message", useUnmergedTree = true).assertIsDisplayed()
+            val point = target.fetchSemanticsNode().boundsInWindow.center
+            val window = composeRule.activity.window
+            composeRule.runOnUiThread { dispatchStationarySecondaryClick(window, point, chord = true) }
+            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+
+            composeRule.runOnUiThread { dispatchStationarySecondaryClick(window, point, chord = false) }
+            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+        }
+
+    /** Hosts a loaded conversation behind the same window input callback as the app's Activity. */
+    private fun withMouseActionConversation(check: (TimelineMessageRecordFfi) -> Unit) {
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
         val previous = timelineRecord("7".repeat(64), 1uL, "First message")
@@ -114,8 +149,11 @@ class ConversationDragSelectionPopupAndroidTest {
                 initialMemberSnapshot = members,
                 startOnConstruction = false,
             )
+        val window = composeRule.activity.window
+        val originalCallback = window.callback
         try {
             composeRule.runOnUiThread {
+                installHardwareShortcuts(window, HardwareShortcutRouter())
                 runBlocking { controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true) }
                 controller.markAuthoritativeTimelinePublishedForTest()
             }
@@ -130,22 +168,9 @@ class ConversationDragSelectionPopupAndroidTest {
                 }
             }
 
-            val targetText = composeRule.onNodeWithText("Second message", useUnmergedTree = true)
-            targetText.assertIsDisplayed().performMouseInput { click() }
-            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
-            targetText.performMouseInput { rightClick() }
-            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
-            val inOverlay = hasAnyAncestor(hasTestTag(FOCUSED_OVERLAY_FRAME_TEST_TAG))
-            composeRule
-                .onNode(inOverlay and hasContentDescription("Second message", substring = true))
-                .assertIsDisplayed()
-            composeRule
-                .onNode(inOverlay and hasContentDescription("First message", substring = true))
-                .assertDoesNotExist()
-            saveScreenshot("secondary-click-message-actions")
-            assertOtherMessageHasNoSecondaryMenuWhileSelectingText(target.messageIdHex)
+            check(target)
         } finally {
-            retireController(controller, originalCallback = null)
+            retireController(controller, originalCallback)
         }
     }
 

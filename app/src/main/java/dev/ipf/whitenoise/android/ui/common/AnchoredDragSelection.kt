@@ -22,6 +22,8 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
+import dev.ipf.whitenoise.android.ui.keyboard.MouseButtonChords
+import dev.ipf.whitenoise.android.ui.keyboard.currentMouseButtonChords
 import kotlin.math.abs
 
 /** A visible lazy-list item expressed in the list's local coordinate space. */
@@ -34,6 +36,7 @@ internal data class DragSelectionVisibleItem<T>(
 private data class SecondaryClickAction(
     val accepts: () -> Boolean,
     val onClick: () -> Unit,
+    val mouseButtonChords: MouseButtonChords?,
 )
 
 /**
@@ -151,8 +154,7 @@ internal fun Modifier.longPressOrVerticalDrag(
     val currentDrag by rememberUpdatedState(onDrag)
     val currentDragEnd by rememberUpdatedState(onDragEnd)
     val currentGestureCancel by rememberUpdatedState(onGestureCancel)
-    val currentSecondaryClick =
-        rememberUpdatedState(onSecondaryClick?.let { SecondaryClickAction(acceptsSecondaryClick, it) })
+    val currentSecondaryClick = rememberSecondaryClickAction(onSecondaryClick, acceptsSecondaryClick)
     val pinnableContainer = LocalPinnableContainer.current
     return pointerInputWhile(acceptsInput, pinnableContainer) {
         awaitEachGesture {
@@ -248,6 +250,16 @@ internal fun Modifier.longPressOrVerticalDrag(
     }
 }
 
+/** Supplies the current secondary action and its native input observer only to opted-in rows. */
+@Composable
+private fun rememberSecondaryClickAction(
+    onClick: (() -> Unit)?,
+    accepts: () -> Boolean,
+): State<SecondaryClickAction?> {
+    val action = onClick?.let { SecondaryClickAction(accepts, it, currentMouseButtonChords()) }
+    return rememberUpdatedState(action)
+}
+
 /** Routes secondary mouse presses separately, then preserves the ordinary hold path for primary input. */
 private suspend fun AwaitPointerEventScope.awaitHeldPointer(
     enabled: State<Boolean>,
@@ -282,8 +294,15 @@ private suspend fun AwaitPointerEventScope.handleSecondaryClick(
 ) {
     if (down.isConsumed || !enabled.value || acceptsInput?.invoke() == false) return
     val acceptedAtPress = action.value?.accepts?.invoke() == true
-    val clicked = consumeSecondaryClick(down)
-    if (!clicked || !acceptedAtPress) return
+    val mouseButtonChords = action.value?.mouseButtonChords
+    val trackedPress = currentEvent.motionEvent?.let { mouseButtonChords?.begin(it) }
+    val clicked =
+        try {
+            consumeSecondaryClick(down)
+        } finally {
+            mouseButtonChords?.finish(trackedPress)
+        }
+    if (!clicked || !acceptedAtPress || trackedPress?.interrupted == true) return
     if (!enabled.value || acceptsInput?.invoke() == false) return
     action.value?.let { if (it.accepts()) it.onClick() }
 }
