@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -133,17 +134,46 @@ class ConversationDragSelectionPopupAndroidTest {
         assertStationaryMouseChord(protectedWindow = true)
     }
 
-    /** Rejects a stationary chord and checks a standalone secondary click on the same row. */
+    /** Rejects both mouse-button orders and a wheel chord while preserving standalone inputs. */
     private fun assertStationaryMouseChord(protectedWindow: Boolean) =
         withMouseActionConversation(protectedWindow = protectedWindow) {
             val target = composeRule.onNodeWithText("Second message", useUnmergedTree = true).assertIsDisplayed()
             val point = target.fetchSemanticsNode().boundsInWindow.center
-            val window = composeRule.activity.window
-            composeRule.runOnUiThread { dispatchStationarySecondaryClick(window, point, chord = true) }
-            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
-
-            composeRule.runOnUiThread { dispatchStationarySecondaryClick(window, point, chord = false) }
-            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+            val mouse = StationaryMousePress(composeRule.activity.window, point)
+            val menu = composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG)
+            val primary = MotionEvent.BUTTON_PRIMARY
+            val secondary = MotionEvent.BUTTON_SECONDARY
+            val wheel = MotionEvent.BUTTON_TERTIARY
+            val pastHoldThreshold = ViewConfiguration.getLongPressTimeout() + 100L
+            for ((first, second) in listOf(primary to secondary, secondary to primary, secondary to wheel)) {
+                composeRule.runOnUiThread {
+                    mouse.press(first)
+                    mouse.press(second)
+                }
+                try {
+                    composeRule.mainClock.advanceTimeBy(pastHoldThreshold)
+                    menu.assertDoesNotExist()
+                } finally {
+                    composeRule.runOnUiThread {
+                        mouse.release(first)
+                        mouse.release(second)
+                    }
+                }
+                menu.assertDoesNotExist()
+            }
+            composeRule.runOnUiThread { mouse.press(primary) }
+            composeRule.mainClock.advanceTimeBy(pastHoldThreshold)
+            menu.assertIsDisplayed()
+            composeRule.runOnUiThread { mouse.release(primary) }
+            val label = composeRule.activity.getString(R.string.close)
+            val close = menu.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }
+            composeRule.runOnIdle { assertTrue(close.action()) }
+            menu.assertDoesNotExist()
+            composeRule.runOnUiThread {
+                mouse.press(secondary)
+                mouse.release(secondary)
+            }
+            menu.assertIsDisplayed()
         }
 
     /** Hosts a loaded conversation behind the same window input callback as the app's Activity. */

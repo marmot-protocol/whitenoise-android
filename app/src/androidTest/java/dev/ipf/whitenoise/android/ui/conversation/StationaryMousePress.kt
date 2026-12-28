@@ -7,19 +7,33 @@ import android.view.Window
 import androidx.compose.ui.geometry.Offset
 
 /** Sends the touchpad button sequence through the window without injecting an intervening MOVE. */
-internal fun dispatchStationarySecondaryClick(
-    window: Window,
-    point: Offset,
-    chord: Boolean,
+internal class StationaryMousePress(
+    private val window: Window,
+    private val point: Offset,
 ) {
-    val callback = window.callback
-    val downTime = SystemClock.uptimeMillis()
-    val secondary = MotionEvent.BUTTON_SECONDARY
+    private var downTime = 0L
+    private var buttons = 0
 
-    fun dispatch(
-        action: Int,
-        buttons: Int,
-    ) {
+    /** Starts a stream on the first button and reports subsequent buttons as generic motion only. */
+    fun press(button: Int) {
+        val first = buttons == 0
+        buttons = buttons or button
+        if (first) {
+            downTime = SystemClock.uptimeMillis()
+            dispatch(MotionEvent.ACTION_DOWN)
+        }
+        dispatch(MotionEvent.ACTION_BUTTON_PRESS)
+    }
+
+    /** Android ends the touch stream only when the last button is released. */
+    fun release(button: Int) {
+        buttons = buttons and button.inv()
+        dispatch(MotionEvent.ACTION_BUTTON_RELEASE)
+        if (buttons == 0) dispatch(MotionEvent.ACTION_UP)
+    }
+
+    private fun dispatch(action: Int) {
+        val callback = window.callback
         val properties =
             MotionEvent.PointerProperties().apply {
                 id = 0
@@ -58,13 +72,4 @@ internal fun dispatchStationarySecondaryClick(
             event.recycle()
         }
     }
-
-    dispatch(MotionEvent.ACTION_DOWN, secondary)
-    dispatch(MotionEvent.ACTION_BUTTON_PRESS, secondary)
-    if (chord) {
-        dispatch(MotionEvent.ACTION_BUTTON_PRESS, secondary or MotionEvent.BUTTON_PRIMARY)
-        dispatch(MotionEvent.ACTION_BUTTON_RELEASE, secondary)
-    }
-    dispatch(MotionEvent.ACTION_BUTTON_RELEASE, 0)
-    dispatch(MotionEvent.ACTION_UP, 0)
 }

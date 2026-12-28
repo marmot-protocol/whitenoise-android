@@ -13,17 +13,32 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class MouseButtonChordsTest {
-    /** Only a button press with both buttons down interrupts a tracked secondary press. */
+    /** A second button press interrupts a tracked secondary press, including the wheel button. */
     @Test
     fun matchingTwoButtonPressInterruptsSecondaryClick() {
         val chords = MouseButtonChords()
         val press = chords.beginSecondaryPress()
 
         chords.reportButtonEvent(buttons = MotionEvent.BUTTON_SECONDARY)
-        chords.reportButtonEvent(buttons = MotionEvent.BUTTON_PRIMARY)
         chords.reportButtonEvent(action = MotionEvent.ACTION_BUTTON_RELEASE)
         assertFalse(press.interrupted)
 
+        chords.reportButtonEvent()
+        assertTrue(press.interrupted)
+
+        val wheelChord = chords.beginSecondaryPress()
+        chords.reportButtonEvent(buttons = MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY)
+        assertTrue(wheelChord.interrupted)
+    }
+
+    /** A secondary press interrupts a pending primary hold. */
+    @Test
+    fun matchingSecondaryPressInterruptsPrimaryHold() {
+        val chords = MouseButtonChords()
+        val press = withMouseEvent(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, 3, 100L, chords::begin)
+
+        chords.reportButtonEvent(buttons = MotionEvent.BUTTON_PRIMARY)
+        assertFalse(press.interrupted)
         chords.reportButtonEvent()
         assertTrue(press.interrupted)
     }

@@ -965,9 +965,8 @@ internal fun MessageBubble(
                         // long-press — which is why long-press did nothing on a
                         // media bubble while it worked on a text bubble (#262).
                         // A quick tap still reaches the child's viewer/player.
-                        // Once held, ordinary message actions open at the platform
-                        // threshold while a vertical drag dismisses them and
-                        // switches to anchored batch selection. Markdown links
+                        // At the hold threshold, actions open. A vertical drag
+                        // dismisses them and starts anchored selection. Markdown links
                         // keep their copy-on-release routing. Horizontal motion
                         // remains available to swipe-to-reply above. Batch/text selection
                         // own the row, and a tombstone stays actionable only when its local
@@ -1095,6 +1094,7 @@ internal fun MessageBubble(
                                     !textSelectionMode &&
                                     (canSpeakAloud || canEditMessage || shortcut != null),
                             owner = listOf(swipeOwner, swipeGroup, shortcut),
+                            secondaryClickOpensActions = true,
                             allowConsumedTapAt = { position ->
                                 pressState.rowCoordinates[0]
                                     ?.localToWindow(position)
