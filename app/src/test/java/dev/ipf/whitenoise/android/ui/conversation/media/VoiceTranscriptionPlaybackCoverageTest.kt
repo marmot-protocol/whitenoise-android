@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -494,6 +495,10 @@ class VoiceTranscriptionPlaybackCoverageTest {
         assertEquals(0, runtime.materializationAttempts.get())
 
         requestFromMenu()
+        val guidance = context.getString(R.string.audio_transcription_provider_missing)
+        composeRule.waitUntil(WAIT_MS) {
+            !toggle.working && composeRule.onAllNodesWithText(guidance).fetchSemanticsNodes().isNotEmpty()
+        }
         assertFailureShown(R.string.audio_transcription_provider_missing)
         assertEquals(1, runtime.materializationAttempts.get())
     }

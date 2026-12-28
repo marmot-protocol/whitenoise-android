@@ -318,7 +318,7 @@ class ConversationVisibleReadObserverTest {
             }
             installObserver(state, controller, ReadLifecycleOwner()) { observing }
             activate(state, row.groupIdHex)
-            awaitObserverCondition { anchorStarted.isCompleted }
+            awaitObserverCondition { anchorStarted.isCompleted && fixture.markReadCalls.get() > 0 }
             assertEquals(1, fixture.markReadCalls.get())
             composeRule.runOnIdle {
                 state.setAppInForeground(false)
