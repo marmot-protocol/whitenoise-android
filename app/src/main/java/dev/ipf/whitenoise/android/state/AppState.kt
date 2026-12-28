@@ -1108,7 +1108,7 @@ class WhiteNoiseAppState private constructor(
                     override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
 
                     override suspend fun activateAccountSession(request: AccountSessionActivationRequest) =
-                        this@WhiteNoiseAppState.activateAccountSession(request)
+                        this@WhiteNoiseAppState.activateAccountSession(withStoredStartupSwitchPublication(request))
 
                     override suspend fun refreshLocalNotificationSettings() = this@WhiteNoiseAppState.refreshLocalNotificationSettings()
 
@@ -3383,7 +3383,7 @@ class WhiteNoiseAppState private constructor(
             withContext(NonCancellable) {
                 runCatching {
                     owned.successor?.let { next ->
-                        val request = AccountSessionActivationRequest(next, openPendingSetup = false)
+                        val request = signOutSuccessorRequest(next)
                         accountSession.activateAfterSignOutIfCurrent(
                             owned.selectionGeneration,
                             request,

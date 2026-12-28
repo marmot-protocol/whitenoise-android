@@ -251,6 +251,14 @@ internal fun WhiteNoiseAppState.storedStartupSwitchPublication(label: String): A
     return StartupAccountPublication(this, target, ownsStartupInventory = false)
 }
 
+/** Applies stored-start validation to requests that bypass [WhiteNoiseAppState.setActiveAccount]. */
+internal fun WhiteNoiseAppState.withStoredStartupSwitchPublication(request: AccountSessionActivationRequest) =
+    request.copy(publication = storedStartupSwitchPublication(request.label))
+
+/** An automatic successor cannot open account setup in place of its chat list. */
+internal fun WhiteNoiseAppState.signOutSuccessorRequest(label: String): AccountSessionActivationRequest =
+    withStoredStartupSwitchPublication(AccountSessionActivationRequest(label, openPendingSetup = false))
+
 /** Refreshes inventory after native start and keeps a prepared projection only for the same eligible account. */
 private class StartupAccountPublication(
     private val appState: WhiteNoiseAppState,
@@ -299,8 +307,12 @@ private class StartupAccountPublication(
     private suspend fun refreshSwitchInventory(): Boolean {
         val runtime = appState.marmotOrNull() ?: return false
         if (appState.nativeStart.result().isFailure || appState.marmotOrNull() !== runtime) return false
-        appState.refreshUntilAccountSnapshotAccepted()
-        return appState.marmotOrNull() === runtime
+        return runCatchingException {
+            appState.refreshUntilAccountSnapshotAccepted()
+            appState.marmotOrNull() === runtime
+        }.onFailure { failure ->
+            appStateDebug(failure) { "post-start switch account refresh failed" }
+        }.getOrDefault(false)
     }
 }
 
