@@ -1510,10 +1510,12 @@ loaded finishes. The remaining work does not run even if the user returns while
 that class is still loading. Before reading the list and before each class,
 `ScreenClassPreloader` checks whether to stop. A rotation does not stop it.
 Preloading also ends without a crash when the process runs out of memory (a
-`VirtualMachineError`). Any other failure skips only that class.
+`VirtualMachineError`). The app starts normally if the thread cannot be created.
+Any other failure skips only that class.
 `ScreenClassPreloader` does nothing on low-RAM devices. A process started by a
-push, a tile, a receiver, or a widget loads nothing until the user opens the
-app.
+push, a tile, a receiver, or a widget loads nothing until one of these two
+activities starts. The notification profile tile opens the main activity to ask
+for the app lock, so preloading starts then too.
 
 It calls `Class.forName(name, true, loader)` to load, link, verify, and
 initialize each class, so the main thread has nothing left to do for it. Loading
@@ -1521,10 +1523,13 @@ without linking and initializing saved clearly less of the first chat's frame on
 an emulator.
 
 Initializing a class runs its static initializer, so the class list leaves out
-every class that has or inherits one. It also leaves out every class that
-inherits from an Android class, whose initializer is unknown at build time. No
-code from the app or its libraries runs on the background thread. About 8,200 of
-the profile's 11,100 classes remain. The main thread loads and initializes the
+every class that has or inherits one from the app or its libraries. It also
+leaves out every class that inherits from an Android class, whose initializer is
+unknown at build time and could depend on the main thread. Parents from `java.*`
+are allowed. Their initializers are part of the platform and not in the APK, so
+the build cannot read them. They cannot call app code. No code from the app or
+its libraries runs on the background thread. About 8,200 of the profile's 11,100
+classes remain. The main thread loads and initializes the
 others at first use, as before.
 
 `gradle/screen-classes.gradle` writes `assets/screen-classes.txt` for every
@@ -1536,7 +1541,7 @@ list when it is in the generated profile and passes the filter. Debug,
 no list and ends, so a macrobenchmark does not measure this effect.
 `scripts/verify-baseline-profile.sh` recomputes the same list from the finished
 APK. It fails an R8 build when `assets/screen-classes.txt` is missing, differs,
-or names a class that could run code.
+or names a class that could run code from the app or its libraries.
 
 ## Compose compiler reports
 

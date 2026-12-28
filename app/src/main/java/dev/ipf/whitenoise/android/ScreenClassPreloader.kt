@@ -33,13 +33,17 @@ internal class ScreenClassPreloader(
         if (started && !foreground && !changingConfigurations) stopped = true
         if (!foreground || started) return
         started = true
-        launch {
-            val names = if (stopped) emptyList() else runCatching(readNames).getOrDefault(emptyList())
-            for (name in names) {
-                if (stopped) break
-                // Without memory, more classes only make it worse. Any other failure concerns only this class.
-                if (runCatching { load(name) }.exceptionOrNull() is VirtualMachineError) stopped = true
-            }
+        // Starting a thread can fail when memory is short. The app must open anyway.
+        runCatching { launch(::loadAll) }
+    }
+
+    /** Loads the classes one by one until the list ends or the work is stopped. */
+    private fun loadAll() {
+        val names = if (stopped) emptyList() else runCatching(readNames).getOrDefault(emptyList())
+        for (name in names) {
+            if (stopped) break
+            // Without memory, more classes only make it worse. Any other failure concerns only this class.
+            if (runCatching { load(name) }.exceptionOrNull() is VirtualMachineError) stopped = true
         }
     }
 }

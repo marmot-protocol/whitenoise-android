@@ -59,7 +59,7 @@ abstract class AddScreenClasses extends DefaultTask {
         Map<String, List<String>> parents = [:]
         Set<String> initializers = []
         dexFolders.asFileTree.matching { include("**/*.dex") }.each { readDex(it, parents, initializers) }
-        // Preparing a class also prepares what it inherits. Android's own classes may run code, but those of Java are ready.
+        // Preparing a class also prepares what it inherits. Android's own may need Main; Java's do not.
         def runsNoCode
         runsNoCode = { String name ->
             def inherited = parents[name]

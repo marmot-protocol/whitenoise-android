@@ -148,19 +148,34 @@ class ScreenClassPreloaderTest {
         assertEquals(listOf("a", "b"), loaded)
     }
 
+    /** The first screen still starts when no thread can be created, and later starts do not try again. */
+    @Test
+    fun aThreadThatCannotStartDoesNotReachTheActivity() {
+        var attempts = 0
+        val preloader =
+            ScreenClassPreloader(readNames = { listOf("a") }, load = { loaded += it }, launch = {
+                attempts++
+                throw OutOfMemoryError("pthread_create failed")
+            })
+        repeat(2) { preloader.onForegroundChanged(foreground = true, changingConfigurations = false) }
+        assertEquals(1, attempts)
+        assertEquals(emptyList<String>(), loaded)
+    }
+
     /** The call returns while the worker is still held at its first step. */
     @Test
     fun theWorkerDoesNotBlockTheCaller() {
         val returned = CountDownLatch(1)
         val reading = CountDownLatch(1)
         var reader: Thread? = null
+        var released = false
         var priority = Int.MIN_VALUE
         val preloader =
             screenClassPreloader(RuntimeEnvironment.getApplication()) {
                 reader = Thread.currentThread()
                 priority = Process.getThreadPriority(Process.myTid())
                 reading.countDown()
-                returned.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                released = returned.await(WAIT_SECONDS, TimeUnit.SECONDS)
                 "kotlin.Pair".byteInputStream()
             }
 
@@ -170,6 +185,7 @@ class ScreenClassPreloaderTest {
         assertEquals(Process.THREAD_PRIORITY_BACKGROUND, priority)
         returned.countDown()
         joinWorker()
+        assertTrue("The caller waited for the worker", released)
     }
 
     /** A class that is only loaded, not initialized, leaves the rest of its preparation to Main. */

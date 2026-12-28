@@ -62,7 +62,7 @@ class Dex:
 
 
 def preparable_classes(apk):
-    """Return (profile classes that run no code when prepared, all classes that may run code)."""
+    """Return (profile classes that run no app or library code when prepared, all classes that may run it)."""
     sections = profile_sections(apk.read(PROFILE))
     # A parent can be in a DEX file without any profiled code, so the profile's files alone are not enough.
     dexes = {name: Dex(apk.read(name)) for name in apk.namelist() if re.fullmatch(r"classes\d*\.dex", name)}
