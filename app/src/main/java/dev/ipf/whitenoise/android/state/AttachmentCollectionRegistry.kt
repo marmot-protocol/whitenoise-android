@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -22,6 +23,7 @@ import java.util.concurrent.Future
  */
 internal class AttachmentCollectionRegistry(
     private val journal: AttachmentCollectionJournal,
+    private val onDraftOriginalsReleased: (accountRef: String, groupIdHex: String) -> Unit = { _, _ -> },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val state = MutableStateFlow<Map<String, AttachmentCollectionOperation>>(emptyMap())
@@ -76,7 +78,10 @@ internal class AttachmentCollectionRegistry(
     fun update(
         operationId: String,
         transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
-    ): AttachmentCollectionOperation? = synchronized(lock) { apply(operationId, transform)?.first }
+    ): AttachmentCollectionOperation? =
+        synchronized(lock) { apply(operationId, transform) }
+            ?.also { it.notifyOriginalRelease(onDraftOriginalsReleased) }
+            ?.operation
 
     /**
      * Like [update], but waits until the journal holds the result: null when the operation is gone or the
@@ -87,7 +92,9 @@ internal class AttachmentCollectionRegistry(
         operationId: String,
         transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
     ): AttachmentCollectionOperation? {
-        val (next, effect) = synchronized(lock) { apply(operationId, transform) } ?: return null
+        val transition = synchronized(lock) { apply(operationId, transform) } ?: return null
+        transition.notifyOriginalRelease(onDraftOriginalsReleased)
+        val (next, effect) = transition
         return next.takeIf { withContext(Dispatchers.IO) { effect.get() } }
     }
 
@@ -95,8 +102,9 @@ internal class AttachmentCollectionRegistry(
     private fun apply(
         operationId: String,
         transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
-    ): Pair<AttachmentCollectionOperation, Future<Boolean>>? {
-        val next = state.value[operationId]?.let(transform) ?: return null
+    ): AppliedTransition? {
+        val before = state.value[operationId] ?: return null
+        val next = transform(before)
         val effect =
             if (next.phase == CollectionOperationPhase.FINISHED && !next.needsStoredDraftCleanup) {
                 state.update { it - operationId }
@@ -108,7 +116,7 @@ internal class AttachmentCollectionRegistry(
                 state.update { it + (operationId to next) }
                 journaled { journal.write(next) }
             }
-        return next to effect
+        return AppliedTransition(next, effect, releasedStoredOriginals(before, next))
     }
 
     /** Forgets one operation and its record, after an explicit discard or a lost destination. */
@@ -222,6 +230,35 @@ internal class AttachmentCollectionRegistry(
             }
         return withContext(Dispatchers.IO) { effect.get() }
     }
+
+    /** One applied change and the draft and journal work that may follow it. */
+    private data class AppliedTransition(
+        val operation: AttachmentCollectionOperation,
+        val journalEffect: Future<Boolean>,
+        val releasedDraftOriginals: Boolean,
+    ) {
+        /** Invalidates the shelf after updating its ownership. Call outside the registry lock. */
+        fun notifyOriginalRelease(notify: (accountRef: String, groupIdHex: String) -> Unit) {
+            if (releasedDraftOriginals) notify(operation.accountRef, operation.groupIdHex)
+        }
+    }
+}
+
+/** Detects a stored original returned by settlement, including when it removes the last live chunk. */
+private fun releasedStoredOriginals(
+    before: AttachmentCollectionOperation,
+    after: AttachmentCollectionOperation,
+): Boolean {
+    if (before.items === after.items) return false
+    val unsettledIds =
+        before.items.mapNotNullTo(HashSet()) { item ->
+            item.id.takeIf { !item.state.isSettled && item.storedDraft?.consumed == false }
+        }
+    if (unsettledIds.isEmpty()) return false
+    return after.items.any { item ->
+        (item.state == CollectionItemState.CANCELLED || item.state == CollectionItemState.SKIPPED) &&
+            item.id in unsettledIds
+    }
 }
 
 /** Whether a current collection still owns native originals that an unrelated send must preserve. */
@@ -326,6 +363,12 @@ internal val WhiteNoiseAppState.attachmentCollections: AttachmentCollectionRegis
             registries.getOrPut(this) {
                 val sources = CollectionDraftSourceFiles(appContext.cacheDir)
                 val journal = AttachmentCollectionJournal(appContext.noBackupFilesDir, draftSources = sources)
-                AttachmentCollectionRegistry(journal)
+                val owner = WeakReference(this)
+                AttachmentCollectionRegistry(
+                    journal,
+                    onDraftOriginalsReleased = { accountRef, groupIdHex ->
+                        owner.get()?.retainedConversationStates?.recordNativeComposerCleanup(accountRef, groupIdHex)
+                    },
+                )
             }
         }
