@@ -30,6 +30,63 @@ internal class AccountSwitchEligibilityDuringNativeStartTest : StoredChatsBefore
         aFullSnapshotSwitchCannotPublishAnIneligibleProfile(openPendingSetup = true)
     }
 
+    /** A message notification must recheck setup even though it skips the chat-list projection. */
+    @Test
+    fun aMessageNotificationSwitchCannotPublishAProfileWithAnUnavailableSetupRead() {
+        val readingInventory = CountDownLatch(1)
+        val releaseInventory = CountDownLatch(1)
+        val admitted = AtomicBoolean()
+        val setupReadable = AtomicBoolean(true)
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onAccountsAfterStart = {
+                readingInventory.countDown()
+                check(releaseInventory.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+            },
+            onboarding = { label ->
+                check(label != OTHER || setupReadable.get()) { "synthetic unavailable setup read" }
+                null
+            },
+        ) { fixture, bootstrap ->
+            fixture.runOnMainLooperPumping {
+                val appState = fixture.appState
+                try {
+                    awaitPhase(fixture, AppPhase.Ready)
+                    fixture.allowRuntimeStart()
+                    awaitMeanwhile("startup holds the first post-start inventory read") { readingInventory.count == 0L }
+                    assertTrue(appState.nativeStart.openedStoredChats)
+                    coroutineScope {
+                        val choice =
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                appState.setActiveAccount(
+                                    label = OTHER,
+                                    preloadPolicy = AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST,
+                                    openPendingSetup = false,
+                                    shouldActivate = {
+                                        admitted.set(true)
+                                        true
+                                    },
+                                )
+                            }
+                        try {
+                            awaitMeanwhile("the notification switch passed its initial setup check") { admitted.get() }
+                            setupReadable.set(false)
+                        } finally {
+                            releaseInventory.countDown()
+                        }
+                        assertFalse("the ineligible message notification target never publishes", choice.await())
+                    }
+                } finally {
+                    releaseInventory.countDown()
+                }
+                bootstrap.await()
+                assertFalse(appState.accountSetup.eligible(appState.accounts.single { it.label == OTHER }))
+                assertEquals(SELF, appState.activeAccountRef)
+                assertEquals(SELF, appState.preferences.getString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, null))
+            }
+        }
+    }
+
     /** Lets the startup inventory reject the target while the admitted switch's rows are still in flight. */
     private fun aFullSnapshotSwitchCannotPublishAnIneligibleProfile(openPendingSetup: Boolean) {
         val readingRows = CountDownLatch(1)
