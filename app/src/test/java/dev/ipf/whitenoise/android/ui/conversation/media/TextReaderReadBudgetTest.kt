@@ -8,11 +8,13 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.attachmentDownloadWorkName
+import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.runMainLooperTest
 import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -71,13 +73,34 @@ class TextReaderReadBudgetTest {
         }
     }
 
+    /** The older host cache applies the same limit, so a full disk cannot turn its large file into a new download. */
+    @Test
+    fun oversizedCachedFileIsRefusedWhenItCannotBeCopied() {
+        fixture.disk.put(request(0).cacheKey(), ByteArray(2 * 1024 * 1024))
+        val directory = File(fixture.disk.siblingCacheRoot(), "encrypted")
+        assertTrue(directory.setWritable(false))
+        try {
+            assertFalse("a copy must be impossible to create", File(directory, "probe").mkdir())
+
+            val failure = runCatching { runBlocking { withTimeout(LOAD_TIMEOUT_MS) { loadFirst() } } }.exceptionOrNull()
+
+            assertTrue("expected a too-large refusal, got $failure", failure is AttachmentTooLargeToPresentException)
+            assertEquals("a background job would download it again", 0, queuedDownloads())
+        } finally {
+            directory.setWritable(true)
+        }
+    }
+
     /** A file this device does not hold yet still gets a background download that outlives the reader. */
     @Test
     fun missingFileQueuesABackgroundDownload() =
         runMainLooperTest {
             val body = "<h1>Day overview</h1>".toByteArray()
+            val leases = File(fixture.disk.siblingCacheRoot(), "native_attachment_leases").apply { mkdirs() }
+            val orphan = File(leases, "lease-orphan.tmp").apply { writeText("left by a crashed copy") }
             val loaded = async { loadFirst() }
             val download = fixture.entered.receive()
+            assertFalse("the download may need the space a crashed copy still uses", orphan.exists())
             assertEquals(1, queuedDownloads())
             download.succeed(body)
 
@@ -110,5 +133,9 @@ class TextReaderReadBudgetTest {
             .getWorkInfosForUniqueWork(name)
             .get()
             .size
+    }
+
+    private companion object {
+        const val LOAD_TIMEOUT_MS = 10_000L
     }
 }

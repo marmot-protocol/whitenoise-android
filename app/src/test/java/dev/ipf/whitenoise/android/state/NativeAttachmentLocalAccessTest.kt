@@ -175,6 +175,29 @@ class NativeAttachmentLocalAccessTest {
             root.deleteRecursively()
         }
 
+    /** A file that is not retained still frees what a crashed copy left, before its download can need the space. */
+    @Test
+    fun `orphaned leases are removed when the asset is not retained`() =
+        runTest {
+            val root = temporaryRoot()
+            val directory = File(root, "native_attachment_leases").apply { mkdirs() }
+            val orphan = File(directory, "lease-orphan.tmp").apply { writeText("left by a crashed copy") }
+            try {
+                val access =
+                    NativeAttachmentLocalAccess(
+                        cacheRoot = root,
+                        queryAssets = { listOf(localAssetFixture("missing", 0u).copy(reference = null)) },
+                        readAsset = { _, _, _ -> error("nothing is retained") },
+                    )
+
+                assertNull(access.open(listOf(target()), maxBytes = BUDGET_BYTES).single())
+
+                assertFalse("the crashed copy still uses storage", orphan.exists())
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+
     /** Cancellation at a 1 MiB read boundary removes the incomplete lease before it can be opened. */
     @Test
     fun `cancelled bounded read deletes partial lease`() =

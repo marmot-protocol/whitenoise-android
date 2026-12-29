@@ -263,7 +263,8 @@ internal typealias ReaderLoadRetry = (reload: () -> Unit) -> Unit
 /**
  * Restarts a download that failed for good before [reload] reads it again, because loading alone only joins the
  * failed one. A file with no download to restart, such as the sender's own pending copy, reloads at once. A tap while
- * an earlier Retry still waits to be accepted does nothing, because that Retry reloads the file itself.
+ * an earlier Retry still waits to be accepted does nothing, because that Retry reloads the file itself, even when the
+ * user has left the app by then. A closed reader ignores the reload.
  */
 internal fun retryReaderLoad(
     controller: ConversationController,
@@ -281,6 +282,7 @@ internal fun retryReaderLoad(
                 reload()
                 true
             },
+            acceptWhileHidden = true,
             onFailure = {},
         )
     if (!restarting) reload()

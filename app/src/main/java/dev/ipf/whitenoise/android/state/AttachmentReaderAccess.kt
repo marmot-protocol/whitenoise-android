@@ -20,7 +20,7 @@ internal suspend fun ConversationController.downloadBoundedAttachmentSource(
     return appState.downloadAttachmentPlaintextSource(
         request = attachmentSourceRequest(account, messageIdHex, attachmentIndex),
         reference = reference,
-        nativeReadBudget = maxBytes,
+        readBudget = maxBytes,
         onCacheMiss = { enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference) },
     )
 }

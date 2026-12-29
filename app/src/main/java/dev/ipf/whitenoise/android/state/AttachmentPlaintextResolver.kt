@@ -61,7 +61,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         reference = reference,
         priority = priority,
         persistInteractiveIntent = persistInteractiveIntent,
-        nativeReadBudget = maxBytes,
+        readBudget = maxBytes,
         allowAutomaticNetwork = allowAutomaticNetwork,
         automaticNetworkHold = automaticNetworkHold,
         onCacheMiss = onCacheMiss,
@@ -74,8 +74,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
 /**
  * Returns bounded memory or an owner-private file lease that the caller must close.
  *
- * [nativeReadBudget] is set only by byte-returning callers: a MarmotKit-retained source declaring more is returned
- * as [AttachmentPlaintext.Oversized] instead of a full lease, after the same bookkeeping as any retained source.
+ * [readBudget] is set only by byte-returning callers: a file retained by MarmotKit or the host disk cache whose
+ * recorded size is larger is returned as [AttachmentPlaintext.Oversized] instead of a full lease, after the same
+ * bookkeeping as any retained source.
  * [allowAutomaticNetwork] and [automaticNetworkHold] gate uncached automatic fetches so opened pending invites and
  * blocked senders still serve already-local bytes while refusing automatic network transfers. [onCacheMiss]
  * precedes acquisition, never a retained read.
@@ -94,7 +95,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
     persistInteractiveIntent: Boolean = true,
     demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
-    nativeReadBudget: Long? = null,
+    readBudget: Long? = null,
     allowAutomaticNetwork: () -> Boolean = { true },
     automaticNetworkHold: () -> AutomaticAttachmentHold? = {
         if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
@@ -104,7 +105,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
     val nativeBodyUnreadable = AtomicBoolean(false)
-    val openNative = nativeAttachmentOpener(nativeReadBudget) { nativeBodyUnreadable.set(true) }
+    val openNative = nativeAttachmentOpener(readBudget) { nativeBodyUnreadable.set(true) }
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
     val bodyToken = AttachmentBodyFence.capture(request.accountRef)
     val ticket = attachmentUserActions.ticket()
@@ -119,7 +120,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
             loadDisk = { cancellationCheck, onAcquired ->
                 measureCacheRead(diagnostics, PerformancePhase.ATTACHMENT_DISK_LOOKUP) {
                     outgoingAttachmentCachePublications.await(cacheKey)
-                    loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired)
+                    loadAttachmentDiskPlaintext(cacheKey, readBudget, cancellationCheck, onAcquired)
                 }
             },
             cacheMemory = { bytes ->
@@ -276,13 +277,22 @@ private fun WhiteNoiseAppState.promoteQueuedAttachmentAcquisition(
     }
 }
 
-/** Loads one Android-retained cache entry while exposing lease acquisition to cancellation cleanup. */
+/**
+ * Loads one Android-retained cache entry while exposing lease acquisition to cancellation cleanup. An entry whose
+ * recorded size exceeds [readBudget] comes back as [AttachmentPlaintext.Oversized] without being decrypted.
+ */
+@Suppress("MissingUseCall") // Ownership passes to the reader, and an oversized answer holds nothing to release.
 private suspend fun WhiteNoiseAppState.loadAttachmentDiskPlaintext(
     cacheKey: String,
+    readBudget: Long?,
     cancellationCheck: () -> Unit,
     onAcquired: (AttachmentPlaintext?) -> Unit,
 ): AttachmentPlaintext? =
     withContext(Dispatchers.IO) {
+        val size = readBudget?.let { diskMediaCache.plaintextSizeOf(cacheKey) }
+        if (readBudget != null && size != null && size > readBudget) {
+            return@withContext AttachmentPlaintext.Oversized(size, readBudget)
+        }
         val loaded =
             diskMediaCache.getIfSmall(cacheKey)?.let(AttachmentPlaintext::Bytes)
                 ?: diskMediaCache
