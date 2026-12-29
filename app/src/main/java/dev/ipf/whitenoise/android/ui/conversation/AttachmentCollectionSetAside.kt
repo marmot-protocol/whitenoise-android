@@ -82,7 +82,7 @@ internal class CollectionSetAside(
         val live = registry.operations.value[run.operationId]?.takeUnless { it.paused || it.cancelRequested }
         val handover = live?.let { run.owedHandover(it, refusedPlan) }
         if (live == null || handover == null) return false
-        refusedPlan = live.chunks.takeUnless { controller.handCaptionOver(live.id, handover) }
+        refusedPlan = controller.handCaptionOver(live.id, handover)
         return true
     }
 
@@ -300,17 +300,21 @@ private fun AttachmentCollectionOperation.sends(
 /**
  * Moves the caption from a chunk that failed to the chunk about to be sent, so the caption goes once, with the next
  * file that is sent. The failed message that held the caption is withdrawn under the commit lock in the same step,
- * and its chunk is prepared afresh, without the caption, when it is retried. Returns whether the caption moved.
+ * and its chunk is prepared afresh, without the caption, when it is retried. Returns null when the caption moved,
+ * else the plan the move was refused on, as it stood when it was refused and not as the caller read it before the
+ * wait for the lock.
  */
 internal suspend fun ConversationController.handCaptionOver(
     operationId: String,
     handover: CaptionHandover,
-): Boolean {
+): List<CollectionChunk>? {
     val registry = appState.attachmentCollections
     var moved = false
+    var refusedOn: List<CollectionChunk>? = null
     val move = {
         registry.update(operationId) { current ->
             moved = current.captionHandover == handover && !current.cancelRequested && !current.paused
+            refusedOn = current.chunks.takeUnless { moved }
             if (moved) current.withCaptionHandedOver(handover, registry.now()) else current
         }
         moved
@@ -326,7 +330,8 @@ internal suspend fun ConversationController.handCaptionOver(
             }
         else -> Unit
     }
-    return moved
+    val standing = registry.operations.value[operationId]?.chunks
+    return if (moved) null else refusedOn ?: standing.orEmpty()
 }
 
 /** Queues every failed chunk of [operationId] again, so one action retries all the files that failed. */
