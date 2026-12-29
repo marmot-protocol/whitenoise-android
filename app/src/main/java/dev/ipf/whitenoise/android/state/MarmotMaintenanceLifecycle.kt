@@ -11,6 +11,15 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 private const val POST_LINK_WAKE_MILLIS = 10 * 60 * 1_000L
+internal const val POST_LINK_PRE_INVENTORY_WAIT_MILLIS = 3 * 60 * 1_000L
+
+/** Classified device-link snapshot state for process-owned post-link maintenance wakes. */
+internal data class PostLinkLinkSignal(
+    val active: Boolean,
+    val inProgressLink: Boolean = false,
+    val linkedAwaitingInventory: Boolean = false,
+    val linkedAtMs: Long? = null,
+)
 
 /**
  * Pairs Marmot's per-account maintenance pause/resume calls with Android foreground, background,
@@ -28,6 +37,7 @@ internal class MarmotMaintenanceLifecycle(
     initialRuntimeGeneration: Int = 0,
     initialRuntimeStarted: Boolean = false,
     initialAccounts: Collection<String> = emptyList(),
+    private val clockMs: () -> Long = ::monotonicNowMs,
 ) {
     private enum class AppliedState {
         RESUMED,
@@ -51,7 +61,15 @@ internal class MarmotMaintenanceLifecycle(
         var readSequence = 0L
         var appliedSequence = 0L
         var active = false
+        var exhausted = false
+        var remainingWakeMs = POST_LINK_WAKE_MILLIS
+        var backgroundSinceMs = 0L
         var expiry: Job? = null
+        var sawInProgressLink = false
+        var lastDirectActive = false
+        var lastReceiving = false
+        var preInventoryConsumed = false
+        var preInventoryExpiry: Job? = null
     }
 
     private val stateLock = Any()
@@ -78,7 +96,11 @@ internal class MarmotMaintenanceLifecycle(
     fun setAppInForeground(foreground: Boolean) {
         val jobsToStart =
             synchronized(stateLock) {
-                appInForeground = foreground
+                if (appInForeground != foreground) {
+                    appInForeground = foreground
+                    val now = clockMs()
+                    slots.forEach { (accountRef, slot) -> syncPostLinkBudgetLocked(accountRef, slot.postLink, now) }
+                }
                 scheduleLocked()
             }
         jobsToStart.forEach(Job::start)
@@ -188,49 +210,183 @@ internal class MarmotMaintenanceLifecycle(
      * the lease. Repeated progress cannot extend the cap until MDK reports that both signals have settled.
      */
     fun postLinkRead(accountRef: String): ((Boolean?, Boolean?) -> Unit)? {
+        val report = postLinkSignalRead(accountRef) ?: return null
+        return { joining, receiving -> report(joining?.let { PostLinkLinkSignal(active = it) }, receiving) }
+    }
+
+    /**
+     * Binds a classified device-link snapshot and history-import read to the current account and runtime. Active
+     * receiver handshake, move, chat-join, and bounded post-Linked pre-inventory states keep maintenance resumed under
+     * the non-renewable background wake cap.
+     */
+    fun postLinkSignalRead(accountRef: String): ((PostLinkLinkSignal?, Boolean?) -> Unit)? {
         val (owner, sequence) =
             synchronized(stateLock) {
                 val owner = slots[accountRef]?.postLink ?: return null
                 owner to ++owner.readSequence
             }
-        return { joining, receiving -> recordPostLinkActivity(accountRef, owner, sequence, joining, receiving) }
+        return { signal, receiving -> recordPostLinkSignal(accountRef, owner, sequence, signal, receiving) }
     }
 
-    /** Applies the two reads together. An inconclusive pair leaves the last definitive report in effect. */
-    private fun recordPostLinkActivity(
+    /** Applies the classified snapshot and import reads together, keeping the prior state when inconclusive. */
+    private fun recordPostLinkSignal(
         accountRef: String,
         owner: PostLinkWake,
         sequence: Long,
-        joining: Boolean?,
+        signal: PostLinkLinkSignal?,
         receiving: Boolean?,
     ) {
-        val active = joining == true || receiving == true
-        val settled = joining == false && receiving == false
-        val definitive = active || settled
         val jobsToStart =
             synchronized(stateLock) {
-                if (!definitive || slots[accountRef]?.postLink !== owner || sequence <= owner.appliedSequence) return
+                if (slots[accountRef]?.postLink !== owner || sequence <= owner.appliedSequence) return
+                val pendingWaitMs = pendingPreInventoryWaitMsLocked(owner, signal)
+                val awaiting = owner.preInventoryExpiry != null || pendingWaitMs > 0L
+                val joining = signal?.let { it.active || (it.linkedAwaitingInventory && awaiting) }
+                val active = joining == true || receiving == true
+                val settled = joining == false && receiving == false
+                if (!active && !settled) {
+                    if (signal?.inProgressLink == true) {
+                        owner.sawInProgressLink = true
+                        owner.preInventoryConsumed = false
+                    }
+                    return
+                }
                 owner.appliedSequence = sequence
-                if (active == owner.active) return
-                owner.active = active
-                owner.expiry?.cancel()
-                owner.expiry = if (active) startPostLinkExpiry(accountRef, owner) else null
+                applyPostLinkSignalLocked(accountRef, owner, signal, pendingWaitMs)
+                if (receiving != null) owner.lastReceiving = receiving
+                if (!setPostLinkActiveLocked(accountRef, owner, active)) return
                 scheduleLocked()
             }
         jobsToStart.forEach(Job::start)
+    }
+
+    /** Computes the pre-inventory wait duration [signal] would arm without mutating [owner]. */
+    private fun pendingPreInventoryWaitMsLocked(
+        owner: PostLinkWake,
+        signal: PostLinkLinkSignal?,
+    ): Long {
+        if (signal == null || !signal.linkedAwaitingInventory) return 0L
+        if (owner.preInventoryExpiry != null || owner.preInventoryConsumed) return 0L
+        return when {
+            owner.sawInProgressLink -> POST_LINK_PRE_INVENTORY_WAIT_MILLIS
+            signal.linkedAtMs != null ->
+                (signal.linkedAtMs + POST_LINK_PRE_INVENTORY_WAIT_MILLIS - clockMs()).coerceAtLeast(0L)
+            else -> 0L
+        }
+    }
+
+    /** Commits snapshot-derived transition state after the paired read has been accepted as definitive. */
+    private fun applyPostLinkSignalLocked(
+        accountRef: String,
+        owner: PostLinkWake,
+        signal: PostLinkLinkSignal?,
+        pendingWaitMs: Long,
+    ) {
+        if (signal == null) return
+        owner.lastDirectActive = signal.active
+        when {
+            signal.inProgressLink -> {
+                owner.sawInProgressLink = true
+                owner.preInventoryConsumed = false
+                owner.preInventoryExpiry?.cancel()
+                owner.preInventoryExpiry = null
+            }
+            signal.linkedAwaitingInventory -> {
+                if (owner.preInventoryExpiry == null && pendingWaitMs > 0L) {
+                    owner.sawInProgressLink = false
+                    owner.preInventoryConsumed = true
+                    owner.preInventoryExpiry = startPreInventoryExpiry(accountRef, owner, pendingWaitMs)
+                }
+            }
+            else -> {
+                owner.sawInProgressLink = false
+                owner.preInventoryExpiry?.cancel()
+                owner.preInventoryExpiry = null
+            }
+        }
+    }
+
+    /** Transitions [owner] active state, deferring the 10-minute wake countdown until the app is backgrounded. */
+    private fun setPostLinkActiveLocked(
+        accountRef: String,
+        owner: PostLinkWake,
+        active: Boolean,
+    ): Boolean {
+        if (active == owner.active) return false
+        owner.active = active
+        owner.expiry?.cancel()
+        owner.expiry = null
+        owner.exhausted = false
+        owner.remainingWakeMs = POST_LINK_WAKE_MILLIS
+        if (active && !appInForeground) {
+            owner.backgroundSinceMs = clockMs()
+            owner.expiry = startPostLinkExpiry(accountRef, owner, owner.remainingWakeMs)
+        }
+        return true
+    }
+
+    /** Pauses the background wake countdown in foreground and resumes remaining budget upon backgrounding. */
+    private fun syncPostLinkBudgetLocked(
+        accountRef: String,
+        owner: PostLinkWake,
+        now: Long,
+    ) {
+        if (!owner.active) return
+        if (appInForeground) {
+            val running = owner.expiry ?: return
+            running.cancel()
+            owner.expiry = null
+            val elapsed = (now - owner.backgroundSinceMs).coerceAtLeast(0L)
+            owner.remainingWakeMs = (owner.remainingWakeMs - elapsed).coerceAtLeast(0L)
+            if (owner.remainingWakeMs <= 0L) owner.exhausted = true
+        } else if (!owner.exhausted && owner.expiry == null) {
+            if (owner.remainingWakeMs <= 0L) {
+                owner.exhausted = true
+            } else {
+                owner.backgroundSinceMs = now
+                owner.expiry = startPostLinkExpiry(accountRef, owner, owner.remainingWakeMs)
+            }
+        }
     }
 
     /** Expires this activity without allowing later reads of the same active work to renew it. */
     private fun startPostLinkExpiry(
         accountRef: String,
         owner: PostLinkWake,
+        durationMs: Long,
     ): Job =
         scope.launch(ioDispatcher) {
-            delay(POST_LINK_WAKE_MILLIS)
+            delay(durationMs)
             val jobsToStart =
                 synchronized(stateLock) {
                     if (slots[accountRef]?.postLink !== owner || owner.expiry !== coroutineContext[Job]) return@launch
                     owner.expiry = null
+                    owner.remainingWakeMs = 0L
+                    owner.exhausted = true
+                    scheduleLocked()
+                }
+            jobsToStart.forEach(Job::start)
+        }
+
+    /** Ends the bounded post-Linked pre-inventory wait and settles the wake if no other work is active. */
+    private fun startPreInventoryExpiry(
+        accountRef: String,
+        owner: PostLinkWake,
+        durationMs: Long,
+    ): Job =
+        scope.launch(ioDispatcher) {
+            delay(durationMs)
+            val jobsToStart =
+                synchronized(stateLock) {
+                    if (
+                        slots[accountRef]?.postLink !== owner ||
+                        owner.preInventoryExpiry !== coroutineContext[Job]
+                    ) {
+                        return@launch
+                    }
+                    owner.preInventoryExpiry = null
+                    if (owner.lastDirectActive || owner.lastReceiving) return@launch
+                    if (!setPostLinkActiveLocked(accountRef, owner, active = false)) return@launch
                     scheduleLocked()
                 }
             jobsToStart.forEach(Job::start)
@@ -240,6 +396,7 @@ internal class MarmotMaintenanceLifecycle(
     private fun retireSlot(slot: AccountSlot) {
         slot.job?.cancel()
         slot.postLink.expiry?.cancel()
+        slot.postLink.preInventoryExpiry?.cancel()
     }
 
     /** Launches lazy per-account reconcile jobs for any account whose applied state differs from desired. */
