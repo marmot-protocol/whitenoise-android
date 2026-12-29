@@ -180,12 +180,12 @@ internal class DiskByteCache(
         }
     }
 
-    /** The plaintext size recorded for [key] in the index, read without decrypting anything, or null on a miss. */
+    /** The plaintext size indexed for [key], read without decrypting, or null on a miss or when its file is gone. */
     fun plaintextSizeOf(key: String): Long? {
         if (!isDiskCacheBodyReadable(key, bodyFenceAccount)) return null
         ensureHydrated()
         val hashed = fileNameFor(key)
-        return synchronized(this) { index[hashed]?.plaintextSize }
+        return synchronized(this) { index[hashed] }?.takeIf { it.file.isFile }?.plaintextSize
     }
 
     /** Returns an authenticated entry when its bounded allocation fits current heap headroom. */

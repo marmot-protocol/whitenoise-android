@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentLoading
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentViewerError
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentViewerFrame
+import dev.ipf.whitenoise.android.ui.conversation.media.HtmlReaderError
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalHtmlPolicy
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalHtmlView
 import dev.ipf.whitenoise.android.ui.conversation.media.PdfPageImage
@@ -111,13 +112,13 @@ class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
             "html_error",
             DocumentAttachmentKind.Html,
         ) {
-            DocumentViewerError(
-                R.string.document_html_unavailable,
-                {
-                },
-                {
-                },
-            )
+            DocumentViewerError(HtmlReaderError.Unavailable.message, null, {})
+        }
+
+    /** A failed download can be retried, unlike a refused or oversized file. */
+    @Test fun htmlDownloadError() =
+        render("html_download_error", DocumentAttachmentKind.Html) {
+            DocumentViewerError(HtmlReaderError.DownloadFailed.message, {}, {})
         }
 
     @Test fun linkConfirmation() {
