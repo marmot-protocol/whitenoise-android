@@ -26,6 +26,21 @@ internal class ConversationDictationMicrophoneLease(
 
     private var playbackInterrupted = false
 
+    /** The newest session that was told, with the start cue, that its microphone is listening. */
+    private var cuedSessionId = 0L
+
+    /**
+     * Claims the one start cue of [sessionId], false when it or a later session already had one.
+     *
+     * Session ids only grow, so a session that re-enters listening after a speech service restart, or after a later
+     * recording was announced, never claims a second cue.
+     */
+    fun claimListeningCue(sessionId: Long): Boolean {
+        if (sessionId <= cuedSessionId) return false
+        cuedSessionId = sessionId
+        return true
+    }
+
     /** Whether a replaced session's recorder still holds the lease. */
     fun heldByOtherSession(sessionId: Long): Boolean = held && captureSessionId != sessionId
 

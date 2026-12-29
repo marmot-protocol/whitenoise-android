@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/MicrophoneStartCue.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Microphone start cue is an original synthesized tone",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/MicrophoneStartCue.kt",
+        "anchor": "fun pcm16(): ShortArray",
+        "test_ids": [
+          "DIC-037",
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "Dictation that records for itself hears silence while the start cue sounds",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/MicrophoneStartCue.kt",
+        "anchor": "internal fun ConversationDictationAudioCaptureDevice.silentDuringStartCue(",
+        "test_ids": [
+          "DIC-037"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

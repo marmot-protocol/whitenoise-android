@@ -489,7 +489,7 @@ internal class ConversationDictationCallerAudio internal constructor(
                         )
                     }
                 ConversationDictationCallerAudio(
-                    device = AndroidConversationDictationAudioCaptureDevice(recorder),
+                    device = AndroidConversationDictationAudioCaptureDevice(recorder).silentDuringStartCue(),
                     buffer = buffer,
                     minSentenceChunkBytes =
                         if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,

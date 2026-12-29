@@ -10,7 +10,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
@@ -27,7 +29,12 @@ import dev.ipf.whitenoise.android.audio.queueDictation
 import dev.ipf.whitenoise.android.audio.requestFreshComposerStart
 import dev.ipf.whitenoise.android.state.dictationFailureLabelResource
 
-/** Dictate starts a fresh attempt after safe local settlement, with no recovery decision pop-ups. */
+/**
+ * Dictate starts a fresh attempt after safe local settlement, with no recovery decision pop-ups.
+ *
+ * A tap and a hold both come through here, and each is felt once this composer has a starting or open capture.
+ * A disclosure, permission or speech-service prompt that takes over first stays quiet.
+ */
 @Composable
 @Suppress("LongParameterList")
 internal fun rememberComposerDictationAction(
@@ -41,6 +48,7 @@ internal fun rememberComposerDictationAction(
 ): () -> Unit {
     val binding = remember(controller, accountRef, groupIdHex) { ConversationDictationPanelBinding() }
     val currentTranslation = rememberUpdatedState(translation)
+    val haptics = rememberUpdatedState(LocalHapticFeedback.current)
     DisposableEffect(binding) { onDispose(binding::dispose) }
     // An edit is dictated as spoken, and opening one must not look like a changed choice to a dictation for the draft.
     val translates = editingMessageId == null
@@ -70,6 +78,9 @@ internal fun rememberComposerDictationAction(
                 outgoingTranslation = choice,
                 editingMessageId = editingMessageId,
             )
+        }
+        if (binding.active && controller.heldCaptureOpenFor(accountRef, groupIdHex)) {
+            haptics.value.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 }

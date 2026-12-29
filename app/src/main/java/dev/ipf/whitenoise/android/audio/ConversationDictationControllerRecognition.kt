@@ -99,13 +99,7 @@ internal fun ConversationDictationController.startRecognition(
                     return
                 }
                 unresolvedRecognitionFailure = null
-                val readyAt = generation.ready(elapsedRealtime())
-                state =
-                    ConversationDictationState.Listening(
-                        sessionId = sessionId,
-                        target = target,
-                        startedAtElapsedMillis = readyAt,
-                    )
+                enterListening(sessionId, target, generation.ready(elapsedRealtime()))
             }
 
             /** Records speech only for the generation that still owns the session. */

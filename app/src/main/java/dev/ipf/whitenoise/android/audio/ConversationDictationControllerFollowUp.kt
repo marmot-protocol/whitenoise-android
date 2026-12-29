@@ -126,6 +126,7 @@ internal fun ConversationDictationController.armFollowUpCapture() {
             runCatching { platform.followUpCaptures()?.beginFollowUp(pending.sessionId) }.getOrNull() == true
     conversationDictationDiagnostic("event=follow_up action=capture started=$started")
     if (started) {
+        playListeningCue(pending.sessionId, afterProvider = false)
         followUp.replaceNewest(pending.copy(phase = Phase.Capturing))
     } else {
         followUp.removeNewest()

@@ -209,7 +209,7 @@ class VoiceRecordingController internal constructor(
         val file = File(outputDirectory, "voice-${System.currentTimeMillis()}.${VoiceRecorder.FILE_EXTENSION}")
         val r = recorderFactory(context, file, bitrateProvider())
         return try {
-            withContext(recorderDispatcher) { r.start() }
+            withContext(recorderDispatcher) { r.startAnnounced { startRequests.isCurrent(generation) } }
             if (!isRecording || !startRequests.isCurrent(generation)) {
                 withContext(recorderDispatcher) { r.cancel() }
                 return false

@@ -242,6 +242,13 @@ internal interface ConversationDictationPlatform {
         return ConversationDictationTimeoutHandle {}
     }
 
+    /**
+     * Says with a short sound that the microphone is listening, and returns whether it sounded.
+     *
+     * [afterProvider] is true when a speech service just became ready, which may have made a start sound itself.
+     */
+    fun playListeningCue(afterProvider: Boolean): Boolean = false
+
     /** Creates one recognition generation whose callbacks are owned by [listener]. */
     fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession
 

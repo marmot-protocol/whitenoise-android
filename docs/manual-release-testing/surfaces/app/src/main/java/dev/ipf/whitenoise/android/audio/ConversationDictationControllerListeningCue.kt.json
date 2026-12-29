@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Dictation plays one start cue when it starts to listen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
+        "anchor": "internal fun ConversationDictationController.enterListening(",
+        "test_ids": [
+          "DIC-037"
+        ]
+      },
+      {
+        "surface": "A waiting dictation recording plays its own start cue once",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
+        "anchor": "internal fun ConversationDictationController.playListeningCue(",
+        "test_ids": [
+          "DIC-037"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
