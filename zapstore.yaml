@@ -18,7 +18,7 @@ description: |
 
   Profiles
 
-  Keep one profile for friends and another for work, and switch between them. Share each with a link or QR code. Link a second device by signing in and comparing emoji on both screens.
+  Switch between separate profiles for friends and work. Share each with a link or QR code. Link a second device by signing in and comparing emoji on both screens.
 
   No central server
 
@@ -40,7 +40,7 @@ description: |
 
   Paste the app's setup prompt into your agent, approve the install, then add its public key in New Message. Give the agent tasks in that chat and check progress away from your desk. Answer questions or stop it in chat. Allow or deny actions when it asks. Some agents act without asking.
 
-  In a group, others see its answers and you mention the agent to talk to it. By default, only you, its owner, can give it work. That chat is end-to-end encrypted, though the model provider sees what you send and the agent may pass messages to connected tools.
+  In a group, others see its answers. Mention the agent to talk to it. By default, only you, its owner, can give it work. That chat is end-to-end encrypted, though the model provider sees what you send and the agent may pass messages to connected tools.
 
   Who supports White Noise
 
