@@ -127,16 +127,18 @@ internal class SignInReviewController(
         }
     }
 
+    /** Whether [event] concerns this account's unrecognized sign-ins, compromise warning, or device roster. */
+    fun matchesEvent(event: MarmotEventFfi): Boolean =
+        when (event) {
+            is MarmotEventFfi.UnrecognizedSignInsChanged -> event.accountLabel == accountRef
+            is MarmotEventFfi.CompromiseWarningChanged -> event.accountLabel == accountRef
+            is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
+            else -> false
+        }
+
     /** Re-reads when MDK reports a change that concerns this account's sign-ins, warning or roster. */
     suspend fun onEvent(event: MarmotEventFfi) {
-        val mine =
-            when (event) {
-                is MarmotEventFfi.UnrecognizedSignInsChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.CompromiseWarningChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
-                else -> false
-            }
-        if (mine) refresh()
+        if (matchesEvent(event)) refresh()
     }
 
     /**
