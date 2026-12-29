@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.core
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatMemberNameCached
 import java.util.Locale
 
 internal fun localeInvariantFold(value: String): String = value.lowercase(Locale.ROOT)
@@ -173,8 +174,8 @@ internal class ChatListSearchIndex(
 ) {
     val source: List<ChatListItem> by lazy(initializer = chats)
 
-    /** The people that chats without a title of their own are named after. */
-    private val namesakes = mutableSetOf<String>()
+    /** The people whose name a title needs but nothing knows yet. */
+    private val unnamed = mutableSetOf<String>()
 
     private val prepared: List<ChatListSearchCandidate<ChatListItem>> by lazy {
         source.map { item ->
@@ -182,7 +183,7 @@ internal class ChatListSearchIndex(
                 value = item,
                 groupIdHex = item.group.groupIdHex,
                 nostrGroupIdHex = item.group.nostrGroupIdHex,
-                displayTitle = chatListItemTitle(item, appState::contactNickname, ::namesakeTitle, titleCopy),
+                displayTitle = chatListItemTitle(item, appState::contactNickname, ::memberTitle, titleCopy),
                 previewText = item.projectedPreviewText(copy = messageCopy, empty = ""),
                 description = item.group.description,
             )
@@ -192,13 +193,14 @@ internal class ChatListSearchIndex(
     /** The prepared chats for one more query, after asking again for the names still missing. */
     fun candidates(): List<ChatListSearchCandidate<ChatListItem>> {
         val chats = prepared
-        namesakes.forEach(appState::chatMemberTitle)
+        unnamed.forEach(appState::chatMemberTitle)
         return chats
     }
 
-    /** The name of [accountIdHex], kept as one to ask for again. */
-    private fun namesakeTitle(accountIdHex: String): String {
-        namesakes += accountIdHex
+    /** The name of [accountIdHex], or its stand-in when the name still has to be asked for again. */
+    private fun memberTitle(accountIdHex: String): String {
+        val name = appState.contactNickname(accountIdHex) ?: appState.profiles.chatMemberNameCached(accountIdHex)
+        if (name == null) unnamed += accountIdHex
         return appState.chatMemberTitle(accountIdHex)
     }
 }

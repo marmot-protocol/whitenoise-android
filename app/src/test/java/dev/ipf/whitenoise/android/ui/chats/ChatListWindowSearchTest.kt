@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.core.ChatListSearchIndex
@@ -18,10 +19,12 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
@@ -138,6 +141,24 @@ class ChatListWindowSearchTest {
         cooldowns(appState).clear()
         typeAccountWide("ali", expected = listOf("03"))
         assertEquals(2, asked.get())
+    }
+
+    /** A name that is already known is read while the chats are prepared and by no further key. */
+    @Test
+    fun typingReadsAKnownContactNameOnce() {
+        val appState = appState()
+        val chats = listOf(unnamedDirectChat("03"))
+        val index = ChatListSearchIndex({ chats }, appState, TITLE_COPY, MessageTextCopy.Default)
+        appState.profiles.seedPresentationForTest(PEER, ProfilePresentation.Empty.copy(displayName = "Alice"))
+
+        fun nameReads(): Int {
+            var reads = 0
+            val found = Snapshot.observe(readObserver = { reads++ }) { index.candidates().single() }
+            assertEquals("Alice", found.displayTitle)
+            return reads
+        }
+        assertTrue("preparing reads the name", nameReads() > 0)
+        assertEquals("a further key reads no name", 0, nameReads())
     }
 
     /** Clearing the field takes the scope away; typing again finds the same chats already prepared. */
