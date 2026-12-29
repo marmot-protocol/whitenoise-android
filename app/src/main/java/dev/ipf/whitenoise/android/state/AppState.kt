@@ -3898,12 +3898,12 @@ class WhiteNoiseAppState private constructor(
     fun updateMediaQuality(quality: MediaQuality) = settings.updateMediaQuality(quality)
 
     /**
-     * Whether an incoming attachment of [type] should be fetched/decrypted
-     * automatically given the active account's matrix and every network the
-     * live connection currently matches (most-restrictive rule, issue #407).
+     * Apply Android saver restrictions and the active account's route rules to automatic loads,
+     * including stickers and GIFs. A user's explicit download does not use this gate.
      */
     fun shouldAutoDownloadMedia(type: MediaAutoDownloadType): Boolean =
         !automaticAttachmentDownloadsPaused() &&
+            !systemSaverRestrictsAutoDownloads &&
             settings.mediaAutoDownloadMatrix.shouldAutoDownload(type, activeNetworkTypes())
 
     /**

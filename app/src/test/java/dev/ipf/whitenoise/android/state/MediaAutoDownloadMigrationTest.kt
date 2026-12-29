@@ -69,6 +69,10 @@ class MediaAutoDownloadMigrationTest {
             val custom = MediaAutoDownloadMatrix(rows.map { type to it }.toSet())
             val updated = migrate(custom)
             assertEquals(updated, stored())
+            assertEquals(metered in rows, stored().shouldAutoDownload(type, setOf(metered)))
+            assertEquals(metered in rows, updated.isEnabled(type, metered))
+            assertEquals(metered in rows && MediaAutoDownloadNetwork.WiFi !in rows, updated.excludesHotspots(type))
+            assertEquals(false, updated.withToggle(type, metered, false).shouldAutoDownload(type, setOf(metered)))
             assertEquals(false, preferences.consumeMobileDownloadNotice(KEY))
             for (wifi in listOf(true, false)) {
                 for (roaming in listOf(true, false)) {

@@ -13,6 +13,9 @@ internal fun MediaAutoDownloadMatrix.downloadNetworkLabel(
     type: MediaAutoDownloadType,
     network: MediaAutoDownloadNetwork,
 ): String {
+    if (network == MediaAutoDownloadNetwork.Metered && excludesHotspots(type)) {
+        return stringResource(R.string.network_metered_excluding_wifi)
+    }
     val label = stringResource(network.labelRes)
     return if (requiresUnmetered(type, network)) stringResource(R.string.download_unmetered_only, label) else label
 }

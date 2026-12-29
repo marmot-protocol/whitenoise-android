@@ -1312,7 +1312,8 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Données mobiles</string>
     <string name="network_roaming">Itinérance</string>
-    <string name="network_metered">Wi-Fi facturé au volume</string>
+    <string name="network_metered">Autres réseaux facturés au volume</string>
+    <string name="network_metered_excluding_wifi">Autres réseaux facturés au volume hors Wi-Fi</string>
     <string name="download_unmetered_only">%1$s (sans limite uniquement)</string>
     <string name="download_mobile_notice">Les photos et les fichiers audio se téléchargent désormais via les données mobiles. Modifiez ce choix dans Données et stockage.</string>
     <string name="data_usage_title">Données et stockage</string>

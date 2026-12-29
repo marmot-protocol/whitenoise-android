@@ -9,6 +9,7 @@ private const val NOTICE_SUFFIX = ":mobile_notice"
 
 /** Preserve each customized route, including mobile plans that only allowed unmetered traffic. */
 internal fun MediaAutoDownloadMatrix.independentRows(): MediaAutoDownloadMatrix {
+    val inherited = mutableSetOf<MediaAutoDownloadType>()
     val allowed = mutableSetOf<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>>()
     val limited = mutableSetOf<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>>()
     for (type in MediaAutoDownloadType.entries) {
@@ -16,6 +17,8 @@ internal fun MediaAutoDownloadMatrix.independentRows(): MediaAutoDownloadMatrix 
         if (isEnabled(type, MediaAutoDownloadNetwork.WiFi)) {
             allowed.add(type to MediaAutoDownloadNetwork.WiFi)
             if (metered) allowed.add(type to MediaAutoDownloadNetwork.Metered)
+        } else if (metered) {
+            inherited.add(type)
         }
         if (isEnabled(type, MediaAutoDownloadNetwork.Mobile)) {
             allowed.add(type to MediaAutoDownloadNetwork.Mobile)
@@ -26,7 +29,7 @@ internal fun MediaAutoDownloadMatrix.independentRows(): MediaAutoDownloadMatrix 
             }
         }
     }
-    return MediaAutoDownloadMatrix(allowed, limited)
+    return MediaAutoDownloadMatrix(allowed, limited, inherited)
 }
 
 /** Stage the notice with the new defaults even if a background worker migrates the account first. */

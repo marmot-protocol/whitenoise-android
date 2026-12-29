@@ -9,6 +9,14 @@
         "test_ids": [
           "SET-010"
         ]
+      },
+      {
+        "surface": "string:network_metered_excluding_wifi",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DownloadNetworkLabel.kt",
+        "anchor": "R.string.network_metered_excluding_wifi",
+        "test_ids": [
+          "SET-010"
+        ]
       }
     ],
     "composable_surfaces": [

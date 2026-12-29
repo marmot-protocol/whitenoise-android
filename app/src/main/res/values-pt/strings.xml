@@ -1312,7 +1312,8 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Dados móveis</string>
     <string name="network_roaming">Roaming</string>
-    <string name="network_metered">Wi-Fi limitado</string>
+    <string name="network_metered">Outras redes limitadas</string>
+    <string name="network_metered_excluding_wifi">Outras redes limitadas exceto Wi-Fi</string>
     <string name="download_unmetered_only">%1$s (só sem limite)</string>
     <string name="download_mobile_notice">Fotos e áudios agora são baixados com dados móveis. Altere em Dados e armazenamento.</string>
     <string name="data_usage_title">Dados e armazenamento</string>

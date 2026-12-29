@@ -1728,7 +1728,8 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Mobile data</string>
     <string name="network_roaming">Roaming</string>
-    <string name="network_metered">Metered Wi-Fi</string>
+    <string name="network_metered">Other metered networks</string>
+    <string name="network_metered_excluding_wifi">Other metered networks except Wi-Fi</string>
     <string name="download_unmetered_only">%1$s (unmetered only)</string>
     <string name="download_mobile_notice">Photos and audio now download on mobile data. Change this in Data and storage.</string>
     <string name="data_usage_title">Data &amp; storage</string>
@@ -1740,7 +1741,7 @@
     <string name="download_never">Never</string>
     <string name="download_reset">Reset download settings</string>
     <string name="download_reset_help">Restores the default for every media type.</string>
-    <string name="download_rules_help">Roaming and metered Wi-Fi have separate settings. You can always download manually.</string>
+    <string name="download_rules_help">Other metered networks include paid Wi-Fi. Roaming has its own setting. You can always download manually.</string>
     <string name="download_queue">Download queue</string>
     <string name="download_stop">Stop automatic downloads</string>
     <string name="download_restart">Restart automatic downloads</string>

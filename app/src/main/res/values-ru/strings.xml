@@ -1380,7 +1380,8 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Мобильные данные</string>
     <string name="network_roaming">Роуминг</string>
-    <string name="network_metered">Лимитный Wi-Fi</string>
+    <string name="network_metered">Другие лимитные сети</string>
+    <string name="network_metered_excluding_wifi">Другие лимитные сети кроме Wi-Fi</string>
     <string name="download_unmetered_only">%1$s (только безлимитные сети)</string>
     <string name="download_mobile_notice">Фото и аудио теперь загружаются через мобильную сеть. Это можно изменить в разделе «Данные и хранилище».</string>
     <string name="data_usage_title">Данные и хранилище</string>

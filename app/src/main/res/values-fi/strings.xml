@@ -1640,7 +1640,8 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Mobiilidata</string>
     <string name="network_roaming">Verkkovierailu</string>
-    <string name="network_metered">Käytön mukaan laskutettava Wi-Fi</string>
+    <string name="network_metered">Muut maksulliset verkot</string>
+    <string name="network_metered_excluding_wifi">Muut maksulliset verkot paitsi Wi-Fi</string>
     <string name="download_unmetered_only">%1$s (vain rajoittamaton)</string>
     <string name="download_mobile_notice">Kuvat ja äänet ladataan nyt mobiilidatalla. Voit muuttaa tätä kohdassa Data ja tallennustila.</string>
     <string name="data_usage_title">Data ja tallennustila</string>

@@ -72,11 +72,12 @@ enum class MediaAutoDownloadNetwork(
 data class MediaAutoDownloadMatrix(
     private val enabled: Set<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>>,
     private val unmeteredOnly: Set<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>> = emptySet(),
+    private val unknownMeteredOnly: Set<MediaAutoDownloadType> = emptySet(),
 ) {
     fun isEnabled(
         type: MediaAutoDownloadType,
         network: MediaAutoDownloadNetwork,
-    ): Boolean = (type to network) in enabled
+    ): Boolean = (type to network) in enabled || (network == MediaAutoDownloadNetwork.Metered && excludesHotspots(type))
 
     /**
      * Returns a new matrix with the `(type, network)` cell toggled on/off.
@@ -88,9 +89,11 @@ data class MediaAutoDownloadMatrix(
         on: Boolean,
     ): MediaAutoDownloadMatrix {
         val cell = type to network
-        if (on == (cell in enabled)) return this
+        if (on == isEnabled(type, network)) return this
+        val inherited =
+            if (network == MediaAutoDownloadNetwork.Metered) unknownMeteredOnly - type else unknownMeteredOnly
         val next = if (on) enabled + cell else enabled - cell
-        return MediaAutoDownloadMatrix(next, unmeteredOnly - cell)
+        return MediaAutoDownloadMatrix(next, unmeteredOnly - cell, inherited)
     }
 
     /** A customized older switch may allow only free cellular connections until explicitly edited. */
@@ -101,7 +104,7 @@ data class MediaAutoDownloadMatrix(
 
     /**
      * Choose one row per transport. A VPN exposing both transports must allow both possible routes.
-     * A tunnel with no identified upstream cannot safely use either data allowance.
+     * A route with no transport label requires an explicit metered opt-in, never the mobile default.
      */
     fun shouldAutoDownload(
         type: MediaAutoDownloadType,
@@ -111,12 +114,27 @@ data class MediaAutoDownloadMatrix(
         val wifi = MediaAutoDownloadNetwork.WiFi in activeNetworks
         val roaming = MediaAutoDownloadNetwork.Roaming in activeNetworks
         val metered = MediaAutoDownloadNetwork.Metered in activeNetworks
-        if (!mobile && (!wifi || roaming)) return false
-        val cellularRow = if (roaming) MediaAutoDownloadNetwork.Roaming else MediaAutoDownloadNetwork.Mobile
+        if (!mobile && (!wifi || roaming)) {
+            return activeNetworks == setOf(MediaAutoDownloadNetwork.Metered) &&
+                isEnabled(type, MediaAutoDownloadNetwork.Metered)
+        }
         val wifiRow = if (metered) MediaAutoDownloadNetwork.Metered else MediaAutoDownloadNetwork.WiFi
-        val cellularAllowed = isEnabled(type, cellularRow) && !(metered && requiresUnmetered(type, cellularRow))
-        return (!mobile || cellularAllowed) && (!wifi || isEnabled(type, wifiRow))
+        val wifiAllowed = isEnabled(type, wifiRow) && !(metered && excludesHotspots(type))
+        return (!mobile || allowsCellular(type, roaming, metered)) && (!wifi || wifiAllowed)
     }
+
+    /** Apply legacy cost restrictions only to the specific cellular row they belonged to. */
+    private fun allowsCellular(
+        type: MediaAutoDownloadType,
+        roaming: Boolean,
+        metered: Boolean,
+    ): Boolean {
+        val cellularRow = if (roaming) MediaAutoDownloadNetwork.Roaming else MediaAutoDownloadNetwork.Mobile
+        return isEnabled(type, cellularRow) && !(metered && requiresUnmetered(type, cellularRow))
+    }
+
+    /** A former metered opt-in did not authorize a hotspot when Wi-Fi was explicitly disabled. */
+    internal fun excludesHotspots(type: MediaAutoDownloadType): Boolean = type in unknownMeteredOnly
 
     /**
      * Serializes the enabled cells to a flat, order-stable String for
@@ -127,6 +145,9 @@ data class MediaAutoDownloadMatrix(
         MediaAutoDownloadType.entries
             .flatMap { type ->
                 MediaAutoDownloadNetwork.entries.mapNotNull { network ->
+                    if (network == MediaAutoDownloadNetwork.Metered && type in unknownMeteredOnly) {
+                        return@mapNotNull "${type.preferenceKey}:$UNKNOWN_METERED"
+                    }
                     if (!isEnabled(type, network)) return@mapNotNull null
                     val suffix = if (requiresUnmetered(type, network)) UNMETERED_SUFFIX else ""
                     "${type.preferenceKey}:${network.preferenceKey}$suffix"
@@ -134,6 +155,7 @@ data class MediaAutoDownloadMatrix(
             }.joinToString(",")
 
     companion object {
+        private const val UNKNOWN_METERED = "unknown_metered"
         private const val UNMETERED_SUFFIX = "_unmetered"
 
         /** Cellular admits images and audio. Roaming and metered Wi-Fi require separate consent. */
@@ -168,6 +190,7 @@ data class MediaAutoDownloadMatrix(
         fun fromPreference(value: String?): MediaAutoDownloadMatrix {
             if (value.isNullOrBlank()) return MediaAutoDownloadMatrix(emptySet())
             val limited = mutableSetOf<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>>()
+            val inherited = mutableSetOf<MediaAutoDownloadType>()
             val cells =
                 value
                     .split(",")
@@ -175,12 +198,16 @@ data class MediaAutoDownloadMatrix(
                         val parts = token.trim().split(":")
                         if (parts.size != 2) return@mapNotNull null
                         val type = MediaAutoDownloadType.fromKey(parts[0]) ?: return@mapNotNull null
+                        if (parts[1] == UNKNOWN_METERED) {
+                            inherited.add(type)
+                            return@mapNotNull null
+                        }
                         val key = parts[1].removeSuffix(UNMETERED_SUFFIX)
                         val network = MediaAutoDownloadNetwork.fromKey(key) ?: return@mapNotNull null
                         if (key != parts[1]) limited.add(type to network)
                         type to network
                     }.toSet()
-            return MediaAutoDownloadMatrix(cells, limited)
+            return MediaAutoDownloadMatrix(cells, limited, inherited)
         }
     }
 }

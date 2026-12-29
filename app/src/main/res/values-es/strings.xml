@@ -1312,7 +1312,8 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Datos móviles</string>
     <string name="network_roaming">Itinerancia</string>
-    <string name="network_metered">Wi-Fi de uso medido</string>
+    <string name="network_metered">Otras redes de uso medido</string>
+    <string name="network_metered_excluding_wifi">Otras redes de uso medido excepto Wi-Fi</string>
     <string name="download_unmetered_only">%1$s (solo sin límite)</string>
     <string name="download_mobile_notice">Las fotos y el audio ahora se descargan con datos móviles. Puedes cambiarlo en Datos y almacenamiento.</string>
     <string name="data_usage_title">Datos y almacenamiento</string>

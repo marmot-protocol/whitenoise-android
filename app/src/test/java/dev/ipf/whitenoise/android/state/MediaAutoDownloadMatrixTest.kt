@@ -110,6 +110,7 @@ class MediaAutoDownloadMatrixTest {
                 setOf(mobile, roaming, cost) to roaming,
                 setOf(mobile, roaming) to roaming,
                 setOf(wifi, cost) to cost,
+                setOf(cost) to cost,
                 setOf(wifi) to wifi,
             )
         for (row in MediaAutoDownloadNetwork.entries) {
@@ -117,7 +118,7 @@ class MediaAutoDownloadMatrixTest {
             routes.forEach { (flags, expected) ->
                 assertEquals(row == expected, matrix.shouldAutoDownload(image, flags))
             }
-            assertFalse(matrix.shouldAutoDownload(image, setOf(cost)))
+            assertFalse(matrix.shouldAutoDownload(image, emptySet()))
         }
     }
 

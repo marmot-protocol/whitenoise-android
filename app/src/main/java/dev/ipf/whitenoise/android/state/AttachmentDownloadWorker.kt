@@ -261,8 +261,8 @@ class AttachmentDownloadWorker : CoroutineWorker {
             request: AttachmentTransferRequest,
             priority: AttachmentDownloadPriority,
             id: UUID? = null,
-            networkType: NetworkType = NetworkType.CONNECTED,
             routeDelay: Boolean = false,
+            networkType: NetworkType = NetworkType.CONNECTED,
         ): OneTimeWorkRequest {
             val ordinary = priority == AttachmentDownloadPriority.Automatic
             return OneTimeWorkRequestBuilder<AttachmentDownloadWorker>()
@@ -278,14 +278,14 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 .addTag(attachmentIdentityTag(request))
                 .addTag(attachmentAccountTag(request.accountRef))
                 .apply {
-                    if (routeDelay) {
-                        addTag(ROUTE_WAIT_TAG)
-                        setInitialDelay(ROUTE_RECHECK_MINUTES, TimeUnit.MINUTES)
-                    }
                     if (id != null) setId(id)
                     if (ordinary) {
                         addTag(attachmentAutomaticAccountTag(request.accountRef))
                         setBackoffForSystemInterruptions()
+                    }
+                    if (routeDelay) {
+                        addTag(ROUTE_WAIT_TAG)
+                        setInitialDelay(ROUTE_RECHECK_MINUTES, TimeUnit.MINUTES)
                     }
                 }.build()
         }

@@ -256,7 +256,7 @@ internal class AutomaticAttachmentNetworkWaits(
         synchronized(constraintLock) {
             val target = type?.let { policyNetworkType?.invoke(request.accountRef, it) } ?: captured
             val priority = AttachmentDownloadPriority.Automatic
-            val work = AttachmentDownloadWorker.buildRequest(request, priority, workId, target)
+            val work = AttachmentDownloadWorker.buildRequest(request, priority, workId, networkType = target)
             val update = { manager.updateWork(work).get() }
             if (target == NetworkType.CONNECTED) {
                 // Any network needs no record, but the old one is dropped only once the spec really waits on any
@@ -299,8 +299,8 @@ internal class AutomaticAttachmentNetworkWaits(
                 AttachmentDownloadWorker.buildRequest(
                     request,
                     AttachmentDownloadPriority.Automatic,
-                    networkType = target,
                     routeDelay = true,
+                    networkType = target,
                 )
             manager.enqueueUniqueWork(name, ExistingWorkPolicy.APPEND, next).result.get()
             // The successor is durable now. A failed immediate recheck must not also retry its parent.
@@ -465,7 +465,13 @@ private fun widenInPlace(
     info: WorkInfo,
     target: NetworkType,
 ): Boolean {
-    val work = AttachmentDownloadWorker.buildRequest(request, AttachmentDownloadPriority.Automatic, info.id, target)
+    val work =
+        AttachmentDownloadWorker.buildRequest(
+            request,
+            AttachmentDownloadPriority.Automatic,
+            info.id,
+            networkType = target,
+        )
     return runCatching { manager.updateWork(work).get() != WorkManager.UpdateResult.NOT_APPLIED }
         .onFailure { Log.w("DMAttachmentWorker", "attachment_network_widening_failed") }
         .getOrDefault(false)

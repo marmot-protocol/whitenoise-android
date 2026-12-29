@@ -302,7 +302,7 @@ class DataUsageScreenBehaviorTest {
 
     private companion object {
         const val ACCOUNT_REF = "account-a"
-        const val METERED_SUMMARY = "Wi-Fi, Mobile data, Metered Wi-Fi"
+        const val METERED_SUMMARY = "Wi-Fi, Mobile data, Other metered networks"
         const val STOP_CONFIRMATION =
             "Clear queued auto-downloads for this profile? Active and manual downloads continue."
     }
