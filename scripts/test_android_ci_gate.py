@@ -24,6 +24,7 @@ from scripts.require_green_android_ci import (
     FULL_UNIT_SHARDS,
     UNIT_SHARD_COUNT,
 )
+from scripts.run_changed_jvm_tests import effective_deadline, prefetch_budgets
 from scripts.select_instrumented_lanes import matches
 
 
@@ -84,7 +85,10 @@ class AndroidCiGateTest(unittest.TestCase):
         names = re.findall(r'^      - name: (.+)$', self.tooling_contracts, re.MULTILINE)
         check_name = 'Check touched-function KDoc and English sentence case'
         enforce_name = 'Fail on touched-function KDoc or English sentence case'
-        self.assertEqual(names[:2], ['Checkout', check_name])
+        self.assertEqual(
+            names[:4],
+            ['Checkout', 'Clean workspace before checkout retry', 'Checkout (retry)', check_name],
+        )
         self.assertEqual(names[-1], enforce_name)
         check = self.named_step(self.tooling_contracts, check_name)
         self.assertIn('        id: process_checks\n', check)
@@ -465,12 +469,19 @@ class AndroidCiGateTest(unittest.TestCase):
                 self.assertNotIn('-Pwhitenoise.ktlintChangedFilesFile=', res.stdout, config_path)
 
     def test_unit_deadline_reserves_early_failure_artifact_upload(self):
-        self.assertIn('timeout-minutes: 40', self.tests_job)
-        anchor = self.named_step(self.tests_job, 'Reserve unit-test diagnostics and upload time')
-        self.assertIn('time.monotonic() + 28 * 60', anchor)
-        self.assertLess(self.tests_job.index('      - name: Reserve unit-test'),
+        """Unit tests clamp their 27m step budget against the 43m job deadline so upload always gets 5m."""
+        self.assertIn('timeout-minutes: 48', self.tests_job)
+        anchor = self.named_step(self.tests_job, 'Reserve unit-test job deadline')
+        self.assertIn('JOB_DEADLINE_MONOTONIC=', anchor)
+        self.assertIn('time.monotonic() + 43 * 60', anchor)
+        self.assertLess(self.tests_job.index('      - name: Reserve unit-test job deadline'),
                         self.tests_job.index('      - name: Checkout'))
         unit = self.named_step(self.tests_job, 'Unit tests')
+        self.assertIn('timeout-minutes: 30', unit)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', unit)
+        self.assertIn('min(time.monotonic() + 27 * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"]))', unit)
+        self.assertLess(unit.index('UNIT_TEST_DEADLINE_MONOTONIC='),
+                        unit.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', unit)
         self.assertIn('--no-daemon', unit)
         self.assertNotIn('continue-on-error', unit)
@@ -487,18 +498,26 @@ class AndroidCiGateTest(unittest.TestCase):
                         self.tests_job.index('      - name: Upload reports'))
 
     def test_lint_deadline_leaves_diagnostics_before_each_event_timeout(self):
-        """Nightly test-source lint gets its own budget; every lint stops early enough to upload dumps."""
+        """Lint clamps its step budget against the pre-checkout job deadline so reports always survive."""
         nightly = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
         header = self.static_analysis.split('    steps:', 1)[0]
-        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 90 || 50 }}}}', header)
-        anchor = self.named_step(self.static_analysis, 'Reserve lint diagnostics and upload time')
-        self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 85 || 45 }}}}', anchor)
-        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', anchor)
-        self.assertIn('>> "$GITHUB_ENV"', anchor)
-        self.assertLess(self.static_analysis.index('      - name: Reserve lint'),
+        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 102 || 62 }}}}', header)
+        anchor = self.named_step(self.static_analysis, 'Reserve lint job deadline')
+        self.assertIn(f'JOB_BUDGET_MINUTES: ${{{{ {nightly} && 97 || 57 }}}}', anchor)
+        self.assertIn('JOB_DEADLINE_MONOTONIC=', anchor)
+        self.assertLess(self.static_analysis.index('      - name: Reserve lint job deadline'),
                         self.static_analysis.index('      - name: Checkout'))
         lint = self.named_step(self.static_analysis, 'Android lint')
+        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 88 || 48 }}}}', lint)
         self.assertIn(f'LINT_TEST_SOURCES: ${{{{ {nightly[1:-1]} }}}}', lint)
+        self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 85 || 45 }}}}', lint)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', lint)
+        self.assertIn(
+            'min(time.monotonic() + int(os.environ["LINT_BUDGET_MINUTES"]) * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"]))',
+            lint,
+        )
+        self.assertLess(lint.index('UNIT_TEST_DEADLINE_MONOTONIC='),
+                        lint.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', lint)
         self.assertIn('--max-workers=1', lint)
         self.assertIn('-Pkotlin.compiler.execution.strategy=in-process', lint)
@@ -508,16 +527,21 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('-Didea.max.intellisense.filesize=8192', lint)
         upload = self.named_step(self.static_analysis, 'Upload reports')
         self.assertIn('        if: failure()\n', upload)
+        self.assertIn('timeout-minutes: 3', upload)
         self.assertIn('app/build/reports/', upload)
 
     def test_compile_deadline_reserves_early_failure_artifact_upload(self):
-        """Test-source compilation starts its full 25-minute deadline inside the compile step with outer headroom."""
-        self.assertNotIn('Reserve compile diagnostics and upload time', self.compile_tests)
-        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
+        """Test-source compilation clamps its 25-minute budget against the job deadline so reports survive."""
+        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 56 || 42", self.compile_tests)
+        anchor = self.named_step(self.compile_tests, 'Reserve compile job deadline')
+        self.assertIn("JOB_BUDGET_MINUTES: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 51 || 37 }}", anchor)
+        self.assertIn('JOB_DEADLINE_MONOTONIC=', anchor)
+        self.assertLess(self.compile_tests.index('      - name: Reserve compile job deadline'),
+                        self.compile_tests.index('      - name: Checkout'))
         step = self.named_step(self.compile_tests, 'Compile main and test source sets')
         self.assertIn('timeout-minutes: 28', step)
         self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', step)
-        self.assertIn('time.monotonic() + 25 * 60', step)
+        self.assertIn('min(time.monotonic() + 25 * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"]))', step)
         self.assertLess(step.index('UNIT_TEST_DEADLINE_MONOTONIC='),
                         step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         # Without this export the supervisor never records a slow compile.
@@ -544,6 +568,196 @@ class AndroidCiGateTest(unittest.TestCase):
         profiles = self.named_step(self.compile_tests, 'Upload Gradle timing reports')
         self.assertIn('        if: always()\n', profiles)
         self.assertIn('build/reports/profile/', profiles)
+
+    def test_delayed_setup_clamps_gradle_deadlines_to_preserve_report_upload(self):
+        """Delayed checkout/setup clamps unit, lint, compile, and changed-JVM deadlines to leave 5m for upload."""
+        cases = (
+            (self.tests_job, 'Unit tests', 48 * 60, 43 * 60, 27 * 60, 20.5 * 60, {}),
+            (self.static_analysis, 'Android lint', 62 * 60, 57 * 60, 45 * 60, 16.5 * 60, {'LINT_BUDGET_MINUTES': '45'}),
+            (self.static_analysis, 'Android lint', 102 * 60, 97 * 60, 85 * 60, 16.5 * 60, {'LINT_BUDGET_MINUTES': '85'}),
+            (self.compile_tests, 'Compile main and test source sets', 42 * 60, 37 * 60, 25 * 60, 15 * 60, {}),
+            (self.compile_tests, 'Compile main and test source sets', 56 * 60, 51 * 60, 25 * 60, 30 * 60, {}),
+        )
+        for job_block, step_name, job_timeout_s, job_budget_s, step_budget_s, delayed_setup_s, extra_env in cases:
+            step = self.named_step(job_block, step_name)
+            line = next(
+                l.strip() for l in step.splitlines()
+                if l.strip().startswith('UNIT_TEST_DEADLINE_MONOTONIC=')
+            )
+            # Execute the real workflow expression for both normal (60s) and delayed setup.
+            for setup_s, expect_clamped in ((60.0, False), (delayed_setup_s, True)):
+                now = time.monotonic()
+                job_start = now - setup_s
+                job_deadline = job_start + job_budget_s
+                res = subprocess.run(
+                    ['bash', '-euo', 'pipefail', '-c', f'{line}; printf "%s" "$UNIT_TEST_DEADLINE_MONOTONIC"'],
+                    env={**os.environ, **extra_env, 'JOB_DEADLINE_MONOTONIC': str(job_deadline)},
+                    capture_output=True, text=True, check=True, timeout=10,
+                )
+                effective = float(res.stdout)
+                job_end = job_start + job_timeout_s
+                remaining_for_upload = job_end - effective
+                # At least 300s (5m) must survive for supervisor diagnostics (30s) + cleanup (35s) + upload (3m).
+                self.assertGreaterEqual(remaining_for_upload, 299.0, (step_name, setup_s))
+                if expect_clamped:
+                    self.assertAlmostEqual(effective, job_deadline, delta=2.0, msg=(step_name, setup_s))
+                else:
+                    self.assertAlmostEqual(effective, now + step_budget_s, delta=5.0, msg=(step_name, setup_s))
+
+        # Changed-JVM verification on the 56m/51m non-full develop lane reuses JOB_DEADLINE_MONOTONIC
+        # for both Robolectric prefetch and the supervisor deadline.
+        job_start = 1000.0
+        job_deadline = job_start + 51 * 60
+        job_end = job_start + 56 * 60
+        # Normal finish at 15m: full 16m step budget, 240s internal prefetch budget, and 300s outer timeout.
+        normal_now = job_start + 15 * 60
+        normal_deadline = effective_deadline(normal_now, job_deadline_env=str(job_deadline))
+        self.assertEqual(normal_deadline, normal_now + 16 * 60)
+        self.assertEqual(prefetch_budgets(normal_now, normal_deadline), (240, 300.0))
+        # Setup + compile consumed 40m: clamped to 51m (leaving 5m before 56m) while prefetch keeps full 240s/300s.
+        delayed_now = job_start + 40 * 60
+        delayed_deadline = effective_deadline(delayed_now, job_deadline_env=str(job_deadline))
+        self.assertEqual(delayed_deadline, job_deadline)
+        self.assertEqual(job_end - delayed_deadline, 300.0)
+        self.assertEqual(prefetch_budgets(delayed_now, delayed_deadline), (240, 300.0))
+        # Setup + compile consumed 49m: internal prefetch budget clamps to 105s (15s below the 120s outer timeout)
+        # so prefetch-robolectric-android-all.sh cleans up its own process groups and temp dir before Python times out.
+        tight_now = job_start + 49 * 60
+        tight_deadline = effective_deadline(tight_now, job_deadline_env=str(job_deadline))
+        self.assertEqual(prefetch_budgets(tight_now, tight_deadline), (105, 120.0))
+        # Too little remaining time for prefetch's [2..240] budget + 15s cleanup headroom fails closed.
+        for remaining in (0.0, 16.0):
+            with self.assertRaises(SystemExit):
+                prefetch_budgets(job_deadline - remaining, job_deadline)
+
+    def test_run_changed_jvm_tests_main_forwards_clamped_prefetch_and_supervisor_deadlines(self):
+        """run_changed_jvm_tests.main() forwards the 105s prefetch budget, 120s timeout, and 120s job deadline."""
+        from unittest import mock
+        import scripts.run_changed_jvm_tests as changed_runner
+        fixed_now = 1000.0
+        job_deadline = fixed_now + 120.0
+        recorded_calls = []
+
+        def fake_run(cmd, **kwargs):
+            recorded_calls.append((cmd, kwargs))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with mock.patch.object(sys, 'argv', ['run_changed_jvm_tests.py', '--base', 'a' * 40, '--flavor', 'Play']), \
+             mock.patch.dict(os.environ, {'JOB_DEADLINE_MONOTONIC': str(job_deadline)}, clear=False), \
+             mock.patch.object(changed_runner.time, 'monotonic', return_value=fixed_now), \
+             mock.patch.object(changed_runner.subprocess, 'check_output', return_value='b' * 40), \
+             mock.patch.object(changed_runner, 'complete_diff', return_value=b'M\0app/src/test/SampleTest.kt\0'), \
+             mock.patch.object(changed_runner, 'supplemental_campaigns_diff', return_value=False), \
+             mock.patch.object(changed_runner, 'changed_jvm_tests', return_value={'Play': ['dev.ipf.SampleTest'], 'Zapstore': []}), \
+             mock.patch.object(changed_runner, 'case_outcomes', return_value={'dev.ipf.SampleTest#ok': {'passed'}}), \
+             mock.patch.object(changed_runner.subprocess, 'run', side_effect=fake_run):
+            changed_runner.main()
+
+        self.assertEqual(len(recorded_calls), 2)
+        prefetch_cmd, prefetch_kwargs = recorded_calls[0]
+        self.assertEqual(prefetch_cmd, ['./scripts/prefetch-robolectric-android-all.sh'])
+        self.assertEqual(prefetch_kwargs.get('timeout'), 120.0)
+        self.assertIsNotNone(prefetch_kwargs.get('env'))
+        self.assertEqual(prefetch_kwargs['env'].get('ROBOLECTRIC_PREFETCH_BUDGET_SECONDS'), '105')
+        supervisor_cmd, supervisor_kwargs = recorded_calls[1]
+        self.assertEqual(supervisor_cmd[:3], ['python3', 'scripts/run_unit_tests_with_diagnostics.py', '--'])
+        self.assertEqual(supervisor_kwargs['env'].get('UNIT_TEST_DEADLINE_MONOTONIC'), str(job_deadline))
+
+    def test_fixture_watchdog_reaps_stalled_wrapper_without_orphan_children(self):
+        """A stalled synthetic wrapper is reaped by the supervisor deadline before the fixture watchdog."""
+        if not Path('/proc/self/task').exists():
+            self.skipTest('supervisor subreaper requires Linux /proc')
+        step = self.named_step(self.tests_job, 'Unit tests')
+        script = textwrap.dedent(step.split('        run: |\n', 1)[1]).replace('${{ matrix.flavor }}', 'Zapstore')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            child_pid_file = root / 'child.pid'
+            wrapper = root / 'gradlew'
+            wrapper.write_text(
+                '#!/bin/bash\n'
+                'sleep 60 &\n'
+                f'printf "%s" "$!" > {shlex.quote(str(child_pid_file))}\n'
+                'wait\n'
+            )
+            wrapper.chmod(0o755)
+            supervisor = root / 'scripts' / 'run_unit_tests_with_diagnostics.py'
+            supervisor.parent.mkdir(parents=True, exist_ok=True)
+            supervisor.write_bytes((ROOT / 'scripts/run_unit_tests_with_diagnostics.py').read_bytes())
+            res = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', script],
+                cwd=root, capture_output=True, text=True, timeout=45,
+                env={**os.environ, 'CI_PRECHECK': 'false', 'ORG_GRADLE_PROJECT_ciTestShard': '1',
+                     'ORG_GRADLE_PROJECT_ciTestShardCount': '6', 'PR_BASE_SHA': '0' * 40,
+                     'RUNNER_TEMP': str(root), 'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 3.0)},
+            )
+            self.assertEqual(res.returncode, 124, res.stderr)
+            meta = json.loads((root / 'app/build/reports/unit-test-diagnostics/invocation.json').read_text())
+            self.assertEqual(meta['result'], 'deadline_expired')
+            child_pid = int(child_pid_file.read_text().strip())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child_pid, 0)
+
+    def test_checkouts_bound_fetch_time_and_retry_cleanly(self):
+        """Every Android CI checkout bounds fetch stalls to 5 minutes and retries once on a clean workspace."""
+        jobs_section = self.workflow.split('\njobs:\n', 1)[1]
+        job_names = re.findall(r'^  ([a-z][a-z-]*):\n', jobs_section, re.MULTILINE)
+        checked_jobs = []
+        cleanup_scripts = set()
+        for job_name in job_names:
+            job = self.job_block(self.workflow, job_name)
+            if 'actions/checkout@' not in job:
+                continue
+            checked_jobs.append(job_name)
+            steps_body = job.split('    steps:\n', 1)[1]
+            raw_steps = re.split(r'(?m)(?=^      - )', steps_body)
+            steps = [step for step in raw_steps if step.startswith('      - ')]
+            checkout_indices = [idx for idx, step in enumerate(steps) if 'uses: actions/checkout@' in step]
+            self.assertEqual(len(checkout_indices), 2, f'{job_name} should have attempt + retry checkout')
+            first_idx, retry_idx = checkout_indices
+            self.assertEqual(retry_idx, first_idx + 2, f'{job_name} should clean workspace between checkouts')
+            first, clean, retry = steps[first_idx], steps[first_idx + 1], steps[retry_idx]
+            self.assertIn('      - name: Checkout\n', first, job_name)
+            self.assertIn('        id: checkout\n', first, job_name)
+            self.assertIn('        continue-on-error: true\n', first, job_name)
+            self.assertIn('        timeout-minutes: 5\n', first, job_name)
+            self.assertIn('      - name: Clean workspace before checkout retry\n', clean, job_name)
+            self.assertIn("        if: steps.checkout.outcome == 'failure'\n", clean, job_name)
+            self.assertNotIn('continue-on-error', clean, job_name)
+            self.assertIn('      - name: Checkout (retry)\n', retry, job_name)
+            self.assertIn("        if: steps.checkout.outcome == 'failure'\n", retry, job_name)
+            self.assertIn('        timeout-minutes: 5\n', retry, job_name)
+            self.assertNotIn('continue-on-error', retry, job_name)
+            first_tail = '\n'.join(
+                line for line in first.split('        uses: ', 1)[1].splitlines()
+                if line.strip() and not line.lstrip().startswith('#')
+            )
+            retry_tail = '\n'.join(
+                line for line in retry.split('        uses: ', 1)[1].splitlines()
+                if line.strip() and not line.lstrip().startswith('#')
+            )
+            self.assertEqual(retry_tail, first_tail, job_name)
+            self.assertIn('persist-credentials: false', first_tail, job_name)
+            cleanup_scripts.add(textwrap.dedent(clean.split('        run: |\n', 1)[1]))
+        self.assertEqual(len(checked_jobs), 10)
+        # Every checkout job must share the exact same cleanup script before we test it once.
+        self.assertEqual(len(cleanup_scripts), 1, 'All checkout jobs must use identical cleanup commands')
+        cleanup_script = next(iter(cleanup_scripts))
+        # Execute the real cleanup step on a workspace with .git/index.lock and read-only paths.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git_dir = root / '.git'
+            git_dir.mkdir()
+            (git_dir / 'index.lock').write_text('stale')
+            locked_dir = root / 'ro-dir'
+            locked_dir.mkdir()
+            locked_file = locked_dir / 'pack.idx'
+            locked_file.write_text('partial')
+            locked_file.chmod(0o444)
+            locked_dir.chmod(0o555)
+            res = subprocess.run(['bash', '-euo', 'pipefail', '-c', cleanup_script],
+                                 cwd=root, capture_output=True, text=True, check=False, timeout=10)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(list(root.iterdir()), [])
 
     def test_full_unit_suite_verifies_goldens_and_is_reused_by_coverage(self):
         """Coverage merges every shard's report instead of rerunning the suite."""
@@ -816,7 +1030,8 @@ class AndroidCiGateTest(unittest.TestCase):
         steps = re.findall(r'^      - name: (.+)$', self.changes, re.MULTILINE)
         classify = 'Classify complete PR diff'
         lookup = 'Look for a verified result on identical content'
-        self.assertEqual(steps, ['Checkout', 'Read current full-CI override', classify, lookup,
+        self.assertEqual(steps, ['Checkout', 'Clean workspace before checkout retry', 'Checkout (retry)',
+                                 'Read current full-CI override', classify, lookup,
                                  'Require Stable MarmotKit on master',
                                  'Verify Stable promotions on develop',
                                  'Test conservative CI classification'])
@@ -933,14 +1148,14 @@ class AndroidCiGateTest(unittest.TestCase):
                     step,
                 )
             elif step in self.build_contracts:
-                # Single phase writer (tooling, non-schedule) prevents tooling+baseline ReserveCacheError races.
+                # Single phase writer (tooling, non-schedule) prevents tooling+contracts+baseline ReserveCacheError races.
                 self.assertIn(
                     "cache-read-only: ${{ matrix.phase != 'tooling' || github.event_name == 'schedule' || ("
                     + shared
                     + ') }}',
                     step,
                 )
-                # Negative Gradle fixture builds in tooling must not disable Gradle User Home cache cleanup.
+                # Intentional negative Gradle fixtures now run in read-only contracts; keep always-on cache cleanup.
                 self.assertIn('cache-cleanup: always\n', step)
             else:
                 # Both lint flavors write their per-flavor matrix cache on shared-branch pushes; schedule stays read-only.
@@ -1074,15 +1289,27 @@ class AndroidCiGateTest(unittest.TestCase):
                 self.assertNotIn('uses: actions/cache@', workflow_path.read_text())
 
     def test_build_phases(self):
-        """Packaging runs independently, with phase-specific diagnostics."""
+        """Style/tooling, Gradle contract/probe fixtures, and packaging run in parallel phases."""
         matrix = self.build_contracts.split('    steps:', 1)[0]
         self.assertIn(
             """phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'compile-pr' && '["source-style"]' ||""", matrix)
-        self.assertIn("""(github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]'""",
-                      matrix)
+        self.assertIn(
+            """((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling", "contracts"]'""",
+            matrix,
+        )
+        self.assertIn(
+            """(github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "contracts", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "contracts", "baseline"]'""",
+            matrix,
+        )
         self.assertIn('fail-fast: false', self.build_contracts)
         for name, phase in (
             ('Compile (Kotlin)', 'tooling'),
+            ('Prepare MarmotKit API signature', 'contracts'),
+            ('Upload MarmotKit API signature', 'contracts'),
+            ('Verify packaged system labels for every app variant', 'contracts'),
+            ('Verify production signing and bundle task isolation', 'contracts'),
+            ('Type-resolved detekt probes', 'contracts'),
+            ('Verify dependency security resolution fixture', 'contracts'),
             ('Assemble app for Baseline Profile verification', 'baseline'),
             ('Verify packaged Baseline Profile assets', 'baseline'),
         ):
@@ -1223,7 +1450,10 @@ class AndroidCiGateTest(unittest.TestCase):
         tooling = [step for step in self.gradle_steps(self.build_contracts)
                    if "if: matrix.phase == 'tooling'" in step and
                    '- name: Capture dependency-control bootstrap candidates' not in step]
-        self.assertEqual(len(tooling), 4)
+        self.assertEqual(len(tooling), 2)
+        contracts = [step for step in self.gradle_steps(self.build_contracts)
+                     if "if: matrix.phase == 'contracts'" in step]
+        self.assertEqual(len(contracts), 2)
         capture = self.named_step(self.build_contracts, 'Capture dependency-control bootstrap candidates')
         self.assertIn("if: always() && matrix.phase == 'tooling' && github.event_name == 'workflow_dispatch' "
                       "&& (inputs.capture_dependency_inputs || inputs.capture_benchmark_dependency_inputs)", capture)
@@ -1610,7 +1840,7 @@ class AndroidCiGateTest(unittest.TestCase):
                 bad[job]['result'] = 'skipped'
                 self.assertNotEqual(self.run_gate(bad, draft=draft).returncode, 0, job)
         self.assertIn('timeout-minutes: 30', self.named_step(self.tests_job, 'Unit tests'))
-        self.assertIn('timeout-minutes: 40', self.tests_job)
+        self.assertIn('timeout-minutes: 48', self.tests_job)
 
     def test_full_core_allows_only_explicit_supplemental_deferral(self):
         for event in ('pull_request', 'merge_group', 'push'):
@@ -1709,11 +1939,13 @@ class AndroidCiGateTest(unittest.TestCase):
                 **os.environ,
                 'RUNNER_TEMP': directory,
                 'GRADLE_USER_HOME': str(gradle_home),
+                # Supervisor deadline (5s) + cleanup completes well before the 45s outer watchdog.
+                'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 5),
             }
             env.pop('UNIT_TEST_DEADLINE_MONOTONIC', None)
             result = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
-                cwd=directory, capture_output=True, text=True, env=env,
+                cwd=directory, capture_output=True, text=True, env=env, timeout=45,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
@@ -1813,7 +2045,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('--no-daemon', step)
         self.assertNotIn('assemble', step)
         self.assertIn('timeout-minutes: 28', step)
-        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
+        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 56 || 42", self.compile_tests)
         checkout = self.named_step(self.compile_tests, 'Checkout')
         self.assertIn('fetch-depth: 2', checkout)
         changes_checkout = self.named_step(self.changes, 'Checkout')
@@ -1916,12 +2148,13 @@ class AndroidCiGateTest(unittest.TestCase):
             runner_temp = Path(directory) / 'runner-temp'
             runner_temp.mkdir()
             result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
-                cwd=directory, capture_output=True, text=True,
+                cwd=directory, capture_output=True, text=True, timeout=45,
                 env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
                      'GRADLE_USER_HOME': str(Path(directory) / 'gradle-home'),
+                     # Supervisor deadline (5s) + cleanup completes well before the 45s outer watchdog.
+                     'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 5),
                      'ORG_GRADLE_PROJECT_ciTestShard': shard, 'ORG_GRADLE_PROJECT_ciTestShardCount': '6',
-                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp),
-                     'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 5)})
+                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp)})
             if summaries is not None:
                 summaries.append((Path(directory) / summary).read_text().splitlines())
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -1970,7 +2203,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('app/build/outputs/roborazzi/', upload)
         # A registry gap fails the precheck: coverage compares the shards' union, without Kover.
         steps = re.findall(r'^      - name: (.+)$', self.coverage, re.MULTILINE)
-        ungated = {'Checkout', 'Download shard golden comparison evidence',
+        ungated = {'Checkout', 'Clean workspace before checkout retry', 'Checkout (retry)',
+                   'Download shard golden comparison evidence',
                    'Require every committed screenshot golden to be compared',
                    'Upload coverage report', 'Upload Gradle timing reports'}
         self.assertLess(ungated, set(steps))
