@@ -63,14 +63,15 @@ import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
 import dev.ipf.whitenoise.android.state.chatColorSeed
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
-import dev.ipf.whitenoise.android.state.selectedAvatarIsPersonPicture
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchTopBar
+import dev.ipf.whitenoise.android.ui.chats.OpenedHeaderPeerInput
+import dev.ipf.whitenoise.android.ui.chats.conversationHeaderAvatarSelection
+import dev.ipf.whitenoise.android.ui.chats.openedHeaderPeerPicture
 import dev.ipf.whitenoise.android.ui.common.BrandImpersonationBanner
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
@@ -170,37 +171,14 @@ internal fun ConversationTopBar(
                 it.group.avatarUrl == presentedGroup.avatarUrl &&
                     it.group.imageHashHex == presentedGroup.imageHashHex
             }
-    val selectedAsset =
-        if (freezeRoutePresentation || controller.window.header == null) {
-            currentRow?.selectedAvatarAsset
-        } else {
-            controller.window.header?.let { header ->
-                adoptableSelectedAvatarAsset(
-                    header.avatarAsset,
-                    header.selected.avatarSource,
-                    presentedGroup,
-                    presentedMemberCount,
-                    header.selected.avatar,
-                )
-            }
-        }
-    // Only a member's profile picture may animate; a group-owned image always stays still.
-    val selectedAssetIsPersonPicture =
-        selectedAsset != null &&
-            if (freezeRoutePresentation || controller.window.header == null) {
-                currentRow?.selectedAvatarIsPersonPicture == true
-            } else {
-                controller.window.header
-                    ?.selected
-                    ?.avatarSource
-                    ?.isPeerSourced() == true
-            }
-    val avatarSource =
-        if (freezeRoutePresentation || controller.window.header == null) {
-            currentRow?.selectedPresentation
-        } else {
-            controller.window.header?.selected
-        }
+    val (selectedAsset, selectedAssetIsPersonPicture, avatarSource) =
+        conversationHeaderAvatarSelection(
+            controller,
+            currentRow,
+            presentedGroup,
+            presentedMemberCount,
+            freezeRoutePresentation,
+        )
     val peerSourced = avatarSource?.avatarSource?.isPeerSourced() == true
     val colorSeed = chatColorSeed(presentedGroup, presentedAvatarAccount, avatarSource?.peerId, presentedMemberCount)
     val profileOwner = presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced }
@@ -300,6 +278,19 @@ internal fun ConversationTopBar(
                                             privatePeer ?: presentedAvatarAccount
                                                 ?.takeUnless { explicitSelectionMissing }
                                                 ?.let(appState::avatarUrl),
+                                        openedPeerPicture =
+                                            appState.openedHeaderPeerPicture(
+                                                controller,
+                                                OpenedHeaderPeerInput(
+                                                    presentedGroup,
+                                                    selectedAsset,
+                                                    avatarSource,
+                                                    presentedMemberCount,
+                                                    profileOwner,
+                                                    privatePeer != null,
+                                                ),
+                                                allowHeaderRemoteAvatarFetch,
+                                            ),
                                         firstFrameAvatar = firstFrameAvatar,
                                         accountRef = controller.boundAccountRef,
                                         durableAvatar = selectedAsset,
