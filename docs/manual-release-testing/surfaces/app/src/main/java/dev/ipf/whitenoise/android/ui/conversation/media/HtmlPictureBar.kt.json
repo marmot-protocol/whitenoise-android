@@ -1,0 +1,97 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "HtmlPictureBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "fun HtmlPictureBar(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "HtmlPictureWebsites",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "fun HtmlPictureWebsites(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.plurals.document_pictures_from_site",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.plurals.document_pictures_from_site",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.plurals.document_pictures_from_sites",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.plurals.document_pictures_from_sites",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_download",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.string.document_pictures_download",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_downloading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.string.document_pictures_downloading",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.string.document_pictures_failed",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_sites_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.string.document_pictures_sites_title",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "TextBesideButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "fun TextBesideButton(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "TextStyle.inWordingOrder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "fun TextStyle.inWordingOrder(",
+        "test_ids": [
+          "MED-130"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
