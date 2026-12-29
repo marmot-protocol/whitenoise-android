@@ -279,10 +279,51 @@ class ChatFolderOwnershipTest {
         name.assertExists()
         composeRule.onNodeWithText("Folder rename to keep").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.folder_autosave_failed)).assertExists()
-        composeRule.runOnIdle {
-            requestExit()
-            assertEquals(1, exits)
+        composeRule.runOnIdle(requestExit)
+        composeRule.waitUntil(5_000) { exits == 1 }
+        assertEquals("Folder rename to keep", ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name)
+    }
+
+    @Test fun relayRecoveryWaitsForExistingFolderDiskCommitAndAllowsRetry() {
+        val state = appState()
+        val preferences = failingFolderPreferences(state, asyncOnMain = true)
+        val host = ShellPlaybackHost(state) {}
+        var exits = 0
+        val requestExit = {
+            host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ }
         }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalShellPlaybackHost provides host) {
+                    ChatFolderEditScreen(state, A, UNREAD, {})
+                }
+            }
+        }
+        preferences.failCommit = true
+        composeRule.onNodeWithTag("folder.name").performTextReplacement("Folder rename to keep")
+        composeRule.waitForIdle()
+        state.chatFolderPreferences.awaitPendingWrites()
+        val optimisticName =
+            state.chatFolderPreferences
+                .foldersFor(A)
+                .first { it.id == UNREAD }
+                .name
+        assertEquals("Folder rename to keep", optimisticName)
+        val error = app.getString(R.string.folder_autosave_failed)
+        val initialCommitAttempts = preferences.commitAttempts.get()
+        repeat(2) {
+            composeRule.runOnIdle {
+                requestExit()
+                assertEquals(0, exits)
+            }
+            composeRule.waitUntil(5_000) { preferences.commitAttempts.get() == initialCommitAttempts + it + 1 }
+            composeRule.waitUntil(5_000) { composeRule.onAllNodes(hasText(error)).fetchSemanticsNodes().isNotEmpty() }
+            composeRule.onNodeWithText("Folder rename to keep").assertExists()
+        }
+        preferences.failCommit = false
+        composeRule.runOnIdle(requestExit)
+        composeRule.waitUntil(5_000) { exits == 1 }
+        assertEquals(initialCommitAttempts + 3, preferences.commitAttempts.get())
         assertEquals("Folder rename to keep", ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name)
     }
 
@@ -303,12 +344,15 @@ class ChatFolderOwnershipTest {
     }
 
     /** Installs a folder store whose next preference write can be made to fail. */
-    private fun failingFolderPreferences(state: WhiteNoiseAppState): FolderCommitRecordingPreferences {
+    private fun failingFolderPreferences(
+        state: WhiteNoiseAppState,
+        asyncOnMain: Boolean = false,
+    ): FolderCommitRecordingPreferences {
         val preferences =
             FolderCommitRecordingPreferences(
                 app.getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE),
             )
-        val store = ChatFolderPreferences(app, preferences)
+        val store = ChatFolderPreferences(app, preferences, asyncOnMain = asyncOnMain)
         store.foldersFor(A)
         state.javaClass
             .getDeclaredField("chatFolderPreferences")

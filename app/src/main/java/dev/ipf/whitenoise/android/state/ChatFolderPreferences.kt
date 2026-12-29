@@ -257,14 +257,7 @@ class ChatFolderPreferences(
                 membership = current.membership + (folder.id to kept),
                 rules = if (rule == null) current.rules - folder.id else current.rules + (folder.id to rule),
             )
-        writeChangesLocked(
-            mapOf(
-                folderKey(account, "x", folder.id) to secureStore.encodeStringSet(remainingExclusions),
-                folderKey(account, "folders") to encodeChatFolderList(updated.folders),
-                folderKey(account, "m", folder.id) to secureStore.encodeStringSet(kept),
-                folderKey(account, "r", folder.id) to rule?.let { encodeChatFolderRule(it).toString() },
-            ),
-        )
+        writeChangesLocked(folderDraftChanges(account, folder.id, updated))
         _state.value = _state.value + (account to updated)
     }
 
@@ -587,11 +580,5 @@ class ChatFolderPreferences(
             val rule = defaultRuleFor(kind)
             return encodeChatFolderRule(rule).toString()
         }
-
-        private fun folderKey(
-            account: String,
-            part: String,
-            id: String? = null,
-        ): String = if (id == null) "cf:$account:$part" else "cf:$account:$part:$id"
     }
 }

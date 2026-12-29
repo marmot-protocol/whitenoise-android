@@ -13,8 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -188,6 +186,7 @@ private fun ChatFolderEditSession(
         )
     }
     var backRetryFailed by remember { mutableStateOf(false) }
+    val awaitingDurableSave = rememberSaveable { mutableStateOf(false) }
     val dirty =
         name.text.toString() != prefillName ||
             description.text.toString() != existing?.description.orEmpty() ||
@@ -205,6 +204,7 @@ private fun ChatFolderEditSession(
         val current = currentDraft()
         if (folderId == null || current == lastSaved) return
         if (!canMutate() || submitted) return
+        awaitingDurableSave.value = true
         val trimmedName = current.name.trim()
         // Check the payload being committed: an edit made just before Back or disposal has not recomposed yet.
         val savedRule = current.rule.autosavedOver(store.folderRule(accountRef, folderId))
@@ -266,6 +266,17 @@ private fun ChatFolderEditSession(
             confirmation.proceed()
         }
     }
+    FolderRecoveryDurabilityGuard(
+        store = store,
+        accountRef = accountRef,
+        folderId = folderId.takeUnless { missing },
+        pendingSave = awaitingDurableSave,
+        acceptedDraft = {
+            autosave()
+            currentDraft().takeIf { canMutate() && !submitted && it == lastSaved }
+        },
+        onSaveResult = { failed = !it },
+    )
     BackHandler(onBack = ::back)
 
     /** Creates the new folder; existing folders autosave instead. */
@@ -323,7 +334,6 @@ private fun ChatFolderEditSession(
 
     val groupTitleCopy = rememberGroupTitleCopy()
     val activeHex = appState.activeAccount?.accountIdHex
-    val profileRevision = appState.profileRevisionForCompose
     val source = chatFolderSource(rule, appState.chatListItems, appState.archivedChatListItems)
     val memberRows = rememberSettingsPeople(appState)
     val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
@@ -336,7 +346,7 @@ private fun ChatFolderEditSession(
             excludedChatIds = excludedIds,
             rule = rule,
             activeHex = activeHex,
-            profileRevision = profileRevision,
+            profileRevision = appState.profileRevisionForCompose,
             groupTitleCopy = groupTitleCopy,
             sort = sort,
             storeState = storeState,
@@ -373,15 +383,7 @@ private fun ChatFolderEditSession(
                         canMutate() &&
                         smartRuleValid,
                 canDelete = folderId != null && !missing && !submitted && canMutate(),
-                error =
-                    when {
-                        missing -> stringResource(R.string.folder_unavailable)
-                        deleteFailed -> stringResource(R.string.folder_delete_failed)
-                        failed && folderId != null -> stringResource(R.string.folder_autosave_failed)
-                        failed -> stringResource(R.string.folder_save_failed)
-                        folderId != null && name.text.isBlank() -> stringResource(R.string.folder_name_required)
-                        else -> null
-                    },
+                error = folderEditError(missing, deleteFailed, failed, folderId, name.text.isBlank()),
             ),
         onShowWhenEmptyChange = { showWhenEmpty = it },
         onSortChange = { sort = it },
@@ -419,16 +421,11 @@ private fun ChatFolderEditSession(
     }
 
     if (discard) {
-        val clearState = LocalDiscardSettingsPageState.current
-        val confirmation = pendingRouteExit
         val dismiss = {
             discard = false
             pendingRouteExit = null
         }
-        SettingsDraftDiscardDialog(
-            onDiscard = { discardFolderDraft(dismiss, confirmation, clearState, onClose) },
-            onKeepEditing = dismiss,
-        )
+        FolderDraftDiscardDialog(pendingRouteExit, dismiss, onClose)
     }
     picker?.let { mode ->
         ChatFolderChatSelection(
@@ -453,6 +450,20 @@ private fun ChatFolderEditSession(
             appState = appState,
         )
     }
+}
+
+/** Shows the shared discard prompt and clears retained page state only after confirmed navigation. */
+@Composable
+private fun FolderDraftDiscardDialog(
+    confirmation: ShellLeaveConfirmation?,
+    dismiss: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val clearState = LocalDiscardSettingsPageState.current
+    SettingsDraftDiscardDialog(
+        onDiscard = { discardFolderDraft(dismiss, confirmation, clearState, onClose) },
+        onKeepEditing = dismiss,
+    )
 }
 
 /** Confirms discarding a new folder for the current editor or for a pending shell navigation. */

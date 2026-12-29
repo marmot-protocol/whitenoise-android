@@ -633,6 +633,85 @@ class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
         }
     }
 
+    @Test fun relayRecoveryProtectsHiddenProxyCredentialsAfterSwitchingToDirect() {
+        val saved = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val gateway = StaticNetworkPolicyGateway(saved, saved, orbotInstalled = false)
+        val controller = NetworkPolicyController(gateway)
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ShellPlaybackHost(UiOtherFixtures.appState(app, activeAccountRef = null)) {}
+        var exits = 0
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalShellPlaybackHost provides host) {
+                    NetworkProxyScreenContent(controller = controller, onBack = {})
+                }
+            }
+        }
+        val list = composeRule.onNodeWithTag("network_proxy.list")
+        val custom = "network_proxy.mode.custom"
+        val direct = "network_proxy.mode.direct"
+        list.performScrollToNode(hasTestTag(custom))
+        composeRule.onNodeWithTag(custom).performClick()
+        val username = composeRule.onNodeWithTag("network_proxy.username_field")
+        username.performScrollTo().performTextInput("draft-user")
+        composeRule.onNodeWithTag("network_proxy.password_field").performScrollTo().performTextInput("draft-password")
+        list.performScrollToNode(hasTestTag(direct))
+        composeRule.onNodeWithTag(direct).performClick()
+        composeRule.onNodeWithTag("network_proxy.save_button").assertIsNotEnabled()
+
+        composeRule.runOnIdle {
+            host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ }
+            assertEquals(0, exits)
+        }
+        composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed().performClick()
+        list.performScrollToNode(hasTestTag(custom))
+        composeRule.onNodeWithTag(custom).performClick()
+        username.performScrollTo().assertTextContains("draft-user")
+        composeRule
+            .onNodeWithTag("network_proxy.endpoint_field")
+            .performScrollTo()
+            .performTextReplacement("10.0.0.2:1080")
+        composeRule.onNodeWithTag("network_proxy.save_button").performClick()
+        composeRule.runOnIdle {
+            assertEquals(0, exits)
+            assertEquals("draft-user", gateway.lastSavedPolicy?.username)
+            assertEquals("draft-password", gateway.lastSavedPolicy?.password)
+        }
+    }
+
+    @Test fun keepingProxyEditsCancelsRecoveryBeforeSaveCompletes() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ShellPlaybackHost(UiOtherFixtures.appState(app, activeAccountRef = null)) {}
+        var exits = 0
+        var state by mutableStateOf(NetworkProxyUiState(loaded = true, saving = true))
+        var hasChanges by mutableStateOf(true)
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalShellPlaybackHost provides host) {
+                    NetworkProxyRelayRecoveryGuard(state, hasChanges, onDiscard = {})
+                }
+            }
+        }
+        composeRule.runOnIdle { host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ } }
+        val cancel = composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            cancel.performClick()
+            composeRule.runOnIdle {
+                state = state.copy(saving = false)
+                hasChanges = false
+            }
+            composeRule.mainClock.advanceTimeBy(800)
+            composeRule.runOnIdle {
+                assertEquals(0, exits)
+                host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ }
+                assertEquals(1, exits)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
     /** Verifies that a retained Network & proxy page restores the saved endpoint after discarding its edit. */
     @Test fun returningFromRelayRecoveryRestoresTheSavedProxyEndpoint() {
         val canonicalEndpoint = "10.0.0.2:1080"

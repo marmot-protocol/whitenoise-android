@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -112,7 +113,15 @@ internal fun NetworkProxyScreenContent(
         usernameField.clearSecretText()
         passwordField.clearSecretText()
     }
-    NetworkProxyRelayRecoveryGuard(state, hasChanges) { resetInputs(controller.initialCustomEndpoint) }
+    val hasDraft =
+        networkProxyDraftRequiresConfirmation(
+            hasChanges,
+            endpointText.takeIf { endpointEdited },
+            controller.initialCustomEndpoint,
+            usernameText,
+            passwordText,
+        )
+    NetworkProxyRelayRecoveryGuard(state, hasDraft) { resetInputs(controller.initialCustomEndpoint) }
 
     /** Persists the current form inputs and clears secret fields when the save succeeds. */
     fun saveNow() {
@@ -132,19 +141,7 @@ internal fun NetworkProxyScreenContent(
     SettingsScaffold(
         title = stringResource(R.string.network_proxy_title),
         onBack = { if (!state.restarting) onBack() },
-        bottomBar = {
-            SettingsBottomAction {
-                WhiteNoiseButton(
-                    onClick = ::saveNow,
-                    enabled = hasChanges && !state.busy,
-                    loading = state.saving,
-                    loadingLabel = stringResource(R.string.network_proxy_saving),
-                    modifier = Modifier.fillMaxWidth().testTag("network_proxy.save_button"),
-                ) {
-                    Text(stringResource(R.string.save))
-                }
-            }
-        },
+        bottomBar = { NetworkProxySaveAction(state, hasChanges && !state.busy, ::saveNow) },
     ) {
         SettingsList(state = listState, listTag = "network_proxy.list") {
             networkProxyStatusItems(
@@ -180,6 +177,37 @@ internal fun NetworkProxyScreenContent(
     }
 }
 
+private fun networkProxyDraftRequiresConfirmation(
+    hasChanges: Boolean,
+    editedEndpoint: String?,
+    savedEndpoint: String,
+    username: String,
+    password: String,
+): Boolean =
+    hasChanges ||
+        (editedEndpoint != null && editedEndpoint != savedEndpoint) ||
+        username.isNotEmpty() ||
+        password.isNotEmpty()
+
+@Composable
+private fun NetworkProxySaveAction(
+    state: NetworkProxyUiState,
+    enabled: Boolean,
+    onSave: () -> Unit,
+) {
+    SettingsBottomAction {
+        WhiteNoiseButton(
+            onClick = onSave,
+            enabled = enabled,
+            loading = state.saving,
+            loadingLabel = stringResource(R.string.network_proxy_saving),
+            modifier = Modifier.fillMaxWidth().testTag("network_proxy.save_button"),
+        ) {
+            Text(stringResource(R.string.save))
+        }
+    }
+}
+
 /** Keeps the current proxy inputs in memory while the user decides whether to leave for Relays. */
 @Composable
 internal fun NetworkProxyRelayRecoveryGuard(
@@ -188,9 +216,11 @@ internal fun NetworkProxyRelayRecoveryGuard(
     onDiscard: () -> Unit,
 ) {
     var pendingExit by remember { mutableStateOf<ShellLeaveConfirmation?>(null) }
+    var dismissedExit by remember { mutableStateOf<ShellLeaveConfirmation?>(null) }
     val waitForCommit = state.saving || state.restarting
     ShellRouteLeaveGuard(onlyFor = ShellLeaveDestination.AccountRelays) { confirmation ->
         if (waitForCommit || hasChanges) {
+            dismissedExit = null
             pendingExit = confirmation
         } else {
             confirmation.proceed()
@@ -198,21 +228,27 @@ internal fun NetworkProxyRelayRecoveryGuard(
     }
     val confirmation = pendingExit ?: return
     LaunchedEffect(confirmation, waitForCommit, hasChanges) {
-        if (!waitForCommit && !hasChanges) {
+        if (!waitForCommit && !hasChanges && dismissedExit !== confirmation) {
             pendingExit = null
             confirmation.proceed()
         }
     }
-    if (hasChanges) {
-        SettingsDraftDiscardDialog(
-            onDiscard = {
-                pendingExit = null
-                if (!state.busy) confirmation.proceed(onDiscard)
-            },
-            onKeepEditing = { pendingExit = null },
-            showFolderDetails = false,
-            confirmEnabled = !state.busy,
-        )
+    if (hasChanges || dismissedExit === confirmation) {
+        key(confirmation) {
+            SettingsDraftDiscardDialog(
+                onDiscard = {
+                    pendingExit = null
+                    if (!state.busy) confirmation.proceed(onDiscard)
+                },
+                onKeepEditing = {
+                    if (pendingExit === confirmation) pendingExit = null
+                    if (dismissedExit === confirmation) dismissedExit = null
+                },
+                showFolderDetails = false,
+                confirmEnabled = !state.busy,
+                onKeepEditingStarted = { dismissedExit = confirmation },
+            )
+        }
     }
 }
 

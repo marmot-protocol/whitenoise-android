@@ -7067,6 +7067,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
+      "symbol": "FolderDraftDiscardDialog",
+      "bindings": [
+        {
+          "case": "folders-description-keep-editing",
+          "selector": {
+            "text": "Discard changes[?]"
+          },
+          "scope": "New folder discard prompt opened by Android Back. Keep editing preserves text until the final discard.",
+          "entry_assertion": {
+            "text": "Discard changes[?]"
+          },
+          "opened_by": {
+            "back": true
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFoldersScreen.kt",
       "symbol": "FolderManageRow",
       "bindings": [

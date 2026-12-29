@@ -197,17 +197,18 @@ internal class KeystoreSecureStore(
 
     /**
      * Merges [entries], removes [removeKeys], and commits synchronously, returning whether the
-     * write is durable. Used by migrations that retire legacy keys only after the sealed write lands.
+     * write is durable. Set [forceCommit] when equal values may still be pending from an earlier `apply()`.
      */
     fun writeAllDurably(
         entries: Map<String, String>,
         removeKeys: Set<String> = emptySet(),
+        forceCommit: Boolean = false,
     ): Boolean =
         asSecurityFailure {
             synchronized(lock) {
                 val current = prefs.getString(PAYLOAD_KEY, null)?.let(::open) ?: emptyMap()
                 val updated = (current - removeKeys) + entries
-                if (updated == current) true else commitSealedLocked(updated)
+                if (!forceCommit && updated == current) true else commitSealedLocked(updated)
             }
         }
 

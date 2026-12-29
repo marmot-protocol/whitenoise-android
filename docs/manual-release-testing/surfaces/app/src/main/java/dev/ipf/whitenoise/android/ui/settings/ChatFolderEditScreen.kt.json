@@ -28,42 +28,18 @@
           "FLD-003",
           "PRO-014"
         ]
-      }
-    ],
-    "settings_controls": [
-      {
-        "surface": "setting:folder_save_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
-        "anchor": "R.string.folder_save_failed",
-        "test_ids": [
-          "SET-009",
-          "FLD-001",
-          "FLD-002",
-          "ACC-017",
-          "FLD-003"
-        ]
       },
       {
-        "surface": "setting:folder_unavailable",
+        "surface": "FolderDraftDiscardDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
-        "anchor": "R.string.folder_unavailable",
+        "anchor": "fun FolderDraftDiscardDialog(",
         "test_ids": [
-          "SET-009",
-          "FLD-001",
-          "FLD-002",
-          "ACC-017",
-          "FLD-003"
-        ]
-      },
-      {
-        "surface": "setting:folder_delete_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
-        "anchor": "R.string.folder_delete_failed",
-        "test_ids": [
-          "SET-009"
+          "FLD-013",
+          "GRP-077"
         ]
       }
     ],
+    "settings_controls": [],
     "source_coverage": [
       {
         "surface": "Existing folder autosave",
@@ -80,22 +56,6 @@
         "test_ids": [
           "FLD-009",
           "FLD-004"
-        ]
-      },
-      {
-        "surface": "R.string.folder_autosave_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
-        "anchor": "R.string.folder_autosave_failed",
-        "test_ids": [
-          "FLD-009"
-        ]
-      },
-      {
-        "surface": "R.string.folder_name_required",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
-        "anchor": "R.string.folder_name_required",
-        "test_ids": [
-          "FLD-009"
         ]
       }
     ]

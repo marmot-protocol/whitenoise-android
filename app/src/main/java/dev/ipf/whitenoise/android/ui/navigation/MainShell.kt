@@ -1653,7 +1653,7 @@ internal fun MainShell(
                                         commitNotificationReadThrough()
                                         backOutOfConversation(content)
                                         relayNotices.closeReview()
-                                        openSettingsAt(SettingsDetail.Relays, parents)
+                                        openSettingsAt(relayRecoverySettingsDetail(parents), parents)
                                     },
                             ) {
                                 ConversationScreen(

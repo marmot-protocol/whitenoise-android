@@ -174,25 +174,43 @@ class ShellChatInfoRelayRecoveryTest {
      * returns to the same list.
      */
     @Test fun recoveryPopsExistingRelayDetailsBackToTheirListInSplitView() {
+        recoveryPopsExistingRelayDetails(SettingsDetail.Relays)
+    }
+
+    @Test fun recoveryPreservesSupportRelayListAndItsBackStack() {
+        recoveryPopsExistingRelayDetails(SettingsDetail.SupportRelays)
+    }
+
+    private fun recoveryPopsExistingRelayDetails(list: SettingsDetail) {
         shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
             prepareRetiredChat(fixture, holder)
             val relay = "wss://detail.example"
             val otherRelay = "wss://other.example"
             composeRule.runOnIdle {
                 holder.paneStops.chosen = ChatPaneStop.Both
-                holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.Relays))
-                holder.dispatchShellNav(ShellNavEvent.ChangeSettingsDetail(SettingsDetail.RelayDetails, relay))
+                holder.dispatchShellNav(ShellNavEvent.OpenSettings(list))
+                val next = settingsChain(list) + ShellRoute.Settings(SettingsDetail.RelayDetails, relay)
+                holder.dispatchShellNav(settingsStackChange(next))
             }
             shell.settle()
             confirmRecovery()
-            assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.Relays), holder.shellNavigator.stack)
+            assertEquals(CHATS_ROOT + settingsChain(list), holder.shellNavigator.stack)
             composeRule.runOnIdle {
-                holder.dispatchShellNav(ShellNavEvent.ChangeSettingsDetail(SettingsDetail.RelayDetails, otherRelay))
+                val next = settingsChain(list) + ShellRoute.Settings(SettingsDetail.RelayDetails, otherRelay)
+                holder.dispatchShellNav(settingsStackChange(next))
             }
             shell.settle()
             Espresso.pressBack()
             shell.settle()
-            assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.Relays), holder.shellNavigator.stack)
+            assertEquals(CHATS_ROOT + settingsChain(list), holder.shellNavigator.stack)
+            if (list == SettingsDetail.SupportRelays) {
+                Espresso.pressBack()
+                shell.settle()
+                assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.Support), holder.shellNavigator.stack)
+                Espresso.pressBack()
+                shell.settle()
+                assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.HelpSupport), holder.shellNavigator.stack)
+            }
         }
     }
 

@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Test the actual existing preference schema with one editor transaction and one complete StateFlow publication. */
 @RunWith(RobolectricTestRunner::class)
@@ -247,6 +248,10 @@ internal class FolderCommitRecordingPreferences(
     var writes = 0
     var failNext = false
 
+    @Volatile var failCommit = false
+
+    val commitAttempts = AtomicInteger()
+
     /** Fake preferences: opens an editor. */
     override fun edit(): SharedPreferences.Editor {
         val editor = delegate.edit()
@@ -280,6 +285,11 @@ internal class FolderCommitRecordingPreferences(
 
             /** Fake preferences editor: removes a key. */
             override fun remove(key: String?): SharedPreferences.Editor = apply { editor.remove(key) }
+
+            override fun commit(): Boolean {
+                commitAttempts.incrementAndGet()
+                return !failCommit && editor.commit()
+            }
 
             /** Fake preferences editor: commits the pending writes. */
             override fun apply() {

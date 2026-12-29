@@ -26,6 +26,11 @@ internal fun settingsStackChange(next: List<ShellRoute.Settings>): ShellNavEvent
     return ShellNavEvent.ChangeSettingsDetail(top.detail, top.arg, next.drop(1).dropLast(1))
 }
 
+/** Both Settings and Support can open the same relay list and reuse the same relay detail route. */
+internal fun relayRecoverySettingsDetail(parents: List<ShellRoute.Settings>?): SettingsDetail =
+    parents?.lastOrNull { it.detail == SettingsDetail.Relays || it.detail == SettingsDetail.SupportRelays }?.detail
+        ?: SettingsDetail.Relays
+
 /** Opens Relays only after the current Settings editor yields, with its real opener chain for Back. */
 internal fun ShellPlaybackHost.openRelayRecoveryAfterEditorExit(
     holder: MainShellStateHolder,
