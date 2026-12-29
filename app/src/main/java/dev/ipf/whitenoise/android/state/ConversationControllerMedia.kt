@@ -369,11 +369,7 @@ internal suspend fun ConversationController.performMediaUpload(
             // Cancel stopped a file-backed transfer before admission: settle it as cancelled, not failed.
             if (retained.consumeTransferCancelRequest() && !optimisticSendIsMdkOwnedOrUnknown(key)) {
                 sendHostAttempt.cancel()
-                optimisticSendPhases[key] = OptimisticSendPhase.CANCELLED
-                optimisticCancellationGeneration.value += 1
-                discardedDuringRetry.remove(key)
-                removeCancelledOptimisticSend(key, tempId)
-                trimCancelledSendTombstones()
+                settleStoppedTransfer(key, tempId)
                 return
             }
             if (discardedDuringRetry.remove(key)) {

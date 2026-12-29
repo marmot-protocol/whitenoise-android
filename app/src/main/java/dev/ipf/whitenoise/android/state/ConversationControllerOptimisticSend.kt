@@ -120,8 +120,9 @@ internal fun ConversationController.optimisticSendKey(message: AppMessageRecordF
  * before admission removes the optimistic row and wakes its sleeping retry.
  * [beforeWithdrawal] lets an owning collection replace its recorded token in the same transaction.
  * Once native owns the send, the canonical pending row remains intact. Withdrawing a collection chunk's
- * message returns once the journal holds what that did to the chunk, so a restart does not bring it back. That
- * includes a message the stopped upload removed by itself before this call got the lock.
+ * message returns once the journal has written what that did to the chunk, so a restart does not bring it back.
+ * That includes a message the stopped upload removed by itself before this call got the lock. A write the journal
+ * could not make is not waited for again, see [skipDiscardedCollectionChunk].
  * [stopTransferAtOnce] is the person's Cancel, which stops a running upload before the lock is taken. A caller
  * whose [beforeWithdrawal] may still refuse passes false, so a refused withdrawal leaves the upload as it was
  * and a later Retry of the same send is not taken for cancelled.
@@ -153,8 +154,8 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         appState.withGroupCommitLock(account, group.groupIdHex) {
             val phase = optimisticSendPhases[optimisticKey]
             when {
-                // The upload this Cancel stopped can end first and remove the message itself. Its file is skipped all
-                // the same, or a paused send would still hold it and Resume would send it.
+                // The upload this Cancel stopped ended first and removed the message, see [settleStoppedTransfer].
+                // Its file is skipped all the same, so no path leaves it for a paused send's Resume.
                 phase == OptimisticSendPhase.CANCELLED -> {
                     skipDiscardedCollectionChunk(token)
                     Result.success(Unit)
@@ -166,6 +167,24 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         }
     if (journaled && result.isSuccess) withContext(Dispatchers.IO) { awaitAttachmentCollectionJournal() }
     return result
+}
+
+/**
+ * Settles the send [optimisticKey] whose upload the person's Cancel stopped before admission: its message goes as
+ * cancelled, and a collection chunk that still names [tempId] is skipped in the same step. The Cancel that stopped
+ * the upload may still be waiting for the commit lock, and until it has it nothing else may find the file unsent
+ * and without a message, as a Resume would, and queue it again.
+ */
+internal fun ConversationController.settleStoppedTransfer(
+    optimisticKey: String,
+    tempId: String,
+) {
+    optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
+    optimisticCancellationGeneration.value += 1
+    discardedDuringRetry.remove(optimisticKey)
+    skipDiscardedCollectionChunk(tempId)
+    removeCancelledOptimisticSend(optimisticKey, tempId)
+    trimCancelledSendTombstones()
 }
 
 /** Takes back a send MDK does not hold and removes its row. A send still in flight then ends as cancelled. */

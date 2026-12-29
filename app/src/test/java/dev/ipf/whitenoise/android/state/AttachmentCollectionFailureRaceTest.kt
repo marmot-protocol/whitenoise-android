@@ -1,37 +1,24 @@
 package dev.ipf.whitenoise.android.state
 
-import android.net.Uri
-import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
 import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
-import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.collectionChunkKey
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.conversation.retryCollectionChunk
 import dev.ipf.whitenoise.android.ui.conversation.retryFailedCollectionChunks
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * What a person does while the runner of a multi-file send is between two steps (#6519): a Retry while the caption
@@ -43,136 +30,13 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentCollectionFailureRaceTest {
-    /** A media server that rejects the files named in [rejects] and records what each call saw. */
-    private class Server {
-        val rejects: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
-        val attempts: MutableList<String> = Collections.synchronizedList(mutableListOf())
-        val uploads: MutableList<String> = Collections.synchronizedList(mutableListOf())
-        val publishes: MutableList<String?> = Collections.synchronizedList(mutableListOf())
-        val inFlight = AtomicInteger()
-        val mostInFlight = AtomicInteger()
-
-        /** Runs before an upload is answered, so a test can hold the upload open. */
-        @Volatile
-        var onAttempt: suspend (String) -> Unit = {}
-    }
-
-    /** Everything one test needs to drive and observe a send. */
-    private class Fixture(
-        val state: WhiteNoiseAppState,
-        val controller: ConversationController,
-        val sender: ConversationMediaSender,
-        val server: Server,
-    ) {
-        val account: String = requireNotNull(controller.boundAccountRef)
-        val group: String = controller.group.groupIdHex
-        val registry: AttachmentCollectionRegistry
-            get() = state.attachmentCollections
-        val operation: AttachmentCollectionOperation?
-            get() =
-                registry.operations.value.values
-                    .singleOrNull()
-
-        /** Sends [documents] with [caption] through the composer's staged-send entry point. */
-        fun send(
-            documents: List<Pair<Uri, PendingAttachment>>,
-            caption: String = "",
-        ) {
-            sender.sendStagedAttachments(
-                imageSlots = emptyList(),
-                documentUris = documents.map { it.first },
-                caption = caption,
-                preparedImageAttachments = emptyMap(),
-                preparedDocumentAttachments = documents.toMap(),
-            )
-        }
-
-        /** The failed message queued for the file at [index], if it has one. */
-        fun failedMessage(index: Int): TimelineMessage? {
-            val token = operation?.chunks?.getOrNull(index)?.clientToken
-            val queued = token?.let { controller.optimisticMessages[collectionChunkKey(it)] }
-            return queued?.takeIf { it.status == MessageStatus.Failed }
-        }
-
-        /** Where the file at [index] stands, or null once the send is over. */
-        fun chunkState(index: Int): CollectionChunkState? = operation?.chunks?.getOrNull(index)?.state
-
-        /** Which files carry the caption, in file order. */
-        fun captionFlags(): List<Boolean> = operation?.chunks.orEmpty().map { it.carriesCaption }
-    }
-
-    /** Runs [block] with Main on the test scheduler, a scripted [Server], and the fixture cleaned up afterwards. */
-    private fun withServer(block: suspend TestScope.(Fixture) -> Unit) =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val state = mediaSendReconciliationAppState()
-            val server = Server()
-            val controller =
-                collectionLifecycleController(
-                    state,
-                    upload = { request ->
-                        val name = request.attachments.single().fileName
-                        server.attempts += name
-                        server.mostInFlight.accumulateAndGet(server.inFlight.incrementAndGet(), ::maxOf)
-                        try {
-                            yield()
-                            server.onAttempt(name)
-                            if (name in server.rejects) error("the media server rejected $name")
-                            server.uploads += name
-                        } finally {
-                            server.inFlight.decrementAndGet()
-                        }
-                    },
-                    publish = { caption -> server.publishes += caption },
-                )
-            try {
-                controller.retryMembers()
-                val context = state.appContext
-                val sender = ConversationMediaSender(state, controller, context, fileBackedLimits = { null }) {}
-                block(Fixture(state, controller, sender, server))
-            } finally {
-                finishMediaFixture(controller, state)
-                Dispatchers.resetMain()
-            }
-        }
-
-    /** Lets queued work and the failure's settle time run, before a test asserts that nothing more happened. */
-    private fun TestScope.settle() {
-        repeat(SETTLE_ROUNDS) {
-            Snapshot.sendApplyNotifications()
-            testScheduler.advanceUntilIdle()
-            Thread.sleep(1L)
-        }
-    }
-
-    /** Runs what is due now until [condition] holds, without letting the test clock pass a failure's settle time. */
-    private fun TestScope.awaitWithinTheMoment(
-        description: String,
-        condition: () -> Boolean,
-    ) {
-        repeat(MOMENT_ROUNDS) {
-            Snapshot.sendApplyNotifications()
-            testScheduler.runCurrent()
-            if (condition()) return
-            Thread.sleep(1L)
-        }
-        fail("timed out waiting for $description")
-    }
-
-    /** Plain text files on disk, which a resumed send can read again from their URIs. */
-    private fun Fixture.filesOnDisk(count: Int): List<Pair<Uri, PendingAttachment>> =
-        List(count) { index ->
-            val file = File(state.appContext.cacheDir, "note-${index + 1}.txt").apply { writeText("note $index") }
-            Uri.fromFile(file) to PendingAttachment(file.readBytes(), "text/plain", file.name)
-        }
-
     /**
      * The caption's file fails, and Retry failed is tapped while the caption is being moved to the next file. The
      * retried file keeps the caption, and the next file is not sent ahead of it from the plan read before the wait.
      */
     @Test
     fun aRetryDuringTheCaptionHandoverKeepsTheCaptionWithTheFirstFileSent() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             val release = CompletableDeferred<Unit>()
             val locked = AtomicBoolean()
             fixture.server.rejects += "note-1.txt"
@@ -183,7 +47,7 @@ class AttachmentCollectionFailureRaceTest {
             }
             fixture.send(fixture.filesOnDisk(3), caption = CAPTION)
             awaitUntil("the caption's file to be set aside") { fixture.operation?.failedChunks?.size == 1 }
-            settle()
+            settleSend()
             assertEquals("the handover waits for the commit lock", 1, fixture.server.attempts.size)
             fixture.server.rejects.clear()
             fixture.controller.retryFailedCollectionChunks(requireNotNull(fixture.operation).id)
@@ -201,7 +65,7 @@ class AttachmentCollectionFailureRaceTest {
      */
     @Test
     fun aFileRetriedPastARefusedHandoverIsSetAsideAgainWhenItFailsAgain() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             val release = CompletableDeferred<Unit>()
             val locked = AtomicBoolean()
             fixture.server.rejects += "note-1.txt"
@@ -212,11 +76,11 @@ class AttachmentCollectionFailureRaceTest {
             }
             fixture.send(fixture.filesOnDisk(3), caption = CAPTION)
             awaitUntil("the caption's file to be set aside") { fixture.operation?.failedChunks?.size == 1 }
-            settle()
+            settleSend()
             fixture.controller.retryFailedCollectionChunks(requireNotNull(fixture.operation).id)
             release.complete(Unit)
             awaitUntil("the other two files to be sent") { fixture.server.publishes.size == 2 }
-            settle()
+            settleSend()
             assertEquals("the first file was tried again", 2, fixture.server.attempts.count { it == "note-1.txt" })
             assertEquals("the file that failed again is set aside", CollectionChunkState.FAILED, fixture.chunkState(0))
             assertEquals("the caption goes with the next file sent", listOf(CAPTION, null), fixture.server.publishes)
@@ -234,7 +98,7 @@ class AttachmentCollectionFailureRaceTest {
      */
     @Test
     fun aRetryThatChangesWhereTheCaptionGoesStillSendsItWithTheFirstFile() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             val release = CompletableDeferred<Unit>()
             val locked = AtomicBoolean()
             fixture.server.rejects += setOf("note-1.txt", "note-2.txt")
@@ -245,7 +109,7 @@ class AttachmentCollectionFailureRaceTest {
             }
             fixture.send(fixture.filesOnDisk(3), caption = CAPTION)
             awaitUntil("the first two files to be set aside") { fixture.operation?.failedChunks?.size == 2 }
-            settle()
+            settleSend()
             val operation = requireNotNull(fixture.operation)
             assertEquals("the caption waits on the second file", listOf(false, true, false), fixture.captionFlags())
             assertEquals("the third file waits for the handover", 2, fixture.server.attempts.size)
@@ -270,7 +134,7 @@ class AttachmentCollectionFailureRaceTest {
      */
     @Test
     fun theCaptionMovesOnEachTimeItsFileFailsBeforeItIsQueued() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             val files = fixture.filesOnDisk(2)
             val planned = files.indices.map { PlannedCollectionItem("d$it", CollectionItemKind.DOCUMENT, 64L) }
             val items = planned.zip(files) { item, file -> CollectionItem(item.id, file.first.toString(), item.kind) }
@@ -330,7 +194,7 @@ class AttachmentCollectionFailureRaceTest {
      */
     @Test
     fun aFileDiscardedRightAfterItFailedIsSkippedAtOnce() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             val reached = CompletableDeferred<Unit>()
             val held = CompletableDeferred<Unit>()
             fixture.server.rejects += "note-2.txt"
@@ -365,7 +229,7 @@ class AttachmentCollectionFailureRaceTest {
      */
     @Test
     fun aRetriedFileDeletedWhileItUploadsIsSkippedBeforeTheDeleteReturns() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             val held = CompletableDeferred<Unit>()
             fixture.server.rejects += setOf("note-1.txt", "note-2.txt")
             fixture.send(fixture.filesOnDisk(3))
@@ -396,13 +260,14 @@ class AttachmentCollectionFailureRaceTest {
         }
 
     /**
-     * On a paused send a Retry is deleted while it uploads, and the stopped upload ends before the delete gets the
-     * commit lock, so the upload removes the message by itself. The delete still skips the file and returns once the
-     * journal holds the skip, and Resume sends only the other failed file.
+     * On a paused send a Retry is deleted while it uploads. The stopped upload ends and removes its message while the
+     * delete still waits for the commit lock, and Resume is tapped in that moment. The file is skipped in the step
+     * that removes the message, so Resume finds nothing to ask MDK about and sends only the other failed file, and
+     * the delete returns with the skip on disk.
      */
     @Test
     fun aRetryOnAPausedSendDeletedAsItsUploadEndsIsLeftOutByResume() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             val held = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             fixture.server.rejects += setOf("note-1.txt", "note-2.txt")
@@ -424,16 +289,19 @@ class AttachmentCollectionFailureRaceTest {
             awaitWithinTheMoment("the stopped upload to remove its message") {
                 first.id !in fixture.controller.optimisticMessages
             }
+            val second = CompletableDeferred<Unit>()
+            fixture.server.rejects.clear()
+            fixture.server.onAttempt = { name -> if (name == "note-2.txt") second.await() }
+            fixture.sender.resumeCollection(operation.id) { CollectionTokenStatus.NOT_ACCEPTED }
+            awaitUntil("the resumed send to start its next file") { fixture.server.attempts.size > 4 }
             release.complete(Unit)
             delete.join()
-            assertEquals("the deleted file is skipped", CollectionChunkState.SKIPPED, fixture.chunkState(0))
             val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
             val journaled = journal.read(fixture.account, fixture.group).single()
-            assertEquals("a restart finds nothing to resume", CollectionChunkState.SKIPPED, journaled.chunks[0].state)
-            fixture.server.rejects.clear()
-            fixture.sender.resumeCollection(operation.id) { CollectionTokenStatus.NOT_ACCEPTED }
+            second.complete(Unit)
             awaitUntil("the send to finish") { fixture.operation == null }
             assertEquals("Resume leaves the file out", listOf("note-3.txt", "note-2.txt"), fixture.server.uploads)
+            assertEquals("a restart finds the skip", CollectionChunkState.SKIPPED, journaled.chunks[0].state)
         }
 
     /**
@@ -442,7 +310,7 @@ class AttachmentCollectionFailureRaceTest {
      */
     @Test
     fun resumeWaitsForARetryThatIsStillUploading() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             fixture.server.rejects += setOf("note-1.txt", "note-3.txt")
             fixture.send(fixture.filesOnDisk(3))
             awaitUntil("the send to wait on its failed files") {
@@ -458,7 +326,7 @@ class AttachmentCollectionFailureRaceTest {
             awaitUntil("the third file to be uploading") { fixture.server.attempts.size == 4 }
             fixture.sender.resumeCollection(operation.id) { CollectionTokenStatus.NOT_ACCEPTED }
             awaitUntil("the send to be resumed") { fixture.operation?.paused == false }
-            settle()
+            settleSend()
             assertEquals("Resume starts no upload beside the retry", 4, fixture.server.attempts.size)
             held.complete(Unit)
             awaitUntil("the send to finish") { fixture.operation == null }
@@ -474,7 +342,7 @@ class AttachmentCollectionFailureRaceTest {
      */
     @Test
     fun resumeWaitsForARetryBeforeAnInterruptedPreparation() =
-        withServer { fixture ->
+        withRaceServer { fixture ->
             val second = CompletableDeferred<Unit>()
             fixture.server.rejects += "note-1.txt"
             fixture.server.onAttempt = { name -> if (name == "note-2.txt") second.await() }
@@ -498,7 +366,7 @@ class AttachmentCollectionFailureRaceTest {
             awaitUntil("the first file to be uploading again") { fixture.server.attempts.size == 3 }
             fixture.sender.resumeCollection(operation.id) { CollectionTokenStatus.NOT_ACCEPTED }
             awaitUntil("the send to be resumed") { fixture.operation?.paused == false }
-            settle()
+            settleSend()
             assertEquals("Resume starts no upload beside the retry", 3, fixture.server.attempts.size)
             held.complete(Unit)
             awaitUntil("the send to finish") { fixture.operation == null }
@@ -508,7 +376,5 @@ class AttachmentCollectionFailureRaceTest {
 
     private companion object {
         const val CAPTION = "Quarterly reports"
-        const val SETTLE_ROUNDS = 200
-        const val MOMENT_ROUNDS = 5_000
     }
 }

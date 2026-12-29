@@ -390,7 +390,8 @@ internal class AttachmentCollectionSender(
 /**
  * Withdraws a queued chunk that must not upload, before any upload. When [storageFailed], the journal could not
  * record its token. The withdrawn chunk has no send to reconcile, so the panel can retry once storage is writable.
- * It gives the token up in the same step as the withdrawal, which is therefore not taken for a discard by the person.
+ * It gives the token up in the same step as the withdrawal, which is therefore not taken for a discard by the person,
+ * and it is set aside as failed, or cancelled when Cancel was asked for meanwhile.
  * Otherwise the chunk was cancelled or its operation ended, and nothing is shown.
  */
 private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdrawUnrecorded(
@@ -408,9 +409,12 @@ private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdraw
                 current
             } else {
                 val now = registry.now()
-                current
-                    .withChunkToken(chunkId, null, now)
-                    .withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
+                // A Cancel that landed meanwhile left this chunk to its runner, and a failed chunk nobody can retry
+                // would keep the runner turning, so it ends cancelled like a failed upload does after Cancel.
+                val failed = CollectionChunkState.FAILED to CollectionItemState.FAILED
+                val cancelled = CollectionChunkState.CANCELLED to CollectionItemState.CANCELLED
+                val (chunkState, itemState) = if (current.cancelRequested) cancelled else failed
+                current.withChunkToken(chunkId, null, now).withChunkState(chunkId, chunkState, itemState, now)
             }
         }
         true

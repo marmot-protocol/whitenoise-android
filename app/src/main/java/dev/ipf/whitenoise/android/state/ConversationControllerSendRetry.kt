@@ -96,6 +96,10 @@ private fun ConversationController.sendsAnotherChunk(
  * waiting message and for one still uploading: a restart that found the file uploading would send it again.
  * A collection that withdraws its own message clears the chunk's token first and is left alone, and so is a send
  * being cancelled, whose runner settles the chunk as cancelled.
+ *
+ * The caller waits for that journal write but cannot undo the withdrawal when the write fails, for example with
+ * storage full. The skip then holds for the running app, and the send's next change writes the whole record again,
+ * skip included. A restart before a write succeeds reads the older record, in which the file is still unsent.
  */
 internal fun ConversationController.skipDiscardedCollectionChunk(token: String): Boolean {
     val registry = appState.attachmentCollections
