@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.FirstRunChats
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
@@ -85,7 +85,7 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-private enum class FirstRunPage { Chats, Find, Learn, SignIn, Settings }
+private enum class FirstRunPage { Chats, Find, Agent, Learn, SignIn, Settings }
 
 /** The choices on the first-run page, in reading order. */
 internal enum class FirstRunAction(
@@ -95,6 +95,7 @@ internal enum class FirstRunAction(
     Find(R.string.first_run_find_people, R.drawable.ic_search),
     Share(R.string.first_run_share_contact, R.drawable.ic_settings_qr_code_2),
     Group(R.string.new_group, R.drawable.ic_group_add),
+    Agent(R.string.first_run_connect_agent, R.drawable.ic_ai_agents),
     Learn(R.string.first_run_quick_tour, R.drawable.ic_help),
     Team(R.string.first_run_say_hi_team, R.drawable.ic_settings_chat_bubble_outline),
     SignIn(R.string.first_run_sign_in_existing, R.drawable.ic_settings_key),
@@ -104,7 +105,8 @@ internal enum class FirstRunAction(
 /**
  * A fresh install opens on its suggested name with nothing created or published. The account is created, and its
  * profile published, only by a committing tap: Share, New group, Chat with the team, opening a pasted or
- * scanned contact or searching by name on the Find page. Opening Find, Learn, Settings or Sign in creates nothing.
+ * scanned contact or searching by name on the Find page, or copying or sharing the setup prompt on the agent page.
+ * Opening Find, Connect your agent, Learn, Settings or Sign in creates nothing.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -120,9 +122,10 @@ internal fun FirstRunChatsScreen(
     fun commit(
         action: WelcomeAction?,
         profile: String? = null,
+        prompt: AgentPromptAction? = null,
     ) {
         if (setup.connecting) return
-        setup.queue(action?.name, profile)
+        setup.queue(action?.name, profile, prompt)
         page = FirstRunPage.Chats
         appState.startFirstRunSetup()
     }
@@ -155,10 +158,16 @@ internal fun FirstRunChatsScreen(
                 onContact = { contact -> commit(null, contact) },
                 onSearchByName = { commit(WelcomeAction.Search) },
             )
+        FirstRunPage.Agent ->
+            FirstRunAgentPage(
+                onBack = { page = FirstRunPage.Chats },
+                onAction = { commit(WelcomeAction.ConnectAgent, prompt = it) },
+            )
         FirstRunPage.SignIn -> OnboardingScreen(appState, onBackFromSignIn = { page = FirstRunPage.Chats })
     }
 }
 
+/** Opens a page, which creates nothing, or commits to a choice that needs an account. */
 private fun routeFirstRunAction(
     action: FirstRunAction,
     navigate: (FirstRunPage) -> Unit,
@@ -169,6 +178,7 @@ private fun routeFirstRunAction(
         FirstRunAction.Find -> navigate(FirstRunPage.Find)
         FirstRunAction.Share -> commit(WelcomeAction.ShareProfile)
         FirstRunAction.Group -> commit(WelcomeAction.CreateGroup)
+        FirstRunAction.Agent -> navigate(FirstRunPage.Agent)
         FirstRunAction.Learn -> navigate(FirstRunPage.Learn)
         FirstRunAction.Team -> commit(WelcomeAction.Support)
         FirstRunAction.SignIn -> navigate(FirstRunPage.SignIn)
@@ -185,6 +195,7 @@ private fun FirstRunChats.retryDestination(): Int? =
         pendingAction == WelcomeAction.Support.name -> R.string.first_run_say_hi_team
         pendingAction == WelcomeAction.ShareProfile.name -> R.string.first_run_share_contact
         pendingAction == WelcomeAction.Search.name -> R.string.first_run_search_by_name
+        pendingAction == WelcomeAction.ConnectAgent.name -> R.string.first_run_connect_agent
         else -> null
     }
 
@@ -208,7 +219,7 @@ internal fun FirstRunChatsContent(
     val title = stringResource(R.string.white_noise)
     WhiteNoiseScaffold(modifier = Modifier.fillMaxSize().semantics { paneTitle = title }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            val compact = LocalDensity.current.fontScale >= 1.5f || LocalConfiguration.current.screenHeightDp < 600
+            val compact = LocalDensity.current.fontScale >= 1.5f || isShortFirstRunWindow()
             FirstRunHeader(compact, connecting, onSettings)
             val spacing = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.Section
             val groupGap = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.FormField
@@ -278,7 +289,7 @@ private fun FirstRunHeader(
     }
 }
 
-/** Keep finding and sharing together, above help and existing-account access. */
+/** Keep finding, sharing and connecting together, above help and existing-account access. */
 @Composable
 @Suppress("FunctionNaming")
 private fun FirstRunChoices(
@@ -302,20 +313,24 @@ private fun FirstRunChoices(
                 }
             }
         } else {
-            FirstRunLinks(listOf(FirstRunAction.Find, FirstRunAction.Share, FirstRunAction.Group), onAction)
+            FirstRunLinks(
+                listOf(FirstRunAction.Find, FirstRunAction.Share, FirstRunAction.Group, FirstRunAction.Agent),
+                onAction,
+            )
             FirstRunLinks(listOf(FirstRunAction.Learn, FirstRunAction.Team), onAction)
         }
         FirstRunLinks(listOf(FirstRunAction.SignIn), onAction)
     }
 }
 
-/** Keep row labels, icons and focus order consistent across first launch and retry. */
+/** Keep row labels, icons and focus order consistent across first launch and retry. Short windows use dense rows. */
 @Composable
 @Suppress("FunctionNaming")
 private fun FirstRunLinks(
     choices: List<FirstRunAction>,
     onAction: (FirstRunAction) -> Unit,
 ) {
+    val dense = isShortFirstRunWindow() && LocalDensity.current.fontScale <= 1f
     SettingsGroup {
         choices.forEach { action ->
             row(action.name) { context ->
@@ -323,7 +338,7 @@ private fun FirstRunLinks(
                     context,
                     stringResource(action.title),
                     onClick = { onAction(action) },
-                    modifier = Modifier.testTag("first_run.${action.name.lowercase()}"),
+                    modifier = Modifier.denseRow(dense).testTag("first_run.${action.name.lowercase()}"),
                     leading = { SettingsLeadingIcon(action.icon) },
                 )
             }

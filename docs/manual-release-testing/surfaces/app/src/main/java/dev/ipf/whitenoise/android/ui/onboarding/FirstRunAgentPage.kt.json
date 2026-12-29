@@ -1,0 +1,45 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunAgentPage.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "FirstRunAgentPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunAgentPage.kt",
+        "anchor": "fun FirstRunAgentPage(",
+        "test_ids": [
+          "ONB-034"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Connect your agent page title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunAgentPage.kt",
+        "anchor": "R.string.first_run_connect_agent",
+        "test_ids": [
+          "ONB-034"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:ai_agents_setup_prompt_disclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunAgentPage.kt",
+        "anchor": "R.string.ai_agents_setup_prompt_disclosure",
+        "test_ids": [
+          "ONB-034"
+        ]
+      },
+      {
+        "surface": "Works with section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunAgentPage.kt",
+        "anchor": "R.string.ai_agents_works_with",
+        "test_ids": [
+          "ONB-034"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

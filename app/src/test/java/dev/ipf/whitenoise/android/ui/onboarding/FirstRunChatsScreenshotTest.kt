@@ -71,7 +71,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             check(gear.center.x == 44.dp.toPx() && gear.width >= 48.dp.toPx() && gear.height >= 48.dp.toPx())
         }
         val rows =
-            listOf("find", "share", "group", "learn", "team", "signin").map {
+            listOf("find", "share", "group", "agent", "learn", "team", "signin").map {
                 composeRule
                     .onNodeWithTag("first_run.$it")
                     .assertIsDisplayed()
@@ -80,8 +80,9 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
                     .boundsInRoot
             }
         check(rows.zipWithNext().all { (a, b) -> a.bottom <= b.top && a.left == b.left && a.right == b.right })
-        check(rows[3].top - rows[2].bottom > rows[1].top - rows[0].bottom)
-        check(rows[5].top - rows[4].bottom == rows[3].top - rows[2].bottom)
+        check(rows[3].top - rows[2].bottom == rows[1].top - rows[0].bottom)
+        check(rows[4].top - rows[3].bottom > rows[1].top - rows[0].bottom)
+        check(rows[6].top - rows[5].bottom == rows[4].top - rows[3].bottom)
         composeRule.onNodeWithText("New group").assertIsEnabled()
         composeRule.onNodeWithText("Find people").assertIsEnabled()
         composeRule.onNodeWithText("Share your contact").assertIsEnabled()
@@ -189,7 +190,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Demo contact").assertIsDisplayed()
     }
 
-    /** A short split-screen window compacts the brand area without shrinking text or tap targets. */
+    /** A short split-screen window fits every choice in 48 dp rows without shrinking text or clipping a row. */
     @Config(qualifiers = "en-rUS-w360dp-h500dp-mdpi")
     @Test
     fun shortWindow() {
@@ -198,10 +199,12 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         val settings = composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed()
         val bounds = settings.fetchSemanticsNode().touchBoundsInRoot
         check(bounds.height >= 48f && bounds.width >= 48f) { "Settings touch area at mdpi: $bounds" }
-        val signIn = composeRule.onNodeWithTag("first_run.signin")
-        signIn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
-        val row = signIn.fetchSemanticsNode()
-        check(row.boundsInRoot.height == row.size.height.toFloat()) { "Clipped sign-in row at mdpi" }
+        listOf("find", "share", "group", "agent", "learn", "team", "signin").forEach { action ->
+            val choice = composeRule.onNodeWithTag("first_run.$action")
+            choice.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+            val row = choice.fetchSemanticsNode()
+            check(row.boundsInRoot.height == row.size.height.toFloat()) { "Clipped $action row at mdpi" }
+        }
     }
 
     /** Capture the initial viewport, then check that the final row can always be reached. */
