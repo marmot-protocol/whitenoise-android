@@ -1,11 +1,72 @@
 #!/usr/bin/env python3
 """Resolve release task graphs with disposable signing inputs; never run tasks."""
+import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def verify_compile_task_timings_forced_timeout():
+    """Verify a forced timeout under compile-task-timings.init.gradle retains the active task's start record."""
+    with tempfile.TemporaryDirectory() as directory:
+        project_dir = Path(directory)
+        (project_dir / 'settings.gradle').write_text("rootProject.name = 'timings-timeout-fixture'\n")
+        marker = project_dir / 'hang.started'
+        (project_dir / 'build.gradle').write_text(
+            f"""tasks.register('hang') {{
+    doLast {{
+        new File({json.dumps(str(marker))}).text = 'started'
+        Thread.sleep(60_000L)
+    }}
+}}
+"""
+        )
+        timings_path = project_dir / 'app/build/reports/unit-test-diagnostics/task-timings.jsonl'
+        proc = subprocess.Popen(
+            [
+                str(ROOT / 'gradlew'),
+                '-p', str(project_dir),
+                ':hang',
+                '-I', str(ROOT / 'scripts/compile-task-timings.init.gradle'),
+                '--no-configuration-cache',
+                '--no-daemon',
+                '--console=plain',
+            ],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        try:
+            deadline = time.monotonic() + 60.0
+            while not marker.exists():
+                if proc.poll() is not None:
+                    out = proc.stdout.read() if proc.stdout else ''
+                    raise AssertionError(f':hang exited before starting (rc={proc.returncode}):\n{out}')
+                if time.monotonic() > deadline:
+                    raise AssertionError(':hang never started within 60s')
+                time.sleep(0.1)
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=10)
+        assert timings_path.is_file(), f'missing {timings_path}'
+        records = [json.loads(line) for line in timings_path.read_text(encoding='utf-8').splitlines() if line.strip()]
+        start_records = [r for r in records if r.get('event') == 'start' and r.get('task') == ':hang']
+        finish_records = [r for r in records if r.get('event') == 'finish' and r.get('task') == ':hang']
+        assert len(start_records) == 1, f'expected one :hang start record, got {records}'
+        assert not finish_records, f'expected no :hang finish record after forced timeout, got {records}'
+        print('PASS: compile-task-timings forced timeout retains :hang start record', flush=True)
 
 
 def main():
@@ -65,6 +126,7 @@ def main():
                 assertions_ran = 'Verified decoder producer dependencies and release signing assertions.' in output
                 assert result.returncode == 0 and assertions_ran, output
             print('PASS:', ' '.join(arguments), flush=True)
+    verify_compile_task_timings_forced_timeout()
 
 
 if __name__ == '__main__':

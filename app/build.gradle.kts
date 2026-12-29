@@ -1061,6 +1061,16 @@ fun releaseSigningHintForPackageTask(taskName: String): String =
     }
 
 val productionApplicationId = "dev.ipf.whitenoise.android"
+val mip05PubkeyRegex = Regex("^[0-9a-fA-F]{64}$")
+val mip05KemPublicKeyRegex = Regex("^[0-9a-fA-F]{2432}$")
+
+fun isValidProductionPushRelayHint(rawRelayHint: String): Boolean {
+    val relayUri = runCatching { URI(rawRelayHint) }.getOrNull() ?: return false
+    return relayUri.scheme.equals("wss", ignoreCase = true) &&
+        !relayUri.host.isNullOrBlank() &&
+        relayUri.userInfo == null &&
+        relayUri.fragment == null
+}
 
 @DisableCachingByDefault(because = "Validates release Firebase config inputs")
 abstract class VerifyProductionFirebaseConfig : DefaultTask() {
@@ -1120,13 +1130,13 @@ abstract class VerifyProductionPushConfig : DefaultTask() {
     abstract val mayOmit: Property<Boolean>
 
     @get:Input
-    abstract val serverPubkeyHex: Property<String>
+    abstract val pubkeyValid: Property<Boolean>
 
     @get:Input
-    abstract val serverKemPublicKeyHex: Property<String>
+    abstract val kemKeyValid: Property<Boolean>
 
     @get:Input
-    abstract val relayHint: Property<String>
+    abstract val relayHintValid: Property<Boolean>
 
     @TaskAction
     fun verify() {
@@ -1134,17 +1144,14 @@ abstract class VerifyProductionPushConfig : DefaultTask() {
             logger.warn("Production push validation skipped for a non-publishable verification build.")
             return
         }
-        val pubkeyRegex = Regex("^[0-9a-fA-F]{64}$")
-        val kemPubkeyRegex = Regex("^[0-9a-fA-F]{2432}$")
-        if (!pubkeyRegex.matches(serverPubkeyHex.get())) {
+        if (!pubkeyValid.get()) {
             throw GradleException(
                 "Production release packaging requires " +
                     "WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX " +
                     "(or WHITENOISE_PUSH_SERVER_PUBKEY_HEX) to be exactly 64 hexadecimal characters.",
             )
         }
-        val kemKey = serverKemPublicKeyHex.get()
-        if (kemKey.isNotBlank() && !kemPubkeyRegex.matches(kemKey.trim())) {
+        if (!kemKeyValid.get()) {
             throw GradleException(
                 "Production release packaging requires " +
                     "WHITENOISE_PRODUCTION_PUSH_SERVER_KEM_PUBLIC_KEY_HEX " +
@@ -1152,15 +1159,7 @@ abstract class VerifyProductionPushConfig : DefaultTask() {
                     "exactly 2432 hexadecimal characters (1216 bytes).",
             )
         }
-        val rawRelayHint = relayHint.get()
-        val relayUri = runCatching { URI(rawRelayHint) }.getOrNull()
-        val validRelayHint =
-            relayUri != null &&
-                relayUri.scheme.equals("wss", ignoreCase = true) &&
-                !relayUri.host.isNullOrBlank() &&
-                relayUri.userInfo == null &&
-                relayUri.fragment == null
-        if (!validRelayHint) {
+        if (!relayHintValid.get()) {
             throw GradleException(
                 "Production release packaging requires " +
                     "WHITENOISE_PUSH_RELAY_HINT to be a valid wss:// URI.",
@@ -1174,7 +1173,7 @@ fun mayOmitProductionReleaseConfig(): Boolean {
     val requestedTasks = gradle.startParameter.taskNames.map { it.substringAfterLast(":") }
     val isDisposableReleaseRuntimeVerifier =
         allowUnconfiguredProductionFirebaseForReleaseRuntimeTest &&
-            providers.environmentVariable("GITHUB_WORKFLOW").orNull == "Android Release Runtime Verify" &&
+            System.getenv("GITHUB_WORKFLOW") == "Android Release Runtime Verify" &&
             requestedTasks.isNotEmpty() &&
             requestedTasks.all { it == "assembleProductionZapstoreRelease" }
 
@@ -1195,9 +1194,14 @@ val verifyProductionPushConfig =
         group = "verification"
         description = "Require a valid MIP-05 server identity for production release packaging"
         mayOmit.set(mayOmitProductionReleaseConfig())
-        serverPubkeyHex.set(productionPushServerPubkeyHex)
-        serverKemPublicKeyHex.set(productionPushServerKemPublicKeyHex)
-        relayHint.set(productionPushRelayHint)
+        pubkeyValid.set(mip05PubkeyRegex.matches(productionPushServerPubkeyHex))
+        kemKeyValid.set(
+            !(
+                productionPushServerKemPublicKeyHex.isNotBlank() &&
+                    !mip05KemPublicKeyRegex.matches(productionPushServerKemPublicKeyHex.trim())
+            ),
+        )
+        relayHintValid.set(isValidProductionPushRelayHint(productionPushRelayHint))
     }
 
 // Attach the guard to production packaging entry points and their terminal

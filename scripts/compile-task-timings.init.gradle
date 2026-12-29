@@ -1,80 +1,64 @@
-// Persist incremental per-task finish timings via a Configuration-Cache-compatible
-// BuildService so a hung build killed by the CI supervisor still leaves task-level timing
-// evidence alongside thread dumps (#5688).
+// Persist incremental per-task start and finish timings so a hung build killed by the CI
+// supervisor still leaves task-level timing evidence alongside thread dumps (#5688).
 import groovy.json.JsonOutput
 import java.time.Instant
-import java.util.concurrent.atomic.AtomicBoolean
-import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.services.BuildService
-import org.gradle.api.services.BuildServiceParameters
-import org.gradle.build.event.BuildEventsListenerRegistry
-import org.gradle.tooling.events.FinishEvent
-import org.gradle.tooling.events.OperationCompletionListener
-import org.gradle.tooling.events.task.TaskFailureResult
-import org.gradle.tooling.events.task.TaskFinishEvent
-import org.gradle.tooling.events.task.TaskSkippedResult
-import org.gradle.tooling.events.task.TaskSuccessResult
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
-abstract class CompileTaskTimingsService implements BuildService<CompileTaskTimingsService.Params>, OperationCompletionListener {
-    interface Params extends BuildServiceParameters {
-        RegularFileProperty getOutputFile()
-    }
+def timingLock = new Object()
+def startedNanos = new ConcurrentHashMap<String, Long>()
+def outputFile = null
 
-    private final Object timingLock = new Object()
-    private final AtomicBoolean initialized = new AtomicBoolean(false)
-
-    private void ensureInitialized(File target) {
-        if (initialized.compareAndSet(false, true)) {
+def writeRecord = { Map<String, Object> entry ->
+    def target = outputFile
+    if (target == null) return
+    synchronized (timingLock) {
+        try {
             target.parentFile?.mkdirs()
-            target.write('', 'UTF-8')
-        }
-    }
-
-    @Override
-    void onFinish(FinishEvent event) {
-        if (!(event instanceof TaskFinishEvent)) return
-        def taskEvent = (TaskFinishEvent) event
-        def result = taskEvent.result
-        def outcome
-        if (result instanceof TaskFailureResult) {
-            outcome = 'FAILED'
-        } else if (result instanceof TaskSkippedResult) {
-            outcome = ((TaskSkippedResult) result).skipMessage ?: 'SKIPPED'
-        } else if (result instanceof TaskSuccessResult) {
-            def success = (TaskSuccessResult) result
-            outcome = success.fromCache ? 'FROM-CACHE' : (success.upToDate ? 'UP-TO-DATE' : 'EXECUTED')
-        } else {
-            outcome = 'FINISHED'
-        }
-        def elapsedMs = Math.max(0L, result.endTime - result.startTime)
-        def entry = [
-            event: 'finish',
-            task: taskEvent.descriptor.taskPath,
-            outcome: outcome,
-            elapsed_ms: elapsedMs,
-            start_utc: Instant.ofEpochMilli(result.startTime).toString(),
-            utc: Instant.ofEpochMilli(result.endTime).toString(),
-        ]
-        def target = parameters.outputFile.asFile.get()
-        synchronized (timingLock) {
-            try {
-                ensureInitialized(target)
-                target.append(JsonOutput.toJson(entry) + '\n', 'UTF-8')
-            } catch (Throwable error) {
-                System.err.println("compile-task-timings: failed to record finish for ${entry.task}: ${error}")
-            }
+            target.append(JsonOutput.toJson(entry) + '\n', 'UTF-8')
+        } catch (Throwable error) {
+            System.err.println("compile-task-timings: failed to record ${entry.event} for ${entry.task}: ${error}")
         }
     }
 }
 
-gradle.settingsEvaluated { settings ->
-    def timingsService = settings.gradle.sharedServices.registerIfAbsent(
-        'compileTaskTimings',
-        CompileTaskTimingsService
-    ) { spec ->
-        spec.parameters.outputFile.set(
-            new File(settings.rootDir, 'app/build/reports/unit-test-diagnostics/task-timings.jsonl')
-        )
+gradle.taskGraph.whenReady {
+    def rootDir = gradle.rootProject.rootDir
+    outputFile = new File(rootDir, 'app/build/reports/unit-test-diagnostics/task-timings.jsonl')
+    synchronized (timingLock) {
+        try {
+            outputFile.parentFile?.mkdirs()
+            outputFile.write('', 'UTF-8')
+        } catch (Throwable error) {
+            System.err.println("compile-task-timings: failed to initialize ${outputFile}: ${error}")
+        }
     }
-    gradle.services.get(BuildEventsListenerRegistry).onTaskCompletion(timingsService)
+}
+
+gradle.taskGraph.beforeTask { Task task ->
+    def nowNanos = System.nanoTime()
+    startedNanos.put(task.path, nowNanos)
+    writeRecord([
+        event: 'start',
+        task: task.path,
+        utc: Instant.now().toString(),
+        monotonic_ms: TimeUnit.NANOSECONDS.toMillis(nowNanos),
+    ])
+}
+
+gradle.taskGraph.afterTask { Task task, TaskState state ->
+    def nowNanos = System.nanoTime()
+    def startNanos = startedNanos.remove(task.path)
+    def elapsedMs = startNanos == null ? null : Math.max(0L, TimeUnit.NANOSECONDS.toMillis(nowNanos - startNanos))
+    def outcome = state.failure != null
+        ? 'FAILED'
+        : (state.skipped ? (state.skipMessage ?: 'SKIPPED') : 'EXECUTED')
+    writeRecord([
+        event: 'finish',
+        task: task.path,
+        outcome: outcome,
+        elapsed_ms: elapsedMs,
+        utc: Instant.now().toString(),
+        monotonic_ms: TimeUnit.NANOSECONDS.toMillis(nowNanos),
+    ])
 }
