@@ -95,7 +95,7 @@ internal class AttachmentCollectionCancellations(
                     if (snapshot.needsJournalRecord) {
                         journal.write(snapshot)
                     } else {
-                        journal.delete(snapshot.accountRef, snapshot.groupIdHex, snapshot.id)
+                        journal.deleteBeforeReleasingSources(snapshot)
                     }
                 }.getOrDefault(false)
         return synchronized(lock) {

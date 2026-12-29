@@ -754,26 +754,7 @@ class StoredDraftAcceptanceTest {
             val app = acceptanceAppState(engine)
             val controller = ConversationController(app, initialGroup = group)
             val registry = app.attachmentCollections
-            val now = registry.now()
-            val item =
-                CollectionItem(
-                    "item",
-                    "content://fixture/item",
-                    CollectionItemKind.DOCUMENT,
-                    CollectionItemState.UPLOADING,
-                    CollectionStoredDraft(file.id, 900L, file.mediaType),
-                )
-            val chunk = CollectionChunk("c0", 0, listOf(item.id), true, "caption-token", CollectionChunkState.UPLOADING)
-            val operation =
-                AttachmentCollectionOperation(
-                    id = "album-cancel",
-                    accountRef = "acct",
-                    groupIdHex = group.groupIdHex,
-                    items = listOf(item),
-                    chunks = listOf(chunk),
-                    createdAtMs = now,
-                    updatedAtMs = now,
-                )
+            val operation = oneChunkWithStoredDraft(group.groupIdHex, file, registry.now())
             try {
                 assertTrue(registry.start(operation))
                 val retained =
@@ -790,7 +771,7 @@ class StoredDraftAcceptanceTest {
                             }
                         registry.update(operation.id) {
                             it.withChunkState(
-                                chunk.id,
+                                operation.chunks.single().id,
                                 CollectionChunkState.ACCEPTED,
                                 CollectionItemState.PUBLISHED,
                                 registry.now(),
@@ -813,6 +794,24 @@ class StoredDraftAcceptanceTest {
                 app.mutationsScope.cancel()
             }
         }
+
+    /** A collection whose sole uploading document and caption are still owned by the native draft. */
+    private fun oneChunkWithStoredDraft(
+        groupIdHex: String,
+        file: SelectedMessageDraftAttachmentFfi,
+        now: Long,
+    ): AttachmentCollectionOperation {
+        val item =
+            CollectionItem(
+                "item",
+                "content://fixture/item",
+                CollectionItemKind.DOCUMENT,
+                CollectionItemState.UPLOADING,
+                CollectionStoredDraft(file.id, 900L, file.mediaType),
+            )
+        val chunk = CollectionChunk("c0", 0, listOf(item.id), true, "caption-token", CollectionChunkState.UPLOADING)
+        return AttachmentCollectionOperation("album-cancel", "acct", groupIdHex, listOf(item), listOf(chunk), now, now)
+    }
 
     /** An inline pick of [row] carrying [bytes], as the composer shelf hands a native draft attachment to a send. */
     private fun inlinePick(

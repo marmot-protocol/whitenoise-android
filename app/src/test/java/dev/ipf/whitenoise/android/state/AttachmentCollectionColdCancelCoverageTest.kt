@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController.QueuedAttachmentSend
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
@@ -312,7 +313,7 @@ class AttachmentCollectionColdCancelCoverageTest {
         }
 
     /** Uses the controller's real optimistic row and retained media payload. */
-    private suspend fun seedCollectionChunk(controller: ConversationController): ConversationController.QueuedAttachmentSend {
+    private suspend fun seedCollectionChunk(controller: ConversationController): QueuedAttachmentSend {
         val pick = PendingAttachment(byteArrayOf(7), "image/jpeg", "a.jpg")
         val presentation = "$COLLECTION_CHUNK_PRESENTATION_PREFIX$OPERATION:1"
         val candidate = controller.queueAttachments(listOf(pick), caption = null, presentationId = presentation)

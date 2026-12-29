@@ -8,7 +8,7 @@ Cancelling an attachment collection after partial acceptance records cancelReque
 
 Cancel becomes visible in the collection and withdraws its outgoing token only after the ordered journal records cancellation. A failed write reports a storage error and leaves Cancel retryable. Earlier queued writes cannot replace a recorded cancellation.
 
-Both first MDK admission and direct failed-bubble Retry wait for a pending Cancel. A failed required cancellation journal write still allows the same send to proceed. Accepted draft cleanup waits for pending cancellation before recording the accepted files and caption. A terminal Cancel with no unresolved token or cleanup removes the journal entry without a rewrite.
+Both first MDK admission and direct failed-bubble Retry wait for a pending Cancel. A failed required cancellation journal write still allows the same send to proceed. Accepted draft cleanup waits for pending cancellation before recording the accepted files and caption. A terminal Cancel with no unresolved token or cleanup removes the journal entry without a rewrite. A failed unlink keeps the operation and its private sources available for another attempt.
 
 [Android process restart test](../../app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationCollectionColdCancelDeviceTest.kt) and [fixture instructions](../manual-release-testing/README.md#cold-attachment-collection-cancellation-fixture)
 

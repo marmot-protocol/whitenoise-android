@@ -102,6 +102,15 @@ internal class AttachmentCollectionJournal(
         operationId: String,
     ): Boolean = deleteRecord(fileFor(accountRef, groupIdHex, operationId))
 
+    /** Records terminal Cancel before releasing sources still needed if the unlink fails. */
+    @Synchronized
+    fun deleteBeforeReleasingSources(operation: AttachmentCollectionOperation): Boolean {
+        val file = fileFor(operation.accountRef, operation.groupIdHex, operation.id)
+        if (runCatching { unlinkMetadata(file) }.isFailure) return false
+        draftSources?.deleteKey(file.nameWithoutExtension)
+        return true
+    }
+
     /** Deletes every record of a conversation whose destination is gone. */
     @Synchronized
     fun deleteConversation(
