@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.whitenoise.android.ui.common.isSecondaryMousePress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -79,6 +80,7 @@ internal fun Modifier.observeMessageTextDoubleTap(
     onPointerFinished: () -> Unit,
     onDoubleTap: (Offset) -> Unit,
     owner: Any? = null,
+    secondaryClickOpensActions: Boolean = false,
 ): Modifier {
     val currentAllowConsumedTapAt = rememberUpdatedState(allowConsumedTapAt)
     val currentOnPointerDown = rememberUpdatedState(onPointerDown)
@@ -90,7 +92,7 @@ internal fun Modifier.observeMessageTextDoubleTap(
     // stays mounted while disabled, so toggling availability never restructures
     // the row's modifier chain beneath an active hold.
     // Discard a half-completed gesture when the same row is rebound to another owner.
-    return pointerInput(owner) {
+    return pointerInput(owner, secondaryClickOpensActions) {
         var previousTapAt = 0L
         var previousTapPosition: Offset? = null
         awaitEachGesture {
@@ -99,8 +101,8 @@ internal fun Modifier.observeMessageTextDoubleTap(
                     requireUnconsumed = false,
                     pass = PointerEventPass.Final,
                 )
-            if (!currentEnabled.value) {
-                // A disabled span ends any pending double tap, as unmounting the node used to.
+            if (!currentEnabled.value || (secondaryClickOpensActions && currentEvent.isSecondaryMousePress(down))) {
+                // Secondary clicks belong to message actions, even when they land on a link.
                 previousTapAt = 0L
                 previousTapPosition = null
                 return@awaitEachGesture

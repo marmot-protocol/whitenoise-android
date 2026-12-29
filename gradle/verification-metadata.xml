@@ -10393,6 +10393,11 @@
             <sha256 value="844795163205ee9c6f7d4711c0d41f0d195af15889eec03ede93e1daee3b8285" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="io.github.takahirom.roborazzi.gradle.plugin" version="1.84.0">
+         <artifact name="io.github.takahirom.roborazzi.gradle.plugin-1.84.0.pom">
+            <sha256 value="9c427db69a2e0e60779781575fe66bcf9d50fe769673dc57c0f20367901d5efc" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-compose" version="1.76.0">
          <artifact name="roborazzi-compose-1.76.0.aar">
             <sha256 value="7f064c546264c830182de055d1c6517c68e71ea98248d3427878c3ef9d605530" origin="Independent official supplier audit" />
@@ -10446,6 +10451,17 @@
          </artifact>
          <artifact name="roborazzi-compose-1.82.0.pom">
             <sha256 value="cdb779ca1904fcb2c0b46515ee6c8b8acfc77456508690d7f9dbc3418faf57bd" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-compose" version="1.84.0">
+         <artifact name="roborazzi-compose-1.84.0.aar">
+            <sha256 value="69e0513327f3ff5f9d56be8c47c50547f0acf578d4971126816b726c5ca9fb2b" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-compose-1.84.0.module">
+            <sha256 value="b94b537e0f992be71a401713f808bbc4c17bb1b3226fade86a546d1871e3c49f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-compose-1.84.0.pom">
+            <sha256 value="80d56f43c8103868c2864e554ab7f2914caf49576300a9d2ca537edf7de728b9" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-core-android" version="1.76.0">
@@ -10503,6 +10519,17 @@
             <sha256 value="c04b267500f6737b9cb623b2adeb409c40310f2c2f85245b136c850bc5675c96" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-core-android" version="1.84.0">
+         <artifact name="roborazzi-core-android-1.84.0.module">
+            <sha256 value="57bc178dba272f47bea33f605bbcb974d0e57075ef0d1e9ed637d8cc290d772a" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core-android-1.84.0.pom">
+            <sha256 value="9423416e57a0a1aa5d8b044f6c22a2df9447dd96fd9971af2ed2daab0dd202bc" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core.aar">
+            <sha256 value="8b78da1c1b57a5744c474c03f327affecdf336d307c962f200b1c0c1c7e984c8" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-core-jvm" version="1.76.0">
          <artifact name="roborazzi-core-jvm-1.76.0.module">
             <sha256 value="80dde9bbf9e733e3b713c3263b915578dac4553037b759a192d0aabeda1d6ec0" origin="Independent official supplier audit" />
@@ -10558,6 +10585,17 @@
             <sha256 value="d8f9802e790b5ee7380698309adb3bef3f32e7de5e43b4bf2970080adc57afaa" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-core-jvm" version="1.84.0">
+         <artifact name="roborazzi-core-jvm-1.84.0.module">
+            <sha256 value="8a9f70f954e921d6e1f050b97e569e661831957086dd00629a3412a3af3771e6" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core-jvm-1.84.0.pom">
+            <sha256 value="d2463727bdbf5632fbcee71b4ef41adaed4522bbd354f529180bba59f815035f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core-jvm.jar">
+            <sha256 value="d6da620720f3e5f7b843c7a880684fea761efefb445a28106d69b783326f69b9" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-core" version="1.76.0">
          <artifact name="roborazzi-core-1.76.0.module">
             <sha256 value="c0467838547080af4c9267520800bbcc1c0e07b26b792c6d980783d4e2033e8f" origin="Independent official supplier audit" />
@@ -10596,6 +10634,14 @@
          </artifact>
          <artifact name="roborazzi-core-1.82.0.pom">
             <sha256 value="1180d8af1c3a71fbd0242ccd1bd5af648215a96525fbec80cfbaf962ea04b1cd" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-core" version="1.84.0">
+         <artifact name="roborazzi-core-1.84.0.module">
+            <sha256 value="813dc1a47ba168b6c46726c5142f5ffd687947694f814928983e548f659708b1" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-core-1.84.0.pom">
+            <sha256 value="3d5aca6ae81dba7940b046667f157163d5b41c2d949a664c373cc230b3b431e7" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-gradle-plugin" version="1.76.0">
@@ -10653,6 +10699,17 @@
             <sha256 value="e36604132ff78181bbdcf076c6a892462c538695987e5a7fb186c12601c96772" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-gradle-plugin" version="1.84.0">
+         <artifact name="roborazzi-gradle-plugin-1.84.0.jar">
+            <sha256 value="ef5f681c90c2da8ea4eec6ad4a9a0728aceba27a6e4d8b1be2e78a1037175b0f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-gradle-plugin-1.84.0.module">
+            <sha256 value="43605b8762b9b62639cf02ee00b07980530632d5e639fe667873fe65834c7021" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-gradle-plugin-1.84.0.pom">
+            <sha256 value="107c772586f733e6467ea166f5ac7694f17def2b054c452fcb6ad2f2af4b6bb2" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-junit-rule" version="1.76.0">
          <artifact name="roborazzi-junit-rule-1.76.0.aar">
             <sha256 value="186b9feda0b9afe1339f12a3ea87132f7e62063b6fc94fe38914121e64ff7c7e" origin="Independent official supplier audit" />
@@ -10706,6 +10763,17 @@
          </artifact>
          <artifact name="roborazzi-junit-rule-1.82.0.pom">
             <sha256 value="06161b5a2dddb3bfa83f7581aac699774b14fc6dc18589f93980dc212f77deb7" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-junit-rule" version="1.84.0">
+         <artifact name="roborazzi-junit-rule-1.84.0.aar">
+            <sha256 value="186b9feda0b9afe1339f12a3ea87132f7e62063b6fc94fe38914121e64ff7c7e" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-junit-rule-1.84.0.module">
+            <sha256 value="a44971f58515bdec374ae45c805b7b25c0d171721b473b5e8318c9455d417c8f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-junit-rule-1.84.0.pom">
+            <sha256 value="fbf165e7251b1890cf193643491182d7cb76347cec994e2903a16823e9b415fb" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-painter-jvm" version="1.76.0">
@@ -10763,6 +10831,17 @@
             <sha256 value="94c4299f1e90825996d7b744b0d22c2053203a588053c5e36a8d935635d69d29" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-painter-jvm" version="1.84.0">
+         <artifact name="roborazzi-painter-jvm-1.84.0.module">
+            <sha256 value="5e4b1d50364e65ad8251c774684476565902222b08f8ae78162e65220b7b5d00" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-painter-jvm-1.84.0.pom">
+            <sha256 value="607570dfe275f21762120e15e2475df1e5ec2cba1c7f7ad2d30c5cd57ce716dd" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-painter-jvm.jar">
+            <sha256 value="9997657b7bac5e8409b33de726632b1bc86f1910fb190f929a476605fde72d0e" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi-painter" version="1.76.0">
          <artifact name="roborazzi-painter-1.76.0.module">
             <sha256 value="906a6d339f1f11b44dac51b42f2b0e78e3bfc40c7e3c8c9a38d102121f398193" origin="Independent official supplier audit" />
@@ -10801,6 +10880,14 @@
          </artifact>
          <artifact name="roborazzi-painter-1.82.0.pom">
             <sha256 value="9226d8d7687f1f183edc2946f714c2ad8a54956cffedb39bd73fea2e365a0e5f" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi-painter" version="1.84.0">
+         <artifact name="roborazzi-painter-1.84.0.module">
+            <sha256 value="5070ccffc9b16b391a65ca2b767b67e87fc1ed5461083697e48ad7405996f076" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-painter-1.84.0.pom">
+            <sha256 value="800dc5db8ad3e922deb90d3702a6fc096827bad33ff11b3e32aeca24b4650222" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.github.takahirom.roborazzi" name="roborazzi" version="1.76.0">
@@ -10856,6 +10943,17 @@
          </artifact>
          <artifact name="roborazzi-1.82.0.pom">
             <sha256 value="e5777bc6e2a8fb8fa7d5e03134c9d9c8e492e95287e18e325b72c30f4a0a1958" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="io.github.takahirom.roborazzi" name="roborazzi" version="1.84.0">
+         <artifact name="roborazzi-1.84.0.aar">
+            <sha256 value="d346e812440aa888182cdc4be9fe53bd055ad43d930ca8abb024a88ba4e0eb75" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-1.84.0.module">
+            <sha256 value="86e5251d8eb684429b22c112075ec0d188cf7cbe68d1e80d986fe43062e3568e" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="roborazzi-1.84.0.pom">
+            <sha256 value="6fed660e82154fa3647b33376edc9e49d097de66b2d039f9446ae5380b02d143" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="io.netty" name="netty-bom" version="4.2.19.Final">

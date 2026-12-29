@@ -243,6 +243,15 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** The draft is restored through the helper that does not observe DraftStore. */
+    @Test fun conversationDraftIsRestoredWithoutObservingTheStore() {
+        val draftHelper =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerDraftRestoreLogic.kt")
+                .functionBody("rememberConversationDraft")
+        assertTrue("rememberRestoredDraftSnapshot(" in draftHelper)
+        assertFalse("appState.draftSnapshotFor(" in draftHelper)
+    }
+
     /** Draft and chat-list scroll reads stay out of ConversationScreen and ChatsScreen bodies. */
     @Test fun conversationDraftAndChatsScrollReadsStayOutOfScreenBodies() {
         val conversationBody =
@@ -257,8 +266,8 @@ class ComposeHotPathCoverageTest {
             "appState.draftSnapshotFor(" in conversationBody,
         )
         assertTrue(
-            "ConversationScreen must read restored drafts through rememberRestoredDraftSnapshot",
-            "rememberRestoredDraftSnapshot(" in conversationBody,
+            "ConversationScreen must read restored drafts through rememberConversationDraft",
+            "rememberConversationDraft(" in conversationBody,
         )
         assertTrue(
             "ConversationScreen must capture entry edit revision without observation",

@@ -129,6 +129,9 @@ internal class HardwareShortcutRouter(
     private val uptimeMillis: () -> Long = SystemClock::uptimeMillis,
     private val afterFrame: (() -> Unit) -> Unit = { Handler(Looper.getMainLooper()).post(it) },
 ) {
+    /** Shares the native mouse observer with the Activity's message rows while window callbacks are wrapped. */
+    val mouseButtonChords = MouseButtonChords()
+
     private val handlers = mutableStateListOf<HardwareShortcutHandler>()
     private val chatsReturns = mutableStateListOf<ChatsReturnRoute>()
     private var blockers by mutableIntStateOf(0)

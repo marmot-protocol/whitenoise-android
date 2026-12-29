@@ -77,12 +77,13 @@ private const val VISUAL_MAX_WIDTH = 200
 private const val CONTACT_CARD_WIDTH = 104
 private const val FILE_CARD_WIDTH = 160
 private const val VISUAL_SHELF_HEIGHT = 128
-private const val UTILITY_SHELF_HEIGHT = 88
+private const val UTILITY_SHELF_HEIGHT = 80
 private const val PREVIEW_DECODE_EDGE = 256
 private const val DEFAULT_ASPECT_RATIO = 4f / 3f
 private const val FILENAME_SUFFIX_STEM_LENGTH = 3
 private const val MEDIA_BADGE_ALPHA = 0.88f
 private val SHELF_GUTTER = 8.dp
+private val UTILITY_SHELF_PADDING = PaddingValues(start = SHELF_GUTTER, end = SHELF_GUTTER, bottom = SHELF_GUTTER)
 private val SHELF_DIVIDER_INSET = 12.dp
 private val CARD_SHAPE =
     RoundedCornerShape(topStart = Radii.lg, topEnd = Radii.lg, bottomStart = Radii.md, bottomEnd = Radii.md)
@@ -168,7 +169,7 @@ internal fun ComposerAttachmentShelf(
                     .fillMaxWidth()
                     .height(composerShelfHeight(hasVisual).dp)
                     .testTag("conversation.composer.attachments"),
-            contentPadding = PaddingValues(SHELF_GUTTER),
+            contentPadding = if (hasVisual) PaddingValues(SHELF_GUTTER) else UTILITY_SHELF_PADDING,
             horizontalArrangement = Arrangement.spacedBy(SHELF_GUTTER),
             verticalAlignment = Alignment.Bottom,
         ) {
