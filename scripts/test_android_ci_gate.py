@@ -24,6 +24,7 @@ from scripts.require_green_android_ci import (
     FULL_UNIT_SHARDS,
     UNIT_SHARD_COUNT,
 )
+from scripts.run_changed_jvm_tests import effective_deadline, prefetch_timeout_seconds
 from scripts.select_instrumented_lanes import matches
 
 
@@ -569,12 +570,13 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('build/reports/profile/', profiles)
 
     def test_delayed_setup_clamps_gradle_deadlines_to_preserve_report_upload(self):
-        """Delayed checkout/setup clamps unit, lint, and compile deadlines to leave 5m for diagnostics and upload."""
+        """Delayed checkout/setup clamps unit, lint, compile, and changed-JVM deadlines to leave 5m for upload."""
         cases = (
             (self.tests_job, 'Unit tests', 48 * 60, 43 * 60, 27 * 60, 20.5 * 60, {}),
             (self.static_analysis, 'Android lint', 62 * 60, 57 * 60, 45 * 60, 16.5 * 60, {'LINT_BUDGET_MINUTES': '45'}),
             (self.static_analysis, 'Android lint', 102 * 60, 97 * 60, 85 * 60, 16.5 * 60, {'LINT_BUDGET_MINUTES': '85'}),
             (self.compile_tests, 'Compile main and test source sets', 42 * 60, 37 * 60, 25 * 60, 15 * 60, {}),
+            (self.compile_tests, 'Compile main and test source sets', 56 * 60, 51 * 60, 25 * 60, 30 * 60, {}),
         )
         for job_block, step_name, job_timeout_s, job_budget_s, step_budget_s, delayed_setup_s, extra_env in cases:
             step = self.named_step(job_block, step_name)
@@ -601,6 +603,64 @@ class AndroidCiGateTest(unittest.TestCase):
                     self.assertAlmostEqual(effective, job_deadline, delta=2.0, msg=(step_name, setup_s))
                 else:
                     self.assertAlmostEqual(effective, now + step_budget_s, delta=5.0, msg=(step_name, setup_s))
+
+        # Changed-JVM verification on the 56m/51m non-full develop lane reuses JOB_DEADLINE_MONOTONIC
+        # for both Robolectric prefetch and the supervisor deadline.
+        job_start = 1000.0
+        job_deadline = job_start + 51 * 60
+        job_end = job_start + 56 * 60
+        # Normal finish at 15m: full 16m step budget and full 300s prefetch cap stay well inside 51m.
+        normal_now = job_start + 15 * 60
+        normal_deadline = effective_deadline(normal_now, job_deadline_env=str(job_deadline))
+        self.assertEqual(normal_deadline, normal_now + 16 * 60)
+        self.assertEqual(prefetch_timeout_seconds(normal_now, normal_deadline), 300.0)
+        # Setup + compile consumed 40m: clamped to 51m (leaving 5m before 56m) while prefetch stays 300s.
+        delayed_now = job_start + 40 * 60
+        delayed_deadline = effective_deadline(delayed_now, job_deadline_env=str(job_deadline))
+        self.assertEqual(delayed_deadline, job_deadline)
+        self.assertEqual(job_end - delayed_deadline, 300.0)
+        self.assertEqual(prefetch_timeout_seconds(delayed_now, delayed_deadline), 300.0)
+        # Setup + compile consumed 49m: prefetch itself is clamped to the remaining 120s before 51m.
+        tight_now = job_start + 49 * 60
+        tight_deadline = effective_deadline(tight_now, job_deadline_env=str(job_deadline))
+        self.assertEqual(prefetch_timeout_seconds(tight_now, tight_deadline), 120.0)
+        # Exhausted job deadline refuses to start prefetch or tests.
+        with self.assertRaises(SystemExit):
+            prefetch_timeout_seconds(job_deadline, job_deadline)
+
+    def test_fixture_watchdog_reaps_stalled_wrapper_without_orphan_children(self):
+        """A stalled synthetic wrapper is reaped by the supervisor deadline before the fixture watchdog."""
+        if not Path('/proc/self/task').exists():
+            self.skipTest('supervisor subreaper requires Linux /proc')
+        step = self.named_step(self.tests_job, 'Unit tests')
+        script = textwrap.dedent(step.split('        run: |\n', 1)[1]).replace('${{ matrix.flavor }}', 'Zapstore')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            child_pid_file = root / 'child.pid'
+            wrapper = root / 'gradlew'
+            wrapper.write_text(
+                '#!/bin/bash\n'
+                'sleep 60 &\n'
+                f'printf "%s" "$!" > {shlex.quote(str(child_pid_file))}\n'
+                'wait\n'
+            )
+            wrapper.chmod(0o755)
+            supervisor = root / 'scripts' / 'run_unit_tests_with_diagnostics.py'
+            supervisor.parent.mkdir(parents=True, exist_ok=True)
+            supervisor.write_bytes((ROOT / 'scripts/run_unit_tests_with_diagnostics.py').read_bytes())
+            res = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', script],
+                cwd=root, capture_output=True, text=True, timeout=45,
+                env={**os.environ, 'CI_PRECHECK': 'false', 'ORG_GRADLE_PROJECT_ciTestShard': '1',
+                     'ORG_GRADLE_PROJECT_ciTestShardCount': '6', 'PR_BASE_SHA': '0' * 40,
+                     'RUNNER_TEMP': str(root), 'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 3.0)},
+            )
+            self.assertEqual(res.returncode, 124, res.stderr)
+            meta = json.loads((root / 'app/build/reports/unit-test-diagnostics/invocation.json').read_text())
+            self.assertEqual(meta['result'], 'deadline_expired')
+            child_pid = int(child_pid_file.read_text().strip())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(child_pid, 0)
 
     def test_checkouts_bound_fetch_time_and_retry_cleanly(self):
         """Every Android CI checkout bounds fetch stalls to 5 minutes and retries once on a clean workspace."""
@@ -1829,12 +1889,13 @@ class AndroidCiGateTest(unittest.TestCase):
                 **os.environ,
                 'RUNNER_TEMP': directory,
                 'GRADLE_USER_HOME': str(gradle_home),
-                'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 60),
+                # Supervisor deadline (5s) + cleanup completes well before the 45s outer watchdog.
+                'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 5),
             }
             env.pop('UNIT_TEST_DEADLINE_MONOTONIC', None)
             result = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
-                cwd=directory, capture_output=True, text=True, env=env, timeout=30,
+                cwd=directory, capture_output=True, text=True, env=env, timeout=45,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
@@ -2037,10 +2098,11 @@ class AndroidCiGateTest(unittest.TestCase):
             runner_temp = Path(directory) / 'runner-temp'
             runner_temp.mkdir()
             result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
-                cwd=directory, capture_output=True, text=True, timeout=30,
+                cwd=directory, capture_output=True, text=True, timeout=45,
                 env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
                      'GRADLE_USER_HOME': str(Path(directory) / 'gradle-home'),
-                     'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 60),
+                     # Supervisor deadline (5s) + cleanup completes well before the 45s outer watchdog.
+                     'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 5),
                      'ORG_GRADLE_PROJECT_ciTestShard': shard, 'ORG_GRADLE_PROJECT_ciTestShardCount': '6',
                      'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp)})
             if summaries is not None:

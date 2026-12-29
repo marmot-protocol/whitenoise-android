@@ -48,6 +48,22 @@ def unverified_classes(classes, outcomes):
     return sorted(set(classes) - passed)
 
 
+def effective_deadline(now, step_budget_s=16 * 60, job_deadline_env=None):
+    """Clamp changed-JVM verification to JOB_DEADLINE_MONOTONIC when set so reports survive."""
+    step_deadline = now + step_budget_s
+    if not job_deadline_env:
+        return step_deadline
+    return min(step_deadline, float(job_deadline_env))
+
+
+def prefetch_timeout_seconds(now, deadline, cap_s=300):
+    """Bound Robolectric prefetch by the smaller of cap_s and the remaining job budget."""
+    remaining = deadline - now
+    if remaining <= 0:
+        raise SystemExit('Job deadline already exhausted before changed JVM test verification')
+    return min(float(cap_s), remaining)
+
+
 def main():
     """Run the selected classes in one flavor and require fresh passing XML evidence."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -75,8 +91,10 @@ def main():
     if affected:
         print('Affected classes that this PR did not edit. A failure here can also come from develop:\n  '
               + '\n  '.join(affected), flush=True)
-    deadline = time.monotonic() + 16 * 60
-    subprocess.run(['./scripts/prefetch-robolectric-android-all.sh'], check=True, timeout=300)
+    now = time.monotonic()
+    deadline = effective_deadline(now, job_deadline_env=os.environ.get('JOB_DEADLINE_MONOTONIC'))
+    prefetch_timeout = prefetch_timeout_seconds(now, deadline)
+    subprocess.run(['./scripts/prefetch-robolectric-android-all.sh'], check=True, timeout=prefetch_timeout)
     subprocess.run([
         'python3', 'scripts/run_unit_tests_with_diagnostics.py', '--',
         './gradlew', f':app:test{variant}', *filters,
