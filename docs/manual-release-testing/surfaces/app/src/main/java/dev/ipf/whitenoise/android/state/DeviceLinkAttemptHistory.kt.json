@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Link progress reads keep a joining account awake during a brief screen lock",
+        "surface": "Active receiver link, move, pre-inventory, and chat-join reads keep a linking account awake during a brief screen lock",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DeviceLinkAttemptHistory.kt",
-        "anchor": "internal suspend fun WhiteNoiseAppState.refreshMissedDeviceLinkAttempts(",
+        "anchor": "internal fun DeviceLinkSnapshotFfi.postLinkSignal(",
         "test_ids": [
           "SET-061"
         ]
