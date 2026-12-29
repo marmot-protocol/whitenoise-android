@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.awaitAttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.timelineRecord
@@ -226,12 +227,12 @@ class CollectionDraftReturnCoverageTest {
 
             verifyHidden()
 
-            val otherRevision = app.nativeComposerCleanupRevision("other-account", groupId)
             settle(controller, operation) {
                 owner.dispose()
                 owner = restoreOwner()
                 verifyHidden()
             }?.let { finished ->
+                drainCollectionRelease()
                 val stillUploading = owner.restorePersistedAttachments()
                 val intermediate = stillUploading?.documentUris.orEmpty()
                 val intermediateNames = intermediate.map { owner.preparedDocumentAttachments()[it]?.fileName }
@@ -239,7 +240,7 @@ class CollectionDraftReturnCoverageTest {
                 if (intermediate.isNotEmpty()) owner.updateInputs(emptyList(), intermediate, "account")
                 registry.update(operation.id) { finished.copy(cancelRequested = it.cancelRequested) }
             }
-            assertEquals(otherRevision, app.nativeComposerCleanupRevision("other-account", groupId))
+            drainCollectionRelease()
             assertEquals(documents, gateway.current?.mediaAttachments)
             val returned = owner.restorePersistedAttachments()
             if (returnsDocument) {
@@ -262,6 +263,12 @@ class CollectionDraftReturnCoverageTest {
             }
             Dispatchers.resetMain()
         }
+    }
+
+    /** Waits for the saved release and its Main notification before the mounted composer reads again. */
+    private fun TestScope.drainCollectionRelease() {
+        awaitAttachmentCollectionJournal()
+        runCurrent()
     }
 
     /** Models separately sent PDFs whose stored originals still belong to the collection. */

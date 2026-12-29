@@ -72,6 +72,8 @@ class SendOwnedDraftIdsTest {
         val groupId = group.groupIdHex
         // The mounted conversation retains this key through its controller's optimistic rows.
         app.optimisticMessages("acct", groupId)
+        app.optimisticMessages("other-acct", groupId)
+        val otherRevision = app.nativeComposerCleanupRevision("other-acct", groupId)
         val operation = AttachmentCollectionOperation("op", "acct", groupId, listOf(item), listOf(chunk), 1L, 1L)
         val registry = app.attachmentCollections
         assertTrue(registry.start(operation, registry.admissions.begin("acct", group.groupIdHex)) { true })
@@ -95,6 +97,7 @@ class SendOwnedDraftIdsTest {
         )
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(app.nativeComposerCleanupRevision("acct", groupId) > before)
+        assertEquals(otherRevision, app.nativeComposerCleanupRevision("other-acct", groupId))
     }
 
     /**
