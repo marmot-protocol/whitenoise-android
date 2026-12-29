@@ -74,6 +74,14 @@
         "test_ids": [
           "MED-008"
         ]
+      },
+      {
+        "surface": "Screen classes prepared in the background after the app first enters the foreground",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "screenClassPreloader.onForegroundChanged(",
+        "test_ids": [
+          "CHL-061"
+        ]
       }
     ],
     "composable_surfaces": [
