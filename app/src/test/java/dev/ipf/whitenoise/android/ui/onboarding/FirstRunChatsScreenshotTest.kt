@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppFontScale
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_REACTION_TEST_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
@@ -213,6 +214,14 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         everyChoiceFits()
     }
 
+    /** The light theme parts its rows and rounds to whole pixels; the app's own 115% text still fits every choice. */
+    @Config(qualifiers = "en-rUS-w360dp-h500dp-450dpi")
+    @Test
+    fun shortWindowLargeAppText() {
+        renderChats(null, failed = false, appText = AppFontScale.Large)
+        everyChoiceFits()
+    }
+
     /** A window too short for the usual spacing takes the compact page, which fits every choice. */
     @Config(qualifiers = "en-rUS-w360dp-h640dp-mdpi")
     @Test
@@ -258,17 +267,19 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     private fun everyChoiceFits() {
         val settings = composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed()
         val bounds = settings.fetchSemanticsNode().touchBoundsInRoot
-        check(bounds.height >= 48f && bounds.width >= 48f) { "Settings touch area at mdpi: $bounds" }
+        val target = with(composeRule.density) { 48.dp.toPx() }
+        check(bounds.height >= target && bounds.width >= target) { "Settings touch area: $bounds" }
         listOf("find", "share", "group", "agent", "learn", "team", "signin").forEach { action ->
             val choice = composeRule.onNodeWithTag("first_run.$action")
             choice.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
             val row = choice.fetchSemanticsNode()
-            check(row.boundsInRoot.height == row.size.height.toFloat()) { "Clipped $action row at mdpi" }
+            val visible = row.boundsInRoot.height
+            check(visible == row.size.height.toFloat()) { "Clipped $action row: $visible of ${row.size.height} px" }
             val hasLabel = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)
             val inRow = hasAnyAncestor(hasTestTag("first_run.$action"))
             val label = composeRule.onNode(inRow and hasLabel, useUnmergedTree = true).fetchSemanticsNode()
             val top = label.positionInRoot.y - row.positionInRoot.y
-            check(top >= 0f && top + label.size.height <= row.size.height) { "Cut off $action label at mdpi" }
+            check(top >= 0f && top + label.size.height <= row.size.height) { "Cut off $action label" }
         }
     }
 
@@ -427,13 +438,14 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         rtl: Boolean = false,
         fontScale: Float = if (rtl) 2f else 1f,
         connecting: Boolean = false,
+        appText: AppFontScale = AppFontScale.Default,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = fontScale),
             ) {
-                WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
+                WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, fontScale = appText.factor) {
                     FirstRunChatsContent(
                         nickname = "Apricot Heron",
                         connecting = connecting,

@@ -431,7 +431,7 @@ internal fun WhiteNoiseApp(
     }
     AppUnlockRequestEffect(appState.appLock, onRequestAppUnlock)
     ConversationDictationMicrophoneEffects(appState, dictation, dictationState)
-    PendingAgentPromptGuard(appState, mainShellStateHolder.sectionState.navigator)
+    PendingAgentPromptGuard(appState, mainShellStateHolder.sectionState.navigator, visibleShareRequest != null)
     LaunchedEffect(dictationPermissionRequestId) {
         if (dictationPermissionRequestId > 0L && dictation.state is ConversationDictationState.PermissionRequired) {
             if (dictation.beginPermissionRequest(dictationPermissionRequestId)) {

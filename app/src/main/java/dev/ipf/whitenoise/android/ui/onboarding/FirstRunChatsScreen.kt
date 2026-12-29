@@ -225,8 +225,15 @@ internal fun FirstRunChatsContent(
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             val short = isShortFirstRunWindow(padding)
             val compact = LocalDensity.current.fontScale >= 1.5f || short
+            val dense = short && fitsDenseRow()
             FirstRunHeader(compact, connecting, onSettings)
-            val spacing = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.Section
+            // Use a smaller gap under the greeting so the last row is not cut off in short windows.
+            val spacing =
+                when {
+                    dense -> Dimens.spaceXs
+                    compact -> WhiteNoiseSpacing.Related
+                    else -> WhiteNoiseSpacing.Section
+                }
             val groupGap = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.FormField
             Column(
                 modifier =
@@ -236,14 +243,13 @@ internal fun FirstRunChatsContent(
                         .whiteNoiseVerticalScroll(rememberScrollState())
                         .padding(vertical = if (compact) 0.dp else spacing),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement =
-                    Arrangement.spacedBy(if (compact) groupGap else spacing, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterVertically),
             ) {
                 FirstRunGreeting(nickname, failed, connecting, compact) { renaming = true }
                 if (connecting) {
                     FirstRunProgress()
                 } else {
-                    FirstRunChoices(failed, retryDestination, groupGap, short && fitsDenseRow(), onAction)
+                    FirstRunChoices(failed, retryDestination, groupGap, dense, onAction)
                 }
             }
         }

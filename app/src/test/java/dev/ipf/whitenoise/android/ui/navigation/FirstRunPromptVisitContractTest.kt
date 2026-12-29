@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -15,6 +17,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
+import dev.ipf.whitenoise.android.share.SharePayload
+import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -24,10 +28,13 @@ import dev.ipf.whitenoise.android.state.publishNpubPresentation
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
+import dev.ipf.whitenoise.android.ui.qr.resetFlipToShowQrSensorCacheForTest
+import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_SCREEN_TEST_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +42,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.SensorEventBuilder
+import org.robolectric.shadows.ShadowSensor
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * A Copy or Share tap that created the account belongs to the one AI agents visit first start opens for it. Each
@@ -116,37 +127,82 @@ class FirstRunPromptVisitContractTest {
             app.settle()
         }
 
+    /** A text shared from another app opens the chat picker over AI agents, which ends the visit. */
+    @Test fun anIncomingShareForgetsTheCopy() = incomingShareForgets(AgentPromptAction.Copy)
+
+    /** The picker for an incoming share never gets a share sheet over it. */
+    @Test fun anIncomingShareForgetsTheShare() = incomingShareForgets(AgentPromptAction.Share)
+
+    /** A tap that finishes its account under an open picker is dropped too, not kept until the picker closes. */
+    @Test fun aTapQueuedUnderAnIncomingShareIsForgotten() {
+        val fixture = createdAccount()
+        val setup = fixture.appState.firstRunChats
+        app.withMountedApp(fixture) { _, holder ->
+            openPicker(holder)
+            composeRule.runOnIdle { setup.queue(WelcomeAction.ConnectAgent.name, prompt = AgentPromptAction.Copy) }
+            app.settle()
+            closePicker(holder)
+            app.awaitCondition { app.shown(COPY_TAG) }
+            resolveKey(fixture.appState)
+            assertNull("nothing may be copied after the picker closes", copied())
+        }
+    }
+
+    /** Turning the phone over shows the profile QR above AI agents, which ends the visit. */
+    @Test fun flippingToTheQrForgetsTheCopy() {
+        val sensors = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val gravity = ShadowSensor.newInstance(Sensor.TYPE_GRAVITY)
+        shadowOf(sensors).addSensor(gravity)
+        resetFlipToShowQrSensorCacheForTest()
+        firstVisit(AgentPromptAction.Copy) { state, _ ->
+            composeRule.runOnIdle { state.swipePreferences.setFlipToShowQr(true) }
+            app.settle()
+            flip(sensors, gravity)
+            app.settle()
+            assertTrue("the QR must cover AI agents", app.shown("share_connect.screen"))
+            resolveKey(state)
+            assertNull("nothing may be copied under the QR", copied())
+            app.systemBack()
+            assertFalse("Back must close the QR", app.shown("share_connect.screen"))
+            assertTrue("closing the QR shows AI agents again", app.shown(COPY_TAG))
+            assertNull("nothing may be copied after the QR closes", copied())
+        }
+        resetFlipToShowQrSensorCacheForTest()
+    }
+
     /** A notification that replaces AI agents before the page is first drawn ends the visit too. */
     @Test fun aRouteReplacedBeforeThePageIsDrawnForgetsTheCopy() {
-        val fixture = ReturnFixture()
-        val state = fixture.appState
-        val setup = state.firstRunChats
-        runBlocking { setup.recordCreated(ConversationTimelineTestIds.ACCOUNT_REF, "Cedar Wren") }
+        val fixture = createdAccount()
         app.withMountedApp(fixture) { _, holder ->
-            val clock = composeRule.mainClock
-            clock.autoAdvance = false
-            composeRule.runOnUiThread { setup.queue(WelcomeAction.ConnectAgent.name, prompt = AgentPromptAction.Copy) }
-            var frames = 0
-            while (setup.pendingAction != null && frames++ < MAX_FRAMES) clock.advanceTimeByFrame()
-            val navigator = holder.sectionState.navigator
-            assertEquals(ShellRoute.Settings(SettingsDetail.AiAgents), navigator.stack.last())
+            openVisitByFrames(fixture.appState, AgentPromptAction.Copy)
             assertFalse("AI agents must not be drawn yet", app.shown(COPY_TAG))
-            val account = ConversationTimelineTestIds.ACCOUNT_REF
-            val group = conversationTimelineTestGroup()
-            val chat =
-                ShellRoute.Conversation(
-                    account,
-                    group.groupIdHex,
-                    ConversationOpenContext(pinnedAccountRef = account),
-                    ChatListItem(group, null, null, 2, null),
-                )
-            composeRule.runOnUiThread { navigator.dispatch(ShellNavEvent.CommitNotificationRoute(chat)) }
-            clock.autoAdvance = true
-            app.settle()
-            resolveKey(state)
+            replaceWithChat(holder)
+            resolveKey(fixture.appState)
             composeRule.runOnIdle { holder.closeForTest() }
             reopen(holder)
             assertNull("nothing may be copied after another route replaced the visit", copied())
+        }
+    }
+
+    /** A key that is already known does not copy before the page had its first frame. */
+    @Test fun aKnownKeyWaitsForTheFirstFrameBeforeCopying() = knownKeyForgets(AgentPromptAction.Copy)
+
+    /** A key that is already known does not open a share sheet before the page had its first frame. */
+    @Test fun aKnownKeyWaitsForTheFirstFrameBeforeSharing() = knownKeyForgets(AgentPromptAction.Share)
+
+    /** One frame after the page composes, a key that is already known finishes the tap. */
+    @Test fun aKnownKeyCopiesOnTheSecondFrame() {
+        val fixture = createdAccount()
+        app.withMountedApp(fixture) { _, _ ->
+            resolveKey(fixture.appState)
+            openVisitByFrames(fixture.appState, AgentPromptAction.Copy)
+            val copies =
+                List(2) {
+                    composeRule.mainClock.advanceTimeByFrame()
+                    copied() != null
+                }
+            assertEquals("copied after the page's first and second frame", listOf(false, true), copies)
+            composeRule.mainClock.autoAdvance = true
         }
     }
 
@@ -174,15 +230,114 @@ class FirstRunPromptVisitContractTest {
         assertNull("no share sheet may open after leaving", shadowOf(context).nextStartedActivity)
     }
 
+    /** Opens the incoming share picker over the visit and lets the key arrive under it and after it closes. */
+    private fun incomingShareForgets(tap: AgentPromptAction) =
+        firstVisit(tap) { state, holder ->
+            openPicker(holder)
+            resolveKey(state)
+            assertNull("nothing may be copied under the picker", copied())
+            assertNull("no share sheet may open over the picker", shadowOf(context).nextStartedActivity)
+            closePicker(holder)
+            assertTrue("closing the picker shows AI agents again", app.shown(COPY_TAG))
+            assertNull("nothing may be copied after the picker closes", copied())
+            assertNull("no share sheet may open after the picker closes", shadowOf(context).nextStartedActivity)
+        }
+
+    /** Replaces the visit right after its page composes with a known key, one frame before [tap] may run. */
+    private fun knownKeyForgets(tap: AgentPromptAction) {
+        val fixture = createdAccount()
+        val state = fixture.appState
+        app.withMountedApp(fixture) { _, holder ->
+            resolveKey(state)
+            shadowOf(context).clearNextStartedActivities()
+            openVisitByFrames(state, tap)
+            composeRule.mainClock.advanceTimeByFrame()
+            replaceWithChat(holder)
+            assertNull("nothing may be copied for a replaced page", copied())
+            assertNull("no share sheet may open for a replaced page", shadowOf(context).nextStartedActivity)
+        }
+    }
+
+    /** Shows the picker for a finished import, as sharing text into the app does. */
+    private fun openPicker(holder: MainShellStateHolder) {
+        val payload = SharePayload("Shared text", emptyList(), "text/plain", importReady = true)
+        composeRule.runOnIdle { holder.pendingShareRequest.value = ShareRequest(payload, null, SHARE_ID) }
+        app.awaitCondition { app.shown(SHARE_CHAT_PICKER_SCREEN_TEST_TAG) }
+        app.settle()
+    }
+
+    /** Closes the picker the way dismissing it does. */
+    private fun closePicker(holder: MainShellStateHolder) {
+        composeRule.runOnIdle { holder.clearPendingShareRequest(SHARE_ID) }
+        app.awaitCondition { !app.shown(SHARE_CHAT_PICKER_SCREEN_TEST_TAG) }
+        app.settle()
+    }
+
+    /** Queues [tap] and steps single frames until Chats opens AI agents. The next frame composes that page. */
+    private fun openVisitByFrames(
+        state: WhiteNoiseAppState,
+        tap: AgentPromptAction,
+    ) {
+        val setup = state.firstRunChats
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { setup.queue(WelcomeAction.ConnectAgent.name, prompt = tap) }
+        var frames = 0
+        while (setup.pendingAction != null && frames++ < MAX_FRAMES) composeRule.mainClock.advanceTimeByFrame()
+        assertNull("Chats must have opened AI agents", setup.pendingAction)
+    }
+
+    /** Opens a chat over the visit the way a tapped notification does, then lets time run again. */
+    private fun replaceWithChat(holder: MainShellStateHolder) {
+        val navigator = holder.sectionState.navigator
+        assertEquals(ShellRoute.Settings(SettingsDetail.AiAgents), navigator.stack.last())
+        val account = ConversationTimelineTestIds.ACCOUNT_REF
+        val group = conversationTimelineTestGroup()
+        val chat =
+            ShellRoute.Conversation(
+                account,
+                group.groupIdHex,
+                ConversationOpenContext(pinnedAccountRef = account),
+                ChatListItem(group, null, null, 2, null),
+            )
+        composeRule.runOnUiThread { navigator.dispatch(ShellNavEvent.CommitNotificationRoute(chat)) }
+        composeRule.mainClock.autoAdvance = true
+        app.settle()
+    }
+
+    /** Turns the phone from upright to upside down and holds it there. */
+    private fun flip(
+        sensors: SensorManager,
+        gravity: Sensor,
+    ) {
+        val poses = List(8) { 20f } + List(12) { 20f + 160f * (it + 1) / 12 } + List(10) { 180f }
+        poses.forEachIndexed { step, pitch ->
+            val radians = Math.toRadians(pitch.toDouble())
+            val values = floatArrayOf(0f, (9.81 * cos(radians)).toFloat(), (9.81 * sin(radians)).toFloat())
+            val timestamp = (1_000L + step * 40L) * 1_000_000L
+            val event =
+                SensorEventBuilder
+                    .newBuilder()
+                    .setSensor(gravity)
+                    .setValues(values)
+                    .setTimestamp(timestamp)
+            composeRule.runOnIdle { shadowOf(sensors).sendSensorEventToListeners(event.build()) }
+        }
+    }
+
+    /** An app whose account was just created by first start. */
+    private fun createdAccount() =
+        ReturnFixture().also { fixture ->
+            val setup = fixture.appState.firstRunChats
+            runBlocking { setup.recordCreated(ConversationTimelineTestIds.ACCOUNT_REF, "Cedar Wren") }
+        }
+
     /** Mounts the app as setup leaves it after [tap] and waits for Chats to open AI agents, its key still unknown. */
     private fun firstVisit(
         tap: AgentPromptAction,
         exercise: (WhiteNoiseAppState, MainShellStateHolder) -> Unit,
     ) {
-        val fixture = ReturnFixture()
-        val setup = fixture.appState.firstRunChats
-        runBlocking { setup.recordCreated(ConversationTimelineTestIds.ACCOUNT_REF, "Cedar Wren") }
-        setup.queue(WelcomeAction.ConnectAgent.name, prompt = tap)
+        val fixture = createdAccount()
+        fixture.appState.firstRunChats.queue(WelcomeAction.ConnectAgent.name, prompt = tap)
         app.withMountedApp(fixture) { _, holder ->
             app.awaitCondition { app.shown(COPY_TAG) }
             app.settle()
@@ -216,6 +371,7 @@ class FirstRunPromptVisitContractTest {
     private companion object {
         const val COPY_TAG = "ai_agents.copy_setup_prompt"
         const val MAX_FRAMES = 60
+        const val SHARE_ID = "incoming-share"
         val NPUB = "npub1" + "a".repeat(58)
     }
 }
