@@ -29,8 +29,10 @@ internal fun ConversationDictationController.requestFreshComposerStart(
     }
     // Settling the failure can bring a send back from beside the slot. This recording then waits its turn behind it.
     if (returnedSendInSlot && canQueueDictation(accountRef, groupIdHex)) {
-        queueDictation(accountRef, groupIdHex, replyToMessageIdHex, outgoingTranslation, editingMessageId)
-        return captureAccess(accountRef, groupIdHex)
+        val queued = queueDictation(accountRef, groupIdHex, replyToMessageIdHex, outgoingTranslation, editingMessageId)
+        val access = captureAccess(accountRef, groupIdHex)
+        // A recording that was taken is a start that succeeded, as in requestComposerStart.
+        return if (queued) access.copy(phase = ConversationDictationComposerPhase.Ready, failure = null) else access
     }
     val startingDraft =
         if (editingMessageId != null || completionRevision(accountRef, groupIdHex) != previousRevision) {

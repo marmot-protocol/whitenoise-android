@@ -316,6 +316,32 @@ class ConversationDictationAsideDeliveryTest {
         assertEquals(listOf(3L), controller.parkedRecoveries.map { it.failure.sessionId })
     }
 
+    /**
+     * An unconfirmed message of another chat does not hold a recording that waited for its own chat's earlier message:
+     * the warning makes way, comes back unchanged, and its message is not sent again.
+     */
+    @Test
+    fun anUnconfirmedSendMakesWayForARecordingThatWaitedForItsOwnChat() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        assertTrue(controller.continueDictation())
+        controller.send()
+        fixture.firstSendMakesWayForBob()
+        fixture.deliverSlot("second", HeldSendEnd.Unconfirmed)
+        val warning = controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.DeliveryUnknown, warning.reason)
+        assertEquals("bob", warning.target.groupIdHex)
+
+        fixture.endSend("group")
+
+        assertEquals("the first chat's next recording is transcribed", 2L, controller.state.sessionId)
+        assertEquals(listOf(warning.sessionId), controller.asideDeliveries.all.map { it.sessionId })
+        fixture.deliverSlot("third")
+        assertEquals("each message is handed over once", listOf("second", "first", "third"), fixture.sent)
+        assertTrue("the warning is back as it was", controller.state === warning)
+        assertTrue(controller.asideDeliveries.all.isEmpty())
+    }
+
     /** No new dictation starts for a chat whose earlier message is still on its way beside the slot. */
     @Test
     fun noNewDictationStartsForAChatWhoseSendIsBesideTheSlot() {
@@ -343,8 +369,9 @@ class ConversationDictationAsideDeliveryTest {
         controller.fail(bobSession, bob, ConversationDictationFailure.Network)
         assertEquals(bobSession, (controller.state as? ConversationDictationState.Failed)?.sessionId)
 
-        controller.requestFreshComposerStart("account", "carol", TextFieldValue(), null)
+        val access = controller.requestFreshComposerStart("account", "carol", TextFieldValue(), null)
 
+        assertEquals(ConversationDictationComposerPhase.Ready, access.phase)
         assertEquals(listOf(1L), controller.asideDeliveries.all.map { it.sessionId })
         assertEquals("carol", controller.state.target?.groupIdHex)
         assertTrue(controller.captureInProgress)
