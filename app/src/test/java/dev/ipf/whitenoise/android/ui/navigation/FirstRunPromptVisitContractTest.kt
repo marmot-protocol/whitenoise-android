@@ -16,14 +16,17 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.AgentPromptAction
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.publishNpubPresentation
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -113,6 +116,40 @@ class FirstRunPromptVisitContractTest {
             app.settle()
         }
 
+    /** A notification that replaces AI agents before the page is first drawn ends the visit too. */
+    @Test fun aRouteReplacedBeforeThePageIsDrawnForgetsTheCopy() {
+        val fixture = ReturnFixture()
+        val state = fixture.appState
+        val setup = state.firstRunChats
+        runBlocking { setup.recordCreated(ConversationTimelineTestIds.ACCOUNT_REF, "Cedar Wren") }
+        app.withMountedApp(fixture) { _, holder ->
+            val clock = composeRule.mainClock
+            clock.autoAdvance = false
+            composeRule.runOnUiThread { setup.queue(WelcomeAction.ConnectAgent.name, prompt = AgentPromptAction.Copy) }
+            var frames = 0
+            while (setup.pendingAction != null && frames++ < MAX_FRAMES) clock.advanceTimeByFrame()
+            val navigator = holder.sectionState.navigator
+            assertEquals(ShellRoute.Settings(SettingsDetail.AiAgents), navigator.stack.last())
+            assertFalse("AI agents must not be drawn yet", app.shown(COPY_TAG))
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            val group = conversationTimelineTestGroup()
+            val chat =
+                ShellRoute.Conversation(
+                    account,
+                    group.groupIdHex,
+                    ConversationOpenContext(pinnedAccountRef = account),
+                    ChatListItem(group, null, null, 2, null),
+                )
+            composeRule.runOnUiThread { navigator.dispatch(ShellNavEvent.CommitNotificationRoute(chat)) }
+            clock.autoAdvance = true
+            app.settle()
+            resolveKey(state)
+            composeRule.runOnIdle { holder.closeForTest() }
+            reopen(holder)
+            assertNull("nothing may be copied after another route replaced the visit", copied())
+        }
+    }
+
     /** Staying on the page finishes the tap once the key is known, and a later visit does not repeat it. */
     @Test fun stayingCopiesOnce() =
         firstVisit(AgentPromptAction.Copy) { state, holder ->
@@ -178,6 +215,7 @@ class FirstRunPromptVisitContractTest {
 
     private companion object {
         const val COPY_TAG = "ai_agents.copy_setup_prompt"
+        const val MAX_FRAMES = 60
         val NPUB = "npub1" + "a".repeat(58)
     }
 }

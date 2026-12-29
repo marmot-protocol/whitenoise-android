@@ -321,16 +321,19 @@ class FirstRunChatsTest {
             assertNull(setup.promptTap.take())
         }
 
-    /** After a restart the page still opens, but nothing reaches the clipboard or a share sheet by itself. */
+    /** After a failed setup and a restart, Retry still opens the page, but nothing is copied or shared by itself. */
     @Test
     fun aRestartKeepsTheAgentPageButForgetsThePromptTap() =
         runTest {
             val setup = FirstRunChats(preferences)
             setup.prepare(freshInstall = true) { "Cedar Wren" }
             setup.queue("ConnectAgent", prompt = AgentPromptAction.Copy)
-            assertTrue(setup.connect { setup.recordCreated(createdAccount, it) })
+            assertFalse(setup.connect { error("offline") })
 
             val reopened = FirstRunChats(preferences)
+            reopened.prepare(freshInstall = false) { error("the saved name is used") }
+            assertTrue(reopened.failed)
+            assertTrue(reopened.connect { reopened.recordCreated(createdAccount, it) })
             assertEquals("ConnectAgent", reopened.takePendingAction())
             assertNull(reopened.promptTap.take())
         }

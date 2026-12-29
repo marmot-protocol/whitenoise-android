@@ -55,12 +55,14 @@ internal fun AgentSetupIntro() {
 
 /**
  * Copy is the primary action; Share beside it offers the same prompt to another app. Both need the public key.
- * [copyExplanation] is what holding Copy explains, since the same tap also creates the account on first start.
+ * Holding Copy or Share explains it with [copyExplanation] or [shareExplanation], since on first start the same tap
+ * also creates the account.
  */
 @Composable
 internal fun AgentSetupPromptActions(
     enabled: Boolean,
     @StringRes copyExplanation: Int,
+    @StringRes shareExplanation: Int,
     onAction: (AgentPromptAction) -> Unit,
 ) {
     Row(
@@ -85,15 +87,20 @@ internal fun AgentSetupPromptActions(
             )
             Text(text = copyLabel, modifier = Modifier.padding(start = WhiteNoiseSpacing.Related))
         }
+        val shareLabel = stringResource(R.string.ai_agents_share_setup_prompt)
         OutlinedIconButton(
             onClick = { onAction(AgentPromptAction.Share) },
-            modifier = Modifier.size(WhiteNoiseButtonDefaults.TaskHeight).testTag("ai_agents.share_setup_prompt"),
+            modifier =
+                Modifier
+                    .size(WhiteNoiseButtonDefaults.TaskHeight)
+                    .testTag("ai_agents.share_setup_prompt")
+                    .explainOnLongPress(shareLabel, shareExplanation),
             enabled = enabled,
             border = amoledSecondaryOutlineBorder(enabled),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_share),
-                contentDescription = stringResource(R.string.ai_agents_share_setup_prompt),
+                contentDescription = shareLabel,
                 modifier = Modifier.size(PromptActionIconSize),
             )
         }

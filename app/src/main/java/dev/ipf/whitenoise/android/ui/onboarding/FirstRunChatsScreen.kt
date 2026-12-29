@@ -118,13 +118,17 @@ internal fun FirstRunChatsScreen(
     var page by rememberSaveable { mutableStateOf(FirstRunPage.Chats) }
     BackHandler(enabled = page != FirstRunPage.Chats) { page = FirstRunPage.Chats }
 
-    /** Creates the account, then Chats opens [action] or the [profile] contact. */
+    /**
+     * Creates the account, then Chats opens [action] or the [profile] contact. A press that arrives after Back has
+     * left [from], while its button is still drawn, creates nothing.
+     */
     fun commit(
+        from: FirstRunPage,
         action: WelcomeAction?,
         profile: String? = null,
         prompt: AgentPromptAction? = null,
     ) {
-        if (setup.connecting) return
+        if (setup.connecting || page != from) return
         setup.queue(action?.name, profile, prompt)
         page = FirstRunPage.Chats
         appState.startFirstRunSetup()
@@ -145,7 +149,7 @@ internal fun FirstRunChatsScreen(
                 routeFirstRunAction(
                     action,
                     navigate = { page = it },
-                    commit = { commit(it) },
+                    commit = { commit(FirstRunPage.Chats, it) },
                     retry = { appState.startFirstRunSetup() },
                 )
             }
@@ -155,13 +159,13 @@ internal fun FirstRunChatsScreen(
             FirstRunFindPage(
                 resolve = { raw -> firstRunContactSuspend(raw, appState::resolveNostrEntityAccountIdHex) },
                 onBack = { page = FirstRunPage.Chats },
-                onContact = { contact -> commit(null, contact) },
-                onSearchByName = { commit(WelcomeAction.Search) },
+                onContact = { contact -> commit(FirstRunPage.Find, null, contact) },
+                onSearchByName = { commit(FirstRunPage.Find, WelcomeAction.Search) },
             )
         FirstRunPage.Agent ->
             FirstRunAgentPage(
                 onBack = { page = FirstRunPage.Chats },
-                onAction = { commit(WelcomeAction.ConnectAgent, prompt = it) },
+                onAction = { commit(FirstRunPage.Agent, WelcomeAction.ConnectAgent, prompt = it) },
             )
         FirstRunPage.SignIn -> OnboardingScreen(appState, onBackFromSignIn = { page = FirstRunPage.Chats })
     }

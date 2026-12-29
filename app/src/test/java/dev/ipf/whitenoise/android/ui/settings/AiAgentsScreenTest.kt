@@ -47,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Contract of AI agents: the one setup prompt carries only the active public key, the harness list is
@@ -160,6 +161,23 @@ class AiAgentsScreenTest {
         assertEquals(setupPrompt(), clipboardText())
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertExists()
         assertNull(state.firstRunChats.promptTap.action)
+    }
+
+    /** In a short window at 200% text the automatic copy scrolls to its confirmation, which starts below the list. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [36], qualifiers = "en-w360dp-h500dp-mdpi")
+    fun theAutomaticCopyShowsItsConfirmationInAShortWindow() {
+        clearClipboard()
+        val state = appStateWithNpub(TEST_NPUB)
+        runBlocking { state.firstRunChats.recordCreated(ACCOUNT_REF, "Cedar Wren") }
+        state.firstRunChats.queue(null, prompt = AgentPromptAction.Copy)
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            AiAgentsScreen(appState = state, onBack = {}, onReviewKey = {})
+        }
+        composeRule.waitForIdle()
+        assertEquals(setupPrompt(), clipboardText())
+        composeRule.onNodeWithTag("ai_agents.feedback").assertIsDisplayed()
     }
 
     /** The Share tap that created the account opens the share sheet. */

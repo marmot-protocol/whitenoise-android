@@ -22,7 +22,6 @@ import dev.ipf.whitenoise.android.ui.common.ExplanationHost
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -80,25 +79,25 @@ class FirstRunAgentPageTest {
 
     /** Holding Copy says that the tap creates the account, never the Settings promise that nothing changes. */
     @Test fun copyHelpSaysTheTapCreatesTheAccount() {
+        holdingExplains("copy_setup_prompt", R.string.explanation_first_start_ai_setup_prompt)
+    }
+
+    /** Share creates the account too, so holding it says so. */
+    @Test fun shareHelpSaysTheTapCreatesTheAccount() {
+        holdingExplains("share_setup_prompt", R.string.explanation_first_start_ai_setup_share)
+    }
+
+    private fun holdingExplains(
+        button: String,
+        expected: Int,
+    ) {
         val state = appState()
         rule.setContent { WhiteNoiseTheme { ExplanationHost { OnboardingRoute(state) } } }
         rule.onNodeWithTag("first_run.agent").performClick()
-        rule.onNodeWithTag("ai_agents.copy_setup_prompt").performTouchInput { longClick() }
+        rule.onNodeWithTag("ai_agents.$button").performTouchInput { longClick() }
         val app = ApplicationProvider.getApplicationContext<Context>()
-        val help = app.getString(R.string.explanation_first_start_ai_setup_prompt)
+        val help = app.getString(expected)
         rule.onNodeWithTag("explanation.body", useUnmergedTree = true).assertTextEquals(help)
-    }
-
-    /** A failed setup names the agent under Retry and keeps the tap for the account that Retry creates. */
-    @Test fun failedSetupOffersRetryForTheAgent() {
-        val state = appState()
-        val setup = state.firstRunChats
-        setup.queue(WelcomeAction.ConnectAgent.name, prompt = AgentPromptAction.Copy)
-        assertFalse(runBlocking { setup.connect { error("offline") } })
-        rule.setContent { WhiteNoiseTheme { OnboardingRoute(state) } }
-        rule.onNodeWithTag("first_run.retry").assertTextEquals("Retry", "Connect your agent")
-        runBlocking { setup.connect { setup.recordCreated("first-run", it) } }
-        assertEquals(AgentPromptAction.Copy, setup.promptTap.action)
     }
 
     /** Opens the page from the first-launch row, with no account. */

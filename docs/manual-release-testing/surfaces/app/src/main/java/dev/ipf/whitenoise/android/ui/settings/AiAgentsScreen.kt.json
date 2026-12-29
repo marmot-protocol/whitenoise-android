@@ -203,6 +203,14 @@
         "test_ids": [
           "SET-057"
         ]
+      },
+      {
+        "surface": "R.string.explanation_organize_ai_setup_share",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+        "anchor": "R.string.explanation_organize_ai_setup_share",
+        "test_ids": [
+          "SET-057"
+        ]
       }
     ]
   },

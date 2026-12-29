@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
@@ -103,9 +104,10 @@ internal fun AiAgentsContent(
         }
         Unit
     }
-    PendingAgentPromptEffect(prompt, takePendingPrompt, onLeave, onPromptAction)
+    val list = rememberLazyListState()
+    PendingAgentPromptEffect(prompt, list, takePendingPrompt, onLeave, onPromptAction)
     SettingsScaffold(title = stringResource(R.string.ai_agents), onBack = onBack) {
-        SettingsList {
+        SettingsList(state = list) {
             if (npub == null) {
                 item(key = "search.AiAgents.2") {
                     SettingsCallout(
@@ -120,8 +122,7 @@ internal fun AiAgentsContent(
             }
             item(key = "search.AiAgents.4") {
                 WithOutcome(outcomeOf(promptOutcomes), feedbackEvent) {
-                    val copyHelp = R.string.explanation_organize_ai_setup_prompt
-                    AgentSetupPromptActions(prompt != null, copyHelp, onPromptAction)
+                    AgentSetupPromptActions(prompt != null, copyHelp, shareHelp, onPromptAction)
                 }
             }
             item(key = "search.AiAgents.5") {
@@ -222,6 +223,8 @@ private fun OutcomeCallout(
     )
 }
 
+private val copyHelp = R.string.explanation_organize_ai_setup_prompt
+private val shareHelp = R.string.explanation_organize_ai_setup_share
 private val promptOutcomes = setOf(R.string.ai_agents_prompt_copied)
 private val publicKeyOutcomes = setOf(R.string.public_key_copied)
 private val guideOutcomes = setOf(R.string.ai_agents_setup_guide_opened, R.string.ai_agents_setup_guide_failed)

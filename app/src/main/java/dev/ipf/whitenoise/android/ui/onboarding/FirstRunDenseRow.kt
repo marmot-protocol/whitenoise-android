@@ -5,15 +5,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 
 /** True when the space between the [systemBars] is too short for the first-run page at its usual spacing. */
 @Composable
 internal fun isShortFirstRunWindow(systemBars: PaddingValues): Boolean {
     val bars = systemBars.calculateTopPadding() + systemBars.calculateBottomPadding()
-    return LocalConfiguration.current.screenHeightDp.dp - bars < FULL_SPACING_HEIGHT
+    return LocalWindowInfo.current.containerDpSize.height - bars < FULL_SPACING_HEIGHT
 }
 
 /** True when a one-line label at the current text size fits in a dense row. */

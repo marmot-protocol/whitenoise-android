@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
@@ -237,6 +239,19 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             short = listOf(isShortFirstRunWindow(PaddingValues()), withBars)
         }
         composeRule.runOnIdle { assertEquals(listOf(false, true), short) }
+    }
+
+    /** Before Android 15 the configured screen height already leaves the bars out, so only the window height counts. */
+    @Test
+    fun systemBarsCountOnceBeforeAndroid15() {
+        var short: Boolean? = null
+        composeRule.setContent {
+            val withoutBars = Configuration(LocalConfiguration.current).apply { screenHeightDp -= 50 }
+            CompositionLocalProvider(LocalConfiguration provides withoutBars) {
+                short = isShortFirstRunWindow(PaddingValues(top = 26.dp, bottom = 24.dp))
+            }
+        }
+        composeRule.runOnIdle { assertEquals(false, short) }
     }
 
     /** Requires every first-start choice to be whole, enabled and at least 48 dp high without scrolling. */

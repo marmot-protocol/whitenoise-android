@@ -28,6 +28,7 @@ internal fun FirstRunAgentPage(
                 AgentSetupPromptActions(
                     enabled = true,
                     copyExplanation = R.string.explanation_first_start_ai_setup_prompt,
+                    shareExplanation = R.string.explanation_first_start_ai_setup_share,
                     onAction = onAction,
                 )
             }
