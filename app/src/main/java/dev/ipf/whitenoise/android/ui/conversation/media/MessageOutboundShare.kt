@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
-import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -204,23 +203,10 @@ internal suspend fun attachmentSource(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
-): AttachmentPlaintext {
-    if (mine) {
-        controller
-            .pendingAttachmentsList(messageIdHex)
-            .getOrNull(attachmentIndex)
-            ?.inMemoryBytes
-            ?.let { return AttachmentPlaintext.Bytes(it) }
+): AttachmentPlaintext =
+    resolveAttachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) { resolvedReference ->
+        controller.downloadAttachmentSource(messageIdHex, attachmentIndex, resolvedReference, priority)
     }
-    val resolvedReference =
-        authoritativeVisualMediaReference(reference, mine) {
-            controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
-        }
-    // Durable work backs the foreground stream, as it does for a streaming Open or Save, and coalesces with any
-    // earlier request for the same attachment.
-    controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, resolvedReference)
-    return controller.downloadAttachmentSource(messageIdHex, attachmentIndex, resolvedReference, priority)
-}
 
 internal class StagedMessageShareStreams(
     val streams: List<OutboundShareStream>,

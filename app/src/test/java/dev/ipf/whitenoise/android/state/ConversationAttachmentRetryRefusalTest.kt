@@ -158,6 +158,39 @@ class ConversationAttachmentRetryRefusalTest {
             }
         }
 
+    /** A second tap while the first Retry waits to be accepted neither restarts again nor reads the failed file. */
+    @Test
+    fun readerRetryTappedTwiceReloadsOnceAfterTheRestartIsAccepted() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val admission = OverlappingRetryAdmissions(acceptFirst = true)
+            val state = scriptedMediaSendAppState(Dispatchers.IO, admission.engine)
+            val controller = ConversationController(state, group(), initialMemberSnapshot = memberSnapshot())
+            try {
+                applyProjection(controller, projectedMediaMessage(1u, mediaReference()))
+                state.setAppInForeground(true)
+                state.setActiveConversationFromUi(ACCOUNT_REF, GROUP_ID, dismissOpened = false)
+                state.attachmentOpens.setDestination(AttachmentOpenDestination(ACCOUNT_REF, GROUP_ID, 1L))
+                val reloads = AtomicInteger()
+
+                retryReaderLoad(controller, CONFIRMED_MESSAGE_ID, 0) { reloads.incrementAndGet() }
+                admission.firstStarted.await()
+                retryReaderLoad(controller, CONFIRMED_MESSAGE_ID, 0) { reloads.incrementAndGet() }
+                assertEquals("the failed file was read before the restart was accepted", 0, reloads.get())
+                admission.releaseFirst.countDown()
+                state.attachmentUserActions.pendingRetries.first { it.isEmpty() }
+
+                assertEquals(1, reloads.get())
+            } finally {
+                admission.releaseFirst.countDown()
+                try {
+                    finishMediaFixture(controller, state)
+                } finally {
+                    Dispatchers.resetMain()
+                }
+            }
+        }
+
     /** MDK reports the file failed for good until it is asked to download it again, which [restarts] counts. */
     private fun failedDownload(restarts: AtomicInteger) =
         nativeBoundary { name, _ ->

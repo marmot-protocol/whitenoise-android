@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import android.webkit.WebView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.view.children
@@ -39,10 +40,10 @@ class ReceivedHtmlReaderTest {
     fun receivedHtmlOpensInTheReader() {
         show { readForTextReader(AttachmentPlaintext.Bytes(PAGE.toByteArray(), verdict)) }
 
+        compose.onNodeWithText(context.getString(R.string.document_source)).performClick()
+        awaitText(PAGE)
         compose.onNodeWithText(context.getString(R.string.document_html_unavailable)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.media_couldnt_load)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.document_source)).performClick()
-        compose.onNodeWithText(PAGE).assertExists()
     }
 
     /** A dropped transfer says so, and its Retry loads the page once the download starts again. */
@@ -56,18 +57,17 @@ class ReceivedHtmlReaderTest {
             PAGE.toByteArray()
         }
 
+        awaitText(context.getString(R.string.media_couldnt_load))
         compose.onNodeWithText(context.getString(R.string.document_html_unavailable)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.media_couldnt_load)).assertExists()
         compose.onNodeWithText(context.getString(R.string.retry)).performClick()
         compose.waitForIdle()
         assertEquals("the page is read again only after the download restarts", 1, loads)
         compose.runOnIdle { checkNotNull(reload)() }
-        compose.waitForIdle()
-        assertEquals(2, loads)
         assertTrue("the page must reach the Rendered tab", "Day overview" in renderedPage())
+        assertEquals(2, loads)
         compose.onNodeWithText(context.getString(R.string.media_couldnt_load)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.document_source)).performClick()
-        compose.onNodeWithText(PAGE).assertExists()
+        awaitText(PAGE)
     }
 
     /** Content that contradicts its declared type stays closed, without a Retry that could never succeed. */
@@ -76,14 +76,22 @@ class ReceivedHtmlReaderTest {
         val mismatch = verdict.copy(declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS)
         show { readForTextReader(AttachmentPlaintext.Bytes(PAGE.toByteArray(), mismatch)) }
 
-        compose.onNodeWithText(context.getString(R.string.document_html_unavailable)).assertExists()
+        awaitText(context.getString(R.string.document_html_unavailable))
         compose.onNodeWithText(context.getString(R.string.retry)).assertDoesNotExist()
     }
+
+    /** Waits for [text], because the file is read and decoded off the main thread, which Compose idleness ignores. */
+    private fun awaitText(text: String) =
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
 
     /** The markup the Rendered tab handed to its WebView, which appears once the page is sanitized off main. */
     private fun renderedPage(): String {
         var browser: WebView? = null
         compose.waitUntil(5_000) {
+            compose.waitForIdle()
             browser = WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull(::findBrowser)
             browser != null
         }
@@ -96,7 +104,7 @@ class ReceivedHtmlReaderTest {
         return (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::findBrowser)
     }
 
-    /** Shows the production viewer over [loadBytes] and waits for its first result. */
+    /** Shows the production viewer over [loadBytes]. */
     private fun show(
         retryLoad: ReaderLoadRetry = { reload -> reload() },
         loadBytes: suspend () -> ByteArray,

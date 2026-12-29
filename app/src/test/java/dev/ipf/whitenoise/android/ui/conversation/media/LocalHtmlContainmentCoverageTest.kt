@@ -71,6 +71,13 @@ class LocalHtmlContainmentCoverageTest {
         assertEquals(setOf("MediaFileAccess.kt", "ComposerDocumentReader.kt"), callers.map { it.name }.toSet())
         assertEquals(2, access.split("readForTextReader(").size - 1)
         assertTrue("readForTextReader(" in access.functionBody("loadTextReaderBytes"))
+        val loaders = appMainKotlinFiles().filter { "loadTextReaderBytes(" in it.readText() }
+        assertEquals(setOf("MediaFileAccess.kt", "MediaFileBubble.kt"), loaders.map { it.name }.toSet())
+        assertEquals(1, access.split("loadTextReaderBytes(").size - 1)
+        val bubble = loaders.single { it.name == "MediaFileBubble.kt" }.readText()
+        assertEquals(2, bubble.split("loadTextReaderBytes(").size - 1)
+        val readerLoads = bubble.split("loadBytes = { loadTextReaderBytes(").size - 1
+        assertEquals("only a reader may load active text", 2, readerLoads)
         val active = verifiedTestText("page.html").copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
         for (decoder in listOf("text/html", "text/vcard", "text/*", "application/json", "application/pdf", "image/*")) {
             assertFalse("active text must not reach $decoder", active.permitsPreview(decoder))

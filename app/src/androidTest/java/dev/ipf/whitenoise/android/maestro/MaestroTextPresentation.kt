@@ -86,6 +86,7 @@ private fun NativeReaderDialogPresentation(fixture: MaestroPresentationFixture) 
             if (fixture.scenario.endsWith("failure")) error("Synthetic reader acquisition failure")
             "Fixture decoded first line\nFixture decoded last line".toByteArray(Charsets.UTF_8)
         },
+        retryLoad = { reload -> reload() },
         onOpenExternal = { fixture.finish("external-handoff") },
         onDismiss = { fixture.finish("dismiss") },
     )
@@ -113,6 +114,7 @@ private fun LocalHtmlDocumentPresentation(fixture: MaestroPresentationFixture) {
             fixture.record("load-bytes")
             "<h1>Fixture heading</h1><p>Fixture source paragraph</p>".toByteArray(Charsets.UTF_8)
         },
+        retryLoad = { reload -> reload() },
         withPdfFile = { error("Not a PDF") },
         onOpenExternal = { fixture.finish("external-handoff") },
         onDismiss = { fixture.finish("dismiss") },

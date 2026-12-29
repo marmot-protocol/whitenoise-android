@@ -15,7 +15,9 @@ import dev.ipf.whitenoise.android.state.AttachmentOpenRequest
 import dev.ipf.whitenoise.android.state.AttachmentOpenTrace
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
+import dev.ipf.whitenoise.android.state.downloadBoundedAttachmentSource
 import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
+import dev.ipf.whitenoise.android.state.isAttachmentRetryPending
 import dev.ipf.whitenoise.android.state.retainedDocumentAsset
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -208,10 +210,41 @@ private suspend fun CoroutineScope.durableWorkFinishedFirst(
 }
 
 /**
+ * An own pending item's retained bytes, otherwise what [download] returns for the authoritative reference once durable
+ * work backs it. The caller closes the source.
+ */
+@Suppress("MissingUseCall") // Caller owns and closes the returned AttachmentPlaintext.
+internal suspend fun resolveAttachmentSource(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    download: suspend (MediaAttachmentReferenceFfi) -> AttachmentPlaintext,
+): AttachmentPlaintext {
+    if (mine) {
+        controller
+            .pendingAttachmentsList(messageIdHex)
+            .getOrNull(attachmentIndex)
+            ?.inMemoryBytes
+            ?.let { return AttachmentPlaintext.Bytes(it) }
+    }
+    val resolvedReference =
+        authoritativeVisualMediaReference(reference, mine) {
+            controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
+        }
+    // Durable work backs the foreground stream, as it does for a streaming Open or Save, and coalesces with any
+    // earlier request for the same attachment.
+    controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, resolvedReference)
+    return download(resolvedReference)
+}
+
+/**
  * Reads at most [maxBytes] of an attachment for the text reader, streamed from its source so a large file is never
  * copied whole onto the heap. A source declaring or streaming more throws [AttachmentTooLargeToPresentException],
  * which the reader presents as too large to preview rather than as a failed download.
  */
+@Suppress("MissingUseCall") // useClosingOffMain closes the source.
 internal suspend fun loadTextReaderBytes(
     controller: ConversationController,
     messageIdHex: String,
@@ -219,7 +252,10 @@ internal suspend fun loadTextReaderBytes(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
 ): ByteArray {
-    val source = attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine)
+    val source =
+        resolveAttachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) { resolved ->
+            controller.downloadBoundedAttachmentSource(messageIdHex, attachmentIndex, resolved, TEXT_READ_MAX_BYTES)
+        }
     return source.useClosingOffMain { readForTextReader(it) }
 }
 
@@ -228,7 +264,8 @@ internal typealias ReaderLoadRetry = (reload: () -> Unit) -> Unit
 
 /**
  * Restarts a download that failed for good before [reload] reads it again, because loading alone only joins the
- * failed one. A file with no download to restart, such as the sender's own pending copy, reloads at once.
+ * failed one. A file with no download to restart, such as the sender's own pending copy, reloads at once. A tap while
+ * an earlier Retry still waits to be accepted does nothing, because that Retry reloads the file itself.
  */
 internal fun retryReaderLoad(
     controller: ConversationController,
@@ -236,6 +273,7 @@ internal fun retryReaderLoad(
     attachmentIndex: Int,
     reload: () -> Unit,
 ) {
+    if (controller.isAttachmentRetryPending(messageIdHex, attachmentIndex)) return
     val restarting =
         controller.retryAttachmentTransfer(
             messageIdHex,
