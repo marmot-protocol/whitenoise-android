@@ -121,11 +121,15 @@ internal fun ConversationController.optimisticSendKey(message: AppMessageRecordF
  * [beforeWithdrawal] lets an owning collection replace its recorded token in the same transaction.
  * Once native owns the send, the canonical pending row remains intact. Withdrawing a collection chunk's
  * message returns once the journal holds what that did to the chunk, so a restart does not bring it back.
+ * [stopTransferAtOnce] is the person's Cancel, which stops a running upload before the lock is taken. A caller
+ * whose [beforeWithdrawal] may still refuse passes false, so a refused withdrawal leaves the upload as it was
+ * and a later Retry of the same send is not taken for cancelled.
  */
 @Suppress("ReturnCount") // Distinct unavailable-account/key exits precede the single lock-arbitrated result.
 internal suspend fun ConversationController.cancelOptimisticSendResult(
     message: AppMessageRecordFfi,
     optimisticKeyOverride: String? = null,
+    stopTransferAtOnce: Boolean = true,
     beforeWithdrawal: () -> Boolean = { true },
 ): Result<Unit> {
     val account =
@@ -140,7 +144,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         return withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
     }
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
-    retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
+    if (stopTransferAtOnce) retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
     val collections = appState.attachmentCollections.operations.value
     val journaled = collections.values.any { it.unsentChunk(message.messageIdHex) != null }
     val result =
@@ -166,13 +170,12 @@ private fun ConversationController.withdrawUnadmittedSend(
     if (!beforeWithdrawal()) return Result.failure(IllegalStateException("Send ownership changed"))
     val current = optimisticMessages[optimisticKey]
     val inFlight = current?.status == MessageStatus.Pending
-    val wasFailed = current?.status == MessageStatus.Failed
     optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
     optimisticCancellationGeneration.value += 1
     if (inFlight) discardedDuringRetry.add(optimisticKey)
     val token = current?.record?.messageIdHex ?: messageId
     removeCancelledOptimisticSend(optimisticKey, token)
-    skipDiscardedCollectionChunk(token, wasFailed)
+    skipDiscardedCollectionChunk(token)
     if (!inFlight) trimCancelledSendTombstones()
     return Result.success(Unit)
 }

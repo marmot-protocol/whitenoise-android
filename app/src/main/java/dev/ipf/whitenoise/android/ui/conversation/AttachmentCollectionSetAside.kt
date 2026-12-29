@@ -320,7 +320,8 @@ internal suspend fun ConversationController.handCaptionOver(
     when {
         key == null -> move()
         queued?.status == MessageStatus.Failed ->
-            cancelOptimisticSendResult(queued.record, optimisticKeyOverride = key) {
+            // A Retry can overtake this while it waits for the lock, so nothing is stopped before the move is sure.
+            cancelOptimisticSendResult(queued.record, optimisticKeyOverride = key, stopTransferAtOnce = false) {
                 optimisticMessages[key]?.status == MessageStatus.Failed && move()
             }
         else -> Unit

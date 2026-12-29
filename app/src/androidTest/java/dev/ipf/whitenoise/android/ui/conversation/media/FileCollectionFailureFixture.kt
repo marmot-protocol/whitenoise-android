@@ -54,7 +54,9 @@ internal class FileCollectionFailureFixture(
             val port = run.session.blobPort
             recovery.mountConversation(run)
             // The runner keeps one media server for every journey it runs, so only uploads from here on count.
-            val completed = { HeldAttachmentCancellationProbe.ledger(port).count { it.getString("kind") == COMPLETE } }
+            val completed: suspend () -> Int = {
+                HeldAttachmentCancellationProbe.ledger(port).count { it.getString("kind") == COMPLETE }
+            }
             val completedBefore = completed()
             HeldAttachmentCancellationProbe.control(port, "/__reject-files/2,7")
             val operation = send(run, files)

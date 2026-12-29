@@ -35,8 +35,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * What a person does while the runner of a multi-file send is between two steps (#6519): a Retry while the caption
- * changes files, a discard right after a failure, a Resume beside a Retry that is still uploading, and a file that
- * fails before it is queued twice in a row. Each drives the shipping sender and controller with a scripted server.
+ * changes files, a discard right after a failure or during a retry, a Resume beside a Retry that is still uploading,
+ * and a file that fails before it is queued twice in a row. Each drives the shipping sender and controller with a
+ * scripted server.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -92,6 +93,9 @@ class AttachmentCollectionFailureRaceTest {
             val queued = token?.let { controller.optimisticMessages[collectionChunkKey(it)] }
             return queued?.takeIf { it.status == MessageStatus.Failed }
         }
+
+        /** Where the file at [index] stands, or null once the send is over. */
+        fun chunkState(index: Int): CollectionChunkState? = operation?.chunks?.getOrNull(index)?.state
 
         /** Which files carry the caption, in file order. */
         fun captionFlags(): List<Boolean> = operation?.chunks.orEmpty().map { it.carriesCaption }
@@ -191,6 +195,39 @@ class AttachmentCollectionFailureRaceTest {
         }
 
     /**
+     * Retry failed overtakes the caption's handover, which is refused, and the retried file then fails again. The
+     * refused handover stopped nothing, so the file is set aside like any failed file, the caption goes with the next
+     * file sent, and the file is sent by a later Retry.
+     */
+    @Test
+    fun aFileRetriedPastARefusedHandoverIsSetAsideAgainWhenItFailsAgain() =
+        withServer { fixture ->
+            val release = CompletableDeferred<Unit>()
+            val locked = AtomicBoolean()
+            fixture.server.rejects += "note-1.txt"
+            fixture.server.onAttempt = { name ->
+                if (name == "note-1.txt" && locked.compareAndSet(false, true)) {
+                    launch { fixture.state.withGroupCommitLock(fixture.account, fixture.group) { release.await() } }
+                }
+            }
+            fixture.send(fixture.filesOnDisk(3), caption = CAPTION)
+            awaitUntil("the caption's file to be set aside") { fixture.operation?.failedChunks?.size == 1 }
+            settle()
+            fixture.controller.retryFailedCollectionChunks(requireNotNull(fixture.operation).id)
+            release.complete(Unit)
+            awaitUntil("the other two files to be sent") { fixture.server.publishes.size == 2 }
+            settle()
+            assertEquals("the first file was tried again", 2, fixture.server.attempts.count { it == "note-1.txt" })
+            assertEquals("the file that failed again is set aside", CollectionChunkState.FAILED, fixture.chunkState(0))
+            assertEquals("the caption goes with the next file sent", listOf(CAPTION, null), fixture.server.publishes)
+            fixture.server.rejects.clear()
+            fixture.controller.retryFailedCollectionChunks(requireNotNull(fixture.operation).id)
+            awaitUntil("the send to finish") { fixture.operation == null }
+            assertEquals(listOf(CAPTION, null, null), fixture.server.publishes)
+            assertEquals(listOf("note-2.txt", "note-3.txt", "note-1.txt"), fixture.server.uploads)
+        }
+
+    /**
      * The caption's file fails before it is queued, twice, with Retry failed in between. Each time the caption moves
      * to the next file, so that file never goes out without it. A file fails before it is queued here because the
      * journal cannot record its message, which also fails the second file until storage works again.
@@ -286,6 +323,43 @@ class AttachmentCollectionFailureRaceTest {
         }
 
     /**
+     * Two files failed and are retried, and the first one's message is deleted while its retry is still uploading.
+     * The file is skipped in the same step and the skip is on disk when the delete returns, so a restart finds
+     * nothing of it to send again.
+     */
+    @Test
+    fun aRetriedFileDeletedWhileItUploadsIsSkippedBeforeTheDeleteReturns() =
+        withServer { fixture ->
+            val held = CompletableDeferred<Unit>()
+            fixture.server.rejects += setOf("note-1.txt", "note-2.txt")
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("the send to wait on its failed files") {
+                fixture.operation?.phase == CollectionOperationPhase.BLOCKED
+            }
+            val operation = requireNotNull(fixture.operation)
+            fixture.server.rejects.clear()
+            fixture.server.onAttempt = { name -> if (name == "note-1.txt") held.await() }
+            fixture.controller.retryFailedCollectionChunks(operation.id)
+            awaitUntil("the first file to be uploading again") { fixture.server.attempts.size == 4 }
+            assertEquals(CollectionChunkState.UPLOADING, fixture.chunkState(0))
+            val token = requireNotNull(operation.chunks.first().clientToken)
+            val uploading = fixture.controller.optimisticMessages.getValue(collectionChunkKey(token))
+            val delete = launch { fixture.controller.discardFailedSend(uploading) }
+            awaitWithinTheMoment("the message to be withdrawn") {
+                uploading.id !in fixture.controller.optimisticMessages
+            }
+            assertEquals("the delete skips the file at once", CollectionChunkState.SKIPPED, fixture.chunkState(0))
+            delete.join()
+            val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+            val journaled = journal.read(fixture.account, fixture.group).single()
+            assertEquals("a restart finds nothing to resume", CollectionChunkState.SKIPPED, journaled.chunks[0].state)
+            held.complete(Unit)
+            awaitUntil("the send to finish") { fixture.operation == null }
+            assertEquals("the deleted file is never sent", 2, fixture.server.publishes.size)
+            assertEquals(5, fixture.server.attempts.size)
+        }
+
+    /**
      * A Retry tapped on a failed message of a paused send is still uploading when Resume is tapped. The resumed
      * runner waits for that upload before it starts another, so the send keeps to one upload at a time.
      */
@@ -338,9 +412,7 @@ class AttachmentCollectionFailureRaceTest {
                 live.copy(paused = true).withChunkState(third, preparing.first, preparing.second, now)
             }
             second.complete(Unit)
-            awaitUntil("the second file to be sent") {
-                fixture.operation?.chunks?.get(1)?.state == CollectionChunkState.ACCEPTED
-            }
+            awaitUntil("the second file to be sent") { fixture.chunkState(1) == CollectionChunkState.ACCEPTED }
             val first = requireNotNull(fixture.failedMessage(0))
             val held = CompletableDeferred<Unit>()
             fixture.server.rejects.clear()

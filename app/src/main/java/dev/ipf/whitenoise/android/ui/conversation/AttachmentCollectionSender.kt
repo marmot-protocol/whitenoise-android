@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedDraftHandling
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.cancelOptimisticSendResult
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.state.skipItems
@@ -389,6 +390,7 @@ internal class AttachmentCollectionSender(
 /**
  * Withdraws a queued chunk that must not upload, before any upload. When [storageFailed], the journal could not
  * record its token. The withdrawn chunk has no send to reconcile, so the panel can retry once storage is writable.
+ * It gives the token up in the same step as the withdrawal, which is therefore not taken for a discard by the person.
  * Otherwise the chunk was cancelled or its operation ended, and nothing is shown.
  */
 private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdrawUnrecorded(
@@ -398,15 +400,8 @@ private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdraw
     chunkId: String,
     storageFailed: Boolean,
 ) {
-    val withdrawn =
-        controller.deleteMessage(
-            queued.optimistic,
-            presentFailure = false,
-            optimisticKeyOverride = queued.key,
-        )
-    if (!storageFailed || !withdrawn) return
     val registry = attachmentCollections
-    withContext(Dispatchers.IO) {
+    val setAside = {
         registry.update(operationId) { current ->
             val chunk = current.nextChunk
             if (chunk?.id != chunkId || chunk.clientToken != queued.tempId) {
@@ -418,8 +413,13 @@ private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdraw
                     .withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
             }
         }
+        true
     }
-    present(R.string.share_import_storage)
+    val withdrawal =
+        controller.cancelOptimisticSendResult(queued.optimistic, optimisticKeyOverride = queued.key) {
+            !storageFailed || setAside()
+        }
+    if (storageFailed && withdrawal.isSuccess) present(R.string.share_import_storage)
 }
 
 /** Records [token] on [chunkId] and moves it to uploading, waiting until the journal holds both. */
