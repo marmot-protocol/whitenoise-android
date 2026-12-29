@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
+import dev.ipf.whitenoise.android.state.LOCAL_UPLOAD_CACHE_NAMESPACE
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
@@ -32,7 +33,8 @@ import java.io.File
 @Config(sdk = [36])
 class TextReaderReadBudgetTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val fixture = MediaDownloadIntegrationFixture().apply { verifyHtml() }
+    private val fixture =
+        MediaDownloadIntegrationFixture(diskNamespace = LOCAL_UPLOAD_CACHE_NAMESPACE).apply { verifyHtml() }
 
     /** Records background downloads without running them. */
     @Before
@@ -73,16 +75,17 @@ class TextReaderReadBudgetTest {
         }
     }
 
-    /** The older host cache applies the same limit, so a full disk cannot turn its large file into a new download. */
+    /** The user's own upload is held in the host cache; a full disk cannot turn a large one into a new download. */
     @Test
-    fun oversizedCachedFileIsRefusedWhenItCannotBeCopied() {
+    fun oversizedOwnUploadIsRefusedWhenItCannotBeCopied() {
         fixture.disk.put(request(0).cacheKey(), ByteArray(2 * 1024 * 1024))
         val directory = File(fixture.disk.siblingCacheRoot(), "encrypted")
         assertTrue(directory.setWritable(false))
         try {
             assertFalse("a copy must be impossible to create", File(directory, "probe").mkdir())
 
-            val failure = runCatching { runBlocking { withTimeout(LOAD_TIMEOUT_MS) { loadFirst() } } }.exceptionOrNull()
+            val load = runCatching { runBlocking { withTimeout(LOAD_TIMEOUT_MS) { loadFirst(mine = true) } } }
+            val failure = load.exceptionOrNull()
 
             assertTrue("expected a too-large refusal, got $failure", failure is AttachmentTooLargeToPresentException)
             assertEquals("a background job would download it again", 0, queuedDownloads())
@@ -90,6 +93,23 @@ class TextReaderReadBudgetTest {
             directory.setWritable(true)
         }
     }
+
+    /** Android can delete a cached upload behind the index; it is then missing and downloaded, not too large. */
+    @Test
+    fun evictedOwnUploadIsDownloadedAgain() =
+        runMainLooperTest {
+            fixture.disk.put(request(0).cacheKey(), ByteArray(2 * 1024 * 1024))
+            val encrypted = File(fixture.disk.siblingCacheRoot(), "encrypted")
+            assertTrue(checkNotNull(encrypted.listFiles()).single { it.extension == "enc" }.delete())
+            val body = "<h1>Day overview</h1>".toByteArray()
+
+            val loaded = async { loadFirst(mine = true) }
+            val download = withTimeout(LOAD_TIMEOUT_MS) { fixture.entered.receive() }
+            assertEquals(1, queuedDownloads())
+            download.succeed(body)
+
+            assertArrayEquals(body, loaded.await())
+        }
 
     /** A file this device does not hold yet still gets a background download that outlives the reader. */
     @Test
@@ -120,9 +140,9 @@ class TextReaderReadBudgetTest {
     private fun load(): ByteArray = runBlocking { loadFirst() }
 
     /** The production load of the first attachment. */
-    private suspend fun loadFirst(): ByteArray {
+    private suspend fun loadFirst(mine: Boolean = false): ByteArray {
         val controller = fixture.groupController()
-        return loadTextReaderBytes(controller, request(0).messageIdHex, 0, reference(0), mine = false)
+        return loadTextReaderBytes(controller, request(0).messageIdHex, 0, reference(0), mine)
     }
 
     /** Background downloads of the first attachment that were ever queued. */

@@ -104,26 +104,23 @@ internal fun PdfDocumentPages(
         }
         LaunchedEffect(transport) {
             val result =
-                runCatchingCancellable {
-                    withPdfFile { selected ->
-                        fileReady = true
-                        val (info, firstPage) =
-                            inspectInitialPdfPage(transport, selected, domain) ?: error("PDF unavailable")
-                        if (active && actions.isCurrent()) {
-                            firstPage?.let { cache.put(0, it) }
-                            file = selected
-                            inspection = info
-                        } else {
-                            firstPage?.recycle()
-                        }
-                        snapshotFlow { failed }.collect { if (it) error("PDF page unavailable") }
+                openPdfFile(withPdfFile, onArrived = { fileReady = true }) { selected ->
+                    val (info, firstPage) =
+                        inspectInitialPdfPage(transport, selected, domain) ?: error("PDF unavailable")
+                    if (active && actions.isCurrent()) {
+                        firstPage?.let { cache.put(0, it) }
+                        file = selected
+                        inspection = info
+                    } else {
+                        firstPage?.recycle()
                     }
+                    snapshotFlow { failed }.collect { if (it) error("PDF page unavailable") }
                 }
             if (active && actions.isCurrent()) result.onFailure { failed = true }
         }
         if (failed) {
             // Only a file that never arrived needs its download restarted. MarmotKit can refuse that for a file this
-            // device already holds, which would leave a failed render on screen.
+            // device already holds, which would leave a failed copy or render on screen.
             val restart: ReaderLoadRetry = if (fileReady) ({ reload -> reload() }) else retryLoad
             DocumentViewerError(R.string.document_pdf_unavailable, { restart { retry++ } }, onOpenExternal)
         } else if (inspection == null) {

@@ -74,9 +74,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
 /**
  * Returns bounded memory or an owner-private file lease that the caller must close.
  *
- * [readBudget] is set only by byte-returning callers: a file retained by MarmotKit or the host disk cache whose
- * recorded size is larger is returned as [AttachmentPlaintext.Oversized] instead of a full lease, after the same
- * bookkeeping as any retained source.
+ * [readBudget] is set only by byte-returning callers: a file retained by MarmotKit, or the user's own upload in the
+ * host disk cache, whose recorded size is larger is returned as [AttachmentPlaintext.Oversized] instead of a full
+ * lease, after the same bookkeeping as any retained source.
  * [allowAutomaticNetwork] and [automaticNetworkHold] gate uncached automatic fetches so opened pending invites and
  * blocked senders still serve already-local bytes while refusing automatic network transfers. [onCacheMiss]
  * precedes acquisition, never a retained read.

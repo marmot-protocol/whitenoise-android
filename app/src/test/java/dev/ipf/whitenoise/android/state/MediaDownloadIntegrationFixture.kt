@@ -76,6 +76,7 @@ internal class MediaDownloadIntegrationFixture(
     profileRefreshRequest: suspend (String) -> Unit = {},
     seedEmptyBlockList: Boolean = true,
     diskBodyFenceAccount: ((String) -> String)? = null,
+    diskNamespace: String = "",
 ) : AutoCloseable {
     private val root = Files.createTempDirectory("media-host-regression").toFile()
     private val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
@@ -87,6 +88,7 @@ internal class MediaDownloadIntegrationFixture(
             maxBytes = 4L * 1024 * 1024,
             keyProvider = keyProvider,
             bodyFenceAccount = diskBodyFenceAccount,
+            entryNamespace = diskNamespace,
         )
     val thumbnailRoot = java.io.File(root, "thumbnails")
     val thumbnails =

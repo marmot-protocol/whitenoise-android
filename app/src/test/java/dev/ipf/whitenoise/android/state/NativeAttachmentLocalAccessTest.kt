@@ -198,6 +198,26 @@ class NativeAttachmentLocalAccessTest {
             }
         }
 
+    /** A disk too full for the lease directory still answers that a file is missing, so its download can start. */
+    @Test
+    fun `missing asset is a miss when the lease directory cannot be created`() =
+        runTest {
+            val root = temporaryRoot()
+            val blocked = File(root, "not-a-directory").apply { writeText("") }
+            try {
+                val access =
+                    NativeAttachmentLocalAccess(
+                        cacheRoot = blocked,
+                        queryAssets = { listOf(localAssetFixture("missing", 0u).copy(reference = null)) },
+                        readAsset = { _, _, _ -> error("nothing is retained") },
+                    )
+
+                assertNull(access.open(listOf(target())).single())
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+
     /** Cancellation at a 1 MiB read boundary removes the incomplete lease before it can be opened. */
     @Test
     fun `cancelled bounded read deletes partial lease`() =

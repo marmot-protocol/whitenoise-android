@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -37,6 +38,27 @@ class PdfReaderRetryTest {
         showAndRetry { use -> use(unreadable) }
 
         awaitOpens(2)
+        assertEquals(0, restarts)
+    }
+
+    /** A PDF on this device whose private copy failed, as on a full disk, is copied again without a download. */
+    @Test
+    fun failedCopyReopensTheFileWithoutRestartingItsDownload() {
+        val full = temporary.newFile("full-disk")
+        val freed = temporary.newFolder("freed")
+        // The isolated renderer refuses an empty file before it starts, so the second attempt also ends in the error.
+        val unreadable = temporary.newFile("notes.pdf")
+        var copies = 0
+        showAndRetry { use ->
+            val cacheDir = if (opens == 1) full else freed
+            withPrivatePdfFile(cacheDir, { AttachmentPlaintext.Bytes(byteArrayOf(1)) }) {
+                copies++
+                use(unreadable)
+            }
+        }
+
+        awaitOpens(2)
+        assertEquals("the second copy must succeed", 1, copies)
         assertEquals(0, restarts)
     }
 
