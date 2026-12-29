@@ -88,3 +88,13 @@ internal fun ConversationDictationController.blockSend(
         settleAsideDelivery(sessionId, blocked)
     }
 }
+
+/**
+ * A send that came back while the recorder before it was still closing found the foreground service taken, and that
+ * recorder gives the service up as soon as it is closed. The send asks for its own then, so that the app can go to the
+ * background without ending it.
+ */
+internal fun ConversationDictationController.leaseReturnedSend() {
+    val send = state as? ConversationDictationState.Processing ?: return
+    if (returnedSendInSlot && !foregroundLease.active) ensureDurableSession(send.sessionId, send.target)
+}

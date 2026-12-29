@@ -334,7 +334,7 @@ internal class ConversationDictationController internal constructor(
     val processingDeliveryMode: ConversationDictationDeliveryMode?
         get() =
             when {
-                followUp.pending != null -> followUp.processingMode
+                controlledFollowUp != null -> followUp.processingMode
                 finishRequested && inActiveRecognitionState ->
                     requestedDeliveryMode ?: ConversationDictationDeliveryMode.PasteIntoDraft
                 else -> null
@@ -376,7 +376,7 @@ internal class ConversationDictationController internal constructor(
 
     val completionActionsEnabled: Boolean
         get() =
-            followUp.acceptsCompletion
+            followUpAcceptsCompletion
                 ?: (!deliveryInProgress && completion.intent.canChooseExplicit && hasPendingCompletion)
 
     private val hasPendingCompletion: Boolean

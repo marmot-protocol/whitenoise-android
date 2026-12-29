@@ -4,9 +4,9 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companio
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Pending
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
 
-/** Cancel during the overlap discards only the newest recording. */
+/** Cancel during the overlap discards only the newest recording, while that one owns the controls. */
 internal fun ConversationDictationController.cancelFollowUp(): Boolean {
-    if (followUp.pending == null) return false
+    if (controlledFollowUp == null) return false
     discardFollowUp()
     return true
 }

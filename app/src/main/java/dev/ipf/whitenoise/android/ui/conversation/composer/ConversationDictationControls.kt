@@ -49,6 +49,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.canContinueDictation
 import dev.ipf.whitenoise.android.audio.continueDictation
+import dev.ipf.whitenoise.android.audio.controlledFollowUp
 import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.audio.sendOffered
@@ -99,7 +100,7 @@ internal val ConversationDictationController.controlFacts: DictationControlFacts
         DictationControlFacts(
             captureInProgress = captureInProgress,
             // Cancel, Paste and Send belong to a follow-up while one exists, whatever the previous send is doing.
-            deliveryInProgress = deliveryInProgress && followUp.pending == null,
+            deliveryInProgress = deliveryInProgress && controlledFollowUp == null,
             completionActionsEnabled = completionActionsEnabled,
             processingDeliveryMode = processingDeliveryMode,
             recoveryHandedToComposer = recoveryHandedToComposer,

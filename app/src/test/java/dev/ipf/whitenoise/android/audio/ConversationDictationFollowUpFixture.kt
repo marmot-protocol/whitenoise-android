@@ -43,6 +43,9 @@ internal class DictationFollowUpFixture(
     /** Whether Android lets the foreground service start. */
     var serviceStarts = true
 
+    /** How often the controller asked for the foreground service. */
+    var serviceStartRequests = 0
+
     /** Whether the composer still shows the reply that a dictation captured. */
     var replyShown = true
 
@@ -72,6 +75,7 @@ internal class DictationFollowUpFixture(
             targetValidator = membership?.let { answer -> { _, _ -> answer.await() } },
             targetValidationScope = sendScope,
             startDurableSession = { _, ready ->
+                serviceStartRequests++
                 if (serviceStarts) ready()
                 serviceStarts
             },
@@ -144,6 +148,10 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
     val adopted = mutableListOf<Long>()
     lateinit var discardedCaptureClosed: () -> Unit
 
+    /** Whether the recorder of a cancelled session stays open until the test calls [sessionCaptureClosed]. */
+    var holdsSessionCaptureClosure = false
+    lateinit var sessionCaptureClosed: () -> Unit
+
     /** Whether the session capture still holds audio that was not transcribed. An adopted recording always does. */
     var pendingAudio = true
 
@@ -199,6 +207,12 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
 
     /** Reports [pendingAudio]. */
     override fun callerAudioHasPending() = pendingAudio
+
+    /** Drops the session's audio. The recorder reports closure at once unless [holdsSessionCaptureClosure] is set. */
+    override fun discardCallerAudio(onClosed: () -> Unit): Boolean {
+        if (holdsSessionCaptureClosure) sessionCaptureClosed = onClosed
+        return holdsSessionCaptureClosure
+    }
 
     /** Sets the session's audio aside when [parksAudio] allows it, after which the session capture holds none. */
     override fun parkCallerAudio(): ConversationDictationParkedAudio? {

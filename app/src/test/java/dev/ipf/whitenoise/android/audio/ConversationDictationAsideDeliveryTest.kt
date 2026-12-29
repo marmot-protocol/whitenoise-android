@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -206,6 +207,137 @@ class ConversationDictationAsideDeliveryTest {
         fixture.endSend("group")
         assertEquals(listOf("second", "first"), fixture.sent)
         assertEquals(ConversationDictationState.Idle, controller.state)
+    }
+
+    /**
+     * Queues a second recording for chat "group" with Send, lets the first dictation reach its held Send, and starts a
+     * recording for chat "bob", which goes ahead of the second recording and is still open in the slot.
+     */
+    private fun DictationFollowUpFixture.bobRecordsAheadOfASealedRecording() {
+        assertTrue(controller.continueDictation())
+        controller.send()
+        platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(1L, target, "first")
+        assertTrue(controller.queueDictation("account", "bob", null))
+        assertEquals(3L, controller.state.sessionId)
+        assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
+    }
+
+    /** Send and Paste finish the recording that is open in the slot, not an older one that waits for its own chat. */
+    @Test
+    fun sendFinishesTheOpenRecordingThatWentAheadOfAWaitingOne() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.bobRecordsAheadOfASealedRecording()
+        assertTrue(controller.captureInProgress)
+        assertTrue(controller.completionActionsEnabled)
+        assertFalse(controller.followUpAwaitingPrevious)
+        assertNull(controller.processingDeliveryMode)
+
+        controller.send()
+
+        assertTrue(controller.finishRequested)
+        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, controller.processingDeliveryMode)
+        fixture.deliverSlot("third")
+        fixture.endSend("group")
+        fixture.deliverSlot("second")
+        assertEquals(listOf("third", "first", "second"), fixture.sent)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+    }
+
+    /** Cancel ends the recording that is open in the slot and keeps the older one that waits for its own chat. */
+    @Test
+    fun cancelEndsTheOpenRecordingAndKeepsTheOneThatWaits() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.bobRecordsAheadOfASealedRecording()
+
+        controller.cancel()
+
+        assertTrue(fixture.platform.discarded.isEmpty())
+        assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
+        assertEquals(1L, controller.state.sessionId)
+        fixture.endSend("group")
+        fixture.deliverSlot("second")
+        assertEquals(listOf("first", "second"), fixture.sent)
+    }
+
+    /**
+     * A Send that comes back while a recording still waits behind it has the commands it had before it left: the
+     * waiting recording owns them first, and the Send has its Cancel and Paste once that recording is discarded.
+     */
+    @Test
+    fun aSendThatComesBackLeavesTheCommandsToTheRecordingBehindItFirst() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.bobRecordsAheadOfASealedRecording()
+        controller.cancel()
+        assertEquals(1L, controller.state.sessionId)
+        assertTrue(controller.followUpAwaitingPrevious)
+        assertFalse(controller.completionActionsEnabled)
+        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, controller.processingDeliveryMode)
+
+        controller.cancel()
+
+        assertEquals(listOf(2L), fixture.platform.discarded)
+        assertEquals(1L, controller.state.sessionId)
+        assertFalse(controller.followUpAwaitingPrevious)
+        controller.paste()
+        assertTrue(fixture.sent.isEmpty())
+        assertEquals("first", fixture.drafts["group"]?.text)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+    }
+
+    /**
+     * A Send that comes back while the cancelled recorder before it is still closing gets the foreground service once
+     * that recorder is closed, so the app can go to the background while the membership check is still open.
+     */
+    @Test
+    fun aSendThatComesBackWhileARecorderClosesKeepsTheServiceInTheBackground() {
+        val fixture = fixture(holdsMembership = true)
+        val controller = fixture.controller
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(1L, fixture.target, "first")
+        assertTrue(controller.queueDictation("account", "bob", null))
+        assertEquals(listOf(1L), controller.asideDeliveries.all.map { it.sessionId })
+        fixture.platform.holdsSessionCaptureClosure = true
+
+        controller.cancel()
+        assertEquals(1L, controller.state.sessionId)
+        val closingToken = controller.notificationSessionToken
+        fixture.platform.sessionCaptureClosed()
+
+        assertTrue(controller.hasDurableSession)
+        assertFalse(closingToken == controller.notificationSessionToken)
+        controller.onAppBackgrounded()
+        assertTrue(controller.state is ConversationDictationState.Processing)
+        membership.complete(ConversationDictationTargetValidation.Available)
+        fixture.endSend("group")
+        assertEquals(listOf("first"), fixture.sent)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+    }
+
+    /** A Send that came back and ends before the cancelled recorder is closed asks for no service of its own. */
+    @Test
+    fun aSendThatEndsWhileARecorderClosesStartsNoService() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(1L, fixture.target, "first")
+        assertTrue(controller.queueDictation("account", "bob", null))
+        fixture.platform.holdsSessionCaptureClosure = true
+        controller.cancel()
+        val recorderClosed = fixture.platform.sessionCaptureClosed
+        fixture.platform.holdsSessionCaptureClosure = false
+        val requests = fixture.serviceStartRequests
+
+        fixture.endSend("group")
+        assertEquals(ConversationDictationState.Idle, controller.state)
+        recorderClosed()
+
+        assertEquals(requests, fixture.serviceStartRequests)
+        assertFalse(controller.hasDurableSession)
+        assertEquals(listOf("first"), fixture.sent)
     }
 
     /** Losing the chat stops its Send beside the slot. The words stay readable and nothing is sent. */

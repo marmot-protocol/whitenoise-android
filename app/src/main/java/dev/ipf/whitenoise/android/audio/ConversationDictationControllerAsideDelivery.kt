@@ -81,8 +81,9 @@ private fun ConversationDictationController.isPlainSend(
 
 /**
  * Puts a send that waits beside the slot back into the free slot. One that is still on its way goes on there like any
- * other Send, with Paste and Cancel until its handover and under the foreground service again. One that ended without
- * delivering runs the step that says so, which leaves its words in the draft and shows the reason.
+ * other Send, with Paste and Cancel until its handover and under the foreground service again. A recording that waits
+ * behind it owns those commands first, as behind any Send. One that ended without delivering runs the step that says
+ * so, which leaves its words in the draft and shows the reason.
  */
 internal fun ConversationDictationController.returnAsideDelivery() {
     if (state !is ConversationDictationState.Idle) return

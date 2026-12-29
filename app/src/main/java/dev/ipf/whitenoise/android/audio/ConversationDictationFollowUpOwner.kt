@@ -45,7 +45,7 @@ internal class ConversationDictationFollowUpOwner {
     val discardClosing: Boolean
         get() = discardsClosing > 0
 
-    /** The newest recording: the one the controls show and Paste, Send and Cancel act on. */
+    /** The newest recording: the one the controls show and Paste, Send and Cancel act on while it owns them. */
     val pending: Pending?
         get() = queue.lastOrNull()
 
@@ -67,10 +67,6 @@ internal class ConversationDictationFollowUpOwner {
 
     val capturing: Boolean
         get() = queue.any { it.phase == Phase.Capturing }
-
-    /** Null when no follow-up owns the completion commands. */
-    val acceptsCompletion: Boolean?
-        get() = pending?.let { it.phase == Phase.Capturing }
 
     /** The command that shows progress once the newest recording itself has been finished. */
     val processingMode: ConversationDictationDeliveryMode?
