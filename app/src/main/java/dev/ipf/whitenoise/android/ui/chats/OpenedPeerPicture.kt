@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.OpenedPeerAvatar
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
+import dev.ipf.whitenoise.android.state.chatListAvatarFetchEligibility
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.selectedAvatarIsPersonPicture
@@ -34,6 +35,7 @@ internal data class OpenedPeerSurface(
     val viewer: String?,
     val hasPrivateOverride: Boolean,
     val allowRemoteFetch: Boolean,
+    val groupHasOwnPicture: Boolean,
 )
 
 /** Conversation header inputs for [openedHeaderPeerPicture], keeping the top-bar call site compact. */
@@ -104,11 +106,22 @@ private fun ConversationPresentationFfi?.selectedRemoteAvatarUrl(): String? =
 /** Only an accepted direct peer's missing, peer-sourced picture may borrow pixels from the opened profile. */
 private fun OpenedPeerSurface.eligiblePeer(): String? {
     if (!allowRemoteFetch || hasPrivateOverride) return null
-    if (group.withholdsPictures || !isDm) return null
+    if (group.withholdsPictures || !isDm || groupHasOwnPicture) return null
     if (!allowsOpenedPeerReuse(asset)) return null
     val peerSourced = presentation?.avatarSource?.isPeerSourced() == true
-    if (!peerSourced || GroupProjector.ownsGroupPicture(group, asset, peerSourced)) return null
+    if (!peerSourced) return null
     return peer?.takeIf { presentation.peerId == it }
+}
+
+/** True when a chat-list row owns a group picture rather than carrying a peer-sourced URL in `group.avatarUrl`. */
+private fun ChatListItem.hasOwnGroupPicture(selectedUrl: String): Boolean {
+    if (!group.imageHashHex.isNullOrBlank()) return true
+    val projected = projection
+    if (projected != null) {
+        return !projected.avatarUrl.isNullOrBlank() || projected.avatar != null
+    }
+    val rawUrl = group.avatarUrl
+    return !rawUrl.isNullOrBlank() && ProfileSanitizer.protocolImageUrl(rawUrl) != selectedUrl
 }
 
 /**
@@ -144,7 +157,8 @@ internal fun WhiteNoiseAppState.openedPeerPicture(
             isDm = item.isDm(),
             viewer = viewer,
             hasPrivateOverride = false,
-            allowRemoteFetch = !item.group.withholdsPictures && !item.inviteConfirmationUnresolved,
+            allowRemoteFetch = chatListAvatarFetchEligibility(item, viewer).allowConversationRemoteFetch,
+            groupHasOwnPicture = item.hasOwnGroupPicture(selectedUrl),
         ),
     )
 }
@@ -168,6 +182,8 @@ internal fun WhiteNoiseAppState.openedHeaderPeerPicture(
             viewer = controller.boundAccountRef,
             hasPrivateOverride = header.hasPrivateOverride,
             allowRemoteFetch = allowRemoteFetch,
+            groupHasOwnPicture =
+                !header.group.avatarUrl.isNullOrBlank() || !header.group.imageHashHex.isNullOrBlank(),
         ),
     )
 
@@ -189,18 +205,20 @@ internal fun GroupAvatarPresentation.withOpenedConversationPeerPicture(
     input: OpenedConversationPeerInput,
 ): GroupAvatarPresentation {
     if (image != null || input.hasPrivateOverride) return this
+    val group = input.controller.group
     val allowRemoteFetch = !input.controller.headerRemoteAvatarFetchBlocked(input.peer)
     val opened =
         appState.openedPeerPicture(
             OpenedPeerSurface(
-                group = input.controller.group,
+                group = group,
                 asset = input.asset,
                 presentation = input.presentation,
                 peer = input.peer,
-                isDm = input.controller.isDm,
+                isDm = input.controller.isDm && GroupProjector.lendsPeerAvatar(group, input.controller.memberCount),
                 viewer = input.controller.boundAccountRef,
                 hasPrivateOverride = input.hasPrivateOverride,
                 allowRemoteFetch = allowRemoteFetch,
+                groupHasOwnPicture = !group.avatarUrl.isNullOrBlank() || !group.imageHashHex.isNullOrBlank(),
             ),
         )
     return if (opened != null) copy(image = opened) else this

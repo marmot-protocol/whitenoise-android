@@ -54,11 +54,16 @@ class OpenedPeerPictureCoverageTest {
 
         val eligibleBody = source.functionBody("eligiblePeer")
         assertTrue(
-            "eligiblePeer must fail closed on disallowed fetch, private override, withheld pictures, and non-DMs",
+            "eligiblePeer must fail closed on disallowed fetch, overrides, withheld or owned pictures, and non-DMs",
             eligibleBody.contains("!allowRemoteFetch") &&
                 eligibleBody.contains("hasPrivateOverride") &&
                 eligibleBody.contains("group.withholdsPictures") &&
-                eligibleBody.contains("!isDm"),
+                eligibleBody.contains("!isDm") &&
+                eligibleBody.contains("groupHasOwnPicture"),
+        )
+        assertTrue(
+            "ChatListItem openedPeerPicture must use chatListAvatarFetchEligibility for unconfirmed invite joins",
+            source.contains("chatListAvatarFetchEligibility(item, viewer).allowConversationRemoteFetch"),
         )
 
         val lookupBody = source.functionBody("openedPeerPicture")

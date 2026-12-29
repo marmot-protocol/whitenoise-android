@@ -168,6 +168,12 @@ class OpenedPeerPictureSurfacesTest {
             controllerState.value = directController(state, blockedAsset, url = "https://profiles.example/new.png")
         }
         assertHeaderAndDetails(expected = false)
+
+        // Unnamed 2-person chat owning its own group image fails closed even if header.selected lags as PEER_PROFILE.
+        composeRule.runOnIdle {
+            controllerState.value = directController(state, blockedAsset, imageHashHex = "ee".repeat(32))
+        }
+        assertHeaderAndDetails(expected = false)
         assertEquals(listOf(PHOTO_URL), fetchedUrls.toList())
     }
 
@@ -333,6 +339,7 @@ class OpenedPeerPictureSurfacesTest {
     }
 
     /** Builds a conversation controller whose window header carries [asset] and [url]. */
+    @Suppress("LongParameterList")
     private fun directController(
         state: WhiteNoiseAppState,
         asset: AvatarAssetFfi,
@@ -340,11 +347,12 @@ class OpenedPeerPictureSurfacesTest {
         name: String = "",
         isDm: Boolean = true,
         url: String = PHOTO_URL,
+        imageHashHex: String? = null,
     ): ConversationController {
         val controller =
             ConversationController(
                 appState = state,
-                initialGroup = group(pending = pending, name = name),
+                initialGroup = group(pending = pending, name = name).copy(imageHashHex = imageHashHex),
                 initialIsDm = isDm,
                 initialMemberSnapshot = membersSnapshot(PEER),
             ).also { trackedControllers += it }
