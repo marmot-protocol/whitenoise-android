@@ -60,10 +60,9 @@ import dev.ipf.whitenoise.android.ui.common.ExplanationHost
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_SENDER_HEADER_TEST_TAG
-import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_TEXT_BUBBLE_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHeader
 import dev.ipf.whitenoise.android.ui.conversation.messages.SENDER_INLINE_PHOTO_TEST_TAG
-import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
+import dev.ipf.whitenoise.android.ui.conversation.messages.composerSendDestinationTag
 import dev.ipf.whitenoise.android.ui.conversation.messages.wideBubbleSenderPhoto
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.chatSettingRowTag
@@ -144,7 +143,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             )
         }
         assertTrue(searchSettings(documents, "wide group").any { it.entry.id == "ChatDefaults.wide_group_messages" })
-        assertWideMessagesHelp("settings.chats.wide_group_messages", context)
+        assertWideMessagesHelp("settings.chats.wide_group_messages")
     }
 
     /** The chat picker stores Off over a device On and clears the override through the account default. */
@@ -203,20 +202,21 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         assertTrue(appState.wideGroupMessagesInGroup("group-wide"))
         composeRule.awaitSavedSettingUi(hasTestTag(row) and isOn() and deviceSourceOn)
         composeRule.onNodeWithTag(resetRow).assertDoesNotExist()
-        assertWideMessagesHelp(row, context)
+        assertWideMessagesHelp(row)
         groupController.onCleared()
     }
 
-    /** Both settings surfaces open the shared explanation. */
-    private fun assertWideMessagesHelp(
-        row: String,
-        context: Context,
-    ) {
+    /** Both settings surfaces explain the group size and when sender names appear. */
+    private fun assertWideMessagesHelp(row: String) {
         composeRule.onNodeWithTag(row).performTouchInput { longClick() }
         composeRule.onNodeWithTag("explanation.sheet").assertIsDisplayed()
         composeRule
             .onNodeWithTag("explanation.body")
-            .assertTextEquals(context.getString(R.string.wide_group_messages_explanation))
+            .assertTextEquals(
+                "In groups of three or more, hides sender profile pictures beside incoming messages " +
+                    "to give bubbles more room. When a sender starts a run of messages with text, " +
+                    "their name appears above the first bubble.",
+            )
     }
 
     /** Creates the group used to test a chat-local Wide group messages override. */
@@ -307,11 +307,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         }
         composeRule.waitForIdle()
         val firstBubble =
-            composeRule.onNode(
-                hasTestTag(MESSAGE_TEXT_BUBBLE_TEST_TAG) and
-                    hasAnyAncestor(hasTestTag(messageBubbleColumnTestTag(longMessage.record.messageIdHex))),
-                useUnmergedTree = true,
-            )
+            composeRule.onNodeWithTag(composerSendDestinationTag(longMessage.presentationId), useUnmergedTree = true)
         val standardBounds = firstBubble.getUnclippedBoundsInRoot()
         val standardHeader = senderHeaderBounds()
         assertTrue(standardHeader.top > standardBounds.top && standardHeader.bottom <= standardBounds.bottom)
@@ -432,7 +428,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             }
         }
 
-        val bubble = composeRule.onNodeWithTag(MESSAGE_TEXT_BUBBLE_TEST_TAG, useUnmergedTree = true)
+        val bubble = composeRule.onNodeWithTag(composerSendDestinationTag(reply.presentationId), useUnmergedTree = true)
         assertTrue(senderHeaderBounds().bottom < bubble.getUnclippedBoundsInRoot().top)
         bubble.performTouchInput { longClick() }
 

@@ -219,6 +219,7 @@ class MessageMultiSelectCoverageTest {
             ),
         )
         assertTrue(source.contains("onMediaLongPress = onChildLongPress,"))
+        assertTrue(source.contains("onLongClick = { if (!deleted) onChildLongPress() }"))
         assertTrue(source.contains("val rowMerged = !selectionMode && !textSelectionMode"))
         assertTrue(
             "The secondary click opener must use the current row and conversation selection gates",

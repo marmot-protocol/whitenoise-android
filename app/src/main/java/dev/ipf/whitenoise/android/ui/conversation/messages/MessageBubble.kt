@@ -1950,7 +1950,6 @@ internal fun MessageBubble(
                         // translates with this surface.
                         modifier =
                             Modifier
-                                .testTag(MESSAGE_TEXT_BUBBLE_TEST_TAG)
                                 .then(selectionBounds)
                                 .then(focusedCapture.anchorModifier)
                                 .composerSendDestination(

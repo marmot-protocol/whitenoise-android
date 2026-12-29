@@ -2,6 +2,6 @@
 <resources>
     <string name="wide_group_messages">Messages de groupe larges</string>
     <string name="wide_group_messages_subtitle">Masque les photos d\'expéditeur à côté des messages de groupe pour plus de largeur.</string>
-    <string name="wide_group_messages_explanation">Masque les photos de profil à côté des messages de groupe reçus afin que les bulles s\'alignent au bord avec plus de largeur. Lorsqu\'un expéditeur commence par un message texte, son nom s\'affiche au-dessus de la bulle.</string>
+    <string name="wide_group_messages_explanation">Masque les photos de profil à côté des messages reçus dans les groupes de trois personnes ou plus pour laisser plus de place aux bulles. Quand une personne envoie un ou plusieurs messages de suite et que le premier est du texte, son nom apparaît au-dessus de cette bulle.</string>
     <string name="settings_search_alias_wide_group_messages">vue large pleine largeur bulle avatar photo groupe mise en page</string>
 </resources>

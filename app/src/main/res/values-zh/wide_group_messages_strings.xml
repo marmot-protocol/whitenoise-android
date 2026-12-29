@@ -2,6 +2,6 @@
 <resources>
     <string name="wide_group_messages">宽幅群组消息</string>
     <string name="wide_group_messages_subtitle">隐藏群组消息旁的发送者头像，以增加消息宽度。</string>
-    <string name="wide_group_messages_explanation">隐藏收到的群组消息旁的头像，让气泡贴近边缘并拥有更宽的显示空间。发送者以文字消息开头时，其名称会显示在气泡上方。</string>
+    <string name="wide_group_messages_explanation">三人及以上群聊中，收到的消息旁会隐藏头像，让气泡有更多空间。同一人发来一条或连续多条消息时，如果第一条是文字，对方的名字会显示在第一个气泡上方。</string>
     <string name="settings_search_alias_wide_group_messages">宽屏 宽视图 全宽 气泡 头像 群组 布局</string>
 </resources>

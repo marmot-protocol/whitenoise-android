@@ -2,6 +2,6 @@
 <resources>
     <string name="wide_group_messages">Mensagens de grupo largas</string>
     <string name="wide_group_messages_subtitle">Oculta fotos do remetente ao lado das mensagens de grupo para mais largura.</string>
-    <string name="wide_group_messages_explanation">Oculta as fotos de perfil ao lado das mensagens recebidas do grupo para que os balões se alinhem à borda com mais largura. Quando um remetente começa com uma mensagem de texto, o nome aparece acima do balão.</string>
+    <string name="wide_group_messages_explanation">Em grupos com três ou mais pessoas, oculta as fotos de perfil ao lado das mensagens recebidas para dar mais espaço aos balões. Quando alguém envia uma ou mais mensagens seguidas e a primeira é de texto, o nome da pessoa aparece acima desse balão.</string>
     <string name="settings_search_alias_wide_group_messages">visão larga largura total balão avatar foto grupo layout</string>
 </resources>
