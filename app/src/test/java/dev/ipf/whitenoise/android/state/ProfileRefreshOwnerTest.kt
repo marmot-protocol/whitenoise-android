@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.CachedIdentityProjectionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
@@ -30,6 +31,10 @@ class ProfileRefreshOwnerTest {
     @get:Rule
     val directNetworkPolicyRule = DirectNetworkPolicyRule()
 
+    private val pages = CopyOnWriteArrayList<List<String>>()
+    private var sharedOnly = false
+    private var truncated = false
+    private var cached = false
     private val lookups = CopyOnWriteArrayList<Pair<String, List<String>>>()
     private val relayReads = CopyOnWriteArrayList<String>()
     private val heldLookup = CountDownLatch(1)
@@ -84,6 +89,77 @@ class ProfileRefreshOwnerTest {
         assertTrue("$lookups", relayOf(BOB) in lookups.single().second)
     }
 
+    /** Simulate the ordered local projection and a potentially skewed relay reply. */
+    private fun projection(
+        id: String,
+        found: Boolean,
+    ) = CachedIdentityProjectionFfi(
+        id,
+        id,
+        if (found) profilePortTestMetadata("Member " + id.takeLast(4)) else null,
+        null,
+        null,
+    )
+
+    /** Duplicate snapshot/view requests and a warm revisit share one batch, including pending invitees. */
+    @Test
+    fun rosterUsesOneBatchForTwentyFourColdProfiles() {
+        sharedOnly = true
+        val ids = (1..24).map { it.toString(16).padStart(64, '0') }
+        app.requestRosterProfiles(ALICE, ids + ids.first())
+        app.requestRosterProfiles(ALICE, ids)
+        await { ids.all { app.profiles.cachedPresentation(it)?.displayName == "Member " + it.takeLast(4) } }
+        app.requestRosterProfiles(ALICE, ids)
+        settle()
+        assertEquals(listOf(ids), pages.toList())
+        assertTrue(lookups.isEmpty())
+    }
+
+    /** Extra safe read routes remain eligible, even when the directory already supplied a profile. */
+    @Test
+    fun coldHitStillChecksAccountOnlyRoutes() {
+        app.requestRosterProfiles(ALICE, listOf(ALICES_CONTACT))
+        await { lookups.isNotEmpty() }
+        assertEquals(listOf(relayOf(ALICE)), lookups.single().second)
+    }
+
+    /** The cache is not evidence that a relay actually returned this profile. */
+    @Test
+    fun unchangedProfileStillRefreshesOnTheOriginalRoutes() {
+        cached = true
+        app.requestRosterProfiles(ALICE, listOf(ALICES_CONTACT))
+        await { lookups.isNotEmpty() }
+        assertTrue(lookups.single().second.size > 1)
+    }
+
+    /** Missing projection rows use the bounded original route, never the next person's result. */
+    @Test
+    fun truncatedRosterFallsBackAndSplitsAtOneHundred() {
+        sharedOnly = true
+        truncated = true
+        val ids = (1..101).map { it.toString(16).padStart(64, '0') }
+        app.requestRosterProfiles(ALICE, ids)
+        await { lookups.size == ids.size }
+        assertEquals(listOf(100, 1), pages.map { it.size })
+        assertEquals(ids.sorted(), lookups.map { it.first }.sorted())
+    }
+
+    /** The account captured by the view cannot leak its members into the next owner's lookup. */
+    @Test
+    fun staleRosterSkipsTheBatchAndReleasesEveryReservation() {
+        holdRelayReads = true
+        app.requestRosterProfiles(ALICE, listOf(ALICES_CONTACT))
+        await { relayReads.isNotEmpty() }
+        switchToBob()
+        heldRelayRead.countDown()
+        app.requestRosterProfiles(ALICE, listOf(ALICES_CONTACT))
+        app.requestRosterProfiles(BOB, listOf(ALICES_CONTACT))
+        await { pages.isNotEmpty() }
+        settle()
+        assertEquals(listOf(listOf(ALICES_CONTACT)), pages.toList())
+        assertEquals(listOf(ALICE, BOB), relayReads.toList())
+    }
+
     /** Clears the account caches and activates the other account, in the order of an account switch. */
     private fun switchToBob() {
         app.clearCrossAccountCachesForTest()
@@ -107,6 +183,19 @@ class ProfileRefreshOwnerTest {
         assertTrue("condition did not hold: $lookups", condition())
     }
 
+    /** Return the account routes only after the test allows this lookup to proceed. */
+    private fun accountRoutes(account: String): List<String> {
+        relayReads += account
+        if (holdRelayReads) heldRelayRead.await(HOLD_SECONDS, TimeUnit.SECONDS)
+        return if (sharedOnly) emptyList() else listOf(relayOf(account))
+    }
+
+    /** Return reversed results to exercise matching by identity rather than position. */
+    private fun batchReply(ids: List<String>): List<CachedIdentityProjectionFfi> {
+        pages.add(ids)
+        return if (truncated) emptyList() else ids.reversed().map { projection(it, true) }
+    }
+
     /** Records each lookup with its relays, and holds those of [BUSY] until [heldLookup] opens. */
     private fun engine(): MarmotInterface =
         Proxy.newProxyInstance(
@@ -114,15 +203,14 @@ class ProfileRefreshOwnerTest {
             arrayOf(MarmotInterface::class.java),
         ) { proxy, method, args ->
             when (method.name.substringBefore('-')) {
-                "accountNip65Relays" -> {
-                    relayReads += args!![0] as String
-                    if (holdRelayReads) heldRelayRead.await(HOLD_SECONDS, TimeUnit.SECONDS)
-                    listOf(relayOf(args[0] as String))
-                }
+                "accountNip65Relays" -> accountRoutes(args!![0] as String)
                 "classifyRelayEndpoints" ->
                     (args!![0] as List<*>).map { relay ->
                         RelayEndpointClassificationFfi(relay as String, relay, RelayEndpointPolicyFfi.ALLOWED)
                     }
+                "cachedIdentityProjections" ->
+                    (args!![0] as List<*>).map { projection(it as String, cached) }
+                "refreshProfiles" -> batchReply((args!![1] as List<*>).map { it as String })
                 "refreshProfile" -> {
                     lookups += args!![0] as String to (args[1] as List<*>).map { it as String }
                     if (args[0] in BUSY) heldLookup.await(HOLD_SECONDS, TimeUnit.SECONDS)
