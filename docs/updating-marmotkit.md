@@ -34,6 +34,43 @@ The `download_media` checksum changes from 47194 to 13594. A pending invitation
 can now yield `MediaUnfetchable`. [INT-010](manual-release-testing/cases/INT-010.md)
 checks the same attachment after acceptance and two cold starts.
 
+#### Pending invitation download check
+
+Use an isolated Android instrumentation fixture in the `qualification` package.
+This is a manual probe. The standard `MarmotUpgradeFixtureTest` accepts its first
+invite before uploading, so use a separate pending group for this check.
+
+1. Start [`upgradeFixtureRuntime(context, root, relay, blobPort)`](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/UpgradeFixtureRuntime.kt)
+   on RC6 with a private fixture directory, the loopback relay URL and the fixture
+   blob server's port string. Call `runtime.start()`. Create two test identities and
+   call `runtime.createQualificationGroup(sender.label, "Pending", listOf(receiver.accountIdHex), null)`.
+   Save its result as `groupIdHex`. Wait for `runtime.chatListRow(receiver.label, groupIdHex)?.pendingConfirmation == true`.
+2. Use the [fixture's document upload](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/MarmotUpgradeFixtureTest.kt#L178-L190)
+   with known bytes and that group, with the send flag set to true. Save the receiving account label, group ID,
+   `requireNotNull(upload.sent).messageIds.single()` and
+   `upload.attachments.single().reference.upgradeReceipt()` in the fixture's private
+   storage. Call `runtime.shutdownAndClose()` and update the fixture APK in place.
+3. Keep the same servers running. Start the RC1 runtime with the same arguments
+   and restore the reference with [`upgradeMediaReference()`](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/UpgradeMediaReceipt.kt).
+   Check the pending flag again. Use the saved receiver label for both calls.
+   Only the typed refusal passes the first assertion.
+
+   ```kotlin
+   val failure = runCatching {
+       runtime.downloadMedia(receiverLabel, groupIdHex, messageIdHex, reference)
+   }.exceptionOrNull()
+   check(failure is MarmotKitException.MediaUnfetchable)
+   dev.ipf.whitenoise.android.state.retryIdempotentRuntimeMutation {
+       runtime.acceptGroupInvite(receiverLabel, groupIdHex)
+   }
+   ```
+
+4. Wait for the sent message in the receiver's attachment history. Repeat the same
+   `downloadMedia` call and compare `plaintext` with the original bytes. Request
+   the received attachment with `requestExplicitAttachment`, then check the retained
+   bytes with `readAttachmentAsset` after each cold start. Close each runtime in
+   `finally` and leave the personal account databases untouched.
+
 ### Staging candidate 0.24.0-rc.5
 
 [MDK publishing run 50079908477](https://github.com/marmot-protocol/mdk/actions/runs/50079908477)
