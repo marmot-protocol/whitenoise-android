@@ -259,19 +259,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                         chatItem(accountRef, groupIdHex)?.avatarColorSeed ?: groupIdHex,
                         switchGeneration,
                     )
-                val current = wanted()
-                val sameTurn = { wanted() && accountSwitchHandoff.isCurrent(switchGeneration) }
-                when {
-                    !askUser || !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
-                    !current -> GroupChangeAnswer.Withdrawn
-                    else -> {
-                        val answer =
-                            outsideGroupCommitLock(accountRef, groupIdHex) {
-                                groupChangeConfirmations.askAllWhileWanted(sameTurn, cautions, invite, target)
-                            }
-                        if (answer == GroupChangeAnswer.Wait || sameTurn()) answer else GroupChangeAnswer.Withdrawn
-                    }
-                }
+                askAboutChange(target, cautions, invite, askUser, wanted)
             },
             acknowledge = { cautions ->
                 recheckBeforeAcknowledgement() &&
