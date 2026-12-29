@@ -1,5 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.GroupCatchUpOutcomeFfi
+import dev.ipf.marmotkit.MarmotKitException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 /** Releases the group lock for the questions and discards answers from a superseded account turn. */
 internal suspend fun WhiteNoiseAppState.askAboutChange(
     target: GroupChangeTarget,
@@ -22,4 +27,37 @@ internal suspend fun WhiteNoiseAppState.askAboutChange(
             if (answer == GroupChangeAnswer.Wait || sameTurn()) answer else GroupChangeAnswer.Withdrawn
         }
     }
+}
+
+/**
+ * Let MDK recover only this group, using its default five-second budget. The wait releases the lock so sends
+ * can proceed. Revalidate the account turn and reviewed roster under the lock before retrying without consent.
+ * A failed fetch leaves the original caution intact. Cancellation never offers an override.
+ */
+internal suspend fun WhiteNoiseAppState.catchUpForChange(
+    accountRef: String,
+    groupIdHex: String,
+    turn: Long,
+    refusal: MarmotKitException.GroupCatchingUp,
+    wanted: () -> Boolean,
+    recheck: suspend () -> Boolean,
+): Boolean {
+    if (!staysInView(accountRef) || teardownRunning(accountRef)) return false
+    val current = { wanted() && accountSwitchHandoff.isCurrent(turn) && !teardownRunning(accountRef) }
+    if (!current()) throw GroupChangeDeclinedException(refusal, withdrawn = true)
+    val outcome =
+        outsideGroupCommitLock(accountRef, groupIdHex) {
+            runCatchingCancellable {
+                marmotIoIfAvailable {
+                    if (current()) catchUpGroup(accountRef, groupIdHex, null) else GroupCatchUpOutcomeFfi.CANCELLED
+                }
+            }.getOrNull()
+        }
+    currentCoroutineContext().ensureActive()
+    if (!current() || outcome == GroupCatchUpOutcomeFfi.CANCELLED) {
+        throw GroupChangeDeclinedException(refusal, withdrawn = true)
+    }
+    val recovered = outcome == GroupCatchUpOutcomeFfi.CAUGHT_UP || outcome == GroupCatchUpOutcomeFfi.NOT_BEHIND
+    if (recovered && (!recheck() || !current())) throw GroupChangeDeclinedException(refusal, withdrawn = true)
+    return recovered
 }

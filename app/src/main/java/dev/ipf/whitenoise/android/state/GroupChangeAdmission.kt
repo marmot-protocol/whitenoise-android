@@ -203,7 +203,8 @@ internal class GroupChangeConfirmations {
 
 /**
  * Runs one group [change] for [groupIdHex]. MDK refuses a change, advisorily, while the group may have moved past this
- * device or the group's last change has not reached every relay. The user is asked whether to wait or continue, and
+ * device or the group's last change has not reached every relay. For an interactive change, give MDK one chance
+ * to close a gap before asking the user. If still refused, the user is asked whether to wait or continue, and
  * continuing acknowledges that refusal for one attempt and retries. [invite] selects the stronger wording MDK asks for
  * when inviting. See [admitGroupChange] for the retry rules.
  *
@@ -233,6 +234,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     change: suspend () -> T,
 ): T {
     val generation = runtimeGeneration
+    val turn = accountSwitchHandoff.capture()
     val runtime = marmotOrNull()
     val reviewedMembers = affectedMemberIds.map { resolveReviewedMemberRef(it) }
     val reviewedAdmins = initialAdminIds.map { resolveReviewedMemberRef(it) }.toSet()
@@ -242,6 +244,9 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     }
     return withGroupCommitLockHeld(accountRef, groupIdHex) {
         admitGroupChange(
+            catchUp = { refusal ->
+                askUser && catchUpForChange(accountRef, groupIdHex, turn, refusal, wanted, recheckBeforeAcknowledgement)
+            },
             ask = { cautions ->
                 val refused = GroupChangeCaution.Undelivered in cautions && groupCommitRefused(accountRef, groupIdHex)
                 val switchGeneration = accountSwitchHandoff.capture()
@@ -365,10 +370,20 @@ internal suspend fun <T> admitGroupChange(
     hiddenBehind: suspend (GroupChangeCaution) -> List<GroupChangeCaution> = { emptyList() },
     stillWanted: () -> Boolean = { true },
     runtime: MarmotInterface? = null,
+    catchUp: suspend (MarmotKitException.GroupCatchingUp) -> Boolean = { false },
     change: suspend () -> T,
 ): T {
     val asked = mutableSetOf<GroupChangeCaution>()
-    var attempt = change
+    // Only the first refusal can trigger recovery. A retry after consent must spend it in the original turn.
+    var attempt =
+        suspend {
+            try {
+                change()
+            } catch (gap: MarmotKitException.GroupCatchingUp) {
+                if (!catchUp(gap)) throw gap
+                change()
+            }
+        }
     while (true) {
         val refusal =
             try {
