@@ -6,16 +6,14 @@ import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.SemanticsNodeInteractionCollection
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import dev.ipf.marmotkit.StickerAssetFfi
+import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.appState
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.controller
@@ -63,6 +61,7 @@ class StickerSheetBackTest {
                     when (name) {
                         "stickerPacks" -> if (args[1] == false) listOf(PACK_ROW) else emptyList<StickerPackFfi>()
                         "syncStickerPacks" -> Unit
+                        "fetchStickerAsset" -> StickerAssetFfi(STICKER, ByteArray(0))
                         else -> throw UnsupportedOperationException("Unused native test call: $name")
                     }
                 },
@@ -75,11 +74,10 @@ class StickerSheetBackTest {
                 }
             }
         }
-        // Each page resizes the sheet when its first reads finish, which moves the target of a tap made meanwhile.
+        // The first read resizes the sheet, which moves the target of a tap made meanwhile.
         awaitMain { conversation.stickerLibrary.hasLoadedInstalled }
         composeRule.onNodeWithTag(BROWSE).performClick()
-        awaitMain { shows(BROWSER) && composeRule.onAllNodes(LOADING, useUnmergedTree = true).isEmpty() }
-        composeRule.onNodeWithTag(BROWSER).performScrollToNode(hasText(TITLE))
+        awaitMain { shows(BROWSER) && scrollsToPack() }
         composeRule.onNode(hasText(TITLE)).performClick()
         awaitMain { shows(PACK) }
     }
@@ -92,10 +90,13 @@ class StickerSheetBackTest {
     }
 
     /** Whether something tagged [tag] is on screen. */
-    private fun shows(tag: String) = !composeRule.onAllNodes(hasTestTag(tag)).isEmpty()
+    private fun shows(tag: String) = composeRule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
-    /** Whether nothing matches. */
-    private fun SemanticsNodeInteractionCollection.isEmpty() = fetchSemanticsNodes().isEmpty()
+    /** Scrolls the browser to its pack, or returns false while the pack is still being read. */
+    private fun scrollsToPack() =
+        runCatching { composeRule.onNodeWithTag(BROWSER).performScrollToNode(hasText(TITLE)) }
+            .onFailure { if (it !is AssertionError) throw it }
+            .isSuccess
 
     /** Runs main-thread work until [condition] holds. */
     private fun awaitMain(condition: () -> Boolean) =
@@ -110,12 +111,24 @@ class StickerSheetBackTest {
         const val BROWSER = "sticker.browser"
         const val PACK = "sticker.pack.toggle"
         const val TITLE = "Office cats"
-        val LOADING =
-            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and
-                hasAnyAncestor(hasTestTag(BROWSER))
+        val COORDINATE = "30031:${"cd".repeat(32)}:cats"
+        val STICKER =
+            StickerFfi(
+                COORDINATE,
+                "wave",
+                "https://example.invalid/wave.png",
+                "ab".repeat(32),
+                "image/png",
+                null,
+                null,
+                null,
+                null,
+            )
+
+        /** A pack without stickers is left out of the browser. */
         val PACK_ROW =
             StickerPackFfi(
-                "30031:${"cd".repeat(32)}:cats",
+                COORDINATE,
                 "cd".repeat(32),
                 "cats",
                 "ef".repeat(32),
@@ -123,7 +136,7 @@ class StickerSheetBackTest {
                 TITLE,
                 null,
                 null,
-                emptyList(),
+                listOf(STICKER),
                 null,
                 false,
             )
