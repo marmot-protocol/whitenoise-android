@@ -1,4 +1,4 @@
-White Noise is a private messenger for one-to-one and group chats without a phone number or email. Pick a name to start, and chat once the person you invite accepts. It also runs on Mac, Windows, and Linux.
+White Noise is a private messenger for one-to-one and group chats without a phone number or email. Pick a name, invite someone, and send messages right away. It also runs on Mac, Windows, and Linux.
 
 Features and encryption
 
@@ -23,7 +23,7 @@ Your profile is not tied to this app. White Noise is open source (AGPL-3.0) and 
 
 Starting a chat and limits
 
-A nickname is fine as your name. The other person needs White Noise or another Marmot app. Back up your private key to sign back in if you lose your phone. Nobody else can recover it. The key alone restores your profile, not your chats. Another linked device can add your new phone to your chats and try to send earlier messages. Without one, you may lose your message history and group members must reinvite you.
+A nickname is fine as your name. The other person needs White Noise or another Marmot app. Back up your private key to sign back in if you lose your phone. Nobody else can recover it. The key alone restores your profile, not your chats. Another linked device can add your new phone to chats that support this and try to send their earlier messages. Otherwise, you may lose your message history and group members must reinvite you.
 
 Skipping a phone number does not make you anonymous. Servers the app connects to, such as relays and image hosts, can see your IP address, and people in a chat can still copy or share what they receive.
 
