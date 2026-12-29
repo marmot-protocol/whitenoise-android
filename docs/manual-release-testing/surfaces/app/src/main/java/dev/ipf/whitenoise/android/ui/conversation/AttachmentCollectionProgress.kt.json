@@ -9,7 +9,8 @@
         "anchor": "fun AttachmentCollectionProgress(",
         "test_ids": [
           "MED-045",
-          "MED-077"
+          "MED-077",
+          "MED-131"
         ]
       },
       {
@@ -17,7 +18,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
         "anchor": "fun AttachmentCollectionStatus(",
         "test_ids": [
-          "MED-045"
+          "MED-045",
+          "MED-132"
         ]
       },
       {
@@ -26,21 +28,14 @@
         "anchor": "fun AttachmentCollectionActionRow(",
         "test_ids": [
           "MED-045",
-          "MED-077"
+          "MED-077",
+          "MED-131"
         ]
       },
       {
         "surface": "AttachmentCollectionItemList",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
         "anchor": "fun AttachmentCollectionItemList(",
-        "test_ids": [
-          "MED-045"
-        ]
-      },
-      {
-        "surface": "R.string.attachment_collection_blocked",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
-        "anchor": "R.string.attachment_collection_blocked",
         "test_ids": [
           "MED-045"
         ]
@@ -190,11 +185,12 @@
         ]
       },
       {
-        "surface": "AttachmentCollectionBlockedLine",
+        "surface": "AttachmentCollectionFailedSummary",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
-        "anchor": "fun AttachmentCollectionBlockedLine(",
+        "anchor": "fun AttachmentCollectionFailedSummary(",
         "test_ids": [
-          "MED-077"
+          "MED-077",
+          "MED-131"
         ]
       },
       {
@@ -206,11 +202,12 @@
         ]
       },
       {
-        "surface": "R.string.attachment_collection_not_sent",
+        "surface": "R.string.attachment_collection_sent_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
-        "anchor": "R.string.attachment_collection_not_sent",
+        "anchor": "R.string.attachment_collection_sent_failed",
         "test_ids": [
-          "MED-077"
+          "MED-077",
+          "MED-131"
         ]
       },
       {
@@ -227,6 +224,22 @@
         "anchor": "R.string.details",
         "test_ids": [
           "MED-077"
+        ]
+      },
+      {
+        "surface": "R.string.attachment_collection_retry_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
+        "anchor": "R.string.attachment_collection_retry_failed",
+        "test_ids": [
+          "MED-131"
+        ]
+      },
+      {
+        "surface": "R.string.attachment_collection_waiting_connection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
+        "anchor": "R.string.attachment_collection_waiting_connection",
+        "test_ids": [
+          "MED-132"
         ]
       }
     ]

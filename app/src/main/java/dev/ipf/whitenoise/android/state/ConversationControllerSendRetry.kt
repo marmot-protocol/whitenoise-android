@@ -6,13 +6,15 @@ import dev.ipf.whitenoise.android.R
 
 /**
  * Retries a failed media send [current] through the shared upload path. A collection can prepare its chunk
- * from the original selection after the bounded retry cache evicts the failed upload.
+ * from the original selection after the bounded retry cache evicts the failed upload. A message its collection
+ * set aside is retried by that collection's runner, one message at a time.
  */
 internal suspend fun ConversationController.retryFailedMediaSend(
     account: String,
     key: String,
     current: TimelineMessage,
 ) {
+    if (requeueSetAsideChunk(account, current)) return
     if (recoverCollectionRetry(account, key, current)) return
     val mediaOrder = retriedTimelineOrder(current.timelineOrder) { nextOptimisticTimelineOrder() }
     val mediaTempId = current.record.messageIdHex
@@ -41,6 +43,35 @@ internal suspend fun ConversationController.retryFailedMediaSend(
 }
 
 /**
+ * Hands a Retry on a failed message to the collection that set its chunk aside, and tells whether the collection's
+ * runner owns the retry. The runner sends one message at a time and retries this one when its turn comes, so a
+ * second tap while it waits changes nothing. A paused collection has no runner, so the caller retries the message
+ * itself and its acceptance settles the chunk.
+ */
+private fun ConversationController.requeueSetAsideChunk(
+    account: String,
+    failed: TimelineMessage,
+): Boolean {
+    val registry = appState.attachmentCollections
+    val token = failed.record.messageIdHex
+    val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED)
+    val operation =
+        registry.operations.value.values.firstOrNull { candidate ->
+            !candidate.cleanupOnly &&
+                candidate.accountRef == account &&
+                candidate.groupIdHex == group.groupIdHex &&
+                candidate.unsentChunk(token)?.state in waiting
+        } ?: return false
+    var handedOver = false
+    registry.update(operation.id) { current ->
+        val chunk = current.unsentChunk(token)?.takeIf { it.state in waiting }
+        handedOver = chunk != null && !current.cancelRequested && !current.paused
+        if (chunk != null && handedOver) current.withFailedRequeued(registry.now(), setOf(chunk.id)) else current
+    }
+    return handedOver
+}
+
+/**
  * Recovers an evicted upload for a user-visible collection. Paused collections keep the failed row and show
  * their interrupted progress, and standalone sends keep their ordinary reattach path.
  */
@@ -58,7 +89,7 @@ private suspend fun ConversationController.recoverCollectionRetry(
                 !it.cleanupOnly &&
                     it.accountRef == account &&
                     it.groupIdHex == groupId &&
-                    it.nextChunk?.clientToken == token
+                    it.unsentChunk(token) != null
             }
         } else {
             null
@@ -70,10 +101,8 @@ private suspend fun ConversationController.recoverCollectionRetry(
         } else {
             var replanned = false
             registry.update(operation.id) { current ->
-                val chunk =
-                    current.nextChunk?.takeIf {
-                        !current.cleanupOnly && !current.cancelRequested && it.clientToken == token
-                    }
+                val open = !current.cleanupOnly && !current.cancelRequested
+                val chunk = current.chunks.firstOrNull { open && !it.state.isSettled && it.clientToken == token }
                 when {
                     chunk == null -> current
                     current.paused -> {

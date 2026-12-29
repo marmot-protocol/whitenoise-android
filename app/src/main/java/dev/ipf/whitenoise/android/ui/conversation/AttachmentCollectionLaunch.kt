@@ -363,7 +363,7 @@ internal fun ConversationMediaSender.resumeCollection(
 }
 
 /**
- * Retries the chunk holding later ones through the same path as its failed message. A failure before a message
+ * Retries one failed chunk through the same path as its failed message. A failure before a message
  * was queued can start a fresh preparation directly.
  */
 internal suspend fun ConversationController.retryCollectionChunk(

@@ -13,10 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
@@ -62,7 +64,7 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
     /** Large type in right-to-left layout wraps the panel actions instead of clipping them. */
     @Test fun collectionPanelsLargeRtl() = capturePanels("large_rtl", rtl = true, fontScale = 1.6f)
 
-    /** Shows all pending messages and controls on a light transcript. */
+    /** Shows pending messages, their controls and the summary of a send that ended with failures, in light. */
     @Test fun pendingCollectionLight() = capturePendingRows("light")
 
     /** Shows queued, failed and paused states on a dark transcript. */
@@ -103,8 +105,9 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
         val paused = paused()
         val rows =
             collectionTimeline(listOf(running, blocked, paused), emptyList()).pendingRows.filter {
-                it.isHead || it.operation == running && it.chunk.itemIds.size == 1
+                it.isHead || it.operation == blocked || it.operation == running && it.chunk.itemIds.size == 1
             }
+        val actions = AttachmentCollectionPanelActions({}, {}, {}, {}, {}, {})
         render(dark, rtl, fontScale, amoled = rtl) {
             Column(
                 Modifier
@@ -113,13 +116,20 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
                     .padding(12.dp),
             ) {
                 rows.take(2).plus(rows.filter { it.operation != running }).forEach { row ->
-                    PendingCollectionTimelineRow(row, onDetails = {}, onRetry = {})
+                    if (row.isSummary) {
+                        // The transcript closes a send with only failures left with this card, as its last row.
+                        AttachmentCollectionProgress(row.operation, actions, Modifier.padding(vertical = 4.dp))
+                    } else {
+                        PendingCollectionTimelineRow(row, onDetails = {}, onRetry = {})
+                    }
                 }
             }
         }
         composeRule.waitForIdle()
         val details = composeRule.onAllNodesWithTag("conversation.attachment.collection.details")
         repeat(details.fetchSemanticsNodes().size) { details[it].assertWidthIsAtLeast(48.dp) }
+        // A long translation at a large font once left the summary without its actions, so they are asserted here.
+        composeRule.onNodeWithTag("conversation.attachment.collection.blocked.actions").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_pending_$name.png")
     }
 
@@ -156,11 +166,12 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
         rtl: Boolean = false,
         fontScale: Float = 1f,
     ) {
-        val actions = AttachmentCollectionPanelActions({}, {}, {}, {}, {})
+        val actions = AttachmentCollectionPanelActions({}, {}, {}, {}, {}, {})
         render(dark, rtl, fontScale) {
             Box(Modifier.background(MaterialTheme.colorScheme.background)) {
                 Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                    AttachmentCollectionProgress(running(), actions, Modifier.padding(4.dp))
+                    val pad = Modifier.padding(4.dp)
+                    AttachmentCollectionProgress(running(), actions, pad, waitingForConnection = true)
                     AttachmentCollectionProgress(blocked(), actions, Modifier.padding(4.dp))
                     AttachmentCollectionProgress(paused(), actions, Modifier.padding(4.dp))
                 }
@@ -181,10 +192,18 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
         )
     }
 
+    /** A send that has nothing left to try: two files failed and every other message was sent. */
     private fun blocked(): AttachmentCollectionOperation {
-        val operation = operation("blocked").accepted(0)
-        val second = operation.chunks[1].id
-        return operation.withChunkState(second, CollectionChunkState.FAILED, CollectionItemState.FAILED, 0L)
+        val operation = operation("blocked")
+        val failed = setOf(operation.chunks.size - 3, operation.chunks.size - 1)
+        return operation.chunks.indices.fold(operation) { current, index ->
+            val chunk = current.chunks[index].id
+            if (index in failed) {
+                current.withChunkState(chunk, CollectionChunkState.FAILED, CollectionItemState.FAILED, 0L)
+            } else {
+                current.accepted(index)
+            }
+        }
     }
 
     /** A restored operation with one chunk sent and three items that can no longer be read. */

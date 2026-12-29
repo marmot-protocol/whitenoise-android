@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
@@ -79,7 +80,7 @@ internal class PhotoCollectionRecoveryFixture(
         }
 
     /** Provides the isolated emulator conversation used by each collection recovery case. */
-    private fun withRecoveryRun(verify: suspend (RecoveryRun) -> Unit) =
+    fun withRecoveryRun(verify: suspend (RecoveryRun) -> Unit) =
         runBlocking {
             assumeTrue(args.getString("photoCollectionRecovery") == "true")
             check(Build.PRODUCT.startsWith("sdk_") && context.packageName.endsWith(".medialatency"))
@@ -105,13 +106,16 @@ internal class PhotoCollectionRecoveryFixture(
         }
 
     /** One generated sender's UI and recipient in the loopback fixture. */
-    private class RecoveryRun(
+    class RecoveryRun(
         val session: FixtureSession,
         val peers: FixturePeers,
         val harness: SenderHarness,
     )
 
-    /** Blocks at the selected chunk, returns to the chat, and taps the failed row's accessible Retry. */
+    /**
+     * Fails the uploads after the selected chunk, returns to the chat, and taps the failed row's accessible Retry.
+     * A photo that failed behind the first one was set aside as well, so Retry failed in the summary sends it.
+     */
     private suspend fun verifyRecovery(
         run: RecoveryRun,
         acceptedBeforeFailure: Int,
@@ -142,14 +146,15 @@ internal class PhotoCollectionRecoveryFixture(
             assertEquals(normalComposerHeight, composer.getUnclippedBoundsInRoot().let { it.bottom - it.top })
             HeldAttachmentCancellationProbe.control(run.session.blobPort, "/__fail-uploads-after/0")
         }
-        rule.waitUntil(45_000) { operation()?.phase == CollectionOperationPhase.BLOCKED }
+        rule.waitUntil(FAILED_SEND_TIMEOUT_MS) { operation()?.phase == CollectionOperationPhase.BLOCKED }
         val blocked = requireNotNull(operation())
         assertEquals(2, blocked.chunks.size)
         assertEquals(acceptedBeforeFailure, blocked.published)
-        val token = requireNotNull(blocked.nextChunk?.clientToken)
-        val details = rule.onNodeWithTag("conversation.attachment.collection.details")
+        assertEquals("every photo behind the first failure was tried", 2 - acceptedBeforeFailure, blocked.failed)
+        val token = requireNotNull(blocked.failedChunks.first().clientToken)
+        val details = rule.onNodeWithTag(SUMMARY_TAG)
         details.assertIsDisplayed()
-        rule.onNodeWithTag("conversation.attachment.collection.panel").assertDoesNotExist()
+        rule.onNodeWithTag("conversation.attachment.collection.details").assertDoesNotExist()
         rule.onNodeWithTag("conversation.attachment.collection.progress").assertDoesNotExist()
         rule.onNode(hasSetTextAction()).performTextInput("reply still editable")
         rule.onNodeWithText("reply still editable").assertIsDisplayed()
@@ -167,14 +172,32 @@ internal class PhotoCollectionRecoveryFixture(
         assertTrue("the same collection remains blocked", blocked.id == restored.id)
         assertEquals(CollectionOperationPhase.BLOCKED, restored.phase)
         assertEquals(acceptedBeforeFailure, restored.published)
-        assertTrue("the same chunk waits for retry", token == restored.nextChunk?.clientToken)
+        assertTrue("the same chunk waits for retry", token == restored.failedChunks.first().clientToken)
         retryFailedRow(token)
-        if (removeSource) {
-            rule.waitUntil(45_000) { state.toast?.detail == AppText.Resource(R.string.attachment_collection_reselect) }
-        }
+        if (acceptedBeforeFailure == 0) retryThePhotoStillFailed(state, operation, removeSource)
         rule.waitUntil(45_000) { operation() == null }
         details.assertDoesNotExist()
         assertReceived(run, photos.size - if (removeSource) 1 else 0)
+    }
+
+    /**
+     * The second photo failed on its own, so once the first is settled it waits for Retry failed in the summary.
+     * With [unreadableFirst], the first photo's retry names the source that has to be selected again.
+     */
+    private fun retryThePhotoStillFailed(
+        state: WhiteNoiseAppState,
+        operation: () -> AttachmentCollectionOperation?,
+        unreadableFirst: Boolean,
+    ) {
+        if (unreadableFirst) {
+            rule.waitUntil(45_000) { state.toast?.detail == AppText.Resource(R.string.attachment_collection_reselect) }
+        }
+        rule.waitUntil(45_000) {
+            val current = operation()
+            val first = current?.chunks?.first()
+            current?.failed == 1 && first?.state?.isSettled == true
+        }
+        rule.onNodeWithText(context.getString(R.string.attachment_collection_retry_failed)).performClick()
     }
 
     /** Re-enters with the native chat-list row and its unread boundary. */
@@ -187,13 +210,13 @@ internal class PhotoCollectionRecoveryFixture(
         rule.runOnIdle { mounted.value = chat }
     }
 
-    /** Reports only local state and visibility flags if the remounted Details control fails to appear. */
+    /** Reports only local state and visibility flags if the remounted summary fails to appear. */
     private fun awaitRecoveryDetails(
         controller: ConversationController,
         operationId: String,
         token: String,
     ) {
-        val details = rule.onNodeWithTag("conversation.attachment.collection.details")
+        val details = rule.onNodeWithTag(SUMMARY_TAG)
         try {
             rule.waitUntil(30_000) { details.isDisplayed() }
         } catch (timeout: ComposeTimeoutException) {
@@ -205,20 +228,21 @@ internal class PhotoCollectionRecoveryFixture(
                         controller.timeline.any {
                             it.record.messageIdHex == token && it.status == MessageStatus.Failed
                         }
-                    "phase=${blocked?.phase} sameToken=${blocked?.nextChunk?.clientToken == token} failedRow=$failed " +
+                    val sameToken = blocked?.failedChunks?.firstOrNull()?.clientToken == token
+                    "phase=${blocked?.phase} sameToken=$sameToken failedRow=$failed " +
                         "controls=${timeline.controlsByRow.size} pendingRows=${timeline.pendingRows.size}"
                 }
             val revealed = rule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).isDisplayed()
             val failedRowVisible = rule.onNodeWithTag(messageBubbleRowTestTag(token)).isDisplayed()
             throw AssertionError(
-                "Recovery Details did not appear: $state revealed=$revealed rowVisible=$failedRowVisible",
+                "Recovery summary did not appear: $state revealed=$revealed rowVisible=$failedRowVisible",
                 timeout,
             )
         }
     }
 
     /** Mounts the conversation and waits for it to be ready to send. */
-    private suspend fun mountConversation(run: RecoveryRun): MutableState<ChatListItem?> {
+    suspend fun mountConversation(run: RecoveryRun): MutableState<ChatListItem?> {
         val (state, controller) = run.harness.let { it.state to it.controller }
         val mounted = mutableStateOf<ChatListItem?>(state.loadCreatedChatListItem(run.peers.group))
         withContext(Dispatchers.Main.immediate) {
@@ -331,5 +355,9 @@ internal class PhotoCollectionRecoveryFixture(
 
     private companion object {
         const val CAPTION = "Disposable two-photo recovery"
+        const val SUMMARY_TAG = "conversation.attachment.collection.blocked"
+
+        /** Two photos can each run through MDK's own upload retries before the send settles. */
+        const val FAILED_SEND_TIMEOUT_MS = 120_000L
     }
 }

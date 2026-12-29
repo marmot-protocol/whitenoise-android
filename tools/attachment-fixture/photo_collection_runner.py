@@ -1,4 +1,4 @@
-"""Exercise failed photo retry through the production conversation on one disposable emulator."""
+"""Exercise failed collection sends and their retry through the production conversation on one disposable emulator."""
 
 import argparse
 from pathlib import Path
@@ -17,7 +17,21 @@ METHODS = (
     "retriesOnlyTheUnsentPhotoAfterReturning",
     "identifiesAnUnavailableSourceAfterReturning",
     "promptsForPdfConsentAfterClosingTimelineDetails",
+    "sendsEveryOtherFileWhenTwoOfThirteenFail",
 )
+# Turns the emulator's Wi-Fi and mobile data off and on, so it runs only when named with --method.
+NETWORK_METHODS = ("remainingFilesWaitForTheConnection",)
+REJECT_FILES = "/__reject-files/"
+
+
+def rejected_file(server, size):
+    """Number each distinct upload size in arrival order and say whether that file is on the rejected list.
+
+    A client that repeats an upload sends the same size again, so a rejected file stays rejected across its retries.
+    """
+    with server.upload_lock:
+        ordinal = server.upload_sizes.setdefault(size, len(server.upload_sizes) + 1)
+        return ordinal in server.rejected_files
 
 
 class PhotoRecoveryHandler(Handler):
@@ -33,7 +47,17 @@ class PhotoRecoveryHandler(Handler):
                 self.server.remaining_uploads = (
                     None if self.path == "/__allow-uploads" else int(self.path[-1])
                 )
+                self.server.rejected_files = frozenset()
             self.server.upload_ready.set()
+            self.reply(200, {})
+        elif self.path.startswith(REJECT_FILES):
+            numbers = self.path.removeprefix(REJECT_FILES).split(",")
+            if not all(number.isdigit() for number in numbers):
+                self.reply(400, {})
+                return
+            with self.server.upload_lock:
+                self.server.rejected_files = frozenset(int(number) for number in numbers)
+                self.server.upload_sizes = {}
             self.reply(200, {})
         else:
             super().do_POST()
@@ -49,7 +73,8 @@ class PhotoRecoveryHandler(Handler):
                 remaining = self.server.remaining_uploads
                 if remaining is not None and remaining > 0:
                     self.server.remaining_uploads -= 1
-            if remaining == 0:
+            size = self.headers.get("Content-Length", "")
+            if remaining == 0 or rejected_file(self.server, size):
                 self.close_connection = True
                 self.reply(503, {})
                 return
@@ -66,6 +91,8 @@ def instrument(adb, serial, reports, methods):
         blob.upload_ready = threading.Event()
         blob.upload_ready.set()
         blob.remaining_uploads = None
+        blob.rejected_files = frozenset()
+        blob.upload_sizes = {}
         relay = FixtureRelay()
         threads = []
         try:
@@ -94,7 +121,7 @@ def instrument(adb, serial, reports, methods):
             if report.returncode or expected not in report.stdout:
                 lines = set(report.stdout.splitlines())
                 failed = [
-                    method for method in METHODS
+                    method for method in METHODS + NETWORK_METHODS
                     if method in methods and f"Error in {method}({TEST_CLASS}):" in lines
                 ]
                 summary = f"Failed methods: {', '.join(failed)}." if failed else "No named method failure was reported."
@@ -116,7 +143,7 @@ def main():
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--serial", required=True)
     parser.add_argument("--report", required=True, type=Path)
-    parser.add_argument("--method", action="append", choices=METHODS)
+    parser.add_argument("--method", action="append", choices=METHODS + NETWORK_METHODS)
     args = parser.parse_args()
     if (not args.serial.startswith("emulator-")
             or adb_command(args.adb, args.serial, "shell", "getprop", "ro.kernel.qemu").strip() != "1"):

@@ -201,10 +201,10 @@ internal fun collectionChunkId(
 
 /** Why a collection is no longer moving forward on its own. */
 internal enum class CollectionOperationPhase {
-    /** Chunks are being prepared or sent in order. */
+    /** Chunks are being prepared or sent in order; a failed one is set aside and the next goes on. */
     RUNNING,
 
-    /** A failed chunk holds every later chunk until it is retried, skipped or the operation is cancelled. */
+    /** Every chunk still unsent has failed, so the send waits until they are retried, skipped or cancelled. */
     BLOCKED,
 
     /** Restored after the process ended; nothing is sent until the user resumes or discards it. */
@@ -263,9 +263,42 @@ internal data class AttachmentCollectionOperation(
     val settled: Int
         get() = items.count { it.state.isSettled }
 
-    /** The first chunk that is not yet settled; chunks are sent strictly in order. */
+    /**
+     * The chunk to send now: the one already being prepared or uploaded, else the first still planned. Chunks go one
+     * at a time in plan order, a failed one never holds those behind it (#6519), and one queued again for Retry
+     * waits for the chunk in flight.
+     */
     val nextChunk: CollectionChunk?
-        get() = chunks.firstOrNull { !it.state.isSettled }
+        get() {
+            val inFlight = setOf(CollectionChunkState.PREPARING, CollectionChunkState.UPLOADING)
+            return chunks.firstOrNull { it.state in inFlight }
+                ?: chunks.firstOrNull { it.state == CollectionChunkState.PLANNED }
+        }
+
+    /** The unsettled chunk whose queued message carries [token], wherever it stands in the queue. */
+    fun unsentChunk(token: String): CollectionChunk? {
+        val unsent = chunks.filterNot { it.state.isSettled }
+        return unsent.firstOrNull { it.clientToken == token }
+    }
+
+    /** The chunks set aside after a failure, which wait for Retry, Skip or Cancel while the others go on. */
+    val failedChunks: List<CollectionChunk>
+        get() = chunks.filter { it.state == CollectionChunkState.FAILED }
+
+    /** Items a failed chunk still holds, the count a summary names as failed. */
+    val failed: Int
+        get() {
+            val held = failedChunks.flatMapTo(hashSetOf()) { it.itemIds }
+            return items.count { it.id in held && !it.state.isSettled }
+        }
+
+    /** The chunk whose row carries the send's Details: the one being sent, else the first failed one. */
+    val controlChunk: CollectionChunk?
+        get() = nextChunk ?: failedChunks.firstOrNull()
+
+    /** Nothing is left to send, retry, skip or cancel. */
+    val isFinished: Boolean
+        get() = chunks.all { it.state.isSettled }
 
     /** Only accepted originals may be removed. Several shelf occurrences can share one native ID. */
     val pendingDraftFiles: List<CollectionStoredDraft>
@@ -323,9 +356,9 @@ internal data class AttachmentCollectionOperation(
     val phase: CollectionOperationPhase
         get() =
             when {
-                nextChunk == null -> CollectionOperationPhase.FINISHED
+                isFinished -> CollectionOperationPhase.FINISHED
                 paused -> CollectionOperationPhase.PAUSED
-                nextChunk?.state == CollectionChunkState.FAILED -> CollectionOperationPhase.BLOCKED
+                nextChunk == null -> CollectionOperationPhase.BLOCKED
                 else -> CollectionOperationPhase.RUNNING
             }
 }

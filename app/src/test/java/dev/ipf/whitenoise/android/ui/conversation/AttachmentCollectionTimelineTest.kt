@@ -115,16 +115,37 @@ class AttachmentCollectionTimelineTest {
         )
     }
 
-    /** A failed row keeps its recovery controls once matched by its current token. */
+    /** A failed message row is set aside, so the send's controls move on to the file that is going next. */
     @Test
-    fun keepsRecoveryOnAnExistingFailedRowMatchedByItsCurrentToken() {
+    fun aFailedRowMatchedByItsTokenLeavesTheControlsWithTheNextFile() {
         val operation = operation()
         val first = operation.chunks.first().copy(clientToken = "active-token", state = CollectionChunkState.FAILED)
         val failed = operation.copy(chunks = listOf(first, operation.chunks.last()))
         val existing = message("active-token", "existing-row", MessageStatus.Failed)
         val projection = collectionTimeline(listOf(failed), listOf(existing))
         assertEquals(listOf(failed.chunks.last()), projection.pendingRows.map { it.chunk })
-        assertEquals(failed, projection.controlsByRow[existing.presentationId])
+        assertEquals(listOf(true), projection.pendingRows.map { it.showsDetails })
+        assertEquals(emptyMap<String, AttachmentCollectionOperation>(), projection.controlsByRow)
+    }
+
+    /** Once only failed files are left, one summary row closes the send under all of its messages. */
+    @Test
+    fun aSendWithOnlyFailuresLeftEndsInOneSummaryRow() {
+        val operation = operation()
+        val first = operation.chunks.first().copy(clientToken = "active-token", state = CollectionChunkState.FAILED)
+        val ended =
+            operation
+                .copy(chunks = listOf(first, operation.chunks.last()))
+                .withChunkState(operation.chunks.last().id, CollectionChunkState.FAILED, CollectionItemState.FAILED, 1L)
+        val existing = message("active-token", "existing-row", MessageStatus.Failed)
+        val rows = collectionTimeline(listOf(ended), listOf(existing)).pendingRows
+        assertEquals(listOf(false, true), rows.map { it.isSummary })
+        assertEquals(listOf(false, false), rows.map { it.showsDetails })
+        assertEquals("collection:selection:summary", rows.last().key)
+        assertEquals(2, rows.map { it.key }.toSet().size)
+        val sending = operation.withChunkState(first.id, CollectionChunkState.FAILED, CollectionItemState.FAILED, 1L)
+        val stillSending = collectionTimeline(listOf(sending), emptyList()).pendingRows
+        assertEquals(listOf(false, false), stillSending.map { it.isSummary })
     }
 
     /** Optimistic and confirmed rows replace the same placeholder. */
