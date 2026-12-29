@@ -105,6 +105,14 @@
           "INT-010",
           "SET-091"
         ]
+      },
+      {
+        "surface": "Device management and sign-in review stream filters MDK events on IO before waking Main",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceManagementBinding.kt",
+        "anchor": "matches = owner::matchesEvent,",
+        "test_ids": [
+          "SET-064"
+        ]
       }
     ]
   },
