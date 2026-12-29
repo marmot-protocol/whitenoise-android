@@ -10,7 +10,7 @@ internal enum class HtmlReaderError(
     @param:StringRes val message: Int,
     val retryable: Boolean,
 ) {
-    DownloadFailed(R.string.text_attachment_download_failed, retryable = true),
+    DownloadFailed(R.string.media_couldnt_load, retryable = true),
     Unavailable(R.string.document_html_unavailable, retryable = false),
 }
 

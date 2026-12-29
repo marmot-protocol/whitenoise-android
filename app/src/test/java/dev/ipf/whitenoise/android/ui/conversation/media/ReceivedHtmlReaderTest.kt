@@ -33,7 +33,7 @@ class ReceivedHtmlReaderTest {
         show { readForTextReader(AttachmentPlaintext.Bytes(PAGE.toByteArray(), verdict)) }
 
         compose.onNodeWithText(context.getString(R.string.document_html_unavailable)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.text_attachment_download_failed)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.media_couldnt_load)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.document_source)).performClick()
         compose.onNodeWithText(PAGE).assertExists()
     }
@@ -49,11 +49,13 @@ class ReceivedHtmlReaderTest {
         }
 
         compose.onNodeWithText(context.getString(R.string.document_html_unavailable)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.text_attachment_download_failed)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.media_couldnt_load)).assertExists()
         compose.onNodeWithText(context.getString(R.string.retry)).performClick()
         compose.waitForIdle()
         assertEquals(2, loads)
-        compose.onNodeWithText(context.getString(R.string.text_attachment_download_failed)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.media_couldnt_load)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.document_source)).performClick()
+        compose.onNodeWithText(PAGE).assertExists()
     }
 
     /** Content that contradicts its declared type stays closed, without a Retry that could never succeed. */

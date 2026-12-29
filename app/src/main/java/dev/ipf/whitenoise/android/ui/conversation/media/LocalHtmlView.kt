@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
@@ -191,5 +192,6 @@ internal fun LocalHtmlView(
         }
     }
     // A replacement WebView needs a new host: AndroidView never reruns its factory.
-    if (view != null) key(view) { AndroidView(factory = { view }, modifier = modifier) }
+    // A WebView can paint past its bounds until its first full frame, which would cover the viewer's controls.
+    if (view != null) key(view) { AndroidView(factory = { view }, modifier = modifier.clipToBounds()) }
 }

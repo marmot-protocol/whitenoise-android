@@ -112,6 +112,7 @@ class VerifiedAttachmentTest {
             for (match in listOf(AttachmentDeclaredMatchFfi.DIFFERS, AttachmentDeclaredMatchFfi.UNRECOGNIZED)) {
                 assertFalse("$name $match", active.copy(declaredMatch = match).permitsPreview("text/plain"))
             }
+            // MarmotKit reports a script that starts with `#!` as EXECUTABLE, whatever type it declares.
             for (kind in listOf(AttachmentKindFfi.EXECUTABLE, AttachmentKindFfi.APK, AttachmentKindFfi.ZIP)) {
                 assertFalse("$name $kind", active.copy(kind = kind).permitsPreview("text/plain"))
             }
