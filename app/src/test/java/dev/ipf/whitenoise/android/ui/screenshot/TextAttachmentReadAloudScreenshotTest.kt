@@ -20,8 +20,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
@@ -92,6 +94,15 @@ class TextAttachmentReadAloudScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).performClick()
         assertEquals(0, harness.controller.state.value.sentenceIndexWithinMessage)
         assertTrue(harness.controller.state.value.sessionId != session)
+    }
+
+    /** A secondary double-click also seeks inside the full-screen reader's existing session. */
+    @Test fun secondaryDoubleClickSeeksTheExistingReaderSession() {
+        render(plainPreview)
+        val session = harness.controller.state.value.sessionId
+        doubleTap("Second", secondaryMouse = true)
+        assertEquals(1, harness.controller.state.value.sentenceIndexWithinMessage)
+        assertEquals(session, harness.controller.state.value.sessionId)
     }
 
     /** Markdown hits use rendered leaf coordinates rather than raw markup offsets. */
@@ -265,7 +276,10 @@ class TextAttachmentReadAloudScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
-    private fun doubleTap(word: String) {
+    private fun doubleTap(
+        word: String,
+        secondaryMouse: Boolean = false,
+    ) {
         val layouts = mutableListOf<TextLayoutResult>()
         val node = composeRule.onNodeWithText(word, substring = true, useUnmergedTree = true)
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -276,12 +290,22 @@ class TextAttachmentReadAloudScreenshotTest : ShotsComposeV2Test() {
                     layout.layoutInput.text.text
                         .indexOf(word) + 2,
                 ).center
-        node.performTouchInput {
-            down(position)
-            up()
-            advanceEventTime((viewConfiguration.doubleTapMinTimeMillis + viewConfiguration.doubleTapTimeoutMillis) / 2)
-            down(position)
-            up()
+        if (secondaryMouse) {
+            node.performMouseInput {
+                rightClick(position)
+                val tapDelay = (viewConfiguration.doubleTapMinTimeMillis + viewConfiguration.doubleTapTimeoutMillis) / 2
+                advanceEventTime(tapDelay)
+                rightClick(position)
+            }
+        } else {
+            node.performTouchInput {
+                down(position)
+                up()
+                val tapDelay = (viewConfiguration.doubleTapMinTimeMillis + viewConfiguration.doubleTapTimeoutMillis) / 2
+                advanceEventTime(tapDelay)
+                down(position)
+                up()
+            }
         }
         composeRule.waitForIdle()
     }
