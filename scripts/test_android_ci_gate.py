@@ -933,14 +933,14 @@ class AndroidCiGateTest(unittest.TestCase):
                     step,
                 )
             elif step in self.build_contracts:
-                # Single phase writer (tooling, non-schedule) prevents tooling+baseline ReserveCacheError races.
+                # Single phase writer (tooling, non-schedule) prevents tooling+contracts+baseline ReserveCacheError races.
                 self.assertIn(
                     "cache-read-only: ${{ matrix.phase != 'tooling' || github.event_name == 'schedule' || ("
                     + shared
                     + ') }}',
                     step,
                 )
-                # Negative Gradle fixture builds in tooling must not disable Gradle User Home cache cleanup.
+                # Intentional negative Gradle fixtures now run in read-only contracts; keep always-on cache cleanup.
                 self.assertIn('cache-cleanup: always\n', step)
             else:
                 # Both lint flavors write their per-flavor matrix cache on shared-branch pushes; schedule stays read-only.
@@ -1074,15 +1074,27 @@ class AndroidCiGateTest(unittest.TestCase):
                 self.assertNotIn('uses: actions/cache@', workflow_path.read_text())
 
     def test_build_phases(self):
-        """Packaging runs independently, with phase-specific diagnostics."""
+        """Style/tooling, Gradle contract/probe fixtures, and packaging run in parallel phases."""
         matrix = self.build_contracts.split('    steps:', 1)[0]
         self.assertIn(
             """phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'compile-pr' && '["source-style"]' ||""", matrix)
-        self.assertIn("""(github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]'""",
-                      matrix)
+        self.assertIn(
+            """((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling", "contracts"]'""",
+            matrix,
+        )
+        self.assertIn(
+            """(github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "contracts", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "contracts", "baseline"]'""",
+            matrix,
+        )
         self.assertIn('fail-fast: false', self.build_contracts)
         for name, phase in (
             ('Compile (Kotlin)', 'tooling'),
+            ('Prepare MarmotKit API signature', 'contracts'),
+            ('Upload MarmotKit API signature', 'contracts'),
+            ('Verify packaged system labels for every app variant', 'contracts'),
+            ('Verify production signing and bundle task isolation', 'contracts'),
+            ('Type-resolved detekt probes', 'contracts'),
+            ('Verify dependency security resolution fixture', 'contracts'),
             ('Assemble app for Baseline Profile verification', 'baseline'),
             ('Verify packaged Baseline Profile assets', 'baseline'),
         ):
@@ -1223,7 +1235,10 @@ class AndroidCiGateTest(unittest.TestCase):
         tooling = [step for step in self.gradle_steps(self.build_contracts)
                    if "if: matrix.phase == 'tooling'" in step and
                    '- name: Capture dependency-control bootstrap candidates' not in step]
-        self.assertEqual(len(tooling), 4)
+        self.assertEqual(len(tooling), 2)
+        contracts = [step for step in self.gradle_steps(self.build_contracts)
+                     if "if: matrix.phase == 'contracts'" in step]
+        self.assertEqual(len(contracts), 2)
         capture = self.named_step(self.build_contracts, 'Capture dependency-control bootstrap candidates')
         self.assertIn("if: always() && matrix.phase == 'tooling' && github.event_name == 'workflow_dispatch' "
                       "&& (inputs.capture_dependency_inputs || inputs.capture_benchmark_dependency_inputs)", capture)

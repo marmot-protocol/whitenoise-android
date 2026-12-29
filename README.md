@@ -95,8 +95,10 @@ credentials and public build inputs. Existing detekt findings remain frozen in
 With the queue precheck switch unset, ready PRs into `master` run the complete Zapstore unit,
 Roborazzi, coverage and Android lint checks. Play compilation and flavor-sensitive
 unit tests run separately. Both distributions retain Android-test Kotlin
-compilation. Tooling runs ktlint, detekt, signing/security contracts and Baseline
-Profile verification. Legacy drafts defer the heavier ready lanes. Pushes to
+compilation. Build contracts runs ktlint, detekt and dependency submission
+qualification in `tooling`, signing/label/detekt-probe/dependency-resolution
+fixtures in `contracts`, and Baseline Profile verification in `baseline`. Legacy
+drafts defer the heavier ready lanes. Pushes to
 `develop` and `master` and scheduled and manual core runs execute both
 distributions. Separate runners shorten the serial path while repeating setup.
 Compare wall time and summed runner minutes. Local contributors can use
