@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Dictation that records for itself plays one start cue when it starts to listen",
+        "surface": "Dictation plays one start cue when it starts to listen, whoever opened the microphone",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
         "anchor": "internal fun ConversationDictationController.enterListening(",
         "test_ids": [
@@ -20,9 +20,9 @@
         ]
       },
       {
-        "surface": "A speech service that owns the microphone is not followed by a second start sound",
+        "surface": "A request that only finishes recorded audio plays no start cue",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
-        "anchor": "appOwnsCapture = recordsForItself && !finishRequested",
+        "anchor": "playListeningCue(sessionId, microphoneOpened = !finishRequested)",
         "test_ids": [
           "DIC-037"
         ]

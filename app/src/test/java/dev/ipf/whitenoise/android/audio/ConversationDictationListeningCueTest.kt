@@ -9,7 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
-/** The start cue sounds once per dictation, when White Noise's own microphone starts to listen. */
+/** The start cue sounds once per dictation, when its microphone starts to listen, and ends with that capture. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationListeningCueTest : ConversationDictationControllerHarness() {
@@ -63,32 +63,60 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         assertEquals(1, f.platform.listeningCues)
     }
 
-    /**
-     * A speech service that opens the microphone itself gets no cue from the app, which could not keep the sound
-     * out of that service's audio. The dictation listens all the same.
-     */
+    /** A speech service that opens the microphone itself gets the cue too, once, like one that is handed audio. */
     @Test
-    fun speechServiceThatOwnsTheMicrophoneGetsNoCue() {
+    fun speechServiceThatOwnsTheMicrophoneGetsTheCueOnce() {
         val f = fixture(TextFieldValue())
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
 
+        f.platform.listener.onReady()
+        val listening = f.controller.state as ConversationDictationState.Listening
+        f.controller.playListeningCue(listening.sessionId)
+
+        assertEquals(1, f.platform.listeningCues)
+    }
+
+    /** Cancel gives the microphone back, and a cue that still sounds is stopped with it, once. */
+    @Test
+    fun cancelStopsACueThatStillSounds() {
+        val f = recordingFixture()
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.platform.listener.onReady()
+        assertEquals(0, f.platform.listeningCueStops)
+
+        f.controller.cancel()
+        f.scheduler.advanceBy(1_000L)
+
+        assertEquals(1, f.platform.listeningCueStops)
+    }
+
+    /** A dictation that fails right after it began to listen stops its cue as well. */
+    @Test
+    fun failureStopsACueThatStillSounds() {
+        val f = recordingFixture()
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.platform.listener.onReady()
+
+        f.platform.listener.onError(ConversationDictationFailure.Unknown)
+        f.scheduler.advanceBy(1_000L)
+
+        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        assertEquals(1, f.platform.listeningCueStops)
+    }
+
+    /** A restart of the speech service keeps the microphone, so the cue is left to end by itself. */
+    @Test
+    fun speechServiceRestartDoesNotStopTheCue() {
+        val f = recordingFixture()
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.platform.listener.onReady()
+
+        f.platform.listener.onResult("segment")
+        f.scheduler.advanceBy(1_000L)
         f.platform.listener.onReady()
 
         assertTrue(f.controller.state is ConversationDictationState.Listening)
-        assertEquals(0, f.platform.listeningCues)
-    }
-
-    /** The session's one cue is decided at its first ready signal, so nothing later in the session can add one. */
-    @Test
-    fun sessionWithoutACueStaysWithoutOne() {
-        val f = fixture(TextFieldValue())
-        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
-        f.platform.listener.onReady()
-        val listening = f.controller.state as ConversationDictationState.Listening
-
-        f.controller.playListeningCue(listening.sessionId, appOwnsCapture = true)
-
-        assertEquals(0, f.platform.listeningCues)
+        assertEquals(0, f.platform.listeningCueStops)
     }
 
     /** A speech service that cannot be created fails the start without a sound. */
@@ -204,7 +232,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     fun failingCueLeavesTheDictationListening() {
         val platform =
             object : FakePlatform() {
-                override fun playListeningCue(): Boolean = error("no audio output")
+                override fun playListeningCue(): (() -> Unit)? = error("no audio output")
             }
         val f = recordingFixture(platform)
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
@@ -244,12 +272,12 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         assertTrue(controller.continueDictation())
         val promoted = requireNotNull(controller.followUp.pending)
 
-        controller.playListeningCue(promoted.sessionId, appOwnsCapture = true)
+        controller.playListeningCue(promoted.sessionId)
 
         assertEquals(1, platform.listeningCues)
     }
 
-    /** A fixture whose speech service takes the audio White Noise records, the route that gets a cue. */
+    /** A fixture whose speech service takes the audio White Noise records. */
     private fun recordingFixture(platform: FakePlatform = FakePlatform()): Fixture =
         fixture(TextFieldValue(), platform = platform.apply { sessionCallerAudioOwnedOverride = true })
 
@@ -284,10 +312,10 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
 
         override fun followUpCaptureSupported() = true
 
-        /** Counts the cue request and reports it as heard. */
-        override fun playListeningCue(): Boolean {
+        /** Counts the cue request and hands back a stop that does nothing. */
+        override fun playListeningCue(): (() -> Unit)? {
             listeningCues += 1
-            return true
+            return {}
         }
 
         override fun followUpCaptures() =

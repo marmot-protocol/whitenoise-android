@@ -7,8 +7,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -25,15 +29,18 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationBinding
+import dev.ipf.whitenoise.android.audio.gestureSessionId
 import dev.ipf.whitenoise.android.audio.queueDictation
 import dev.ipf.whitenoise.android.audio.requestFreshComposerStart
 import dev.ipf.whitenoise.android.state.dictationFailureLabelResource
+import kotlinx.coroutines.flow.filterNotNull
 
 /**
  * Dictate starts a fresh attempt after safe local settlement, with no recovery decision pop-ups.
  *
- * A tap and a hold both come through here, and each is felt once this composer has a starting or open capture.
- * A disclosure, permission or speech-service prompt that takes over first stays quiet.
+ * A tap is felt as one vibration when the microphone opens for the dictation it asked for. The speech service is
+ * checked first and answers later, so a start that ends at a disclosure, a permission prompt or a refusal is never
+ * felt. A hold comes through here too, and was already felt when it was recognized.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -48,8 +55,8 @@ internal fun rememberComposerDictationAction(
 ): () -> Unit {
     val binding = remember(controller, accountRef, groupIdHex) { ConversationDictationPanelBinding() }
     val currentTranslation = rememberUpdatedState(translation)
-    val haptics = rememberUpdatedState(LocalHapticFeedback.current)
     DisposableEffect(binding) { onDispose(binding::dispose) }
+    val awaited = rememberStartHapticFor(controller, accountRef, groupIdHex)
     // An edit is dictated as spoken, and opening one must not look like a changed choice to a dictation for the draft.
     val translates = editingMessageId == null
     DisposableEffect(binding, translates) {
@@ -79,10 +86,34 @@ internal fun rememberComposerDictationAction(
                 editingMessageId = editingMessageId,
             )
         }
-        if (binding.active && controller.heldCaptureOpenFor(accountRef, groupIdHex)) {
-            haptics.value.performHapticFeedback(HapticFeedbackType.LongPress)
-        }
+        if (binding.active) awaited.value = controller.gestureSessionId
     }
+}
+
+/**
+ * Holds the session the last press in this composer asked for, and vibrates once when its microphone opens.
+ *
+ * A session a hold already made felt, and one that never opens a microphone, give no vibration.
+ */
+@Composable
+private fun rememberStartHapticFor(
+    controller: ConversationDictationController,
+    accountRef: String,
+    groupIdHex: String,
+): MutableState<Long?> {
+    val haptics = rememberUpdatedState(LocalHapticFeedback.current)
+    val awaited = remember(controller, accountRef, groupIdHex) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(awaited) {
+        snapshotFlow { controller.openedCaptureSessionFor(accountRef, groupIdHex).takeIf { it == awaited.value } }
+            .filterNotNull()
+            .collect { session ->
+                awaited.value = null
+                if (controller.claimStartHaptic(session)) {
+                    haptics.value.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            }
+    }
+    return awaited
 }
 
 /** This nonmodal status does not replace the text field, attachments, Send arrow, or IME Send. */

@@ -76,6 +76,10 @@ internal fun interface ConversationDictationAudioPipeWriter {
     ): Int
 }
 
+/** What a production capture reads from: Android's recorder, with the start cue's stretch handed on as silence. */
+internal fun productionCaptureDevice(recorder: AudioRecord): ConversationDictationAudioCaptureDevice =
+    AndroidConversationDictationAudioCaptureDevice(recorder).silentDuringStartCue()
+
 /** Production adapter around Android's microphone recorder. */
 private class AndroidConversationDictationAudioCaptureDevice(
     private val recorder: AudioRecord,
@@ -489,7 +493,7 @@ internal class ConversationDictationCallerAudio internal constructor(
                         )
                     }
                 ConversationDictationCallerAudio(
-                    device = AndroidConversationDictationAudioCaptureDevice(recorder).silentDuringStartCue(),
+                    device = productionCaptureDevice(recorder),
                     buffer = buffer,
                     minSentenceChunkBytes =
                         if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,

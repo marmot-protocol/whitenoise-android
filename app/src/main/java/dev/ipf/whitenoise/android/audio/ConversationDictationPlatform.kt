@@ -243,10 +243,12 @@ internal interface ConversationDictationPlatform {
     }
 
     /**
-     * Says with a short sound that the microphone White Noise opened is listening, and returns whether it sounded.
-     * It returns at once, and the audio captured while the sound lasts is handed on as silence.
+     * Plays the short sound that says dictation is listening, and returns the way to stop it.
+     *
+     * It returns at once, and audio the app captures while the sound lasts is handed on as silence. Null means
+     * nothing was played: the ringer mode silences it, a screen reader is speaking, or another cue still sounds.
      */
-    fun playListeningCue(): Boolean = false
+    fun playListeningCue(): (() -> Unit)? = null
 
     /** Creates one recognition generation whose callbacks are owned by [listener]. */
     fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession

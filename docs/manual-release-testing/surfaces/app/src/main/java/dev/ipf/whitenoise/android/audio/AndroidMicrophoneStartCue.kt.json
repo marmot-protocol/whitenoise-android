@@ -8,8 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
         "anchor": ".setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)",
         "test_ids": [
-          "DIC-037",
-          "MED-130"
+          "DIC-037"
         ]
       },
       {
@@ -21,11 +20,19 @@
         ]
       },
       {
-        "surface": "No start cue while microphone access is off",
+        "surface": "A start cue that comes too late or whose dictation ended never sounds",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
+        "anchor": "fun mayStart(): Boolean",
+        "test_ids": [
+          "DIC-037"
+        ]
+      },
+      {
+        "surface": "No start cue plays while microphone access is turned off",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
         "anchor": "audioManager.isMicrophoneMute -> \"microphone_muted\"",
         "test_ids": [
-          "MED-130"
+          "DIC-037"
         ]
       }
     ]

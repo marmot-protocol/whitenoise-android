@@ -285,10 +285,13 @@ open class ConversationDictationControllerHarness {
         /** How many start cues the controller asked this platform to play. */
         var listeningCues = 0
 
-        /** Counts the cue request and reports it as heard. */
-        override fun playListeningCue(): Boolean {
+        /** How many times the controller stopped a cue it had started. */
+        var listeningCueStops = 0
+
+        /** Counts the cue request and hands back a stop that is counted too. */
+        override fun playListeningCue(): (() -> Unit)? {
             listeningCues += 1
-            return true
+            return { listeningCueStops += 1 }
         }
 
         /** Simulates a platform that cannot even start the question, such as a recognizer refusal. */

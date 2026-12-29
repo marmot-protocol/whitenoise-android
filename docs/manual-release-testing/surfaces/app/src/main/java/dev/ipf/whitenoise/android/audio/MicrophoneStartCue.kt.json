@@ -8,8 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/MicrophoneStartCue.kt",
         "anchor": "fun pcm16(): ShortArray",
         "test_ids": [
-          "DIC-037",
-          "MED-130"
+          "DIC-037"
         ]
       },
       {

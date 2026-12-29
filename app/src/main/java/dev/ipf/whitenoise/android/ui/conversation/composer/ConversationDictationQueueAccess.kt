@@ -1,10 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import dev.ipf.whitenoise.android.audio.ConversationDictationComposerPhase
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.canQueueDictation
 import dev.ipf.whitenoise.android.audio.followUpRecordingFor
+import dev.ipf.whitenoise.android.audio.gestureSessionId
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 
 /**
@@ -55,6 +58,36 @@ internal fun ConversationDictationController?.composerToolbarOpen(
     accountRef: String?,
     groupIdHex: String?,
 ): Boolean = this == null || !blocksNewRequest || queuesFromComposer(accountRef, groupIdHex)
+
+/**
+ * The session whose microphone is open for this chat, live or waiting its turn, or null.
+ *
+ * Checking the speech service, a disclosure and a permission prompt all come before the microphone opens, so a
+ * start they stop never shows here.
+ */
+internal fun ConversationDictationController.openedCaptureSessionFor(
+    accountRef: String,
+    groupIdHex: String,
+): Long? {
+    val session = gestureSessionId ?: return null
+    val here = followUpRecordingFor(accountRef, groupIdHex) || isOwnedBy(accountRef, groupIdHex)
+    return session.takeIf { here && ownsMicrophone && microphone.captureSessionId == it }
+}
+
+/** Claims the one start vibration of [sessionId], false for no session or one that was already felt. */
+internal fun ConversationDictationController.claimStartHaptic(sessionId: Long?): Boolean {
+    val session = sessionId ?: return false
+    return microphone.claimStartHaptic(session)
+}
+
+/** Vibrates for a recognized hold, and marks its session felt so the start action adds no second vibration. */
+internal fun ConversationDictationController.holdFelt(
+    sessionId: Long?,
+    haptics: HapticFeedback,
+) {
+    claimStartHaptic(sessionId)
+    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+}
 
 /** A held Dictate gesture keeps the recording it opened in this chat, live or still waiting its turn. */
 internal fun ConversationDictationController.heldCaptureOpenFor(

@@ -8,20 +8,9 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** The short sound that tells the person the microphone is listening. */
-internal interface MicrophoneStartCue {
-    /** Whether [sound] would be heard now: false in silent or vibrate mode and while a screen reader speaks. */
-    fun audibleNow(): Boolean
-
-    /**
-     * Plays the cue and returns when it has left the speaker, about a fifth of a second later, so never call it on
-     * Main. False means nothing was played.
-     */
-    fun sound(): Boolean
-}
-
 /**
- * The cue itself: an original 80 ms tone, synthesized here, so no recording or third-party sample ships.
+ * The short sound that tells the person dictation is listening: an original 80 ms tone, synthesized here, so no
+ * recording or third-party sample ships.
  *
  * It is 880 Hz with a second partial at 1760 Hz a fifth as strong, under a 6 ms raised-cosine attack, a 30 ms
  * exponential decay and a 15 ms raised-cosine release, scaled to a peak of 0.3 of full scale (about -10 dBFS).
@@ -109,7 +98,10 @@ internal class MicrophoneStartCueWindow {
     }
 
     companion object {
-        /** No cue takes this long, so a player that never reports back cannot silence a whole dictation. */
+        /**
+         * No cue takes this long, so a player that never reports back cannot silence a whole dictation. The player
+         * keeps its own limits inside this one, so a cue that does sound is always covered to its end.
+         */
         const val LONGEST_MILLIS = 1_000L
         const val INPUT_DELAY_ALLOWANCE_MILLIS = 50L
         private const val MILLIS_PER_SECOND = 1_000L

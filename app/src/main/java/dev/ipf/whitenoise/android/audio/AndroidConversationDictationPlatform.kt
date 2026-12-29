@@ -74,7 +74,7 @@ internal class AndroidConversationDictationPlatform(
     private val startCue by lazy { AndroidMicrophoneStartCue.shared(context) }
 
     /** Starts the shared cue from its own thread, while this platform's capture is handed on as silence. */
-    override fun playListeningCue(): Boolean = startCue.soundWhileCaptureIsSilenced()
+    override fun playListeningCue(): (() -> Unit)? = startCue.start()
 
     /** Starts a new gesture, so a recognizer that an earlier one checked but never used is released. */
     override fun beginCaptureSession() {

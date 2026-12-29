@@ -10,14 +10,6 @@
         "test_ids": [
           "MED-008"
         ]
-      },
-      {
-        "surface": "Voice note start cue plays once its recorder has started",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/VoiceRecordingController.kt",
-        "anchor": "r.startAnnounced { startRequests.isCurrent(generation) }",
-        "test_ids": [
-          "MED-130"
-        ]
       }
     ]
   },

@@ -29,6 +29,12 @@ internal class ConversationDictationMicrophoneLease(
     /** The newest session that was told, with the start cue, that its microphone is listening. */
     private var cuedSessionId = 0L
 
+    /** Stops that session's cue if it still sounds, null once it was stopped or when none was played. */
+    private var stopListeningCue: (() -> Unit)? = null
+
+    /** The newest session whose start was felt as a vibration. */
+    private var feltSessionId = 0L
+
     /**
      * Claims the one start cue of [sessionId], false when it or a later session already had one.
      *
@@ -38,6 +44,23 @@ internal class ConversationDictationMicrophoneLease(
     fun claimListeningCue(sessionId: Long): Boolean {
         if (sessionId <= cuedSessionId) return false
         cuedSessionId = sessionId
+        return true
+    }
+
+    /** Keeps the way to [stop] the cue just started for the claimed session, so [finish] can end it. */
+    fun listeningCueStarted(stop: (() -> Unit)?) {
+        stopListeningCue = stop
+    }
+
+    /**
+     * Claims the one start vibration of [sessionId], false when it or a later session already had one.
+     *
+     * A hold is felt when it is recognized and a tap when its microphone opens, and both ask here, so no start is
+     * felt twice.
+     */
+    fun claimStartHaptic(sessionId: Long): Boolean {
+        if (sessionId <= feltSessionId) return false
+        feltSessionId = sessionId
         return true
     }
 
@@ -54,8 +77,17 @@ internal class ConversationDictationMicrophoneLease(
         return true
     }
 
+    /** Stops the cue of [sessionId] if it still sounds, so it never sounds on after its capture gave way. */
+    private fun endListeningCue(sessionId: Long) {
+        if (sessionId != cuedSessionId) return
+        val stop = stopListeningCue ?: return
+        stopListeningCue = null
+        runCatching(stop)
+    }
+
     /** Restores only playback that [sessionId] interrupted and releases its microphone, at most once. */
     fun finish(sessionId: Long) {
+        endListeningCue(sessionId)
         if (!playbackInterrupted || captureSessionId != sessionId) return
         playbackInterrupted = false
         captureSessionId = null

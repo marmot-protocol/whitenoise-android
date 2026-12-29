@@ -30,12 +30,6 @@ internal interface VoiceRecordingSession {
     /** Begins capture or reports the preparation failure to the caller. */
     fun start()
 
-    /**
-     * Tells the person the microphone is live, once, after [start] returned and while the take is still wanted.
-     * It may block for the length of the cue. A failed or cancelled start never gets here.
-     */
-    fun announceStarted() {}
-
     /** Finalizes captured audio, returning null when no usable payload can be produced. */
     fun stop(): VoiceRecordingResult?
 
@@ -49,40 +43,6 @@ internal interface VoiceRecordingSession {
     fun resume() {}
 }
 
-/**
- * Starts capture and, when [stillWanted] says the take was not cancelled meanwhile, announces it.
- *
- * Both run on the recorder's thread, so nothing can use the recorder between its start and its cue.
- */
-internal fun VoiceRecordingSession.startAnnounced(stillWanted: () -> Boolean) {
-    start()
-    if (stillWanted()) announceStarted()
-}
-
-/**
- * Plays the start cue while a recorder that is already capturing writes nothing, so the cue cannot be heard in the
- * take, and returns for how many nanoseconds capture was held.
- *
- * The microphone is open by now, which is what the cue says. [pause] holds the encoder before the sound is asked
- * for, and [resume] releases it when [MicrophoneStartCue.sound] returns, which is when the tone has left the
- * speaker. A cue nobody would hear, as in silent mode, holds nothing, and a recorder that cannot be held gets no
- * cue.
- */
-internal fun MicrophoneStartCue.soundWithCaptureHeld(
-    pause: () -> Unit,
-    resume: () -> Unit,
-    nanoTime: () -> Long = System::nanoTime,
-): Long {
-    if (!audibleNow() || runCatching(pause).isFailure) return 0L
-    val heldAtNanos = nanoTime()
-    try {
-        sound()
-    } finally {
-        resume()
-    }
-    return nanoTime() - heldAtNanos
-}
-
 internal data class VoiceRecordingResult(
     val file: File,
     val durationMs: Long,
@@ -92,7 +52,6 @@ internal class VoiceRecorder(
     private val context: Context,
     private val outputFile: File,
     private val bitrateBps: Int = DEFAULT_BITRATE_BPS,
-    private val startCue: MicrophoneStartCue = AndroidMicrophoneStartCue.shared(context),
 ) : VoiceRecordingSession {
     private var recorder: MediaRecorder? = null
     private var startedAtNanos: Long = 0L
@@ -162,15 +121,6 @@ internal class VoiceRecorder(
             runCatching { outputFile.delete() }
             throw t
         }
-    }
-
-    /**
-     * Plays the start cue with the encoder held, and leaves the held stretch out of the take's length. A recorder
-     * Android already silenced is not listening, so it is not announced.
-     */
-    override fun announceStarted() {
-        val r = recorder?.takeUnless { captureInterrupted } ?: return
-        startedAtNanos += startCue.soundWithCaptureHeld(r::pause, r::resume)
     }
 
     /**

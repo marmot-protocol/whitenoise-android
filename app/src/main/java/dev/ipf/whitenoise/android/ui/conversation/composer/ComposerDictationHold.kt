@@ -159,8 +159,8 @@ internal fun dictationHoldGesture(
                     consumeUntilUp(down.id)
                     return@awaitEachGesture
                 }
-                // The start action already gave the haptic for the capture this hold opened.
                 val session = controller.gestureSessionId
+                controller.holdFelt(session, haptics)
                 state.begin(bounds)
                 try {
                     while (true) {
