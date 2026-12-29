@@ -109,7 +109,7 @@ internal fun StickerSheet(
                     StickerBrowserPage(
                         library = library,
                         onFailure = reportFailure,
-                        onOpen = { page = StickerSheetPage.Detail(it) },
+                        onOpen = { if (terminal.opensPackFrom(page)) page = StickerSheetPage.Detail(it) },
                         onBack = back,
                         onClose = close,
                     )
@@ -130,6 +130,10 @@ internal fun StickerSheet(
         }
     }
 }
+
+/** Whether a pack may still open. The lookup of a pasted link can end after Back or Close, before [page] is gone. */
+private fun dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion.opensPackFrom(page: StickerSheetPage): Boolean =
+    acceptsPendingResult && page == StickerSheetPage.Browser
 
 /**
  * Reports sticker failures for [account]. A pack change can outlive its sheet, so one that fails after the

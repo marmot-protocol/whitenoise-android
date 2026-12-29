@@ -13,8 +13,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import dev.ipf.marmotkit.StickerAssetFfi
 import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerPackFfi
@@ -28,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -44,6 +47,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** Back in the sticker sheet's own window goes back through its pages before it closes the sheet. */
 @RunWith(RobolectricTestRunner::class)
@@ -55,11 +60,20 @@ class StickerSheetBackTest {
 
     private var open by mutableStateOf(true)
     private val authorLookup = CountDownLatch(1)
+    private val linkAsked = CountDownLatch(1)
+    private val linkLookup = CountDownLatch(1)
+
+    /** Runs the pack lookups one after another, so a later task here knows an earlier one has finished. */
+    private val transfers = Executors.newSingleThreadExecutor()
     private lateinit var state: WhiteNoiseAppState
 
     /** Lets a lookup that a failed test left waiting finish. */
     @After
-    fun releaseAuthorLookup() = authorLookup.countDown()
+    fun releaseLookups() {
+        authorLookup.countDown()
+        linkLookup.countDown()
+        transfers.shutdown()
+    }
 
     /** Back goes from a pack to the browser, to the picker, and then closes the sheet. */
     @Test
@@ -116,6 +130,36 @@ class StickerSheetBackTest {
         assertBrowserWithoutProfile()
     }
 
+    /** A pasted link opens its pack while the browser is still open. */
+    @Test
+    fun aPackLinkOpensItsPack() {
+        openBrowser()
+        openPackLink()
+
+        finishPackLink()
+
+        awaitMain { shows(PACK) }
+    }
+
+    /** Back drops a pasted link whose pack is found before the next frame takes the browser away. */
+    @Test
+    fun backDropsAPackLinkBeforeTheNextFrame() {
+        openBrowser()
+        openPackLink()
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.runOnUiThread { pressBackNow() }
+        finishPackLink()
+        composeRule.mainClock.scheduler.runCurrent()
+        assertTrue("the browser is already gone", shows(BROWSER))
+        composeRule.mainClock.autoAdvance = true
+
+        awaitMain { !shows(BROWSER) }
+        composeRule.waitForIdle()
+        assertTrue("the picker is gone", shows(BROWSE))
+        assertTrue("the pack opened after Back", !shows(PACK))
+    }
+
     /** Closing the sheet drops a lookup that finishes while the sheet still slides away. */
     @Test
     fun closingDropsAnAuthorLookupWhileTheSheetHides() {
@@ -123,11 +167,7 @@ class StickerSheetBackTest {
         val lookup = tapAuthor()
         composeRule.mainClock.autoAdvance = false
 
-        composeRule
-            .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
-            .performSemanticsAction(SemanticsActions.Dismiss)
-        composeRule.mainClock.advanceTimeBy(HIDE_START_MS)
-        assertTrue("the sheet already closed", open)
+        startClosing()
         finish(lookup)
         composeRule.mainClock.scheduler.runCurrent()
         assertTrue("the lookup closed the sheet", open)
@@ -135,6 +175,33 @@ class StickerSheetBackTest {
 
         awaitMain { !open }
         assertNull(state.pendingProfileNpub)
+    }
+
+    /** Closing also drops a pasted link whose pack is found while the sheet still slides away. */
+    @Test
+    fun closingDropsAPackLinkWhileTheSheetHides() {
+        openBrowser()
+        openPackLink()
+        composeRule.mainClock.autoAdvance = false
+
+        startClosing()
+        finishPackLink()
+        composeRule.mainClock.scheduler.runCurrent()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertTrue("the sheet already closed", open)
+        assertTrue("the pack opened in a closing sheet", !shows(PACK))
+        composeRule.mainClock.autoAdvance = true
+
+        awaitMain { !open }
+    }
+
+    /** Closes the sheet and stops while it still slides away. */
+    private fun startClosing() {
+        composeRule
+            .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        composeRule.mainClock.advanceTimeBy(HIDE_START_MS)
+        assertTrue("the sheet already closed", open)
     }
 
     /** Taps the pack's author and joins the lookup that is now waiting. */
@@ -151,6 +218,21 @@ class StickerSheetBackTest {
         assertEquals(AUTHOR_NPUB, runBlocking { withTimeout(WAIT_MS) { lookup.await() } })
     }
 
+    /** Pastes a pack link in the browser and leaves its lookup waiting. */
+    private fun openPackLink() {
+        composeRule.onNodeWithTag(LINK_TOGGLE).performClick()
+        composeRule.onNodeWithTag(LINK_FIELD).performTextInput(LINK)
+        composeRule.onNodeWithTag(LINK_FIELD).performImeAction()
+        composeRule.waitForIdle()
+        assertTrue("the lookup did not start", linkAsked.await(WAIT_MS, TimeUnit.MILLISECONDS))
+    }
+
+    /** Lets the link's lookup finish. Its result is queued for the sheet once a later task has run. */
+    private fun finishPackLink() {
+        linkLookup.countDown()
+        transfers.submit {}.get(WAIT_MS, TimeUnit.MILLISECONDS)
+    }
+
     /** The sheet is still open on the browser and no profile was asked for. */
     private fun assertBrowserWithoutProfile() {
         assertTrue("the sheet closed", open)
@@ -158,19 +240,29 @@ class StickerSheetBackTest {
         assertNull(state.pendingProfileNpub)
     }
 
-    /** Opens the sheet from a conversation pane and goes through the pack browser to its only pack. */
+    /** Opens the sheet and goes through the pack browser to its only pack. */
     private fun openPackPage() {
+        openBrowser()
+        composeRule.onNode(hasText(TITLE)).performClick()
+        awaitMain { shows(PACK) }
+    }
+
+    /** Opens the sheet from a conversation pane and goes to the pack browser with its only pack. */
+    private fun openBrowser() {
         state =
             appState(
-                native { name, args ->
-                    when (name) {
-                        "stickerPacks" -> if (args[1] == false) listOf(PACK_ROW) else emptyList<StickerPackFfi>()
-                        "syncStickerPacks" -> Unit
-                        "npub" -> AUTHOR_NPUB.also { authorLookup.await() }
-                        "fetchStickerAsset" -> StickerAssetFfi(STICKER, ByteArray(0))
-                        else -> throw UnsupportedOperationException("Unused native test call: $name")
-                    }
-                },
+                marmotTransferDispatcher = transfers.asCoroutineDispatcher(),
+                native =
+                    native { name, args ->
+                        when (name) {
+                            "stickerPacks" -> if (args[1] == false) listOf(PACK_ROW) else emptyList<StickerPackFfi>()
+                            "syncStickerPacks" -> Unit
+                            "npub" -> AUTHOR_NPUB.also { authorLookup.await() }
+                            "fetchStickerPack" -> if (args[1] == LINK) linkedPack() else error("Not on the relays")
+                            "fetchStickerAsset" -> StickerAssetFfi(STICKER, ByteArray(0))
+                            else -> throw UnsupportedOperationException("Unused native test call: $name")
+                        }
+                    },
             )
         val conversation = runBlocking { controller(state) }
         composeRule.setContent {
@@ -184,8 +276,13 @@ class StickerSheetBackTest {
         awaitMain { conversation.stickerLibrary.hasLoadedInstalled }
         composeRule.onNodeWithTag(BROWSE).performClick()
         awaitMain { shows(BROWSER) && scrollsToPack() }
-        composeRule.onNode(hasText(TITLE)).performClick()
-        awaitMain { shows(PACK) }
+    }
+
+    /** The pack behind [LINK], once the test lets its lookup finish. */
+    private fun linkedPack(): StickerPackFfi {
+        linkAsked.countDown()
+        linkLookup.await()
+        return PACK_ROW
     }
 
     /** Presses Back in the sheet's window, where the system sends it. */
@@ -220,6 +317,9 @@ class StickerSheetBackTest {
         const val AUTHOR = "sticker.pack.author"
         const val AUTHOR_NPUB = "npub1author"
         const val TITLE = "Office cats"
+        const val LINK_TOGGLE = "sticker.link.toggle"
+        const val LINK_FIELD = "sticker.link"
+        const val LINK = "naddr1cats"
         val AUTHOR_HEX = "cd".repeat(32)
         val COORDINATE = "30031:$AUTHOR_HEX:cats"
         val STICKER =
