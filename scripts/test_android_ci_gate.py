@@ -84,7 +84,10 @@ class AndroidCiGateTest(unittest.TestCase):
         names = re.findall(r'^      - name: (.+)$', self.tooling_contracts, re.MULTILINE)
         check_name = 'Check touched-function KDoc and English sentence case'
         enforce_name = 'Fail on touched-function KDoc or English sentence case'
-        self.assertEqual(names[:2], ['Checkout', check_name])
+        self.assertEqual(
+            names[:4],
+            ['Checkout', 'Clean workspace before checkout retry', 'Checkout (retry)', check_name],
+        )
         self.assertEqual(names[-1], enforce_name)
         check = self.named_step(self.tooling_contracts, check_name)
         self.assertIn('        id: process_checks\n', check)
@@ -465,12 +468,15 @@ class AndroidCiGateTest(unittest.TestCase):
                 self.assertNotIn('-Pwhitenoise.ktlintChangedFilesFile=', res.stdout, config_path)
 
     def test_unit_deadline_reserves_early_failure_artifact_upload(self):
-        self.assertIn('timeout-minutes: 40', self.tests_job)
-        anchor = self.named_step(self.tests_job, 'Reserve unit-test diagnostics and upload time')
-        self.assertIn('time.monotonic() + 28 * 60', anchor)
-        self.assertLess(self.tests_job.index('      - name: Reserve unit-test'),
-                        self.tests_job.index('      - name: Checkout'))
+        """Unit tests start their 27-minute deadline inside the step with outer headroom for checkout retry."""
+        self.assertIn('timeout-minutes: 48', self.tests_job)
+        self.assertNotIn('Reserve unit-test diagnostics and upload time', self.tests_job)
         unit = self.named_step(self.tests_job, 'Unit tests')
+        self.assertIn('timeout-minutes: 30', unit)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', unit)
+        self.assertIn('time.monotonic() + 27 * 60', unit)
+        self.assertLess(unit.index('UNIT_TEST_DEADLINE_MONOTONIC='),
+                        unit.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', unit)
         self.assertIn('--no-daemon', unit)
         self.assertNotIn('continue-on-error', unit)
@@ -487,18 +493,18 @@ class AndroidCiGateTest(unittest.TestCase):
                         self.tests_job.index('      - name: Upload reports'))
 
     def test_lint_deadline_leaves_diagnostics_before_each_event_timeout(self):
-        """Nightly test-source lint gets its own budget; every lint stops early enough to upload dumps."""
+        """Nightly test-source lint gets its own budget; every lint starts its deadline inside the step."""
         nightly = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
         header = self.static_analysis.split('    steps:', 1)[0]
-        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 90 || 50 }}}}', header)
-        anchor = self.named_step(self.static_analysis, 'Reserve lint diagnostics and upload time')
-        self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 85 || 45 }}}}', anchor)
-        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', anchor)
-        self.assertIn('>> "$GITHUB_ENV"', anchor)
-        self.assertLess(self.static_analysis.index('      - name: Reserve lint'),
-                        self.static_analysis.index('      - name: Checkout'))
+        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 102 || 62 }}}}', header)
+        self.assertNotIn('Reserve lint diagnostics and upload time', self.static_analysis)
         lint = self.named_step(self.static_analysis, 'Android lint')
+        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 88 || 48 }}}}', lint)
         self.assertIn(f'LINT_TEST_SOURCES: ${{{{ {nightly[1:-1]} }}}}', lint)
+        self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 85 || 45 }}}}', lint)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', lint)
+        self.assertLess(lint.index('UNIT_TEST_DEADLINE_MONOTONIC='),
+                        lint.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', lint)
         self.assertIn('--max-workers=1', lint)
         self.assertIn('-Pkotlin.compiler.execution.strategy=in-process', lint)
@@ -508,12 +514,72 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('-Didea.max.intellisense.filesize=8192', lint)
         upload = self.named_step(self.static_analysis, 'Upload reports')
         self.assertIn('        if: failure()\n', upload)
+        self.assertIn('timeout-minutes: 3', upload)
         self.assertIn('app/build/reports/', upload)
 
     def test_compile_deadline_reserves_early_failure_artifact_upload(self):
         """Test-source compilation starts its full 25-minute deadline inside the compile step with outer headroom."""
         self.assertNotIn('Reserve compile diagnostics and upload time', self.compile_tests)
-        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
+        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 56 || 42", self.compile_tests)
+
+    def test_checkouts_bound_fetch_time_and_retry_cleanly(self):
+        """Every Android CI checkout bounds fetch stalls to 5 minutes and retries once on a clean workspace."""
+        jobs_section = self.workflow.split('\njobs:\n', 1)[1]
+        job_names = re.findall(r'^  ([a-z][a-z-]*):\n', jobs_section, re.MULTILINE)
+        checked_jobs = []
+        cleanup_script = None
+        for job_name in job_names:
+            job = self.job_block(self.workflow, job_name)
+            if 'actions/checkout@' not in job:
+                continue
+            checked_jobs.append(job_name)
+            steps_body = job.split('    steps:\n', 1)[1]
+            raw_steps = re.split(r'(?m)(?=^      - )', steps_body)
+            steps = [step for step in raw_steps if step.startswith('      - ')]
+            checkout_indices = [idx for idx, step in enumerate(steps) if 'uses: actions/checkout@' in step]
+            self.assertEqual(len(checkout_indices), 2, f'{job_name} should have attempt + retry checkout')
+            first_idx, retry_idx = checkout_indices
+            self.assertEqual(retry_idx, first_idx + 2, f'{job_name} should clean workspace between checkouts')
+            first, clean, retry = steps[first_idx], steps[first_idx + 1], steps[retry_idx]
+            self.assertIn('      - name: Checkout\n', first, job_name)
+            self.assertIn('        id: checkout\n', first, job_name)
+            self.assertIn('        continue-on-error: true\n', first, job_name)
+            self.assertIn('        timeout-minutes: 5\n', first, job_name)
+            self.assertIn('      - name: Clean workspace before checkout retry\n', clean, job_name)
+            self.assertIn("        if: steps.checkout.outcome == 'failure'\n", clean, job_name)
+            self.assertNotIn('continue-on-error', clean, job_name)
+            self.assertIn('      - name: Checkout (retry)\n', retry, job_name)
+            self.assertIn("        if: steps.checkout.outcome == 'failure'\n", retry, job_name)
+            self.assertIn('        timeout-minutes: 5\n', retry, job_name)
+            self.assertNotIn('continue-on-error', retry, job_name)
+            first_tail = '\n'.join(
+                line for line in first.split('        uses: ', 1)[1].splitlines()
+                if line.strip() and not line.lstrip().startswith('#')
+            )
+            retry_tail = '\n'.join(
+                line for line in retry.split('        uses: ', 1)[1].splitlines()
+                if line.strip() and not line.lstrip().startswith('#')
+            )
+            self.assertEqual(retry_tail, first_tail, job_name)
+            self.assertIn('persist-credentials: false', first_tail, job_name)
+            cleanup_script = textwrap.dedent(clean.split('        run: |\n', 1)[1])
+        self.assertEqual(len(checked_jobs), 10)
+        # Execute the real cleanup step on a workspace with .git/index.lock and read-only paths.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git_dir = root / '.git'
+            git_dir.mkdir()
+            (git_dir / 'index.lock').write_text('stale')
+            locked_dir = root / 'ro-dir'
+            locked_dir.mkdir()
+            locked_file = locked_dir / 'pack.idx'
+            locked_file.write_text('partial')
+            locked_file.chmod(0o444)
+            locked_dir.chmod(0o555)
+            res = subprocess.run(['bash', '-euo', 'pipefail', '-c', cleanup_script],
+                                 cwd=root, capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(list(root.iterdir()), [])
         step = self.named_step(self.compile_tests, 'Compile main and test source sets')
         self.assertIn('timeout-minutes: 28', step)
         self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', step)
@@ -816,7 +882,8 @@ class AndroidCiGateTest(unittest.TestCase):
         steps = re.findall(r'^      - name: (.+)$', self.changes, re.MULTILINE)
         classify = 'Classify complete PR diff'
         lookup = 'Look for a verified result on identical content'
-        self.assertEqual(steps, ['Checkout', 'Read current full-CI override', classify, lookup,
+        self.assertEqual(steps, ['Checkout', 'Clean workspace before checkout retry', 'Checkout (retry)',
+                                 'Read current full-CI override', classify, lookup,
                                  'Require Stable MarmotKit on master',
                                  'Verify Stable promotions on develop',
                                  'Test conservative CI classification'])
@@ -1610,7 +1677,7 @@ class AndroidCiGateTest(unittest.TestCase):
                 bad[job]['result'] = 'skipped'
                 self.assertNotEqual(self.run_gate(bad, draft=draft).returncode, 0, job)
         self.assertIn('timeout-minutes: 30', self.named_step(self.tests_job, 'Unit tests'))
-        self.assertIn('timeout-minutes: 40', self.tests_job)
+        self.assertIn('timeout-minutes: 48', self.tests_job)
 
     def test_full_core_allows_only_explicit_supplemental_deferral(self):
         for event in ('pull_request', 'merge_group', 'push'):
@@ -1813,7 +1880,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('--no-daemon', step)
         self.assertNotIn('assemble', step)
         self.assertIn('timeout-minutes: 28', step)
-        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 51 || 38", self.compile_tests)
+        self.assertIn("needs.changes.outputs.full_matrix != 'true' && 56 || 42", self.compile_tests)
         checkout = self.named_step(self.compile_tests, 'Checkout')
         self.assertIn('fetch-depth: 2', checkout)
         changes_checkout = self.named_step(self.changes, 'Checkout')
@@ -1970,7 +2037,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('app/build/outputs/roborazzi/', upload)
         # A registry gap fails the precheck: coverage compares the shards' union, without Kover.
         steps = re.findall(r'^      - name: (.+)$', self.coverage, re.MULTILINE)
-        ungated = {'Checkout', 'Download shard golden comparison evidence',
+        ungated = {'Checkout', 'Clean workspace before checkout retry', 'Checkout (retry)',
+                   'Download shard golden comparison evidence',
                    'Require every committed screenshot golden to be compared',
                    'Upload coverage report', 'Upload Gradle timing reports'}
         self.assertLess(ungated, set(steps))

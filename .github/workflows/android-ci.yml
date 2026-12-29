@@ -78,7 +78,7 @@ jobs:
       issues: read
     name: Classify complete PR changes
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
       supplemental_campaigns: ${{ steps.classify.outputs.supplemental_campaigns }}
@@ -94,6 +94,26 @@ jobs:
       lint_writer: ${{ steps.reuse.outputs.lint_writer }}
     steps:
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
@@ -205,9 +225,28 @@ jobs:
     if: needs.changes.outputs.reuse != 'tree'
     name: Validate tooling and documentation contracts
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
@@ -497,9 +536,28 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.ci_mode != 'compile-pr'
     name: Verify real ZSP v2 publishing contract
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -533,7 +591,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse != 'tree'
     name: Build contracts (${{ matrix.phase }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -543,6 +601,25 @@ jobs:
         phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'compile-pr' && '["source-style"]' || ((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling"]' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "baseline"]')) }}
     steps:
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -1063,6 +1140,24 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -1161,7 +1256,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
     name: Compile test sources (${{ matrix.flavor }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 51 || 38 }}
+    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 56 || 42 }}
     strategy:
       # Isolate each distribution's compiler lifetime and keep both diagnostics.
       fail-fast: false
@@ -1169,6 +1264,25 @@ jobs:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.ci_mode == 'legacy-pr' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
@@ -1355,8 +1469,8 @@ jobs:
     # A full lint analysis without a cache hit runs 20 to 25 minutes, so 30 left no room for a slow runner.
     # Nightly and manual runs also lint test sources. Their analysis took 30 to 40 minutes on the last
     # passing nights (2026-11-23 and 12-05), and both flavors hit 45 minutes every night from 12-06 to 12-16.
-    # Each limit adds 5 minutes to the lint budget below for runner setup, thread dumps and the upload.
-    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 90 || 50 }}
+    # Each limit adds headroom above the lint step budget for bounded checkout retry, setup, thread dumps and upload.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 102 || 62 }}
     strategy:
       # Lint each distribution while build-contracts runs the shared style checks.
       # PRs lint Zapstore only; secondary-variant compiles Play.
@@ -1364,16 +1478,25 @@ jobs:
       matrix:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
-      # Stop lint 5 minutes before the job timeout so a slow or stuck analysis fails with Gradle
-      # thread dumps in the uploaded reports instead of being cancelled with nothing to read.
-      - name: Reserve lint diagnostics and upload time
-        shell: bash
-        env:
-          LINT_BUDGET_MINUTES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 85 || 45 }}
-        run: |
-          python3 -c 'import os, time; print("UNIT_TEST_DEADLINE_MONOTONIC=" + str(time.monotonic() + int(os.environ["LINT_BUDGET_MINUTES"]) * 60))' >> "$GITHUB_ENV"
-
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -1420,13 +1543,18 @@ jobs:
       # lint tasks, switch to G1GC with a 10 GiB heap and 512 MiB CodeCache, and keep cold-cache
       # Kotlin compilation in-process so no 4 GiB Kotlin daemon coexists on the 16 GiB runner.
       - name: Android lint
+        # Keep the full lint budget after bounded checkout/setup, with 3 minutes of step headroom for thread dumps and cleanup.
+        timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 88 || 48 }}
         env:
           LINT_TEST_SOURCES: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          LINT_BUDGET_MINUTES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 85 || 45 }}
         run: |
           lint_scope=()
           if [[ "$LINT_TEST_SOURCES" != true ]]; then
             lint_scope+=(-Pwhitenoise.lintMainSourcesOnly=true)
           fi
+          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import os, time; print(time.monotonic() + int(os.environ["LINT_BUDGET_MINUTES"]) * 60)')"
+          export UNIT_TEST_DEADLINE_MONOTONIC
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
             ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" \
               --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
@@ -1436,6 +1564,7 @@ jobs:
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports
         if: failure()
+        timeout-minutes: 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-ci-reports-static-analysis-${{ matrix.flavor }}
@@ -1487,7 +1616,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.ci_mode != 'compile-pr'
     name: Unit tests and screenshots (${{ matrix.flavor }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 48
     env:
       # Two test forks leave room for Gradle on 16 GiB hosted runners.
       ORG_GRADLE_PROJECT_ciTestForks: '2'
@@ -1501,14 +1630,27 @@ jobs:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
         shard: [0, 1, 2, 3, 4, 5]
     steps:
-      # Include setup time and let the supervisor dump threads and clean up before the 30-minute step limit.
-      - name: Reserve unit-test diagnostics and upload time
-        shell: bash
-        run: |
-          python3 -c 'import time; print("UNIT_TEST_DEADLINE_MONOTONIC=" + str(time.monotonic() + 28 * 60))' >> "$GITHUB_ENV"
-
       # Depth 2 keeps the PR merge's base parent, which the precheck diffs against.
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
@@ -1582,12 +1724,15 @@ jobs:
       # run's summary stays the coverage evidence: the whole-class run would also compare a
       # golden whose method the registry lacks.
       - name: Unit tests
+        # Keep the full 27-minute test budget after bounded checkout/setup, with 3 minutes of step headroom for thread dumps and cleanup.
         timeout-minutes: 30
         id: unit_tests
         env:
           CI_PRECHECK: ${{ needs.changes.outputs.precheck }}
           PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
         run: |
+          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import time; print(time.monotonic() + 27 * 60)')"
+          export UNIT_TEST_DEADLINE_MONOTONIC
           extra_tasks=()
           test_filters=()
           touched_filters=()
@@ -1624,7 +1769,7 @@ jobs:
           fi
 
       # Upload before later gates: a timed-out child must not lose its actual PNGs.
-      # Hard runner/job cancellation remains best effort; keep the 40-minute job cap.
+      # Hard runner/job cancellation remains best effort; keep the 48-minute job cap.
       - name: Upload reports
         if: always()
         timeout-minutes: 3
@@ -1732,9 +1877,27 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.ci_mode != 'compile-pr'
     name: Screenshot ownership and coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -1869,9 +2032,27 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && github.event_name == 'pull_request' && needs.changes.outputs.ci_mode == 'legacy-pr' && !github.event.pull_request.draft
     name: Compile and flavor-check Play
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - name: Checkout
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Clean workspace before checkout retry
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          chmod -R u+w . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+
+      - name: Checkout (retry)
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
