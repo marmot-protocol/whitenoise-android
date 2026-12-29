@@ -25,13 +25,15 @@ internal fun ConversationDictationController.enterListening(
  *
  * A session keeps its id through every restart of the speech service, and a recording that waited keeps it when
  * its turn comes, so only the first call of a session can sound. The cue is stopped when that session gives the
- * microphone back. A cue that cannot be played changes nothing else.
+ * microphone back. A cue that cannot be played changes nothing else. The same moment is what a tap's vibration
+ * waits for.
  */
 internal fun ConversationDictationController.playListeningCue(
     sessionId: Long,
     microphoneOpened: Boolean = true,
 ) {
     if (!microphone.claimListeningCue(sessionId)) return
+    if (microphoneOpened) microphone.listening(sessionId)
     val stop = if (microphoneOpened) runCatching { platform.playListeningCue() }.getOrNull() else null
     microphone.listeningCueStarted(stop)
     conversationDictationDiagnostic("event=listening_cue played=${stop != null} microphone_opened=$microphoneOpened")

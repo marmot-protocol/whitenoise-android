@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness
+import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.audio.gestureSessionId
@@ -20,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Tapping Dictate is felt once, when the microphone opens for it, and a hold is not felt a second time.
+ * Tapping Dictate is felt once, when its dictation starts to listen, and a hold is not felt a second time.
  *
  * The speech service is checked first and answers later, as on a phone, so every case sees the tap return while
  * that check is still open.
@@ -33,9 +34,12 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
 
     private val haptics = mutableListOf<HapticFeedbackType>()
 
-    /** A tap is not felt while the speech service is being checked, and is felt once when the microphone opens. */
+    /**
+     * A tap is not felt while the speech service is being checked, nor when the app has its microphone lease, and
+     * is felt once when the speech service reports that it listens.
+     */
     @Test
-    fun tapIsFeltWhenTheMicrophoneOpens() {
+    fun tapIsFeltWhenDictationStartsToListen() {
         val platform = LatePlatform()
         val f = fixture(TextFieldValue(), platform = platform)
         val dictate = dictateAction(f)
@@ -49,7 +53,32 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
         composeRule.waitForIdle()
 
         assertTrue(f.controller.state is ConversationDictationState.Starting)
+        assertEquals("the microphone lease alone is not felt", emptyList<HapticFeedbackType>(), haptics)
+
+        composeRule.runOnIdle { platform.listener.onReady() }
+        composeRule.waitForIdle()
+
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
         assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
+    }
+
+    /** A speech service that refuses after the app took its microphone lease never opened it, so nothing is felt. */
+    @Test
+    fun startTheSpeechServiceRefusesIsNotFelt() {
+        val platform = LatePlatform()
+        val f = fixture(TextFieldValue(), platform = platform)
+        val dictate = dictateAction(f)
+
+        composeRule.runOnIdle { dictate() }
+        composeRule.runOnIdle { platform.answer() }
+        composeRule.waitForIdle()
+        assertTrue(f.controller.state is ConversationDictationState.Starting)
+
+        composeRule.runOnIdle { platform.listener.onError(ConversationDictationFailure.Unknown) }
+        composeRule.waitForIdle()
+
+        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        assertEquals(emptyList<HapticFeedbackType>(), haptics)
     }
 
     /** A start that ends at the microphone permission prompt after the late answer is never felt. */
@@ -97,9 +126,9 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
         assertEquals(emptyList<HapticFeedbackType>(), haptics)
     }
 
-    /** A hold is felt when it is recognized, and the microphone that opens for it later adds no second vibration. */
+    /** A hold is felt when it is recognized, and the dictation that listens for it later adds no second vibration. */
     @Test
-    fun holdIsFeltOnceAlthoughItsMicrophoneOpensLater() {
+    fun holdIsFeltOnceAlthoughItListensLater() {
         val platform = LatePlatform()
         val f = fixture(TextFieldValue(), platform = platform)
         val dictate = dictateAction(f)
@@ -109,9 +138,10 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
             f.controller.holdFelt(f.controller.gestureSessionId, recordingHaptics)
         }
         composeRule.runOnIdle { platform.answer() }
+        composeRule.runOnIdle { platform.listener.onReady() }
         composeRule.waitForIdle()
 
-        assertTrue(f.controller.state is ConversationDictationState.Starting)
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
         assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
     }
 

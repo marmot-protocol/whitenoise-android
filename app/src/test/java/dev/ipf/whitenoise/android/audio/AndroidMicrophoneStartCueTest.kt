@@ -50,9 +50,8 @@ class AndroidMicrophoneStartCueTest {
             elapsedRealtime = { now },
             background = queued::addLast,
             tone = { samples, run ->
-                sounded += samples
                 runs += run
-                whileSounding()
+                if (run.startIfAllowed(play = { sounded += samples }, cutOff = {})) whileSounding()
             },
         )
 
@@ -86,14 +85,17 @@ class AndroidMicrophoneStartCueTest {
         assertEquals(MicrophoneStartCueTone.pcm16().toList(), sounded.single().toList())
     }
 
-    /** Capture is silenced from the request until the tone is over, also when the output thread starts a bit late. */
+    /**
+     * Capture is silenced from the moment the tone starts until it is over. What was recorded while the cue still
+     * waited for its thread is kept.
+     */
     @Test
-    fun captureStaysSilencedUntilTheCueIsOver() {
+    fun captureIsSilencedFromTheTonesStartUntilItIsOver() {
         assertNotNull(cue.start())
 
-        // The background thread starts 200 ms late, inside the bound. Every read meanwhile is silence.
+        // The background thread starts 200 ms late, inside the bound. A read before that keeps its samples.
         now = 1_200L
-        assertEquals(1_600, silencedOfAReadEndingAt(1_200L))
+        assertEquals(0, silencedOfAReadEndingAt(1_200L))
 
         queued.removeFirst().run()
 
@@ -103,15 +105,20 @@ class AndroidMicrophoneStartCueTest {
         assertEquals(0, silencedOfAReadEndingAt(1_600L))
     }
 
-    /** A cue whose thread comes too late is dropped: it plays nothing and gives the capture back at once. */
+    /**
+     * A cue whose thread comes too late is dropped: it plays nothing, and no sample recorded while it waited or
+     * after it was dropped is replaced with silence.
+     */
     @Test
     fun cueThatCannotStartInTimeIsDropped() {
         assertNotNull(cue.start())
 
         now = 1_000L + AndroidMicrophoneStartCue.START_BOUND_MILLIS + 1L
+        assertEquals("a read before the overdue task ran", 0, silencedOfAReadEndingAt(now))
         queued.removeFirst().run()
 
         assertTrue(sounded.isEmpty())
+        assertEquals(0, silencedOfAReadEndingAt(now))
         assertEquals(0, silencedOfAReadEndingAt(now + 200L))
         assertNotNull("the next cue can play", cue.start())
     }
@@ -158,13 +165,27 @@ class AndroidMicrophoneStartCueTest {
     /** A tone that takes time to build may no longer start once the bound has passed. */
     @Test
     fun runRefusesAStartAfterTheBound() {
-        val run = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        val run = MicrophoneStartCueRun(startByMillis = 1_250L, elapsedRealtime = { now })
 
         assertTrue(run.mayStart())
         now = 1_251L
 
         assertTrue(!run.mayStart())
         assertTrue("it was not stopped, only late", !run.stopped())
+    }
+
+    /** The final start refuses a cue whose bound has passed, and a later stop finds nothing to cut off. */
+    @Test
+    fun finalStartRefusesACueAfterTheBound() {
+        val events = mutableListOf<String>()
+        val run = MicrophoneStartCueRun(startByMillis = 1_250L, elapsedRealtime = { now }) { events += "silenced" }
+        now = 1_251L
+
+        assertFalse(run.startIfAllowed(play = { events += "played" }, cutOff = { events += "cut off" }))
+        run.stop()
+
+        assertTrue(events.isEmpty())
+        assertFalse(run.started())
     }
 
     /**
@@ -185,7 +206,7 @@ class AndroidMicrophoneStartCueTest {
     /** A stopped cue refuses the final start: nothing is played and nothing is kept to cut off. */
     @Test
     fun stoppedRunRefusesTheFinalStart() {
-        val run = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        val run = MicrophoneStartCueRun(startByMillis = 1_250L, elapsedRealtime = { now })
         val events = mutableListOf<String>()
 
         run.stop()
@@ -200,7 +221,7 @@ class AndroidMicrophoneStartCueTest {
      */
     @Test
     fun stopDuringTheFinalStartCutsTheToneOffBeforeItReturns() {
-        val run = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        val run = MicrophoneStartCueRun(startByMillis = 1_250L, elapsedRealtime = { now })
         val events = Collections.synchronizedList(mutableListOf<String>())
         val starting = CountDownLatch(1)
         val stopper =
@@ -234,13 +255,13 @@ class AndroidMicrophoneStartCueTest {
     @Test
     fun stopCutsASoundingToneOffOnceAndNothingAfterItEnded() {
         var cuts = 0
-        val sounding = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        val sounding = MicrophoneStartCueRun(startByMillis = 1_250L, elapsedRealtime = { now })
         assertTrue(sounding.startIfAllowed(play = {}, cutOff = { cuts += 1 }))
         sounding.stop()
         sounding.stop()
         assertEquals(1, cuts)
 
-        val ended = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        val ended = MicrophoneStartCueRun(startByMillis = 1_250L, elapsedRealtime = { now })
         assertTrue(ended.startIfAllowed(play = {}, cutOff = { cuts += 1 }))
         ended.ended()
         ended.stop()
@@ -250,9 +271,8 @@ class AndroidMicrophoneStartCueTest {
     /** Until the mixer has taken the whole tone nothing counts as presented, whatever the output reports. */
     @Test
     fun toneTheMixerHasNotTakenIsNotPresented() {
-        val output = output(headFrames = TONE_FRAMES - 1L, stampFrame = TONE_FRAMES.toLong(), playedForMillis = 900L)
-
-        assertFalse(presented(output))
+        assertFalse(presented(output(stampFrame = TONE_FRAMES.toLong(), sinceMixerTookAllMillis = null)))
+        assertFalse(presented(output(stampFrame = null, sinceMixerTookAllMillis = null)))
     }
 
     /**
@@ -276,20 +296,18 @@ class AndroidMicrophoneStartCueTest {
     }
 
     /**
-     * An output that gives no timestamp is given the tone's length plus the wait its route is assumed to need,
-     * short for the phone's speaker and long for a route that is not known.
+     * An output that gives no timestamp is given the wait its route is assumed to need, counted from the moment the
+     * mixer took the last frame: short for the phone's speaker and long for a route that is not known.
      */
     @Test
     fun outputWithoutATimestampIsGivenItsRoutesLatency() {
         val local = fallbackPresentationLatencyMs(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         val unknown = fallbackPresentationLatencyMs(null)
-        val tone = MicrophoneStartCueTone.DURATION_MILLIS
 
-        assertFalse(presented(output(stampFrame = null, playedForMillis = tone + local - 1L), local))
-        assertTrue(presented(output(stampFrame = null, playedForMillis = tone + local), local))
-        assertFalse(presented(output(stampFrame = null, playedForMillis = tone + local), unknown))
-        assertTrue(presented(output(stampFrame = null, playedForMillis = tone + unknown), unknown))
-        assertTrue("the longest wait fits the player's limit", tone + unknown < PLAYBACK_LIMIT_MILLIS)
+        assertFalse(presented(output(stampFrame = null, sinceMixerTookAllMillis = local - 1L), local))
+        assertTrue(presented(output(stampFrame = null, sinceMixerTookAllMillis = local), local))
+        assertFalse(presented(output(stampFrame = null, sinceMixerTookAllMillis = local), unknown))
+        assertTrue(presented(output(stampFrame = null, sinceMixerTookAllMillis = unknown), unknown))
     }
 
     /** A cue asked for while another still sounds is dropped. */
@@ -444,13 +462,12 @@ class AndroidMicrophoneStartCueTest {
         return AndroidMicrophoneStartCue.presented(output, TONE_FRAMES, rate, routeLatencyMillis)
     }
 
-    /** An output report whose mixer has taken the whole tone unless [headFrames] says otherwise. */
+    /** An output report whose mixer has just taken the whole tone unless [sinceMixerTookAllMillis] says otherwise. */
     private fun output(
         stampFrame: Long?,
-        headFrames: Long = TONE_FRAMES.toLong(),
+        sinceMixerTookAllMillis: Long? = 0L,
         nowNanos: Long = STAMP,
-        playedForMillis: Long = 0L,
-    ) = MicrophoneStartCueOutput(headFrames, stampFrame, STAMP, nowNanos, playedForMillis)
+    ) = MicrophoneStartCueOutput(sinceMixerTookAllMillis, stampFrame, STAMP, nowNanos)
 
     /** How many samples of a 100 ms read that ends at [readEndMillis] the capture window silences. */
     private fun silencedOfAReadEndingAt(readEndMillis: Long): Int {
@@ -481,6 +498,5 @@ class AndroidMicrophoneStartCueTest {
         const val STAMP = 5_000_000_000L
         const val WAIT_MILLIS = 5_000L
         const val WAIT_NANOS = 5_000_000_000L
-        const val PLAYBACK_LIMIT_MILLIS = AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS
     }
 }

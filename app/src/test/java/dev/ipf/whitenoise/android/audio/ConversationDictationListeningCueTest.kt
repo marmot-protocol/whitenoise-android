@@ -203,6 +203,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
 
         assertTrue(f.controller.state is ConversationDictationState.Listening)
         assertEquals(0, f.platform.listeningCues)
+        assertEquals("no microphone opened, so no tap is felt", 0L, f.controller.microphone.listeningSessionId)
         f.controller.finishRequested = false
         f.controller.enterListening(starting.sessionId, starting.target, readyAtElapsedMillis = 0L)
         assertEquals("the session's cue stays decided", 0, f.platform.listeningCues)
@@ -251,6 +252,8 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         assertTrue(controller.continueDictation())
 
         assertEquals(1, platform.listeningCues)
+        val listening = controller.microphone.listeningSessionId
+        assertEquals("the tap's vibration follows it", controller.gestureSessionId, listening)
     }
 
     /** A waiting recording whose microphone does not open is dropped without a sound. */
@@ -262,6 +265,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         controller.continueDictation()
 
         assertEquals(0, platform.listeningCues)
+        assertEquals("nothing listens, so no tap is felt", 0L, controller.microphone.listeningSessionId)
     }
 
     /** A waiting recording keeps its session when it is promoted, so listening again plays nothing more. */

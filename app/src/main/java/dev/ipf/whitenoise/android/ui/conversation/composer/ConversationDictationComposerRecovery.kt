@@ -38,9 +38,9 @@ import kotlinx.coroutines.flow.filterNotNull
 /**
  * Dictate starts a fresh attempt after safe local settlement, with no recovery decision pop-ups.
  *
- * A tap is felt as one vibration when the microphone opens for the dictation it asked for. The speech service is
- * checked first and answers later, so a start that ends at a disclosure, a permission prompt or a refusal is never
- * felt. A hold comes through here too, and was already felt when it was recognized.
+ * A tap is felt as one vibration when the dictation it asked for starts to listen. The speech service is checked
+ * first and answers later, and it can still refuse after that, so a start that ends at a disclosure, a permission
+ * prompt or a refusal is never felt. A hold comes through here too, and was already felt when it was recognized.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -91,9 +91,9 @@ internal fun rememberComposerDictationAction(
 }
 
 /**
- * Holds the session the last press in this composer asked for, and vibrates once when its microphone opens.
+ * Holds the session the last press in this composer asked for, and vibrates once when it starts to listen.
  *
- * A session a hold already made felt, and one that never opens a microphone, give no vibration.
+ * A session a hold already made felt, and one that never comes to listen, give no vibration.
  */
 @Composable
 private fun rememberStartHapticFor(

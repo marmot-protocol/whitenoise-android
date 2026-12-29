@@ -25,8 +25,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class MicrophoneStartCueRun(
     private val startByMillis: Long,
     private val elapsedRealtime: () -> Long,
+    private val onStart: () -> Unit = {},
 ) {
     private var stopped = false
+    private var started = false
     private var cutOff: (() -> Unit)? = null
 
     /**
@@ -47,11 +49,16 @@ internal class MicrophoneStartCueRun(
     @Synchronized
     fun mayStart(): Boolean = !stopped && elapsedRealtime() <= startByMillis
 
+    /** Whether the tone was started, which is when the capture began to be silenced for it. */
+    @Synchronized
+    fun started(): Boolean = started
+
     /**
      * Starts the tone with [play] if the cue may still start, and keeps [cutOff] for a later [stop].
      *
-     * A [stop] that arrives meanwhile waits for this to return and then cuts the tone off, so no stop can fall
-     * between the decision and the start. False means the cue was dropped and nothing was played.
+     * The capture is silenced from this moment only, so a cue that is dropped has taken nothing from the
+     * recording. A [stop] that arrives meanwhile waits for this to return and then cuts the tone off, so no stop
+     * can fall between the decision and the start. False means the cue was dropped and nothing was played.
      */
     @Synchronized
     fun startIfAllowed(
@@ -59,6 +66,8 @@ internal class MicrophoneStartCueRun(
         cutOff: () -> Unit,
     ): Boolean {
         if (!mayStart()) return false
+        onStart()
+        started = true
         play()
         this.cutOff = cutOff
         return true
@@ -71,13 +80,17 @@ internal class MicrophoneStartCueRun(
     }
 }
 
-/** What an output said about a playing tone at one moment. A null [stampFrame] means it gave no timestamp. */
+/**
+ * What an output said about a playing tone at one moment.
+ *
+ * A null [sinceMixerTookAllMillis] means the mixer has not taken the whole tone yet, and a null [stampFrame] means
+ * the output gave no timestamp.
+ */
 internal data class MicrophoneStartCueOutput(
-    val headFrames: Long,
+    val sinceMixerTookAllMillis: Long?,
     val stampFrame: Long?,
     val stampNanos: Long,
     val nowNanos: Long,
-    val playedForMillis: Long,
 )
 
 /**
@@ -109,31 +122,30 @@ internal class AndroidMicrophoneStartCue(
      * Starts the cue for a caller on Main and returns at once with the way to stop it. Null means nothing will be
      * played.
      *
-     * Dictation that records for itself goes on capturing, so its samples are silenced from this moment until the
-     * cue is over.
+     * Dictation that records for itself goes on capturing, so its samples are silenced from the moment the tone
+     * is started until the cue is over. A cue that is dropped before that silences nothing.
      */
     fun start(): (() -> Unit)? {
         if (!claim()) return null
-        val askedAt = elapsedRealtime()
-        val run = MicrophoneStartCueRun(askedAt + START_BOUND_MILLIS, elapsedRealtime)
-        window.open(askedAt)
+        val startBy = elapsedRealtime() + START_BOUND_MILLIS
+        val run = MicrophoneStartCueRun(startBy, elapsedRealtime) { window.open(elapsedRealtime()) }
         val queued =
             runCatching {
                 background.execute {
                     try {
                         if (run.mayStart()) runCatching { tone(samples, run) } else logDropped()
                     } finally {
-                        end()
+                        end(run)
                     }
                 }
             }
-        if (queued.isFailure) end()
+        if (queued.isFailure) end(run)
         return run::stop.takeIf { queued.isSuccess }
     }
 
-    /** Ends the capture stretch before another cue may start, so a new stretch is never cut short by this one. */
-    private fun end() {
-        window.close(elapsedRealtime())
+    /** Ends the capture stretch [run] opened before another cue may start, so no new stretch is cut short. */
+    private fun end(run: MicrophoneStartCueRun) {
+        if (run.started()) window.close(elapsedRealtime())
         sounding.set(false)
     }
 
@@ -200,7 +212,6 @@ internal class AndroidMicrophoneStartCue(
         internal const val OUTPUT_TAIL_MILLIS = 120L
 
         private const val NANOS_PER_SECOND = 1_000_000_000L
-        private const val MILLIS_PER_SECOND = 1_000L
 
         /** One daemon thread, so a dictation's cue never builds or waits for a track on Main. */
         private fun cueThread(): Executor =
@@ -245,8 +256,11 @@ internal class AndroidMicrophoneStartCue(
                 val playingAt = SystemClock.elapsedRealtime()
                 val giveUpAt = playingAt + PLAYBACK_LIMIT_MILLIS
                 val routeLatency = fallbackPresentationLatencyMs(runCatching { track.routedDevice?.type }.getOrNull())
+                var mixerTookAllAt: Long? = null
                 while (!run.stopped() && SystemClock.elapsedRealtime() < giveUpAt) {
-                    val output = track.output(SystemClock.elapsedRealtime() - playingAt)
+                    val now = SystemClock.elapsedRealtime()
+                    if (mixerTookAllAt == null && track.playbackHeadPosition >= samples.size) mixerTookAllAt = now
+                    val output = track.output(mixerTookAllAt?.let { now - it })
                     if (presented(output, samples.size, track.sampleRate, routeLatency)) break
                     Thread.sleep(PLAYBACK_POLL_MILLIS)
                 }
@@ -262,16 +276,15 @@ internal class AndroidMicrophoneStartCue(
             }
         }
 
-        /** Reads what the output says now about a tone that has played for [playedForMillis]. */
-        private fun AudioTrack.output(playedForMillis: Long): MicrophoneStartCueOutput {
+        /** Reads what the output says now about a tone the mixer took all of [sinceMixerTookAllMillis] ago. */
+        private fun AudioTrack.output(sinceMixerTookAllMillis: Long?): MicrophoneStartCueOutput {
             val stamp = AudioTimestamp()
             val stamped = getTimestamp(stamp)
             return MicrophoneStartCueOutput(
-                headFrames = playbackHeadPosition.toLong(),
+                sinceMixerTookAllMillis = sinceMixerTookAllMillis,
                 stampFrame = stamp.framePosition.takeIf { stamped },
                 stampNanos = stamp.nanoTime,
                 nowNanos = System.nanoTime(),
-                playedForMillis = playedForMillis,
             )
         }
 
@@ -280,8 +293,8 @@ internal class AndroidMicrophoneStartCue(
          *
          * The mixer must have taken them all first. Then the output's own timestamp decides: it says which frame is
          * presented when, also when that moment is still ahead, and the frame presented now follows from it at the
-         * sample rate. An output that gives no timestamp is given the tone's length plus [routeLatencyMillis],
-         * the wait this app assumes for such a route.
+         * sample rate. An output that gives no timestamp is given [routeLatencyMillis] from the moment the mixer
+         * took the last frame, the wait this app assumes for such a route.
          */
         internal fun presented(
             output: MicrophoneStartCueOutput,
@@ -289,10 +302,8 @@ internal class AndroidMicrophoneStartCue(
             sampleRateHz: Int,
             routeLatencyMillis: Long,
         ): Boolean {
-            if (output.headFrames < frames) return false
-            val stampFrame =
-                output.stampFrame
-                    ?: return output.playedForMillis >= frames * MILLIS_PER_SECOND / sampleRateHz + routeLatencyMillis
+            val sinceMixerTookAll = output.sinceMixerTookAllMillis ?: return false
+            val stampFrame = output.stampFrame ?: return sinceMixerTookAll >= routeLatencyMillis
             val sinceStampNanos = output.nowNanos - output.stampNanos
             return stampFrame + sinceStampNanos * sampleRateHz / NANOS_PER_SECOND >= frames
         }

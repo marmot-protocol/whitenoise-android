@@ -32,6 +32,13 @@ internal class ConversationDictationMicrophoneLease(
     /** Stops that session's cue if it still sounds, null once it was stopped or when none was played. */
     private var stopListeningCue: (() -> Unit)? = null
 
+    /**
+     * The newest session whose microphone is known to listen: its speech service reported ready, or its waiting
+     * recording started. Observable, so the tap's vibration can follow it.
+     */
+    var listeningSessionId by mutableStateOf(0L)
+        private set
+
     /** The newest session whose start was felt as a vibration. */
     private var feltSessionId = 0L
 
@@ -50,6 +57,11 @@ internal class ConversationDictationMicrophoneLease(
     /** Keeps the way to [stop] the cue just started for the claimed session, so [finish] can end it. */
     fun listeningCueStarted(stop: (() -> Unit)?) {
         stopListeningCue = stop
+    }
+
+    /** Records that the microphone of [sessionId] listens. An older session never replaces a newer one. */
+    fun listening(sessionId: Long) {
+        if (sessionId > listeningSessionId) listeningSessionId = sessionId
     }
 
     /**

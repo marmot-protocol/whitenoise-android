@@ -60,10 +60,10 @@ internal fun ConversationDictationController?.composerToolbarOpen(
 ): Boolean = this == null || !blocksNewRequest || queuesFromComposer(accountRef, groupIdHex)
 
 /**
- * The session whose microphone is open for this chat, live or waiting its turn, or null.
+ * The session whose microphone listens for this chat, live or waiting its turn, or null.
  *
- * Checking the speech service, a disclosure and a permission prompt all come before the microphone opens, so a
- * start they stop never shows here.
+ * A session shows here once its speech service reported ready, or once its waiting recording started. A start
+ * that a provider check, a disclosure, a permission prompt or the speech service itself stops never does.
  */
 internal fun ConversationDictationController.openedCaptureSessionFor(
     accountRef: String,
@@ -71,7 +71,7 @@ internal fun ConversationDictationController.openedCaptureSessionFor(
 ): Long? {
     val session = gestureSessionId ?: return null
     val here = followUpRecordingFor(accountRef, groupIdHex) || isOwnedBy(accountRef, groupIdHex)
-    return session.takeIf { here && ownsMicrophone && microphone.captureSessionId == it }
+    return session.takeIf { here && microphone.listeningSessionId == it }
 }
 
 /** Claims the one start vibration of [sessionId], false for no session or one that was already felt. */

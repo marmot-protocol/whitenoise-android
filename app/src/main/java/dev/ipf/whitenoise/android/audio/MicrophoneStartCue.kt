@@ -54,8 +54,8 @@ internal object MicrophoneStartCueTone {
  *
  * Dictation that records for itself keeps capturing while the cue sounds, so the samples of this stretch are
  * replaced with silence. The cue then is neither speech for the silence timers nor audio for the speech service.
- * The stretch starts when the cue is asked for and ends when its player says the sound is over, so a slow start of
- * the output lengthens it instead of letting the tone through.
+ * The stretch starts when the tone is started and ends when its player says the sound is over, so an output that
+ * plays late lengthens it instead of letting the tone through, and a cue that is dropped takes nothing.
  */
 internal class MicrophoneStartCueWindow {
     @Volatile
