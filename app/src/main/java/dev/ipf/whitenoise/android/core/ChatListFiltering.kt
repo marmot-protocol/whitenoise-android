@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.core
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.chatMemberNameCached
 import java.util.Locale
 
 internal fun localeInvariantFold(value: String): String = value.lowercase(Locale.ROOT)
@@ -150,59 +149,46 @@ internal fun projectChatListSearchSections(
     // The prototype hides plain chat rows while a sender / date / content
     // filter is active: the matching messages are listed as message results.
     messageOnly: Boolean = false,
-): ChatListSearchSections<ChatListItem> =
-    projectChatListSearchSections(
-        index = ChatListSearchIndex({ source }, appState, titleCopy, messageCopy),
-        rawQuery = rawQuery,
-        folderChatIds = folderChatIds,
-        messageOnly = messageOnly,
-    )
+): ChatListSearchSections<ChatListItem> {
+    val titles = AccountChatTitles(appState, appState.activeAccountRef, appState.runtimeGeneration, titleCopy)
+    val index = ChatListSearchIndex({ source }, titles, messageCopy)
+    return projectChatListSearchSections(index, rawQuery, folderChatIds, messageOnly).also {
+        index.requestMissingNames()
+    }
+}
 
 /**
  * The chats one search looks through and the text a query compares for each: its shown title, last message and
  * description. Preparing that text costs far more than matching a query, so a caller keeps the index while the user
  * types and replaces it when the chats, profiles or language change. An empty query never asks for the text.
  *
- * A chat named after a person whose name is not known yet keeps a stand-in title. Each query asks for such names again,
- * within the profile cooldown, and a name that arrives changes the profiles and so replaces the index.
+ * A chat named after a person whose name is not known yet keeps a stand-in title. Preparing the text requests nothing,
+ * so it can run on a worker: the caller asks for such names after each query with [requestMissingNames]. A name that
+ * arrives changes the profiles and so replaces the index.
  */
 internal class ChatListSearchIndex(
     chats: () -> List<ChatListItem>,
-    private val appState: WhiteNoiseAppState,
-    private val titleCopy: GroupTitleCopy,
+    private val titles: AccountChatTitles,
     private val messageCopy: MessageTextCopy,
 ) {
     val source: List<ChatListItem> by lazy(initializer = chats)
 
-    /** The people whose name a title needs but nothing knows yet. */
-    private val unnamed = mutableSetOf<String>()
-
-    private val prepared: List<ChatListSearchCandidate<ChatListItem>> by lazy {
+    /** Every chat of [source] with its text, prepared by the first query that needs it. */
+    val candidates: List<ChatListSearchCandidate<ChatListItem>> by lazy {
         source.map { item ->
             ChatListSearchCandidate(
                 value = item,
                 groupIdHex = item.group.groupIdHex,
                 nostrGroupIdHex = item.group.nostrGroupIdHex,
-                displayTitle = chatListItemTitle(item, appState::contactNickname, ::memberTitle, titleCopy),
+                displayTitle = titles.title(item),
                 previewText = item.projectedPreviewText(copy = messageCopy, empty = ""),
                 description = item.group.description,
             )
         }
     }
 
-    /** The prepared chats for one more query, after asking again for the names still missing. */
-    fun candidates(): List<ChatListSearchCandidate<ChatListItem>> {
-        val chats = prepared
-        unnamed.forEach(appState::chatMemberTitle)
-        return chats
-    }
-
-    /** The name of [accountIdHex], or its stand-in when the name still has to be asked for again. */
-    private fun memberTitle(accountIdHex: String): String {
-        val name = appState.contactNickname(accountIdHex) ?: appState.profiles.chatMemberNameCached(accountIdHex)
-        if (name == null) unnamed += accountIdHex
-        return appState.chatMemberTitle(accountIdHex)
-    }
+    /** Asks for the names the titles still miss, unless their account is no longer current. Main thread only. */
+    fun requestMissingNames() = titles.requestMissingNames()
 }
 
 /** Projects the chats of [index] into the search sections for one query. */
@@ -225,7 +211,7 @@ internal fun projectChatListSearchSections(
     }
 
     return projectChatListSearchCandidates(
-        candidates = index.candidates(),
+        candidates = index.candidates,
         rawQuery = rawQuery,
         folderChatIds = folderChatIds,
         messageOnly = messageOnly,

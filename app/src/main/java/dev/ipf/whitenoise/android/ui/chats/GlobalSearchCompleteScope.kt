@@ -11,13 +11,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
+import dev.ipf.whitenoise.android.core.AccountChatTitles
 import dev.ipf.whitenoise.android.core.ChatListSearchIndex
 import dev.ipf.whitenoise.android.core.ChatListSearchSections
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.memberCandidateIds
 import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.core.unreadNeedsMembers
@@ -327,15 +327,23 @@ private fun rememberResolvedScope(
                 // A late result for a fence that has moved on is dropped; a failed refresh withdraws the old scope.
                 if (fence == currentFence) value = ResolvedScope(fence, snapshot, status)
             }
+            val titles = fence.chatTitles(appState, titleCopy)
             val status =
                 runCatchingCancellable {
                     CompleteScopeRows(appState, controller, owner, snapshot, items + archived, attempted)
-                        .resolve(titleCopy, fence, smartFolderFacts) { publish(GlobalSearchScopeStatus.Pending) }
+                        .resolve(titles::title, fence, smartFolderFacts) { publish(GlobalSearchScopeStatus.Pending) }
                 }.getOrDefault(GlobalSearchScopeStatus.Failed)
+            titles.requestMissingNames()
             publish(if (controller.chatListActionIsCurrent(owner)) status else GlobalSearchScopeStatus.Pending)
         }
     return produced.value
 }
+
+/** Titles for this fence's account only. A worker reads them, and the names it misses are asked for on main after. */
+private fun GlobalSearchScopeFence.chatTitles(
+    appState: WhiteNoiseAppState,
+    copy: GroupTitleCopy,
+) = AccountChatTitles(appState, activeAccountRef, runtimeGeneration, copy)
 
 /** One folder's inputs, read on the main thread so matching can run elsewhere without touching shared state. */
 private class FolderInput(
@@ -389,12 +397,11 @@ private class CompleteScopeRows(
      * pending state while rosters resolve.
      */
     suspend fun resolve(
-        titleCopy: GroupTitleCopy,
+        displayTitle: (ChatListItem) -> String,
         fence: GlobalSearchScopeFence,
         accountFacts: SmartFolderAccountFacts,
         onResolving: () -> Unit,
     ): GlobalSearchScopeStatus {
-        val displayTitle: (ChatListItem) -> String = { chatListItemDisplayTitle(it, appState, titleCopy) }
         var inputs = capture(fence, accountFacts)
         val missing = inputs.missingRosters(displayTitle)
         if (missing.isNotEmpty()) {
@@ -528,7 +535,9 @@ internal fun rememberCompleteChatSearchSections(
             state.chatTypeFilters,
             state.chatFilters,
         ) {
-            HeldSearchIndex { ChatListSearchIndex({ it.scopedChats(state) }, appState, titleCopy, messageCopy) }
+            HeldSearchIndex {
+                ChatListSearchIndex({ it.scopedChats(state) }, it.fence.chatTitles(appState, titleCopy), messageCopy)
+            }
         }
     val index = scope?.let(held::over)
     val token = remember(index, normalizedQuery, messageOnly) { Any() }
@@ -562,6 +571,7 @@ internal fun rememberCompleteChatSearchSections(
                     }
                 }
             value = ProjectedSections(token, query, sections)
+            chats.requestMissingNames()
         }
     return produced.value?.takeIf { scope != null && (it.token === token || it.query == query) }?.sections
 }

@@ -598,7 +598,7 @@ internal fun ChatsScreen(
         )
     val windowSearchSections =
         rememberWindowChatSearchSections(
-            appState = appState,
+            controller = controller,
             scopedSourceList = scopedSourceList,
             trimmedQuery = trimmedQuery,
             normalizedSearchQuery = normalizedSearchQuery,

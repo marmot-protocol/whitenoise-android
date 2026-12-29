@@ -222,7 +222,8 @@ class ComposeHotPathCoverageTest {
     @Test fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {
         val source = source("chats/ChatsScreen.kt").motionOwnerSource()
         val compact = source.replace(Regex("\\s+"), "").replace(",)", ")")
-        val indexOnce = "remember(appState,scopedSourceList,groupTitleCopy,messageCopy,profileRev){ChatListSearchIndex("
+        val indexKeys = "appState,accountRef,generation,scopedSourceList,groupTitleCopy,messageCopy,profileRev"
+        val indexOnce = "remember($indexKeys){valtitles=AccountChatTitles("
         val matchOnce = "remember(index,normalizedSearchQuery,effectiveFolderChatIds,messageSearchConstraints){"
         assertTrue(
             "scroll index must be observed from snapshotFlow",

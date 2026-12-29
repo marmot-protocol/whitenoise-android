@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.core.AccountChatTitles
 import dev.ipf.whitenoise.android.core.ChatListSearchIndex
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MessageTextCopy
@@ -80,7 +81,7 @@ class ChatListWindowSearchTest {
     /** A message filter without a query leaves no chat, so nothing is prepared for it. */
     @Test
     fun aMessageFilterWithoutAQueryPreparesNothing() {
-        val index = ChatListSearchIndex({ chats }, appState(), TITLE_COPY, MessageTextCopy.Default)
+        val index = ChatListSearchIndex({ chats }, titles(appState()), MessageTextCopy.Default)
         val sections = projectChatListSearchSections(index, rawQuery = " ", folderChatIds = null, messageOnly = true)
         assertEquals(emptyList<ChatListItem>(), sections.groups)
         assertEquals(0, chats.walks)
@@ -149,12 +150,12 @@ class ChatListWindowSearchTest {
     fun typingReadsAKnownContactNameOnce() {
         val appState = appState()
         val chats = listOf(unnamedDirectChat("03"))
-        val index = ChatListSearchIndex({ chats }, appState, TITLE_COPY, MessageTextCopy.Default)
+        val index = ChatListSearchIndex({ chats }, titles(appState), MessageTextCopy.Default)
         appState.profiles.seedPresentationForTest(PEER, ProfilePresentation.Empty.copy(displayName = "Alice"))
 
         fun nameReads(): Int {
             var reads = 0
-            val found = Snapshot.observe(readObserver = { reads++ }) { index.candidates().single() }
+            val found = Snapshot.observe(readObserver = { reads++ }) { index.candidates.single() }
             assertEquals("Alice", found.displayTitle)
             return reads
         }
@@ -244,14 +245,9 @@ class ChatListWindowSearchTest {
     private fun showAccountWide(appState: WhiteNoiseAppState = appState()) {
         val fence =
             GlobalSearchScopeFence(
-                controller =
-                    ChatsController(
-                        appState = appState,
-                        initialAccountRef = "account",
-                        memberSnapshotLoader = { _, _ -> emptyList() },
-                    ),
-                activeAccountRef = "account",
-                runtimeGeneration = 0,
+                controller = controller(appState),
+                activeAccountRef = appState.activeAccountRef,
+                runtimeGeneration = appState.runtimeGeneration,
                 homeFolderId = null,
                 folderFilters = emptySet(),
                 folderStore = null,
@@ -291,11 +287,11 @@ class ChatListWindowSearchTest {
 
     /** Composes the search over [chats] with the current [query]. */
     private fun show() {
-        val appState = appState()
+        val controller = controller(appState())
         composeRule.setContent {
             val groups =
                 rememberWindowChatSearchSections(
-                    appState = appState,
+                    controller = controller,
                     scopedSourceList = chats,
                     trimmedQuery = query,
                     normalizedSearchQuery = localeInvariantFold(query),
@@ -315,6 +311,15 @@ class ChatListWindowSearchTest {
     private fun appState(): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return UiOtherFixtures.appState(context, activeAccountRef = null)
+    }
+
+    /** A chat list for the searches, which bring their own chats. */
+    private fun controller(appState: WhiteNoiseAppState) = ChatsController(appState)
+
+    /** The titles of [appState]'s current account. */
+    private fun titles(appState: WhiteNoiseAppState): AccountChatTitles {
+        val generation = appState.runtimeGeneration
+        return AccountChatTitles(appState, appState.activeAccountRef, generation, TITLE_COPY)
     }
 
     /** Two named chats in a list of their own. */
