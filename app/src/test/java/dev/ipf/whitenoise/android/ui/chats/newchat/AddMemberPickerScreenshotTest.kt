@@ -172,17 +172,19 @@ class AddMemberPickerScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNode(hasText(remainingKey) and hasAnyAncestor(isDialog())).assertIsDisplayed()
     }
 
-    /** Selecting a contact below the fold brings the new checked row back into view. */
-    @Test fun pickingFromTheBottomRevealsTheNewSelection() {
+    /** A contact selected below the fold appears first when the user returns to the top. */
+    @Test fun pickingFromTheBottomPinsTheNewSelection() {
         val app = appStateWithDirectChat("peer", REVIEW_FIRST_MEMBER_HEX, profiles())
         repeat(12) {
             selected.add(RecipientSearch.Candidate(it.toString(16).padStart(64, '0'), "Guest $it", ""))
         }
         showPicker(app)
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(selected.size)
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(selected.size)
         composeRule.onNode(hasText("Maya") and isNotSelected()).performClick()
-        composeRule.onNode(hasText("Maya") and isSelected()).assertIsDisplayed()
         assertEquals(REVIEW_FIRST_MEMBER_HEX, selected.first().accountIdHex)
+        list.performScrollToIndex(0)
+        composeRule.onNode(hasText("Maya") and isSelected()).assertIsDisplayed()
     }
 
     /** A search result outside the contact list stays visible at large font scales in RTL. */

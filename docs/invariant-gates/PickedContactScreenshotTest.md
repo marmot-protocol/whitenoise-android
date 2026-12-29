@@ -4,8 +4,8 @@
 
 ## Invariant
 
-In New Group and Share user, a contact picked by key stays visible once after search clears. The other checked row stays visible when the first is unchecked. Checked New Group contacts announce the live follow state.
+In New Group, Add members and Share user, selecting by name preserves the query and the row position. Checking the first visible contact while browsing preserves the next row's offset. A contact picked by key stays visible once after search clears. The other checked row stays visible when the first is unchecked. Checked contacts announce the live follow state.
 
 ## Owning primitive or boundary
 
-`NewGroupRecipientContent.kt`, `NewGroupRecipientPickerScreen.kt`, `ContactPickerScreen.kt`, `GroupCreationPeople.kt`
+`NewGroupRecipientContent.kt`, `NewGroupRecipientPickerScreen.kt`, `ContactPickerScreen.kt`, `PickerScrollAnchor.kt`, `GroupCreationPeople.kt`

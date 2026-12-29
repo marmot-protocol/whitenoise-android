@@ -77,8 +77,6 @@ private fun NewGroupRecipientAccountScreen(
     onMemberRemoved: (String) -> Unit,
     suggestions: RecipientSuggestions?,
 ) {
-    val followedLabel = stringResource(R.string.user_search_you_follow)
-    val resultLabel = stringResource(R.string.user_search_result)
     val account = appState.activeAccountRef
     val runtime = remember { appState.runtimeGeneration }
     val owner = remember { GroupCreationSession { appState.ownsRecipientPicker(account, runtime) } }
@@ -92,9 +90,7 @@ private fun NewGroupRecipientAccountScreen(
     var scanRequestToken by remember { mutableLongStateOf(0L) }
     val lookup = rememberRecipientLookup(query, appState)
     val resolution = lookup.resolution
-    val search = lookup.search
     val addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null
-    val addressResultLabel = stringResource(R.string.user_search_address_result)
     val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
     val recipients = suggestions ?: rememberNewGroupPickerSuggestions(appState, activeHex, selected)
     val (candidates, suggestionPictures) = recipients
@@ -105,7 +101,7 @@ private fun NewGroupRecipientAccountScreen(
             query = query,
             resolutionHex = resolution.resolvedHex,
             candidates = candidates,
-            search = search,
+            search = lookup.search,
             activeHex = activeHex,
             profileRevision = profileRevision,
         )
@@ -114,9 +110,6 @@ private fun NewGroupRecipientAccountScreen(
             appState = appState,
             matches = matches,
             addressFallback = addressFallback,
-            addressResultLabel = addressResultLabel,
-            followedLabel = followedLabel,
-            resultLabel = resultLabel,
             profileRevision = profileRevision,
             suggestionPictures = suggestionPictures,
         )
@@ -125,8 +118,16 @@ private fun NewGroupRecipientAccountScreen(
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
         if (!owner.isCurrent()) return
-        if (!toggleNewGroupRecipient(selected, candidate, activeHex, queryState, onMemberRemoved)) return
-        if (!selectedFilter.value && queryState.text.isBlank()) listState.requestScrollToItem(0)
+        val added = toggleNewGroupRecipient(selected, candidate, activeHex, onMemberRemoved) ?: return
+        val input = queryState.text.toString()
+        if (input.isBlank() && !selectedFilter.value) {
+            listState.keepPickerNeighborVisible(candidate.accountIdHex) { key ->
+                newGroupBrowseIndex(key, selected.asReversed(), matches)
+            }
+        } else if (added && input.isNotBlank() && !isPlainNameQuery(input, appState::accountIdHexForMention)) {
+            queryState.replaceRecipientText("")
+            listState.requestScrollToItem(0)
+        }
     }
 
     /** Leaves the picker through [callback] after disposing the owner and the scanner. */
@@ -137,11 +138,7 @@ private fun NewGroupRecipientAccountScreen(
         callback()
     }
 
-    BackHandler {
-        if (owner.isCurrent()) {
-            leave(onBack)
-        }
-    }
+    BackHandler { leave(onBack) }
     NewGroupRecipientContent(
         queryState,
         people = people,
@@ -185,24 +182,21 @@ private fun NewGroupRecipientAccountScreen(
     }
 }
 
-/** Toggles [candidate] in [selected], excluding [activeHex] and notifying [onMemberRemoved] on removal. */
+/** Returns whether the candidate was added, or null when the self/invalid pick was rejected. */
 private fun toggleNewGroupRecipient(
     selected: SnapshotStateList<RecipientSearch.Candidate>,
     candidate: RecipientSearch.Candidate,
     activeHex: String?,
-    queryState: TextFieldState,
     onMemberRemoved: (String) -> Unit,
-): Boolean {
+): Boolean? {
     val key = canonicalMemberHex(candidate.accountIdHex)
     val activeKey = activeHex?.let(::canonicalMemberHex)
-    if (key.isEmpty() || key == activeKey) return false
+    if (key.isEmpty() || key == activeKey) return null
     if (selected.removeAll { canonicalMemberHex(it.accountIdHex) == key }) {
         onMemberRemoved(candidate.accountIdHex)
-    } else {
-        selected.add(candidate)
-        queryState.replaceRecipientText("")
+        return false
     }
-    return true
+    return selected.add(candidate)
 }
 
 /** Memoizes merged directory matches so checkbox taps never re-merge or re-sort on Main. */
@@ -280,13 +274,13 @@ private fun rememberNewGroupPickerPeople(
     appState: WhiteNoiseAppState,
     matches: List<RecipientSearch.Candidate>,
     addressFallback: Boolean,
-    addressResultLabel: String,
-    followedLabel: String,
-    resultLabel: String,
     profileRevision: Any,
     suggestionPictures: PicturePermission,
-): List<NewMessagePerson> =
-    remember(
+): List<NewMessagePerson> {
+    val addressResultLabel = stringResource(R.string.user_search_address_result)
+    val followedLabel = stringResource(R.string.user_search_you_follow)
+    val resultLabel = stringResource(R.string.user_search_result)
+    return remember(
         matches,
         addressFallback,
         addressResultLabel,
@@ -312,6 +306,7 @@ private fun rememberNewGroupPickerPeople(
             )
         }
     }
+}
 
 /**
  * Resolves a scanned group-recipient QR off-main and applies it only while [isCurrent] holds and

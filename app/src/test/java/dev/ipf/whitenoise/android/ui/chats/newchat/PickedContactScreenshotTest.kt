@@ -6,14 +6,21 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -105,7 +113,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
                 NewGroupRecipientPickerScreen(app, picked, onBack = {}, onConfirm = {})
             }
         }
-        uncheckFirstPinnedContact(index = 3)
+        uncheckFirstPinnedContact(index = 2)
     }
 
     /** Unchecking the top Share user pick leaves the other checked person visible. */
@@ -132,6 +140,129 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
     /** Share user and Add members share the same Selected list. */
     @Test fun contactPickerKeepsPositionInSelected() = checkSelectedScroll(newGroup = false)
 
+    /** New Group keeps its search field visible and the result in place while toggling. */
+    @Test fun newGroupChecksANameResultInPlace() = checkNameSearch(Picker.NewGroup)
+
+    /** Selecting multiple members can continue from the same name results. */
+    @Test fun addMembersChecksANameResultInPlace() = checkNameSearch(Picker.AddMembers)
+
+    /** Sharing several profiles keeps the current search visible after selecting a result. */
+    @Test fun shareUserChecksANameResultInPlace() = checkNameSearch(Picker.ShareUser)
+
+    /** Pinning the first visible New Group result leaves its neighbor where it was. */
+    @Test fun newGroupKeepsTheNextBrowseRowInPlaceWhenTheTopRowIsPicked() = checkBrowsePosition(Picker.NewGroup)
+
+    /** Add members preserves the directory position when a row moves into the pinned picks. */
+    @Test fun addMembersKeepsTheNextBrowseRowInPlaceWhenTheTopRowIsPicked() = checkBrowsePosition(Picker.AddMembers)
+
+    /** Share user preserves the directory position while keeping the selected contact pinned. */
+    @Test fun shareUserKeepsTheNextBrowseRowInPlaceWhenTheTopRowIsPicked() = checkBrowsePosition(Picker.ShareUser)
+
+    /** Check and uncheck at a scrolled position to catch both query clearing and scroll resets. */
+    private fun checkNameSearch(picker: Picker) {
+        val picked = showLongPicker(picker)
+        val search = composeRule.onNode(hasSetTextAction())
+        search.performTextReplacement("Picker contact")
+        // The pinned New Group search no longer occupies a lazy item. Capture the same contact as the baseline.
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (picker == Picker.NewGroup) 11 else 12)
+        val name = visibleBrowseNames().first()
+        val row = composeRule.onNodeWithText(name)
+        val offset = rowViewportOffset(name)
+        if (picker == Picker.NewGroup) {
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/new_group_scrolled_name_search_amoled.png")
+        }
+
+        row.performClick()
+
+        if (picker == Picker.NewGroup) {
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/new_group_scrolled_name_pick_amoled.png")
+        }
+        search.assertIsDisplayed().assertTextEquals("Picker contact")
+        row.assertIsDisplayed().assertIsSelected()
+        assertEquals(offset, rowViewportOffset(name), 0.5f)
+        composeRule.runOnIdle { assertEquals(name, picked.last().displayName) }
+        row.performClick()
+        search.assertIsDisplayed().assertTextEquals("Picker contact")
+        row.assertIsNotSelected()
+        assertEquals(offset, rowViewportOffset(name), 0.5f)
+    }
+
+    /** Use a stable neighbor to measure the viewport after the first row leaves the directory. */
+    private fun checkBrowsePosition(picker: Picker) {
+        showLongPicker(picker)
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(12)
+        val (first, next) = visibleBrowseNames()
+        val offset = rowViewportOffset(next)
+
+        composeRule.onNodeWithText(first).performClick()
+
+        composeRule.onNodeWithText(next).assertIsDisplayed()
+        assertEquals(offset, rowViewportOffset(next), 0.5f)
+        list.performScrollToIndex(0)
+        composeRule.onNodeWithText(first).assertIsDisplayed().assertIsSelected()
+    }
+
+    /** Seed enough locally resolved contacts to scroll without any network results. */
+    private fun showLongPicker(picker: Picker): SnapshotStateList<RecipientSearch.Candidate> {
+        val contacts = List(35) { index -> "picker-$index" to (index + 200).toString(16).padStart(64, '0') }
+        val profiles =
+            contacts
+                .mapIndexed { index, (_, hex) ->
+                    val name = "Picker contact $index"
+                    hex to profile(name, name)
+                }.toMap()
+                .toMutableMap()
+        val app = appStateWithDirectChats(*contacts.toTypedArray(), profiles = profiles).withGroupReviewActorNpub()
+        val picked = mutableStateListOf<RecipientSearch.Candidate>()
+        val reviewGroup =
+            if (picker == Picker.AddMembers) {
+                MemberReviewGroup("group", "Group", colorSeed = "group")
+            } else {
+                null
+            }
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                if (picker == Picker.NewGroup) {
+                    NewGroupRecipientPickerScreen(app, picked, onBack = {}, onConfirm = {})
+                } else {
+                    ContactPickerScreen(
+                        appState = app,
+                        title = if (picker == Picker.AddMembers) "Add members" else "Share user",
+                        selected = picked,
+                        onBack = {},
+                        onConfirm = {},
+                        reviewGroup = reviewGroup,
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { visibleBrowseNames().isNotEmpty() }
+        return picked
+    }
+
+    /** Ignore retained off-screen rows and order the remaining contacts by viewport position. */
+    private fun visibleBrowseNames(): List<String> =
+        composeRule
+            .onAllNodes(hasClickAction() and hasText("Picker contact ", substring = true))
+            .fetchSemanticsNodes()
+            .filter { it.boundsInRoot.height > 0f }
+            .sortedBy { it.boundsInRoot.top }
+            .map { node -> node.config[SemanticsProperties.Text].first { it.text.startsWith("Picker contact ") }.text }
+
+    /** Measure the row against its viewport so the pinned header is outside the measurement. */
+    private fun rowViewportOffset(name: String): Float =
+        composeRule
+            .onNodeWithText(name)
+            .fetchSemanticsNode()
+            .boundsInRoot.top -
+            composeRule
+                .onNode(hasScrollToIndexAction())
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+
+    private enum class Picker { NewGroup, AddMembers, ShareUser }
+
     /** Remove a visible pick below the first screen and check the adjacent one without scrolling again. */
     private fun checkSelectedScroll(newGroup: Boolean) {
         val app = appWithPopulatedBrowse()
@@ -151,7 +282,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         }
         val picker = if (newGroup) "new_group" else "contact_picker"
         composeRule.onNodeWithTag("$picker.filter.selected").performClick()
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (newGroup) 22 else 19)
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (newGroup) 21 else 19)
         composeRule.onNodeWithText("Person 20").assertIsDisplayed()
         composeRule.onNodeWithText("Person 19").assertIsSelected().performClick()
         composeRule.onNodeWithText("Person 20").assertIsSelected().assertIsDisplayed()

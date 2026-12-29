@@ -3,8 +3,10 @@
 
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -36,6 +38,8 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import java.util.Locale
+
+private const val NEW_GROUP_BROWSE_HEADER_COUNT = 2
 
 /** Existing picker capabilities, including profile long-press. */
 internal data class NewGroupRecipientActions(
@@ -86,49 +90,66 @@ internal fun NewGroupRecipientContent(
         },
     ) {
         SettingsNativeViewport { viewport ->
-            WhiteNoiseLazyColumn(
-                modifier = Modifier.fillMaxSize().then(viewport).testTag("new_group.list"),
-                state = listState,
-                contentPadding = PaddingValues(bottom = 24.dp),
-            ) {
-                item {
-                    RecipientSearchField(
-                        state = query,
-                        placeholder = stringResource(R.string.search_people_hint),
-                        onPasteRejected = actions.pasteRejected,
-                        isValidNpub = isValidNpub,
-                        onScanQr = actions.scan,
-                        nativeDestination = "new-group-search",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("new_group.search"),
-                    )
-                }
-                item {
-                    WhiteNoiseSelectedFilter(
-                        selectedCount = selected.size,
-                        showingSelected = showingSelected,
-                        onShowSelected = { query.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
-                        tagPrefix = "new_group.filter",
-                    )
-                }
-                item { SettingsSection(stringResource(R.string.new_message_people)) }
-                if (showingSelected) {
-                    newGroupPersonRows(selected, selectedIds, actions)
-                    return@WhiteNoiseLazyColumn
-                }
-                newGroupPersonRows(browseRows, selectedIds, actions)
-                if (query.text.isNotBlank()) {
-                    item { RecipientLookupSection(lookup, actions.lookup, browseRows.isEmpty(), enabled = true) }
-                } else if (browseRows.isEmpty()) {
+            Column(Modifier.fillMaxSize().then(viewport)) {
+                RecipientSearchField(
+                    state = query,
+                    placeholder = stringResource(R.string.search_people_hint),
+                    onPasteRejected = actions.pasteRejected,
+                    isValidNpub = isValidNpub,
+                    onScanQr = actions.scan,
+                    nativeDestination = "new-group-search",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("new_group.search"),
+                )
+                WhiteNoiseLazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("new_group.list"),
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
                     item {
-                        WhiteNoiseEmptyState(
-                            stringResource(R.string.no_matches),
-                            stringResource(R.string.recipient_search_empty_hint),
+                        WhiteNoiseSelectedFilter(
+                            selectedCount = selected.size,
+                            showingSelected = showingSelected,
+                            onShowSelected = { query.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
+                            tagPrefix = "new_group.filter",
                         )
+                    }
+                    item { SettingsSection(stringResource(R.string.new_message_people)) }
+                    if (showingSelected) {
+                        newGroupPersonRows(selected, selectedIds, actions)
+                        return@WhiteNoiseLazyColumn
+                    }
+                    newGroupPersonRows(browseRows, selectedIds, actions)
+                    if (query.text.isNotBlank()) {
+                        item { RecipientLookupSection(lookup, actions.lookup, browseRows.isEmpty(), enabled = true) }
+                    } else if (browseRows.isEmpty()) {
+                        item {
+                            WhiteNoiseEmptyState(
+                                stringResource(R.string.no_matches),
+                                stringResource(R.string.recipient_search_empty_hint),
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** Index after the filter and heading, with the newest picks ahead of the remaining directory. */
+internal fun newGroupBrowseIndex(
+    accountHex: String,
+    picks: List<RecipientSearch.Candidate>,
+    directory: List<RecipientSearch.Candidate>,
+): Int {
+    val selectedIds = picks.mapTo(HashSet(picks.size)) { it.accountIdHex.lowercase(Locale.ROOT) }
+    val pickedIndex = picks.indexOfFirst { it.accountIdHex == accountHex }
+    if (pickedIndex >= 0) return NEW_GROUP_BROWSE_HEADER_COUNT + pickedIndex
+    val remainingIndex =
+        directory
+            .asSequence()
+            .filterNot { it.accountIdHex.lowercase(Locale.ROOT) in selectedIds }
+            .indexOfFirst { it.accountIdHex == accountHex }
+    return if (remainingIndex < 0) -1 else NEW_GROUP_BROWSE_HEADER_COUNT + picks.size + remainingIndex
 }
 
 /** Memoizes selected ID lookups and pinned-selection browse ordering for [NewGroupRecipientContent]. */
