@@ -1,11 +1,42 @@
-Message friends, family and groups without giving anyone your phone number. Pick a name and you’re in: no email, no account on anyone’s server.
+White Noise is a private messenger for one-to-one and group chats without a phone number or email. Pick a name to start, and chat once the person you invite accepts. It also runs on Mac, Windows, and Linux.
 
-White Noise is a private messenger built on the open Marmot Protocol and Nostr.
+Features and encryption
 
-Direct messages and group conversations are protected with Messaging Layer Security (MLS), including forward secrecy and post-compromise security. Your private key stays on your device.
+• Send text, photos, videos, voice messages, files, GIFs, stickers, polls, and location.
+• Reply, react, mention people, edit messages, and delete for everyone.
+• Set disappearing message timers, app lock, and screenshot blocking.
+• Search, pin, mute, or archive chats. Organize them with folders.
 
-White Noise is non-custodial and works with independent Nostr relays and Blossom media servers. Encrypted conversation media is encrypted before it is uploaded.
+Messages, photos, videos, voice messages, and files are end-to-end encrypted before leaving your device, so only people in the chat can read them. The encryption follows MLS, an open internet standard for group messaging. Keys change as a chat goes on, helping protect earlier messages if a current key is stolen and later ones once keys update. New chats use quantum-safe encryption when every device supports it. Older chats can upgrade once everyone has updated.
 
-If you enable push notifications, White Noise uses Transponder to route encrypted notification events. Anonymous usage and crash reporting are opt-in and can be changed in the app settings.
+Profiles
+
+Keep one profile for friends and another for work, and switch between them. Share each with a link or QR code. Link a second device by signing in and comparing emoji on both screens.
+
+No central server
+
+Your chats do not depend on one company's servers. Messages travel over Nostr, an open network of independent servers called relays. Relays and media servers hold only encrypted copies. A chat can use several relays so messages keep arriving if one goes offline. Choose your relays or run your own, and your profile and contacts stay yours when you switch.
+
+Open source
+
+Your profile is not tied to this app. White Noise is open source (AGPL-3.0) and built on Marmot, an open protocol any developer can use to build an app that chats with White Noise. Anyone can inspect the public code, fix problems, or build on it. Help without coding too: test new releases, translate, give feedback, or contribute design.
+
+Starting a chat and limits
+
+Your name, photo, and bio are public, so a nickname is fine. The other person needs White Noise or another Marmot app. Back up your private key to sign back in if you lose your phone. Nobody else can recover it. It restores your profile, not your chats: message history stays on the old device, and group members must invite you again.
+
+Leaving out a phone number does not make you anonymous. Relay operators see your IP address, and people in a chat can still copy or share what they receive.
+
+AI agents
+
+Optionally connect an AI agent on your Apple silicon Mac or Linux computer. It keeps working with its usual tools and accounts while the computer is on, and appears in your chat list like any other contact. Free open source connectors support Hermes, OpenClaw, Codex, Claude Code, OpenCode, Pi, Goose, Cursor, and Antigravity.
+
+Paste the app's setup prompt into your agent, approve the install, then add the agent's public key in New Message. Give the agent its next task in that chat, then check its progress while you are away from your desk. Answer questions, allow or deny actions when it asks, and stop it in chat. Some agents act without asking.
+
+In a group, others see its answers and you mention the agent to talk to it. By default, only you, its owner, can give it work. That chat is end-to-end encrypted, though the model provider sees what you send and the agent may pass messages to connected tools.
+
+Who supports White Noise
+
+White Noise is supported by the Internet Privacy Foundation, a nonprofit, together with OpenSats, And Other Stuff, and the Human Rights Foundation. The app is free and shows no ads. The Internet Privacy Foundation does not sell personal information, and usage and telemetry sharing is off unless you turn it on.
 
 Privacy policy: https://www.whitenoise.chat/privacy
