@@ -35,15 +35,52 @@ class MediaAutoDownloadMigrationTest {
         assertEquals(MediaAutoDownloadMatrix.DEFAULT, stored())
     }
 
-    /** A per-account configuration that is not the old default is preserved exactly. */
+    /** A v1 user who disabled metered photos looks like the v2 default but made an explicit choice. */
     @Test
-    fun customMatrixIsPreserved() {
-        val custom =
-            MediaAutoDownloadMatrix(emptySet())
-                .withToggle(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Roaming, on = true)
+    fun earlierMeteredOptOutSurvivesASkippedUpgrade() {
+        val updated = migrate(MediaAutoDownloadMatrix.DEFAULT)
+        val paid = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
+        assertEquals(false, updated.shouldAutoDownload(MediaAutoDownloadType.Image, paid))
+        assertEquals(false, preferences.consumeMobileDownloadNotice(KEY))
+    }
 
-        assertEquals(custom, migrate(custom))
-        assertEquals(custom, stored())
+    /** V2 defaults stage one notice even if a background load precedes the UI. */
+    @Test
+    fun defaultNoticeIsConsumedOnlyOnce() {
+        preferences.edit().putInt("$KEY:version", 2).apply()
+        migrate(MediaAutoDownloadMatrix.DEFAULT)
+        migrate(stored())
+        assertEquals(false, preferences.consumeMobileDownloadNotice(OTHER_KEY))
+        assertEquals(true, preferences.consumeMobileDownloadNotice(KEY))
+        migrate(stored())
+        assertEquals(false, preferences.consumeMobileDownloadNotice(KEY))
+    }
+
+    /** Exhaustively preserve the prior effective cellular, roaming and Wi-Fi costs for customized accounts. */
+    @Test
+    fun customMatrixPreservesEachRouteUntilEdited() {
+        val type = MediaAutoDownloadType.Video
+        val mobile = MediaAutoDownloadNetwork.Mobile
+        val metered = MediaAutoDownloadNetwork.Metered
+        val networks = MediaAutoDownloadNetwork.entries
+        repeat(1 shl networks.size) { mask ->
+            preferences.edit().remove("$KEY:version").apply()
+            val rows = networks.filter { mask and (1 shl it.ordinal) != 0 }
+            val custom = MediaAutoDownloadMatrix(rows.map { type to it }.toSet())
+            val updated = migrate(custom)
+            assertEquals(updated, stored())
+            assertEquals(false, preferences.consumeMobileDownloadNotice(KEY))
+            for (wifi in listOf(true, false)) {
+                for (roaming in listOf(true, false)) {
+                    for (cost in listOf(true, false)) {
+                        val flags = MediaAutoDownloadNetwork.matching(wifi, !wifi, roaming, cost)
+                        assertEquals(flags.all { custom.isEnabled(type, it) }, updated.shouldAutoDownload(type, flags))
+                    }
+                }
+            }
+            val edited = updated.withToggle(type, mobile, false).withToggle(type, mobile, true)
+            assertEquals(true, edited.shouldAutoDownload(type, setOf(mobile, metered)))
+        }
     }
 
     /** The legacy `always` selection enables every cell and stays a deliberate opt-in. */

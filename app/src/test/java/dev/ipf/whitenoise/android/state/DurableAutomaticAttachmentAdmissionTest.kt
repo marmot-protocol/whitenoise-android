@@ -152,17 +152,16 @@ class DurableAutomaticAttachmentAdmissionTest {
         }
 
     /**
-     * Work that runs on a metered mobile network under the default settings is held for the network only and
-     * carries the unmetered network its policy allows, so the worker can narrow the queued spec to wait for it.
+     * A hotspot hold admits a later cellular route, while demanding no bytes on the current network.
      */
     @Test
     fun networkHoldCarriesTheNetworkThePolicyAllows() =
         runTest(dispatcher) {
-            setNetwork(setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
+            setNetwork(setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered))
             expectDeferred(
                 MediaAutoDownloadType.Image,
                 AutomaticAttachmentHold.Network,
-                networkType = NetworkType.UNMETERED,
+                networkType = NetworkType.NOT_ROAMING,
             )
             assertEquals(0, fixture.automaticDemands.get())
         }
@@ -207,7 +206,7 @@ class DurableAutomaticAttachmentAdmissionTest {
     fun newlyAllowedNetworkWaitsForAnApprovalThatAllowsTheType() =
         runTest(dispatcher) {
             fixture.enforceNativePermission = true
-            setNetwork(setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
+            setNetwork(setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered))
             fixture.state.refreshNativeAttachmentPermissions()
             advanceUntilIdle()
             // Wi-Fi is published, but the callback has not reached its permission refresh yet.
@@ -288,7 +287,7 @@ class DurableAutomaticAttachmentAdmissionTest {
             advanceUntilIdle()
             assertEquals(1, fixture.permissionBegins.get())
             assertEquals(1, fixture.permissionApplications.get())
-            setNetwork(setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
+            setNetwork(setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered))
             requestNetworkRefresh()
             advanceUntilIdle()
             assertEquals(2, fixture.permissionBegins.get())
@@ -312,9 +311,9 @@ class DurableAutomaticAttachmentAdmissionTest {
     /** Replays A -> wait on preferences -> evaluate/apply B -> A before the coalescer follow-up. */
     private suspend fun TestScope.assertSuspendedNetworkAba(allowA: Boolean) {
         val wifi = setOf(MediaAutoDownloadNetwork.WiFi)
-        val mobile = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
-        val a = if (allowA) wifi else mobile
-        val b = if (allowA) mobile else wifi
+        val hotspot = setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
+        val a = if (allowA) wifi else hotspot
+        val b = if (allowA) hotspot else wifi
         setNetwork(a)
         val commits = hostPreferenceCommits()
         commits.lock()

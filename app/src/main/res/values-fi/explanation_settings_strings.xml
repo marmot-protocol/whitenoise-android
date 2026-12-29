@@ -26,5 +26,5 @@
     <string name="explanation_diagnostics_usage">Jakaa ominaisuuksien käytön ja sovelluksen suorituskyvyn tiedot kaikista tämän laitteen profiileista väliaikaisen istuntotunnuksen ja nollattavan asennustunnuksen kanssa. Tiedot eivät koskaan sisällä tilien tai ryhmien tunnuksia.</string>
     <string name="explanation_diagnostics_logs">Jakaa White Noiselle puhdistettuja teknisiä lokeja kaikkien tämän laitteen profiilien ryhmistä, erillään käyttötietojen jakamisesta. Asetuksen poistaminen käytöstä lopettaa uuden tallennuksen ja lähetykset.</string>
     <string name="explanation_gestures_pull_unread">Keskusteluluettelon vetäminen alas näyttää vain lukemattomat keskustelut. Näytä kaikki palauttaa koko luettelon.</string>
-    <string name="explanation_data_usage_download_switch">Sallii automaattiset lataukset tämäntyyppisessä verkossa. Jokaisen sopivan verkkosäännön on sallittava se, ja manuaaliset lataukset toimivat aina.</string>
+    <string name="explanation_data_usage_download_switch">Valitse automaattisen latauksen verkot. Verkkovierailulla käytetään sen omaa asetusta. Voit aina ladata käsin.</string>
 </resources>

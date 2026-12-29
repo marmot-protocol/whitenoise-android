@@ -216,8 +216,15 @@ class DataUsageScreenBehaviorTest {
         composeRule.onNodeWithText("Reset download settings").assertIsNotEnabled()
     }
 
-    /** Photos omit metered networks by default, and an explicit opt-in adds them back (#2699). */
+    /** The visible mobile choice is sufficient for a typical metered cellular connection. */
     @Test fun photosExcludeMeteredNetworksUntilExplicitlyEnabled() {
+        composeRule.onAllNodesWithText("Wi-Fi, Mobile data").assertCountEquals(2)
+        val cellular = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
+        composeRule.runOnIdle {
+            assertTrue(appState.mediaAutoDownloadMatrix.shouldAutoDownload(MediaAutoDownloadType.Image, cellular))
+            assertTrue(appState.mediaAutoDownloadMatrix.shouldAutoDownload(MediaAutoDownloadType.Audio, cellular))
+            assertFalse(appState.mediaAutoDownloadMatrix.shouldAutoDownload(MediaAutoDownloadType.Video, cellular))
+        }
         composeRule.runOnIdle {
             assertFalse(
                 appState.mediaAutoDownloadMatrix
@@ -295,7 +302,7 @@ class DataUsageScreenBehaviorTest {
 
     private companion object {
         const val ACCOUNT_REF = "account-a"
-        const val METERED_SUMMARY = "Wi-Fi, Mobile data, Metered network"
+        const val METERED_SUMMARY = "Wi-Fi, Mobile data, Metered Wi-Fi"
         const val STOP_CONFIRMATION =
             "Clear queued auto-downloads for this profile? Active and manual downloads continue."
     }

@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">Ouvre la liste des personnes que vous avez bloquées. Le nombre indique combien il y en a, et vous pouvez débloquer quelqu\'un depuis cette liste.</string>
     <string name="explanation_privacy_default_disappearing">Définit le minuteur des messages éphémères pour les nouveaux chats et groupes que ce profil crée. Vous pouvez toujours le modifier dans chaque conversation.</string>
     <string name="explanation_privacy_diagnostics_link">Ouvre les options de partage des données d\'utilisation et des journaux de diagnostic, ainsi que la gestion des journaux stockés sur cet appareil. La valeur indique le réglage actuel.</string>
-    <string name="explanation_privacy_data_media_type">Ouvre les choix de réseau pour le téléchargement automatique de ce type de média. Toutes les règles réseau concernées doivent autoriser un téléchargement, et les téléchargements manuels fonctionnent toujours.</string>
+    <string name="explanation_privacy_data_media_type">Choisissez les réseaux pour les téléchargements automatiques. En itinérance, le réglage dédié s’applique. Le téléchargement manuel reste possible.</string>
     <string name="explanation_privacy_data_reset">Rétablit les règles de téléchargement automatique par défaut pour tous les types de médias. Disponible uniquement après que vous les avez modifiées.</string>
     <string name="explanation_privacy_data_queue_stop">Demande votre confirmation, puis vide les téléchargements automatiques en attente de ce profil. Les téléchargements déjà en cours et les téléchargements manuels continuent.</string>
     <string name="explanation_privacy_data_queue_restart">Réactive les téléchargements automatiques pour qu\'ils suivent de nouveau vos règles réseau.</string>

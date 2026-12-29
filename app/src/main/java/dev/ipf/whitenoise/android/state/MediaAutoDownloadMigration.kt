@@ -2,45 +2,63 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.SharedPreferences
 
-/**
- * Schema version of the per-account auto-download matrix.
- *
- * Version 1 is every matrix written before #2699, when the built-in default enabled
- * `Image × Metered`. Version 2 is that same default with Metered off throughout.
- */
-private const val METERED_SAFE_MATRIX_VERSION = 2
-
-/** Suffix of the per-account key holding the matrix schema version. */
+/** Version 3 replaces stacked transport and cost gates with independent switches. */
+private const val MATRIX_VERSION = 3
 private const val MATRIX_VERSION_KEY_SUFFIX = ":version"
+private const val NOTICE_SUFFIX = ":mobile_notice"
 
-/**
- * Converts an untouched pre-#2699 default to the metered-safe one, exactly once per account.
- *
- * The migration is keyed on a stored schema version rather than the matrix contents, so it runs
- * once and then leaves the account alone: a later deliberate metered opt-in survives a restart and
- * an account reload even though it can reproduce the old default's cells. Any matrix that is not
- * the old default — including the legacy `always` selection, which enables every cell — is a
- * configuration its owner arrived at and is preserved untouched.
- */
+/** Preserve each customized route, including mobile plans that only allowed unmetered traffic. */
+internal fun MediaAutoDownloadMatrix.independentRows(): MediaAutoDownloadMatrix {
+    val allowed = mutableSetOf<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>>()
+    val limited = mutableSetOf<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>>()
+    for (type in MediaAutoDownloadType.entries) {
+        val metered = isEnabled(type, MediaAutoDownloadNetwork.Metered)
+        if (isEnabled(type, MediaAutoDownloadNetwork.WiFi)) {
+            allowed.add(type to MediaAutoDownloadNetwork.WiFi)
+            if (metered) allowed.add(type to MediaAutoDownloadNetwork.Metered)
+        }
+        if (isEnabled(type, MediaAutoDownloadNetwork.Mobile)) {
+            allowed.add(type to MediaAutoDownloadNetwork.Mobile)
+            if (!metered) limited.add(type to MediaAutoDownloadNetwork.Mobile)
+            if (isEnabled(type, MediaAutoDownloadNetwork.Roaming)) {
+                allowed.add(type to MediaAutoDownloadNetwork.Roaming)
+                if (!metered) limited.add(type to MediaAutoDownloadNetwork.Roaming)
+            }
+        }
+    }
+    return MediaAutoDownloadMatrix(allowed, limited)
+}
+
+/** Stage the notice with the new defaults even if a background worker migrates the account first. */
+@Synchronized
 internal fun migratedMediaAutoDownloadMatrix(
     preferences: SharedPreferences,
     matrixKey: String,
     stored: MediaAutoDownloadMatrix,
 ): MediaAutoDownloadMatrix {
-    val versionKey = matrixKey + MATRIX_VERSION_KEY_SUFFIX
-    if (preferences.getInt(versionKey, 1) >= METERED_SAFE_MATRIX_VERSION) return stored
-    val migrated =
-        if (stored == MediaAutoDownloadMatrix.LEGACY_METERED_IMAGE_DEFAULT) {
-            MediaAutoDownloadMatrix.DEFAULT
+    val version = preferences.getInt(matrixKey + MATRIX_VERSION_KEY_SUFFIX, 1)
+    if (version >= MATRIX_VERSION) {
+        return preferences.getString(matrixKey, null)?.let(MediaAutoDownloadMatrix::fromPreference) ?: stored
+    }
+    val defaults =
+        if (version == 1) {
+            stored == MediaAutoDownloadMatrix.LEGACY_METERED_IMAGE_DEFAULT
         } else {
-            stored
+            stored == MediaAutoDownloadMatrix.DEFAULT
         }
-    preferences
-        .edit()
-        .putInt(versionKey, METERED_SAFE_MATRIX_VERSION)
-        .putString(matrixKey, migrated.toPreference())
-        .apply()
+    val migrated = if (defaults) MediaAutoDownloadMatrix.DEFAULT else stored.independentRows()
+    val editor = editMediaAutoDownloadMatrix(preferences.edit(), matrixKey, migrated)
+    if (defaults) editor.putBoolean(matrixKey + NOTICE_SUFFIX, true)
+    editor.apply()
     return migrated
+}
+
+/** Consume only from a visible account, never from the worker that first read its settings. */
+internal fun SharedPreferences.consumeMobileDownloadNotice(matrixKey: String): Boolean {
+    val key = matrixKey + NOTICE_SUFFIX
+    if (!getBoolean(key, false)) return false
+    edit().remove(key).apply()
+    return true
 }
 
 /**
@@ -65,5 +83,5 @@ internal fun editMediaAutoDownloadMatrix(
     matrix: MediaAutoDownloadMatrix,
 ): SharedPreferences.Editor =
     editor
-        .putInt(matrixKey + MATRIX_VERSION_KEY_SUFFIX, METERED_SAFE_MATRIX_VERSION)
+        .putInt(matrixKey + MATRIX_VERSION_KEY_SUFFIX, MATRIX_VERSION)
         .putString(matrixKey, matrix.toPreference())

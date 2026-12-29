@@ -1280,7 +1280,9 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">行動數據</string>
     <string name="network_roaming">漫遊</string>
-    <string name="network_metered">按流量計費網路</string>
+    <string name="network_metered">按流量計費的 Wi-Fi</string>
+    <string name="download_unmetered_only">%1$s（僅限不按流量計費的網路）</string>
+    <string name="download_mobile_notice">照片和音訊現在會透過行動數據下載。可在「資料與儲存空間」中變更。</string>
     <string name="data_usage_title">資料與儲存空間</string>
     <string name="download_automatic">自動下載</string>
     <string name="download_photos">照片</string>
@@ -1290,7 +1292,7 @@
     <string name="download_never">永不</string>
     <string name="download_reset">重設下載設定</string>
     <string name="download_reset_help">恢復每種媒體類型的預設設定。</string>
-    <string name="download_rules_help">所有符合的網路規則都必須允許。手動下載一律可用。</string>
+    <string name="download_rules_help">選擇自動下載使用的網路。漫遊時會套用獨立的漫遊設定。隨時都可以手動下載。</string>
     <string name="download_queue">下載佇列</string>
     <string name="download_stop">停止自動下載</string>
     <string name="download_restart">重新開始自動下載</string>

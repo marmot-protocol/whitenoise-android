@@ -25,5 +25,5 @@
     <string name="explanation_diagnostics_usage">分享此设备上所有个人资料的功能使用情况和应用性能，附带临时会话 ID 和可重置的安装 ID，绝不包含账户或群组 ID。</string>
     <string name="explanation_diagnostics_logs">将此设备上所有个人资料的群组技术日志（已清理）分享给 White Noise，与使用情况分享相互独立。关闭后将停止新的记录和上传。</string>
     <string name="explanation_gestures_pull_unread">下拉聊天列表时仅显示未读聊天。选择“显示全部”可恢复完整列表。</string>
-    <string name="explanation_data_usage_download_switch">允许在此类网络上自动下载。所有匹配的网络规则都必须允许，手动下载始终可用。</string>
+    <string name="explanation_data_usage_download_switch">选择自动下载所用的网络。漫游时使用单独的漫游设置。你随时可以手动下载。</string>
 </resources>

@@ -1312,7 +1312,9 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Datos móviles</string>
     <string name="network_roaming">Itinerancia</string>
-    <string name="network_metered">Red de uso medido</string>
+    <string name="network_metered">Wi-Fi de uso medido</string>
+    <string name="download_unmetered_only">%1$s (solo sin límite)</string>
+    <string name="download_mobile_notice">Las fotos y el audio ahora se descargan con datos móviles. Puedes cambiarlo en Datos y almacenamiento.</string>
     <string name="data_usage_title">Datos y almacenamiento</string>
     <string name="download_automatic">Descargas automáticas</string>
     <string name="download_photos">Fotos</string>
@@ -1322,7 +1324,7 @@
     <string name="download_never">Nunca</string>
     <string name="download_reset">Restablecer ajustes de descarga</string>
     <string name="download_reset_help">Restaura el valor predeterminado de cada tipo de medio.</string>
-    <string name="download_rules_help">Toda regla de red coincidente debe permitirlo. Las descargas manuales siempre funcionan.</string>
+    <string name="download_rules_help">Elige dónde descargar automáticamente. En itinerancia se usa la opción de itinerancia. Siempre puedes descargar manualmente.</string>
     <string name="download_queue">Cola de descargas</string>
     <string name="download_stop">Detener descargas automáticas</string>
     <string name="download_restart">Reanudar descargas automáticas</string>

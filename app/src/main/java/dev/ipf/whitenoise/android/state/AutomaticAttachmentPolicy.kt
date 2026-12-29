@@ -116,18 +116,27 @@ internal data class AutomaticAttachmentPolicy(
         }
 
     /**
-     * The narrowest WorkManager network on which [type] could be allowed, so queued work does not wake on a
-     * connection whose policy refuses it. With the default settings no type is allowed on metered networks,
-     * so automatic work waits for an unmetered one.
+     * Cover every possible allowed route, even when currently on a hotspot. Narrowing to unmetered
+     * there would strand a switch to cellular after process death. The worker rechecks the live route
+     * before demanding bytes and backs off exponentially while a hotspot remains disallowed.
      */
-    fun networkType(type: MediaAutoDownloadType): NetworkType =
-        when {
+    fun networkType(type: MediaAutoDownloadType): NetworkType {
+        val roaming = matrix.isEnabled(type, MediaAutoDownloadNetwork.Roaming)
+        val mobile =
+            matrix.isEnabled(type, MediaAutoDownloadNetwork.Mobile) &&
+                !matrix.requiresUnmetered(type, MediaAutoDownloadNetwork.Mobile)
+        val metered =
+            matrix.isEnabled(type, MediaAutoDownloadNetwork.Metered) ||
+                mobile ||
+                (roaming && !matrix.requiresUnmetered(type, MediaAutoDownloadNetwork.Roaming))
+        return when {
             account == AutomaticPolicyAccount.Unknown || account == AutomaticPolicyAccount.Unloaded ->
                 NetworkType.CONNECTED
-            !matrix.isEnabled(type, MediaAutoDownloadNetwork.Metered) -> NetworkType.UNMETERED
-            !matrix.isEnabled(type, MediaAutoDownloadNetwork.Roaming) -> NetworkType.NOT_ROAMING
-            else -> NetworkType.CONNECTED
+            !metered -> NetworkType.UNMETERED
+            roaming -> NetworkType.CONNECTED
+            else -> NetworkType.NOT_ROAMING
         }
+    }
 
     /** Whether any network row enables [type]. */
     private fun enabledOnAnyNetwork(type: MediaAutoDownloadType): Boolean {

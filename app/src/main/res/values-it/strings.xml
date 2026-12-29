@@ -1312,7 +1312,9 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Dati mobili</string>
     <string name="network_roaming">Roaming</string>
-    <string name="network_metered">Rete a consumo</string>
+    <string name="network_metered">Wi-Fi a consumo</string>
+    <string name="download_unmetered_only">%1$s (solo senza limiti)</string>
+    <string name="download_mobile_notice">Foto e audio ora si scaricano con i dati mobili. Puoi modificare la scelta in Dati e archiviazione.</string>
     <string name="data_usage_title">Dati e archiviazione</string>
     <string name="download_automatic">Download automatici</string>
     <string name="download_photos">Foto</string>
@@ -1322,7 +1324,7 @@
     <string name="download_never">Mai</string>
     <string name="download_reset">Ripristina impostazioni di download</string>
     <string name="download_reset_help">Ripristina l’impostazione predefinita per ogni tipo di media.</string>
-    <string name="download_rules_help">Ogni regola di rete applicabile deve consentirlo. I download manuali funzionano sempre.</string>
+    <string name="download_rules_help">Scegli le reti per i download automatici. In roaming si applica la relativa opzione. Puoi sempre scaricare manualmente.</string>
     <string name="download_queue">Coda di download</string>
     <string name="download_stop">Interrompi i download automatici</string>
     <string name="download_restart">Riavvia i download automatici</string>

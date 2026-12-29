@@ -1,0 +1,34 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DownloadNetworkLabel.kt",
+  "categories": {
+    "string_resources": [
+      {
+        "surface": "string:download_unmetered_only",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DownloadNetworkLabel.kt",
+        "anchor": "R.string.download_unmetered_only",
+        "test_ids": [
+          "SET-010"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "MediaAutoDownloadMatrix.downloadNetworkLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DownloadNetworkLabel.kt",
+        "anchor": "fun MediaAutoDownloadMatrix.downloadNetworkLabel(",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "MediaAutoDownloadMatrix.downloadNetworkLabels",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DownloadNetworkLabel.kt",
+        "anchor": "fun MediaAutoDownloadMatrix.downloadNetworkLabels(",
+        "test_ids": [
+          "SET-010"
+        ]
+      }
+    ]
+  },
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8"
+}
