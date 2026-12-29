@@ -459,15 +459,15 @@ internal class NotificationChatUpgrades {
                 vibration == app.conversationVibrationPreferences.revision() &&
                 profiles === app.notificationProfiles.state.value
 
-        /** A failed lookup for a known different successor does not gate this receipt. */
+        /** A journal may name an intermediate chat. Only the matching target may inherit unverified choices. */
         private fun gateForIncoming(
             gate: NotificationUpgradePostGate,
             incomingId: String,
-        ): NotificationUpgradePostGate? =
+        ): NotificationUpgradePostGate =
             when (gate) {
                 is NotificationUpgradePostGate.Verification -> {
-                    val recorded = pendingMoves[gate.move.previous]?.equals(incomingId, ignoreCase = true)
-                    gate.takeIf { recorded != false }?.copy(recorded = recorded == true)
+                    val recordedTarget = pendingMoves[gate.move.previous]
+                    gate.copy(recorded = recordedTarget.equals(incomingId, ignoreCase = true))
                 }
                 is NotificationUpgradePostGate.Delivery -> gate
             }

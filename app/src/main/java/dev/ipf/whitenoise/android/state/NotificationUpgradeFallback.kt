@@ -39,8 +39,15 @@ private fun WhiteNoiseAppState.resolveUpgradeFallbackDelivery(
     predecessors: Set<String>,
     channel: NotificationChannelSpec,
 ): NotificationUpgradeFallback {
-    if (predecessors.isEmpty()) return NotificationUpgradeFallback(predecessors, channelId = null, blocked = false)
     val owner = update.accountRef
+    val successorShortcut = conversationShortcutId(owner, update.groupIdHex)
+    val usesSharedScope =
+        predecessors.isNotEmpty() &&
+            successorShortcut != null &&
+            conversationNotificationRouting.usesExplicitSharedScope(channel, successorShortcut)
+    if (predecessors.isEmpty() || usesSharedScope) {
+        return NotificationUpgradeFallback(predecessors, channelId = null, blocked = false)
+    }
     val vibration = conversationVibrationPreferences
 
     fun existing(

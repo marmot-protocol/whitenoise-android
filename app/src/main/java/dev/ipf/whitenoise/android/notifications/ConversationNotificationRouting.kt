@@ -102,6 +102,15 @@ internal class ConversationNotificationRouting(
     /** Forgets every per-chat category choice, once no account is left on the device. */
     fun forgetAll() = preferences.forgetShortcuts(state.value.keys.mapTo(mutableSetOf()) { it.shortcutId })
 
+    /** A saved shared choice keeps even an existing legacy child inactive. */
+    fun usesExplicitSharedScope(
+        channel: NotificationChannelSpec,
+        shortcutId: String,
+    ): Boolean {
+        val category = OverridableConversationNotificationCategory.from(channel) ?: return false
+        return preferences.get(shortcutId, category) == ConversationNotificationScope.USE_GLOBAL_DEFAULT
+    }
+
     /** Resolves the channel for a post, materializing and recording ownership of `:conv:` children. */
     @Suppress("LongParameterList") // Post routing inputs plus lock-guarded write predicate.
     fun resolveForPost(
