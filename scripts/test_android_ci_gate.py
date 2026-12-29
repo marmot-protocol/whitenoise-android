@@ -550,6 +550,7 @@ class AndroidCiGateTest(unittest.TestCase):
                         step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', step)
         self.assertIn('-I scripts/compile-task-timings.init.gradle', step)
+        self.assertIn('--no-configuration-cache', step)
         init_script = (ROOT / 'scripts/compile-task-timings.init.gradle').read_text()
         self.assertIn('app/build/reports/unit-test-diagnostics/task-timings.jsonl', init_script)
         self.assertIn('gradle.taskGraph.beforeTask', init_script)
