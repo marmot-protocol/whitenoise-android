@@ -127,6 +127,8 @@ internal fun ConversationDictationController.armFollowUpCapture() {
     conversationDictationDiagnostic("event=follow_up action=capture started=$started")
     if (started) {
         followUp.replaceNewest(pending.copy(phase = Phase.Capturing))
+        // A dictation that only has its Send left does not make this recording wait for it.
+        stepAsideForWaitingRecording()
     } else {
         followUp.removeNewest()
         finishPlaybackInterruption(pending.sessionId)

@@ -326,8 +326,9 @@ internal fun ConversationDictationController.failDurableSessionStart(
     failure: ConversationDictationFailure,
 ) {
     releaseDurableSessionLease()
-    // A foreground recovery reattach must not replace or erase the retained failure.
-    if (state is ConversationDictationState.Failed) return
+    // A foreground recovery reattach must not replace or erase the retained failure, and a send that came back to
+    // the slot goes on without the service.
+    if (leaseOnlyProtects) return
     if (finishRequested && runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
         failWithRetainedCallerAudio(sessionId, target, failure)
     } else {

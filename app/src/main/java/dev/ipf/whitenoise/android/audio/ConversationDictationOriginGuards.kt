@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 /** Records translation invalidation when a remounted composer's choice no longer matches the captured origin. */
 internal fun ConversationDictationController.syncTranslationBinding(binding: ConversationDictationTranslationBinding?) {
+    syncAsideTranslationBinding(binding)
     val target = state.target ?: return
     val activeTranslation = inActiveRecognitionState && target.outgoingTranslation != null
     val mismatched =
@@ -20,6 +21,10 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
 ) {
     val target = state.target
     val sessionId = state.sessionId
+    if (accountRef != null) {
+        val shown = ConversationDictationReplyOrigin(replyToMessageIdHex, editingMessageId)
+        noteAsideOriginChange(accountRef, groupIdHex, reply = shown)
+    }
     if (target == null || sessionId == null || accountRef == null) return
     val activeOrigin =
         inActiveRecognitionState &&
@@ -40,6 +45,7 @@ internal fun ConversationDictationController.noteOriginTranslationChoiceInvalida
     groupIdHex: String,
 ) {
     keepQueuedWordsInDraft(accountRef, groupIdHex, onlyTranslated = true)
+    noteAsideOriginChange(accountRef, groupIdHex, translationChanged = true)
     val target = state.target ?: return
     val sessionId = state.sessionId ?: return
     if (

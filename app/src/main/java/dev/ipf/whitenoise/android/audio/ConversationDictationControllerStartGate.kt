@@ -85,13 +85,15 @@ internal fun ConversationDictationController.hasSameTarget(
 
 /**
  * A completed transcript treats a failed local check as indeterminate, never as permission to erase text. A chat that
- * was removed stays removed, because its account alone says nothing about it.
+ * was [removed] stays removed, because its account alone says nothing about it. A send beside the session slot passes
+ * what it knows about its own chat.
  */
 internal fun ConversationDictationController.completedTargetValidation(
     target: ConversationDictationTarget,
     includeReply: Boolean = true,
+    removed: Boolean = draftTargetRemoved,
 ): ConversationDictationTargetValidation {
-    if (draftTargetRemoved) return ConversationDictationTargetValidation.DefinitelyRemoved
+    if (removed) return ConversationDictationTargetValidation.DefinitelyRemoved
     return try {
         val allowDetachedReply = requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish
         val available =

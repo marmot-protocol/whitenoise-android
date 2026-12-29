@@ -224,12 +224,10 @@ internal class ConversationDictationController internal constructor(
         )
     internal val foregroundLease =
         ConversationDictationForegroundLease(stopDurableSession, ::conversationDictationDiagnostic)
-    internal val completion =
-        ConversationDictationCompletionOwner(
-            readDraft = { readTargetDraft(it) },
-            writeDraft = { target, revision, value -> writeTargetDraft(target, revision, value) },
-            completionWrite = { target, revision, value -> completeTargetDraft(target, revision, value) },
-        )
+    internal var completion = newCompletionOwner()
+
+    /** The sends that left the session slot so that a recording for another chat could be transcribed. */
+    internal val asideDeliveries = ConversationDictationAsideDeliveries()
 
     /** Recordings set aside for their chats, oldest first. Only a user decision or a lost origin destroys one. */
     internal val parkedRecoveries = mutableStateListOf<ParkedRecovery>()
@@ -934,7 +932,7 @@ internal class ConversationDictationController internal constructor(
         "ReturnCount",
     )
     fun onDurableServiceReady(sessionToken: String) {
-        if (state is ConversationDictationState.Failed &&
+        if (leaseOnlyProtects &&
             foregroundLease.active &&
             notificationSessionToken == sessionToken
         ) {

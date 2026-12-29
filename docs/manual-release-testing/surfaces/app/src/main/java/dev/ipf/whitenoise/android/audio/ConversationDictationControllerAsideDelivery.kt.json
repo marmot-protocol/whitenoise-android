@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerAsideDelivery.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A dictated Send that makes way for another chat's recording, and its return to the controls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerAsideDelivery.kt",
+        "anchor": "fun ConversationDictationController.stepAsideForWaitingRecording(",
+        "test_ids": [
+          "DIC-008",
+          "DIC-038"
+        ]
+      },
+      {
+        "surface": "Paste and Cancel for a dictated Send that came back to the controls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerAsideDelivery.kt",
+        "anchor": "fun ConversationDictationController.returnAsideDelivery(",
+        "test_ids": [
+          "DIC-038"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

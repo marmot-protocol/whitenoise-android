@@ -65,7 +65,7 @@ internal fun ConversationDictationController.closeRecoveryCapture(
  * Without one the failure keeps its foreground protection and its notification with Retry and Discard.
  */
 internal fun ConversationDictationController.makeWayForFollowUp(failed: ConversationDictationState.Failed) {
-    if (followUp.head == null || state !== failed) return
+    if (nextFollowUp() == null || state !== failed) return
     if (runCatching(platform::callerAudioHasPending).getOrNull() != true) return
     if (!keepComposerAudioForLater(composerReceipt(failed))) {
         conversationDictationDiagnostic(

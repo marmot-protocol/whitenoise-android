@@ -49,9 +49,8 @@ internal class ConversationDictationFollowUpOwner {
     val pending: Pending?
         get() = queue.lastOrNull()
 
-    /** The next recording to promote, none while the queue is held. */
-    val head: Pending?
-        get() = queue.firstOrNull().takeUnless { held }
+    /** The next recording to promote: the oldest that is not [blocked], none while the queue is held. */
+    fun head(blocked: (Pending) -> Boolean): Pending? = queue.firstOrNull { !blocked(it) }.takeUnless { held }
 
     /** A queued Send whose conversation lost an earlier dictation must not send on its own. */
     var blockedSendSessionId: Long? = null
@@ -63,7 +62,8 @@ internal class ConversationDictationFollowUpOwner {
     val undelivered = mutableSetOf<ConversationDictationKey>()
 
     /** True while an older recording takes the controller back, so that no waiting recording takes it in between. */
-    private var held = false
+    var held = false
+        private set
 
     val capturing: Boolean
         get() = queue.any { it.phase == Phase.Capturing }
