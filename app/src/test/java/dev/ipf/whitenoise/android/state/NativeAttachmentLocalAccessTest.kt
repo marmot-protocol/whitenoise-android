@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.toByteArrayWithin
 import kotlinx.coroutines.CancellationException
@@ -231,6 +232,29 @@ class NativeAttachmentLocalAccessTest {
                     source.copyTo(ByteArrayOutputStream())
                 }
                 source.close()
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+
+    /** A disk too full for the lease directory cannot turn a too-large answer into a storage failure. */
+    @Test
+    fun `asset over the budget is refused when the lease directory cannot be created`() =
+        runTest {
+            val root = temporaryRoot()
+            val blocked = File(root, "not-a-directory").apply { writeText("") }
+            try {
+                val access =
+                    NativeAttachmentLocalAccess(
+                        cacheRoot = blocked,
+                        queryAssets = { listOf(localAssetFixture("opaque", BUDGET_BYTES.toULong() + 1u)) },
+                        readAsset = { _, _, _ -> error("the body must not be read") },
+                    )
+
+                val source = access.open(listOf(target()), maxBytes = BUDGET_BYTES).single()
+
+                assertTrue("expected a too-large answer, got $source", source is AttachmentPlaintext.Oversized)
+                assertThrows(IllegalStateException::class.java) { runBlocking { access.open(listOf(target())) } }
             } finally {
                 root.deleteRecursively()
             }

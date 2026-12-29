@@ -11,4 +11,4 @@ Received HTML and scripts are read only through the inert in-app reader, never h
 
 `ui/conversation/media/LocalHtmlView.kt` and `DocumentAttachmentViewer.kt`,
 `ui/conversation/media/MediaFileAccess.kt` (`readForTextReader`) and `media/VerifiedAttachment.kt`
-(`permitsPreview`)
+(`permitsInertReading` grants the read, `permitsPreview` refuses active text for every type)

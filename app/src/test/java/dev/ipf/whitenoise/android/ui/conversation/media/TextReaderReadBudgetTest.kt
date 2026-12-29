@@ -16,12 +16,14 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** The readers read a downloaded file through the production path, which may copy it to disk first. */
 @RunWith(RobolectricTestRunner::class)
@@ -49,6 +51,24 @@ class TextReaderReadBudgetTest {
         assertEquals("the body was copied before it was refused", 0, fixture.nativeAssetReads.get())
         assertEquals("too large offers no Retry", HtmlReaderError.Unavailable, htmlReaderError(failure))
         assertEquals("a background job would copy the whole file", 0, queuedDownloads())
+    }
+
+    /** Storage too full for even the copy's directory still shows a too-large file as too large, without Retry. */
+    @Test
+    fun oversizedFileIsRefusedWhenTheCopyDirectoryCannotBeCreated() {
+        fixture.retainNatively(0, ByteArray(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1))
+        val root = fixture.disk.siblingCacheRoot()
+        assertTrue(root.setWritable(false))
+        try {
+            assertFalse("the directory must be impossible to create", File(root, "probe").mkdir())
+
+            val failure = runCatching { load() }.exceptionOrNull()
+
+            assertTrue("expected a too-large refusal, got $failure", failure is AttachmentTooLargeToPresentException)
+            assertEquals("too large offers no Retry", HtmlReaderError.Unavailable, htmlReaderError(failure))
+        } finally {
+            root.setWritable(true)
+        }
     }
 
     /** A file this device does not hold yet still gets a background download that outlives the reader. */
