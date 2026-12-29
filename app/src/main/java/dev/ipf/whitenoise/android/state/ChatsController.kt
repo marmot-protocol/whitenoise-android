@@ -1016,14 +1016,8 @@ class ChatsController private constructor(
      * is the less surprising default). Ordering reuses [sortChatListItems] so
      * the picker matches the chat list's "recent first" feel.
      */
-    internal fun forwardTargets(blocks: BlockListMirror = appState.runtimeMirrors.blocks): List<ChatListItem> {
-        val accountId = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
-        return sortChatListItems(
-            currentProjectedItems().filter { item ->
-                isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item, blocks))
-            },
-        )
-    }
+    internal fun forwardTargets(blocks: BlockListMirror = appState.runtimeMirrors.blocks): List<ChatListItem> =
+        eligibleForwardTargets(currentProjectedItems(), blocks)
 
     /** Applies one ordered update emitted by the active chat-list subscription. */
     @VisibleForTesting
@@ -1469,7 +1463,7 @@ class ChatsController private constructor(
     internal var pendingStoppedProfileRefresh = false
     internal var pendingStoppedRecompute = false
     internal var pendingStoppedAvatarDecode = false
-    internal val presentationLifetime = ChatListPresentationLifetime(recomputeScope) { recompute() }
+    internal val presentationLifetime = ChatListPresentationLifetime(recomputeScope, ::projectionInputs) { recompute() }
 
     /** Keeps folded native updates synchronous while coalescing only their visible publication. */
     internal fun scheduleRecompute() = presentationLifetime.schedule()
