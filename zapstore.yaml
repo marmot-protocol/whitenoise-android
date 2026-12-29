@@ -22,7 +22,7 @@ description: |
 
   No central server
 
-  Your chats do not depend on one company's servers. Messages travel over Nostr, an open network of independent servers called relays. Messages and files sent in chats are stored encrypted. Your profile name, photo, bio, and follow list are public. A group photo changed later can be too. The app tells you first. A chat can use several relays so messages keep arriving if one goes offline. You can't change chat relays in the app. Choose your profile relays or run your own, and your profile and contacts stay yours when you switch.
+  Messages travel over Nostr, an open network of independent servers called relays. Messages and files sent in chats are stored encrypted. Your profile name, photo, bio, and follow list are public. Creating a group encrypts its photo, but one chosen when editing the group can be public. The app tells you before uploading. A chat can use several relays so messages keep arriving if one goes offline. You can't change chat relays in the app. Choose your profile relays or run your own, and your profile and contacts stay yours when you switch.
 
   Open source
 
