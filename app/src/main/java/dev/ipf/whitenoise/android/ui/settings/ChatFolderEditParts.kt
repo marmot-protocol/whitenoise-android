@@ -78,25 +78,32 @@ internal fun ChatFolderSaveAction(
 }
 
 /**
- * Confirms leaving a new folder draft that has edits; an unchanged draft just closes without asking. Discard is the
- * error-coloured destructive action and dismissing keeps editing.
+ * Confirms discarding unsaved edits from a folder draft or proxy form. [showFolderDetails] adds the folder-specific
+ * message and long-press explanation.
  */
 @Composable
-internal fun ChatFolderDiscardDialog(
+internal fun SettingsDraftDiscardDialog(
     onDiscard: () -> Unit,
     onKeepEditing: () -> Unit,
+    showFolderDetails: Boolean = true,
+    confirmEnabled: Boolean = true,
 ) {
     ConfirmDialog(
         title = stringResource(R.string.folder_discard_title),
-        message = stringResource(R.string.folder_discard_detail),
+        message = if (showFolderDetails) stringResource(R.string.folder_discard_detail) else null,
         confirmLabel = stringResource(R.string.folder_discard),
         dismissLabel = stringResource(R.string.folder_keep_editing),
         destructive = true,
-        emojiLabels = false,
+        emojiLabels = !showFolderDetails,
         onConfirm = onDiscard,
         onDismiss = onKeepEditing,
+        confirmEnabled = confirmEnabled,
         confirmModifier =
-            Modifier.explainOnLongPress(R.string.folder_discard, R.string.explanation_organize_folder_discard),
+            if (showFolderDetails) {
+                Modifier.explainOnLongPress(R.string.folder_discard, R.string.explanation_organize_folder_discard)
+            } else {
+                Modifier
+            },
     )
 }
 

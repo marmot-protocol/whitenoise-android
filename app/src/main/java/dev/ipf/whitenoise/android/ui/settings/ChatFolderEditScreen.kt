@@ -129,7 +129,7 @@ private fun ChatFolderEditSession(
     }
     var picker by rememberSaveable { mutableStateOf<FolderPicker?>(null) }
     var discard by rememberSaveable { mutableStateOf(false) }
-    var pendingPlaybackSource by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingRouteExit by remember { mutableStateOf<(() -> Unit)?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf(false) }
     var deleteFailed by rememberSaveable { mutableStateOf(false) }
@@ -253,10 +253,10 @@ private fun ChatFolderEditSession(
         }
     }
 
-    dev.ipf.whitenoise.android.ui.conversation.PlaybackSourceLeaveGuard { proceed ->
+    dev.ipf.whitenoise.android.ui.conversation.ShellRouteLeaveGuard { proceed ->
         autosave()
         if (folderId == null && dirty) {
-            pendingPlaybackSource = proceed
+            pendingRouteExit = proceed
             discard = true
         } else {
             proceed()
@@ -415,16 +415,16 @@ private fun ChatFolderEditSession(
     }
 
     if (discard) {
-        ChatFolderDiscardDialog(
+        SettingsDraftDiscardDialog(
             onDiscard = {
-                val proceed = pendingPlaybackSource
-                pendingPlaybackSource = null
+                val proceed = pendingRouteExit
+                pendingRouteExit = null
                 discard = false
                 if (proceed != null) proceed() else onClose()
             },
             onKeepEditing = {
                 discard = false
-                pendingPlaybackSource = null
+                pendingRouteExit = null
             },
         )
     }

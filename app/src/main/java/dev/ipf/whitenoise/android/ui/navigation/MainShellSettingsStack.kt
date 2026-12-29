@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveDestination
+import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
+
 /**
  * The shell entries for [section] above the chat list, built from the Settings pages as the stack holds them, so Back
  * retraces the pages that were actually opened (#4095). Diagnostics sits above the Settings page it was opened from.
@@ -23,6 +26,26 @@ internal fun settingsStackChange(next: List<ShellRoute.Settings>): ShellNavEvent
     return ShellNavEvent.ChangeSettingsDetail(top.detail, top.arg, next.drop(1).dropLast(1))
 }
 
-/** Puts Relays above the open Settings pages, without a duplicate Relays entry or a new stack from Chats. */
-internal fun relayRecoverySettingsParents(stack: List<ShellRoute.Settings>): List<ShellRoute.Settings>? =
-    stack.takeIf { it.isNotEmpty() }?.filterNot { it.detail == SettingsDetail.Relays }
+/** Opens Relays only after the current Settings editor yields, with its real opener chain for Back. */
+internal fun ShellPlaybackHost.openRelayRecoveryAfterEditorExit(
+    holder: MainShellStateHolder,
+    navigate: (List<ShellRoute.Settings>?) -> Unit,
+) {
+    val navigator = holder.shellNavigator
+    val destinationRevision = navigator.destinationRevision
+    val account = appState.activeAccountRef
+    val runtime = appState.runtimeGeneration
+    var navigated = false
+    runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) {
+        val routeStillOwnsRequest =
+            navigator.destinationRevision == destinationRevision &&
+                account == appState.activeAccountRef &&
+                runtime == appState.runtimeGeneration
+        val privacyBlocksNavigation =
+            appState.appLock.screenVisible || appState.signOutInProgress || appState.wipeInProgress
+        if (!navigated && routeStillOwnsRequest && !privacyBlocksNavigation) {
+            navigated = true
+            navigate(holder.sectionState.settingsStack.takeIf { it.isNotEmpty() })
+        }
+    }
+}

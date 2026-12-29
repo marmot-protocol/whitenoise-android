@@ -442,7 +442,7 @@ class PlaybackTransportOwnershipTest {
         val host = ShellPlaybackHost(appState) { opened++ }
         rule.setContent {
             CompositionLocalProvider(LocalShellPlaybackHost provides host) {
-                if (mounted) PlaybackSourceLeaveGuard { confirm = it }
+                if (mounted) ShellRouteLeaveGuard { confirm = it }
             }
         }
         rule.runOnIdle { host.requestOpenSource() }

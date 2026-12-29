@@ -6,6 +6,7 @@ import android.app.Application
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -53,10 +55,14 @@ import dev.ipf.whitenoise.android.state.ORBOT_DEFAULT_ENDPOINT
 import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.signInTestAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.STARTUP_RESET_NETWORK_POLICY_TEST_TAG
 import dev.ipf.whitenoise.android.ui.common.STARTUP_RETRY_TEST_TAG
 import dev.ipf.whitenoise.android.ui.common.StartupFailureRoute
 import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
+import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
+import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveDestination
+import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingContent
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
 import dev.ipf.whitenoise.android.ui.onboarding.WelcomeScreen
@@ -582,6 +588,45 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
 /** Behavioral Compose regression tests for Network & proxy form recovery, save sync, and top-bar fit. */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
+    /** Checks that canceling recovery preserves unsaved SOCKS5 inputs and explicit discard leaves without saving. */
+    @Test fun cancellingRelayRecoveryKeepsUnsavedProxyCredentials() {
+        val saved = NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", false, false)
+        val gateway = StaticNetworkPolicyGateway(installed = saved, saved = saved, orbotInstalled = false)
+        val controller = NetworkPolicyController(gateway = gateway)
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ShellPlaybackHost(UiOtherFixtures.appState(app, activeAccountRef = null)) {}
+        var exits = 0
+        val requestExit = {
+            host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ }
+        }
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalShellPlaybackHost provides host) {
+                    NetworkProxyScreenContent(controller = controller, onBack = {})
+                }
+            }
+        }
+        val username = composeRule.onNodeWithTag("network_proxy.username_field")
+        val password = composeRule.onNodeWithTag("network_proxy.password_field")
+        username.performScrollTo().performTextInput("draft-user")
+        password.performScrollTo().performTextInput("draft-password")
+        composeRule.runOnIdle(requestExit)
+        composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed().performClick()
+        username.assertTextContains("draft-user")
+        composeRule.onNodeWithTag("network_proxy.save_button").assertIsEnabled()
+        composeRule.runOnIdle {
+            assertEquals(0, exits)
+            assertEquals(null, gateway.lastSavedPolicy)
+        }
+
+        composeRule.runOnIdle(requestExit)
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, exits)
+            assertEquals(null, gateway.lastSavedPolicy)
+        }
+    }
+
     /** Verifies saving credentials clears both fields while keeping the saved-and-active confirmation visible. */
     @Test fun savingCredentialsClearsBothFieldsAndKeepsSavedConfirmation() {
         val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)

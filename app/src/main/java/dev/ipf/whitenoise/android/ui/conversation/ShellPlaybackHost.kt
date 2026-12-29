@@ -8,12 +8,14 @@ import dev.ipf.whitenoise.android.audio.matchesPlaybackSession
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
 
+internal enum class ShellLeaveDestination { PlaybackSource, AccountRelays }
+
 /** Supplies one source-navigation owner and destination leave guards to every shell window. */
 internal class ShellPlaybackHost(
     val appState: WhiteNoiseAppState,
     private val openSource: () -> Unit,
 ) {
-    private val leaveGuards = linkedMapOf<Any, (() -> Unit) -> Unit>()
+    private val leaveGuards = linkedMapOf<Any, Pair<ShellLeaveDestination?, (() -> Unit) -> Unit>>()
 
     /** Synchronous route owners remain compatible; modal exits use the completion form below. */
     fun requestOpenSource(beforeNavigate: () -> Unit = {}) =
@@ -48,15 +50,27 @@ internal class ShellPlaybackHost(
                 }
             }
         }
-        leaveGuards.values.fold(navigate) { next, guard -> { guard(next) } }.invoke()
+        runAfterLeaveGuards(ShellLeaveDestination.PlaybackSource, navigate)
+    }
+
+    /** Waits for every applicable mounted editor to permit leaving before running the caller's navigation. */
+    fun runAfterLeaveGuards(
+        destination: ShellLeaveDestination,
+        navigate: () -> Unit,
+    ) {
+        leaveGuards.values
+            .filter { (onlyFor, _) -> onlyFor == null || onlyFor == destination }
+            .fold(navigate) { next, (_, guard) -> { guard(next) } }
+            .invoke()
     }
 
     /** Registers a mounted editor without retaining its callback after the route leaves composition. */
     fun registerLeaveGuard(
         owner: Any,
+        onlyFor: ShellLeaveDestination? = null,
         guard: (() -> Unit) -> Unit,
     ) {
-        leaveGuards[owner] = guard
+        leaveGuards[owner] = onlyFor to guard
     }
 
     /** Removes only the disappearing editor's ownership; another route's guard remains intact. */
@@ -67,16 +81,19 @@ internal class ShellPlaybackHost(
 
 internal val LocalShellPlaybackHost = staticCompositionLocalOf<ShellPlaybackHost?> { null }
 
-/** Dirty editors participate in source navigation with the same confirmation used by their normal Back action. */
+/** A mounted editor may confirm an exit before the other pane replaces it. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun PlaybackSourceLeaveGuard(guard: (() -> Unit) -> Unit) {
+internal fun ShellRouteLeaveGuard(
+    onlyFor: ShellLeaveDestination? = null,
+    guard: (() -> Unit) -> Unit,
+) {
     val host = LocalShellPlaybackHost.current
     val current = rememberUpdatedState(guard)
-    DisposableEffect(host) {
+    DisposableEffect(host, onlyFor) {
         val owner = Any()
         var attached = true
-        host?.registerLeaveGuard(owner) { next ->
+        host?.registerLeaveGuard(owner, onlyFor) { next ->
             current.value { if (attached) next() }
         }
         onDispose {

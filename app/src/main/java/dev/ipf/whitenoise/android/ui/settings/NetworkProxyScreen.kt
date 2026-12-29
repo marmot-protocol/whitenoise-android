@@ -38,6 +38,8 @@ import dev.ipf.whitenoise.android.state.networkPolicyGateway
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.clearSecretText
+import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveDestination
+import dev.ipf.whitenoise.android.ui.conversation.ShellRouteLeaveGuard
 import kotlinx.coroutines.launch
 
 /**
@@ -99,8 +101,8 @@ internal fun NetworkProxyScreenContent(
     val endpointText = endpointField.text.toString()
     val usernameText = usernameField.text.toString()
     val passwordText = passwordField.text.toString()
-    val hasChanges =
-        state.loaded && state.hasUnsavedChanges(endpointText, usernameText, passwordText)
+    val hasChanges = state.loaded && state.hasUnsavedChanges(endpointText, usernameText, passwordText)
+    NetworkProxyRelayRecoveryGuard(state.busy, hasChanges)
 
     /** Persists the current form inputs and clears secret fields when the save succeeds. */
     fun saveNow() {
@@ -173,6 +175,40 @@ internal fun NetworkProxyScreenContent(
                 },
             )
         }
+    }
+}
+
+/** Keeps the current proxy inputs in memory while the user decides whether to leave for Relays. */
+@Composable
+private fun NetworkProxyRelayRecoveryGuard(
+    busy: Boolean,
+    hasChanges: Boolean,
+) {
+    var pendingExit by remember { mutableStateOf<(() -> Unit)?>(null) }
+    ShellRouteLeaveGuard(onlyFor = ShellLeaveDestination.AccountRelays) { proceed ->
+        if (busy || hasChanges) {
+            pendingExit = proceed
+        } else {
+            proceed()
+        }
+    }
+    val proceed = pendingExit ?: return
+    LaunchedEffect(proceed, busy, hasChanges) {
+        if (!busy && !hasChanges) {
+            pendingExit = null
+            proceed()
+        }
+    }
+    if (hasChanges) {
+        SettingsDraftDiscardDialog(
+            onDiscard = {
+                pendingExit = null
+                if (!busy) proceed()
+            },
+            onKeepEditing = { pendingExit = null },
+            showFolderDetails = false,
+            confirmEnabled = !busy,
+        )
     }
 }
 

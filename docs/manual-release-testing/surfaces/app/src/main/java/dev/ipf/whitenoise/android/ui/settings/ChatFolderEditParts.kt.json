@@ -21,15 +21,16 @@
         ]
       },
       {
-        "surface": "ChatFolderDiscardDialog",
+        "surface": "SettingsDraftDiscardDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
-        "anchor": "fun ChatFolderDiscardDialog(",
+        "anchor": "fun SettingsDraftDiscardDialog(",
         "test_ids": [
           "FLD-001",
           "FLD-002",
           "FLD-003",
           "FLD-009",
-          "FLD-013"
+          "FLD-013",
+          "GRP-077"
         ]
       },
       {

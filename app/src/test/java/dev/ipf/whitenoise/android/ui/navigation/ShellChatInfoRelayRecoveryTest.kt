@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,6 +73,80 @@ class ShellChatInfoRelayRecoveryTest {
             assertEquals(CHATS_ROOT + profile, holder.shellNavigator.stack)
             name.performScrollTo().assertTextContains("Weekend profile draft")
             composeRule.onNodeWithTag("profile.save").assertIsDisplayed()
+        }
+    }
+
+    /**
+     * Checks that Keep editing preserves the unsaved folder in split view and that explicitly discarding it
+     * opens Relays.
+     */
+    @Test fun recoveryRequiresDiscardingAnUnsavedNewFolderInSplitView() {
+        shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
+            prepareRetiredChat(fixture, holder)
+            openNewFolderInSplitView(holder)
+            val name = composeRule.onNodeWithTag("folder.name")
+            name.performTextReplacement("Weekend folder draft")
+            confirmRecovery()
+            val keepEditing = composeRule.activity.getString(R.string.folder_keep_editing)
+            composeRule.onNodeWithText(keepEditing).assertIsDisplayed().performClick()
+            shell.settle()
+            name.assertTextContains("Weekend folder draft")
+
+            confirmOpenRelays()
+            val discard = composeRule.activity.getString(R.string.folder_discard)
+            composeRule.onNodeWithText(discard).assertIsDisplayed().performClick()
+            shell.settle()
+            assertEquals(
+                CHATS_ROOT + settingsChain(SettingsDetail.Relays, parents = settingsChain(SettingsDetail.ChatFolders)),
+                holder.shellNavigator.stack,
+            )
+        }
+    }
+
+    /** Checks that confirming discard after the conversation closes keeps the folder draft and skips navigation. */
+    @Test fun delayedFolderDiscardDoesNotOpenRelaysAfterTheConversationCloses() {
+        shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
+            prepareRetiredChat(fixture, holder)
+            openNewFolderInSplitView(holder)
+            val name = composeRule.onNodeWithTag("folder.name")
+            name.performTextReplacement("Weekend folder draft")
+            confirmRecovery()
+            composeRule.runOnIdle { holder.dispatchShellNav(ShellNavEvent.BackFrom(ShellPane.Content)) }
+            shell.settle()
+            composeRule
+                .onNodeWithText(composeRule.activity.getString(R.string.folder_discard))
+                .assertIsDisplayed()
+                .performClick()
+            shell.settle()
+            assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.ChatFolders), holder.shellNavigator.stack)
+            name.assertTextContains("Weekend folder draft")
+        }
+    }
+
+    /**
+     * Checks that recovery returns to the existing Relays list and Back from a subsequent relay detail
+     * returns to the same list.
+     */
+    @Test fun recoveryPopsExistingRelayDetailsBackToTheirListInSplitView() {
+        shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
+            prepareRetiredChat(fixture, holder)
+            val relay = "wss://detail.example"
+            val otherRelay = "wss://other.example"
+            composeRule.runOnIdle {
+                holder.paneStops.chosen = ChatPaneStop.Both
+                holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.Relays))
+                holder.dispatchShellNav(ShellNavEvent.ChangeSettingsDetail(SettingsDetail.RelayDetails, relay))
+            }
+            shell.settle()
+            confirmRecovery()
+            assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.Relays), holder.shellNavigator.stack)
+            composeRule.runOnIdle {
+                holder.dispatchShellNav(ShellNavEvent.ChangeSettingsDetail(SettingsDetail.RelayDetails, otherRelay))
+            }
+            shell.settle()
+            Espresso.pressBack()
+            shell.settle()
+            assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.Relays), holder.shellNavigator.stack)
         }
     }
 
@@ -180,8 +255,26 @@ class ShellChatInfoRelayRecoveryTest {
         shell.awaitCondition {
             composeRule.onAllNodes(hasTestTag(CHAT_ENCRYPTION_STATUS_TAG)).fetchSemanticsNodes().isNotEmpty()
         }
+        confirmOpenRelays()
+    }
+
+    /** Taps the visible warning and confirms its relay recovery dialog with Chat Info open. */
+    private fun confirmOpenRelays() {
         composeRule.onNodeWithTag("chat_info.relay_recovery").performScrollTo().performClick()
         composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed().performClick()
+        shell.settle()
+    }
+
+    /** Opens the Settings New folder action while the conversation remains open beside it in split view. */
+    private fun openNewFolderInSplitView(holder: MainShellStateHolder) {
+        composeRule.runOnIdle {
+            holder.paneStops.chosen = ChatPaneStop.Both
+            holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.ChatFolders))
+        }
+        shell.settle()
+        composeRule
+            .onNodeWithContentDescription(composeRule.activity.getString(R.string.folder_new_title))
+            .performClick()
         shell.settle()
     }
 

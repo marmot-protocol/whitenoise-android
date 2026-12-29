@@ -1648,9 +1648,7 @@ internal fun MainShell(
                                     (panes.conversationShown && selectedChat?.id == chat.id),
                                 LocalConversationSurfaceState provides content.surfaceState,
                                 LocalChatDetailsSubScreens provides
-                                    rememberShellChatDetailsSubScreens(shellStateHolder, content, appState) {
-                                        val parents =
-                                            relayRecoverySettingsParents(shellStateHolder.sectionState.settingsStack)
+                                    rememberShellChatDetailsSubScreens(shellStateHolder, content, appState) { parents ->
                                         retireNotificationOnUserNav()
                                         commitNotificationReadThrough()
                                         backOutOfConversation(content)

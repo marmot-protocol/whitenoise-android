@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsSubScreens
 
@@ -63,16 +64,19 @@ internal fun rememberShellChatDetailsSubScreens(
     holder: MainShellStateHolder,
     content: ConversationTransitionContent,
     appState: WhiteNoiseAppState,
-    openAccountRelays: () -> Unit,
+    openAccountRelays: (List<ShellRoute.Settings>?) -> Unit,
 ): ShellChatDetailsSubScreens {
     val accountRef = content.accountRef
     val groupIdHex = content.chat.group.groupIdHex
+    val playbackHost = LocalShellPlaybackHost.current
     val openCurrentAccountRelays by rememberUpdatedState(openAccountRelays)
     val subScreens =
-        remember(holder, accountRef, groupIdHex, appState) {
+        remember(holder, accountRef, groupIdHex, appState, playbackHost) {
             ShellChatDetailsSubScreens(holder, accountRef, groupIdHex) {
                 if (appState.activeAccountRef == accountRef && !appState.appLock.screenVisible) {
-                    openCurrentAccountRelays()
+                    playbackHost?.openRelayRecoveryAfterEditorExit(holder) { parents ->
+                        openCurrentAccountRelays(parents)
+                    }
                 }
             }
         }
