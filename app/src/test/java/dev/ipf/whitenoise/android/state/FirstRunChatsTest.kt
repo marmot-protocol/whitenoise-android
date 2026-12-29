@@ -305,22 +305,20 @@ class FirstRunChatsTest {
             assertNull(setup.takePendingProfile())
         }
 
-    /** The setup prompt tap runs once, for the account it created, and a later tap replaces it. */
+    /** The setup prompt tap survives setup and runs once, and a later tap replaces it. */
     @Test
-    fun aQueuedPromptTapRunsOnceForTheAccountItCreated() =
+    fun aQueuedPromptTapRunsOnce() =
         runTest {
             val setup = FirstRunChats(preferences)
             setup.prepare(freshInstall = true) { "Cedar Wren" }
             setup.queue("ConnectAgent", prompt = AgentPromptAction.Share)
-            assertNull(setup.takePendingPrompt(null))
             assertTrue(setup.connect { setup.recordCreated(createdAccount, it) })
-            assertNull(setup.takePendingPrompt("existing"))
-            assertEquals(AgentPromptAction.Share, setup.takePendingPrompt(createdAccount))
-            assertNull(setup.takePendingPrompt(createdAccount))
+            assertEquals(AgentPromptAction.Share, setup.promptTap.take())
+            assertNull(setup.promptTap.take())
 
             setup.queue("ConnectAgent", prompt = AgentPromptAction.Copy)
             setup.queue("Support")
-            assertNull(setup.takePendingPrompt(createdAccount))
+            assertNull(setup.promptTap.take())
         }
 
     /** After a restart the page still opens, but nothing reaches the clipboard or a share sheet by itself. */
@@ -334,7 +332,7 @@ class FirstRunChatsTest {
 
             val reopened = FirstRunChats(preferences)
             assertEquals("ConnectAgent", reopened.takePendingAction())
-            assertNull(reopened.takePendingPrompt(createdAccount))
+            assertNull(reopened.promptTap.take())
         }
 
     @Test

@@ -24,7 +24,13 @@ internal fun FirstRunAgentPage(
     SettingsScaffold(title = stringResource(R.string.first_run_connect_agent), onBack = onBack) {
         SettingsList {
             item(key = "intro") { AgentSetupIntro() }
-            item(key = "prompt") { AgentSetupPromptActions(enabled = true, onAction = onAction) }
+            item(key = "prompt") {
+                AgentSetupPromptActions(
+                    enabled = true,
+                    copyExplanation = R.string.explanation_first_start_ai_setup_prompt,
+                    onAction = onAction,
+                )
+            }
             item(key = "disclosure") {
                 SettingsExplainer(stringResource(R.string.ai_agents_setup_prompt_disclosure))
             }

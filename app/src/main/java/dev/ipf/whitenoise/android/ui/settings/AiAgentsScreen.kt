@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.leavePendingPrompt
 import dev.ipf.whitenoise.android.state.takePendingPrompt
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -55,7 +56,8 @@ internal fun AiAgentsScreen(
         onOpenDocs = { openAgentSetupGuide(context) },
         onReviewKey = onReviewKey,
         onShare = { shareAgentSetupPrompt(context, appState, it) },
-        takePendingPrompt = { appState.firstRunChats.takePendingPrompt(appState.activeAccountRef) },
+        takePendingPrompt = appState::takePendingPrompt,
+        onLeave = appState::leavePendingPrompt,
     )
 }
 
@@ -73,6 +75,7 @@ internal fun AiAgentsContent(
     onReviewKey: () -> Unit = {},
     onShare: (String) -> Unit = {},
     takePendingPrompt: () -> AgentPromptAction? = { null },
+    onLeave: () -> Unit = {},
 ) {
     var feedback by rememberSaveable(npub) { mutableStateOf<Int?>(null) }
     // Every outcome is a new event, so a repeated tap re-creates its callout and TalkBack announces it again. The
@@ -100,7 +103,7 @@ internal fun AiAgentsContent(
         }
         Unit
     }
-    PendingAgentPromptEffect(prompt, takePendingPrompt, onPromptAction)
+    PendingAgentPromptEffect(prompt, takePendingPrompt, onLeave, onPromptAction)
     SettingsScaffold(title = stringResource(R.string.ai_agents), onBack = onBack) {
         SettingsList {
             if (npub == null) {
@@ -117,7 +120,8 @@ internal fun AiAgentsContent(
             }
             item(key = "search.AiAgents.4") {
                 WithOutcome(outcomeOf(promptOutcomes), feedbackEvent) {
-                    AgentSetupPromptActions(enabled = prompt != null, onAction = onPromptAction)
+                    val copyHelp = R.string.explanation_organize_ai_setup_prompt
+                    AgentSetupPromptActions(prompt != null, copyHelp, onPromptAction)
                 }
             }
             item(key = "search.AiAgents.5") {

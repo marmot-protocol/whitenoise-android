@@ -6,16 +6,19 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.signInTestAppState
-import dev.ipf.whitenoise.android.state.takePendingPrompt
 import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
+import dev.ipf.whitenoise.android.ui.common.ExplanationHost
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
@@ -72,8 +75,18 @@ class FirstRunAgentPageTest {
         rule.runOnIdle { assertEquals(WelcomeAction.ConnectAgent.name, setup.pendingAction) }
         rule.onNodeWithTag("ai_agents.$tag").assertDoesNotExist()
         state.mutationsScope.cancel()
-        runBlocking { setup.recordCreated("first-run", "Cedar Wren") }
-        assertEquals(expected, setup.takePendingPrompt("first-run"))
+        assertEquals(expected, setup.promptTap.action)
+    }
+
+    /** Holding Copy says that the tap creates the account, never the Settings promise that nothing changes. */
+    @Test fun copyHelpSaysTheTapCreatesTheAccount() {
+        val state = appState()
+        rule.setContent { WhiteNoiseTheme { ExplanationHost { OnboardingRoute(state) } } }
+        rule.onNodeWithTag("first_run.agent").performClick()
+        rule.onNodeWithTag("ai_agents.copy_setup_prompt").performTouchInput { longClick() }
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val help = app.getString(R.string.explanation_first_start_ai_setup_prompt)
+        rule.onNodeWithTag("explanation.body", useUnmergedTree = true).assertTextEquals(help)
     }
 
     /** A failed setup names the agent under Retry and keeps the tap for the account that Retry creates. */
@@ -85,7 +98,7 @@ class FirstRunAgentPageTest {
         rule.setContent { WhiteNoiseTheme { OnboardingRoute(state) } }
         rule.onNodeWithTag("first_run.retry").assertTextEquals("Retry", "Connect your agent")
         runBlocking { setup.connect { setup.recordCreated("first-run", it) } }
-        assertEquals(AgentPromptAction.Copy, setup.takePendingPrompt("first-run"))
+        assertEquals(AgentPromptAction.Copy, setup.promptTap.action)
     }
 
     /** Opens the page from the first-launch row, with no account. */

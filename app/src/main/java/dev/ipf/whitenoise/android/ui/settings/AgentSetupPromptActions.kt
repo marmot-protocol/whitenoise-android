@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -53,10 +53,14 @@ internal fun AgentSetupIntro() {
     }
 }
 
-/** Copy is the primary action; Share beside it offers the same prompt to another app. Both need the public key. */
+/**
+ * Copy is the primary action; Share beside it offers the same prompt to another app. Both need the public key.
+ * [copyExplanation] is what holding Copy explains, since the same tap also creates the account on first start.
+ */
 @Composable
 internal fun AgentSetupPromptActions(
     enabled: Boolean,
+    @StringRes copyExplanation: Int,
     onAction: (AgentPromptAction) -> Unit,
 ) {
     Row(
@@ -71,7 +75,7 @@ internal fun AgentSetupPromptActions(
                 Modifier
                     .weight(1f)
                     .testTag("ai_agents.copy_setup_prompt")
-                    .explainOnLongPress(copyLabel, R.string.explanation_organize_ai_setup_prompt),
+                    .explainOnLongPress(copyLabel, copyExplanation),
             enabled = enabled,
         ) {
             Icon(
@@ -93,18 +97,6 @@ internal fun AgentSetupPromptActions(
                 modifier = Modifier.size(PromptActionIconSize),
             )
         }
-    }
-}
-
-/** Finishes the Copy or Share tap that created the account, once its [prompt] exists. */
-@Composable
-internal fun PendingAgentPromptEffect(
-    prompt: String?,
-    takePending: () -> AgentPromptAction?,
-    onAction: (AgentPromptAction) -> Unit,
-) {
-    LaunchedEffect(prompt) {
-        if (prompt != null) takePending()?.let(onAction)
     }
 }
 

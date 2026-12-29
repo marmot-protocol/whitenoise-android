@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -45,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.settings.learnTopicRowTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -196,6 +199,48 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     fun shortWindow() {
         renderChats("first_run_chats_short_amoled", failed = false, amoled = true)
         composeRule.onNodeWithTag("first_run.brand").assertWidthIsEqualTo(48.dp)
+        everyChoiceFits()
+    }
+
+    /** Slightly larger text still fits every choice, with no label cut off. */
+    @Config(qualifiers = "en-rUS-w360dp-h500dp-mdpi")
+    @Test
+    fun shortWindowModerateText() {
+        renderChats("first_run_chats_short_115", failed = false, amoled = true, fontScale = 1.15f)
+        composeRule.onNodeWithTag("first_run.brand").assertWidthIsEqualTo(48.dp)
+        everyChoiceFits()
+    }
+
+    /** A window too short for the usual spacing takes the compact page, which fits every choice. */
+    @Config(qualifiers = "en-rUS-w360dp-h640dp-mdpi")
+    @Test
+    fun mediumWindowModerateText() {
+        renderChats(null, failed = false, amoled = true, fontScale = 1.15f)
+        everyChoiceFits()
+    }
+
+    /** The shortest window with the usual spacing fits every choice too. */
+    @Config(qualifiers = "en-rUS-w360dp-h720dp-mdpi")
+    @Test
+    fun usualSpacingModerateText() {
+        renderChats(null, failed = false, amoled = true, fontScale = 1.15f)
+        composeRule.onNodeWithTag("first_run.brand").assertWidthIsEqualTo(96.dp)
+        everyChoiceFits()
+    }
+
+    /** Space under the status and navigation bars does not count as room for the choices. */
+    @Test
+    fun systemBarsMakeAWindowShort() {
+        var short: List<Boolean>? = null
+        composeRule.setContent {
+            val withBars = isShortFirstRunWindow(PaddingValues(top = 40.dp, bottom = 48.dp))
+            short = listOf(isShortFirstRunWindow(PaddingValues()), withBars)
+        }
+        composeRule.runOnIdle { assertEquals(listOf(false, true), short) }
+    }
+
+    /** Requires every first-start choice to be whole, enabled and at least 48 dp high without scrolling. */
+    private fun everyChoiceFits() {
         val settings = composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed()
         val bounds = settings.fetchSemanticsNode().touchBoundsInRoot
         check(bounds.height >= 48f && bounds.width >= 48f) { "Settings touch area at mdpi: $bounds" }
@@ -204,6 +249,11 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             choice.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
             val row = choice.fetchSemanticsNode()
             check(row.boundsInRoot.height == row.size.height.toFloat()) { "Clipped $action row at mdpi" }
+            val hasLabel = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)
+            val inRow = hasAnyAncestor(hasTestTag("first_run.$action"))
+            val label = composeRule.onNode(inRow and hasLabel, useUnmergedTree = true).fetchSemanticsNode()
+            val top = label.positionInRoot.y - row.positionInRoot.y
+            check(top >= 0f && top + label.size.height <= row.size.height) { "Cut off $action label at mdpi" }
         }
     }
 
@@ -224,7 +274,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "de-rDE-w360dp-h780dp-mdpi")
     @Test
     fun germanLargeText() {
-        renderChats("first_run_chats_de_200", failed = false, amoled = true, large = true)
+        renderChats("first_run_chats_de_200", failed = false, amoled = true, fontScale = 2f)
         composeRule
             .onNodeWithText("Du kannst loschatten. Ja, jetzt schon.", substring = true)
             .assertIsDisplayed()
@@ -360,13 +410,13 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         failed: Boolean,
         amoled: Boolean = false,
         rtl: Boolean = false,
-        large: Boolean = rtl,
+        fontScale: Float = if (rtl) 2f else 1f,
         connecting: Boolean = false,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(LocalDensity.current.density, fontScale = if (large) 2f else 1f),
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = fontScale),
             ) {
                 WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
                     FirstRunChatsContent(

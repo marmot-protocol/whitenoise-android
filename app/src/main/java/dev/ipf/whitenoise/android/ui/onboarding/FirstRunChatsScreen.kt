@@ -219,7 +219,8 @@ internal fun FirstRunChatsContent(
     val title = stringResource(R.string.white_noise)
     WhiteNoiseScaffold(modifier = Modifier.fillMaxSize().semantics { paneTitle = title }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            val compact = LocalDensity.current.fontScale >= 1.5f || isShortFirstRunWindow()
+            val short = isShortFirstRunWindow(padding)
+            val compact = LocalDensity.current.fontScale >= 1.5f || short
             FirstRunHeader(compact, connecting, onSettings)
             val spacing = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.Section
             val groupGap = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.FormField
@@ -238,7 +239,7 @@ internal fun FirstRunChatsContent(
                 if (connecting) {
                     FirstRunProgress()
                 } else {
-                    FirstRunChoices(failed, retryDestination, groupGap, onAction)
+                    FirstRunChoices(failed, retryDestination, groupGap, short && fitsDenseRow(), onAction)
                 }
             }
         }
@@ -296,6 +297,7 @@ private fun FirstRunChoices(
     failed: Boolean,
     @StringRes retryDestination: Int?,
     groupGap: Dp,
+    dense: Boolean,
     onAction: (FirstRunAction) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(groupGap)) {
@@ -315,11 +317,12 @@ private fun FirstRunChoices(
         } else {
             FirstRunLinks(
                 listOf(FirstRunAction.Find, FirstRunAction.Share, FirstRunAction.Group, FirstRunAction.Agent),
+                dense,
                 onAction,
             )
-            FirstRunLinks(listOf(FirstRunAction.Learn, FirstRunAction.Team), onAction)
+            FirstRunLinks(listOf(FirstRunAction.Learn, FirstRunAction.Team), dense, onAction)
         }
-        FirstRunLinks(listOf(FirstRunAction.SignIn), onAction)
+        FirstRunLinks(listOf(FirstRunAction.SignIn), dense, onAction)
     }
 }
 
@@ -328,9 +331,9 @@ private fun FirstRunChoices(
 @Suppress("FunctionNaming")
 private fun FirstRunLinks(
     choices: List<FirstRunAction>,
+    dense: Boolean,
     onAction: (FirstRunAction) -> Unit,
 ) {
-    val dense = isShortFirstRunWindow() && LocalDensity.current.fontScale <= 1f
     SettingsGroup {
         choices.forEach { action ->
             row(action.name) { context ->

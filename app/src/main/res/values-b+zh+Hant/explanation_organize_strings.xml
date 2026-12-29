@@ -104,6 +104,7 @@
     <string name="explanation_organize_share_scan">開啟相機掃描另一個人的個人檔案 QR 碼，讓你與對方連結。相機權限只在掃描器開啟期間使用。</string>
     <string name="explanation_organize_copy_public_key">將你的公開金鑰複製到剪貼簿。你的公開金鑰是他人尋找你並與你連結所用的位址，因此可以安全分享。它絕不包含你的私密金鑰。</string>
     <string name="explanation_organize_ai_setup_prompt">複製給你的 AI 代理的設定提示。它只包含你的公鑰，並要求代理先說明計畫，在做任何變更之前等待你的核准。複製不會改變應用程式中的任何內容。</string>
+    <string name="explanation_first_start_ai_setup_prompt">使用第一個畫面上的名稱建立你的帳戶，其他人可以看到這個名稱，然後複製設定提示。</string>
     <string name="explanation_organize_ai_copy_public_key">複製你的公開金鑰，讓你可以手動提供給代理或工具。它是公開資訊，絕不包含你的私密金鑰。若沒有可用的公開金鑰則無法使用。</string>
     <string name="explanation_organize_ai_setup_guide">在瀏覽器中開啟設定指南。如果沒有瀏覽器能開啟它，畫面會告訴你。</string>
     <string name="explanation_organize_dev_mode">開啟額外的開發者資訊，例如診斷和 MLS 內部資訊（用於群組的加密協定）。它只會改變此應用程式在此裝置上顯示的內容。關閉後會再次隱藏它們。</string>

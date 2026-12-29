@@ -7,10 +7,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -38,7 +34,6 @@ import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.takePendingPrompt
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.runBlocking
@@ -164,24 +159,30 @@ class AiAgentsScreenTest {
         composeRule.waitForIdle()
         assertEquals(setupPrompt(), clipboardText())
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertExists()
-        assertNull(state.firstRunChats.takePendingPrompt(ACCOUNT_REF))
+        assertNull(state.firstRunChats.promptTap.action)
     }
 
-    /** The Share tap that created the account opens the share sheet, and never for another account. */
-    @Test fun theShareThatCreatedTheAccountFinishesOnlyForThatAccount() {
+    /** The Share tap that created the account opens the share sheet. */
+    @Test fun theShareThatCreatedTheAccountFinishes() {
         addShareTarget()
-        val state = appStateWithNpub(TEST_NPUB)
-        state.firstRunChats.queue(null, prompt = AgentPromptAction.Share)
-        var visit by mutableIntStateOf(0)
-        composeRule.setUiOtherContent {
-            key(visit) { AiAgentsScreen(appState = state, onBack = {}, onReviewKey = {}) }
-        }
-        composeRule.waitForIdle()
-        assertNull(shadowOf(app as Application).nextStartedActivity)
-        runBlocking { state.firstRunChats.recordCreated(ACCOUNT_REF, "Cedar Wren") }
-        composeRule.runOnIdle { visit++ }
-        composeRule.waitForIdle()
+        visitWithShareTapFor(ACCOUNT_REF)
         assertEquals(setupPrompt(), sharedText())
+    }
+
+    /** An account that setup did not create never opens the share sheet for the waiting tap. */
+    @Test fun aWaitingShareNeverRunsForAnotherAccount() {
+        addShareTarget()
+        visitWithShareTapFor("created-account")
+        assertNull(shadowOf(app as Application).nextStartedActivity)
+    }
+
+    /** Opens the page of [ACCOUNT_REF] with a Share tap waiting for the account setup [created]. */
+    private fun visitWithShareTapFor(created: String) {
+        val state = appStateWithNpub(TEST_NPUB)
+        runBlocking { state.firstRunChats.recordCreated(created, "Cedar Wren") }
+        state.firstRunChats.queue(null, prompt = AgentPromptAction.Share)
+        composeRule.setUiOtherContent { AiAgentsScreen(appState = state, onBack = {}, onReviewKey = {}) }
+        composeRule.waitForIdle()
     }
 
     /** A refused retry clears the earlier Copied label while still attempting the copy. */

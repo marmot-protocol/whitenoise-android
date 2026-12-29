@@ -39,7 +39,6 @@ import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.withResumed
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.deliverDictationProviderActivityResult
@@ -59,6 +58,7 @@ import dev.ipf.whitenoise.android.state.diagnosticsInvitation
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.ui.common.AppLockScreen
+import dev.ipf.whitenoise.android.ui.common.AppUnlockRequestEffect
 import dev.ipf.whitenoise.android.ui.common.ExplanationSheetHost
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
@@ -99,6 +99,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.AccountWipeChrome
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
 import dev.ipf.whitenoise.android.ui.settings.LocalKeyFileExportLauncher
+import dev.ipf.whitenoise.android.ui.settings.PendingAgentPromptGuard
 import dev.ipf.whitenoise.android.ui.settings.StartupUsageDiagnosticsPrompt
 import dev.ipf.whitenoise.android.ui.settings.rememberKeyFileExport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -428,13 +429,9 @@ internal fun WhiteNoiseApp(
             },
         )
     }
-    val appLock = appState.appLock
-    LaunchedEffect(lifecycleOwner, appLock.screenVisible, appLock.promptRequestId, appLock.evaluationPending) {
-        lifecycleOwner.lifecycle.withResumed {
-            if (appLock.screenVisible && !appLock.evaluationPending) onRequestAppUnlock()
-        }
-    }
+    AppUnlockRequestEffect(appState.appLock, onRequestAppUnlock)
     ConversationDictationMicrophoneEffects(appState, dictation, dictationState)
+    PendingAgentPromptGuard(appState)
     LaunchedEffect(dictationPermissionRequestId) {
         if (dictationPermissionRequestId > 0L && dictation.state is ConversationDictationState.PermissionRequired) {
             if (dictation.beginPermissionRequest(dictationPermissionRequestId)) {
