@@ -242,7 +242,9 @@ internal class MarmotMaintenanceLifecycle(
                 if (owner.preInventoryExpiry != null || owner.preInventoryConsumed) return
                 val waitMs = (linkedAtMs + POST_LINK_PRE_INVENTORY_WAIT_MILLIS - clockMs()).coerceAtLeast(0L)
                 if (waitMs <= 0L) return
+                owner.linkSequence = ++owner.readSequence
                 owner.sawInProgressLink = false
+                owner.lastDirectActive = false
                 owner.lastLinkedAwaitingInventory = true
                 owner.preInventoryConsumed = true
                 owner.preInventoryExpiry = startPreInventoryExpiry(accountRef, owner, waitMs)
@@ -289,7 +291,7 @@ internal class MarmotMaintenanceLifecycle(
         val applyReceiving = receiving != null && sequence > owner.receivingSequence
         if (applyLink) {
             owner.linkSequence = sequence
-            applyPostLinkSignalLocked(accountRef, owner, checkNotNull(signal))
+            applyPostLinkSignalLocked(accountRef, owner, checkNotNull(signal), canSettle = receiving != null)
         }
         if (applyReceiving) {
             owner.receivingSequence = sequence
@@ -317,6 +319,7 @@ internal class MarmotMaintenanceLifecycle(
         accountRef: String,
         owner: PostLinkWake,
         signal: PostLinkLinkSignal,
+        canSettle: Boolean,
     ) {
         val pendingWaitMs = pendingPreInventoryWaitMsLocked(owner, signal)
         owner.lastDirectActive = signal.active
@@ -341,8 +344,10 @@ internal class MarmotMaintenanceLifecycle(
             }
             else -> {
                 owner.sawInProgressLink = false
-                owner.preInventoryExpiry?.cancel()
-                owner.preInventoryExpiry = null
+                if (signal.active || canSettle) {
+                    owner.preInventoryExpiry?.cancel()
+                    owner.preInventoryExpiry = null
+                }
             }
         }
     }

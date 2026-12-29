@@ -292,12 +292,18 @@ class PostLinkMaintenanceWakeTest {
                 // Watcher saw Joining earlier, while process maintenance missed all in-progress states.
                 watcher.reread("alice")
 
+                // Process refresh captured an idle snapshot before linking and finishes after watcher publishes Linked.
+                val staleIdleRefresh = checkNotNull(lifecycle.postLinkSignalRead("alice"))
+
                 // Process refresh reads Linked first with no earlier in-progress state and no linkedAtMs yet.
                 current = snapshot(newDevice = NewDeviceLinkStateFfi.Linked)
                 lifecycle.reportSignal(current, receiving = false, linkedAtMs = watcher.linkedAwaitingCount["alice"])
 
                 // Watcher then publishes Linked from the same event and reports the timestamp to maintenance.
                 watcher.reread("alice")
+
+                // Delayed pre-link idle refresh completes after watcher publication and must not cancel the wake.
+                staleIdleRefresh(snapshot().postLinkSignal(), false)
 
                 // Backgrounding before any subsequent native event must keep maintenance awake for 3 minutes.
                 lifecycle.setAppInForeground(false)
@@ -308,6 +314,40 @@ class PostLinkMaintenanceWakeTest {
                 runCurrent()
                 assertTrue(marmot.calls.isEmpty())
 
+                advanceTimeBy(1_000L)
+                runCurrent()
+                assertEquals(listOf("pause:alice"), marmot.calls)
+            }
+        }
+
+    /** Inventory with zero joins remaining and a failed history read keeps the 3-minute provisional deadline. */
+    @Test
+    fun inventoryWithZeroRemainingAndFailedHistoryReadKeepsThreeMinuteProvisionalDeadline() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingWakeMarmot()
+            withScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                lifecycle.setAppInForeground(true)
+                lifecycle.reportSignal(snapshot(newDevice = NewDeviceLinkStateFfi.Joining), receiving = false)
+                lifecycle.reportSignal(snapshot(newDevice = NewDeviceLinkStateFfi.Linked), receiving = false)
+                lifecycle.setAppInForeground(false)
+                runCurrent()
+                assertTrue(marmot.calls.isEmpty())
+
+                // First inventory arrives with zero joins remaining while both history read attempts fail.
+                lifecycle.reportSignal(
+                    snapshot(
+                        newDevice = NewDeviceLinkStateFfi.Linked,
+                        chatProgress = listOf(LinkChatProgressFfi("self", true, 5u, 0u)),
+                    ),
+                    receiving = null,
+                )
+                advanceTimeBy(POST_LINK_PRE_INVENTORY_WAIT_MILLIS - 1_000L)
+                runCurrent()
+                assertTrue(marmot.calls.isEmpty())
+
+                // Provisional 3-minute deadline must still pause maintenance rather than leaking to the 10-minute cap.
                 advanceTimeBy(1_000L)
                 runCurrent()
                 assertEquals(listOf("pause:alice"), marmot.calls)
