@@ -112,12 +112,20 @@ class AppRevisionTest {
             assertTrue("Expected background writer to execute", latch.await(5, TimeUnit.SECONDS))
             assertEquals("WNStartup-file", workerThread.get())
             val latest = File(dir, "latest.txt")
+            val expectedLine = "app_sha=${AppRevision.SHORT_SHA}"
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (!latest.isFile && System.nanoTime() < deadline) {
+            var persisted = ""
+            while (System.nanoTime() < deadline) {
+                if (latest.isFile) {
+                    persisted = latest.readText()
+                    if (persisted.contains(expectedLine)) break
+                }
                 Thread.sleep(10)
             }
-            assertTrue(latest.isFile)
-            assertTrue(latest.readText().contains("app_sha=${AppRevision.SHORT_SHA}"))
+            assertTrue(
+                "Expected latest.txt to contain $expectedLine, got: $persisted",
+                persisted.contains(expectedLine),
+            )
         } finally {
             dir.deleteRecursively()
         }

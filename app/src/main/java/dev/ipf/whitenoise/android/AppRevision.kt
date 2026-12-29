@@ -10,8 +10,9 @@ import java.util.Properties
  * `META-INF/whitenoise-app-revision.properties`.
  *
  * Storing per-commit revision metadata as a packaged Java resource instead of a generated Kotlin
- * source file preserves identical runtime values without invalidating Kotlin compilation, Detekt,
- * or Android Lint Gradle build-cache entries on every commit.
+ * source file preserves identical runtime values while allowing dev CI variants to reuse Kotlin
+ * compilation, Detekt, and Android Lint Gradle build-cache entries across commits (preview and
+ * staging variants still embed their commit SHA in `BuildConfig.VERSION_NAME`).
  */
 object AppRevision {
     internal const val RESOURCE_PATH = "META-INF/whitenoise-app-revision.properties"
