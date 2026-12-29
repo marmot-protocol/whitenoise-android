@@ -211,7 +211,7 @@ class AttachmentDownloadProductionWiringTest {
         )
         assertFalse(
             "File-backed consumers must receive the whole lease, never a budgeted refusal",
-            "nativeReadBudget" in sourceDownload || "nativeReadBudget" in durableDownload,
+            "readBudget" in sourceDownload || "readBudget" in durableDownload,
         )
         val retryDecision = worker.indexOf("if (shouldRetryAttachmentDownloadWork(")
         val terminalCleanup = worker.indexOf("intentStore.setInteractive(request, interactive = false)", retryDecision)
