@@ -5,6 +5,7 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkInfo
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -228,8 +229,9 @@ class PushWakeExhaustedCooldownCoverageTest : PushWakeCooldownTestHarness() {
             driver.stopRunningWorkWithReason(request, WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY)
             releaseNative.countDown()
             awaitCondition { manager.getWorkInfoById(request).get()?.state == WorkInfo.State.ENQUEUED }
-            // The stopped run settles its failed attempt on the scenario clock, so let it finish before moving that.
             awaitWorkerBodies()
+            // Stopping the worker cancels its wait. The controller still timestamps the retry in its own scope.
+            awaitCondition { scope.coroutineContext.job.children.none() }
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS, manager.getWorkInfoById(request).get()?.runAttemptCount)
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
             val cooldownEndsAt = clock.get() + store.pushWakeRetryDelay(clock.get())

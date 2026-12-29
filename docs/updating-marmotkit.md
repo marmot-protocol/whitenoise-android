@@ -10,6 +10,30 @@ For current procedures, see [manual RC sync](#manual-rc-sync-for-develop),
 [consumer validation](#3-validate-the-consumer). The adoption records below
 preserve the evidence for individual pins.
 
+### Staging candidate 0.26.0-rc.1
+
+[MDK publishing run 52419061744](https://github.com/marmot-protocol/mdk/actions/runs/52419061744)
+built source `70ccdbd304c0880f04a88f08982974a2f4b3c8dd` with
+[builder `1aeb8a40`](https://github.com/marmot-protocol/mdk/blob/1aeb8a40fc0096761481967724bbd97c7026f661/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162195488840)
+has SHA-256 `4f32a1fb2716753a7cb9b64fccad16a6cfa9b66f96112db5f427ee1d0a4aa3b7`.
+The manifest omits the feature field. Each job below records the effective build flags.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302712) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302523) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302555) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302560) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/52419061744/job/162186302544) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+[Android’s RC6 to RC1 comparison](https://github.com/marmot-protocol/mdk/compare/92218ec792fb602e07b869f4dd97d23fea2f255e...70ccdbd304c0880f04a88f08982974a2f4b3c8dd)
+keeps the account, shared and account cache schemas at 269, 9 and 7 respectively.
+The new group catch-up and thread reply context APIs require no caller changes.
+The `download_media` checksum changes from 47194 to 13594. A pending invitation
+can now yield `MediaUnfetchable`. [INT-010](manual-release-testing/cases/INT-010.md)
+checks the same attachment after acceptance and two cold starts.
+
 ### Staging candidate 0.24.0-rc.5
 
 [MDK publishing run 50079908477](https://github.com/marmot-protocol/mdk/actions/runs/50079908477)
