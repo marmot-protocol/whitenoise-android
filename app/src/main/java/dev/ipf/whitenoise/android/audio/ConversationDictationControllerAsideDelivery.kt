@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
  */
 @Suppress("ReturnCount")
 internal fun ConversationDictationController.stepAsideForWaitingRecording(): Boolean {
-    (state as? ConversationDictationState.Failed)?.let { return setUnconfirmedSendAside(it) }
     val current = state as? ConversationDictationState.Processing ?: return false
     val sessionId = current.sessionId
     val target = current.target
@@ -128,12 +127,10 @@ internal fun ConversationDictationController.settleAsideDelivery(
 }
 
 /**
- * A send beside the slot has ended. A recording that waited for that send needs the slot now, so what holds the slot
- * makes way for it: a Send or the warning of an unconfirmed message steps aside, and a failed recording is set aside
- * for its chat, as for any other recording that waits.
+ * A send beside the slot has ended while a failed recording holds the slot. A recording that waited for that send
+ * needs the slot now, so the failed one is set aside for its chat, as for any other recording that waits.
  */
 private fun ConversationDictationController.makeWayAfterAsideSend() {
-    if (stepAsideForWaitingRecording()) return
     val failed = state as? ConversationDictationState.Failed ?: return
     if (!foregroundMicrophoneRequired) makeWayForFollowUp(failed)
 }
@@ -154,6 +151,7 @@ internal fun ConversationDictationController.completeDelivery(
     publishDraftRevision(target)
     clearConsumedFollowUpReply(target)
     // A recording for this chat waited for exactly this message, and what holds the slot may make way for it.
+    if (stepAsideForWaitingRecording()) return
     makeWayAfterAsideSend()
     promoteFollowUp(previousDelivered = true)
 }
