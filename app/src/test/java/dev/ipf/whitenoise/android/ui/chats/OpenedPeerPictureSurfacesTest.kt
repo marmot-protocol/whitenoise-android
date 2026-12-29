@@ -26,6 +26,7 @@ import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -36,6 +37,7 @@ import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachChatListKnowing
+import dev.ipf.whitenoise.android.state.foldDeparture
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTopBar
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures
@@ -261,6 +263,43 @@ class OpenedPeerPictureSurfacesTest {
             "Details must reuse opened photo from chat row before header hydrates",
             draws(DETAILS_TAG, PHOTO_COLOR),
         )
+        assertEquals(listOf(PHOTO_URL), fetchedUrls.toList())
+    }
+
+    /** Reporting a leave only to the chat list hides the opened peer photo on header and details immediately. */
+    @Test
+    fun chatListLeaveHidesOpenedPeerPictureOnHeaderAndDetailsWhileControllerStillReportsJoined() {
+        val state = viewerWithSyntheticProfile()
+        val blockedAsset = missingAsset(AvatarAcquisitionStateFfi.BLOCKED)
+        val row = directRow(blockedAsset)
+        val listController = state.attachChatListKnowing(row.group).also { chats = it }
+        val controller = directController(state, blockedAsset)
+        val owner = PersonProfileOwner { true }
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                HeaderAndDetails(state, controller)
+                rememberOpenedProfileAvatar(state, owner, PEER, PHOTO_URL)
+            }
+        }
+        awaitOpenedProfile(state)
+        assertHeaderAndDetails(expected = true)
+
+        // In-flight leave reported only through LeavingChats hides both surfaces while controller still reports joined.
+        composeRule.runOnIdle { state.attachedChatList.leavingChats.count(ACCOUNT_REF, row.group.groupIdHex, 1) }
+        assertHeaderAndDetails(expected = false)
+
+        composeRule.runOnIdle { state.attachedChatList.leavingChats.count(ACCOUNT_REF, row.group.groupIdHex, -1) }
+        assertHeaderAndDetails(expected = true)
+
+        // Recorded leave folded only into the chat list hides both surfaces while controller.group stays joined.
+        val leftRow =
+            StateRecords
+                .chatListRow(groupIdHex = row.group.groupIdHex, title = "Alice")
+                .copy(conversationKind = ChatConversationKindFfi.DIRECT, selfMembership = SelfMembershipFfi.LEFT)
+        composeRule.runOnIdle { listController.foldDeparture(leftRow) }
+        assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
+        assertHeaderAndDetails(expected = false)
         assertEquals(listOf(PHOTO_URL), fetchedUrls.toList())
     }
 

@@ -67,9 +67,11 @@ class OpenedPeerPictureCoverageTest {
         )
 
         val lookupBody = source.functionBody("openedPeerPicture")
+        val chatPicturesCheck = "ChatPictures(this, viewer, surface.group.groupIdHex, surface.page).isWithheld()"
         assertTrue(
-            "openedPeerPicture must recheck runtime block snapshots and peek without fetching",
+            "openedPeerPicture must recheck blocks, live ChatPictures.isWithheld(), and peek without fetching",
             lookupBody.contains("runtimeMirrors.blocks.isBlockedOrUnresolved(viewer, peer)") &&
+                lookupBody.contains(chatPicturesCheck) &&
                 lookupBody.contains("AvatarImageLoader.peek(url)"),
         )
     }

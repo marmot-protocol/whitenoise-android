@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.withholdsPictures
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatPictures
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.OpenedPeerAvatar
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -36,6 +37,7 @@ internal data class OpenedPeerSurface(
     val hasPrivateOverride: Boolean,
     val allowRemoteFetch: Boolean,
     val groupHasOwnPicture: Boolean,
+    val page: ConversationController? = null,
 )
 
 /** Conversation header inputs for [openedHeaderPeerPicture], keeping the top-bar call site compact. */
@@ -132,6 +134,7 @@ internal fun WhiteNoiseAppState.openedPeerPicture(surface: OpenedPeerSurface): I
     val peer = surface.eligiblePeer() ?: return null
     val viewer = surface.viewer?.takeIf { it == activeAccountRef } ?: return null
     if (runtimeMirrors.blocks.isBlockedOrUnresolved(viewer, peer)) return null
+    if (ChatPictures(this, viewer, surface.group.groupIdHex, surface.page).isWithheld()) return null
     val url = surface.presentation.selectedRemoteAvatarUrl() ?: return null
     val expected = OpenedPeerAvatar(viewer, url, AvatarImageLoader.currentPublicProfileLifetime())
     return if (profiles.openedPeerAvatars[peer] == expected) AvatarImageLoader.peek(url) else null
@@ -184,6 +187,7 @@ internal fun WhiteNoiseAppState.openedHeaderPeerPicture(
             allowRemoteFetch = allowRemoteFetch,
             groupHasOwnPicture =
                 !header.group.avatarUrl.isNullOrBlank() || !header.group.imageHashHex.isNullOrBlank(),
+            page = controller,
         ),
     )
 
@@ -219,6 +223,7 @@ internal fun GroupAvatarPresentation.withOpenedConversationPeerPicture(
                 hasPrivateOverride = input.hasPrivateOverride,
                 allowRemoteFetch = allowRemoteFetch,
                 groupHasOwnPicture = !group.avatarUrl.isNullOrBlank() || !group.imageHashHex.isNullOrBlank(),
+                page = input.controller,
             ),
         )
     return if (opened != null) copy(image = opened) else this
