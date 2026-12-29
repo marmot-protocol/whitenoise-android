@@ -367,8 +367,9 @@ class AndroidCiGateTest(unittest.TestCase):
             subprocess.run([*git, 'commit', '-qm', 'base'], check=True)
             base = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
 
-            # Case 1: PR changing only a Kotlin file passes -Pwhitenoise.ktlintChangedFilesFile with that file.
+            # Case 1: PR changing ASCII and non-ASCII Kotlin files passes NUL-delimited unquoted paths.
             (root / 'app/src/main/java/A.kt').write_text('class A { val x = 1 }\n')
+            (root / 'app/src/main/java/État.kt').write_text('class Etat\n')
             subprocess.run([*git, 'add', '-A'], check=True)
             subprocess.run([*git, 'commit', '-qm', 'kt-only'], check=True)
             res = subprocess.run(
@@ -383,8 +384,11 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             flag = f'-Pwhitenoise.ktlintChangedFilesFile={runner_temp}/ktlint-changed-files.txt'
             self.assertIn(flag, res.stdout.splitlines())
-            self.assertEqual((runner_temp / 'ktlint-changed-files.txt').read_text().splitlines(),
-                             ['app/src/main/java/A.kt'])
+            changed_entries = [
+                entry for entry in (runner_temp / 'ktlint-changed-files.txt').read_bytes().decode('utf-8').split('\x00')
+                if entry
+            ]
+            self.assertEqual(changed_entries, ['app/src/main/java/A.kt', 'app/src/main/java/État.kt'])
 
             # Case 2: Non-PR events (push, merge_group, schedule) never scope ktlint.
             for event in ('push', 'merge_group', 'schedule'):
@@ -400,10 +404,27 @@ class AndroidCiGateTest(unittest.TestCase):
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertNotIn('-Pwhitenoise.ktlintChangedFilesFile=', res.stdout)
 
-            # Case 3: PR touching .editorconfig falls back to full ktlint.
+            # Case 3: PR touching a nested .editorconfig falls back to full ktlint.
+            (root / 'app/src/main/.editorconfig').write_text('[*.kt]\nmax_line_length = 120\n')
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'nested-editorconfig'], check=True)
+            res = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', script],
+                cwd=root,
+                env={**os.environ, 'BUILD_PHASE': 'tooling', 'CI_EVENT': 'pull_request',
+                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp)},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertNotIn('-Pwhitenoise.ktlintChangedFilesFile=', res.stdout)
+
+            # Case 4: PR touching root .editorconfig also falls back to full ktlint.
+            subprocess.run([*git, 'rm', '-q', 'app/src/main/.editorconfig'], check=True)
             (root / '.editorconfig').write_text('root = true\nmax_line_length = 120\n')
             subprocess.run([*git, 'add', '-A'], check=True)
-            subprocess.run([*git, 'commit', '-qm', 'editorconfig'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'root-editorconfig'], check=True)
             res = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', script],
                 cwd=root,

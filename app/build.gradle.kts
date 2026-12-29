@@ -1311,8 +1311,9 @@ configure<KtlintExtension> {
                 val listFile = file(path)
                 require(listFile.isFile) { "ktlint changed-files list not found: $path" }
                 listFile
-                    .readLines()
-                    .map(String::trim)
+                    .readBytes()
+                    .toString(Charsets.UTF_8)
+                    .split('\u0000')
                     .filter(String::isNotEmpty)
                     .map { rootProject.file(it).canonicalPath.replace('\\', '/') }
                     .toSet()

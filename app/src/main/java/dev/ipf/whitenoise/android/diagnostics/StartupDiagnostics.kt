@@ -27,7 +27,10 @@ internal object StartupDiagnostics {
     @Volatile private var recorder: StartupDiagnosticRecorder? = null
 
     @Volatile private var fileStore: StartupDiagnosticFileStore? = null
-    private var header = ""
+    private var headerPrefix = ""
+    private var headerSuffix = ""
+    private val header: String
+        get() = "${headerPrefix}app_sha=${AppRevision.SHORT_SHA}\n$headerSuffix"
 
     val enabled: Boolean get() = BuildConfig.STARTUP_DIAGNOSTICS_ENABLED
     private val nativeCapture by lazy { NativeStartupDiagnosticCapture(enabled) }
@@ -48,16 +51,20 @@ internal object StartupDiagnostics {
     /** Attaches a bounded private writer without waiting for disk or native initialization. */
     fun bind(context: Context) {
         if (!enabled || recorder != null) return
-        header =
+        headerPrefix =
             "White Noise startup diagnostics\n" +
             "app=${DiagnosticFormatter.redactError("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")}\n" +
             "android_api=${Build.VERSION.SDK_INT}\n" +
-            "os_build=${DiagnosticFormatter.redactError(Build.FINGERPRINT.take(MAX_OS_BUILD_LENGTH))}\n" +
-            "app_sha=${AppRevision.SHORT_SHA}\nmdk_sha=${BuildConfig.MARMOT_SOURCE_SHA}\n" +
+            "os_build=${DiagnosticFormatter.redactError(Build.FINGERPRINT.take(MAX_OS_BUILD_LENGTH))}\n"
+        headerSuffix =
+            "mdk_sha=${BuildConfig.MARMOT_SOURCE_SHA}\n" +
             "process_started_utc=${Instant.now()}\n"
         val store = StartupDiagnosticFileStore(File(context.filesDir, STARTUP_DIAGNOSTICS_DIRECTORY))
         fileStore = store
-        recorder = StartupDiagnosticRecorder(SystemClock::elapsedRealtime) { store.offer(header + it) }
+        recorder =
+            StartupDiagnosticRecorder(SystemClock::elapsedRealtime) { body ->
+                store.offer { header + body }
+            }
     }
 
     /**
@@ -138,12 +145,16 @@ internal class StartupDiagnosticFileStore(
         )
 
     /** Replaces the bounded current-process receipt off the observed operation's thread. */
-    fun offer(snapshot: String) {
+    fun offer(snapshot: String) = offer { snapshot }
+
+    /** Builds and persists the bounded receipt on the background writer thread. */
+    fun offer(snapshotProvider: () -> String) {
         val capturedGeneration = generation.get()
         writer.execute {
             synchronized(writeLock) {
                 if (generation.get() != capturedGeneration) return@execute
                 runCatching {
+                    val snapshot = snapshotProvider()
                     check(snapshot.toByteArray(Charsets.UTF_8).size <= MAX_STARTUP_REPORT_BYTES)
                     safeStartupDirectory(directory)
                     val target = File(directory, "latest.txt")

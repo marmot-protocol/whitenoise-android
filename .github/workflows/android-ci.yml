@@ -637,9 +637,9 @@ jobs:
           # changed Kotlin files; develop/master pushes, merge groups, and nightly stay full.
           if [[ "${CI_EVENT:-}" == pull_request && -n "${PR_BASE_SHA:-}" ]]; then
             if git diff --quiet "$PR_BASE_SHA" HEAD -- \
-              .editorconfig gradle/libs.versions.toml build.gradle.kts app/build.gradle.kts benchmark/build.gradle.kts; then
+              ':(glob)**/.editorconfig' gradle/libs.versions.toml build.gradle.kts app/build.gradle.kts benchmark/build.gradle.kts; then
               changed_list="${RUNNER_TEMP:?}/ktlint-changed-files.txt"
-              git diff --name-only --diff-filter=ACMR "$PR_BASE_SHA" HEAD -- '*.kt' '*.kts' > "$changed_list"
+              git diff -z --name-only --diff-filter=ACMR "$PR_BASE_SHA" HEAD -- '*.kt' '*.kts' > "$changed_list"
               extra_args+=(-Pwhitenoise.ktlintChangedFilesFile="$changed_list")
             fi
           fi

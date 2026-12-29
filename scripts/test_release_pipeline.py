@@ -1960,15 +1960,22 @@ class WorkflowBoundaryTests(unittest.TestCase):
 
         labels = step(guard)
         good = {'apk': f'whitenoise-staging-v8a-release-2026-12-15-{built[:7]}.apk',
-                'version': f'2026.12.15-staging-{built[:7]}', 'revision': built, 'revisions': 1}
+                'version': f'2026.12.15-staging-{built[:7]}', 'revision': built,
+                'format': 'properties', 'apk_revision': built}
         cases = (
             ({}, True),
             ({'version': f'2026.12.15-staging-{built[:7]}-startup-diagnostics'}, True),
+            # Historical develop ancestor still emitting AppRevision.kt without packaged properties.
+            ({'format': 'kotlin', 'apk_revision': None}, True),
+            ({'format': 'kotlin', 'apk_revision': None, 'revision': head}, False),
             ({'apk': f'whitenoise-staging-v8a-release-2026-12-15-{head[:7]}.apk'}, False),
             ({'version': f'2026.12.15-staging-{head[:7]}'}, False),
             ({'version': f'2026.12.15-staging-{built[:7]}0'}, False),
-            ({'revision': head}, False),
-            ({'revisions': 0}, False),
+            # Wrong full_sha inside the packaged APK fails even if app/build has the right generated file.
+            ({'apk_revision': head}, False),
+            # Missing packaged META-INF resource fails when properties were generated under app/build.
+            ({'apk_revision': None}, False),
+            ({'format': 'none', 'apk_revision': None}, False),
         )
         for overrides, allowed in cases:
             case = good | overrides
@@ -1976,16 +1983,27 @@ class WorkflowBoundaryTests(unittest.TestCase):
                 tree = Path(directory)
                 outputs = tree / 'app/build/outputs/apk/stagingZapstore/release'
                 outputs.mkdir(parents=True)
-                (outputs / case['apk']).write_bytes(b'apk')
+                with zipfile.ZipFile(outputs / case['apk'], 'w') as archive:
+                    archive.writestr('AndroidManifest.xml', b'manifest')
+                    if case['apk_revision'] is not None:
+                        archive.writestr(
+                            'META-INF/whitenoise-app-revision.properties',
+                            f'short_sha={case["apk_revision"][:7]}\nfull_sha={case["apk_revision"]}\nsource_pr=\n',
+                        )
                 stubs = tree / 'bin'
                 stubs.mkdir()
                 (stubs / 'apkanalyzer').write_text(f'#!/bin/sh\necho {case["version"]}\n')
                 (stubs / 'apkanalyzer').chmod(0o755)
-                if case['revisions']:
+                if case['format'] == 'properties':
                     source = tree / 'app/build/generated/res/generateStagingZapstoreReleaseAppRevision'
                     source = source / 'META-INF/whitenoise-app-revision.properties'
                     source.parent.mkdir(parents=True)
                     source.write_text(f'short_sha={case["revision"][:7]}\nfull_sha={case["revision"]}\nsource_pr=\n')
+                elif case['format'] == 'kotlin':
+                    source = tree / 'app/build/generated/kotlin/generateStagingZapstoreReleaseAppRevision'
+                    source = source / 'dev/ipf/whitenoise/android/AppRevision.kt'
+                    source.parent.mkdir(parents=True)
+                    source.write_text(f'object AppRevision {{\n    const val FULL_SHA: String = "{case["revision"]}"\n}}\n')
                 env = {**os.environ, 'PATH': f'{stubs}:{os.environ["PATH"]}', 'STAGING_SOURCE_SHA': built,
                        'GITHUB_SHA': head}
                 result = subprocess.run(['bash', '-c', labels], cwd=tree, env=env, capture_output=True, text=True)
