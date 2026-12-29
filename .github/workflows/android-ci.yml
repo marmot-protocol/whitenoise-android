@@ -659,12 +659,29 @@ jobs:
         if: matrix.phase == 'tooling' || matrix.phase == 'source-style'
         env:
           BUILD_PHASE: ${{ matrix.phase }}
+          CI_EVENT: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
         run: |
           tasks=(:app:ktlintCheck :benchmark:ktlintCheck :app:detekt)
+          extra_args=()
           if [[ "$BUILD_PHASE" == tooling ]]; then
             tasks+=(:app:detektDevZapstoreDebug)
           fi
-          ./gradlew "${tasks[@]}" --build-cache --profile --no-daemon --stacktrace
+          # On pull requests whose ktlint rules/build files did not change, scope ktlint to
+          # changed Kotlin files; develop/master pushes, merge groups, and nightly stay full.
+          if [[ "${CI_EVENT:-}" == pull_request && -n "${PR_BASE_SHA:-}" ]]; then
+            if git diff --quiet "$PR_BASE_SHA" HEAD -- \
+              ':(glob)**/.editorconfig' gradle/libs.versions.toml settings.gradle.kts \
+              build.gradle.kts app/build.gradle.kts benchmark/build.gradle.kts \
+              settings-gradle.lockfile buildscript-gradle.lockfile \
+              app/gradle.lockfile app/buildscript-gradle.lockfile \
+              benchmark/gradle.lockfile benchmark/buildscript-gradle.lockfile; then
+              changed_list="${RUNNER_TEMP:?}/ktlint-changed-files.txt"
+              git diff -z --name-only --diff-filter=ACMRT "$PR_BASE_SHA" HEAD -- '*.kt' '*.kts' > "$changed_list"
+              extra_args+=(-Pwhitenoise.ktlintChangedFilesFile="$changed_list")
+            fi
+          fi
+          ./gradlew "${tasks[@]}" ${extra_args[@]+"${extra_args[@]}"} --build-cache --profile --no-daemon --stacktrace
 
       # The type-resolved task passes silently if it stops resolving types, so prove it still reports each rule.
       - name: Type-resolved detekt probes
