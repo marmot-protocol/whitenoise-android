@@ -253,13 +253,15 @@ the distinct draft aggregate context. The `master` queue requires ready PRs.
 For saved-state bugs after Android stops the process, exercise restoration through the production route container with changed ancestor keys, or record a background process stop and same-task return.
 
 Only `develop` and `master` write Gradle home cache entries. The writers are
-Zapstore unit shard 0 (a single writer across both flavors' shards), the
+each `compile-tests` flavor (with `cache-cleanup: always`, so Play main/test and
+both flavors' `androidTest` compile outputs stay warm instead of recompiling from
+scratch), Zapstore unit shard 0 (a single writer across both flavors' shards), the
 `tooling` `build-contracts` phase (with `cache-cleanup: always` so setup-gradle
 always prunes unused entries; the read-only `contracts` phase runs the
 intentional negative Gradle fixtures, `baseline` stays read-only, and the
 shipping phases never run on `develop` or `master`), each `static-analysis`
 flavor, the Zapstore attachment fixture, connected shard 0 and the Maestro
-runtime build. `compile-tests`, the other unit shards (including Play shard 0),
+runtime build. The other unit shards (including Play shard 0),
 `build-contracts` `contracts`/`baseline`, `compose-compiler`, `secondary-variant`, `coverage`, CodeQL, dependency
 submission, release verification, staging APK, fuzz and release preparation jobs
 restore the newest shared entry without saving.

@@ -1134,11 +1134,20 @@ class AndroidCiGateTest(unittest.TestCase):
         )
         self.assertEqual(len(gradle_setup_steps), 7)
         shared = "github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master'"
-        read_only_jobs = (self.coverage, self.compile_tests, self.compose_compiler, self.secondary)
+        read_only_jobs = (self.coverage, self.compose_compiler, self.secondary)
         for step in gradle_setup_steps:
             if any(step in job for job in read_only_jobs):
-                # Report, compile-handoff, post-merge --no-build-cache, and PR-only jobs stay read-only.
+                # Report, post-merge --no-build-cache, and PR-only jobs stay read-only.
                 self.assertIn('cache-read-only: true\n', step)
+            elif step in self.compile_tests:
+                # Both compile flavors write their per-flavor build cache (including Play and
+                # androidTest, which Zapstore shard 0 never compiles) on shared-branch pushes;
+                # schedule stays read-only and cache-cleanup prunes unused entries before saving.
+                self.assertIn(
+                    "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}',
+                    step,
+                )
+                self.assertIn('cache-cleanup: always\n', step)
             elif step in self.tests_job:
                 # Single unit-shard writer (Zapstore shard 0, non-schedule) avoids duplicate writes and ReserveCacheError.
                 self.assertIn(
@@ -1157,12 +1166,14 @@ class AndroidCiGateTest(unittest.TestCase):
                 )
                 # Intentional negative Gradle fixtures now run in read-only contracts; keep always-on cache cleanup.
                 self.assertIn('cache-cleanup: always\n', step)
-            else:
+            elif step in self.static_analysis:
                 # Both lint flavors write their per-flavor matrix cache on shared-branch pushes; schedule stays read-only.
                 self.assertIn(
                     "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}',
                     step,
                 )
+            else:
+                self.fail(f'Unexpected Set up Gradle step:\n{step}')
         self.assertNotIn('uses: actions/cache@', self.workflow)
         self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 10)
         self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 4)

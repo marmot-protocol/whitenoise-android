@@ -1309,11 +1309,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Shard 0 saves these outputs with its test results; a second writer would duplicate them.
+      # Retain each flavor's compiled main, unit-test, and androidTest cache entries on
+      # non-schedule shared-branch pushes so Play (which has no shard-0 writer) and Zapstore
+      # androidTest hit FROM-CACHE instead of recompiling from scratch; cache-cleanup prunes
+      # unused entries before saving.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: true
+          cache-read-only: ${{ github.event_name == 'schedule' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
+          cache-cleanup: always
 
       - name: Read MarmotKit artifact pin
         id: marmotkit
