@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "Microphone start cue yields to screen-reader speech",
+        "surface": "No microphone start cue plays while a screen reader is on or accessibility speech is playing",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
-        "anchor": "private fun screenReaderSpeaking(): Boolean",
+        "anchor": "spokenFeedbackOn() || screenReaderSpeaking() -> \"screen_reader\"",
         "test_ids": [
           "DIC-037"
         ]
@@ -22,7 +22,7 @@
       {
         "surface": "A start cue that comes too late or whose dictation ended never sounds",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
-        "anchor": "fun mayStart(): Boolean",
+        "anchor": "fun startIfAllowed(",
         "test_ids": [
           "DIC-037"
         ]

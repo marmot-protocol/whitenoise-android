@@ -1,11 +1,16 @@
 package dev.ipf.whitenoise.android.audio
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Looper
+import android.view.accessibility.AccessibilityManager
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.sandbox.fallbackPresentationLatencyMs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,6 +20,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.RejectedExecutionException
 
 /**
@@ -34,9 +41,11 @@ class AndroidMicrophoneStartCueTest {
 
     /** What runs while the tone sounds, such as the 200 ms it takes or a second request. */
     private var whileSounding: () -> Unit = { now += 200L }
+    private var spokenFeedbackOn = false
     private val cue =
         AndroidMicrophoneStartCue(
             audioManager = audioManager,
+            spokenFeedbackOn = { spokenFeedbackOn },
             window = window,
             elapsedRealtime = { now },
             background = queued::addLast,
@@ -173,21 +182,113 @@ class AndroidMicrophoneStartCueTest {
         assertTrue(MicrophoneStartCueTone.DURATION_MILLIS < AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS)
     }
 
+    /** A stopped cue refuses the final start: nothing is played and nothing is kept to cut off. */
+    @Test
+    fun stoppedRunRefusesTheFinalStart() {
+        val run = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        val events = mutableListOf<String>()
+
+        run.stop()
+
+        assertFalse(run.startIfAllowed(play = { events += "played" }, cutOff = { events += "cut off" }))
+        assertTrue(events.isEmpty())
+    }
+
     /**
-     * The output's timestamp says which frame was presented when. An output that plays 100 ms late has not presented
-     * the tone when the mixer has taken it all, and has once that delay passed.
+     * A stop that arrives while the tone is being started waits for that start and then cuts the tone off before
+     * it returns, so the microphone is never handed on while a cue could still begin.
+     */
+    @Test
+    fun stopDuringTheFinalStartCutsTheToneOffBeforeItReturns() {
+        val run = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        val events = Collections.synchronizedList(mutableListOf<String>())
+        val starting = CountDownLatch(1)
+        val stopper =
+            Thread {
+                starting.await()
+                run.stop()
+                events += "stop returned"
+            }
+        stopper.start()
+
+        val started =
+            run.startIfAllowed(
+                play = {
+                    starting.countDown()
+                    // The stop is asked for now and has to wait at the run's lock until the tone was started.
+                    val giveUpAt = System.nanoTime() + WAIT_NANOS
+                    while (stopper.state != Thread.State.BLOCKED && System.nanoTime() < giveUpAt) Thread.yield()
+                    events += "played"
+                },
+                cutOff = { events += "cut off" },
+            )
+        stopper.join(WAIT_MILLIS)
+
+        assertTrue(started)
+        assertEquals(listOf("played", "cut off", "stop returned"), events.toList())
+        assertTrue(run.stopped())
+    }
+
+    /** A stop after the player gave its output back cuts nothing off, and a second stop cuts nothing off twice. */
+    @Test
+    fun stopCutsASoundingToneOffOnceAndNothingAfterItEnded() {
+        var cuts = 0
+        val sounding = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        assertTrue(sounding.startIfAllowed(play = {}, cutOff = { cuts += 1 }))
+        sounding.stop()
+        sounding.stop()
+        assertEquals(1, cuts)
+
+        val ended = MicrophoneStartCueRun(startByMillis = 1_250L) { now }
+        assertTrue(ended.startIfAllowed(play = {}, cutOff = { cuts += 1 }))
+        ended.ended()
+        ended.stop()
+        assertEquals(1, cuts)
+    }
+
+    /** Until the mixer has taken the whole tone nothing counts as presented, whatever the output reports. */
+    @Test
+    fun toneTheMixerHasNotTakenIsNotPresented() {
+        val output = output(headFrames = TONE_FRAMES - 1L, stampFrame = TONE_FRAMES.toLong(), playedForMillis = 900L)
+
+        assertFalse(presented(output))
+    }
+
+    /**
+     * The output's timestamp says which frame is presented when. An output that plays late has not presented the
+     * tone when the mixer has taken it all, and has once its delay passed.
      */
     @Test
     fun presentationFollowsTheOutputsTimestamp() {
-        val tone = MicrophoneStartCueTone.pcm16().size.toLong()
-        val rate = MicrophoneStartCueTone.SAMPLE_RATE_HZ
-        val stampNanos = 5_000_000_000L
+        // The output presented the tone's first frame at STAMP, so its last one follows 80 ms later.
+        assertFalse(presented(output(stampFrame = 0L, nowNanos = STAMP + 79_000_000L)))
+        assertTrue(presented(output(stampFrame = 0L, nowNanos = STAMP + 80_000_000L)))
+    }
 
-        assertEquals(0L, AndroidMicrophoneStartCue.presentedFrame(0L, stampNanos, stampNanos, rate))
-        assertEquals(480L, AndroidMicrophoneStartCue.presentedFrame(0L, stampNanos, stampNanos + 10_000_000L, rate))
-        assertTrue(AndroidMicrophoneStartCue.presentedFrame(0L, stampNanos, stampNanos + 79_000_000L, rate) < tone)
-        assertTrue(AndroidMicrophoneStartCue.presentedFrame(0L, stampNanos, stampNanos + 80_000_000L, rate) >= tone)
-        assertEquals("a stamp from the future", 240L, AndroidMicrophoneStartCue.presentedFrame(240L, 9L, 5L, rate))
+    /** A timestamp that lies ahead says its frame will be presented then, not that it already was. */
+    @Test
+    fun timestampFromTheFutureIsNotPresentedYet() {
+        val lastFrame = TONE_FRAMES.toLong()
+
+        assertFalse(presented(output(stampFrame = lastFrame, nowNanos = STAMP - 20_000_000L)))
+        assertTrue(presented(output(stampFrame = lastFrame, nowNanos = STAMP)))
+    }
+
+    /**
+     * An output that gives no timestamp is given the tone's length plus the wait its route is assumed to need,
+     * short for the phone's speaker and long for a route that is not known.
+     */
+    @Test
+    fun outputWithoutATimestampIsGivenItsRoutesLatency() {
+        val local = fallbackPresentationLatencyMs(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val unknown = fallbackPresentationLatencyMs(null)
+        val tone = MicrophoneStartCueTone.DURATION_MILLIS
+
+        assertFalse(presented(output(stampFrame = null, playedForMillis = tone + local - 1L), local))
+        assertTrue(presented(output(stampFrame = null, playedForMillis = tone + local), local))
+        assertFalse(presented(output(stampFrame = null, playedForMillis = tone + local), unknown))
+        assertTrue(presented(output(stampFrame = null, playedForMillis = tone + unknown), unknown))
+        assertTrue("the longest wait fits the player's limit", tone + unknown < PLAYBACK_LIMIT_MILLIS)
     }
 
     /** A cue asked for while another still sounds is dropped. */
@@ -254,7 +355,33 @@ class AndroidMicrophoneStartCueTest {
         assertTrue(queued.isEmpty())
     }
 
-    /** While a screen reader speaks the cue stays silent, so the announcement is not covered. */
+    /**
+     * With a screen reader turned on no cue plays, also while it says nothing: its announcement of the new status
+     * can begin right after.
+     */
+    @Test
+    fun screenReaderThatIsOnHoldsTheCueBackWhileItIsQuiet() {
+        spokenFeedbackOn = true
+
+        assertNull(cue.start())
+        assertTrue(queued.isEmpty())
+        assertEquals(0, silencedOfAReadEndingAt(1_200L))
+    }
+
+    /** The app's own check finds an enabled service that speaks, and finds none when none is enabled. */
+    @Test
+    fun enabledSpeakingServiceIsFound() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val accessibility = shadowOf(context.getSystemService(AccessibilityManager::class.java))
+        assertFalse(context.spokenFeedbackServiceOn())
+
+        val speaking = AccessibilityServiceInfo().apply { feedbackType = AccessibilityServiceInfo.FEEDBACK_SPOKEN }
+        accessibility.setEnabledAccessibilityServiceList(listOf(speaking))
+
+        assertTrue(context.spokenFeedbackServiceOn())
+    }
+
+    /** While accessibility speech plays the cue stays silent, so the announcement is not covered. */
     @Test
     fun screenReaderSpeechHoldsTheCueBack() {
         playing(attributes(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY, AudioAttributes.CONTENT_TYPE_SPEECH))
@@ -307,6 +434,23 @@ class AndroidMicrophoneStartCueTest {
         assertTrue(sounded.isEmpty())
     }
 
+    /** Whether [output] counts as having presented the whole tone on a route with [routeLatencyMillis]. */
+    private fun presented(
+        output: MicrophoneStartCueOutput,
+        routeLatencyMillis: Long = 0L,
+    ): Boolean {
+        val rate = MicrophoneStartCueTone.SAMPLE_RATE_HZ
+        return AndroidMicrophoneStartCue.presented(output, TONE_FRAMES, rate, routeLatencyMillis)
+    }
+
+    /** An output report whose mixer has taken the whole tone unless [headFrames] says otherwise. */
+    private fun output(
+        stampFrame: Long?,
+        headFrames: Long = TONE_FRAMES.toLong(),
+        nowNanos: Long = STAMP,
+        playedForMillis: Long = 0L,
+    ) = MicrophoneStartCueOutput(headFrames, stampFrame, STAMP, nowNanos, playedForMillis)
+
     /** How many samples of a 100 ms read that ends at [readEndMillis] the capture window silences. */
     private fun silencedOfAReadEndingAt(readEndMillis: Long): Int {
         val read = ShortArray(1_600) { 9 }
@@ -329,4 +473,13 @@ class AndroidMicrophoneStartCueTest {
             .setUsage(usage)
             .setContentType(contentType)
             .build()
+
+    private companion object {
+        /** The tone's length in frames: 80 ms at 48 kHz. */
+        const val TONE_FRAMES = 3_840
+        const val STAMP = 5_000_000_000L
+        const val WAIT_MILLIS = 5_000L
+        const val WAIT_NANOS = 5_000_000_000L
+        const val PLAYBACK_LIMIT_MILLIS = AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS
+    }
 }
