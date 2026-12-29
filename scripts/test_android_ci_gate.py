@@ -1134,46 +1134,53 @@ class AndroidCiGateTest(unittest.TestCase):
         )
         self.assertEqual(len(gradle_setup_steps), 7)
         shared = "github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master'"
-        read_only_jobs = (self.coverage, self.compose_compiler, self.secondary)
-        for step in gradle_setup_steps:
-            if any(step in job for job in read_only_jobs):
+        for job_name, job in (
+            ('coverage', self.coverage),
+            ('compose-compiler', self.compose_compiler),
+            ('secondary-variant', self.secondary),
+        ):
+            with self.subTest(job=job_name):
                 # Report, post-merge --no-build-cache, and PR-only jobs stay read-only.
+                step = self.named_step(job, 'Set up Gradle')
                 self.assertIn('cache-read-only: true\n', step)
-            elif step in self.compile_tests:
-                # Both compile flavors write their per-flavor build cache (including Play and
-                # androidTest, which Zapstore shard 0 never compiles) on shared-branch pushes;
-                # schedule stays read-only and cache-cleanup prunes unused entries before saving.
-                self.assertIn(
-                    "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}',
-                    step,
-                )
-                self.assertIn('cache-cleanup: always\n', step)
-            elif step in self.tests_job:
-                # Single unit-shard writer (Zapstore shard 0, non-schedule) avoids duplicate writes and ReserveCacheError.
-                self.assertIn(
-                    "cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || github.event_name == 'schedule' || ("
-                    + shared
-                    + ') }}',
-                    step,
-                )
-            elif step in self.build_contracts:
-                # Single phase writer (tooling, non-schedule) prevents tooling+contracts+baseline ReserveCacheError races.
-                self.assertIn(
-                    "cache-read-only: ${{ matrix.phase != 'tooling' || github.event_name == 'schedule' || ("
-                    + shared
-                    + ') }}',
-                    step,
-                )
-                # Intentional negative Gradle fixtures now run in read-only contracts; keep always-on cache cleanup.
-                self.assertIn('cache-cleanup: always\n', step)
-            elif step in self.static_analysis:
-                # Both lint flavors write their per-flavor matrix cache on shared-branch pushes; schedule stays read-only.
-                self.assertIn(
-                    "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}',
-                    step,
-                )
-            else:
-                self.fail(f'Unexpected Set up Gradle step:\n{step}')
+
+        # Both compile flavors write their per-flavor build cache (including Play and
+        # androidTest, which Zapstore shard 0 never compiles) on non-schedule develop/master
+        # runs; scheduled runs, PRs, and merge groups stay read-only, and cache-cleanup
+        # prunes unused entries before saving.
+        compile_step = self.named_step(self.compile_tests, 'Set up Gradle')
+        self.assertIn(
+            "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}\n',
+            compile_step,
+        )
+        self.assertIn('cache-cleanup: always\n', compile_step)
+
+        # Single unit-shard writer (Zapstore shard 0, non-schedule develop/master) avoids duplicate writes and ReserveCacheError.
+        tests_step = self.named_step(self.tests_job, 'Set up Gradle')
+        self.assertIn(
+            "cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || github.event_name == 'schedule' || ("
+            + shared
+            + ') }}\n',
+            tests_step,
+        )
+
+        # Single phase writer (tooling, non-schedule develop/master) prevents tooling+contracts+baseline ReserveCacheError races.
+        contracts_step = self.named_step(self.build_contracts, 'Set up Gradle')
+        self.assertIn(
+            "cache-read-only: ${{ matrix.phase != 'tooling' || github.event_name == 'schedule' || ("
+            + shared
+            + ') }}\n',
+            contracts_step,
+        )
+        # Intentional negative Gradle fixtures now run in read-only contracts; keep always-on cache cleanup.
+        self.assertIn('cache-cleanup: always\n', contracts_step)
+
+        # Both lint flavors write their per-flavor matrix cache on non-schedule develop/master runs; schedule stays read-only.
+        lint_step = self.named_step(self.static_analysis, 'Set up Gradle')
+        self.assertIn(
+            "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}\n',
+            lint_step,
+        )
         self.assertNotIn('uses: actions/cache@', self.workflow)
         self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 10)
         self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 4)
