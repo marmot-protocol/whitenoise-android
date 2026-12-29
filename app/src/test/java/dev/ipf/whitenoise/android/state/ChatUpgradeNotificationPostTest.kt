@@ -29,9 +29,12 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.overrideSharedPreferences
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -125,6 +128,63 @@ class ChatUpgradeNotificationPostTest {
     fun leavingTheReceiptsSignedInAccountPostsWithoutCreatingItsChildChannel() =
         verifyFirstPushAfterRoutingFailure(expectFallback = true) { fixture, _ ->
             switchToForegroundC(fixture, previousSelection = "account-a")
+        }
+
+    /** A recorded move still governs the receipt when its first predecessor lookup fails after a switch. */
+    @Test
+    fun recordedReceiptPostsQuietlyAfterSelectionChangesDuringItsFirstFailedRead() =
+        runBlocking {
+            installLocalStoreTestKeys()
+            val context = RuntimeEnvironment.getApplication()
+            shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val account = "account-a"
+            val old = "aa11"
+            val head = "bb22"
+            val lookupStarted = CompletableDeferred<Unit>()
+            val releaseLookup = CompletableDeferred<Unit>()
+            val failLookup = AtomicBoolean(false)
+            val channels = FallbackChannels(context, account, old, head)
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(StateRecords.accountSummary(account, "aa")) + additionalSelections(needed = true),
+                initialActiveAccountRef = account,
+                groupIdHex = head,
+                chatListRows = listOf(StateRecords.chatListRow(groupIdHex = head, title = "Upgraded chat")),
+                emitStartupNotification = false,
+                onPresentedChatListRow = { label, id ->
+                    if (label == account && id == old && failLookup.get()) {
+                        lookupStarted.complete(Unit)
+                        runBlocking { withTimeout(12_000L) { releaseLookup.await() } }
+                        error("predecessor read unavailable")
+                    }
+                    null
+                },
+            ).use { fixture ->
+                fixture.bootstrap()
+                val resources = ChatUpgradeResources(context)
+                assertEquals(head, resources.begin(account, old, head) { true })
+                val oldShortcut = checkNotNull(conversationShortcutId(account, old))
+                seedQuietPredecessorChannel(channels.manager, channels.before, channels.parent, oldShortcut)
+                failLookup.set(true)
+                val receipt =
+                    async {
+                        fixture.runWithMainLooperPumping {
+                            fixture.appState.processNotificationUpdateForTest(fixture.update)
+                        }
+                    }
+                try {
+                    withTimeout(8_000L) { lookupStarted.await() }
+                    switchToForegroundC(fixture, previousSelection = account)
+                } finally {
+                    releaseLookup.complete(Unit)
+                }
+                receipt.await()
+                awaitMainLooper(timeoutMillis = 12_000L) {
+                    !fixture.appState.notificationCandidateGate.retries.hasPending
+                }
+                assertQuietFallback(fixture, channels.parent, channels.after)
+                assertEquals(head, resources.pendingEntries(account)[old])
+            }
         }
 
     /** A completed transfer can still deliver on its restored child after the selection that started it ends. */

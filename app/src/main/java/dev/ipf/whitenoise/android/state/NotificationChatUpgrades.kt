@@ -239,16 +239,18 @@ internal data class ChatUpgradeMove(
         resolve: suspend (String, String) -> String?,
         recordedDestination: String?,
     ): ChatUpgradeCheck {
-        if (!owns(app)) return ChatUpgradeCheck(complete = false)
+        if (!ownsAccount(app)) return ChatUpgradeCheck(complete = false)
         val resolvedDestination =
             recordedDestination
                 ?.takeUnless { target.equals(it, ignoreCase = true) }
                 ?.let { runCatchingCancellable { resolve(owner.label, it) }.getOrNull() }
                 ?.takeUnless { it.isBlank() || previous.equals(it, ignoreCase = true) }
         val knownPredecessor = target.equals(resolvedDestination ?: recordedDestination, ignoreCase = true)
+        // A recorded move still governs redacted delivery for its signed-in account after a selection change.
+        val canVerify = if (recordedDestination == null) owns(app) else receiptCurrent(app)
         // Leave this check uncached until a fresh predecessor lookup succeeds.
         val gate =
-            if (!owns(app) || (resolvedDestination != null && !knownPredecessor)) {
+            if (!canVerify || (resolvedDestination != null && !knownPredecessor)) {
                 null
             } else {
                 NotificationUpgradePostGate.Verification(this, recordedDestination, knownPredecessor)
