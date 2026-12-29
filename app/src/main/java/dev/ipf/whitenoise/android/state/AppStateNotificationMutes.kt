@@ -73,12 +73,12 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
     engineMuted: Boolean,
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
-    fallbackPredecessors: Set<String> = emptySet(),
+    fallbackPredecessors: NotificationUpgradePredecessors = NotificationUpgradePredecessors.None,
 ): Boolean {
     val allowedByLocalPolicy = localNotificationPolicyAllows(update, engineMuted)
     val predecessorChoicesAllow =
         allowedByLocalPolicy &&
-            fallbackPredecessors.all { id ->
+            fallbackPredecessors.vetoes.all { id ->
                 localNotificationPolicyAllows(
                     update.copy(groupIdHex = id),
                     engineMuted,
@@ -86,7 +86,7 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
                 )
             }
     return predecessorChoicesAllow &&
-        !suppressedByNotificationProfile(update, directConversation, reserveRepeat, fallbackPredecessors)
+        !suppressedByNotificationProfile(update, directConversation, reserveRepeat, fallbackPredecessors.confirmed)
 }
 
 private fun WhiteNoiseAppState.localNotificationPolicyAllows(

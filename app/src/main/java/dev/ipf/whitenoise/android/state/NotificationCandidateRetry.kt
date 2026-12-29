@@ -60,22 +60,35 @@ private class WaitingCandidate(
     var ambiguousRowLookups: Int = 0
     private var upgradeGates = firstPost.pendingUpgradeMoves
 
-    /** A journaled predecessor with no verified route cannot be skipped when deciding whether to show a quiet card. */
-    val hasUnresolvedRecordedPredecessor: Boolean
+    /** A journaled predecessor with no verified route can veto the final fallback but cannot authorize delivery. */
+    private val unresolvedRecordedPredecessors: Set<String>
         get() =
-            upgradeGates.any {
-                it is NotificationUpgradePostGate.Verification && it.recordedDestination != null && !it.knownPredecessor
+            upgradeGates.mapNotNullTo(mutableSetOf()) { gate ->
+                (gate as? NotificationUpgradePostGate.Verification)
+                    ?.takeIf { it.recordedDestination != null && !it.knownPredecessor }
+                    ?.move
+                    ?.previous
             }
 
-    /** A recorded move remains a known predecessor while a fresh native read is unavailable. */
-    val fallbackPredecessors: Set<String>
-        get() =
+    /** Only confirmed predecessors supply choices. Unresolved journal entries can add last-attempt vetoes. */
+    fun fallbackPredecessors(last: Boolean): NotificationUpgradePredecessors {
+        val confirmed =
             upgradeGates.mapNotNullTo(mutableSetOf()) { gate ->
                 when (gate) {
                     is NotificationUpgradePostGate.Delivery -> gate.move.previous
                     is NotificationUpgradePostGate.Verification -> gate.move.previous.takeIf { gate.knownPredecessor }
                 }
             }
+        return NotificationUpgradePredecessors(
+            confirmed = confirmed,
+            unresolved = if (last) unresolvedRecordedPredecessors else emptySet(),
+            hasUnconfirmedRelationship =
+                upgradeGates.any { it is NotificationUpgradePostGate.Verification && !it.knownPredecessor },
+        )
+    }
+
+    val hasUnresolvedRecordedPredecessor: Boolean
+        get() = unresolvedRecordedPredecessors.isNotEmpty()
 
     /** Pending delivery choices can delay this post, and a retired account or target ends it. */
     @Suppress("ReturnCount") // Every retirement ends the candidate before another native read or platform write.
@@ -95,16 +108,24 @@ private class WaitingCandidate(
         return if (pending.isEmpty()) NotificationUpgradeStatus.Ready else NotificationUpgradeStatus.Waiting
     }
 
-    /** Rechecks a pending relationship when its selection still owns the native lookup. */
-    @Suppress("ReturnCount") // A completed move and a retired selection need no native read.
+    /** Rechecks a pending route. A still-signed-in receipt may verify its journal after selection retires. */
+    @Suppress("ReturnCount") // Completed moves and gates that cannot benefit from a read return first.
     private suspend fun reconcileGate(
         app: WhiteNoiseAppState,
         gate: NotificationUpgradePostGate,
     ): NotificationUpgradePostGate? {
         val move = gate.move
         if (move.notificationTarget != null) return null
-        if (gate !is NotificationUpgradePostGate.Verification || !move.owns(app)) return gate
-        val verified = move.reconcileNotification(app, app::readNotificationUpgradeTarget, gate.recordedDestination)
+        if (gate !is NotificationUpgradePostGate.Verification) return gate
+        val verifyWithoutMoving = !move.owns(app)
+        if (verifyWithoutMoving && (gate.recordedDestination == null || gate.knownPredecessor)) return gate
+        val verified =
+            move.reconcileNotification(
+                app,
+                app::readNotificationUpgradeTarget,
+                gate.recordedDestination,
+                verifyWithoutMoving,
+            )
         return verified.postGate ?: gate.takeIf {
             !verified.complete && !move.owns(app) && move.notificationTarget == null
         }
@@ -146,7 +167,7 @@ private class WaitingCandidate(
         val delivery =
             app.readUpgradeFallbackDelivery(
                 update,
-                fallbackPredecessors,
+                fallbackPredecessors(last),
                 agentFailure = state is NotificationCandidateState.AgentFailure,
             ) ?: return CandidatePost.WaitingForUpgrade
         if (delivery.blocked || !isWanted()) {
@@ -397,7 +418,7 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
             PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
             return true
         }
-        if (candidate.hasUnresolvedRecordedPredecessor) return false
+        if (!last && candidate.hasUnresolvedRecordedPredecessor) return false
         val choicesUnavailable = upgrade == NotificationUpgradeStatus.Waiting
         return settleReadyCandidate(candidate, last, alertChoicesUnavailable = choicesUnavailable)
     } finally {
@@ -432,7 +453,8 @@ private suspend fun WhiteNoiseAppState.settleReadyCandidate(
             engineMuted = engineMuted,
             upgradeChoicesReady = !alertChoicesUnavailable && candidate.firstPost.pendingUpgradeMoves.isNotEmpty(),
         )
-    val predecessors = if (alertChoicesUnavailable) candidate.fallbackPredecessors else emptySet()
+    val predecessors =
+        if (alertChoicesUnavailable) candidate.fallbackPredecessors(last) else NotificationUpgradePredecessors.None
     if (!candidate.isWanted() || !isCandidateRetryAllowed(update, attempt, predecessors)) {
         val passing = candidate.isWanted() && isRefusalPassing(epoch, sweeps)
         if (!passing) PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
@@ -458,7 +480,7 @@ private suspend fun WhiteNoiseAppState.settleReadyCandidate(
 private fun WhiteNoiseAppState.isCandidateRetryAllowed(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
-    fallbackPredecessors: Set<String>,
+    fallbackPredecessors: NotificationUpgradePredecessors,
 ): Boolean =
     isNotificationGenerationPostAllowed(
         update = update.copy(reactedToPreview = null),

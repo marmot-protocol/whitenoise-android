@@ -20,7 +20,7 @@ internal fun WhiteNoiseAppState.isNotificationGenerationPostAllowed(
     requireUnlocked: Boolean,
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
-    fallbackPredecessors: Set<String> = emptySet(),
+    fallbackPredecessors: NotificationUpgradePredecessors = NotificationUpgradePredecessors.None,
 ): Boolean {
     val lockAllowsPost = !requireUnlocked || !appLock.coversApp
     val runtimeAllowsPost =
@@ -90,13 +90,15 @@ internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
     silent: Boolean = false,
     allowFallbackAlert: Boolean = true,
     onNotificationWritten: () -> Unit,
-): Boolean =
-    localNotificationPresenter.show(
+): Boolean {
+    val delivery = firstPost.fallbackDelivery
+    val alert = allowFallbackAlert && delivery?.predecessors?.hasUnconfirmedRelationship != true
+    return localNotificationPresenter.show(
         update = update.copy(reactedToPreview = null),
         tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
         redactContent = true,
         redactedFirstPostRoute =
-            if (silent) RedactedFirstPostRoute(firstPost.fallbackDelivery?.channelId, allowFallbackAlert) else null,
+            if (silent) RedactedFirstPostRoute(delivery?.channelId, alert) else null,
         shortNpub = ::cachedShortNpubOrUnknown,
         onNotificationWritten = onNotificationWritten,
         isPostStillAllowed = {
@@ -109,10 +111,11 @@ internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
                     requireUnlocked = false,
                     directConversation = update.isDm || firstPost.profileDirectConversation,
                     reserveRepeat = true,
-                    fallbackPredecessors = firstPost.fallbackDelivery?.predecessors.orEmpty(),
+                    fallbackPredecessors = delivery?.predecessors ?: NotificationUpgradePredecessors.None,
                 )
         },
     )
+}
 
 /**
  * Identity eviction cannot make an already-captured opaque reaction quote eligible again. Any removal in the

@@ -212,14 +212,16 @@ internal data class ChatUpgradeMove(
         return updated.postGate !is NotificationUpgradePostGate.Verification && updated.verifiedReplacement == null
     }
 
-    /** The incoming group may inherit local choices only after the native read verifies the old id. */
+    /** A native read verifies the relationship. Only the original selection can move local choices. */
     suspend fun reconcileNotification(
         app: WhiteNoiseAppState,
         resolve: suspend (String, String) -> String?,
         recordedDestination: String? = null,
+        verifyWithoutMoving: Boolean = false,
     ): ChatUpgradeCheck =
         app.chatMuteOwner.upgrades.withLookup(owner, previous) {
-            if (!owns(app)) return@withLookup ChatUpgradeCheck(complete = false)
+            val canRead = if (verifyWithoutMoving) receiptCurrent(app) else owns(app)
+            if (!canRead) return@withLookup ChatUpgradeCheck(complete = false)
             val result = runCatchingCancellable { resolve(owner.label, previous) }
             val resolved = result.getOrNull()
             when {
@@ -228,6 +230,16 @@ internal data class ChatUpgradeMove(
                     ChatUpgradeCheck(
                         complete = true,
                         verifiedReplacement = resolved?.takeUnless { it.equals(previous, ignoreCase = true) },
+                    )
+                verifyWithoutMoving ->
+                    ChatUpgradeCheck(
+                        complete = false,
+                        postGate =
+                            NotificationUpgradePostGate.Verification(
+                                this,
+                                recordedDestination,
+                                knownPredecessor = true,
+                            ),
                     )
                 else -> app.chatMuteOwner.upgrades.movePreferences(app, this, resolve)
             }
@@ -495,16 +507,44 @@ internal class NotificationChatUpgrades {
                 if (id.equals(incomingId, ignoreCase = true)) continue
                 val epoch = NotificationChannelWriteGuard.captureEpoch()
                 val move = ChatUpgradeMove(identity, id, incomingId, selectionEpoch, epoch)
-                val result = move.reconcileNotification(app, resolve, recordedDestination = pendingMoves[id])
+                val result = reconcileReceiptPredecessor(app, move, pendingMoves[id], resolve)
                 result.postGate?.let(postGates::add)
-                if (!move.owns(app)) return postGates
-                if (!result.complete) complete = false
+                if (!move.ownsAccount(app)) return postGates
+                if (!result.complete || !move.owns(app)) complete = false
             }
             if (complete) {
                 checked += incomingId
                 if (checked.size > MAX_CHECKED_CHATS) checked.remove(checked.first())
             }
             return postGates
+        }
+
+        /** The signed-in receipt keeps direct journal matches for delivery after its selection retires. */
+        private suspend fun reconcileReceiptPredecessor(
+            app: WhiteNoiseAppState,
+            move: ChatUpgradeMove,
+            recordedDestination: String?,
+            resolve: suspend (String, String) -> String?,
+        ): ChatUpgradeCheck {
+            val result =
+                if (move.owns(app)) {
+                    move.reconcileNotification(app, resolve, recordedDestination)
+                } else {
+                    ChatUpgradeCheck(complete = false)
+                }
+            if (result.postGate != null || result.complete || move.owns(app)) return result
+            return if (move.target.equals(recordedDestination, ignoreCase = true) && move.receiptCurrent(app)) {
+                result.copy(
+                    postGate =
+                        NotificationUpgradePostGate.Verification(
+                            move,
+                            recordedDestination,
+                            knownPredecessor = true,
+                        ),
+                )
+            } else {
+                result
+            }
         }
     }
 

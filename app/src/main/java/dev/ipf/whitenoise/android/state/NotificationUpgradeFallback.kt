@@ -10,15 +10,31 @@ import kotlinx.coroutines.withContext
 
 /** The one Android channel read used by an attempt whose app delivery choices have not finished moving. */
 internal data class NotificationUpgradeFallback(
-    val predecessors: Set<String>,
+    val predecessors: NotificationUpgradePredecessors,
     val channelId: String?,
     val blocked: Boolean,
 )
 
+/**
+ * Confirmed predecessors supply profile aliases and channel choices.
+ * Unresolved entries supply final-attempt vetoes.
+ */
+internal data class NotificationUpgradePredecessors(
+    val confirmed: Set<String>,
+    val unresolved: Set<String> = emptySet(),
+    val hasUnconfirmedRelationship: Boolean = false,
+) {
+    val vetoes: Set<String> = if (unresolved.isEmpty()) confirmed else confirmed + unresolved
+
+    companion object {
+        val None = NotificationUpgradePredecessors(emptySet())
+    }
+}
+
 /** A failed platform read leaves the retry pending. No new channel is created or assumed to allow an alert. */
 internal suspend fun WhiteNoiseAppState.readUpgradeFallbackDelivery(
     update: NotificationUpdateFfi,
-    predecessors: Set<String>,
+    predecessors: NotificationUpgradePredecessors,
     agentFailure: Boolean,
 ): NotificationUpgradeFallback? =
     withContext(Dispatchers.IO) {
@@ -33,21 +49,18 @@ internal suspend fun WhiteNoiseAppState.readUpgradeFallbackDelivery(
             .getOrNull()
     }
 
-/** The chosen successor child wins Android policy. App-level mute and profile checks still read both chat ids. */
+/** Keeps the confirmed successor's channel choice and checks unresolved Android blocks independently. */
 private fun WhiteNoiseAppState.resolveUpgradeFallbackDelivery(
     update: NotificationUpdateFfi,
-    predecessors: Set<String>,
+    predecessors: NotificationUpgradePredecessors,
     channel: NotificationChannelSpec,
 ): NotificationUpgradeFallback {
     val owner = update.accountRef
     val successorShortcut = conversationShortcutId(owner, update.groupIdHex)
     val usesSharedScope =
-        predecessors.isNotEmpty() &&
+        predecessors.confirmed.isNotEmpty() &&
             successorShortcut != null &&
             conversationNotificationRouting.usesExplicitSharedScope(channel, successorShortcut)
-    if (predecessors.isEmpty() || usesSharedScope) {
-        return NotificationUpgradeFallback(predecessors, channelId = null, blocked = false)
-    }
     val vibration = conversationVibrationPreferences
 
     fun existing(
@@ -63,7 +76,22 @@ private fun WhiteNoiseAppState.resolveUpgradeFallbackDelivery(
         )
     }
 
-    val originalPatterns = predecessors.associateWith { vibration.pattern(owner, it) }
+    val unresolvedBlock =
+        predecessors.unresolved.any { group ->
+            existing(group, vibration.pattern(owner, group), allowDefault = true)?.importance ==
+                NotificationManager.IMPORTANCE_NONE
+        }
+    val incoming =
+        if (predecessors.hasUnconfirmedRelationship) {
+            existing(update.groupIdHex, vibration.pattern(owner, update.groupIdHex), allowDefault = true)
+        } else {
+            null
+        }
+    val incomingBlocked = incoming?.importance == NotificationManager.IMPORTANCE_NONE
+    if (predecessors.confirmed.isEmpty() || usesSharedScope) {
+        return NotificationUpgradeFallback(predecessors, incoming?.id, blocked = unresolvedBlock || incomingBlocked)
+    }
+    val originalPatterns = predecessors.confirmed.associateWith { vibration.pattern(owner, it) }
     val explicit = vibration.explicitPattern(owner, update.groupIdHex)
     val inherited = originalPatterns.values.toSet().singleOrNull()
     val selectedPattern = explicit ?: inherited
@@ -77,5 +105,5 @@ private fun WhiteNoiseAppState.resolveUpgradeFallbackDelivery(
                 existing(group, pattern, allowDefault = true)?.importance == NotificationManager.IMPORTANCE_NONE
             }
         }
-    return NotificationUpgradeFallback(predecessors, successor?.id, blocked)
+    return NotificationUpgradeFallback(predecessors, successor?.id, blocked || unresolvedBlock || incomingBlocked)
 }

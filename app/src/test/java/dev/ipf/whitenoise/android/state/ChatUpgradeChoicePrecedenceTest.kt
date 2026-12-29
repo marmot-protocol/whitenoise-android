@@ -155,7 +155,11 @@ class ChatUpgradeChoicePrecedenceTest {
 
     /** Evaluate the same predecessor policy used by a waiting receipt. */
     private fun NotificationBootstrapTestFixture.allowsFallbackFrom(previous: String): Boolean =
-        appState.shouldPostNotification(update, engineMuted = false, fallbackPredecessors = setOf(previous))
+        appState.shouldPostNotification(
+            update,
+            engineMuted = false,
+            fallbackPredecessors = NotificationUpgradePredecessors(setOf(previous)),
+        )
 
     /** The journal still points to B, while MDK now authenticates C for both predecessors. */
     private fun withRecordedMove(restore: suspend (WhiteNoiseAppState) -> Unit) =

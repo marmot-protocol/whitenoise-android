@@ -10,6 +10,8 @@ import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
+import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
+import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.EXTRA_CONTENT_REDACTED
 import dev.ipf.whitenoise.android.notifications.InMemorySharedPreferences
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -21,7 +23,11 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.overrideSharedPreferences
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -78,6 +84,231 @@ class ChatUpgradeNotificationRoutingRetryTest {
     @Test
     fun firstRetryWithholdsCardWhenRecordedDestinationCannotBeVerified() {
         verifyFirstRetryWithholdsCard(recordedDestinationResolvesTo = null)
+    }
+
+    /** A later recorded predecessor keeps the unread receipt eligible after selection changes. */
+    @Test
+    fun laterRecordedPredecessorRetainsReceiptAfterUnrelatedLookupAndAccountSwitch() {
+        verifyLaterRecordedPredecessorAfterSwitch(laterBlocked = false)
+    }
+
+    /** A later recorded predecessor still supplies its Android block after the first lookup fails. */
+    @Test
+    fun laterRecordedPredecessorBlockSurvivesEarlierFailedLookupAndAccountSwitch() {
+        verifyLaterRecordedPredecessorAfterSwitch(laterBlocked = true)
+    }
+
+    /** Changes account selection during the first keyed lookup. */
+    private fun verifyLaterRecordedPredecessorAfterSwitch(laterBlocked: Boolean) =
+        runBlocking {
+            val context = applicationWithChannels()
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+            val pausedRead = PausedPredecessorRead(fails = laterBlocked)
+            withOneFastRetry {
+                withReceipt(
+                    context,
+                    beforePredecessorRead = pausedRead::onRead,
+                    canSwitch = true,
+                    predecessorIsCurrent = !laterBlocked,
+                ) { fixture ->
+                    val resources = ChatUpgradeResources(context)
+                    // The vibration inventory scans OLD before the journal-only predecessor.
+                    val vibration = ConversationVibrationPreferences(context)
+                    vibration.setPattern(ACCOUNT, OLD, ConversationVibrationPattern.LONG)
+                    assertEquals(HEAD, resources.begin(ACCOUNT, INTERMEDIATE, HEAD) { true })
+                    if (laterBlocked) {
+                        assertEquals(HEAD, resources.begin(ACCOUNT, OLD, HEAD) { true })
+                        seedBlockedChild(manager, parent, INTERMEDIATE)
+                    }
+                    receiveWhileSwitching(fixture, pausedRead)
+                    assertEquals(HEAD, resources.pendingEntries(ACCOUNT)[INTERMEDIATE])
+                    assertFallbackCard(fixture, parent, blocked = laterBlocked)
+                }
+            }
+        }
+
+    /** Repeated read failures delay a quiet unread card through the first retry. */
+    @Test
+    fun finalRetryPostsQuietlyWhenBothRecordedRouteLookupsStayUnavailable() {
+        verifyUnresolvedRouteAtFinalRetry(blocked = false)
+    }
+
+    /** Android blocking still applies when the journaled predecessor cannot be verified. */
+    @Test
+    fun finalRetryHonorsTheUnresolvedPredecessorsAndroidBlock() = verifyUnresolvedRouteAtFinalRetry(blocked = true)
+
+    /** A still-signed-in account's receipt can use the fallback after its selection retires. */
+    @Test
+    fun finalRetryPostsQuietlyAfterSwitchDuringAnUnresolvedRouteLookup() {
+        verifyUnresolvedRouteAtFinalRetry(blocked = false, switchesAccount = true)
+    }
+
+    /** A profile allowlist entry for an unresolved predecessor cannot allow the incoming chat. */
+    @Test
+    fun unresolvedPredecessorCannotGrantTheFinalFallbackAnAllowedProfileAlias() =
+        verifyUnresolvedRouteAtFinalRetry(blocked = false, profileAllowsOnlyPredecessor = true)
+
+    /** A recovered native route supplies delivery choices without reviving the previous selection's move. */
+    @Test
+    fun retryVerifiesRecordedIntermediateAfterAccountSwitchWithoutMovingPreferences() =
+        runBlocking {
+            val context = applicationWithChannels()
+            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+            val pausedRead = PausedPredecessorRead(fails = true)
+            val reads = AtomicInteger()
+            withOneFastRetry {
+                withReceipt(
+                    context,
+                    beforePredecessorRead = { if (reads.incrementAndGet() == 1) pausedRead.onRead() },
+                    canSwitch = true,
+                ) { fixture ->
+                    rememberPendingMove(context)
+                    receiveWhileSwitching(fixture, pausedRead)
+                    assertEquals("the signed-in receipt must retry the native route read", 2, reads.get())
+                    assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
+                    assertFallbackCard(fixture, parent, blocked = false)
+                }
+            }
+        }
+
+    /** A transient failure reading an existing channel cannot route around its Android block. */
+    @Test
+    @Config(shadows = [FailingUpgradeChannelRead::class])
+    fun fallbackRechecksTheIncomingAndroidBlockAfterItsPreliminaryReadFails() =
+        runBlocking {
+            val context = applicationWithChannels()
+            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            try {
+                withOneFastRetry {
+                    withReceipt(context, beforePredecessorRead = { error("predecessor read unavailable") }) { fixture ->
+                        ChatUpgradeResources(context).remember(ACCOUNT, listOf(OLD)) { true }
+                        val incoming = seedBlockedChild(manager, parent, HEAD)
+                        FailingUpgradeChannelRead.failOnceOn(incoming)
+                        fixture.runWithMainLooperPumping {
+                            fixture.appState.processNotificationUpdateForTest(fixture.update)
+                        }
+                        awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
+                        assertEquals(false, FailingUpgradeChannelRead.failedOnMain)
+                        assertEquals(
+                            NotificationManager.IMPORTANCE_NONE,
+                            manager.getNotificationChannel(incoming)?.importance,
+                        )
+                        assertNull(
+                            "the shared channel must honor the incoming channel's block",
+                            fixture.activeCardNotificationOrNull(),
+                        )
+                    }
+                }
+            } finally {
+                FailingUpgradeChannelRead.reset()
+            }
+        }
+
+    /** Keeps both route lookups unavailable through a two-attempt retry schedule. */
+    private fun verifyUnresolvedRouteAtFinalRetry(
+        blocked: Boolean,
+        switchesAccount: Boolean = false,
+        profileAllowsOnlyPredecessor: Boolean = false,
+    ) = runBlocking {
+        val context = applicationWithChannels()
+        val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        val pausedRead = PausedPredecessorRead(fails = true)
+        val reads = AtomicInteger()
+        if (blocked) seedBlockedChild(manager, parent, OLD)
+        withFastRetries(listOf(20L, 20L)) {
+            withReceipt(
+                context,
+                beforePredecessorRead = {
+                    reads.incrementAndGet()
+                    pausedRead.onRead()
+                },
+                canSwitch = switchesAccount,
+            ) { fixture ->
+                rememberPendingMove(context)
+                if (profileAllowsOnlyPredecessor) enableProfileForPredecessor(fixture.appState.notificationProfiles)
+                val readsBeforeReceipt = reads.get()
+                if (switchesAccount) {
+                    receiveWhileSwitching(fixture, pausedRead)
+                    assertTrue(
+                        "the signed-in receipt retried the unavailable route",
+                        reads.get() >= readsBeforeReceipt + 3,
+                    )
+                } else {
+                    fixture.runWithMainLooperPumping {
+                        fixture.appState.processNotificationUpdateForTest(fixture.update)
+                    }
+                    awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
+                    assertTrue("the receipt tried both retries", reads.get() >= readsBeforeReceipt + 3)
+                }
+                assertFallbackCard(fixture, parent, blocked || profileAllowsOnlyPredecessor)
+                assertEquals(INTERMEDIATE, ChatUpgradeResources(context).pendingEntries(ACCOUNT)[OLD])
+            }
+        }
+    }
+
+    /** Checks the final visible disposition and the absence of a new child channel. */
+    private fun assertFallbackCard(
+        fixture: NotificationBootstrapTestFixture,
+        parent: String,
+        blocked: Boolean,
+    ) {
+        val card = fixture.activeCardNotificationOrNull()
+        if (blocked) {
+            assertNull("the active delivery veto must suppress the receipt", card)
+        } else {
+            assertEquals("the unread receipt must use the shared channel", parent, card?.channelId)
+            assertTrue(checkNotNull(card).extras.getBoolean(EXTRA_CONTENT_REDACTED))
+            assertEquals(Notification.GROUP_ALERT_SUMMARY, card.groupAlertBehavior)
+        }
+        val child = ConversationNotificationChannels.conversationChannelId(parent, shortcut(HEAD))
+        val context = RuntimeEnvironment.getApplication()
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        assertNull("fallback must not create a replacement child", manager.getNotificationChannel(child))
+    }
+
+    /** Releases the native lookup only after the account change advances the cache epoch. */
+    private suspend fun receiveWhileSwitching(
+        fixture: NotificationBootstrapTestFixture,
+        pausedRead: PausedPredecessorRead,
+    ) = coroutineScope {
+        pausedRead.armed.set(true)
+        val receipt =
+            async {
+                fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(fixture.update) }
+            }
+        try {
+            withTimeout(8_000L) { pausedRead.started.await() }
+            val app = fixture.appState
+            val epoch = app.profileCacheLifetime.capture()
+            assertEquals(ACCOUNT, app.activeAccountRef)
+            assertTrue(fixture.runOnMainLooperPumping { app.setActiveAccount(OTHER_ACCOUNT) })
+            assertEquals(OTHER_ACCOUNT, app.activeAccountRef)
+            assertFalse(app.profileCacheLifetime.isCurrent(epoch))
+        } finally {
+            pausedRead.release.complete(Unit)
+        }
+        receipt.await()
+        awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
+    }
+
+    private class PausedPredecessorRead(
+        private val fails: Boolean,
+    ) {
+        val armed = AtomicBoolean(false)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        /** Suspends the first armed lookup at the account change. */
+        fun onRead() {
+            if (armed.compareAndSet(true, false)) {
+                started.complete(Unit)
+                runBlocking { withTimeout(12_000L) { release.await() } }
+            }
+            if (fails) error("predecessor read unavailable")
+        }
     }
 
     private fun verifyFirstRetryWithholdsCard(recordedDestinationResolvesTo: String?) =
@@ -203,10 +434,16 @@ class ChatUpgradeNotificationRoutingRetryTest {
     }
 
     /** Runs a single retry so tests can observe its outcome without sleeping through the full schedule. */
-    private suspend fun withOneFastRetry(check: suspend () -> Unit) {
+    private suspend fun withOneFastRetry(check: suspend () -> Unit) = withFastRetries(listOf(20L), check)
+
+    /** Checks the retry schedule without waiting through real delays. */
+    private suspend fun withFastRetries(
+        delays: List<Long>,
+        check: suspend () -> Unit,
+    ) {
         val original = notificationCandidateRetryDelaysMillis
         try {
-            notificationCandidateRetryDelaysMillis = listOf(20L)
+            notificationCandidateRetryDelaysMillis = delays
             check()
         } finally {
             notificationCandidateRetryDelaysMillis = original
@@ -235,14 +472,24 @@ class ChatUpgradeNotificationRoutingRetryTest {
         assertTrue(profiles.turnOn(profile.id, untilMs = null))
     }
 
+    /** Starts a receipt fixture that can resolve or suspend either predecessor route. */
     private suspend fun withReceipt(
         context: Context,
         recordedDestinationResolvesTo: String? = null,
         beforePredecessorRead: () -> Unit = {},
+        canSwitch: Boolean = false,
+        predecessorIsCurrent: Boolean = false,
         check: suspend (NotificationBootstrapTestFixture) -> Unit,
     ) {
         val row = StateRecords.chatListRow(groupIdHex = HEAD, title = "Upgraded chat")
         val presented = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
+        val predecessor =
+            if (predecessorIsCurrent) {
+                val old = StateRecords.chatListRow(groupIdHex = OLD, title = "Original chat")
+                MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(old)).rows.single()
+            } else {
+                presented
+            }
         val recorded =
             recordedDestinationResolvesTo?.let { group ->
                 val destination = StateRecords.chatListRow(groupIdHex = group, title = "Recorded chat")
@@ -250,14 +497,16 @@ class ChatUpgradeNotificationRoutingRetryTest {
             }
         NotificationBootstrapTestFixture(
             context = context,
-            accounts = listOf(StateRecords.accountSummary(ACCOUNT, "aa")),
+            accounts =
+                listOf(StateRecords.accountSummary(ACCOUNT, "aa")) +
+                    listOf(StateRecords.accountSummary(OTHER_ACCOUNT, "dd")).takeIf { canSwitch }.orEmpty(),
             groupIdHex = HEAD,
             chatListRows = listOf(row),
             emitStartupNotification = false,
             onPresentedChatListRow = { label, id ->
                 when {
                     label != ACCOUNT -> null
-                    id == OLD -> presented.also { beforePredecessorRead() }
+                    id == OLD -> predecessor.also { beforePredecessorRead() }
                     id == INTERMEDIATE -> recorded
                     else -> null
                 }
@@ -272,6 +521,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
 
     private companion object {
         const val ACCOUNT = "account-a"
+        const val OTHER_ACCOUNT = "account-d"
         const val OLD = "aa11"
         const val INTERMEDIATE = "bb22"
         const val HEAD = "cc33"
