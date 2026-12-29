@@ -35,9 +35,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * What a person does while the runner of a multi-file send is between two steps (#6519): a Retry while the caption
- * changes files, a discard right after a failure or during a retry, a Resume beside a Retry that is still uploading,
- * and a file that fails before it is queued twice in a row. Each drives the shipping sender and controller with a
- * scripted server.
+ * changes files or picks another file, a discard right after a failure or during a retry, a Resume beside a Retry
+ * that is still uploading, and a file that fails before it is queued twice in a row. Each drives the shipping sender
+ * and controller with a scripted server.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -228,6 +228,42 @@ class AttachmentCollectionFailureRaceTest {
         }
 
     /**
+     * The caption has moved from the first file to the second, and the second fails too. Retry is tapped on the first
+     * file while the caption's move to the third waits for the commit lock. The first file is now the next one sent,
+     * so it takes the caption, and no file goes out ahead of the caption.
+     */
+    @Test
+    fun aRetryThatChangesWhereTheCaptionGoesStillSendsItWithTheFirstFile() =
+        withServer { fixture ->
+            val release = CompletableDeferred<Unit>()
+            val locked = AtomicBoolean()
+            fixture.server.rejects += setOf("note-1.txt", "note-2.txt")
+            fixture.server.onAttempt = { name ->
+                if (name == "note-2.txt" && locked.compareAndSet(false, true)) {
+                    launch { fixture.state.withGroupCommitLock(fixture.account, fixture.group) { release.await() } }
+                }
+            }
+            fixture.send(fixture.filesOnDisk(3), caption = CAPTION)
+            awaitUntil("the first two files to be set aside") { fixture.operation?.failedChunks?.size == 2 }
+            settle()
+            val operation = requireNotNull(fixture.operation)
+            assertEquals("the caption waits on the second file", listOf(false, true, false), fixture.captionFlags())
+            assertEquals("the third file waits for the handover", 2, fixture.server.attempts.size)
+            fixture.server.rejects.clear()
+            fixture.controller.retryCollectionChunk(operation.id, operation.chunks.first().id)
+            release.complete(Unit)
+            awaitUntil("the first and third files to be sent") { fixture.server.publishes.size == 2 }
+            assertEquals("the first file MDK accepts carries the caption", CAPTION, fixture.server.publishes.first())
+            assertEquals(listOf("note-1.txt", "note-3.txt"), fixture.server.uploads)
+            awaitUntil("the send to wait on the second file") {
+                fixture.operation?.phase == CollectionOperationPhase.BLOCKED
+            }
+            fixture.controller.retryFailedCollectionChunks(operation.id)
+            awaitUntil("the send to finish") { fixture.operation == null }
+            assertEquals(listOf(CAPTION, null, null), fixture.server.publishes)
+        }
+
+    /**
      * The caption's file fails before it is queued, twice, with Retry failed in between. Each time the caption moves
      * to the next file, so that file never goes out without it. A file fails before it is queued here because the
      * journal cannot record its message, which also fails the second file until storage works again.
@@ -357,6 +393,47 @@ class AttachmentCollectionFailureRaceTest {
             awaitUntil("the send to finish") { fixture.operation == null }
             assertEquals("the deleted file is never sent", 2, fixture.server.publishes.size)
             assertEquals(5, fixture.server.attempts.size)
+        }
+
+    /**
+     * On a paused send a Retry is deleted while it uploads, and the stopped upload ends before the delete gets the
+     * commit lock, so the upload removes the message by itself. The delete still skips the file and returns once the
+     * journal holds the skip, and Resume sends only the other failed file.
+     */
+    @Test
+    fun aRetryOnAPausedSendDeletedAsItsUploadEndsIsLeftOutByResume() =
+        withServer { fixture ->
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            fixture.server.rejects += setOf("note-1.txt", "note-2.txt")
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("the send to wait on its failed files") {
+                fixture.operation?.phase == CollectionOperationPhase.BLOCKED
+            }
+            val operation = requireNotNull(fixture.operation)
+            fixture.registry.update(operation.id) { it.copy(paused = true) }
+            fixture.server.onAttempt = { name -> if (name == "note-1.txt") held.await() }
+            val first = requireNotNull(fixture.failedMessage(0))
+            launch { fixture.controller.retryFailedSend(first) }
+            awaitUntil("the first file to be uploading again") { fixture.server.attempts.size == 4 }
+            val uploading = fixture.controller.optimisticMessages.getValue(first.id)
+            launch { fixture.state.withGroupCommitLock(fixture.account, fixture.group) { release.await() } }
+            val delete = launch { fixture.controller.discardFailedSend(uploading) }
+            testScheduler.runCurrent()
+            held.complete(Unit)
+            awaitWithinTheMoment("the stopped upload to remove its message") {
+                first.id !in fixture.controller.optimisticMessages
+            }
+            release.complete(Unit)
+            delete.join()
+            assertEquals("the deleted file is skipped", CollectionChunkState.SKIPPED, fixture.chunkState(0))
+            val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+            val journaled = journal.read(fixture.account, fixture.group).single()
+            assertEquals("a restart finds nothing to resume", CollectionChunkState.SKIPPED, journaled.chunks[0].state)
+            fixture.server.rejects.clear()
+            fixture.sender.resumeCollection(operation.id) { CollectionTokenStatus.NOT_ACCEPTED }
+            awaitUntil("the send to finish") { fixture.operation == null }
+            assertEquals("Resume leaves the file out", listOf("note-3.txt", "note-2.txt"), fixture.server.uploads)
         }
 
     /**

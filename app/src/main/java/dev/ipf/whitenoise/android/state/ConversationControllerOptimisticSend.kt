@@ -120,7 +120,8 @@ internal fun ConversationController.optimisticSendKey(message: AppMessageRecordF
  * before admission removes the optimistic row and wakes its sleeping retry.
  * [beforeWithdrawal] lets an owning collection replace its recorded token in the same transaction.
  * Once native owns the send, the canonical pending row remains intact. Withdrawing a collection chunk's
- * message returns once the journal holds what that did to the chunk, so a restart does not bring it back.
+ * message returns once the journal holds what that did to the chunk, so a restart does not bring it back. That
+ * includes a message the stopped upload removed by itself before this call got the lock.
  * [stopTransferAtOnce] is the person's Cancel, which stops a running upload before the lock is taken. A caller
  * whose [beforeWithdrawal] may still refuse passes false, so a refused withdrawal leaves the upload as it was
  * and a later Retry of the same send is not taken for cancelled.
@@ -146,12 +147,18 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
     if (stopTransferAtOnce) retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
     val collections = appState.attachmentCollections.operations.value
-    val journaled = collections.values.any { it.unsentChunk(message.messageIdHex) != null }
+    val token = message.messageIdHex
+    val journaled = collections.values.any { it.unsentChunk(token) != null }
     val result =
         appState.withGroupCommitLock(account, group.groupIdHex) {
             val phase = optimisticSendPhases[optimisticKey]
             when {
-                phase == OptimisticSendPhase.CANCELLED -> Result.success(Unit)
+                // The upload this Cancel stopped can end first and remove the message itself. Its file is skipped all
+                // the same, or a paused send would still hold it and Resume would send it.
+                phase == OptimisticSendPhase.CANCELLED -> {
+                    skipDiscardedCollectionChunk(token)
+                    Result.success(Unit)
+                }
                 optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
                     withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
                 else -> Result.failure(IllegalStateException("Message is already owned by MarmotKit"))

@@ -43,8 +43,9 @@ internal class CollectionSetAside(
         get() = appState.attachmentCollections
 
     /**
-     * The plan on which the last caption handover was refused, so one that cannot happen is asked once and the send
-     * goes on. Any change to the plan, and any handover that works, makes the next one due again.
+     * The plan that still owed a caption handover when that handover was refused, so one that cannot happen is asked
+     * once and the send goes on. Any change to the plan, and any handover that works, makes the next one due again.
+     * A handover refused because a Retry or discard changed what the plan owes leaves this empty.
      */
     private var refusedPlan: List<CollectionChunk>? = null
 
@@ -301,8 +302,9 @@ private fun AttachmentCollectionOperation.sends(
  * Moves the caption from a chunk that failed to the chunk about to be sent, so the caption goes once, with the next
  * file that is sent. The failed message that held the caption is withdrawn under the commit lock in the same step,
  * and its chunk is prepared afresh, without the caption, when it is retried. Returns null when the caption moved,
- * else the plan the move was refused on, as it stood when it was refused and not as the caller read it before the
- * wait for the lock.
+ * and also when a Retry or discard overtook the move, so that the plan now owes another handover or none. Otherwise
+ * returns the plan that still owes this handover although it was refused, as it stood at the refusal, so the caller
+ * does not ask for the same one again on the same plan.
  */
 internal suspend fun ConversationController.handCaptionOver(
     operationId: String,
@@ -310,11 +312,11 @@ internal suspend fun ConversationController.handCaptionOver(
 ): List<CollectionChunk>? {
     val registry = appState.attachmentCollections
     var moved = false
-    var refusedOn: List<CollectionChunk>? = null
+    var refusedOn: AttachmentCollectionOperation? = null
     val move = {
         registry.update(operationId) { current ->
             moved = current.captionHandover == handover && !current.cancelRequested && !current.paused
-            refusedOn = current.chunks.takeUnless { moved }
+            refusedOn = current.takeUnless { moved }
             if (moved) current.withCaptionHandedOver(handover, registry.now()) else current
         }
         moved
@@ -330,8 +332,9 @@ internal suspend fun ConversationController.handCaptionOver(
             }
         else -> Unit
     }
-    val standing = registry.operations.value[operationId]?.chunks
-    return if (moved) null else refusedOn ?: standing.orEmpty()
+    val refused = refusedOn ?: registry.operations.value[operationId]
+    val stillOwed = !moved && refused?.captionHandover == handover
+    return refused?.chunks?.takeIf { stillOwed }
 }
 
 /** Queues every failed chunk of [operationId] again, so one action retries all the files that failed. */
