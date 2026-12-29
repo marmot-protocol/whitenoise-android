@@ -24,7 +24,7 @@ from scripts.require_green_android_ci import (
     FULL_UNIT_SHARDS,
     UNIT_SHARD_COUNT,
 )
-from scripts.run_changed_jvm_tests import effective_deadline, prefetch_timeout_seconds
+from scripts.run_changed_jvm_tests import effective_deadline, prefetch_budgets
 from scripts.select_instrumented_lanes import matches
 
 
@@ -609,24 +609,26 @@ class AndroidCiGateTest(unittest.TestCase):
         job_start = 1000.0
         job_deadline = job_start + 51 * 60
         job_end = job_start + 56 * 60
-        # Normal finish at 15m: full 16m step budget and full 300s prefetch cap stay well inside 51m.
+        # Normal finish at 15m: full 16m step budget, 240s internal prefetch budget, and 300s outer timeout.
         normal_now = job_start + 15 * 60
         normal_deadline = effective_deadline(normal_now, job_deadline_env=str(job_deadline))
         self.assertEqual(normal_deadline, normal_now + 16 * 60)
-        self.assertEqual(prefetch_timeout_seconds(normal_now, normal_deadline), 300.0)
-        # Setup + compile consumed 40m: clamped to 51m (leaving 5m before 56m) while prefetch stays 300s.
+        self.assertEqual(prefetch_budgets(normal_now, normal_deadline), (240, 300.0))
+        # Setup + compile consumed 40m: clamped to 51m (leaving 5m before 56m) while prefetch keeps full 240s/300s.
         delayed_now = job_start + 40 * 60
         delayed_deadline = effective_deadline(delayed_now, job_deadline_env=str(job_deadline))
         self.assertEqual(delayed_deadline, job_deadline)
         self.assertEqual(job_end - delayed_deadline, 300.0)
-        self.assertEqual(prefetch_timeout_seconds(delayed_now, delayed_deadline), 300.0)
-        # Setup + compile consumed 49m: prefetch itself is clamped to the remaining 120s before 51m.
+        self.assertEqual(prefetch_budgets(delayed_now, delayed_deadline), (240, 300.0))
+        # Setup + compile consumed 49m: internal prefetch budget clamps to 105s (15s below the 120s outer timeout)
+        # so prefetch-robolectric-android-all.sh cleans up its own process groups and temp dir before Python times out.
         tight_now = job_start + 49 * 60
         tight_deadline = effective_deadline(tight_now, job_deadline_env=str(job_deadline))
-        self.assertEqual(prefetch_timeout_seconds(tight_now, tight_deadline), 120.0)
-        # Exhausted job deadline refuses to start prefetch or tests.
-        with self.assertRaises(SystemExit):
-            prefetch_timeout_seconds(job_deadline, job_deadline)
+        self.assertEqual(prefetch_budgets(tight_now, tight_deadline), (105, 120.0))
+        # Too little remaining time for prefetch's [2..240] budget + 15s cleanup headroom fails closed.
+        for remaining in (0.0, 16.0):
+            with self.assertRaises(SystemExit):
+                prefetch_budgets(job_deadline - remaining, job_deadline)
 
     def test_fixture_watchdog_reaps_stalled_wrapper_without_orphan_children(self):
         """A stalled synthetic wrapper is reaped by the supervisor deadline before the fixture watchdog."""

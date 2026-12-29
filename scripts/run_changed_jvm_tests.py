@@ -56,12 +56,20 @@ def effective_deadline(now, step_budget_s=16 * 60, job_deadline_env=None):
     return min(step_deadline, float(job_deadline_env))
 
 
-def prefetch_timeout_seconds(now, deadline, cap_s=300):
-    """Bound Robolectric prefetch by the smaller of cap_s and the remaining job budget."""
+PREFETCH_MAX_BUDGET_S = 240
+PREFETCH_MIN_BUDGET_S = 2
+PREFETCH_CLEANUP_HEADROOM_S = 15
+PREFETCH_DEFAULT_OUTER_TIMEOUT_S = 300
+
+
+def prefetch_budgets(now, deadline):
+    """Return (internal_budget_s, outer_timeout_s) so prefetch runs its own cleanup before timeout."""
     remaining = deadline - now
-    if remaining <= 0:
-        raise SystemExit('Job deadline already exhausted before changed JVM test verification')
-    return min(float(cap_s), remaining)
+    budget = min(PREFETCH_MAX_BUDGET_S, int(remaining) - PREFETCH_CLEANUP_HEADROOM_S)
+    if budget < PREFETCH_MIN_BUDGET_S:
+        raise SystemExit('Insufficient job budget remaining for Robolectric prefetch')
+    outer_timeout = min(float(PREFETCH_DEFAULT_OUTER_TIMEOUT_S), remaining)
+    return budget, outer_timeout
 
 
 def main():
@@ -93,8 +101,13 @@ def main():
               + '\n  '.join(affected), flush=True)
     now = time.monotonic()
     deadline = effective_deadline(now, job_deadline_env=os.environ.get('JOB_DEADLINE_MONOTONIC'))
-    prefetch_timeout = prefetch_timeout_seconds(now, deadline)
-    subprocess.run(['./scripts/prefetch-robolectric-android-all.sh'], check=True, timeout=prefetch_timeout)
+    prefetch_budget, prefetch_timeout = prefetch_budgets(now, deadline)
+    subprocess.run(
+        ['./scripts/prefetch-robolectric-android-all.sh'],
+        check=True,
+        timeout=prefetch_timeout,
+        env={**os.environ, 'ROBOLECTRIC_PREFETCH_BUDGET_SECONDS': str(prefetch_budget)},
+    )
     subprocess.run([
         'python3', 'scripts/run_unit_tests_with_diagnostics.py', '--',
         './gradlew', f':app:test{variant}', *filters,
