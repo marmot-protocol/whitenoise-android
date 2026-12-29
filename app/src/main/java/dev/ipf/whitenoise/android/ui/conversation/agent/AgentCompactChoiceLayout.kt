@@ -3,35 +3,47 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * One row of short choices when all fit at their natural width, otherwise a full-width column in the given order. The
- * [content] lists the allowing choices with the primary first, then the last [declining] ones. In the row the declining
- * choices keep the start edge and the allowing ones the end edge with the primary last, so the free space separates
- * refusing from allowing.
+ * One row of short choices when all fit at their natural width, otherwise a full-width column in the given order. Large
+ * text always stacks, however wide the card is. The [content] lists the allowing choices with the primary first, then
+ * the last [declining] ones. In the row the declining choices keep the start edge and the allowing ones the end edge
+ * with the primary last, so the free space separates refusing from allowing.
  */
 @Composable
 internal fun AgentCompactChoiceLayout(
     declining: Int,
     content: @Composable () -> Unit,
 ) {
+    val largeText = agentButtonTextIsLarge()
     Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = WhiteNoiseSpacing.Related.roundToPx()
         val natural = measurables.sumOf { it.maxIntrinsicWidth(Constraints.Infinity) }
-        if (natural + gap * (measurables.size - 1) <= constraints.maxWidth) {
+        val fits = natural + gap * (measurables.size - 1) <= constraints.maxWidth
+        if (fits && !largeText) {
             choiceRow(measurables, declining, gap, constraints.maxWidth)
         } else {
             choiceColumn(measurables, gap, constraints.maxWidth)
         }
     }
+}
+
+/** Whether button text is about 1.5 times its normal size on screen, by the system's font size or the app's own. */
+@Composable
+internal fun agentButtonTextIsLarge(): Boolean {
+    val size = MaterialTheme.typography.labelLarge.fontSize
+    return with(LocalDensity.current) { size.toDp() } >= LargeButtonText
 }
 
 /** All choices on one row: the refusal at the start, the others at the end, primary last. */
@@ -72,3 +84,6 @@ private fun MeasureScope.choiceColumn(
         }
     }
 }
+
+/** Normally 14 dp. */
+private val LargeButtonText = 20.dp

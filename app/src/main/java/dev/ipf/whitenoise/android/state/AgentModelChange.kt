@@ -10,7 +10,9 @@ import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.core.agent.AgentItemSanitizer
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
+import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_PATH_LENGTH
 import org.json.JSONObject
 
 internal enum class AgentModelChangeStatus {
@@ -77,6 +79,22 @@ internal data class AgentModelSession(
             agentModelMatches(change.value, model) &&
             change.confirmedVersion?.let { it <= version } != false
 }
+
+/**
+ * How to name this choice beside the model of [current], as when the notice offers one in place of the other: by their
+ * labels, or by their exact ids when one label would stand for two different models.
+ */
+internal fun AgentModelChange.namesBeside(current: AgentModelSession?): Pair<String, String?> {
+    val model = current?.model
+    val label = current?.displayModel
+    return if (model == null || agentModelMatches(value, model) || !displayValue.equals(label, ignoreCase = true)) {
+        displayValue to label
+    } else {
+        exactModelText(value) to exactModelText(model)
+    }
+}
+
+private fun exactModelText(model: String): String = AgentItemSanitizer.singleLine(model, MAX_AGENT_PATH_LENGTH)
 
 /** A settlement must name the request and itself report the selected model in the targeted session. */
 internal data class AgentModelSettlement(

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -170,9 +171,16 @@ private fun AgentTurnSummary(
     if (showCutNotes) AgentCutNoteLines(item)
 }
 
-/** Sends an interrupt to the agent, reading Stopping and staying disabled while a request for this turn is pending. */
+/**
+ * Sends an interrupt to the agent, reading Stopping and staying disabled while a request for this turn is pending. The
+ * button belongs to that one turn: a press held while the next turn replaces it is dropped. Without [saysStopping] it
+ * keeps its word and its width, for a place whose status line reads Stopping instead.
+ */
 @Composable
-internal fun AgentStopButton(actions: AgentItemActions) {
+internal fun AgentStopButton(
+    actions: AgentItemActions,
+    saysStopping: Boolean = true,
+) = key(actions.rowId) {
     val stopping = actions.status != AgentRequestStatus.Idle
     val stopWords = stringResource(R.string.agent_turn_stop)
     val description = stringResource(R.string.agent_turn_stop_description, actions.agentName)
@@ -188,7 +196,7 @@ internal fun AgentStopButton(actions: AgentItemActions) {
             },
     ) {
         Text(
-            text = if (stopping) stoppingWords else stopWords,
+            text = if (stopping && saysStopping) stoppingWords else stopWords,
             style = MaterialTheme.typography.labelLarge,
         )
     }

@@ -4,14 +4,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -48,6 +51,22 @@ class AgentApprovalChoicesScreenshotTest : ShotsComposeV2Test() {
     /** At double font scale the same choices stack at full width instead of breaking inside a word. */
     @Test fun threeShortChoicesAmoledLargeRtl() {
         show("agent_approval_three_short_amoled_large_rtl", SHORT, amoled = true, rtlLarge = true)
+        assertStacked(SHORT)
+    }
+
+    /** Large text stacks them on a wide card too, where they would fit side by side. */
+    @Test
+    @Config(qualifiers = "en-rUS-w900dp-h800dp-xhdpi")
+    fun threeShortChoicesOnAWideCardStackWithLargeText() {
+        show(name = null, SHORT, rtlLarge = true, width = 840.dp)
+        assertStacked(SHORT)
+    }
+
+    /** The system's own font size counts as well as the app's. */
+    @Test
+    @Config(qualifiers = "en-rUS-w900dp-h800dp-xhdpi")
+    fun threeShortChoicesOnAWideCardStackWithALargeSystemFont() {
+        show(name = null, SHORT, width = 840.dp, systemFontScale = 2f)
         assertStacked(SHORT)
     }
 
@@ -88,6 +107,7 @@ class AgentApprovalChoicesScreenshotTest : ShotsComposeV2Test() {
         amoled: Boolean = false,
         rtlLarge: Boolean = false,
         width: Dp = 360.dp,
+        systemFontScale: Float = 1f,
     ) {
         composeRule.setContent {
             ShotsTheme(
@@ -96,12 +116,15 @@ class AgentApprovalChoicesScreenshotTest : ShotsComposeV2Test() {
                 fontScale = if (rtlLarge) 2f else 1f,
                 rtl = rtlLarge,
             ) {
-                Surface {
-                    Box(Modifier.width(width).padding(12.dp).testTag(TAG)) {
-                        AgentApprovalCard(
-                            approval(choices),
-                            AgentItemActions(agentName = "Codex", enabled = true, onSend = { sent += it }),
-                        )
+                val density = Density(LocalDensity.current.density, systemFontScale)
+                CompositionLocalProvider(LocalDensity provides density) {
+                    Surface {
+                        Box(Modifier.width(width).padding(12.dp).testTag(TAG)) {
+                            AgentApprovalCard(
+                                approval(choices),
+                                AgentItemActions(agentName = "Codex", enabled = true, onSend = { sent += it }),
+                            )
+                        }
                     }
                 }
             }

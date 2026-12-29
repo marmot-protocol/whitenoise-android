@@ -71,6 +71,16 @@ class AgentModelNameTest {
         )
     }
 
+    /** An id shown for one clash may read like another model's name, and only that model gives its name up too. */
+    @Test
+    fun aSecondClashLeavesUnrelatedNamesAlone() {
+        val labels = mapOf("shared" to "Fast", "other" to "Fast", "third" to "shared")
+        assertEquals(
+            mapOf("shared" to "shared", "other" to "other", "third" to "third", "claude-opus-4-6" to "Opus 4.6"),
+            agentModelNames(labels.keys.toList() + "claude-opus-4-6", labels),
+        )
+    }
+
     /** The setting shows the short name, keeps the exact id beside it, and sends the words it always sent. */
     @Test
     fun aModelSettingShowsTheShortNameAndSendsTheExactWords() {

@@ -29,6 +29,14 @@
         ]
       },
       {
+        "surface": "AgentMenuStopIcon",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
+        "anchor": "fun AgentMenuStopIcon(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
         "surface": "R.string.agent_turn_stop_description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStop.kt",
         "anchor": "R.string.agent_turn_stop_description",

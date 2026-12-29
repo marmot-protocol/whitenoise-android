@@ -332,8 +332,7 @@ private fun AgentSheetBody(
     val overviews = load.overviews
     when {
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
-        overviews == null ->
-            AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
+        overviews == null -> AgentOverviewsLoading(load, appState, controller, readOnly)
         else ->
             AgentOverviews(
                 overviews = overviews,

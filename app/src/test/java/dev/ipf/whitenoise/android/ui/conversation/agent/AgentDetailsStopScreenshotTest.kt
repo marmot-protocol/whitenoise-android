@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -73,6 +76,40 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithContentDescription("Stop Claude").assertIsNotEnabled()
     }
 
+    /** The agent's status says that a Stop is on its way, in place of Working. */
+    @Test fun aPendingStopReadsStoppingAsTheStatus() {
+        showDetails(stop = AgentItemActions("Claude", enabled = true, status = AgentRequestStatus.AwaitingAgent))
+        composeRule.onNodeWithText("Stopping…").assertExists()
+        composeRule.onNodeWithText("Working").assertDoesNotExist()
+        capture("agent_details_stop_pending_amoled")
+    }
+
+    /** A turn that starts, is being stopped or ends moves no row below the agent's name, nor does a settled retry. */
+    @Test fun aTurnAndItsStopMoveNoRowOfTheDetails() = assertDetailsStayPut(rtlLarge = false)
+
+    /** The same with large text, where Stop has its own line. */
+    @Test fun aTurnAndItsStopMoveNoRowOfTheDetailsRtlLargeFont() = assertDetailsStayPut(rtlLarge = true)
+
+    private fun assertDetailsStayPut(rtlLarge: Boolean) {
+        showDetails(stop = null, rtlLarge = rtlLarge)
+        val rows = {
+            listOf("Model", "Permission mode").map {
+                composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
+            }
+        }
+        val rowsWith = { stop: AgentItemActions? ->
+            shownStop = stop
+            composeRule.waitForIdle()
+            rows()
+        }
+        val idle = rows()
+        val working = AgentItemActions("Claude", enabled = true)
+        assertEquals("starting", idle, rowsWith(working))
+        assertEquals("stopping", idle, rowsWith(working.copy(status = AgentRequestStatus.Sending)))
+        assertEquals("ending", idle, rowsWith(null))
+        assertEquals("settling", rowsWith(working.copy(noResponse = true)), rowsWith(null))
+    }
+
     /** Without an open turn there is nothing to stop. */
     @Test fun idleAgentHasNoStop() {
         showDetails(stop = null)
@@ -102,6 +139,17 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
         assertEquals(listOf<AgentRequest>(AgentRequest.Set("permission_mode", "plan", "Permission mode · plan")), sent)
     }
 
+    /** Words the agent publishes for a permission keep its raw value beneath, in the row and in the list. */
+    @Test fun publishedPermissionWordsKeepTheRawValue() {
+        val labels = mapOf("acceptEdits" to "Edits on", "plan" to "Planning")
+        showDetails(stop = null, settings = SETTINGS.map { it.copy(optionLabels = labels) })
+        composeRule.onNodeWithText("Edits on").assertExists()
+        composeRule.onNodeWithText("acceptEdits").assertExists()
+        composeRule.onNodeWithText("Permission mode").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("Planning").assertExists()
+        composeRule.onNodeWithText("plan").assertExists()
+    }
+
     /** The working line in the activity log has no Stop of its own: tapping it opens that agent's details. */
     @Test fun workingLineOpensDetails() {
         val opened = mutableListOf<String>()
@@ -120,15 +168,19 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
         assertEquals(emptyList<AgentRequest>(), sent)
     }
 
+    private var shownStop by mutableStateOf<AgentItemActions?>(null)
+
     /** Agent details of a Claude session that reports raw model ids and permission modes. */
     private fun showDetails(
         stop: AgentItemActions?,
         amoled: Boolean = true,
         rtlLarge: Boolean = false,
+        settings: List<AgentSessionSetting> = SETTINGS,
         onSend: (AgentRequest) -> Unit = {},
     ) {
+        shownStop = stop
         val session = session()
-        val body = (session.body as AgentItemBody.Session).copy(title = null, settings = SETTINGS, rights = EVERYONE)
+        val body = (session.body as AgentItemBody.Session).copy(title = null, settings = settings, rights = EVERYONE)
         val overview = AgentOverview(session.copy(body = body), body, AgentStatus.Working)
         composeRule.setContent {
             ShotsTheme(darkTheme = amoled, amoled = amoled, fontScale = if (rtlLarge) 1.5f else 1f, rtl = rtlLarge) {
@@ -140,7 +192,7 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
                                 overview = overview,
                                 people = AgentOverviewPeople(VIEWER_ID, "Claude", null) { it },
                                 actions = AgentItemActions("Claude", enabled = true, onSend = onSend),
-                                stop = stop,
+                                stop = shownStop,
                             )
                         }
                     }

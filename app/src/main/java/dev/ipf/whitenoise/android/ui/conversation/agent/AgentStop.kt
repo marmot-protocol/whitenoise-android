@@ -9,9 +9,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -63,6 +61,7 @@ internal fun List<AgentSelectorEntry>.withStops(
     }
 }
 
+/** Stop as a control named after [agentName]: it interrupts this sender's turn and shows how that request is doing. */
 internal fun AgentRequestSender.stopActions(
     agentName: String,
     enabled: Boolean,
@@ -70,6 +69,7 @@ internal fun AgentRequestSender.stopActions(
     AgentItemActions(
         agentName = agentName,
         enabled = enabled,
+        rowId = rowId,
         status = status,
         onSend = ::send,
         noResponse = noResponse,
@@ -80,18 +80,25 @@ internal fun AgentSelectorEntry.stoppingWhile(accepts: () -> Boolean): AgentSele
     copy(stop = stop?.let { stop -> stop.copy(onSend = { if (accepts()) stop.onSend(it) }) })
 
 /**
- * The agent menu's Stop: one small icon beside the agent's name. Once an agent has shown it, its place stays reserved
- * and inert until the page closes, so a turn that ends under the finger neither moves the row nor opens it.
+ * The agent menu's Stop: one small icon beside the agent's name. Its place is there and inert while the agent has no
+ * open turn, so a turn that starts or ends under the finger moves nothing and Stop never lands where another button
+ * was. The icon belongs to one turn: when the next one takes its place, a press still held on the old one is dropped.
  */
 @Composable
 internal fun AgentMenuStop(entry: AgentSelectorEntry) {
     val stop = entry.stop
-    val shownBefore = remember(entry.pubkeyHex) { booleanArrayOf(false) }
     if (stop == null) {
-        if (shownBefore[0]) Box(Modifier.size(AgentMenuStopTarget).pageInputGuard(active = false))
+        Box(Modifier.size(AgentMenuStopTarget).pageInputGuard(active = false))
         return
     }
-    SideEffect { shownBefore[0] = true }
+    key(stop.rowId) { AgentMenuStopIcon(stop, Modifier.testTag("$AGENT_MENU_STOP_TAG_PREFIX.${entry.pubkeyHex}")) }
+}
+
+@Composable
+private fun AgentMenuStopIcon(
+    stop: AgentItemActions,
+    modifier: Modifier,
+) {
     val words = stringResource(R.string.agent_turn_stop)
     val description = stringResource(R.string.agent_turn_stop_description, stop.agentName)
     val stopping = stringResource(R.string.agent_turn_stopping)
@@ -100,9 +107,8 @@ internal fun AgentMenuStop(entry: AgentSelectorEntry) {
         enabled = stop.canSend,
         colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         modifier =
-            Modifier
+            modifier
                 .size(AgentMenuStopTarget)
-                .testTag("$AGENT_MENU_STOP_TAG_PREFIX.${entry.pubkeyHex}")
                 .semantics {
                     contentDescription = description
                     if (stop.status != AgentRequestStatus.Idle) stateDescription = stopping

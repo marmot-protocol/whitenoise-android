@@ -9,7 +9,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItemSanitizer
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_PATH_LENGTH
 
 /** A setting's value as people read it, with the [exact] wire value when that differs. */
 @Immutable
@@ -20,17 +22,19 @@ internal data class AgentOptionText(
 
 /**
  * The agent's own label for [value], else the app's words for a permission mode, else the short model name or the value
- * itself. Display only: requests carry the wire value and [AgentSessionSetting.requestSummary].
+ * itself. A model or permission shown in other words keeps its [AgentOptionText.exact] value. Display only: requests
+ * carry the wire value and [AgentSessionSetting.requestSummary].
  */
 @Composable
 internal fun AgentSessionSetting.optionText(value: String): AgentOptionText {
     val permission = permissionModeLabel(id, value).takeIf { optionLabels[value] == null }
-    return if (permission != null) {
-        AgentOptionText(stringResource(permission), exact = value)
-    } else {
-        AgentOptionText(displayOption(value), exactModelId(value))
-    }
+    val shown = if (permission != null) stringResource(permission) else displayOption(value)
+    return AgentOptionText(shown, exactModelId(value) ?: exactPermission(value).takeIf { it != shown })
 }
+
+/** The wire value of a permission setting, or null for any other setting. */
+private fun AgentSessionSetting.exactPermission(value: String): String? =
+    AgentItemSanitizer.singleLine(value, MAX_AGENT_PATH_LENGTH).takeIf { id in permissionLabels }
 
 /** Lets TalkBack read the [exact] id after a [shown] name that stands for it; the visible text stays short. */
 internal fun Modifier.speakingExactValue(
@@ -45,13 +49,7 @@ internal fun Modifier.speakingExactValue(
 internal fun permissionModeLabel(
     settingId: String,
     value: String,
-): Int? =
-    when (settingId) {
-        "permission_mode" -> claudePermissionLabels[value]
-        "approval_policy" -> codexApprovalLabels[value]
-        "sandbox" -> codexSandboxLabels[value]
-        else -> null
-    }
+): Int? = permissionLabels[settingId]?.get(value)
 
 private val claudePermissionLabels =
     mapOf(
@@ -76,4 +74,12 @@ private val codexSandboxLabels =
         "readOnly" to R.string.agent_sandbox_read_only,
         "workspaceWrite" to R.string.agent_sandbox_workspace_write,
         "dangerFullAccess" to R.string.agent_sandbox_full_access,
+    )
+
+/** The settings that hold a permission, each with the words for its known values. */
+private val permissionLabels =
+    mapOf(
+        "permission_mode" to claudePermissionLabels,
+        "approval_policy" to codexApprovalLabels,
+        "sandbox" to codexSandboxLabels,
     )

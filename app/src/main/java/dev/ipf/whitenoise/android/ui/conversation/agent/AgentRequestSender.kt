@@ -26,6 +26,8 @@ import java.util.UUID
 internal data class AgentItemActions(
     val agentName: String,
     val enabled: Boolean,
+    /** The item these requests act on. A Stop is keyed to it, so a press never carries over to a later turn. */
+    val rowId: String? = null,
     val status: AgentRequestStatus = AgentRequestStatus.Idle,
     val onSend: (AgentRequest) -> Unit = {},
     val sessionControls: Boolean = false,
@@ -67,7 +69,7 @@ internal typealias SecretAnswerSend = (request: AgentRequest, onAdmitted: (Boole
 @Stable
 internal class AgentRequestSender(
     private val progress: AgentRequestProgress,
-    private val rowId: String,
+    val rowId: String,
     private val agent: String,
     private val session: String? = null,
     private val answersUnaddressed: Boolean = false,

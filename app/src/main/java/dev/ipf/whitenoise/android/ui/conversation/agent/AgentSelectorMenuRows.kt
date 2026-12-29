@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -37,9 +39,11 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
@@ -62,8 +66,14 @@ internal fun AgentSelectorHeader(
     ) {
         AgentLabAvatar(entry, AgentHeaderAvatarSize)
         // The text keeps the padding, so Stop's 48 dp target neither grows nor shrinks the header.
-        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)) {
-            EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        Column(
+            Modifier
+                .weight(1f)
+                .keepingTallest(entry.pubkeyHex)
+                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             entry.label?.takeIf { it.isNotBlank() }?.let { label ->
                 EmojiLabel(
                     label,
@@ -139,18 +149,18 @@ private fun AgentSummaryLabel(
     modifier: Modifier,
 ) {
     val subtitle = agentSelectorSubtitle(entry, includeModel = true)
-    Column(modifier) {
+    Column(modifier.keepingTallest(entry.pubkeyHex), verticalArrangement = Arrangement.Center) {
         EmojiLabel(
             entry.name,
             style = MaterialTheme.typography.titleSmall,
             color = if (entry.targeted) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            maxLines = 1,
+            maxLines = 2,
         )
         subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
     }
 }
 
-/** The line under an agent's name. A Stop that got no answer may need a second line; everything else keeps to one. */
+/** The line under an agent's name. It wraps rather than cut off a model or version beside the row's buttons. */
 @Composable
 private fun AgentSelectorSubtitleLine(
     entry: AgentSelectorEntry,
@@ -165,7 +175,8 @@ private fun AgentSelectorSubtitleLine(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-        maxLines = if (entry.stop?.canRetry == true) 2 else 1,
+        textAlign = LocalLayoutDirection.current.leadingTextAlign,
+        maxLines = AGENT_SUBTITLE_MAX_LINES,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.speakingExactValue(line.shown, line.exact),
     )
@@ -239,7 +250,8 @@ internal fun AgentSelectorRow(
                         it.shown,
                         style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
                         color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
-                        maxLines = 1,
+                        textAlign = LocalLayoutDirection.current.trailingTextAlign,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = AgentValueMaxWidth).speakingExactValue(it.shown, it.exact),
                     )
@@ -297,8 +309,8 @@ internal fun AgentSelectorBackHeader(
     DropdownMenuItem(
         text = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Column(Modifier.weight(1f).keepingTallest(entry.pubkeyHex), verticalArrangement = Arrangement.Center) {
+                    EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                     agentSelectorSubtitle(entry, includeModel = showModelInSubtitle)
                         ?.let { AgentSelectorSubtitleLine(entry, it) }
                 }
@@ -372,7 +384,7 @@ internal fun agentSelectorSubtitle(
             else -> entry.modelValue
         }
     val stopSaysWorking =
-        entry.stop != null && entry.status == AgentStatus.Working && includeModel && entry.modelValue != null
+        entry.stop != null && entry.status == AgentStatus.Working && modelText != null
     val parts = listOfNotNull(labelText, statusText.takeUnless { stopSaysWorking }, modelText)
     val spoken = listOfNotNull(statusText.takeIf { stopSaysWorking }, entry.modelId.takeIf { includeModel })
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")?.let {
@@ -397,3 +409,12 @@ internal const val AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX = "composer.agent.menu.o
 internal val AgentHeaderAvatarSize = 32.dp
 internal val AgentRowIconSize = 24.dp
 private val AgentValueMaxWidth = 140.dp
+
+/** Wrapped lines follow the row, not their own words: a model name reads left to right in every language. */
+private val LayoutDirection.leadingTextAlign: TextAlign
+    get() = if (this == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
+private val LayoutDirection.trailingTextAlign: TextAlign
+    get() = if (this == LayoutDirection.Rtl) TextAlign.Left else TextAlign.Right
+
+/** Enough lines for "No response yet. Try again." beside the buttons at double font scale. */
+private const val AGENT_SUBTITLE_MAX_LINES = 4

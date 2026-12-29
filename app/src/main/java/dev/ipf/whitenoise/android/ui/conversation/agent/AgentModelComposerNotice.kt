@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
+import dev.ipf.whitenoise.android.state.namesBeside
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
 import dev.ipf.whitenoise.android.state.reportedModelLabel
@@ -223,9 +224,10 @@ internal fun ComposerAgentModelStatus(
     val canToggleFollowUp = singleRecipientCanFollowUp && mayPrompt && recipients.singleOrNull() == selected
     val freshTurnRequired = selected.status == AgentModelChangeStatus.Confirmed && activeTurn != null
     val retry = rememberModelRetry(controller, selected, read)
+    val (chosenModel, reportedModel) = selected.namesBeside(current)
     AgentModelComposerNotice(
         name = agentName,
-        model = selected.displayValue,
+        model = chosenModel,
         status = selected.status,
         freshTurnRequired = freshTurnRequired,
         followUpSelected = selected.followUpTurnRowId == activeTurn && activeTurn != null,
@@ -235,7 +237,7 @@ internal fun ComposerAgentModelStatus(
             } else {
                 null
             },
-        currentModel = current?.displayModel?.takeIf { mayPrompt },
+        currentModel = reportedModel?.takeIf { mayPrompt },
         onUseCurrent =
             current?.takeIf { mayPrompt }?.let { session ->
                 { progress.useCurrentModel(selected, session) }

@@ -24,6 +24,7 @@ internal fun AgentLoadedOverview(
         AgentItemActions(
             agentName = people.agentName,
             enabled = !readOnly && !sessionReadPending,
+            rowId = overview.session.rowId,
             status = requests.status,
             onSend = requests::send,
             noResponse = requests.noResponse,

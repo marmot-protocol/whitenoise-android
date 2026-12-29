@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuGroup
@@ -41,7 +42,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -319,8 +319,8 @@ internal fun AgentSelectorMenuContent(
     }
     Column(
         modifier
-            .boundedIntrinsicWidth(IntrinsicSize.Max)
-            .widthIn(min = agentListMinWidth(entries), max = AgentMenuMaxWidth)
+            // Always the full width, so words that change while the list is open move no button in it.
+            .width(AgentMenuMaxWidth)
             .fadingVerticalScroll(rememberScrollState())
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
@@ -351,15 +351,6 @@ internal fun AgentSelectorMenuContent(
             leadingSlotSize = if (entries.isNotEmpty()) AgentHeaderAvatarSize else AgentRowIconSize,
         )
     }
-}
-
-/** Full width once a Stop has shown, so a turn that ends while the list is open moves no other button in it. */
-@Composable
-private fun agentListMinWidth(entries: List<AgentSelectorEntry>): Dp {
-    val stopShown = remember { mutableStateOf(false) }
-    val stops = entries.any { it.stop != null }
-    SideEffect { if (stops) stopShown.value = true }
-    return if (stops || stopShown.value) AgentMenuMaxWidth else AgentMenuMinWidth
 }
 
 /** Drill-in page for one agent inside a multi-agent popup, with Back returning to the agent list. */

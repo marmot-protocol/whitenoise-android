@@ -32,22 +32,27 @@ internal fun shortAgentModelName(id: String): String? =
 
 /**
  * Names for the models of one list, keyed by exact id: the agent's own label, else [shortAgentModelName], else the id.
- * Two different ids never share a name; the ones that would are shown by their exact ids.
+ * Two different ids never share a name; the ones that would are shown by their exact ids, and an id that then reads
+ * like another model's name sends that model to its exact id too. Names that never clash stay.
  */
 internal fun agentModelNames(
     ids: List<String>,
     labels: Map<String, String>,
 ): Map<String, String> {
     val exact = ids.distinct().associateWith { AgentItemSanitizer.singleLine(it, MAX_AGENT_PATH_LENGTH) }
-    val named = exact.mapValues { (id, plain) -> labels[id] ?: shortAgentModelName(id) ?: plain }
-    val shared =
-        named.values
-            .groupingBy(String::lowercase)
-            .eachCount()
-            .filterValues { it > 1 }
-            .keys
-    val distinct = named.mapValues { (id, name) -> if (name.lowercase() in shared) exact.getValue(id) else name }
-    return if (distinct.values.distinctBy(String::lowercase).size == distinct.size) distinct else exact
+    val names = exact.mapValuesTo(LinkedHashMap()) { (id, plain) -> labels[id] ?: shortAgentModelName(id) ?: plain }
+    // Every pass turns at least one more name into its id, so this ends.
+    while (true) {
+        val clashing =
+            names.keys
+                .groupBy { names.getValue(it).lowercase() }
+                .values
+                .filter { it.size > 1 }
+                .flatten()
+                .filter { names[it] != exact[it] }
+        if (clashing.isEmpty()) return names
+        clashing.forEach { names[it] = exact.getValue(it) }
+    }
 }
 
 /** Upper-cases the first letter only, so "mini" reads "Mini". */

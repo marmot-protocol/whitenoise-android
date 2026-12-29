@@ -5,7 +5,6 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -14,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -166,30 +164,15 @@ internal fun AgentOverviewUnavailableSection(
         Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
-        ) {
-            Avatar(
-                title = agentName,
-                seed = agentPubkeyHex,
-                size = AgentOverviewAvatarSize,
-                pictureUrl = senderAvatarPictureUrl(agentPictureUrl, agentPicture),
-                picture = agentPicture,
-                pictureDomain = AvatarImageLoader.publicProfiles(),
-                allowRemoteFetch = allowRemoteAvatarFetch,
-            )
-            Column(Modifier.weight(1f)) {
-                EmojiLabel(text = agentName, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(R.string.agent_overview_no_session_status),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = muted,
-                )
-            }
-            stop?.let { AgentStopButton(it) }
-        }
-        AgentStopRetryNote(stop)
+        AgentIdentityRow(
+            agentPubkeyHex,
+            agentName,
+            agentPictureUrl,
+            allowRemoteAvatarFetch,
+            agentPicture,
+            status = R.string.agent_overview_no_session_status,
+            stop = stop,
+        )
         Text(
             stringResource(R.string.agent_overview_no_session_message),
             style = MaterialTheme.typography.bodyMedium,
@@ -340,29 +323,30 @@ private fun AgentOverviewHeader(
         Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+        AgentIdentityWithStop(
+            agentPubkeyHex = overview.agentPubkeyHex,
+            stop = stop,
+            avatar = {
+                Avatar(
+                    title = people.agentName,
+                    seed = overview.agentPubkeyHex,
+                    size = AgentOverviewAvatarSize,
+                    pictureUrl = senderAvatarPictureUrl(people.agentPictureUrl, people.agentPicture),
+                    picture = people.agentPicture,
+                    pictureDomain = AvatarImageLoader.publicProfiles(),
+                    allowRemoteFetch = people.allowRemoteAvatarFetch,
+                )
+            },
         ) {
-            Avatar(
-                title = people.agentName,
-                seed = overview.agentPubkeyHex,
-                size = AgentOverviewAvatarSize,
-                pictureUrl = senderAvatarPictureUrl(people.agentPictureUrl, people.agentPicture),
-                picture = people.agentPicture,
-                pictureDomain = AvatarImageLoader.publicProfiles(),
-                allowRemoteFetch = people.allowRemoteAvatarFetch,
-            )
-            Column(Modifier.weight(1f)) {
-                EmojiLabel(text = people.agentName, style = MaterialTheme.typography.titleMedium)
-                harnessLabel(overview.session.harness, body.harnessVersion, body.label)?.let { harness ->
-                    Text(harness, style = MaterialTheme.typography.bodyMedium, color = muted)
-                }
-                Text(stringResource(overview.status.label), style = MaterialTheme.typography.labelLarge)
+            EmojiLabel(text = people.agentName, style = MaterialTheme.typography.titleMedium)
+            harnessLabel(overview.session.harness, body.harnessVersion, body.label)?.let { harness ->
+                Text(harness, style = MaterialTheme.typography.bodyMedium, color = muted)
             }
-            stop?.let { AgentStopButton(it) }
+            Text(
+                stop?.stopStatusText() ?: stringResource(overview.status.label),
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
-        AgentStopRetryNote(stop)
         body.title?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
         body.rights?.let { rights ->
             Column {
@@ -373,12 +357,6 @@ private fun AgentOverviewHeader(
             }
         }
     }
-}
-
-/** Says that a Stop got no answer, so the button beside the name can be tried again. */
-@Composable
-private fun AgentStopRetryNote(stop: AgentItemActions?) {
-    if (stop?.canRetry == true) AgentRequestStatusLabel(stop)
 }
 
 @Composable
@@ -431,7 +409,7 @@ private fun AgentCommandRow(
     }
 }
 
-private val AgentStatus.label: Int
+internal val AgentStatus.label: Int
     get() =
         when (this) {
             AgentStatus.Working -> R.string.agent_turn_working
@@ -440,7 +418,7 @@ private val AgentStatus.label: Int
             AgentStatus.Idle -> R.string.agent_status_idle
         }
 
-private val AgentOverviewAvatarSize = 48.dp
+internal val AgentOverviewAvatarSize = 48.dp
 
 private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
 private const val POP_DIRECTIONAL_ISOLATE = "\u2069"

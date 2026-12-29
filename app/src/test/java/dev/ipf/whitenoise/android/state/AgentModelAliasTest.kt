@@ -80,6 +80,46 @@ class AgentModelAliasTest {
         assertEquals(AgentModelChangeStatus.Unconfirmed, progress.modelChange(AGENT)?.status)
     }
 
+    /** Two ids the agent gives one label are named by their ids; any other pair keeps its labels. */
+    @Test
+    fun oneLabelForTwoModelsNamesBothByTheirIds() {
+        val chosen = selection("claude-sonnet-4-5").copy(displayValue = "Sonnet 4.5")
+        val dated = session("claude-sonnet-4-5-20250929", 6L)
+        assertEquals(
+            "claude-sonnet-4-5" to "claude-sonnet-4-5-20250929",
+            chosen.namesBeside(dated.copy(modelLabel = "sonnet 4.5")),
+        )
+        assertEquals("Sonnet 4.5" to "Sonnet (dated)", chosen.namesBeside(dated.copy(modelLabel = "Sonnet (dated)")))
+        assertEquals(
+            "Sonnet 4.5" to "Sonnet 4.5",
+            chosen.namesBeside(session("claude-sonnet-4-5", 6L).copy(modelLabel = "Sonnet 4.5")),
+        )
+        assertEquals("Sonnet 4.5" to null, chosen.namesBeside(null))
+    }
+
+    /** Taking the model of a replacement session keeps naming it by the id the person was offered. */
+    @Test
+    fun usingTheReplacementSessionsModelKeepsItsExactId() {
+        val progress = AgentRequestProgress()
+        val lost =
+            selection("claude-sonnet-4-5").copy(
+                displayValue = "Sonnet 4.5",
+                status = AgentModelChangeStatus.Unconfirmed,
+            )
+        progress.beginModelChange(lost)
+        val replacement =
+            session("claude-sonnet-4-5-20250929", 9L).copy(
+                rowId = "row-2",
+                session = "session-2",
+                modelLabel = "Sonnet 4.5",
+            )
+        progress.useCurrentModel(lost, replacement)
+        val used = requireNotNull(progress.modelChange(AGENT))
+        assertEquals("claude-sonnet-4-5-20250929", used.value)
+        assertEquals("claude-sonnet-4-5-20250929", used.displayValue)
+        assertEquals("session-2", used.session)
+    }
+
     private fun selection(model: String): AgentModelChange =
         AgentModelChange(
             target = AgentRequestTarget("row", AGENT, isSession = true),

@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -23,7 +24,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -34,6 +37,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -96,7 +100,7 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
         val others = { listOf(mentionBounds(CODEX), mentionBounds(CLAUDE), rowBounds(CODEX), rowBounds(CLAUDE)) }
         val before = others()
 
-        entries = listOf(codex().copy(status = AgentStatus.Idle, stop = null), claude())
+        entries = listOf(codex().idle(), claude())
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(stopText("Codex")).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(stopText("Claude Code")).assertExists()
@@ -110,6 +114,58 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
         assertEquals("no Stop was sent", emptyList<Any>(), stopped)
         assertEquals("no agent was addressed", emptyList<String>(), targets)
     }
+
+    /** A turn that starts while the list is open moves nothing, so a tap on its way to @ cannot land on Stop. */
+    @Test fun aTurnStartingMovesNothingInTheList() = assertAStartingTurnMovesNothing("Codex")
+
+    /** The same for a name that fits on one line only when no place is kept for Stop. */
+    @Test fun aTurnStartingMovesNothingBesideALongName() = assertAStartingTurnMovesNothing("Codex for Code Reviews")
+
+    /** The same with double font size, right to left. */
+    @Test fun aTurnStartingMovesNothingInTheListLargeRtl() {
+        assertAStartingTurnMovesNothing("Codex", fontScale = 2f, rtl = true)
+    }
+
+    /** With one agent every row of its menu stays where it was as well, also when its name needs the width of Stop. */
+    @Test fun aTurnStartingMovesNoRowOfTheOnlyAgent() {
+        val agent = codex().copy(name = "Codex for Careful Code Reviews")
+        var entries by mutableStateOf(listOf(agent.idle()))
+        open({ entries }, onTarget = {})
+        val rows = {
+            listOf(AGENT_SELECTOR_MENU_TAG, AGENT_SELECTOR_TARGET_ROW_TAG).map(::bounds) +
+                listOf("Model", context.getString(R.string.agent_selector_details)).map {
+                    composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
+                }
+        }
+        val before = rows()
+        entries = listOf(agent)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(stopText("Codex")).assertExists()
+        assertEquals(before, rows())
+    }
+
+    /** A turn that ends after an unanswered Stop drops the retry note without moving the rows above it. */
+    @Test fun aSettledRetryKeepsEveryRowInPlace() {
+        var entries by mutableStateOf(listOf(codex(), claude(noResponse = true)))
+        open({ entries }, onTarget = {}, fontScale = 2f)
+        composeRule
+            .onNodeWithText(context.getString(R.string.agent_request_unanswered), substring = true)
+            .assertExists()
+        val places = { listOf(mentionBounds(CODEX), rowBounds(CODEX), mentionBounds(CLAUDE), rowBounds(CLAUDE)) }
+        val before = places()
+        entries = listOf(codex(), claude().idle())
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.agent_request_unanswered), substring = true)
+            .assertDoesNotExist()
+        assertEquals(before, places())
+    }
+
+    /** With double font size the name, the model and its version stay whole beside the buttons of a row and a page. */
+    @Test fun largeTextKeepsTheWholeModelName() = assertModelNamesWhole(rtl = false)
+
+    /** The same, right to left. */
+    @Test fun largeTextKeepsTheWholeModelNameRtl() = assertModelNamesWhole(rtl = true)
 
     /** Beside a Stop the short line is the model with its version, and TalkBack still says the agent is working. */
     @Test fun aWorkingRowKeepsItsModelAndVersion() {
@@ -134,18 +190,66 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
             )
     }
 
+    private fun assertAStartingTurnMovesNothing(
+        name: String,
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
+    ) {
+        val targets = mutableListOf<String>()
+        val agent = codex().copy(name = name)
+        var entries by mutableStateOf(listOf(agent.idle(), claude().idle()))
+        open({ entries }, onTarget = { targets += it.name }, fontScale = fontScale, rtl = rtl)
+        val places = {
+            listOf(mentionBounds(CODEX), rowBounds(CODEX), mentionBounds(CLAUDE), rowBounds(CLAUDE)) +
+                bounds(AGENT_SELECTOR_MENU_TAG)
+        }
+        val before = places()
+
+        entries = listOf(agent, claude().idle())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(stopText("Codex")).assertExists()
+        assertEquals(before, places())
+
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_MENU_TAG)
+            .performTouchInput { click(before.first().center - before.last().topLeft) }
+        composeRule.waitForIdle()
+        assertEquals("the tap still mentions the agent", listOf(agent.name), targets)
+        assertEquals("no Stop was sent", emptyList<Any>(), stopped)
+    }
+
+    private fun assertModelNamesWhole(rtl: Boolean) {
+        open({ listOf(codex(), claude()) }, onTarget = {}, fontScale = 2f, rtl = rtl)
+        assertWhole("GPT-5.1 Codex")
+        assertWhole("Claude Code")
+        assertWhole("Opus 4.6")
+        composeRule.onNodeWithTag(rowTag(CODEX)).performClick()
+        composeRule.waitForIdle()
+        assertWhole("GPT-5.1 Codex")
+    }
+
+    /** No part of [text] is cut off or replaced by an ellipsis. */
+    private fun assertWhole(text: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val shown = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
+        assertEquals("$text is cut off", text.length, shown)
+        assertFalse("$text is cut off", layout.didOverflowHeight)
+    }
+
     private fun stopText(name: String) = context.getString(R.string.agent_turn_stop_description, name)
 
     private fun rowTag(hex: String) = "$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.$hex"
 
     /** Where the row that opens an agent's page sits. */
-    private fun rowBounds(hex: String): Rect = composeRule.onNodeWithTag(rowTag(hex)).fetchSemanticsNode().boundsInRoot
+    private fun rowBounds(hex: String): Rect = bounds(rowTag(hex))
 
-    private fun mentionBounds(hex: String): Rect =
-        composeRule
-            .onNodeWithTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.$hex")
-            .fetchSemanticsNode()
-            .boundsInRoot
+    private fun mentionBounds(hex: String): Rect = bounds("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.$hex")
+
+    private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     private fun open(
         entries: List<AgentSelectorEntry>,
@@ -157,9 +261,11 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
         entries: () -> List<AgentSelectorEntry>,
         expand: Boolean = true,
         onTarget: ((AgentSelectorEntry) -> Unit)? = null,
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
     ) {
         composeRule.setContent {
-            ShotsTheme(darkTheme = false) {
+            ShotsTheme(darkTheme = false, fontScale = fontScale, rtl = rtl) {
                 Surface {
                     Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
                         AgentComposerSelector(
@@ -242,6 +348,8 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
                 onSend = { stopped += name to it },
             ),
     )
+
+    private fun AgentSelectorEntry.idle() = copy(status = AgentStatus.Idle, stop = null)
 
     private val ready =
         codex().copy(pubkeyHex = "c3".repeat(32), name = "Reviewer", status = AgentStatus.Idle, stop = null)

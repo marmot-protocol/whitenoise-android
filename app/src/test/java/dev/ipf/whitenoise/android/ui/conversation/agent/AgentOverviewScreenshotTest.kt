@@ -283,9 +283,21 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
             ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertTrue("Long chip label at 200% scale must ellipsize", layouts.single().isLineEllipsized(0))
         composeRule.onNodeWithText("Verify release checklist").assertExists()
+        assertWordsWhole("Waiting for you")
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/agent_overview_multi_narrow_rtl_large.png")
+    }
+
+    /** [text] wraps between its words only: the reserved Stop place leaves it enough width at any text size. */
+    private fun assertWordsWhole(text: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(text)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val brokenWords = (1 until layout.lineCount).count { text[layout.getLineStart(it) - 1] != ' ' }
+        assertEquals("words of $text broken across lines", 0, brokenWords)
     }
 
     /** Changing the selected agent scrolls an offscreen chip into view in both directions. */
