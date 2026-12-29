@@ -36,40 +36,77 @@ checks the same attachment after acceptance and two cold starts.
 
 #### Pending invitation download check
 
-Use an isolated Android instrumentation fixture in the `qualification` package.
-This is a manual probe. The standard `MarmotUpgradeFixtureTest` accepts its first
-invite before uploading, so use a separate pending group for this check.
+The Pixel check used a local instrumentation probe (`RcOneTest.reopen`) in
+`dev.ipf.whitenoise.android.qualification`. The steps below reproduce the download part.
+The probe also checked history, Android’s retry policy and the document handoff.
+The [standard fixture](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/MarmotUpgradeFixtureTest.kt#L173-L191)
+accepts its first invite before uploading. Use a separate group for this check.
 
-1. Start [`upgradeFixtureRuntime(context, root, relay, blobPort)`](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/UpgradeFixtureRuntime.kt)
-   on RC6 with a private fixture directory, the loopback relay URL and the fixture
-   blob server's port string. Call `runtime.start()`. Create two test identities and
-   call `runtime.createQualificationGroup(sender.label, "Pending", listOf(receiver.accountIdHex), null)`.
-   Save its result as `groupIdHex`. Wait for `runtime.chatListRow(receiver.label, groupIdHex)?.pendingConfirmation == true`.
-2. Use the [fixture's document upload](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/MarmotUpgradeFixtureTest.kt#L178-L190)
-   with known bytes and that group, with the send flag set to true. Save the receiving account label, group ID,
-   `requireNotNull(upload.sent).messageIds.single()` and
-   `upload.attachments.single().reference.upgradeReceipt()` in the fixture's private
-   storage. Call `runtime.shutdownAndClose()` and update the fixture APK in place.
-3. Keep the same servers running. Start the RC1 runtime with the same arguments
-   and restore the reference with [`upgradeMediaReference()`](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/UpgradeMediaReceipt.kt).
-   Check the pending flag again. Use the saved receiver label for both calls.
-   Only the typed refusal passes the first assertion.
+In each phase, use [`upgradeFixtureRuntime(context, root, relay, blobPort)`](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/UpgradeFixtureRuntime.kt)
+with the target context, the same isolated fixture directory, loopback WebSocket
+URL and blob port string. Keep both servers running. Call `runtime.start()` and
+close with `runtime.shutdownAndClose()` in `finally`. Regenerate the same expected
+bytes each time with `val bytes = "Migration 6555 text content.\n".repeat(127).toByteArray()`.
 
-   ```kotlin
-   val failure = runCatching {
-       runtime.downloadMedia(receiverLabel, groupIdHex, messageIdHex, reference)
-   }.exceptionOrNull()
-   check(failure is MarmotKitException.MediaUnfetchable)
-   dev.ipf.whitenoise.android.state.retryIdempotentRuntimeMutation {
-       runtime.acceptGroupInvite(receiverLabel, groupIdHex)
-   }
-   ```
+**Seed on RC6.** Use two test identities. Wait for the invitation before sending.
 
-4. Wait for the sent message in the receiver's attachment history. Repeat the same
-   `downloadMedia` call and compare `plaintext` with the original bytes. Request
-   the received attachment with `requestExplicitAttachment`, then check the retained
-   bytes with `readAttachmentAsset` after each cold start. Close each runtime in
-   `finally` and leave the personal account databases untouched.
+```kotlin
+val sender = runtime.createIdentity(listOf(relay), listOf(relay))
+val receiver = runtime.createIdentity(listOf(relay), listOf(relay))
+val groupIdHex = runtime.createQualificationGroup(
+    sender.label, "Pending", listOf(receiver.accountIdHex), null,
+)
+withTimeout(30_000L) {
+    while (runtime.chatListRow(receiver.label, groupIdHex)?.pendingConfirmation != true) delay(200)
+}
+val document = MediaUploadAttachmentRequestFfi("qualification.txt", "text/plain", bytes, null, null)
+val upload = runtime.uploadMedia(
+    sender.label, groupIdHex,
+    MediaUploadRequestFfi(listOf(document), null, send = true, blossomServer = "http://127.0.0.1:$blobPort"),
+)
+```
+
+Save `receiver.label`, `groupIdHex`, `requireNotNull(upload.sent).messageIds.single()`
+and `upload.attachments.single().reference.upgradeReceipt()` in the fixture’s private
+storage. Close the runtime and update the APK in place.
+
+**Open on RC1.** Restore the first three values as `receiverLabel`, `groupIdHex`
+and `messageIdHex`. Convert the saved JSON to `reference` with
+[`upgradeMediaReference()`](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/UpgradeMediaReceipt.kt).
+Check the pending state before making the first call.
+
+```kotlin
+check(runtime.chatListRow(receiverLabel, groupIdHex)?.pendingConfirmation == true)
+val failure = runCatching {
+    runtime.downloadMedia(receiverLabel, groupIdHex, messageIdHex, reference)
+}.exceptionOrNull()
+check(failure is MarmotKitException.MediaUnfetchable)
+dev.ipf.whitenoise.android.state.retryIdempotentRuntimeMutation {
+    runtime.acceptGroupInvite(receiverLabel, groupIdHex)
+}
+```
+
+Poll `runtime.attachmentHistoryPage(receiverLabel, groupIdHex, 100u, null)`
+for up to 30 seconds. On an `AttachmentPageReadFfi.Page`, match the entry by
+`messageIdHex` and build `target` with
+`AttachmentLocalTargetFfi(entry.messageIdHex, entry.sourceMessageIdHex, 0u)`.
+Close each page’s next cursor and version as in the
+[fixture’s lookup](../app/src/androidTest/java/dev/ipf/whitenoise/android/qualification/MarmotUpgradeFixtureTest.kt#L254-L274).
+Repeat the download and request retention only on the first accepted open.
+
+```kotlin
+val received = runtime.downloadMedia(receiverLabel, groupIdHex, messageIdHex, reference)
+check(received.plaintext.contentEquals(bytes))
+runtime.requestExplicitAttachment(receiverLabel, groupIdHex, target)
+```
+
+Poll `runtime.attachmentLocalAssets(receiverLabel, groupIdHex, listOf(target)).single()`
+until its `reference` is available. On each of two cold starts, repeat the history
+lookup and require a local asset without downloading again. In each phase check
+`asset.byteCount == bytes.size.toULong()` and set `localRef = requireNotNull(asset.reference)`.
+Read the retained bytes
+with `runtime.readAttachmentAsset(receiverLabel, localRef, 0uL, bytes.size.toUInt()).bytes`.
+Compare them with `bytes` and open the document each time.
 
 ### Staging candidate 0.24.0-rc.5
 
