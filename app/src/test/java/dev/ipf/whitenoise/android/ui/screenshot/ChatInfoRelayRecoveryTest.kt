@@ -9,13 +9,15 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
@@ -30,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import com.github.takahirom.roborazzi.captureScreenRoboImage as captureRoboImage
 
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ChatInfoRelayRecoveryTest : ShotsComposeTest() {
@@ -48,13 +51,26 @@ class ChatInfoRelayRecoveryTest : ShotsComposeTest() {
         }
     }
 
+    /** Keeps the guidance open when configuration changes recreate the composition. */
+    @Test fun openRecoveryDialogSurvivesStateRestoration() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            ShotsTheme {
+                ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_NOT_RECEIVED, onOpenAccountRelays = {})
+            }
+        }
+        composeRule.onNodeWithTag("chat_info.relay_recovery").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText(context.getString(R.string.chat_encryption_relay_recovery)).assertIsDisplayed()
+    }
+
     /** The other known statuses remain informational, even when the caller provides account navigation. */
     @Test fun otherEncryptionStatesOfferNoRelayRecovery() {
         val status = mutableStateOf(ChatEncryptionStatus.UPGRADING)
         composeRule.setScaledSurface {
             ChatEncryptionStatusSection(status.value, onOpenAccountRelays = {})
         }
-        val warningTitle = context.getString(R.string.chat_encryption_unavailable_title)
+        val warningTitle = context.getString(R.string.chats_check_relays)
         val warning = composeRule.onNodeWithContentDescription(warningTitle)
         val informationalStatuses =
             listOf(
@@ -70,6 +86,7 @@ class ChatInfoRelayRecoveryTest : ShotsComposeTest() {
     }
 
     /** Exercises both exits from the real Chat Info recovery dialog. */
+    @OptIn(ExperimentalRoborazziApi::class)
     private fun verifyRecovery(
         look: ShotsLook,
         suffix: String,
@@ -99,8 +116,8 @@ class ChatInfoRelayRecoveryTest : ShotsComposeTest() {
             }
             val title = context.getString(R.string.chat_encryption_unavailable_title)
             composeRule.onNodeWithText(title).performScrollTo().assertIsDisplayed()
-            captureScreenRoboImage("src/test/snapshots/chat_info_relay_recovery_$suffix.png")
-            val warning = composeRule.onNodeWithContentDescription(title)
+            captureRoboImage("src/test/snapshots/chat_info_relay_recovery_$suffix.png")
+            val warning = composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays))
             warning
                 .assertHasClickAction()
                 .assertWidthIsAtLeast(48.dp)
@@ -112,7 +129,7 @@ class ChatInfoRelayRecoveryTest : ShotsComposeTest() {
             guide.assertIsDisplayed()
             relays.assertIsDisplayed()
             cancel.assertIsDisplayed()
-            captureScreenRoboImage("src/test/snapshots/chat_info_relay_recovery_dialog_$suffix.png")
+            captureRoboImage("src/test/snapshots/chat_info_relay_recovery_dialog_$suffix.png")
             cancel.performClick()
             guide.assertDoesNotExist()
             assertEquals(0, relaysOpened)

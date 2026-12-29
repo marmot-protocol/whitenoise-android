@@ -144,6 +144,14 @@
         ]
       },
       {
+        "surface": "R.string.chats_check_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chats_check_relays",
+        "test_ids": [
+          "GRP-077"
+        ]
+      },
+      {
         "surface": "R.string.relays",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
         "anchor": "R.string.relays",

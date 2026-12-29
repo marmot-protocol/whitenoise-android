@@ -444,9 +444,14 @@ internal fun MainShell(
             quickAccountSwitchTransition == null &&
             shellStateHolder.visibleShareRequest == null
     }
-    val openSettingsAt: (SettingsDetail) -> Unit = { root ->
-        shellNav(ShellNavEvent.OpenSettings(root))
-        firstRunHelpRoot = root
+
+    /** Opens a direct destination, returning to Chats only when it has no existing Settings stack. */
+    fun openSettingsAt(
+        root: SettingsDetail,
+        parents: List<ShellRoute.Settings>? = null,
+    ) {
+        shellNav(ShellNavEvent.OpenSettings(root, parents))
+        firstRunHelpRoot = root.takeIf { parents == null }
     }
     val visiblePickerRequest = visibleShareRequest.takeUnless { inboundDirectGroupId != null }
     val clearSharePickerRequest: () -> Unit = {
@@ -1349,17 +1354,7 @@ internal fun MainShell(
                 }
 
             fun backOutOfConversation(content: ConversationTransitionContent) {
-                // Clear notification and route ownership before retaining the outgoing screen for Back motion.
-                clearMainShellConversationOwnership(appState)
-                // Flush the hidden list before exposing it, so the first
-                // drawn return frame already has the optimistic preview
-                // in its final recency slot (#900).
-                chatsController.setChatListVisible(true)
-                shellNavState =
-                    reduceShellNavigation(
-                        shellNavState,
-                        ShellNavigationEvent.ConversationBackedOut,
-                    ).state
+                shellNavState = beginMainShellConversationBack(appState, chatsController, shellNavState)
                 shellStateHolder.finishAbandonedNotificationOpen(content.openContext.notificationRouteTraceRequestId)
                 exitingConversationContent
                     ?.takeIf { it.controller !== content.controller }
@@ -1511,7 +1506,7 @@ internal fun MainShell(
                                     chatsActive = chatsActive,
                                     searchNavigationOwner = searchNavigationOwner,
                                     dismissBlockingDialogsSignal = notificationArmRevision,
-                                    onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
+                                    onWelcome = { action -> welcomeDetail(action)?.let { openSettingsAt(it) } },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
                                     relayNotice = {
                                         ShellRelayWarning(relayNotices, relayChatsVisible, {
@@ -1654,10 +1649,13 @@ internal fun MainShell(
                                 LocalConversationSurfaceState provides content.surfaceState,
                                 LocalChatDetailsSubScreens provides
                                     rememberShellChatDetailsSubScreens(shellStateHolder, content, appState) {
+                                        val parents =
+                                            relayRecoverySettingsParents(shellStateHolder.sectionState.settingsStack)
+                                        retireNotificationOnUserNav()
                                         commitNotificationReadThrough()
                                         backOutOfConversation(content)
                                         relayNotices.closeReview()
-                                        openSettingsAt(SettingsDetail.Relays)
+                                        openSettingsAt(SettingsDetail.Relays, parents)
                                     },
                             ) {
                                 ConversationScreen(

@@ -5,29 +5,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.NotificationTarget
+import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.emptyTimelinePage
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en-w840dp-h800dp-mdpi")
@@ -44,6 +51,88 @@ class ShellChatInfoRelayRecoveryTest {
     /** A full-width conversation on a large window also yields to account Relays. */
     @Test fun recoveryOpensAccountRelaysFromChatOnly() = openRelays(840.dp, chatOnly = true)
 
+    /** In split view the Relays action puts the existing Profile editor behind it in the Settings stack. */
+    @Test fun recoveryPreservesAnUnsavedProfileDraftInSplitView() {
+        shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
+            prepareRetiredChat(fixture, holder)
+            composeRule.runOnIdle {
+                holder.paneStops.chosen = ChatPaneStop.Both
+                holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.Profile))
+            }
+            shell.settle()
+            composeRule.onNodeWithTag("profile.edit").assertIsDisplayed().performClick()
+            val name = composeRule.onNodeWithTag("profile.name_field")
+            name.performScrollTo().performTextReplacement("Weekend profile draft")
+            confirmRecovery()
+            shell.settle()
+            val profile = settingsChain(SettingsDetail.Profile)
+            assertEquals(CHATS_ROOT + profile + ShellRoute.Settings(SettingsDetail.Relays), holder.shellNavigator.stack)
+            Espresso.pressBack()
+            shell.settle()
+            assertEquals(CHATS_ROOT + profile, holder.shellNavigator.stack)
+            name.performScrollTo().assertTextContains("Weekend profile draft")
+            composeRule.onNodeWithTag("profile.save").assertIsDisplayed()
+        }
+    }
+
+    /** An older tap awaiting an exact row cannot take over after the user explicitly chooses Relays. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun recoveryRetiresAnInconclusiveNotificationBeforeItsRowArrives() {
+        val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+        val groupId = "0a".repeat(16)
+        val exactReads = AtomicInteger()
+        val inbound = mutableStateOf<NotificationTarget?>(null)
+        val requestId = 581L
+        val fixture =
+            ReturnFixture(
+                rowCount = 1,
+                distinctGroupsPerRow = true,
+                timelineScripts = List(2) { ScriptedConversationTimelineSubscription(emptyTimelinePage()) },
+                beforeChatListRow = {
+                    if (it == groupId) {
+                        exactReads.incrementAndGet()
+                        error("Exact notification row temporarily unavailable")
+                    }
+                },
+            )
+        shell.withMountedShell(
+            width = mutableStateOf(360.dp),
+            fixture = fixture,
+            shell = { holder ->
+                MainShell(
+                    appState = fixture.appState,
+                    stateHolder = holder,
+                    inboundNotificationTarget = inbound.value,
+                    inboundNotificationRequestId = requestId,
+                    onNotificationTargetHandled = { target, handledId ->
+                        if (inbound.value == target && handledId == requestId) inbound.value = null
+                    },
+                )
+            },
+        ) { mounted, holder ->
+            prepareRetiredChat(mounted, holder)
+            val chats = holder.chatsController(accountRef, mounted.appState.runtimeGeneration)
+            val arrivingRow = mounted.target.copy(groupIdHex = groupId, title = "Late notification chat")
+            val notification = NotificationTarget(accountRef, groupId, null, NotificationTargetKind.MESSAGE)
+            val readsBeforeTap = exactReads.get()
+            composeRule.runOnIdle { inbound.value = notification }
+            shell.awaitCondition {
+                exactReads.get() > readsBeforeTap && holder.notificationFirstFrame.gateFor(requestId) == null
+            }
+            assertEquals(notification, inbound.value)
+            confirmRecovery()
+            assertNull(inbound.value)
+            mounted.activeWindow.replaceRows(mounted.rows + arrivingRow)
+            // Relays covers the Chats list, so wait for the live row before testing the Back route.
+            shell.awaitCondition { chats.containsGroup(groupId) }
+            assertNull(inbound.value)
+            assertRelaysThenReturnToChats(holder)
+            shell.awaitCondition { chats.items.any { it.id == groupId } }
+            assertEquals(CHATS_ROOT, holder.shellNavigator.stack)
+        }
+    }
+
     /** Opens the warning in a real conversation, then exercises the complete Settings and Back route. */
     private fun openRelays(
         width: Dp,
@@ -56,38 +145,53 @@ class ShellChatInfoRelayRecoveryTest {
                 timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(message))),
             )
         shell.withMountedShell(mutableStateOf(width), fixture) { mounted, holder ->
-            shell.openTarget(mounted, holder)
-            shell.awaitCondition {
-                val controllers = mounted.appState.attachedConversationControllers()
-                controllers.singleOrNull()?.hasPublishedAuthoritativeTimeline == true
-            }
-            composeRule.runOnIdle {
-                if (chatOnly) holder.paneStops.chosen = ChatPaneStop.ConversationOnly
-                val controller = mounted.appState.attachedConversationControllers().single()
-                // Feed the existing group projection the missing-invitation state from the report.
-                controller.group =
-                    controller.group.copy(reinitialized = true, successorStatus = ReInitSuccessorStatusFfi.NOT_RECEIVED)
-            }
+            prepareRetiredChat(mounted, holder)
+            if (chatOnly) composeRule.runOnIdle { holder.paneStops.chosen = ChatPaneStop.ConversationOnly }
             shell.settle()
-            val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-            composeRule.onNode(hasClickAction() and heading).performClick()
-            shell.awaitCondition {
-                composeRule.onAllNodes(hasTestTag(CHAT_ENCRYPTION_STATUS_TAG)).fetchSemanticsNodes().isNotEmpty()
-            }
-            val activity = composeRule.activity
-            val relays = activity.getString(R.string.relays)
-            composeRule
-                .onNodeWithContentDescription(activity.getString(R.string.chat_encryption_unavailable_title))
-                .performScrollTo()
-                .performClick()
-            composeRule.onNodeWithText(relays).assertIsDisplayed().performClick()
-            shell.settle()
-            assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.Relays), holder.shellNavigator.stack)
-            composeRule.onNodeWithText(relays).assertIsDisplayed()
-            Espresso.pressBack()
-            shell.settle()
-            assertEquals(CHATS_ROOT, holder.shellNavigator.stack)
-            composeRule.onNodeWithTag("chats.list").assertIsDisplayed()
+            confirmRecovery()
+            assertRelaysThenReturnToChats(holder)
         }
+    }
+
+    /** Feeds the missing-invitation state through the existing group projection of a mounted conversation. */
+    private fun prepareRetiredChat(
+        fixture: ReturnFixture,
+        holder: MainShellStateHolder,
+    ) {
+        shell.openTarget(fixture, holder)
+        shell.awaitCondition {
+            fixture.appState
+                .attachedConversationControllers()
+                .singleOrNull()
+                ?.hasPublishedAuthoritativeTimeline == true
+        }
+        composeRule.runOnIdle {
+            val controller = fixture.appState.attachedConversationControllers().single()
+            controller.group =
+                controller.group.copy(reinitialized = true, successorStatus = ReInitSuccessorStatusFfi.NOT_RECEIVED)
+        }
+        shell.settle()
+    }
+
+    /** Uses the visible Chat Info action and the alert's confirmation control. */
+    private fun confirmRecovery() {
+        val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        composeRule.onNode(hasClickAction() and heading).performClick()
+        shell.awaitCondition {
+            composeRule.onAllNodes(hasTestTag(CHAT_ENCRYPTION_STATUS_TAG)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("chat_info.relay_recovery").performScrollTo().performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed().performClick()
+        shell.settle()
+    }
+
+    /** From Chats the recovery path has no previous Settings screen to return to. */
+    private fun assertRelaysThenReturnToChats(holder: MainShellStateHolder) {
+        assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.Relays), holder.shellNavigator.stack)
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.relays)).assertIsDisplayed()
+        Espresso.pressBack()
+        shell.settle()
+        assertEquals(CHATS_ROOT, holder.shellNavigator.stack)
+        composeRule.onNodeWithTag("chats.list").assertIsDisplayed()
     }
 }

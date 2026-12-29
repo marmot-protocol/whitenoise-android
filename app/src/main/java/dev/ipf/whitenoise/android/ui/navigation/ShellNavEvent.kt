@@ -73,9 +73,10 @@ internal sealed interface ShellNavEvent {
     /** A system route drops everything for the chat list, as an app-update tap does. */
     data object ReturnToChats : ShellNavEvent
 
-    /** The user opens Settings, at home or straight at [detail] with its parents synthesized. */
+    /** Opens Settings at [detail] above the supplied [parents], or synthesizes its default path from Chats. */
     data class OpenSettings(
         val detail: SettingsDetail?,
+        val parents: List<ShellRoute.Settings>? = null,
     ) : SectionOnly
 
     /**

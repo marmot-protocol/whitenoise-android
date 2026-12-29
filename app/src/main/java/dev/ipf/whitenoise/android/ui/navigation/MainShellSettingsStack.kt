@@ -22,3 +22,7 @@ internal fun settingsStackChange(next: List<ShellRoute.Settings>): ShellNavEvent
     val top = next.last()
     return ShellNavEvent.ChangeSettingsDetail(top.detail, top.arg, next.drop(1).dropLast(1))
 }
+
+/** Puts Relays above the open Settings pages, without a duplicate Relays entry or a new stack from Chats. */
+internal fun relayRecoverySettingsParents(stack: List<ShellRoute.Settings>): List<ShellRoute.Settings>? =
+    stack.takeIf { it.isNotEmpty() }?.filterNot { it.detail == SettingsDetail.Relays }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +74,7 @@ internal enum class ChatEncryptionStatus(
     UPGRADED_NOT_RECEIVED(
         titleRes = R.string.chat_encryption_unavailable_title,
         subtitleRes = R.string.chat_encryption_not_received_subtitle,
-        iconRes = R.drawable.ic_refresh,
+        iconRes = R.drawable.ic_warning,
     ),
     UPGRADED_DISMISSED(
         titleRes = R.string.chat_encryption_unavailable_title,
@@ -265,15 +266,15 @@ internal fun ChatEncryptionStatusSection(
 /** Keeps the missing-invitation warning compact and puts recovery guidance behind its icon. */
 @Composable
 private fun UpgradeRecoveryWarning(onOpenAccountRelays: () -> Unit) {
-    var showHelp by remember { mutableStateOf(false) }
+    var showHelp by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.chat_encryption_unavailable_title)
     IconButton(
         onClick = { showHelp = true },
         modifier = Modifier.size(48.dp).testTag("chat_info.relay_recovery"),
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_warning),
-            contentDescription = title,
+            painter = painterResource(ChatEncryptionStatus.UPGRADED_NOT_RECEIVED.iconRes),
+            contentDescription = stringResource(R.string.chats_check_relays),
             tint = MaterialTheme.statusColors.warning,
             modifier = Modifier.size(24.dp),
         )

@@ -97,7 +97,7 @@ private fun reduceSectionEvent(
     val section = sectionOf(stack).drop(1)
     val nextSection =
         when (event) {
-            is ShellNavEvent.OpenSettings -> settingsChain(event.detail)
+            is ShellNavEvent.OpenSettings -> settingsChain(event.detail, parents = event.parents)
             ShellNavEvent.ExitSettings -> emptyList()
             // Master keeps the detail while Chats is the section and never renders it there.
             is ShellNavEvent.ChangeSettingsDetail -> {
