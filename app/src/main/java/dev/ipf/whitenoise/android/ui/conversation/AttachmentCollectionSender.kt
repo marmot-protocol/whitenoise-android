@@ -150,7 +150,8 @@ internal class AttachmentCollectionSender(
         val waits = operation != null && chunk == null && sessionHolds(run)
         when {
             operation == null -> Unit
-            chunk != null -> return advance(run, operation, chunk)
+            // A Retry tapped while the send was paused uploads by itself, and the runner never uploads beside it.
+            chunk != null -> return setAside.awaitOtherUpload(run, chunk) || advance(run, operation, chunk)
             waits -> setAside.awaitDecision(run)
             else -> leaveToAnotherSession(run, operation)
         }
@@ -181,8 +182,12 @@ internal class AttachmentCollectionSender(
                 // Its queued send left without acceptance, so the user discarded it or the session dropped it.
                 registry.update(run.operationId) { it.skipItems(chunk.itemIds.toSet(), registry.now()) }
             setAside.routeLost -> setAside.awaitConnection(run, chunk.id)
-            // A caption whose own chunk failed goes with this one, and the next step sends it from the new plan.
-            else -> if (!setAside.passCaptionOn(run, sender.controller)) sendChunk(run, operation, chunk)
+            // A caption whose own chunk failed goes with this one first. The chunk is then sent from the plan as it
+            // stands now, not as this step read it, so a Retry, discard, Pause or Cancel that landed meanwhile counts.
+            else -> {
+                val claim = setAside.claimPreparation(run, sender.controller, chunk.id)
+                if (claim != null) sendChunk(run, claim.first, claim.second)
+            }
         }
         return holds
     }
@@ -221,16 +226,16 @@ internal class AttachmentCollectionSender(
         }
     }
 
-    /** Prepares, queues and uploads one chunk, recording its MDK token in the journal before the upload. */
+    /**
+     * Prepares, queues and uploads one chunk, recording its MDK token in the journal before the upload. [operation]
+     * and [chunk] are the plan the chunk was claimed from, see [CollectionSetAside.claimPreparation].
+     */
     @Suppress("ReturnCount") // Withdrawal, a held or empty chunk, a failed seed and an unrecorded token stop here.
     private suspend fun sendChunk(
         run: CollectionRun,
         operation: AttachmentCollectionOperation,
         chunk: CollectionChunk,
     ) {
-        persist(run) { op, now ->
-            op.withChunkState(chunk.id, CollectionChunkState.PREPARING, CollectionItemState.PREPARING, now)
-        }
         val prepared = prepareChunk(run, operation, chunk) ?: return
         if (!sessionHolds(run) || !registry.stillPreparing(run.operationId, chunk.id)) {
             releaseUnadoptedStagedSources(prepared.staged, emptySet())

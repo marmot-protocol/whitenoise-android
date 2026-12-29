@@ -41,3 +41,20 @@ internal fun AttachmentCollectionOperation.withCaptionHandedOver(
             },
         updatedAtMs = nowMs,
     )
+
+/**
+ * Starts preparing [chunkId], again when an earlier preparation was given up, or returns null when the send no longer
+ * stands as the runner read it: another chunk is next, this one already has its message, or the send is paused or
+ * cancelled. The runner sends a chunk only from the plan this returns, so what it sends is what the journal says,
+ * caption included.
+ */
+internal fun AttachmentCollectionOperation.withPreparationClaimed(
+    chunkId: String,
+    nowMs: Long,
+): AttachmentCollectionOperation? {
+    val unqueued = setOf(CollectionChunkState.PLANNED, CollectionChunkState.PREPARING)
+    val next = nextChunk?.takeIf { it.id == chunkId && it.state in unqueued }
+    val claimable = next != null && next.clientToken == null && !paused && !cancelRequested
+    val preparing = CollectionChunkState.PREPARING to CollectionItemState.PREPARING
+    return if (claimable) withChunkState(chunkId, preparing.first, preparing.second, nowMs) else null
+}

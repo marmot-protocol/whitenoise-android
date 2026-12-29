@@ -166,12 +166,13 @@ private fun ConversationController.withdrawUnadmittedSend(
     if (!beforeWithdrawal()) return Result.failure(IllegalStateException("Send ownership changed"))
     val current = optimisticMessages[optimisticKey]
     val inFlight = current?.status == MessageStatus.Pending
+    val wasFailed = current?.status == MessageStatus.Failed
     optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
     optimisticCancellationGeneration.value += 1
     if (inFlight) discardedDuringRetry.add(optimisticKey)
     val token = current?.record?.messageIdHex ?: messageId
     removeCancelledOptimisticSend(optimisticKey, token)
-    skipDiscardedCollectionChunk(token)
+    skipDiscardedCollectionChunk(token, wasFailed)
     if (!inFlight) trimCancelledSendTombstones()
     return Result.success(Unit)
 }

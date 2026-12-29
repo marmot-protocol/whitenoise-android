@@ -93,19 +93,29 @@ private fun ConversationController.sendsAnotherChunk(
  * Skips the chunk whose failed or waiting message [token] was withdrawn while the chunk still named it, which is
  * what a discard by the person does, and tells whether it skipped one. The skip happens in the same step as the
  * withdrawal and its journal write is queued at once, so neither the runner nor a restart resumes a discarded file.
+ * [wasFailed] tells that the message had failed: for a moment after a failure its chunk still counts as uploading,
+ * while the runner waits to learn whether the connection was lost, and a discard in that moment skips it as well.
  * A collection that withdraws its own message clears the chunk's token first and is left alone.
  */
-internal fun ConversationController.skipDiscardedCollectionChunk(token: String): Boolean {
+internal fun ConversationController.skipDiscardedCollectionChunk(
+    token: String,
+    wasFailed: Boolean,
+): Boolean {
     val registry = appState.attachmentCollections
     val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED)
+    val discarded = { candidate: AttachmentCollectionOperation ->
+        val chunk = candidate.unsentChunk(token)
+        val settling = wasFailed && chunk?.state == CollectionChunkState.UPLOADING && !candidate.cancelRequested
+        chunk?.takeIf { it.state in waiting || settling }
+    }
     val operation =
         registry.operations.value.values.firstOrNull { candidate ->
-            candidate.groupIdHex == group.groupIdHex && candidate.unsentChunk(token)?.state in waiting
+            candidate.groupIdHex == group.groupIdHex && discarded(candidate) != null
         }
     var skipped = false
     if (operation != null) {
         registry.update(operation.id) { current ->
-            val chunk = current.unsentChunk(token)?.takeIf { it.state in waiting }
+            val chunk = discarded(current)
             skipped = chunk != null
             if (chunk == null) current else current.skipItems(chunk.itemIds.toSet(), registry.now())
         }

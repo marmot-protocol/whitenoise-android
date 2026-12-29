@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withCaptionHandedOver
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.state.withFailedRequeued
+import dev.ipf.whitenoise.android.state.withPreparationClaimed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -41,8 +42,11 @@ internal class CollectionSetAside(
     private val registry
         get() = appState.attachmentCollections
 
-    /** Caption handovers already tried, so one that could not happen is asked once and the send goes on. */
-    private val handoversTried = HashSet<CaptionHandover>()
+    /**
+     * The plan on which the last caption handover was refused, so one that cannot happen is asked once and the send
+     * goes on. Any change to the plan, and any handover that works, makes the next one due again.
+     */
+    private var refusedPlan: List<CollectionChunk>? = null
 
     /** The device reports that nothing can be uploaded right now, see `ConnectivitySignals.routeLost`. */
     val routeLost: Boolean
@@ -67,16 +71,64 @@ internal class CollectionSetAside(
 
     /**
      * Gives the caption to the chunk about to be sent for the first time, when the chunk that carried it has failed,
-     * and tells whether it moved. The caller then starts over from the changed operation. Only a run that still knows
-     * the caption moves it, see [captionHandover].
+     * and tells whether a handover was due. The caller then starts over from the plan as it stands, whether the
+     * caption moved or a Retry or discard of the failed message got there first. Only a run that still knows the
+     * caption moves it, see [captionHandover].
      */
-    suspend fun passCaptionOn(
+    private suspend fun passCaptionOn(
         run: CollectionRun,
         controller: ConversationController,
     ): Boolean {
         val live = registry.operations.value[run.operationId]?.takeUnless { it.paused || it.cancelRequested }
-        val handover = live?.captionHandover?.takeUnless { run.caption.isNullOrBlank() }
-        return handover != null && handoversTried.add(handover) && controller.handCaptionOver(live.id, handover)
+        val handover = live?.let { run.owedHandover(it, refusedPlan) }
+        if (live == null || handover == null) return false
+        refusedPlan = live.chunks.takeUnless { controller.handCaptionOver(live.id, handover) }
+        return true
+    }
+
+    /**
+     * Claims [chunkId] for preparation and returns the plan and the chunk to send, both as they stand now. A caption
+     * handover that is due happens first, see [passCaptionOn]. Returns null after a handover, and when the chunk is no
+     * longer the one to send, and the caller starts over. A chunk is therefore never built from a plan read before
+     * the runner last waited.
+     */
+    suspend fun claimPreparation(
+        run: CollectionRun,
+        controller: ConversationController,
+        chunkId: String,
+    ): Pair<AttachmentCollectionOperation, CollectionChunk>? {
+        if (passCaptionOn(run, controller)) return null
+        var claimed = false
+        val plan =
+            registry.update(run.operationId) { current ->
+                val owed = run.owedHandover(current, refusedPlan)
+                val next = if (owed == null) current.withPreparationClaimed(chunkId, registry.now()) else null
+                claimed = next != null
+                next ?: current
+            }
+        val chunk = plan?.chunks?.firstOrNull { it.id == chunkId && claimed }
+        return if (plan != null && chunk != null) plan to chunk else null
+    }
+
+    /**
+     * Waits while a message of this send other than [chunk]'s is uploading, and tells whether it waited. A Retry
+     * tapped while the send was paused uploads by itself, and a Resume that follows must not start a second upload
+     * beside it. The caller starts over from the plan as it stands afterwards.
+     */
+    suspend fun awaitOtherUpload(
+        run: CollectionRun,
+        chunk: CollectionChunk,
+    ): Boolean {
+        val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
+        val uploading = { optimistic.filterValues { it.status == MessageStatus.Pending }.keys.toHashSet() }
+        val starts = chunk.state == CollectionChunkState.PLANNED
+        val waits = starts && registry.operations.value[run.operationId].uploadsBeside(chunk.id, uploading())
+        if (waits) {
+            combine(snapshotFlow(uploading), registry.operations.map { it[run.operationId] }) { keys, operation ->
+                operation.uploadsBeside(chunk.id, keys)
+            }.first { busy -> !busy }
+        }
+        return waits
     }
 
     /**
@@ -208,6 +260,31 @@ internal class CollectionSetAside(
         }
         if (claimed && queued.status == MessageStatus.Failed) controller.retryFailedSend(queued)
     }
+}
+
+/**
+ * The caption handover [operation] owes before its next chunk is sent. None for a run that no longer knows the
+ * caption, and none on [refusedPlan], the plan a handover was just refused on.
+ */
+private fun CollectionRun.owedHandover(
+    operation: AttachmentCollectionOperation,
+    refusedPlan: List<CollectionChunk>?,
+): CaptionHandover? {
+    val due = !caption.isNullOrBlank() && operation.chunks != refusedPlan
+    return operation.captionHandover?.takeIf { due }
+}
+
+/**
+ * Whether a message of this running send other than [chunkId]'s is among [uploading], the keys of the messages being
+ * sent right now. A paused, cancelled or ended send holds nobody back.
+ */
+private fun AttachmentCollectionOperation?.uploadsBeside(
+    chunkId: String,
+    uploading: Set<String>,
+): Boolean {
+    val live = this?.takeUnless { it.paused || it.cancelRequested } ?: return false
+    val others = live.chunks.filter { it.id != chunkId && !it.state.isSettled }
+    return others.any { other -> other.clientToken?.let(::collectionChunkKey) in uploading }
 }
 
 /** Whether the runner is still on [chunkId] with the message [key], and not paused. */
