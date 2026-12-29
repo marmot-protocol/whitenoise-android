@@ -15,7 +15,7 @@ Keep one profile for friends and another for work, and switch between them. Shar
 
 No central server
 
-Your chats do not depend on one company's servers. Messages travel over Nostr, an open network of independent servers called relays. Messages and files sent in chats are stored encrypted. Your profile name, photo, bio, and follow list are public, as are group photos you upload. A chat can use several relays so messages keep arriving if one goes offline. You can't change chat relays in the app. Choose your profile relays or run your own, and your profile and contacts stay yours when you switch.
+Your chats do not depend on one company's servers. Messages travel over Nostr, an open network of independent servers called relays. Messages and files sent in chats are stored encrypted. Your profile name, photo, bio, and follow list are public. A group photo changed later can be too. The app tells you first. A chat can use several relays so messages keep arriving if one goes offline. You can't change chat relays in the app. Choose your profile relays or run your own, and your profile and contacts stay yours when you switch.
 
 Open source
 
@@ -23,7 +23,7 @@ Your profile is not tied to this app. White Noise is open source (AGPL-3.0) and 
 
 Starting a chat and limits
 
-A nickname is fine as your name. The other person needs White Noise or another Marmot app. Back up your private key to sign back in if you lose your phone. Nobody else can recover it. The key alone restores your profile, not your chats. Another linked device can add your new phone to your chats and try to send earlier messages. Without one, message history is lost with the old phone and group members must reinvite you.
+A nickname is fine as your name. The other person needs White Noise or another Marmot app. Back up your private key to sign back in if you lose your phone. Nobody else can recover it. The key alone restores your profile, not your chats. Another linked device can add your new phone to your chats and try to send earlier messages. Without one, you may lose your message history and group members must reinvite you.
 
 Skipping a phone number does not make you anonymous. Servers the app connects to, such as relays and image hosts, can see your IP address, and people in a chat can still copy or share what they receive.
 
