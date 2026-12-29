@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="agent_permission_ask_first">Perguntar uma vez por tipo de ação</string>
-    <string name="agent_permission_plan">Só ler e fazer um plano</string>
-    <string name="agent_permission_accept_edits">Permitir edições, no resto perguntar</string>
+    <string name="agent_permission_plan">Primeiro ler e fazer um plano</string>
+    <string name="agent_permission_accept_edits">Permitir alterar arquivos, senão perguntar</string>
     <string name="agent_permission_auto">O filtro de segurança decide</string>
     <string name="agent_permission_dont_ask">Nunca perguntar, bloquear não aprovados</string>
     <string name="agent_permission_bypass">Sem verificações, executar tudo</string>
@@ -11,6 +11,6 @@
     <string name="agent_approval_policy_on_failure">Perguntar só se um comando falhar</string>
     <string name="agent_approval_policy_never">Nunca pedir aprovação</string>
     <string name="agent_sandbox_read_only">Só leitura, sem alterações</string>
-    <string name="agent_sandbox_workspace_write">Escrita só na pasta de trabalho</string>
+    <string name="agent_sandbox_workspace_write">Escrita na pasta de trabalho</string>
     <string name="agent_sandbox_full_access">Sem isolamento, acesso total</string>
 </resources>

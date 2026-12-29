@@ -29,8 +29,9 @@ import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 
 /**
  * Stop for the turn [agentPubkeyHex] is working on, or null while it has none in [turns], the open turns from
- * [rememberWorkingAgentTurns]. It is bound to that one turn and shares the turn's request progress, so the agent menu,
- * Agent details and the turn's line in the activity log read Stopping together.
+ * [rememberWorkingAgentTurns]. In Agent details opened from a turn's line it is that turn's Stop or none, whatever else
+ * the agent works on. It is bound to one turn and shares the turn's request progress, so the agent menu, Agent details
+ * and the turn's line in the activity log read Stopping together.
  */
 @Composable
 internal fun rememberAgentStop(
@@ -39,7 +40,14 @@ internal fun rememberAgentStop(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): AgentItemActions? {
-    val turn = turns.firstOrNull { it.agentPubkeyHex.equals(agentPubkeyHex, ignoreCase = true) } ?: return null
+    val line = currentAgentLineTurn(agentPubkeyHex)
+    val turn =
+        if (line != null) {
+            line.item.takeIf { line.canStop }
+        } else {
+            turns.firstOrNull { it.agentPubkeyHex.equals(agentPubkeyHex, ignoreCase = true) }
+        }
+    turn ?: return null
     return key(turn.rowId) {
         val progress = rememberAgentRequestProgress(controller)
         rememberAgentRequestSender(turn, controller, appState, progress).stopActions(

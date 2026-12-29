@@ -369,7 +369,10 @@ internal fun AgentSelectorAgentPageContent(
     )
 }
 
-/** One agent's compact controls, shown directly when it is the only one or after its row is opened. */
+/**
+ * One agent's compact controls, shown directly when it is the only one or after its row is opened. Its lines and rows
+ * stay those it opened with, because the menu grows upwards and would move the header, Stop and the mention row.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList")
@@ -381,7 +384,9 @@ private fun AgentSelectorSingleAgentBody(
     onTarget: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val quick = entry.quickSettings
+    val opening = remember(entry.pubkeyHex) { entry }
+    val quick = entry.quickSettingsSince(opening)
+    val header = entry.copy(label = opening.label, promptHolders = opening.promptHolders)
     // A Model row without a value leaves the header to name the model, or to say there is none yet.
     val hasModelRow = quick.any { it.setting.id == AGENT_MODEL_SETTING_ID && !it.setting.value.isNullOrBlank() }
     Column(
@@ -401,13 +406,13 @@ private fun AgentSelectorSingleAgentBody(
             val totalRows = backCount + targetCount + quick.size
             if (onBack != null) {
                 AgentSelectorBackHeader(
-                    entry = entry,
+                    entry = header,
                     showModelInSubtitle = !hasModelRow,
                     totalRows = totalRows,
                     onBack = onBack,
                 )
             } else {
-                AgentSelectorHeader(entry, showModelInSubtitle = !hasModelRow)
+                AgentSelectorHeader(header, showModelInSubtitle = !hasModelRow)
             }
             if (onTarget != null) {
                 AgentSelectorTargetRow(
@@ -424,6 +429,7 @@ private fun AgentSelectorSingleAgentBody(
                     position = (backCount + targetCount + row) to totalRows,
                     enabled = setting.enabled,
                     onClick = { onSetting(setting.setting) },
+                    modifier = Modifier.keepingOpeningHeight(setting.setting.id),
                 )
             }
         }

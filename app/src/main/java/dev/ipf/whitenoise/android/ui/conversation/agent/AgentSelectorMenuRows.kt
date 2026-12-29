@@ -70,7 +70,7 @@ internal fun AgentSelectorHeader(
         Column(
             Modifier
                 .weight(1f)
-                .keepingTallest(entry.pubkeyHex)
+                .keepingOpeningHeight(entry.pubkeyHex)
                 .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)
                 .roomForSubtitles(entry, subtitle, includeModel = showModelInSubtitle, includeLabel = false),
             verticalArrangement = Arrangement.Center,
@@ -151,7 +151,7 @@ private fun AgentSummaryLabel(
 ) {
     val subtitle = agentSelectorSubtitle(entry, includeModel = true)
     Column(
-        modifier.keepingTallest(entry.pubkeyHex).roomForSubtitles(entry, subtitle, includeModel = true),
+        modifier.keepingOpeningHeight(entry.pubkeyHex).roomForSubtitles(entry, subtitle, includeModel = true),
         verticalArrangement = Arrangement.Center,
     ) {
         EmojiLabel(
@@ -209,6 +209,7 @@ internal fun AgentSelectorRow(
     position: Pair<Int, Int>,
     enabled: Boolean,
     onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     leadingSlotSize: Dp = AgentRowIconSize,
 ) {
     val colors = MenuDefaults.selectableItemColors()
@@ -241,6 +242,7 @@ internal fun AgentSelectorRow(
                 if (onClick != null) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp))
             }
         },
+        modifier = modifier,
         enabled = enabled && onClick != null,
         shape = MenuDefaults.itemShape(position.first, position.second).shape,
         colors =
@@ -295,7 +297,7 @@ internal fun AgentSelectorBackHeader(
                 Column(
                     Modifier
                         .weight(1f)
-                        .keepingTallest(entry.pubkeyHex)
+                        .keepingOpeningHeight(entry.pubkeyHex)
                         .roomForSubtitles(entry, subtitle, includeModel = showModelInSubtitle),
                     verticalArrangement = Arrangement.Center,
                 ) {

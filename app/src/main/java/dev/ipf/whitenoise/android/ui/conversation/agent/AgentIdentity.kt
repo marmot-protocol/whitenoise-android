@@ -64,8 +64,9 @@ internal fun AgentIdentityRow(
 
 /**
  * The [avatar], the agent's [words] and its [stop] in one row. Large text gives Stop its own line under the words. The
- * words get the line that says how the agent is doing: its [status], or how its Stop is going. They have room for any
- * such line from the start, so a new one never moves Stop.
+ * words get the line that says how the agent is doing: its [status], the turn these details were opened for when the
+ * agent works on another too, or how its Stop is going. They have room for any such line from the start, so a new one
+ * never moves Stop.
  */
 @Composable
 internal fun AgentIdentityWithStop(
@@ -75,9 +76,10 @@ internal fun AgentIdentityWithStop(
     avatar: @Composable () -> Unit,
     words: @Composable ColumnScope.(status: String) -> Unit,
 ) {
-    val line = stop?.stopStatusText() ?: stringResource(status)
+    val lineTurn = currentAgentLineTurn(agentPubkeyHex)
+    val line = stop?.stopStatusText() ?: lineTurn?.statusText() ?: stringResource(status)
     val statuses = AgentStatus.entries.map { it.label } + R.string.agent_overview_no_session_status
-    val lines = statuses.map { stringResource(it) } + stopStatusTexts()
+    val lines = statuses.map { stringResource(it) } + stopStatusTexts() + lineTurn?.statusTexts().orEmpty()
     val stopBelow = agentButtonTextIsLarge()
     Column(Modifier.fillMaxWidth()) {
         Row(

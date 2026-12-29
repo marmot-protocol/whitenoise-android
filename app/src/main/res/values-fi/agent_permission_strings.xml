@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="agent_permission_ask_first">Kysy kerran toimintotyypeittäin</string>
-    <string name="agent_permission_plan">Vain luku ja suunnittelu</string>
-    <string name="agent_permission_accept_edits">Salli muokkaukset, kysy muuten</string>
+    <string name="agent_permission_plan">Ensin luku ja suunnittelu</string>
+    <string name="agent_permission_accept_edits">Salli tiedostomuutokset, kysy muuten</string>
     <string name="agent_permission_auto">Automaattinen turvatarkistus päättää</string>
     <string name="agent_permission_dont_ask">Älä kysy, estä hyväksymättömät</string>
     <string name="agent_permission_bypass">Ei tarkistuksia, suorita kaikki</string>
@@ -11,6 +11,6 @@
     <string name="agent_approval_policy_on_failure">Kysy vain komennon epäonnistuessa</string>
     <string name="agent_approval_policy_never">Älä koskaan pyydä hyväksyntää</string>
     <string name="agent_sandbox_read_only">Vain tiedostojen luku</string>
-    <string name="agent_sandbox_workspace_write">Kirjoitus vain työkansioon</string>
+    <string name="agent_sandbox_workspace_write">Kirjoitus työkansioon</string>
     <string name="agent_sandbox_full_access">Ei hiekkalaatikkoa, täysi pääsy</string>
 </resources>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="agent_permission_ask_first">Her işlem türünde bir kez sor</string>
-    <string name="agent_permission_plan">Sadece oku ve planla</string>
-    <string name="agent_permission_accept_edits">Düzenlemeye izin ver, gerisini sor</string>
+    <string name="agent_permission_plan">Önce oku ve planla</string>
+    <string name="agent_permission_accept_edits">Dosya değişikliğine izin ver, aksi halde sor</string>
     <string name="agent_permission_auto">Güvenlik filtresi karar verir</string>
     <string name="agent_permission_dont_ask">Hiç sorma, onaysızları engelle</string>
     <string name="agent_permission_bypass">Kontrol yok, her şeyi çalıştır</string>
@@ -11,6 +11,6 @@
     <string name="agent_approval_policy_on_failure">Sadece komut başarısız olursa sor</string>
     <string name="agent_approval_policy_never">Asla onay isteme</string>
     <string name="agent_sandbox_read_only">Sadece dosya okuma</string>
-    <string name="agent_sandbox_workspace_write">Sadece çalışma klasörüne yazma izni</string>
+    <string name="agent_sandbox_workspace_write">Çalışma klasörüne yazma izni</string>
     <string name="agent_sandbox_full_access">Korumalı alan yok, tam erişim</string>
 </resources>

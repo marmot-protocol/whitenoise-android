@@ -49,7 +49,7 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
         showDetails(stop = AgentItemActions("Claude", enabled = true, onSend = { sent += it }))
         composeRule.onNodeWithText("Opus 4.6").assertExists()
         composeRule.onNodeWithText(OPUS).assertExists()
-        composeRule.onNodeWithText("Allow edits, ask otherwise").assertExists()
+        composeRule.onNodeWithText("Allow file changes, else ask").assertExists()
         composeRule.onNodeWithText("acceptEdits").assertExists()
         capture("agent_details_stop_amoled")
         composeRule.onNodeWithContentDescription("Stop Claude").assertIsEnabled().performClick()
@@ -149,7 +149,7 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
         capture("agent_details_permission_modes_amoled")
         composeRule.onNodeWithText("No checks, run everything").assertExists()
         composeRule.onNodeWithText("futureMode").assertExists()
-        composeRule.onNodeWithText("Read and plan only").performClick()
+        composeRule.onNodeWithText("Read and plan first").performClick()
         assertEquals(listOf<AgentRequest>(AgentRequest.Set("permission_mode", "plan", "Permission mode · plan")), sent)
     }
 
@@ -170,7 +170,7 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
         val sent = mutableListOf<AgentRequest>()
         val turn = session().copy(state = AgentItemState.Running, body = AgentItemBody.Turn(durationMs = null))
         composeRule.setContent {
-            CompositionLocalProvider(LocalOpenAgentDetails provides { opened += it }) {
+            CompositionLocalProvider(LocalOpenAgentDetails provides { opened += it.agentPubkeyHex }) {
                 ShotsTheme(darkTheme = true, amoled = true) {
                     AgentTurnLine(turn, AgentItemActions("Claude", enabled = true, onSend = { sent += it }))
                 }

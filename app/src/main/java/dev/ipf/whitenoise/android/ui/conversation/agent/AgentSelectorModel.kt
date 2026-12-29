@@ -63,6 +63,17 @@ internal data class AgentSelectorEntry(
      */
     val quickSettings: List<AgentSelectorSetting>
         get() = settings.filter { (it.opensOptions || it.waits) && it.setting.id in AGENT_QUICK_SETTING_IDS }
+
+    /**
+     * The quick settings of [opening], the same agent's entry when its page of the menu opened, as they are now. A row
+     * that joins or goes would move the header, Stop and the mention row above it, so a new setting waits for the next
+     * opening. One that can no longer be changed keeps its row, disabled, and one that is gone shows no value.
+     */
+    fun quickSettingsSince(opening: AgentSelectorEntry): List<AgentSelectorSetting> =
+        opening.quickSettings.map { row ->
+            val now = settings.firstOrNull { it.setting.id == row.setting.id }
+            now?.copy(enabled = now.opensOptions) ?: row.copy(setting = row.setting.copy(value = null), enabled = false)
+        }
 }
 
 /** The settings the composer's agent menu offers directly: the model and its reasoning effort. */

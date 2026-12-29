@@ -71,7 +71,7 @@ internal fun AgentTurnLine(
             item = item,
             expanded = expanded,
             onToggle = if (expandable) ({ expanded = !expanded }) else null,
-            onOpenDetails = onOpenDetails?.let { open -> { open(item.agentPubkeyHex) } },
+            onOpenDetails = onOpenDetails?.let { open -> { open(item) } },
         ) {
             // An opening failure carries its cut notes in the details, beside the text they describe.
             val status =
@@ -222,7 +222,7 @@ private fun turnLineStatus(
  * turn reports one.
  */
 @Composable
-private fun turnStatusText(
+internal fun turnStatusText(
     state: AgentItemState,
     durationMs: Long?,
 ): String =

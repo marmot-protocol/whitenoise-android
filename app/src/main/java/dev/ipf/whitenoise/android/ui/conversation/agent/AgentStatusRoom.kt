@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,19 @@ internal fun Modifier.roomForLines(
         val placeable = measurable.measure(constraints.copy(minHeight = minHeight))
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
     }
+}
+
+/**
+ * Keeps a row's words, or a whole row, exactly as tall as when the menu opened; [owner] is the agent or setting it
+ * shows. The menu grows upwards, so a taller row would move every button above it. [roomForLines] has made room for
+ * what an agent can do meanwhile; a longer name or model that arrives later is cut off until the next opening.
+ */
+@Composable
+internal fun Modifier.keepingOpeningHeight(owner: String): Modifier {
+    val density = LocalDensity.current
+    val opening = remember(owner, density) { mutableIntStateOf(0) }
+    return onSizeChanged { if (opening.intValue == 0) opening.intValue = it.height }
+        .then(if (opening.intValue == 0) Modifier else Modifier.height(with(density) { opening.intValue.toDp() }))
 }
 
 /**

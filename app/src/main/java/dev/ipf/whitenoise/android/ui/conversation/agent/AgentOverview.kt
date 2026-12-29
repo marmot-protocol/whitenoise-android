@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -32,8 +34,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.messages.conversationSenderAvatarUrl
 import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
 import dev.ipf.whitenoise.android.ui.group.canEditGroupSettings
@@ -49,31 +51,39 @@ import dev.ipf.whitenoise.android.ui.settings.agentHarnessName
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * The sheet's first view: one section per agent, then the Activity row that opens the log. The column scrolls on its
- * own within the same share of the window the log uses.
+ * The sheet's first view: the [switcher] between several agents, the shown agent's sections, then the Activity row that
+ * opens the log. It scrolls on its own within the same share of the window the log uses. The sheet grows upwards, so a
+ * switcher that joins later pushes nothing down; in a sheet at its full height it waits just above the page.
  */
 @Composable
 internal fun AgentOverviewLayout(
     onOpenActivity: () -> Unit,
+    switcher: (@Composable () -> Unit)? = null,
     sections: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(max = LocalWindowInfo.current.containerDpSize.height * SHEET_LIST_HEIGHT_SHARE)
-            .fadingVerticalScroll()
-            .padding(bottom = WhiteNoiseSpacing.Section),
+    WhiteNoiseLazyColumn(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = LocalWindowInfo.current.containerDpSize.height * SHEET_LIST_HEIGHT_SHARE),
+        contentPadding = PaddingValues(bottom = WhiteNoiseSpacing.Section),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section),
     ) {
-        sections()
-        SettingsGroup {
-            row("activity") { context ->
-                SettingsLink(
-                    context = context,
-                    title = stringResource(R.string.agent_overview_activity),
-                    onClick = onOpenActivity,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_history) },
-                )
+        switcher?.let { item(key = "switcher") { it() } }
+        // The list keeps the page in place by its key when the switcher joins above it.
+        item(key = "page") {
+            Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section)) {
+                sections()
+                SettingsGroup {
+                    row("activity") { context ->
+                        SettingsLink(
+                            context = context,
+                            title = stringResource(R.string.agent_overview_activity),
+                            onClick = onOpenActivity,
+                            leading = { SettingsLeadingIcon(R.drawable.ic_history) },
+                        )
+                    }
+                }
             }
         }
     }
@@ -81,8 +91,9 @@ internal fun AgentOverviewLayout(
 
 /**
  * Every agent's section in the chat's account; several agents share a top chip switcher instead of stacking. An agent
- * that works while its session cannot be read has a chip too, so its Stop stays within reach. A shown agent that is
- * blocked or leaves is gone at once and leaves no section until the person picks another chip.
+ * that works while its session cannot be read has a chip too, so its Stop stays within reach. The switcher stays once
+ * it was needed, so no Stop moves when such an agent finishes. A shown agent that is blocked or leaves is gone at once
+ * and leaves no section until the person picks another chip.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -105,19 +116,23 @@ internal fun AgentOverviews(
     val unavailable =
         (working + listOfNotNull((selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex))
             .distinctBy { it.lowercase() }
-    AgentOverviewLayout(onOpenActivity) {
-        val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
-        val pictureOf: (String) -> String? = { conversationSenderAvatarUrl(it, controller, appState) }
-        val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }
-        val storedPictures =
-            rememberAgentAvatarPictures(overviews, unavailable, controller, appState, AgentOverviewAvatarSize)
-        val hex = selection?.agentPubkeyHex
-        // Without a shown agent even a single chip is a choice to make.
-        if (overviews.size + unavailable.size > (if (hex == null) 0 else 1)) {
-            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailable, allowFetchOf) {
-                storedPictures[it]
-            }
+    val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
+    val pictureOf: (String) -> String? = { conversationSenderAvatarUrl(it, controller, appState) }
+    val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }
+    val storedPictures =
+        rememberAgentAvatarPictures(overviews, unavailable, controller, appState, AgentOverviewAvatarSize)
+    val shownHex = selection?.agentPubkeyHex
+    val chips = overviews.size + unavailable.size
+    val switched = remember(controller) { booleanArrayOf(false) }
+    // Without a shown agent even a single chip is a choice to make.
+    val hasSwitcher = chips > (if (shownHex == null) 0 else 1) || (switched[0] && chips > 0)
+    SideEffect { switched[0] = hasSwitcher }
+    val switcher: @Composable () -> Unit = {
+        AgentOverviewSwitcher(overviews, shownHex, nameOf, pictureOf, onSelectAgent, unavailable, allowFetchOf) {
+            storedPictures[it]
         }
+    }
+    AgentOverviewLayout(onOpenActivity, switcher.takeIf { hasSwitcher }) {
         val selectedAvatar = selection?.agentPubkeyHex?.let(storedPictures::get)
         val stop = selection?.agentPubkeyHex?.let { hex -> rememberAgentStop(turns, hex, controller, appState) }
         when (selection) {

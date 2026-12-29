@@ -158,7 +158,7 @@ private suspend fun runReleasing(
  * since the opening composer waits for it. Null when the read fails.
  */
 internal suspend fun ConversationController.readAgentSession(agent: String): AgentSelectorRead? =
-    lookUpAgentRead(agent) {
+    lookUpAgentRows(agent) {
         resuming {
             val session = currentSession(nearby = true)
             val own = session?.openSessionName?.let { newestSoFar(AGENT_TURN_ITEM, it) }
@@ -178,7 +178,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
     serial: Long,
 ): AgentSelectorRead? {
     val stamp = agentRowStamp(agentTimeline.rows)
-    return lookUpAgentRead(agent) {
+    return lookUpAgentRows(agent) {
         val session = currentSession()
         runCatchingCancellable { shownTurn(session?.let { row -> ownTurn(row) }) { newest(AGENT_TURN_ITEM) } }.fold(
             onSuccess = { selectorRead(session, it, stamp, serial) },
@@ -208,10 +208,10 @@ private fun shownTurn(
 ): TimelineMessageRecordFfi? = own?.takeIf { it.agentItem?.isOpen == true } ?: newest()
 
 /** Runs [read] over the chat's history off the main thread; null when it fails or the chat has no account. */
-private suspend fun ConversationController.lookUpAgentRead(
+internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
     agent: String,
-    read: AgentRowLookup.Look.() -> AgentSelectorRead,
-): AgentSelectorRead? {
+    read: AgentRowLookup.Look.() -> T,
+): T? {
     val account = conversationAccountRef ?: return null
     return runCatchingCancellable {
         appState.marmotIo { appState.lookUpAgent(this, account, group.groupIdHex, agent, read) }

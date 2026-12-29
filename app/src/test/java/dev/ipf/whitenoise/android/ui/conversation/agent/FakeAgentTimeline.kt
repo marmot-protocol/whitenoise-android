@@ -222,17 +222,25 @@ internal class AgentHistoryRows(
     /** Makes ids of this sender's rows that no other sender's share. */
     private fun id(name: Any) = "$name-${sender.take(8)}"
 
-    /** The usable row of session [name], which landed at [at], reporting [model] when given. */
+    /**
+     * The usable row of session [name], which landed at [at], reporting [model] when given. Each of [choices] is a
+     * setting's id with the values it offers, the first of them current.
+     */
     fun session(
         name: String,
         at: Int,
         model: String? = null,
         version: Int = 1,
+        choices: Map<String, List<String>> = emptyMap(),
     ): TimelineMessageRecordFfi {
         val item = checkNotNull(session.agentItem)
         val fields = JSONObject(item.fieldsJson)
         val settings = JSONArray()
         model?.let { settings.put(JSONObject().put("id", AGENT_MODEL_SETTING_ID).put("value", it)) }
+        choices.forEach { (id, values) ->
+            val setting = JSONObject().put("id", id).put("label", id).put("value", values.first())
+            settings.put(setting.put("options", JSONArray(values)))
+        }
         fields.getJSONObject("body").put("settings", settings)
         return session.copy(
             messageIdHex = id(name),

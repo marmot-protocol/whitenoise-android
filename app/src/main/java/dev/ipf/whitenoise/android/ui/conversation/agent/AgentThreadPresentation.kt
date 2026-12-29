@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.isAgentOwnThreadMessage
 import dev.ipf.whitenoise.android.core.agent.isAgentThreadRow
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -20,8 +21,8 @@ import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 
 internal val LocalOpenAgentThread = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
-/** Opens Agent details for the agent with the given key in hex; null where a row has no chat sheet to open. */
-internal val LocalOpenAgentDetails = staticCompositionLocalOf<((String) -> Unit)?> { null }
+/** Opens Agent details for the given turn and its agent; null where a row has no chat sheet to open. */
+internal val LocalOpenAgentDetails = staticCompositionLocalOf<((AgentItem) -> Unit)?> { null }
 
 /**
  * Returns the task id whose thread a tapped agent-thread row belongs to, or null for other rows, reading the loaded

@@ -12,6 +12,15 @@
         ]
       },
       {
+        "surface": "Modifier.keepingOpeningHeight",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStatusRoom.kt",
+        "anchor": "fun Modifier.keepingOpeningHeight(",
+        "test_ids": [
+          "CON-059",
+          "CON-072"
+        ]
+      },
+      {
         "surface": "Modifier.keepingTallest",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentStatusRoom.kt",
         "anchor": "fun Modifier.keepingTallest(",
