@@ -5,6 +5,7 @@ import android.util.Log
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.INERT_READER_MIME
 import dev.ipf.whitenoise.android.media.readWithin
 import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.useClosingOffMain
@@ -226,7 +227,7 @@ internal suspend fun loadTextReaderBytes(
  * never more, so a large or misreported source is never copied whole onto the heap.
  */
 internal suspend fun readForTextReader(source: AttachmentPlaintext): ByteArray {
-    source.requirePreview("text/plain")
+    source.requirePreview(INERT_READER_MIME)
     return source.readWithin(TEXT_READ_MAX_BYTES)
 }
 

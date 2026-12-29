@@ -73,9 +73,15 @@ internal val AttachmentVerificationFfi.opaqueFile: Boolean
             declaredMatch == AttachmentDeclaredMatchFfi.UNRECOGNIZED &&
             openClass == AttachmentOpenClassFfi.DOCUMENT
 
+/** The type the in-app text and HTML readers request. They only show text and never run what they read. */
+internal const val INERT_READER_MIME = "text/plain"
+
 /**
  * Even a matching generic declaration says nothing about which decoder may consume these bytes. MDK's MP4 kind
  * names the container, so audio-only MP4 (a recorded voice note) may also reach an audio player.
+ *
+ * MDK marks HTML and scripts as running code because another app could run them. The in-app text and HTML readers
+ * never do, so verified plain text still reaches them. Opening it in another app and forwarding it stay refused.
  */
 internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolean {
     if (declaredMatch != AttachmentDeclaredMatchFfi.MATCHES) return false
@@ -90,7 +96,8 @@ internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolea
                 AttachmentKindFfi.PLAIN_TEXT -> type.startsWith("text/") || type == "application/json"
                 else -> false
             }
-        AttachmentOpenClassFfi.ARCHIVE, AttachmentOpenClassFfi.RUNS_CODE -> false
+        AttachmentOpenClassFfi.RUNS_CODE -> kind == AttachmentKindFfi.PLAIN_TEXT && type == INERT_READER_MIME
+        AttachmentOpenClassFfi.ARCHIVE -> false
     }
 }
 
@@ -99,8 +106,11 @@ internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolea
  * local sends and this device's own upload cache lack a verdict. The caller owns the source even on refusal.
  */
 internal fun AttachmentPlaintext.requirePreview(mediaType: String) {
-    if (verification?.permitsPreview(mediaType) == false) throw IOException("attachment preview type unavailable")
+    if (verification?.permitsPreview(mediaType) == false) throw AttachmentPreviewRefusedException()
 }
+
+/** The verified bytes are not what the reader asked for. Reading them again cannot change that. */
+internal class AttachmentPreviewRefusedException : IOException("attachment preview type unavailable")
 
 /** A mismatched payload must never leave with the original sender's name and claimed type. */
 internal fun AttachmentVerificationFfi.requireForwardable() {

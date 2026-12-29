@@ -88,13 +88,33 @@ class VerifiedAttachmentTest {
 
     /** A document can be benign by signature while its extension or container still carries additional risk. */
     @Test
-    fun activeContentAndArchivesAreSaveOnly() {
+    fun activeContentAndArchivesNeverReachAnotherApp() {
         val text = verifiedTestText("readme.txt")
         assertTrue(text.canOpenDocument(requestedInstaller = false))
         for (risk in listOf(AttachmentOpenClassFfi.RUNS_CODE, AttachmentOpenClassFfi.ARCHIVE)) {
             val file = text.copy(openClass = risk)
             assertFalse(file.canOpenDocument(requestedInstaller = false))
-            assertFalse(file.permitsPreview("text/plain"))
+        }
+        assertFalse(text.copy(openClass = AttachmentOpenClassFfi.ARCHIVE).permitsPreview("text/plain"))
+    }
+
+    /** The in-app readers never run a file, so HTML and scripts stay readable there and nowhere else. */
+    @Test
+    fun verifiedActiveTextReachesOnlyTheInertReader() {
+        for (name in listOf("page.html", "setup.sh", "tool.py")) {
+            val active = verifiedTestText(name).copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
+            assertTrue(name, active.permitsPreview("text/plain"))
+            for (decoder in listOf("text/html", "text/vcard", "application/json", "application/pdf", "image/*")) {
+                assertFalse("$name as $decoder", active.permitsPreview(decoder))
+            }
+            assertFalse(name, active.canOpenDocument(requestedInstaller = false))
+            assertThrows(UnverifiedForwardException::class.java) { active.requireForwardable() }
+            for (match in listOf(AttachmentDeclaredMatchFfi.DIFFERS, AttachmentDeclaredMatchFfi.UNRECOGNIZED)) {
+                assertFalse("$name $match", active.copy(declaredMatch = match).permitsPreview("text/plain"))
+            }
+            for (kind in listOf(AttachmentKindFfi.EXECUTABLE, AttachmentKindFfi.APK, AttachmentKindFfi.ZIP)) {
+                assertFalse("$name $kind", active.copy(kind = kind).permitsPreview("text/plain"))
+            }
         }
     }
 }
