@@ -176,14 +176,17 @@ class ChatListWindowSearchTest {
         val index = ChatListSearchIndex({ chats }, titles(appState), MessageTextCopy.Default)
         appState.profiles.seedPresentationForTest(PEER, ProfilePresentation.Empty.copy(displayName = "Alice"))
 
-        fun nameReads(): Int {
-            var reads = 0
-            val found = Snapshot.observe(readObserver = { reads++ }) { index.candidates.single() }
-            assertEquals("Alice", found.displayTitle)
-            return reads
+        /** What one key reads, apart from the current account and runtime. */
+        fun namesRead(): Set<Any> {
+            val everything =
+                statesReadBy {
+                    assertEquals("Alice", index.candidates.single().displayTitle)
+                    index.requestMissingNames("ali")
+                }
+            return everything - statesReadBy { listOf(appState.activeAccountRef, appState.runtimeGeneration) }
         }
-        assertTrue("preparing reads the name", nameReads() > 0)
-        assertEquals("a further key reads no name", 0, nameReads())
+        assertTrue("preparing reads the name", namesRead().isNotEmpty())
+        assertEquals("a further key reads no name", emptySet<Any>(), namesRead())
     }
 
     /** Clearing the field takes the scope away; typing again finds the same chats already prepared. */
@@ -385,6 +388,13 @@ class ChatListWindowSearchTest {
             memberCount = 2,
             memberSnapshot = null,
         )
+
+    /** The snapshot states that [block] reads. */
+    private fun statesReadBy(block: () -> Unit): Set<Any> {
+        val states = mutableSetOf<Any>()
+        Snapshot.observe(readObserver = { states += it }, block = block)
+        return states
+    }
 
     /** The names that wait before they are asked for again, and until when. */
     private fun cooldowns(appState: WhiteNoiseAppState): MutableMap<*, *> {
