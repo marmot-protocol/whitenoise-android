@@ -160,7 +160,7 @@ internal class DeviceLinkRequestWatcher(
     private val historyNowMs: () -> Long = nowMs,
     private val records: DeviceLinkRequestRecords? = null,
     private val blockedNotices: BlockedLinkNotices? = null,
-    private val onLinkedAwaitingCount: (accountRef: String, linkedAtMs: Long) -> Unit = { _, _ -> },
+    private val beginLinkRead: (accountRef: String) -> ((Long) -> Unit)? = { null },
 ) {
     var snapshots by mutableStateOf<Map<String, DeviceLinkSnapshotFfi>>(emptyMap())
         private set
@@ -229,12 +229,16 @@ internal class DeviceLinkRequestWatcher(
         try {
             reads.withLock {
                 val before = synchronized(stateLock) { accepted }
-                val read =
-                    accounts
-                        .mapNotNull { account ->
-                            if (synchronized(stateLock) { account in inFlight.retiredAccounts }) return@mapNotNull null
-                            read(account)?.let { account to it }
-                        }.toMap()
+                val read = LinkedHashMap<String, DeviceLinkSnapshotFfi>(accounts.size)
+                val reporters = HashMap<String, (Long) -> Unit>(accounts.size)
+                for (account in accounts) {
+                    if (synchronized(stateLock) { account in inFlight.retiredAccounts }) continue
+                    val reporter = beginLinkRead(account)
+                    read(account)?.let { snapshot ->
+                        read[account] = snapshot
+                        if (reporter != null) reporters[account] = reporter
+                    }
+                }
                 val addedAwaiting =
                     synchronized(stateLock) {
                         activeReads -= inFlight
@@ -246,7 +250,7 @@ internal class DeviceLinkRequestWatcher(
                         watchedAccounts = retained.toSet()
                         publish(snapshots.filterKeys { it in retained } + fresh)
                     }
-                addedAwaiting.forEach(onLinkedAwaitingCount)
+                addedAwaiting.forEach { (account, linkedAtMs) -> reporters[account]?.invoke(linkedAtMs) }
             }
         } finally {
             synchronized(stateLock) { activeReads -= inFlight }
@@ -303,6 +307,7 @@ internal class DeviceLinkRequestWatcher(
                         if (accountRef in inFlight.retiredAccounts) return
                         accepted[accountRef]
                     }
+                val reporter = beginLinkRead(accountRef)
                 val snapshot = read(accountRef)
                 val addedAwaiting =
                     synchronized(stateLock) {
@@ -315,7 +320,7 @@ internal class DeviceLinkRequestWatcher(
                             emptyMap()
                         }
                     }
-                addedAwaiting.forEach(onLinkedAwaitingCount)
+                addedAwaiting[accountRef]?.let { reporter?.invoke(it) }
             }
         } finally {
             synchronized(stateLock) { activeReads -= inFlight }
@@ -332,13 +337,14 @@ internal class DeviceLinkRequestWatcher(
         snapshot: DeviceLinkSnapshotFfi,
         beforeCommand: DeviceLinkSnapshotFfi?,
     ) {
+        val reporter = beginLinkRead(accountRef)
         val addedAwaiting =
             synchronized(stateLock) {
                 if (!owns() || snapshots[accountRef] !== beforeCommand) return
                 accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
                 publish(snapshots + (accountRef to snapshot))
             }
-        addedAwaiting.forEach(onLinkedAwaitingCount)
+        addedAwaiting[accountRef]?.let { reporter?.invoke(it) }
     }
 
     /**
@@ -510,8 +516,8 @@ internal fun WhiteNoiseAppState.runtimeLinkRequests() =
             historyNowMs = System::currentTimeMillis,
             records = DeviceLinkRequestRecords(appContext),
             blockedNotices = AppBlockedLinkNotices(this),
-            onLinkedAwaitingCount = { account, linkedAtMs ->
-                if (runtimeGeneration == epoch) maintenanceLifecycle.recordLinkedAwaitingInventory(account, linkedAtMs)
+            beginLinkRead = { account ->
+                if (runtimeGeneration == epoch) maintenanceLifecycle.postLinkWatcherRead(account) else null
             },
         )
     }

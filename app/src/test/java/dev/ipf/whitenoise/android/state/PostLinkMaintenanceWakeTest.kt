@@ -8,10 +8,12 @@ import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.ui.devices.fixtureCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -273,9 +275,12 @@ class PostLinkMaintenanceWakeTest {
             }
         }
 
-    /** Foreground watcher publishing a fresh Linked timestamp after process refresh keeps maintenance awake. */
+    /**
+     * Foreground watcher publishing a fresh Linked timestamp directly fences a delayed pre-link idle read
+     * while preserving independent history-import sequencing.
+     */
     @Test
-    fun foregroundLinkedPublishAfterProcessRefreshKeepsMaintenanceAwake() =
+    fun foregroundLinkedPublishFencesDelayedPreLinkIdleReadWithoutBlockingHistory() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val marmot = RecordingWakeMarmot()
@@ -287,7 +292,7 @@ class PostLinkMaintenanceWakeTest {
                     DeviceLinkRequestWatcher(
                         readSnapshot = { current },
                         nowMs = { dispatcher.scheduler.currentTime },
-                        onLinkedAwaitingCount = lifecycle::recordLinkedAwaitingInventory,
+                        beginLinkRead = lifecycle::postLinkWatcherRead,
                     )
                 // Watcher saw Joining earlier, while process maintenance missed all in-progress states.
                 watcher.reread("alice")
@@ -295,11 +300,8 @@ class PostLinkMaintenanceWakeTest {
                 // Process refresh captured an idle snapshot before linking and finishes after watcher publishes Linked.
                 val staleIdleRefresh = checkNotNull(lifecycle.postLinkSignalRead("alice"))
 
-                // Process refresh reads Linked first with no earlier in-progress state and no linkedAtMs yet.
+                // Watcher reads and publishes Linked with no intervening process Linked report.
                 current = snapshot(newDevice = NewDeviceLinkStateFfi.Linked)
-                lifecycle.reportSignal(current, receiving = false, linkedAtMs = watcher.linkedAwaitingCount["alice"])
-
-                // Watcher then publishes Linked from the same event and reports the timestamp to maintenance.
                 watcher.reread("alice")
 
                 // Delayed pre-link idle refresh completes after watcher publication and must not cancel the wake.
@@ -317,6 +319,111 @@ class PostLinkMaintenanceWakeTest {
                 advanceTimeBy(1_000L)
                 runCurrent()
                 assertEquals(listOf("pause:alice"), marmot.calls)
+            }
+        }
+
+    /**
+     * A delayed pre-link process read with active history import keeps its history signal even when the
+     * watcher's newer Linked read fences the stale idle link snapshot.
+     */
+    @Test
+    fun watcherLinkedReadFencesStaleIdleLinkWhileKeepingIndependentHistoryImport() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingWakeMarmot()
+            withScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                lifecycle.setAppInForeground(true)
+                var current = snapshot(newDevice = NewDeviceLinkStateFfi.Joining)
+                val watcher =
+                    DeviceLinkRequestWatcher(
+                        readSnapshot = { current },
+                        nowMs = { dispatcher.scheduler.currentTime },
+                        beginLinkRead = lifecycle::postLinkWatcherRead,
+                    )
+                watcher.reread("alice")
+
+                // Process read starts before watcher sees Linked; its link snapshot is stale, history is receiving.
+                val staleLinkWithReceivingHistory = checkNotNull(lifecycle.postLinkSignalRead("alice"))
+                current = snapshot(newDevice = NewDeviceLinkStateFfi.Linked)
+                watcher.reread("alice")
+
+                staleLinkWithReceivingHistory(snapshot().postLinkSignal(), true)
+                lifecycle.setAppInForeground(false)
+                runCurrent()
+                assertTrue(marmot.calls.isEmpty())
+
+                // Past the 3-minute pre-inventory expiry, independent history import must keep maintenance awake.
+                advanceTimeBy(POST_LINK_PRE_INVENTORY_WAIT_MILLIS + 60_000L)
+                runCurrent()
+                assertTrue(marmot.calls.isEmpty())
+
+                // Full 10-minute background cap still applies.
+                advanceTimeBy(6 * 60_000L)
+                runCurrent()
+                assertEquals(listOf("pause:alice"), marmot.calls)
+            }
+        }
+
+    /**
+     * A multi-account watcher refresh that read Linked before inventory while waiting on another account
+     * cannot overwrite newer pending joins recorded by the process with a 3-minute provisional wake.
+     */
+    @Test
+    fun multiAccountWatcherPublishCannotOverwriteNewerProcessPendingJoins() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingWakeMarmot()
+            withScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice", "bob"))
+                lifecycle.setAppInForeground(true)
+                var aliceSnapshot = snapshot(newDevice = NewDeviceLinkStateFfi.Joining)
+                val bobStarted = CompletableDeferred<Unit>()
+                val bobGate = CompletableDeferred<Unit>()
+                val watcher =
+                    DeviceLinkRequestWatcher(
+                        readSnapshot = { account ->
+                            if (account == "alice") {
+                                aliceSnapshot
+                            } else {
+                                bobStarted.complete(Unit)
+                                bobGate.await()
+                                snapshot()
+                            }
+                        },
+                        nowMs = { dispatcher.scheduler.currentTime },
+                        beginLinkRead = lifecycle::postLinkWatcherRead,
+                    )
+                watcher.reread("alice")
+
+                // Multi-account refresh reads alice=Linked (no inventory yet) and waits on bob.
+                aliceSnapshot = snapshot(newDevice = NewDeviceLinkStateFfi.Linked)
+                val refreshJob = launch { watcher.refresh(listOf("alice", "bob")) }
+                runCurrent()
+                bobStarted.await()
+
+                // Process sees alice=Linked with joins pending while the watcher is still waiting on bob.
+                val pendingJoins =
+                    snapshot(
+                        newDevice = NewDeviceLinkStateFfi.Linked,
+                        chatProgress = listOf(LinkChatProgressFfi("self", true, 5u, 3u)),
+                    )
+                lifecycle.reportSignal(pendingJoins, receiving = false)
+
+                // Watcher finishes bob and publishes its older pre-inventory Linked read for alice.
+                bobGate.complete(Unit)
+                refreshJob.join()
+
+                // Backgrounding with no further update keeps the full 10-minute budget, not 3 minutes.
+                lifecycle.setAppInForeground(false)
+                runCurrent()
+                assertEquals(listOf("pause:bob"), marmot.calls)
+                advanceTimeBy(POST_LINK_PRE_INVENTORY_WAIT_MILLIS + 60_000L)
+                runCurrent()
+                assertEquals(listOf("pause:bob"), marmot.calls)
+                advanceTimeBy(6 * 60_000L)
+                runCurrent()
+                assertEquals(listOf("pause:bob", "pause:alice"), marmot.calls)
             }
         }
 

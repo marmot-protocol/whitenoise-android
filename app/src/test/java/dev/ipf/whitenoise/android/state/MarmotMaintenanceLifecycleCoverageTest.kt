@@ -108,7 +108,14 @@ class MarmotMaintenanceLifecycleCoverageTest {
         assertTrue(setForeground.contains("syncPostLinkBudgetLocked("))
         val setActive = lifecycle.functionBody("setPostLinkActiveLocked")
         assertTrue(setActive.contains("if (!appInForeground && !owner.exhausted && owner.expiry == null)"))
-        val requests = appModuleSource("$root/DeviceLinkRequests.kt").functionBody("runtimeLinkRequests")
-        assertTrue(requests.contains("maintenanceLifecycle.recordLinkedAwaitingInventory(account, linkedAtMs)"))
+        val requestsFile = appModuleSource("$root/DeviceLinkRequests.kt")
+        val requests = requestsFile.functionBody("runtimeLinkRequests")
+        assertTrue(requests.contains("maintenanceLifecycle.postLinkWatcherRead(account)"))
+        val watcherRefresh = requestsFile.functionBody("refresh")
+        assertTrue(
+            watcherRefresh.indexOf("beginLinkRead(account)") in 0 until watcherRefresh.indexOf("read(account)"),
+        )
+        assertTrue(lifecycle.contains("var linkReadSequence"))
+        assertTrue(lifecycle.contains("var historyReadSequence"))
     }
 }

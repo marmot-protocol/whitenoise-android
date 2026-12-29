@@ -58,7 +58,8 @@ internal class MarmotMaintenanceLifecycle(
     }
 
     private class PostLinkWake {
-        var readSequence = 0L
+        var linkReadSequence = 0L
+        var historyReadSequence = 0L
         var linkSequence = 0L
         var receivingSequence = 0L
         var active = false
@@ -73,6 +74,12 @@ internal class MarmotMaintenanceLifecycle(
         var preInventoryConsumed = false
         var preInventoryExpiry: Job? = null
     }
+
+    private data class PostLinkReadTicket(
+        val owner: PostLinkWake,
+        val linkSequence: Long,
+        val historySequence: Long,
+    )
 
     private val stateLock = Any()
     private var appInForeground: Boolean = false
@@ -162,8 +169,8 @@ internal class MarmotMaintenanceLifecycle(
                     slots.values.forEach { slot ->
                         slot.applied = AppliedState.UNCERTAIN
                         // Keep the original deadline for surviving work and discard outstanding activity reads.
-                        slot.postLink.linkSequence = slot.postLink.readSequence
-                        slot.postLink.receivingSequence = slot.postLink.readSequence
+                        slot.postLink.linkSequence = slot.postLink.linkReadSequence
+                        slot.postLink.receivingSequence = slot.postLink.historyReadSequence
                     }
                 }
                 currentRuntime = runtime
@@ -223,26 +230,44 @@ internal class MarmotMaintenanceLifecycle(
      * the non-renewable background wake cap.
      */
     fun postLinkSignalRead(accountRef: String): ((PostLinkLinkSignal?, Boolean?) -> Unit)? {
-        val (owner, sequence) =
+        val ticket =
             synchronized(stateLock) {
                 val owner = slots[accountRef]?.postLink ?: return null
-                owner to ++owner.readSequence
+                PostLinkReadTicket(owner, ++owner.linkReadSequence, ++owner.historyReadSequence)
             }
-        return { signal, receiving -> recordPostLinkSignal(accountRef, owner, sequence, signal, receiving) }
+        return { signal, receiving -> recordPostLinkSignal(accountRef, ticket, signal, receiving) }
+    }
+
+    /**
+     * Binds a foreground watcher snapshot read to the current account and link sequence before
+     * reading MDK, so a later multi-account publish cannot overwrite a newer process observation.
+     */
+    fun postLinkWatcherRead(accountRef: String): ((Long) -> Unit)? {
+        val (owner, linkSequence) =
+            synchronized(stateLock) {
+                val owner = slots[accountRef]?.postLink ?: return null
+                owner to ++owner.linkReadSequence
+            }
+        return { linkedAtMs -> recordLinkedAwaitingInventory(accountRef, owner, linkSequence, linkedAtMs) }
     }
 
     /** Arms the bounded pre-inventory wake when the foreground watcher observes a fresh Linked transition. */
-    fun recordLinkedAwaitingInventory(
+    private fun recordLinkedAwaitingInventory(
         accountRef: String,
+        owner: PostLinkWake,
+        linkSequence: Long,
         linkedAtMs: Long,
     ) {
         val jobsToStart =
             synchronized(stateLock) {
-                val owner = slots[accountRef]?.postLink ?: return
+                if (slots[accountRef]?.postLink !== owner) return
+                val fresher = linkSequence > owner.linkSequence
+                val stillAwaiting = owner.lastLinkedAwaitingInventory && !owner.lastDirectActive
+                if (!fresher && !stillAwaiting) return
                 if (owner.preInventoryExpiry != null || owner.preInventoryConsumed) return
                 val waitMs = (linkedAtMs + POST_LINK_PRE_INVENTORY_WAIT_MILLIS - clockMs()).coerceAtLeast(0L)
                 if (waitMs <= 0L) return
-                owner.linkSequence = ++owner.readSequence
+                if (fresher) owner.linkSequence = linkSequence
                 owner.sawInProgressLink = false
                 owner.lastDirectActive = false
                 owner.lastLinkedAwaitingInventory = true
@@ -257,15 +282,15 @@ internal class MarmotMaintenanceLifecycle(
     /** Applies the classified snapshot and import reads together, fencing each signal independently. */
     private fun recordPostLinkSignal(
         accountRef: String,
-        owner: PostLinkWake,
-        sequence: Long,
+        ticket: PostLinkReadTicket,
         signal: PostLinkLinkSignal?,
         receiving: Boolean?,
     ) {
+        val owner = ticket.owner
         val jobsToStart =
             synchronized(stateLock) {
                 if (slots[accountRef]?.postLink !== owner) return
-                if (!applyObservationsLocked(accountRef, owner, sequence, signal, receiving)) return
+                if (!applyObservationsLocked(accountRef, ticket, signal, receiving)) return
                 val effectiveJoining =
                     if (signal != null) owner.lastDirectActive || owner.preInventoryExpiry != null else null
                 val effectiveReceiving = if (receiving != null) owner.lastReceiving else null
@@ -279,22 +304,22 @@ internal class MarmotMaintenanceLifecycle(
         jobsToStart.forEach(Job::start)
     }
 
-    /** Records any newer link or history observation in [sequence] order; returns false if both were stale/missing. */
+    /** Records newer link or history observations in independent sequence order; returns false if both were stale. */
     private fun applyObservationsLocked(
         accountRef: String,
-        owner: PostLinkWake,
-        sequence: Long,
+        ticket: PostLinkReadTicket,
         signal: PostLinkLinkSignal?,
         receiving: Boolean?,
     ): Boolean {
-        val applyLink = signal != null && sequence > owner.linkSequence
-        val applyReceiving = receiving != null && sequence > owner.receivingSequence
+        val owner = ticket.owner
+        val applyLink = signal != null && ticket.linkSequence > owner.linkSequence
+        val applyReceiving = receiving != null && ticket.historySequence > owner.receivingSequence
         if (applyLink) {
-            owner.linkSequence = sequence
+            owner.linkSequence = ticket.linkSequence
             applyPostLinkSignalLocked(accountRef, owner, checkNotNull(signal), canSettle = receiving != null)
         }
         if (applyReceiving) {
-            owner.receivingSequence = sequence
+            owner.receivingSequence = ticket.historySequence
             owner.lastReceiving = checkNotNull(receiving)
         }
         return applyLink || applyReceiving
