@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.CachedIdentityProjectionFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -9,8 +10,11 @@ import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationMentionPickerState
 import dev.ipf.whitenoise.android.ui.profile.profilePortTestMetadata
 import dev.ipf.whitenoise.android.ui.profile.profilePortTestState
+import dev.ipf.whitenoise.android.ui.share.group
+import dev.ipf.whitenoise.android.ui.share.member
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,10 +35,14 @@ class ProfileRefreshOwnerTest {
     @get:Rule
     val directNetworkPolicyRule = DirectNetworkPolicyRule()
 
+    @get:Rule
+    val composeRule = createComposeRule()
+
     private val pages = CopyOnWriteArrayList<List<String>>()
     private var sharedOnly = false
     private var truncated = false
     private var cached = false
+    private var missing = emptySet<String>()
     private val lookups = CopyOnWriteArrayList<Pair<String, List<String>>>()
     private val relayReads = CopyOnWriteArrayList<String>()
     private val heldLookup = CountDownLatch(1)
@@ -123,13 +131,58 @@ class ProfileRefreshOwnerTest {
         assertEquals(listOf(relayOf(ALICE)), lookups.single().second)
     }
 
-    /** The cache is not evidence that a relay actually returned this profile. */
+    /** Preloading the mention picker cannot reserve every member for individual refreshes. */
     @Test
-    fun unchangedProfileStillRefreshesOnTheOriginalRoutes() {
+    fun conversationThenGroupInfoSharesTheColdRoster() {
+        sharedOnly = true
+        val ids = (1..24).map { it.toString(16).padStart(64, '0') }
+        val controller = ConversationController(app, group("12".repeat(16)))
+        controller.members = ids.map { member(it, false) }
+        composeRule.setContent { rememberConversationMentionPickerState(controller, app) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { pages.isNotEmpty() || lookups.isNotEmpty() }
+        app.requestRosterProfiles(ALICE, ids)
+        await { ids.all { app.profiles.cachedPresentation(it)?.displayName == "Member " + it.takeLast(4) } }
+        assertEquals(listOf(ids), pages.toList())
+        assertTrue(lookups.isEmpty())
+    }
+
+    /** A due profile may be unchanged. The batch already checked the shared routes for it. */
+    @Test
+    fun matchingCachedRosterDoesNotRepeatSharedLookups() {
+        cached = true
+        sharedOnly = true
+        val ids = (1..24).map { it.toString(16).padStart(64, '0') }
+        app.requestRosterProfiles(ALICE, ids)
+        await { ids.all { app.profiles.cachedPresentation(it)?.displayName == "Member " + it.takeLast(4) } }
+        settle()
+        assertEquals(listOf(ids), pages.toList())
+        assertTrue(lookups.isEmpty())
+    }
+
+    /** Account-only read routes can still have a newer event than the cached projection. */
+    @Test
+    fun unchangedProfileChecksOnlyUncoveredRoutes() {
         cached = true
         app.requestRosterProfiles(ALICE, listOf(ALICES_CONTACT))
         await { lookups.isNotEmpty() }
-        assertTrue(lookups.single().second.size > 1)
+        assertEquals(listOf(relayOf(ALICE)), lookups.single().second)
+    }
+
+    /** Six held single lookups must not block either the first page's hits or the next page. */
+    @Test
+    fun slowMissesDoNotDelayResolvedNamesOrLaterPages() {
+        sharedOnly = true
+        missing = BUSY.toSet()
+        val ids = BUSY + (1..95).map { it.toString(16).padStart(64, '0') }
+        app.requestRosterProfiles(ALICE, ids)
+        await { lookups.size == BUSY.size }
+        await {
+            listOf(ids[BUSY.size], ids.last()).all {
+                app.profiles.cachedPresentation(it)?.displayName == "Member " + it.takeLast(4)
+            }
+        }
+        assertEquals(listOf(100, 1), pages.map { it.size })
+        assertEquals(BUSY.toSet(), lookups.map { it.first }.toSet())
     }
 
     /** Missing projection rows use the bounded original route, never the next person's result. */
@@ -193,7 +246,7 @@ class ProfileRefreshOwnerTest {
     /** Return reversed results to exercise matching by identity rather than position. */
     private fun batchReply(ids: List<String>): List<CachedIdentityProjectionFfi> {
         pages.add(ids)
-        return if (truncated) emptyList() else ids.reversed().map { projection(it, true) }
+        return if (truncated) emptyList() else ids.reversed().map { projection(it, it !in missing) }
     }
 
     /** Records each lookup with its relays, and holds those of [BUSY] until [heldLookup] opens. */

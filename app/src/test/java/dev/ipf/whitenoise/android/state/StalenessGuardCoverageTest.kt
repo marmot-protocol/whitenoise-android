@@ -161,6 +161,10 @@ class StalenessGuardCoverageTest {
                         "if (isCurrentRefresh(owner)) {",
                         "applyProfilePresentation(",
                     ),
+                "RosterProfileRefresh.kt:requestRosterProfiles" to
+                    listOf("account != activeAccountRef", "if (!profiles.isCurrentRefresh(owner)) break"),
+                "RosterProfileRefresh.kt:recoverRosterProfile" to
+                    listOf("if (isCurrentRefresh(owner)) refreshProfile", "refreshProfile(id, owner, result)"),
                 "ProfileRefreshOwner.kt:isCurrentRefresh" to
                     listOf("profileCacheLifetime.isCurrent(owner.epoch)", "owner.accountRef == activeAccountRef"),
                 "ProfileRefreshOwner.kt:refreshProfileFor" to

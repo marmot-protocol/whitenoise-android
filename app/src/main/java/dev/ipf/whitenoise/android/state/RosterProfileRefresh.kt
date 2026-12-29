@@ -32,13 +32,18 @@ internal fun WhiteNoiseAppState.requestRosterProfiles(
     val pending = ConcurrentHashMap.newKeySet<String>().apply { addAll(reserved) }
     val job =
         profiles.profileScope.launch {
+            val fallbacks = mutableListOf<RosterFallback>()
             for (page in pages) {
                 if (!profiles.isCurrentRefresh(owner)) break
                 val answers =
                     profiles.profileRefreshFanoutGate.withPermit {
                         profiles.requestRosterPage(account, owner, page)
                     }
-                profiles.completeRosterPage(page, owner, answers, pending)
+                profiles.publishRosterPage(page, owner, answers, pending, fallbacks)
+            }
+            for (fallback in fallbacks) {
+                if (!profiles.isCurrentRefresh(owner)) break
+                launch { profiles.recoverRosterProfile(fallback, owner, pending) }
             }
         }
     // Also runs if the scope was cancelled before the coroutine got a turn.
@@ -54,39 +59,57 @@ private class RosterPage(
     val extra: List<String> = emptyList(),
 )
 
-/** Release the batch permit before reserving any individual permits. Never wait on a slow member to paint peers. */
-private suspend fun AppProfilePresentations.completeRosterPage(
+private class RosterFallback(
+    val id: String,
+    val hit: UserProfileMetadataFfi?,
+    val extra: List<String>,
+)
+
+/** Paint shared-route answers before starting any slow single-ID work, including on the next page. */
+private suspend fun AppProfilePresentations.publishRosterPage(
     ids: List<String>,
     owner: ProfileRefreshOwner,
     page: RosterPage,
     pending: MutableSet<String>,
+    fallbacks: MutableList<RosterFallback>,
 ) = coroutineScope {
     ids.forEach { id ->
-        launch {
-            val hit = page.hits[id]
-            if (hit != null && page.extra.isNotEmpty()) publishRefresh(id, owner, hit)
-            profileRefreshFanoutGate.withPermit {
-                val result =
-                    if (hit != null && page.extra.isNotEmpty() && isCurrentRefresh(owner)) {
-                        runCatchingCancellable {
-                            marmotIo {
-                                if (isCurrentRefresh(owner)) refreshProfile(id, page.extra)
-                                if (isCurrentRefresh(owner)) userProfile(id) else null
-                            }
-                        }.getOrNull() ?: hit
-                    } else {
-                        hit
-                    }
-                currentCoroutineContext().ensureActive()
-                // From here refreshProfile's finally block owns release, even if publication is cancelled.
+        val hit = page.hits[id]
+        if (hit == null || page.extra.isNotEmpty()) {
+            fallbacks.add(RosterFallback(id, hit, page.extra))
+            if (hit != null) launch { publishRefresh(id, owner, hit) }
+        } else {
+            launch {
                 pending.remove(id)
-                refreshProfile(id, owner, result)
+                refreshProfile(id, owner, hit)
             }
         }
     }
 }
 
-/** Leave failures and uncertain cached answers for the original bounded single-profile lookup. */
+/** Missing rows need all routes. For a returned profile check only uncovered account relays. */
+private suspend fun AppProfilePresentations.recoverRosterProfile(
+    fallback: RosterFallback,
+    owner: ProfileRefreshOwner,
+    pending: MutableSet<String>,
+) = profileRefreshFanoutGate.withPermit {
+    val id = fallback.id
+    val result =
+        fallback.hit?.let { hit ->
+            runCatchingCancellable {
+                marmotIo {
+                    if (isCurrentRefresh(owner)) refreshProfile(id, fallback.extra)
+                    if (isCurrentRefresh(owner)) userProfile(id) else null
+                }
+            }.getOrNull() ?: hit
+        }
+    currentCoroutineContext().ensureActive()
+    // From here refreshProfile's finally block owns release, even if publication is cancelled.
+    pending.remove(id)
+    refreshProfile(id, owner, result)
+}
+
+/** Leave failures and missing profiles for the original bounded single-profile lookup. */
 private suspend fun AppProfilePresentations.requestRosterPage(
     account: String,
     owner: ProfileRefreshOwner,
@@ -100,27 +123,25 @@ private suspend fun AppProfilePresentations.requestRosterPage(
     }.getOrDefault(RosterPage())
 
 /**
- * The batch may return an old cached row, even for a relay miss. Only a changed projection proves fresh
- * data. Account read-only relays outside the shared routes can have a newer event even for a cold hit.
- * Visit them separately under the existing fanout limit and read the winning profile.
+ * MDK returns the winning cached projection. An unchanged profile is still usable after the shared
+ * lookup, so never query those relays again just because the profile matches the previous value.
  */
 private suspend fun MarmotInterface.rosterPage(
     account: String,
     ids: List<String>,
     current: () -> Boolean,
 ): RosterPage {
-    val before = cachedIdentityProjections(ids).byId()
     val shared = profileLookupRelays(MarmotClient.bootstrapRelays, emptyList()).toSet()
     val accountRoutes = if (current()) accountNip65Relays(account) else emptyList()
     val extra = profileLookupRelays(MarmotClient.bootstrapRelays, accountRoutes) - shared
     if (!current()) return RosterPage()
     val batch = refreshProfiles(account, ids).byId()
-    val fresh = mutableMapOf<String, UserProfileMetadataFfi>()
+    val resolved = mutableMapOf<String, UserProfileMetadataFfi>()
     for (id in ids) {
         val value = batch[id]?.profile ?: continue
-        if (id in before && before[id]?.profile != value) fresh[id] = value
+        resolved[id] = value
     }
-    return RosterPage(fresh, extra)
+    return RosterPage(resolved, extra)
 }
 
 /** Never pair a skewed, invalid or truncated projection with a different roster member by position. */

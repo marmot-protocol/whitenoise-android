@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.requestRosterProfiles
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Stable
@@ -35,12 +36,12 @@ internal fun rememberConversationMentionPickerState(
     requestProfiles: Boolean = true,
 ): ConversationMentionPickerState {
     val enabled = !controller.isDm
-    LaunchedEffect(controller, appState, enabled, requestProfiles) {
+    LaunchedEffect(controller, appState, appState.activeAccountRef, enabled, requestProfiles) {
         if (!enabled || !requestProfiles) return@LaunchedEffect
         snapshotFlow { controller.members.map { it.memberIdHex } }
             .distinctUntilChanged()
             .collect { memberIds ->
-                if (memberIds.isNotEmpty()) appState.requestProfiles(memberIds)
+                appState.requestRosterProfiles(controller.conversationAccountRef, memberIds)
             }
     }
     val candidatesState =
