@@ -16,6 +16,8 @@ import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
@@ -26,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Typing in search compares each query with titles and previews that were prepared once. */
 @RunWith(RobolectricTestRunner::class)
@@ -101,8 +104,40 @@ class ChatListWindowSearchTest {
         composeRule.runOnIdle { profiles += 1 }
         await("a profile change can rename a chat") { chats.walks == 2 }
 
+        composeRule.runOnIdle { filters = GlobalSearchState(chatTypeFilters = setOf(GlobalSearchChatType.GROUPS)) }
+        await("a new filter prepares the chats it leaves") { chats.walks == 3 && complete == listOf("02") }
+
         composeRule.runOnIdle { filters = GlobalSearchState(chatTypeFilters = setOf(GlobalSearchChatType.DIRECT)) }
         await("no chat is direct") { complete == emptyList<String>() }
+    }
+
+    /** A contact name whose lookup failed is asked for again while typing, once its cooldown is over. */
+    @Test
+    fun typingAsksAgainForAContactNameThatFailedToLoad() {
+        var name: String? = null
+        val asked = AtomicInteger()
+        val appState =
+            WhiteNoiseAppState(
+                context = ApplicationProvider.getApplicationContext<Context>(),
+                draftStore = DraftStore(NoOpDraftPersistence),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = null,
+                profileReader = { null },
+                profileDisplayNameReader = { name },
+                profileRefreshRequest = { asked.incrementAndGet() },
+            )
+        chats = CountedChats(listOf(chat("01", "Marmot club"), unnamedDirectChat("03")))
+        showAccountWide(appState)
+        typeAccountWide("mar", expected = listOf("01"))
+        await("the first lookup fails") { cooldowns(appState).containsKey(PEER) }
+        typeAccountWide("al", expected = emptyList())
+        assertEquals("a cooling name is left alone", 1, asked.get())
+
+        name = "Alice"
+        cooldowns(appState).clear()
+        typeAccountWide("ali", expected = listOf("03"))
+        assertEquals(2, asked.get())
     }
 
     /** Clearing the field takes the scope away; typing again finds the same chats already prepared. */
@@ -165,8 +200,7 @@ class ChatListWindowSearchTest {
     }
 
     /** Composes the account-wide search over [chats] with the current [query] and [filters]. */
-    private fun showAccountWide() {
-        val appState = appState()
+    private fun showAccountWide(appState: WhiteNoiseAppState = appState()) {
         val fence =
             GlobalSearchScopeFence(
                 controller =
@@ -196,7 +230,7 @@ class ChatListWindowSearchTest {
                     rawQuery = query,
                     normalizedQuery = localeInvariantFold(query),
                     titleCopy = titleCopy,
-                    profileRevision = profiles,
+                    profileRevision = profiles to appState.profileRevisionForCompose,
                     messageOnly = false,
                     searchActive = false,
                 )?.groups?.let { groups -> groups.indices.map { groups[it].group.groupIdHex } }
@@ -254,6 +288,25 @@ class ChatListWindowSearchTest {
         projection = StateRecords.chatListRow(groupIdHex = id, title = name, groupName = name),
     )
 
+    /** A chat with one other person, which is named after [PEER]. */
+    private fun unnamedDirectChat(id: String) =
+        ChatListItem(
+            group = StateRecords.groupRecord(groupIdHex = id, nostrGroupIdHex = id, name = ""),
+            latest = null,
+            otherMemberAccount = PEER,
+            memberCount = 2,
+            memberSnapshot = null,
+        )
+
+    /** The names that wait before they are asked for again, and until when. */
+    private fun cooldowns(appState: WhiteNoiseAppState): MutableMap<*, *> {
+        fun Any.field(name: String): Any {
+            val field = javaClass.getDeclaredField(name)
+            return requireNotNull(field.apply { isAccessible = true }.get(this))
+        }
+        return appState.field("profiles").field("profileRefreshGate").field("retryAfterMillis") as MutableMap<*, *>
+    }
+
     /** Counts how often the whole list is walked, which only preparing the titles and previews does. */
     private class CountedChats(
         private val items: List<ChatListItem>,
@@ -275,6 +328,7 @@ class ChatListWindowSearchTest {
     private companion object {
         const val WAIT_STEPS = 500
         const val WAIT_STEP_MS = 10L
+        val PEER = "b".repeat(64)
         val TITLE_COPY = GroupTitleCopy("", { "" }, "Group")
     }
 }

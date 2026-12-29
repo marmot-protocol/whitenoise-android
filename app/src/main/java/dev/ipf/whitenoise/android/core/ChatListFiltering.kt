@@ -161,6 +161,9 @@ internal fun projectChatListSearchSections(
  * The chats one search looks through and the text a query compares for each: its shown title, last message and
  * description. Preparing that text costs far more than matching a query, so a caller keeps the index while the user
  * types and replaces it when the chats, profiles or language change. An empty query never asks for the text.
+ *
+ * A chat named after a person whose name is not known yet keeps a stand-in title. Each query asks for such names again,
+ * within the profile cooldown, and a name that arrives changes the profiles and so replaces the index.
  */
 internal class ChatListSearchIndex(
     chats: () -> List<ChatListItem>,
@@ -170,17 +173,33 @@ internal class ChatListSearchIndex(
 ) {
     val source: List<ChatListItem> by lazy(initializer = chats)
 
-    val candidates: List<ChatListSearchCandidate<ChatListItem>> by lazy {
+    /** The people that chats without a title of their own are named after. */
+    private val namesakes = mutableSetOf<String>()
+
+    private val prepared: List<ChatListSearchCandidate<ChatListItem>> by lazy {
         source.map { item ->
             ChatListSearchCandidate(
                 value = item,
                 groupIdHex = item.group.groupIdHex,
                 nostrGroupIdHex = item.group.nostrGroupIdHex,
-                displayTitle = chatListItemDisplayTitle(item, appState, titleCopy),
+                displayTitle = chatListItemTitle(item, appState::contactNickname, ::namesakeTitle, titleCopy),
                 previewText = item.projectedPreviewText(copy = messageCopy, empty = ""),
                 description = item.group.description,
             )
         }
+    }
+
+    /** The prepared chats for one more query, after asking again for the names still missing. */
+    fun candidates(): List<ChatListSearchCandidate<ChatListItem>> {
+        val chats = prepared
+        namesakes.forEach(appState::chatMemberTitle)
+        return chats
+    }
+
+    /** The name of [accountIdHex], kept as one to ask for again. */
+    private fun namesakeTitle(accountIdHex: String): String {
+        namesakes += accountIdHex
+        return appState.chatMemberTitle(accountIdHex)
     }
 }
 
@@ -204,7 +223,7 @@ internal fun projectChatListSearchSections(
     }
 
     return projectChatListSearchCandidates(
-        candidates = index.candidates,
+        candidates = index.candidates(),
         rawQuery = rawQuery,
         folderChatIds = folderChatIds,
         messageOnly = messageOnly,
