@@ -3145,7 +3145,10 @@ dev/ipf/whitenoise/android/ui/navigation/DictationFollowUpScreenshotTest	0.5
 dev/ipf/whitenoise/android/ui/navigation/DictationLauncherEntranceScreenshotTest	0.6
 dev/ipf/whitenoise/android/ui/navigation/DictationLauncherOriginTest	0.1
 dev/ipf/whitenoise/android/ui/navigation/DictationRecoveryHandoffExitScreenshotTest	0.1
-dev/ipf/whitenoise/android/ui/navigation/DictationReturnNoticeCoverageTest	317.6
+dev/ipf/whitenoise/android/ui/navigation/DictationReturnNoticeCoverCloseCoverageTest	79.9
+dev/ipf/whitenoise/android/ui/navigation/DictationReturnNoticeCoverLeaveCoverageTest	68.3
+dev/ipf/whitenoise/android/ui/navigation/DictationReturnNoticeCoverageTest	86.3
+dev/ipf/whitenoise/android/ui/navigation/DictationReturnNoticeRoutingCoverageTest	83.2
 dev/ipf/whitenoise/android/ui/navigation/DictationShellAnnouncementTest	1.2
 dev/ipf/whitenoise/android/ui/navigation/FlipToShowQrNavigationTest	1.4
 dev/ipf/whitenoise/android/ui/navigation/FloatingControlDiscTest	0.2
