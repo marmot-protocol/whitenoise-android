@@ -125,12 +125,19 @@ internal object MarmotTransferIsolationScanner {
         return callPattern.containsMatchIn(withoutTransfers)
     }
 
-    /** Removes every `[dispatchName](...) { ... }` block body from [source] so nested transfer hops stay allowed. */
+    /** Match both trailing lambdas and inline arguments, including a trace label or a named block. */
+    private fun dispatchLambda(name: String): Regex {
+        val trailing = """\([^)]*\)"""
+        val inlineArgument = """\((?:[^(){}]*,)?\s*(?:\w+\s*=)?"""
+        return Regex("""\b${Regex.escape(name)}(?:\s*(?:$trailing|$inlineArgument))?\s*\{""")
+    }
+
+    /** Skip nested transfer lambdas using the same call shapes that the IO scanner recognizes. */
     private fun removeCallBlocks(
         source: String,
         dispatchName: String,
     ): String {
-        val pattern = Regex("""\b${Regex.escape(dispatchName)}(?:\s*\([^)]*\))?\s*\{""")
+        val pattern = dispatchLambda(dispatchName)
         val out = StringBuilder(source.length)
         var cursor = 0
         for (match in pattern.findAll(source)) {
@@ -143,12 +150,12 @@ internal object MarmotTransferIsolationScanner {
         return out.toString()
     }
 
-    /** Extracts `(lineNumber, blockBody)` for every `[dispatchName] { ... }` or `[dispatchName](...) { ... }` call. */
+    /** Extracts `(lineNumber, blockBody)` for each [dispatchName] lambda. */
     private fun extractCallBlocks(
         source: String,
         dispatchName: String,
     ): List<Pair<Int, String>> {
-        val pattern = Regex("""\b${Regex.escape(dispatchName)}(?:\s*\([^)]*\))?\s*\{""")
+        val pattern = dispatchLambda(dispatchName)
         return pattern
             .findAll(source)
             .map { match ->
