@@ -1,15 +1,27 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Exercises the actual AndroidView boundary; Chromium networking still requires device evidence. */
 @RunWith(RobolectricTestRunner::class)
@@ -90,6 +103,46 @@ class LocalHtmlViewTest {
         }
         compose.waitForIdle()
         compose.runOnIdle { assertTrue(shadowOf(browser).wasDestroyCalled()) }
+    }
+
+    /** Chromium can paint past the WebView until its first full frame, the controls above must stay visible. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pagePaintStaysInsideItsBounds() {
+        val document = runBlocking { LocalHtmlPolicy.sanitize("<p>Short page</p>") }
+        var root: View? = null
+        compose.setContent {
+            val view = LocalView.current
+            SideEffect { root = view }
+            Column(Modifier.size(100.dp)) {
+                Spacer(Modifier.size(100.dp, 40.dp).background(Color.Blue))
+                LocalHtmlView(document, Modifier.size(100.dp, 60.dp), onLink = {}, onUnavailable = {})
+            }
+        }
+        compose.runOnIdle {
+            val host = checkNotNull(root)
+            checkNotNull(findBrowser(host)).foreground = OverflowingPaint
+            val image = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
+            host.draw(Canvas(image))
+            val density = host.resources.displayMetrics.density
+            assertEquals(android.graphics.Color.BLUE, image.getPixel((50 * density).toInt(), (20 * density).toInt()))
+            assertEquals(android.graphics.Color.RED, image.getPixel((50 * density).toInt(), (70 * density).toInt()))
+        }
+    }
+
+    /** Fills everything the canvas allows, as a WebView does before its first full frame. */
+    private object OverflowingPaint : Drawable() {
+        /** Paints the whole clip, not only the drawable's bounds. */
+        override fun draw(canvas: Canvas) = canvas.drawColor(android.graphics.Color.RED)
+
+        /** Unused, the paint is always opaque. */
+        override fun setAlpha(alpha: Int) = Unit
+
+        /** Unused, the test compares one exact colour. */
+        override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.OPAQUE
     }
 
     private fun findBrowser(view: View): WebView? {

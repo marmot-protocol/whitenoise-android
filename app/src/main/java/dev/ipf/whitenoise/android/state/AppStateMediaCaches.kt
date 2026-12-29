@@ -12,6 +12,10 @@ import dev.ipf.whitenoise.android.media.PersistentDisplayThumbnails
 import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import java.io.File
 
+// Before #2715 this disk cache also held received bytes without a verdict. Reuse only current local
+// uploads. Old envelopes stay in the same index for expiry by ciphertext tag, LRU and account wipes.
+internal const val LOCAL_UPLOAD_CACHE_NAMESPACE = "local-upload-v2:"
+
 /**
  * Persistent encrypted originals survive process restart behind the in-memory plaintext tier.
  * Their private cache directory is excluded from backups and can be trimmed by Android.
@@ -23,9 +27,7 @@ internal fun createOriginalMediaCache(
 ): DiskByteCache =
     DiskByteCache(
         cacheDir = File(context.cacheDir, MediaCacheDirs.ORIGINALS),
-        // Before #2715 this disk cache also held received bytes without a verdict. Reuse only current local
-        // uploads. Old envelopes stay in the same index for expiry by ciphertext tag, LRU and account wipes.
-        entryNamespace = "local-upload-v2:",
+        entryNamespace = LOCAL_UPLOAD_CACHE_NAMESPACE,
         maxBytes = DISK_MEDIA_CACHE_MAX_BYTES,
         maxEntryBytes = DISK_MEDIA_CACHE_MAX_ENTRY_BYTES,
         maxInMemoryEntryBytes = MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES,

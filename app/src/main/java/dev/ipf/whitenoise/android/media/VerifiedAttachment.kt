@@ -95,12 +95,34 @@ internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolea
 }
 
 /**
+ * Whether the in-app text and HTML readers may show these bytes. MDK marks HTML and scripts as running code because
+ * another app could run them. These readers never do, so verified plain text still reaches them. Every other preview,
+ * opening it in another app and forwarding it stay refused.
+ */
+internal val AttachmentVerificationFfi.permitsInertReading: Boolean
+    get() =
+        permitsPreview("text/plain") ||
+            (
+                declaredMatch == AttachmentDeclaredMatchFfi.MATCHES &&
+                    kind == AttachmentKindFfi.PLAIN_TEXT &&
+                    openClass == AttachmentOpenClassFfi.RUNS_CODE
+            )
+
+/**
  * NativeAttachmentLocalAccess rejects absent verification before creating any readable lease. Only pending
  * local sends and this device's own upload cache lack a verdict. The caller owns the source even on refusal.
  */
 internal fun AttachmentPlaintext.requirePreview(mediaType: String) {
-    if (verification?.permitsPreview(mediaType) == false) throw IOException("attachment preview type unavailable")
+    if (verification?.permitsPreview(mediaType) == false) throw AttachmentPreviewRefusedException()
 }
+
+/** [requirePreview] for the in-app text and HTML readers, the only callers that may show text another app could run. */
+internal fun AttachmentPlaintext.requireInertReading() {
+    if (verification?.permitsInertReading == false) throw AttachmentPreviewRefusedException()
+}
+
+/** The verified bytes are not what the reader asked for. Reading them again cannot change that. */
+internal class AttachmentPreviewRefusedException : IOException("attachment preview type unavailable")
 
 /** A mismatched payload must never leave with the original sender's name and claimed type. */
 internal fun AttachmentVerificationFfi.requireForwardable() {
