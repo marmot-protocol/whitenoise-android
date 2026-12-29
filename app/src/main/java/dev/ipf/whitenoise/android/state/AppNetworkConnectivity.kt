@@ -376,7 +376,7 @@ internal class AppNetworkConnectivity(
                     when (intent?.action) {
                         PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED ->
                             if (context.getSystemService(PowerManager::class.java)?.isDeviceIdleMode == false) {
-                                host.requestNetworkPermissionRefresh()
+                                host.onDeviceIdleExit()
                             }
                         Intent.ACTION_BATTERY_LOW -> noteBatteryLow(true)
                         Intent.ACTION_BATTERY_OKAY -> noteBatteryLow(false)

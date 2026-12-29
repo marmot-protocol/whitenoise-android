@@ -761,7 +761,7 @@ internal fun WhiteNoiseAppState.scheduleNotificationEnrichment(
 
 /** Runs receipt scheduling beside the first post, so queueing media never delays the notification. */
 private fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloadMaintenance(update: NotificationUpdateFfi) {
-    notificationScope.launch(notificationDispatcher) {
+    downloads.receiptDownloads.scheduleLookup(notificationScope, notificationDispatcher) {
         scheduleIncomingAttachmentDownloads(update)
     }
 }

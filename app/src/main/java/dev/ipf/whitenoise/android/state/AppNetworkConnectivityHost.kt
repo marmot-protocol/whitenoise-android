@@ -19,6 +19,9 @@ internal interface AppNetworkConnectivityHost {
     /** Triggers a refresh of attachment/network permissions after connectivity changes. */
     fun requestNetworkPermissionRefresh()
 
+    /** A maintenance window can open without changing the current route or its permission. */
+    fun onDeviceIdleExit() = requestNetworkPermissionRefresh()
+
     /**
      * Prompts MDK to wake disconnected relays out of adaptive backoff on foreground route edges
      * without waiting for OS captive-portal validation. Must enqueue work without blocking.
@@ -46,6 +49,12 @@ internal fun WhiteNoiseAppState.createNetworkConnectivityHost(): AppNetworkConne
         /** Forwards network-permission refreshes to [attachmentPermissionRefresh]. */
         override fun requestNetworkPermissionRefresh() {
             attachmentPermissionRefresh.requestNetworkPermissionRefresh()
+        }
+
+        /** Retry existing receipts even if the unchanged route deduplicates the permission refresh. */
+        override fun onDeviceIdleExit() {
+            requestNetworkPermissionRefresh()
+            resumeWaitingReceipts(accounts.filterNot { it.signedOut }.map { it.label })
         }
 
         /** Enqueues a non-blocking MDK connectivity wake for disconnected relays while foregrounded. */

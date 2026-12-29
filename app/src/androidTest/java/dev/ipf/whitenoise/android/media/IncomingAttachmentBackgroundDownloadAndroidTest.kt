@@ -177,7 +177,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             setPolicy(BackgroundReceiptPolicyCase.Initial, receiver, MediaAutoDownloadType.entries.toSet())
             ActivityScenario.launch(ComponentActivity::class.java).use {
                 stopActivities()
-                val background = measureReceiptUnderPressure(context) { backgroundAlbum(sender, receiver, group) }
+                val background = backgroundAlbum(sender, receiver, group)
                 val returned = returnWithoutFetching(background)
                 reportBoundary(ReceiptBoundary.RETURN_LOCAL_COMPLETE)
                 stopActivities()
@@ -240,7 +240,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         reportBoundary(ReceiptBoundary.BACKGROUND_SEND)
         val sent = send(sender, group, attachments)
         reportBoundary(ReceiptBoundary.BACKGROUND_SENT)
-        val album = project(receiver, group, sent)
+        val album = measureReceiptUnderPressure(context) { project(receiver, group, sent) }
         reportBoundary(ReceiptBoundary.BACKGROUND_PROJECTED)
         awaitReady(receiver, group, album)
         reportBoundary(ReceiptBoundary.BACKGROUND_READY)

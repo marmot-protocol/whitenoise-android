@@ -38,11 +38,12 @@ internal suspend fun <T> measureReceiptUnderPressure(
             try {
                 shell("dumpsys deviceidle force-idle")
                 check(power.isDeviceIdleMode)
+                val received = receive()
                 shell("dumpsys deviceidle step deep")
                 withTimeout(5_000L) {
                     while (power.isDeviceIdleMode) delay(50L)
                 }
-                receive()
+                received
             } finally {
                 shell("dumpsys deviceidle unforce")
             }

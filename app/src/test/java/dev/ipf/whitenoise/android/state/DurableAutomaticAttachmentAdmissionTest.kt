@@ -2,7 +2,10 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
@@ -10,6 +13,7 @@ import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -461,6 +465,68 @@ class DurableAutomaticAttachmentAdmissionTest {
             assertTrue(download.await())
             assertEquals(0, fixture.automaticDemands.get())
             assertEquals(1, fixture.explicitDemands.get())
+        }
+
+    /** A drain that beats source resolution still shares one deadline with the eventual transfer. */
+    @Test
+    fun slowLookupAndAcquisitionShareOnePushWindow() =
+        runTest(dispatcher) {
+            val receipts = ReceiptAttachmentDownloads(this)
+            val lookup = CompletableDeferred<Unit>()
+            val acquired = CompletableDeferred<Unit>()
+            receipts.scheduleLookup(this, dispatcher) {
+                lookup.await()
+                receipts.start(qualifiedRequest(0)) { acquired.await() }
+            }
+            val lease = async { receipts.awaitPushShare() }
+            runCurrent()
+            assertFalse(lease.isCompleted)
+            advanceTimeBy(1_000L)
+            receipts.cancelAll()
+            lookup.complete(Unit)
+            runCurrent()
+            assertFalse(lease.isCompleted)
+            advanceTimeBy(2_001L)
+            assertTrue(lease.isCompleted)
+            assertFalse(acquired.isCancelled)
+            acquired.complete(Unit)
+        }
+
+    /** Exiting Doze can leave the route and its applied native approval unchanged. */
+    @Test
+    fun idleExitResumesAQueuedReceiptEvenWhenRefreshIsDeduplicated() =
+        runTest(dispatcher) {
+            setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
+            val state = fixture.state
+            requestNetworkRefresh()
+            advanceUntilIdle()
+            assertEquals(1, fixture.permissionBegins.get())
+            WorkManagerTestInitHelper.initializeTestWorkManager(state.appContext)
+            val waits = AutomaticAttachmentNetworkWaits(VolatileAttachmentInstallerHandoffRecordStore())
+            AutomaticAttachmentNetworkWaits.installForTest(waits)
+            try {
+                val request = qualifiedRequest(0)
+                val work =
+                    AttachmentDownloadWorker.buildRequest(
+                        request,
+                        AttachmentDownloadPriority.Automatic,
+                        networkType = NetworkType.UNMETERED,
+                    )
+                waits.record(request, MediaAutoDownloadType.Image, NetworkType.UNMETERED)
+                WorkManager
+                    .getInstance(state.appContext)
+                    .enqueueUniqueWork(attachmentDownloadWorkName(request), ExistingWorkPolicy.KEEP, work)
+                    .result
+                    .get()
+                assertEquals(0, fixture.automaticDemands.get())
+                state.createNetworkConnectivityHost().onDeviceIdleExit()
+                fixture.entered.receive().succeed(PAYLOAD)
+                state.downloads.receiptDownloads.awaitPushShare()
+                assertEquals(1, fixture.automaticDemands.get())
+                assertEquals(1, fixture.permissionBegins.get())
+            } finally {
+                AutomaticAttachmentNetworkWaits.installForTest(null)
+            }
         }
 
     /** A cold receipt waits for native approval and shares the acquisition with a stoppable worker. */

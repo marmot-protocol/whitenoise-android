@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,20 @@ internal class ReceiptAttachmentDownloads(
     private val scope: CoroutineScope,
 ) {
     private val jobs = ConcurrentHashMap<AttachmentTransferRequest, Job>()
+
+    private val lookups = ConcurrentHashMap.newKeySet<Job>()
+
+    /** Register before dispatch so a push drain sees even a lookup that has not started running yet. */
+    fun scheduleLookup(
+        owner: CoroutineScope,
+        dispatcher: CoroutineDispatcher,
+        lookup: suspend () -> Unit,
+    ) {
+        val job = owner.launch(dispatcher, start = CoroutineStart.LAZY) { lookup() }
+        lookups.add(job)
+        job.invokeOnCompletion { lookups.remove(job) }
+        job.start()
+    }
 
     /** At most one watcher per slot. Overflow retains its already queued durable fallback. */
     fun start(
@@ -57,12 +72,18 @@ internal class ReceiptAttachmentDownloads(
 
     /** Share the existing push lease across the whole batch, never one timeout per item. */
     suspend fun awaitPushShare() {
-        val batch = jobs.values.toList()
-        withTimeoutOrNull(PUSH_MEDIA_SHARE_MS) { batch.joinAll() }
+        withTimeoutOrNull(PUSH_MEDIA_SHARE_MS) {
+            lookups.toTypedArray().asList().joinAll()
+            jobs.values
+                .toTypedArray()
+                .asList()
+                .joinAll()
+        }
     }
 
     /** A retired account or runtime must not wake an old permission waiter. */
     fun cancelAll() {
+        // Notification lookups belong to their own scope and can target another signed-in account.
         val pending = synchronized(jobs) { jobs.values.toList().also { jobs.clear() } }
         pending.forEach { it.cancel() }
     }
