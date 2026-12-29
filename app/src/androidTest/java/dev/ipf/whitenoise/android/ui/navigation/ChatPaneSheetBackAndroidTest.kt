@@ -2,10 +2,13 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -66,13 +69,13 @@ class ChatPaneSheetBackAndroidTest {
         assertClosedOverThePane()
     }
 
-    /** Back goes from a full-screen dialog's second step to its first, and the next Back closes the dialog. */
+    /** Back goes one step back in an edge-to-edge dialog like New group's, and the next Back closes the dialog. */
     @Test
     fun systemBackInAPanesFullScreenDialogGoesBackOneStepThenCloses() {
         render {
-            Dialog({ open.value = false }, DialogProperties(usePlatformDefaultWidth = false)) {
+            Dialog({ open.value = false }, FULL_SCREEN) {
                 BackHandler(secondStep.value) { secondStep.value = false }
-                Text(if (secondStep.value) SECOND_STEP else FIRST_STEP)
+                Box(Modifier.fillMaxSize()) { Text(if (secondStep.value) SECOND_STEP else FIRST_STEP) }
             }
         }
         awaitShown(SECOND_STEP)
@@ -121,6 +124,8 @@ class ChatPaneSheetBackAndroidTest {
     private fun count(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
 
     private companion object {
+        /** The window settings New message and New group open with. */
+        val FULL_SCREEN = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         const val PANE = "Pane"
         const val TITLE = "Details"
         const val FIRST_STEP = "First step"

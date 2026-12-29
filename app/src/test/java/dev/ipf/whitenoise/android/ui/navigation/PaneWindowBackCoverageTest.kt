@@ -6,6 +6,8 @@ import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,13 +63,13 @@ class PaneWindowBackCoverageTest {
             Surface("inner") { AgentActivitySheet("Log", { backs += "closed" }, { backs += "inner" }) { Text("Log") } },
         )
 
-    /** A step inside a full-screen dialog goes back before the dialog closes. */
+    /** A step inside an edge-to-edge dialog, as New group opens, goes back before the dialog closes. */
     @Test fun aHandlerInAFullScreenDialogRunsBeforeTheDialogCloses() =
         inEachPane(
             Surface("inner") {
-                Dialog({ backs += "closed" }, DialogProperties(usePlatformDefaultWidth = false)) {
+                Dialog({ backs += "closed" }, FULL_SCREEN) {
                     BackHandler { backs += "inner" }
-                    Text("Dialog")
+                    Box(Modifier.fillMaxSize()) { Text("Dialog") }
                 }
             },
         )
@@ -262,6 +264,9 @@ class PaneWindowBackCoverageTest {
     private fun backEvent(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
 
     private companion object {
+        /** The window settings New message and New group open with. */
+        val FULL_SCREEN = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+
         /** An owner given to everything below it, however the call is spaced or wrapped. */
         val PROVIDED_OWNER = Regex("""LocalNavigationEventDispatcherOwner\s*\.?\s*provides""")
     }
