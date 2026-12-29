@@ -202,32 +202,37 @@ class MessageMultiSelectCoverageTest {
         val actionMenu = source("messages/MessageBubbleActionMenu.kt").replace(Regex("\\s+"), " ")
         val source = source("messages/MessageBubble.kt").replace(Regex("\\s+"), " ")
         val pressState = source("messages/MessageBubbleState.kt").replace(Regex("\\s+"), " ")
+        val childLongPress =
+            source.substringAfter("val onChildLongPress = ", "").substringBefore("val bodyTextToRender")
 
         assertTrue(actionMenu.contains("expanded = isActionMenuOpen && !selectionMode && !textSelectionMode"))
         assertTrue(
-            source.contains(
+            childLongPress.contains(
                 "remember( textSelectionMode, selectionMode, displayedBody, " +
                     "record.contentTokens.truncated, onActionMenuOpenChange, )",
             ),
         )
         assertTrue(
-            source.contains(
-                "if (!selectionMode && !textSelectionMode) { " +
-                    "pressState.anchorMenuToMessage() " +
-                    "onActionMenuOpenChange(true)",
+            childLongPress.contains(
+                "if (!selectionMode && !textSelectionMode && !pressState.mousePrimaryHold.interrupted) { " +
+                    "pressState.openAnchoredMenu(onActionMenuOpenChange)",
             ),
         )
+        assertTrue(source.contains("onLongClick = { if (!deleted) onChildLongPress() }"))
+        assertTrue(source.contains("onMediaLongPress = onChildLongPress,"))
+        assertTrue(source.contains("val rowMerged = !selectionMode && !textSelectionMode"))
         assertTrue(
+            "The secondary click opener must use the current row and conversation selection gates",
             source.contains(
-                "if (!deleted && !selectionMode && !textSelectionMode) { " +
-                    "pressState.anchorMenuToMessage() " +
-                    "onActionMenuOpenChange(true)",
+                "onSecondaryClick = { pressState.openAnchoredMenu(onActionMenuOpenChange) }, " +
+                    "acceptsSecondaryClick = { rowMerged && acceptsSecondaryClick() }",
             ),
         )
         assertTrue(
             pressState.contains(
-                "fun anchorMenuToMessage() { longPressWindowPosition = null selectionSeedVisibleOffset = null " +
-                    "actionMenuAnchorBounds = messageBoundsInWindow() }",
+                "fun openAnchoredMenu(onOpenChange: (Boolean) -> Unit) { longPressWindowPosition = null " +
+                    "selectionSeedVisibleOffset = null actionMenuAnchorBounds = messageBoundsInWindow() " +
+                    "onOpenChange(true) }",
             ),
         )
     }

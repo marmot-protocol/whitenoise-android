@@ -23,6 +23,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.common.isSecondaryMousePress
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 
 internal const val VOICE_CARD_TAG = "voice-attachment-card"
@@ -342,6 +343,7 @@ internal fun Modifier.voiceSeekGesture(
         pointerInput(mirrorRtl) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                if (down.isConsumed && currentEvent.isSecondaryMousePress(down)) return@awaitEachGesture
                 down.consume()
                 val width = widthPx()
                 if (width <= 0f) return@awaitEachGesture
