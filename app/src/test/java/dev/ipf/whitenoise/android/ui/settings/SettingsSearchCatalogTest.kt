@@ -319,8 +319,14 @@ class SettingsSearchCatalogTest {
         assertEquals("search.AiAgents.6", reviewKey.itemKey)
         assertEquals("review_agent_key", reviewKey.rowKey)
         // The review row is delegated: item 6 must call its helper, and the helper alone must declare the row.
-        assertTrue("helper called in item 6", itemBlock(source, "search.AiAgents.6").contains("reviewAgentKeyRow("))
-        assertTrue("review row in helper", helperBlock(source, "reviewAgentKeyRow").contains("\"review_agent_key\""))
+        assertTrue(
+            "helper called in item 6",
+            Regex("""(?m)^\s*reviewAgentKeyRow\(""").containsMatchIn(itemBlock(source, "search.AiAgents.6")),
+        )
+        assertTrue(
+            "review row in helper",
+            rowDeclaredIn(helperBlock(source, "reviewAgentKeyRow"), "review_agent_key"),
+        )
         val copyMyKey = byId.getValue("AiAgents.public_key")
         assertEquals(R.string.ai_agents_copy_my_public_key, copyMyKey.titleRes)
         assertEquals("search.AiAgents.7", copyMyKey.itemKey)
