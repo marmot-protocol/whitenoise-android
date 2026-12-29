@@ -933,14 +933,14 @@ class AndroidCiGateTest(unittest.TestCase):
                     step,
                 )
             elif step in self.build_contracts:
-                # Single phase writer (tooling, non-schedule) prevents tooling+baseline ReserveCacheError races.
+                # Single phase writer (tooling, non-schedule) prevents tooling+contracts+baseline ReserveCacheError races.
                 self.assertIn(
                     "cache-read-only: ${{ matrix.phase != 'tooling' || github.event_name == 'schedule' || ("
                     + shared
                     + ') }}',
                     step,
                 )
-                # Negative Gradle fixture builds in tooling must not disable Gradle User Home cache cleanup.
+                # Intentional negative Gradle fixtures now run in read-only contracts; keep always-on cache cleanup.
                 self.assertIn('cache-cleanup: always\n', step)
             else:
                 # Both lint flavors write their per-flavor matrix cache on shared-branch pushes; schedule stays read-only.

@@ -146,8 +146,9 @@ and use candidate rejection, followed by independent selected-version checks.
 A range containing only affected versions fails rather than silently escaping
 the requested range.
 
-The graph-only fixture runs in the existing tooling job using a temporary local
-Maven repository and no app compilation. It checks exact lower/newer requests,
+The graph-only fixture runs in the `Build contracts (contracts)` job using a
+temporary local Maven repository and no app compilation (the separate dependency
+submission graph qualification stays in `Build contracts (tooling)`). It checks exact lower/newer requests,
 dynamic selectors, affected-only range rejection, plugin/project report coverage
 and external artifacts alongside ambiguous project artifact variants.
 The DOCTYPE fixture resolves its JAR using artifact-only metadata so it exercises
