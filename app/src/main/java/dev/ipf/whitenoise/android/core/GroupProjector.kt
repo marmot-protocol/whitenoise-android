@@ -360,16 +360,14 @@ object GroupProjector {
 
     /** One display/action row per proven identity; blank identities remain distinct. */
     fun identityDistinctMembers(members: List<AppGroupMemberRecordFfi>): List<AppGroupMemberRecordFfi> {
-        val identityIndexes = HashMap<String, Int>()
+        val memberIndexes = HashMap<String, Int>()
+        val accountIndexes = HashMap<String, Int>()
         val distinct = ArrayList<AppGroupMemberRecordFfi>(members.size)
         members.forEach { member ->
-            val identity =
-                member.memberIdHex
-                    .takeIf { it.isNotBlank() }
-                    ?.let { "member:${it.lowercase()}" }
-                    ?: member.account
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { "account:${it.lowercase()}" }
+            val memberId = member.memberIdHex.takeIf { it.isNotBlank() }
+            // A member ID and an account label with the same text are different identities, so each has its own index.
+            val identityIndexes = if (memberId != null) memberIndexes else accountIndexes
+            val identity = (memberId ?: member.account?.takeIf { it.isNotBlank() })?.lowercase()
             val existingIndex = identity?.let(identityIndexes::get)
             if (existingIndex == null) {
                 if (identity != null) identityIndexes[identity] = distinct.size

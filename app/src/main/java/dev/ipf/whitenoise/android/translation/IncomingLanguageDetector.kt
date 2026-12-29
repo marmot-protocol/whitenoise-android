@@ -96,12 +96,15 @@ internal class IncomingLanguageDetector(
         private const val PROFILE_LENGTH = 300
         private const val MIN_SIMILARITY = 0.24
         private const val GAP_FLOOR = 0.015
-        private val IncomingLinks =
+
+        // Compiled by the first detection, in the background, and not when a chat takes the shared detector.
+        private val IncomingLinks by lazy {
             Regex(
                 """(?i)\b(?:(?:https?://|www\.|nostr:)\S+""" +
                     """|[\p{L}\p{N}.-]+\.[a-z]{2,24}(?:/\S*)?)""",
             )
-        private val NonLetters = Regex("[^\\p{L}\\p{M}]+")
+        }
+        private val NonLetters by lazy { Regex("[^\\p{L}\\p{M}]+") }
         private val KanaScripts = setOf(UnicodeScript.HIRAGANA, UnicodeScript.KATAKANA)
         private val JapaneseScripts = KanaScripts + UnicodeScript.HAN
         private val ScriptLanguages =
