@@ -119,7 +119,7 @@ internal fun StickerSheet(
                         library = library,
                         cache = cache,
                         authorName = appState.networkDisplayName(current.pack.authorPubkeyHex),
-                        onOpenAuthor = stickerPackAuthorOpener(controller, current.pack, terminal, onDismiss),
+                        onOpenAuthor = packAuthorOpener(controller, current, terminal, onDismiss) { page === current },
                         onSend = send,
                         launchChange = appState::launchMutation,
                         onFailure = reportFailure,
@@ -145,16 +145,20 @@ private fun stickerFailureReporter(
         }
     }
 
-/** Opens the author of [pack] from its page. A lookup still running ends with that page, so Back drops it. */
+/**
+ * Opens the author of the pack on [detail]. A lookup still running ends with that page. [onPage] says at once
+ * whether Back has left it, before the page itself is gone.
+ */
 @Composable
-private fun stickerPackAuthorOpener(
+private fun packAuthorOpener(
     controller: ConversationController,
-    pack: StickerPackFfi,
+    detail: StickerSheetPage.Detail,
     terminal: dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion,
     onDismiss: () -> Unit,
+    onPage: () -> Boolean,
 ): () -> Unit {
     val scope = rememberCoroutineScope()
-    return { openStickerPackAuthor(controller, pack.authorPubkeyHex, scope, terminal, onDismiss) }
+    return { openStickerPackAuthor(controller, detail.pack.authorPubkeyHex, scope, terminal, onDismiss, onPage) }
 }
 
 /** Opens the sticker pack author's profile, resolving an uncached npub off-main before dismissing the sheet. */
@@ -164,6 +168,7 @@ private fun openStickerPackAuthor(
     scope: kotlinx.coroutines.CoroutineScope,
     terminal: dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion,
     onDismiss: () -> Unit,
+    onPage: () -> Boolean,
 ) {
     val appState = controller.appState
     val cached = appState.npubForDisplay(authorHex)
@@ -176,7 +181,7 @@ private fun openStickerPackAuthor(
     }
     scope.launch {
         val npub = appState.resolveNpubForDisplay(authorHex)
-        if (npub.isNotBlank() && terminal.acceptsInput) {
+        if (npub.isNotBlank() && terminal.acceptsPendingResult && onPage()) {
             terminal.close(npub) {
                 onDismiss()
                 controller.openingProfile { appState.presentProfile(it) }

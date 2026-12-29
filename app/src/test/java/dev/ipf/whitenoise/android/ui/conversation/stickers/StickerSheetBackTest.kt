@@ -6,12 +6,15 @@ import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import dev.ipf.marmotkit.StickerAssetFfi
 import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerPackFfi
@@ -19,10 +22,17 @@ import dev.ipf.whitenoise.android.state.ConversationActionFixtures.appState
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.controller
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.ui.navigation.TwoPaneChatFrame
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -64,19 +74,85 @@ class StickerSheetBackTest {
         awaitMain { !open }
     }
 
+    /** An author lookup that finishes while its pack is open closes the sheet and opens the author's profile. */
+    @Test
+    fun anAuthorLookupOpensTheProfileFromThePack() {
+        openPackPage()
+        val lookup = tapAuthor()
+
+        finish(lookup)
+
+        awaitMain { !open && state.pendingProfileNpub == AUTHOR_NPUB }
+    }
+
     /** An author lookup that finishes after Back neither closes the sheet nor opens the author's profile. */
     @Test
     fun backDropsAnAuthorLookupStillRunning() {
         openPackPage()
-        composeRule.onNodeWithTag(AUTHOR).performClick()
-        composeRule.waitForIdle()
+        val lookup = tapAuthor()
 
         pressBack()
         awaitMain { shows(BROWSER) && !shows(PACK) }
-        authorLookup.countDown()
-        awaitMain { state.npubForDisplay(AUTHOR_HEX) == AUTHOR_NPUB }
+        finish(lookup)
         composeRule.waitForIdle()
 
+        assertBrowserWithoutProfile()
+    }
+
+    /** Back also drops a lookup that finishes before the next frame takes the pack page away. */
+    @Test
+    fun backDropsAnAuthorLookupBeforeTheNextFrame() {
+        openPackPage()
+        val lookup = tapAuthor()
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.runOnUiThread { pressBackNow() }
+        finish(lookup)
+        composeRule.mainClock.scheduler.runCurrent()
+        assertTrue("the pack page is already gone", shows(PACK))
+        composeRule.mainClock.autoAdvance = true
+
+        awaitMain { shows(BROWSER) && !shows(PACK) }
+        assertBrowserWithoutProfile()
+    }
+
+    /** Closing the sheet drops a lookup that finishes while the sheet still slides away. */
+    @Test
+    fun closingDropsAnAuthorLookupWhileTheSheetHides() {
+        openPackPage()
+        val lookup = tapAuthor()
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule
+            .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        composeRule.mainClock.advanceTimeBy(HIDE_START_MS)
+        assertTrue("the sheet already closed", open)
+        finish(lookup)
+        composeRule.mainClock.scheduler.runCurrent()
+        assertTrue("the lookup closed the sheet", open)
+        composeRule.mainClock.autoAdvance = true
+
+        awaitMain { !open }
+        assertNull(state.pendingProfileNpub)
+    }
+
+    /** Taps the pack's author and joins the lookup that is now waiting. */
+    private fun tapAuthor(): Deferred<String> {
+        composeRule.onNodeWithTag(AUTHOR).performClick()
+        composeRule.waitForIdle()
+        return CoroutineScope(Dispatchers.Unconfined).async { state.resolveNpubForDisplay(AUTHOR_HEX) }
+    }
+
+    /** Lets the lookup finish. The sheet joined it before [lookup], so its own result is queued by now. */
+    private fun finish(lookup: Deferred<String>) {
+        assertTrue("the lookup was not waiting", lookup.isActive)
+        authorLookup.countDown()
+        assertEquals(AUTHOR_NPUB, runBlocking { withTimeout(WAIT_MS) { lookup.await() } })
+    }
+
+    /** The sheet is still open on the browser and no profile was asked for. */
+    private fun assertBrowserWithoutProfile() {
         assertTrue("the sheet closed", open)
         assertTrue("the browser is gone", shows(BROWSER))
         assertNull(state.pendingProfileNpub)
@@ -113,11 +189,11 @@ class StickerSheetBackTest {
     }
 
     /** Presses Back in the sheet's window, where the system sends it. */
+    private fun pressBack() = composeRule.runOnIdle { pressBackNow() }
+
+    /** Presses Back on the main thread without waiting for the app to settle. */
     @Suppress("DEPRECATION")
-    private fun pressBack() {
-        val sheet = ShadowDialog.getLatestDialog() as ComponentDialog
-        composeRule.runOnIdle { sheet.onBackPressed() }
-    }
+    private fun pressBackNow() = (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressed()
 
     /** Whether something tagged [tag] is on screen. */
     private fun shows(tag: String) = composeRule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
@@ -137,6 +213,7 @@ class StickerSheetBackTest {
 
     private companion object {
         const val WAIT_MS = 15_000L
+        const val HIDE_START_MS = 48L
         const val BROWSE = "sticker.browse"
         const val BROWSER = "sticker.browser"
         const val PACK = "sticker.pack.toggle"
