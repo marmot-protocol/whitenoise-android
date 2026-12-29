@@ -240,9 +240,10 @@ internal suspend fun resolveAttachmentSource(
 }
 
 /**
- * Reads at most [maxBytes] of an attachment for the text reader, streamed from its source so a large file is never
- * copied whole onto the heap. A source declaring or streaming more throws [AttachmentTooLargeToPresentException],
- * which the reader presents as too large to preview rather than as a failed download.
+ * Reads at most [TEXT_ATTACHMENT_PREVIEW_MAX_BYTES] of an attachment for the text reader, streamed from its source so
+ * a large file is never copied whole onto the heap. A source declaring or streaming more throws
+ * [AttachmentTooLargeToPresentException], which the reader presents as too large to preview rather than as a failed
+ * download.
  */
 @Suppress("MissingUseCall") // useClosingOffMain closes the source.
 internal suspend fun loadTextReaderBytes(
@@ -254,7 +255,8 @@ internal suspend fun loadTextReaderBytes(
 ): ByteArray {
     val source =
         resolveAttachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) { resolved ->
-            controller.downloadBoundedAttachmentSource(messageIdHex, attachmentIndex, resolved, TEXT_READ_MAX_BYTES)
+            val limit = TEXT_ATTACHMENT_PREVIEW_MAX_BYTES.toLong()
+            controller.downloadBoundedAttachmentSource(messageIdHex, attachmentIndex, resolved, limit)
         }
     return source.useClosingOffMain { readForTextReader(it) }
 }
@@ -289,16 +291,13 @@ internal fun retryReaderLoad(
 }
 
 /**
- * Reads one byte past the reader's preview limit, enough for the decoder to tell an over-limit file apart, and
- * never more, so a large or misreported source is never copied whole onto the heap.
+ * Reads at most the reader's preview limit, so a large or misreported source is never copied whole onto the heap. A
+ * source with even one byte more throws [AttachmentTooLargeToPresentException].
  */
 internal suspend fun readForTextReader(source: AttachmentPlaintext): ByteArray {
     source.requirePreview(INERT_READER_MIME)
-    return source.readWithin(TEXT_READ_MAX_BYTES)
+    return source.readWithin(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES.toLong())
 }
-
-/** One byte past [TEXT_ATTACHMENT_PREVIEW_MAX_BYTES], the most the text reader ever reads from a source. */
-private const val TEXT_READ_MAX_BYTES = TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1L
 
 /** The sender's own in-memory retry bytes for a pending file, or null so the caller reads MDK's copy instead. */
 internal fun retainedMediaFileBytes(

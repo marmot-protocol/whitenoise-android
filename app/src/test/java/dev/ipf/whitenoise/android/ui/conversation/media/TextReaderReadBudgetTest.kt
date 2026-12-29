@@ -25,10 +25,10 @@ class TextReaderReadBudgetTest {
     @After
     fun tearDown() = fixture.close()
 
-    /** A downloaded file over the preview limit is refused from its size, so a full disk cannot fail it first. */
+    /** A downloaded file one byte over the limit is refused from its size, so a full disk cannot fail it first. */
     @Test
     fun oversizedFileIsRefusedBeforeItsBodyIsRead() {
-        fixture.retainNatively(0, ByteArray(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 2))
+        fixture.retainNatively(0, ByteArray(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1))
 
         val failure = runCatching { load() }.exceptionOrNull()
 
