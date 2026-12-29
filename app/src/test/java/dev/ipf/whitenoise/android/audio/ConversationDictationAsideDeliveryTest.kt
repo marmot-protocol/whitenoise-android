@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.ui.conversation.composer.requiresComposerCompletion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -314,6 +315,45 @@ class ConversationDictationAsideDeliveryTest {
         assertEquals(listOf("first"), fixture.sent)
         assertEquals(2L, controller.state.sessionId)
         assertEquals(listOf(3L), controller.parkedRecoveries.map { it.failure.sessionId })
+    }
+
+    /**
+     * The chat's own Send waits while its dictated message is beside the slot, and after that message was handed over
+     * without a confirmation it waits until the warning was shown: the words are back in the draft by then, and
+     * sending them again could deliver the message twice.
+     */
+    @Test
+    fun ordinarySendWaitsForAnUnconfirmedMessageBesideTheSlot() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.firstSendMakesWayForBob()
+        assertTrue("while the message is on its way", controller.requiresComposerCompletion("account", "group"))
+        assertFalse("another chat is free", controller.requiresComposerCompletion("account", "carol"))
+
+        fixture.endSend("group", HeldSendEnd.Unconfirmed)
+
+        assertEquals("bob", controller.state.target?.groupIdHex)
+        assertTrue("until the warning was shown", controller.requiresComposerCompletion("account", "group"))
+        fixture.deliverSlot("second")
+        val warning = controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.DeliveryUnknown, warning.reason)
+        assertEquals("group", warning.target.groupIdHex)
+        assertTrue("while the warning shows", controller.requiresComposerCompletion("account", "group"))
+        assertEquals("each message is handed over once", listOf("first", "second"), fixture.sent)
+    }
+
+    /** A message that was refused beside the slot was never handed over, so its words can be sent by hand at once. */
+    @Test
+    fun ordinarySendIsFreeAfterARefusalBesideTheSlot() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.firstSendMakesWayForBob()
+
+        fixture.endSend("group", HeldSendEnd.Refused)
+
+        assertEquals("bob", controller.state.target?.groupIdHex)
+        assertFalse(controller.requiresComposerCompletion("account", "group"))
+        assertTrue(fixture.sent.isEmpty())
     }
 
     /** No new dictation starts for a chat whose earlier message is still on its way beside the slot. */

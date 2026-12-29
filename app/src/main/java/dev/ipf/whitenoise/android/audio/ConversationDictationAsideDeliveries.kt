@@ -26,7 +26,11 @@ internal class ConversationDictationAsideDelivery(
      * The step that ends this send without delivering it, set once that is known. The failure it leads to is shown by
      * the controls of the session slot, so the step runs when the send is back there.
      */
-    var resume: (() -> Unit)? = null
+    var resume: (() -> Unit)? by mutableStateOf(null)
+
+    /** Whether the message was handed over and no confirmation came, so that it may have arrived all the same. */
+    val unconfirmed: Boolean
+        get() = resume != null && completion.dispatch.dispatchedSessionId == sessionId
 
     val key: ConversationDictationKey
         get() = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
@@ -139,6 +143,20 @@ internal fun ConversationDictationController.sendUnderWay(sessionId: Long): Bool
  */
 internal fun ConversationDictationController.recordingNeedsSlot(): Boolean =
     followUp.head { pending -> asideDeliveries.all.any { it.key == pending.key && it.resume == null } } != null
+
+/**
+ * Whether the chat's own Send has to wait for a dictated message beside the slot: one that is still on its way, as
+ * while it had the slot, or one that was handed over without a confirmation. The words of the latter are back in the
+ * draft, and sending them again could deliver the message twice, so Send waits until the warning was shown in the slot
+ * and dismissed there. A send that was refused holds nothing, its words can be sent at once.
+ */
+internal fun ConversationDictationController.dictatedSendHoldsComposer(
+    accountRef: String,
+    groupIdHex: String,
+): Boolean =
+    asideDeliveries.all.any {
+        it.target.matchesConversation(accountRef, groupIdHex) && (it.resume == null || it.unconfirmed)
+    }
 
 /** Whether a send for this chat is beside the slot, so that no new dictation for the chat may overtake it. */
 internal fun ConversationDictationController.sendBesideSlotFor(
