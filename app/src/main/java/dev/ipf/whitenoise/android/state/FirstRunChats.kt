@@ -18,7 +18,8 @@ private const val STARTED = "first_run_chats_started"
 
 /**
  * Holds the install-local name until first-run setup creates and publishes it as a new identity. Nothing is created
- * until the user shares, opens a contact, searches by name, starts a group or messages the team.
+ * until the user shares, opens a contact, searches by name, starts a group, messages the team or takes the agent
+ * setup prompt.
  */
 internal class FirstRunChats(
     private val preferences: SharedPreferences,
@@ -54,6 +55,9 @@ internal class FirstRunChats(
     /** A pasted or scanned contact that committed setup; Chats opens its profile once, after the account opens. */
     var pendingProfile by mutableStateOf(preferences.getString(PENDING_PROFILE, null))
         private set
+
+    /** The setup prompt tap that started setup, taken by [takePendingPrompt]. */
+    internal val promptTap = AgentPromptTap()
 
     /** True once setup has begun publishing the name, including after a cold start that restores it. */
     var started by mutableStateOf(false)
@@ -119,14 +123,16 @@ internal class FirstRunChats(
 
     /**
      * Remembers what Chats opens once the account exists: [action], or the profile for a pasted or scanned [profile].
-     * A later tap replaces both.
+     * [prompt] is what the AI agents page then does with the setup prompt. A later tap replaces all three.
      */
     fun queue(
         action: String?,
         profile: String? = null,
+        prompt: AgentPromptAction? = null,
     ) {
         pendingAction = action
         pendingProfile = profile
+        promptTap.action = prompt
     }
 
     /** Returns the queued action once and forgets it. */

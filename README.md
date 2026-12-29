@@ -156,11 +156,16 @@ build-cache entries `compile-tests` wrote or read (`FROM-CACHE`) from a one-day
 `unit-compile-cache-<flavor>` artifact and compile any source set that is missing
 from it or from their restored cache; compare both wall time and summed job
 durations when measuring CI performance.
-Only `develop` and `master` pushes save Gradle caches; PR runs restore them
-read-only. Assertions execute on every fresh runner. The separate MarmotKit
-cache retains one writer: Zapstore shard 0 when it runs. Only Zapstore shard 0
-writes the unit lane's Gradle cache; Play shard 0, the other shards,
-`compile-tests`, `compose-compiler`, and `secondary-variant` restore it
+Only non-schedule runs on `develop` and `master` (pushes and `workflow_dispatch`;
+scheduled runs, PRs, and merge groups stay read-only) save Gradle caches.
+Assertions execute on every fresh runner. The separate MarmotKit cache retains
+one writer: Zapstore shard 0 when it runs. Each `compile-tests` flavor writes
+its own Gradle cache with `cache-cleanup: always` when it runs (verified `master`
+push reuse skips `compile-tests`), allowing unchanged main, unit-test, and
+`androidTest` tasks—including Play and Zapstore `androidTest`—to reuse `FROM-CACHE`
+outputs when inputs match and the shared entry has not been evicted. In the unit
+lane, only Zapstore shard 0 writes the unit Gradle cache; Play shard 0, the other
+shards, `coverage`, `compose-compiler`, and `secondary-variant` restore caches
 read-only.
 Prechecks and docs-only runs do not write it. GitHub's ephemeral runner
 bounds read-only daemon lifetime;

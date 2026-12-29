@@ -183,6 +183,7 @@ internal fun ChatsController.replacePresentedChatRows(
         pendingStoppedProfileRefresh = true
     }
     replaceChatRows(rows.map(PresentedChatRowFfi::row), activeWindow)
+    presentationLifetime.outdatePublication()
 }
 
 /** Folds one authoritative row and mirrors it into any mounted conversation. */

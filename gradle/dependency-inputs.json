@@ -361,15 +361,15 @@
   ],
   "files": {
     "app/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
-    "app/gradle.lockfile": "a58a2d1a9e305c4aaa367b457a27348057ef894aeeaf3333b72462c6b775c41b",
+    "app/gradle.lockfile": "f3e5c1ddf2d1f10b6f1fa8851e3ad71cf865f0ba7324d00c897a8dfdd2c44ed3",
     "benchmark/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
-    "benchmark/gradle.lockfile": "99fd94afe58bcf5a1d904ac013d1a67df9a574d99b7a3ccdf2b3af2cc75631db",
+    "benchmark/gradle.lockfile": "6d38411061ad2339ed30f1da08a6047fb122f85132afee931ef9861c1d0aaef1",
     "buildscript-gradle.lockfile": "7cf2d93686c580fca70b8769b5ef3b390dcaf218e5b0b9a6b80d40cdbbdcdaef",
     "cryptoBenchmark/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
     "cryptoBenchmark/gradle.lockfile": "75ae3de59a4d66742afcc30581068efaf15be90bab2fa55fc3fb5d58d1cf6567",
     "fuzz/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
     "fuzz/gradle.lockfile": "febbbb91b87db13502e8b7aad0ee5f9a3c0f49ee5dd3e77427518cf893b7454e",
-    "gradle/verification-metadata.xml": "1e32c2881b5d7cab821da0972c3fa539ba2499eced89b18268fa52834863d11a",
+    "gradle/verification-metadata.xml": "b74e28f724f45161c3253f6ea33ad5723da8d01b6c5fc6e2d023c6a5753f0b32",
     "settings-gradle.lockfile": "e58bb2ed80db9f829601a658d7c33b9802eb7d2191c31e79c28e01f14c225926"
   },
   "post_lock_selection": [
@@ -901,13 +901,13 @@
     }
   ],
   "reviewed_from": {
-    "evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/52432048121/artifacts/18107197229",
+    "evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/52540721514/artifacts/18154155612",
     "repository": "marmot-protocol/whitenoise-android",
     "retained": {
       "path": "gradle/dependency-evidence/capture.json",
-      "sha256": "e0764d36befa2b694094671be1998de1aea6af1ba3b356e3de5e6644a5e23bdc"
+      "sha256": "394a4a97e6496e2efa6480a605a516ec8502004984e200297db8be15fe95dcb3"
     },
-    "source_sha": "fa5fd6e0289401b6647af4429e904bc696758dce"
+    "source_sha": "fe313ba5e218bdc66240d722d4a631e8ac9a55fb"
   },
   "schema": 1,
   "supplemental_tools": {
@@ -3231,7 +3231,10 @@
     "com.google.testparameterinjector:test-parameter-injector:1.25/test-parameter-injector-1.25.pom": "https://repo.maven.apache.org/maven2/com/google/testparameterinjector/test-parameter-injector/1.25/test-parameter-injector-1.25.pom.sha256",
     "com.google.zxing:core:3.5.4/core-3.5.4.jar": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.4/core-3.5.4.jar",
     "com.google.zxing:core:3.5.4/core-3.5.4.pom": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.4/core-3.5.4.pom",
+    "com.google.zxing:core:3.6.0/core-3.6.0.jar": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.6.0/core-3.6.0.jar",
+    "com.google.zxing:core:3.6.0/core-3.6.0.pom": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.6.0/core-3.6.0.pom",
     "com.google.zxing:zxing-parent:3.5.4/zxing-parent-3.5.4.pom": "https://repo.maven.apache.org/maven2/com/google/zxing/zxing-parent/3.5.4/zxing-parent-3.5.4.pom",
+    "com.google.zxing:zxing-parent:3.6.0/zxing-parent-3.6.0.pom": "https://repo.maven.apache.org/maven2/com/google/zxing/zxing-parent/3.6.0/zxing-parent-3.6.0.pom",
     "com.googlecode.juniversalchardet:juniversalchardet:1.0.3/juniversalchardet-1.0.3.jar": "https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.jar",
     "com.googlecode.juniversalchardet:juniversalchardet:1.0.3/juniversalchardet-1.0.3.pom": "https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom",
     "com.ibm.icu:icu4j:78.3/icu4j-78.3.jar": "https://repo.maven.apache.org/maven2/com/ibm/icu/icu4j/78.3/icu4j-78.3.jar",

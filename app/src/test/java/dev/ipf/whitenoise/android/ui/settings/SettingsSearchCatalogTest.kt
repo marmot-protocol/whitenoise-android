@@ -103,6 +103,13 @@ class SettingsSearchCatalogTest {
         }
     }
 
+    /** Copy and Share are one row, so its single entry carries both labels. */
+    @Test fun setupPromptEntryCarriesTheCopyAndShareLabels() {
+        val prompt = catalog.single { it.id == "AiAgents.setup_prompt" }
+        assertEquals(R.string.ai_agents_copy_setup_prompt, prompt.titleRes)
+        assertTrue(R.string.ai_agents_share_setup_prompt in prompt.additionalAliasLabelRes)
+    }
+
     /** Every settings destination has a catalog entry and the entry ids are unique. */
     @Test fun everyDestinationHasAnEntryAndIdsAreUnique() {
         val ids = catalog.map { it.id }

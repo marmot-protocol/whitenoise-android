@@ -252,17 +252,22 @@ the distinct draft aggregate context. The `master` queue requires ready PRs.
 
 For saved-state bugs after Android stops the process, exercise restoration through the production route container with changed ancestor keys, or record a background process stop and same-task return.
 
-Only `develop` and `master` write Gradle home cache entries. The writers are
-Zapstore unit shard 0 (a single writer across both flavors' shards), the
-`tooling` `build-contracts` phase (with `cache-cleanup: always` so setup-gradle
-always prunes unused entries; the read-only `contracts` phase runs the
-intentional negative Gradle fixtures, `baseline` stays read-only, and the
-shipping phases never run on `develop` or `master`), each `static-analysis`
-flavor, the Zapstore attachment fixture, connected shard 0 and the Maestro
-runtime build. `compile-tests`, the other unit shards (including Play shard 0),
-`build-contracts` `contracts`/`baseline`, `compose-compiler`, `secondary-variant`, `coverage`, CodeQL, dependency
-submission, release verification, staging APK, fuzz and release preparation jobs
-restore the newest shared entry without saving.
+Only non-schedule runs on `develop` and `master` (pushes and `workflow_dispatch`;
+scheduled runs, PRs, and merge groups remain read-only) write Gradle home cache
+entries. The writers are each `compile-tests` flavor (with `cache-cleanup: always`,
+so unchanged Play main/test and both flavors' `androidTest` compile tasks can reuse
+`FROM-CACHE` outputs when inputs match and the shared entry has not been evicted;
+verified `master` push reuse skips `compile-tests` entirely), Zapstore unit shard 0
+(a single writer across both flavors' shards), the `tooling` `build-contracts` phase
+(with `cache-cleanup: always` so setup-gradle always prunes unused entries; the
+read-only `contracts` phase runs the intentional negative Gradle fixtures,
+`baseline` stays read-only, and the shipping phases never run on `develop` or
+`master`), each `static-analysis` flavor, the Zapstore attachment fixture,
+connected shard 0 and the Maestro runtime build. The other unit shards (including
+Play shard 0), `build-contracts` `contracts`/`baseline`, `compose-compiler`,
+`secondary-variant`, `coverage`, CodeQL, dependency submission, release
+verification, staging APK, fuzz and release preparation jobs restore the newest
+shared entry without saving.
 Each writer adds a few hundred MB per push; fewer writers and guaranteed cleanup
 keep shared generations within the repository's 10 GB cache limit so PR runs
 still find them without eviction thrashing.
@@ -298,7 +303,7 @@ after the slowest job, and it also stops when the queue drops its group. The
 `merge-group-fail-fast` job holds `actions: write` for that, runs no repository
 code and is not one of the aggregate's needs; the aggregate still runs, sees the
 cancelled jobs and fails.
-Unit execution has a 30-minute step budget within the 40-minute job budget,
+Unit execution has a 30-minute step budget (clamped to a 43-minute pre-checkout job deadline) within the 48-minute job budget,
 leaving time to retain failure reports and timing evidence. A timeout fails the gate; every retry requires a retained diagnosis.
 
 The aggregate validates the explicit `compile-pr`, `precheck`, `full` or `legacy-pr` mode and
