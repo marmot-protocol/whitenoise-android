@@ -20,6 +20,7 @@ import android.provider.Settings
 import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
+import dev.ipf.whitenoise.android.audio.ConversationDictationMicrophoneAccess.Granted
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
 import dev.ipf.whitenoise.android.state.reconcileSavedDictationProvider
 import java.util.concurrent.Executor
@@ -73,8 +74,8 @@ internal class AndroidConversationDictationPlatform(
     private val dictationPreferences by lazy { ConversationDictationPreferences(context) }
     private val startCue by lazy { AndroidMicrophoneStartCue.shared(context) }
 
-    /** Starts the shared cue from its own thread, while this platform's capture is handed on as silence. */
-    override fun playListeningCue(): (() -> Unit)? = startCue.start()
+    /** Starts the shared cue unless Android blocks the microphone, also by the privacy toggle alone. */
+    override fun playListeningCue(): (() -> Unit)? = startCue.takeIf { microphoneAccess() == Granted }?.start()
 
     /** Starts a new gesture, so a recognizer that an earlier one checked but never used is released. */
     override fun beginCaptureSession() {

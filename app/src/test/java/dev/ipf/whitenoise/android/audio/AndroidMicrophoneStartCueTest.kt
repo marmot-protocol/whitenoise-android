@@ -55,12 +55,11 @@ class AndroidMicrophoneStartCueTest {
             },
         )
 
-    /** Starts every case with an audible system stream, an open microphone and nothing playing. */
+    /** Starts every case with an audible system stream and nothing playing. */
     @Before
     fun audibleAndQuiet() {
         audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, 5, 0)
         audioManager.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
-        audioManager.isMicrophoneMute = false
         playing()
     }
 
@@ -360,15 +359,6 @@ class AndroidMicrophoneStartCueTest {
     @Test
     fun zeroVolumePlaysNothing() {
         audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0)
-
-        assertNull(cue.start())
-        assertTrue(queued.isEmpty())
-    }
-
-    /** With microphone access turned off nothing is listening, so nothing says it is. */
-    @Test
-    fun mutedMicrophonePlaysNothing() {
-        audioManager.isMicrophoneMute = true
 
         assertNull(cue.start())
         assertTrue(queued.isEmpty())

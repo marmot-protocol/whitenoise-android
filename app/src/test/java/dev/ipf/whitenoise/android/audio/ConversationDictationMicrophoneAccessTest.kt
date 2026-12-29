@@ -133,6 +133,28 @@ class ConversationDictationMicrophoneAccessTest {
         assertEquals(ConversationDictationMicrophoneAccess.RuntimePermissionRequired, platform.microphoneAccess())
     }
 
+    /**
+     * A microphone Android blocks by its privacy toggle alone, which the audio manager does not report as muted,
+     * gets no start cue, and an open microphone does.
+     */
+    @Test
+    fun privacyBlockedMicrophoneGetsNoStartCue() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.isMicrophoneMute = false
+        audio.setStreamVolume(AudioManager.STREAM_SYSTEM, 5, 0)
+        audio.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
+
+        setMode(AppOpsManager.MODE_IGNORED)
+        val blocked = platform.playListeningCue()
+        blocked?.invoke()
+        setMode(AppOpsManager.MODE_ALLOWED)
+        val open = platform.playListeningCue()
+        open?.invoke()
+
+        assertNull(blocked)
+        assertNotNull(open)
+    }
+
     private fun setMode(mode: Int) {
         shadowOf(appOps).setMode(AppOpsManager.OPSTR_RECORD_AUDIO, Process.myUid(), context.packageName, mode)
     }

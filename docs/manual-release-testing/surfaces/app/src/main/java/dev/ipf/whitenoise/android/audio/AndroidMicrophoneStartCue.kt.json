@@ -26,14 +26,6 @@
         "test_ids": [
           "DIC-037"
         ]
-      },
-      {
-        "surface": "No start cue plays while microphone access is turned off",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
-        "anchor": "audioManager.isMicrophoneMute -> \"microphone_muted\"",
-        "test_ids": [
-          "DIC-037"
-        ]
       }
     ]
   },

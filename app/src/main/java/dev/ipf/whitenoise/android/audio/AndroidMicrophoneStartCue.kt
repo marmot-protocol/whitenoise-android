@@ -160,8 +160,6 @@ internal class AndroidMicrophoneStartCue(
     private fun heldBack(): String? =
         when {
             streamSilenced() -> "stream_silenced"
-            // With microphone access turned off nothing is listening, so nothing says it is.
-            audioManager.isMicrophoneMute -> "microphone_muted"
             spokenFeedbackOn() || screenReaderSpeaking() -> "screen_reader"
             else -> null
         }

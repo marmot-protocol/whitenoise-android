@@ -61,6 +61,14 @@
         "test_ids": [
           "DIC-032"
         ]
+      },
+      {
+        "surface": "No start cue plays while Android blocks the microphone, also by the privacy toggle alone",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt",
+        "anchor": "startCue.takeIf { microphoneAccess() == Granted }?.start()",
+        "test_ids": [
+          "DIC-037"
+        ]
       }
     ]
   },
