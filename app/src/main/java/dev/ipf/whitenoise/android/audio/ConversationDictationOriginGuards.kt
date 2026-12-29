@@ -21,10 +21,7 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
 ) {
     val target = state.target
     val sessionId = state.sessionId
-    if (accountRef != null) {
-        val shown = ConversationDictationReplyOrigin(replyToMessageIdHex, editingMessageId)
-        noteAsideOriginChange(accountRef, groupIdHex, reply = shown)
-    }
+    if (accountRef != null) noteAsideReplyShown(accountRef, groupIdHex, replyToMessageIdHex, editingMessageId)
     if (target == null || sessionId == null || accountRef == null) return
     val activeOrigin =
         inActiveRecognitionState &&
@@ -45,7 +42,7 @@ internal fun ConversationDictationController.noteOriginTranslationChoiceInvalida
     groupIdHex: String,
 ) {
     keepQueuedWordsInDraft(accountRef, groupIdHex, onlyTranslated = true)
-    noteAsideOriginChange(accountRef, groupIdHex, translationChanged = true)
+    noteAsideTranslationChanged(accountRef, groupIdHex)
     val target = state.target ?: return
     val sessionId = state.sessionId ?: return
     if (

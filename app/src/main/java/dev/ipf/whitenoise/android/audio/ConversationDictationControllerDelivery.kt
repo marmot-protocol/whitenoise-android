@@ -97,30 +97,19 @@ internal fun ConversationDictationController.sendTranscriptOnFinish(
         blockSend(sessionId, target, transcript)
         return
     }
-    if (asideDeliveries.of(sessionId) == null) {
-        clearRecognitionSession(cancel = false, releaseDurableSession = false)
-        state = ConversationDictationState.Processing(sessionId, target)
-    }
+    showSendInSlot(sessionId, target)
     launchGuardedDispatch(sessionId, target, transcript, sendRequest, sendTarget)
     stepAsideForWaitingRecording()
 }
 
-/**
- * Ends a Send that cannot go out and keeps its words. In the session slot that happens at once. Beside the slot the
- * words reach the draft now, and the failure is shown once the send is back in the slot.
- */
-private fun ConversationDictationController.blockSend(
+/** A Send in the session slot releases its recognizer and shows as processing. One beside the slot has neither. */
+private fun ConversationDictationController.showSendInSlot(
     sessionId: Long,
     target: ConversationDictationTarget,
-    transcript: String,
 ) {
-    val blocked = { fail(sessionId, target, ConversationDictationFailure.SendBlocked, retainedTranscript = transcript) }
-    if (asideDeliveries.of(sessionId) == null) {
-        blocked()
-    } else {
-        recoverRecognizedDraftResult(sessionId, target, transcript)
-        settleAsideDelivery(sessionId, blocked)
-    }
+    if (asideDeliveries.of(sessionId) != null) return
+    clearRecognitionSession(cancel = false, releaseDurableSession = false)
+    state = ConversationDictationState.Processing(sessionId, target)
 }
 
 /**

@@ -56,8 +56,10 @@ internal fun ConversationDictationController.finishValidatedTranscript(
 ) {
     conversationDictationDiagnostic("event=target_validation phase=delivery result=${validation.name}")
     val aside = asideDeliveries.of(sessionId)
-    if (aside != null) return finishAsideValidation(aside, transcript, validation)
-    if (state.sessionId != sessionId || state !is ConversationDictationState.Processing) return
+    if (aside != null || state.sessionId != sessionId || state !is ConversationDictationState.Processing) {
+        aside?.let { finishAsideValidation(it, transcript, validation) }
+        return
+    }
     val localValidation = completedTargetValidation(target)
     if (validation == ConversationDictationTargetValidation.DefinitelyRemoved ||
         completedTargetValidation(target, includeReply = false) ==

@@ -27,6 +27,11 @@ internal fun ConversationDictationController.requestFreshComposerStart(
             onRecoveryElsewhere(it.target)
         }
     }
+    // Settling the failure can bring a send back from beside the slot. This recording then waits its turn behind it.
+    if (returnedSendInSlot && canQueueDictation(accountRef, groupIdHex)) {
+        queueDictation(accountRef, groupIdHex, replyToMessageIdHex, outgoingTranslation, editingMessageId)
+        return captureAccess(accountRef, groupIdHex)
+    }
     val startingDraft =
         if (editingMessageId != null || completionRevision(accountRef, groupIdHex) != previousRevision) {
             runCatching { readOriginDraft(accountRef, groupIdHex, editingMessageId)?.value }.getOrNull()
@@ -65,7 +70,8 @@ internal fun ConversationDictationController.requestComposerStart(
         rejected.phase == ConversationDictationComposerPhase.Ready ->
             rejected.copy(
                 phase = ConversationDictationComposerPhase.Protected,
-                failure = ConversationDictationFailure.Unknown,
+                // A chat whose earlier message is still being sent is only busy, nothing failed.
+                failure = ConversationDictationFailure.Unknown.takeUnless { sendBesideSlotFor(accountRef, groupIdHex) },
             )
         else -> rejected
     }

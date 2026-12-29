@@ -1,54 +1,6 @@
-@file:Suppress("TooManyFunctions")
-
 package dev.ipf.whitenoise.android.audio
 
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
-
-/** The completion state of one session, bound to this controller's access to drafts and open edits. */
-internal fun ConversationDictationController.newCompletionOwner() =
-    ConversationDictationCompletionOwner(
-        readDraft = { readTargetDraft(it) },
-        writeDraft = { target, revision, value -> writeTargetDraft(target, revision, value) },
-        completionWrite = { target, revision, value -> completeTargetDraft(target, revision, value) },
-    )
-
-/** The completion state of [sessionId]: its own while its send is beside the slot, the slot's otherwise. */
-internal fun ConversationDictationController.completionOf(sessionId: Long): ConversationDictationCompletionOwner =
-    asideDeliveries.of(sessionId)?.completion ?: completion
-
-/** Whether [sessionId] still has a delivery to finish, in the session slot or beside it. */
-internal fun ConversationDictationController.ownsDelivery(sessionId: Long): Boolean =
-    state.sessionId == sessionId || asideDeliveries.of(sessionId) != null
-
-/** Whether the person lost the chat that the delivery of [sessionId] belongs to. */
-internal fun ConversationDictationController.deliveryTargetRemoved(sessionId: Long): Boolean =
-    asideDeliveries.of(sessionId)?.targetRemoved ?: draftTargetRemoved
-
-/** Whether the reply captured by [sessionId] no longer matches its composer, so its Send fails closed. */
-internal fun ConversationDictationController.replyInvalidatedFor(sessionId: Long): Boolean =
-    asideDeliveries.of(sessionId)?.replyInvalidated ?: (originReplyInvalidatedSessionId == sessionId)
-
-/** Whether the translation choice captured by [sessionId] was changed, so its Send fails closed. */
-internal fun ConversationDictationController.translationInvalidatedFor(sessionId: Long): Boolean =
-    asideDeliveries.of(sessionId)?.translationInvalidated ?: (originTranslationInvalidatedSessionId == sessionId)
-
-/** Whether the foreground service only protects what the slot holds: a failure, or a send that came back to end. */
-internal val ConversationDictationController.leaseOnlyProtects: Boolean
-    get() {
-        val current = state
-        val returned = current.sessionId != null && current.sessionId == asideDeliveries.returnedSessionId
-        return current is ConversationDictationState.Failed ||
-            (returned && current is ConversationDictationState.Processing)
-    }
-
-/**
- * The recording that takes the session slot next: the oldest whose chat has no send beside the slot, because that
- * message has to arrive first. [busy] is the chat of a dictation that is about to step aside. None while the queue is
- * held.
- */
-internal fun ConversationDictationController.nextFollowUp(
-    busy: ConversationDictationKey? = null,
-): ConversationDictationFollowUpOwner.Pending? = followUp.head { it.key == busy || asideDeliveries.holds(it.key) }
 
 /**
  * Lets a dictation that only has its Send left make way for a recording that waits for another chat. The membership
@@ -85,33 +37,47 @@ internal fun ConversationDictationController.stepAsideForWaitingRecording(): Boo
 }
 
 /**
- * Only a plain Send whose words are all recognized may leave the slot. Audio that still waits, a failure that is being
- * recovered, a saved recovery and a Send that must keep its text for review all need the slot's own handling.
+ * Only a plain Send whose words are all recognized may leave the slot, and only once its membership check or its
+ * dispatch is under way. Everything else needs the slot's own handling.
  */
 private fun ConversationDictationController.canStepAside(
     sessionId: Long,
     target: ConversationDictationTarget,
 ): Boolean {
-    val onlySends =
-        finishRequested &&
-            requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish &&
-            target.mode == ConversationDictationMode.InApp &&
-            target.editingMessageId == null
-    val nothingToTranscribe =
-        generation.session == null &&
-            !foregroundMicrophoneRequired &&
-            retainedAudioFailure == null &&
-            unresolvedRecognitionFailure == null &&
-            !callerAudioHasPendingOr(true)
-    val plainSend =
-        !recoveryHandedToComposer &&
-            !draftTargetRemoved &&
-            !completion.draftRecovery.owns(sessionId, target) &&
-            followUp.blockedSendSessionId != sessionId
     val underWay = completion.validation.validationInProgress(sessionId) || completion.dispatch.launched
     val roomBeside = !asideDeliveries.full && !foregroundLease.releaseDeferred
-    return onlySends && nothingToTranscribe && plainSend && underWay && roomBeside
+    return underWay && roomBeside && sendsOnly(target) && transcribedInFull() && isPlainSend(sessionId, target)
 }
+
+/**
+ * Whether the dictation was finished with Send for a message of its own, not into an edit or a provider's screen.
+ * A Send that silence chose stays until its dispatch starts: App Lock or a call still turns it into a Paste before
+ * that, and only the slot's dictation hears of them.
+ */
+private fun ConversationDictationController.sendsOnly(target: ConversationDictationTarget): Boolean =
+    finishRequested &&
+        (completion.intent.explicit || completion.dispatch.launched) &&
+        requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish &&
+        target.mode == ConversationDictationMode.InApp &&
+        target.editingMessageId == null
+
+/** Whether no recognizer, recorder or audio of this dictation is left, so that the slot has nothing to do for it. */
+private fun ConversationDictationController.transcribedInFull(): Boolean =
+    generation.session == null &&
+        !foregroundMicrophoneRequired &&
+        retainedAudioFailure == null &&
+        unresolvedRecognitionFailure == null &&
+        !callerAudioHasPendingOr(true)
+
+/** Whether no failure is being recovered, no recovery was saved and the Send need not keep its text for review. */
+private fun ConversationDictationController.isPlainSend(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+): Boolean =
+    !recoveryHandedToComposer &&
+        !draftTargetRemoved &&
+        !completion.draftRecovery.owns(sessionId, target) &&
+        followUp.blockedSendSessionId != sessionId
 
 /**
  * Puts a send that waits beside the slot back into the free slot. One that is still on its way goes on there like any
@@ -154,14 +120,20 @@ internal fun ConversationDictationController.settleAsideDelivery(
         delivery.completion.validation.reset()
         delivery.completion.dispatch.cancelBeforeTransport()
     }
-    // One is beside the slot only while another dictation has it, so this is a safeguard and not a path.
+    makeWayAfterAsideSend()
+    // One is beside the slot only while something else has it, so this is a safeguard and not a path.
     returnAsideDelivery()
     return true
 }
 
-/** Whether the Send of [sessionId] can still end: it is being processed in the slot, or goes on beside it. */
-internal fun ConversationDictationController.sendUnderWay(sessionId: Long): Boolean =
-    asideDeliveries.of(sessionId)?.let { it.resume == null } ?: (state is ConversationDictationState.Processing)
+/**
+ * A send beside the slot has ended while a failed recording holds the slot. A recording that waited for that send
+ * needs the slot now, so the failed one is set aside for its chat, as for any other recording that waits.
+ */
+private fun ConversationDictationController.makeWayAfterAsideSend() {
+    val failed = state as? ConversationDictationState.Failed ?: return
+    if (!foregroundMicrophoneRequired) makeWayForFollowUp(failed)
+}
 
 /** A message that was handed over ends its dictation, in the session slot or beside it. */
 internal fun ConversationDictationController.completeDelivery(
@@ -178,14 +150,16 @@ internal fun ConversationDictationController.completeDelivery(
     asideDeliveries.remove(delivery)
     publishDraftRevision(target)
     clearConsumedFollowUpReply(target)
-    // A recording for this chat waited for exactly this message, and the dictation in the slot may make way for it.
-    if (!stepAsideForWaitingRecording()) promoteFollowUp(previousDelivered = true)
+    // A recording for this chat waited for exactly this message, and what holds the slot may make way for it.
+    if (stepAsideForWaitingRecording()) return
+    makeWayAfterAsideSend()
+    promoteFollowUp(previousDelivered = true)
 }
 
 /**
  * The membership check of a send beside the slot has answered. A chat that is still there lets the send go on where it
- * is. Everything else, and a translation that was edited by hand meanwhile, is decided in the slot as for any other
- * dictation, and until then the words are kept in the draft where that is possible.
+ * is. Everything else is decided here and now, and only shown in the slot: a refusal keeps the words in the draft and
+ * stays a refusal, and a translation that was edited by hand meanwhile turns the Send into a Paste.
  */
 internal fun ConversationDictationController.finishAsideValidation(
     delivery: ConversationDictationAsideDelivery,
@@ -202,82 +176,37 @@ internal fun ConversationDictationController.finishAsideValidation(
             !delivery.targetRemoved &&
             !delivery.replyInvalidated &&
             targetAvailableForDrain(target)
-    if (available && !editedTranslationHoldsSend(target)) {
-        sendTranscriptOnFinish(sessionId, target, transcript)
-        return
-    }
-    if (!available) recoverRecognizedDraftResult(sessionId, target, transcript)
-    settleAsideDelivery(sessionId) { finishValidatedTranscript(sessionId, target, transcript, validation) }
-}
-
-/**
- * The person lost a chat. Its sends beside the slot stop, and their words, which reached no draft, stay readable once
- * the slot shows them, as for a dictation that loses its chat in the slot.
- */
-internal fun ConversationDictationController.stopAsideDeliveriesFor(
-    accountRef: String,
-    groupIdHex: String,
-) {
-    asideDeliveries.all.filter { it.target.matchesConversation(accountRef, groupIdHex) }.forEach { delivery ->
-        delivery.targetRemoved = true
-        val transcript = delivery.completion.transcript
-        settleAsideDelivery(delivery.sessionId) {
-            fail(
-                delivery.sessionId,
-                delivery.target,
-                ConversationDictationFailure.Unknown,
-                captureEnd = DictationFailureCapture.Cancel,
-                retainedTranscript = transcript,
-            )
+    when {
+        !available -> {
+            recoverRecognizedDraftResult(sessionId, target, transcript)
+            settleAsideDelivery(sessionId) {
+                fail(sessionId, target, ConversationDictationFailure.Unknown, retainedTranscript = transcript)
+            }
         }
+        editedTranslationHoldsSend(target) ->
+            settleAsideDelivery(sessionId) {
+                conversationDictationDiagnostic("event=send_outcome outcome=retained reason=edited_translation")
+                completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
+                deliverTranscript(sessionId, target, transcript)
+            }
+        else -> sendTranscriptOnFinish(sessionId, target, transcript)
     }
 }
 
-/** An account that became unavailable ends its sends beside the slot, as it cancels its dictation in the slot. */
-internal fun ConversationDictationController.dropAsideDeliveriesOf(accountRef: String) {
-    asideDeliveries.all.filter { it.target.accountRef.equals(accountRef, ignoreCase = true) }.forEach { delivery ->
-        delivery.completion.reset()
-        asideDeliveries.remove(delivery)
-    }
-}
-
-/**
- * Applies what a composer reports about its reply and its translation choice to the sends of its chat beside the slot,
- * with the rules of the slot's own dictation: a changed reply counts until the send took its draft, a changed
- * translation choice counts for a send that translates. [reply] is null when only the translation is reported.
- */
-internal fun ConversationDictationController.noteAsideOriginChange(
-    accountRef: String,
-    groupIdHex: String,
-    reply: ConversationDictationReplyOrigin? = null,
-    translationChanged: Boolean = false,
+/** A recording that never opened its recorder starts afresh. If it cannot, a send beside the slot comes back. */
+internal fun ConversationDictationController.startUnopenedFollowUp(
+    queuedTarget: ConversationDictationTarget,
+    draft: ConversationDictationDraftSnapshot?,
 ) {
-    asideDeliveries.all.filter { it.target.matchesConversation(accountRef, groupIdHex) }.forEach { delivery ->
-        val target = delivery.target
-        val sameReply = target.replyToMessageIdHex.equals(reply?.replyToMessageIdHex, ignoreCase = true)
-        val replyChanged =
-            reply != null &&
-                !delivery.completion.dispatch.holdsDraft &&
-                (reply.editingMessageId != null || !sameReply)
-        if (replyChanged) delivery.replyInvalidated = true
-        if (translationChanged && target.outgoingTranslation != null) delivery.translationInvalidated = true
+    if (draft != null) {
+        requestStart(
+            queuedTarget.accountRef,
+            queuedTarget.groupIdHex,
+            draft.value,
+            queuedTarget.replyToMessageIdHex,
+            queuedTarget.restartChoice,
+            queuedTarget.editingMessageId,
+        )
     }
-}
-
-/** The reply and the open edit that a composer shows when it reports them. */
-internal data class ConversationDictationReplyOrigin(
-    val replyToMessageIdHex: String?,
-    val editingMessageId: String?,
-)
-
-/** A remounted composer whose translation choice differs from the one a send beside the slot captured stops it. */
-internal fun ConversationDictationController.syncAsideTranslationBinding(
-    binding: ConversationDictationTranslationBinding?,
-) {
-    if (binding == null) return
-    asideDeliveries.all.forEach { delivery ->
-        val target = delivery.target
-        val mismatched = binding.matches(target) && binding.resolve()?.choice != target.outgoingTranslation
-        if (target.outgoingTranslation != null && mismatched) delivery.translationInvalidated = true
-    }
+    returnAsideDelivery()
 }

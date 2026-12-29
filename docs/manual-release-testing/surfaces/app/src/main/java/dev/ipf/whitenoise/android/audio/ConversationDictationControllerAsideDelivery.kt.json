@@ -11,14 +11,6 @@
           "DIC-008",
           "DIC-038"
         ]
-      },
-      {
-        "surface": "Paste and Cancel for a dictated Send that came back to the controls",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerAsideDelivery.kt",
-        "anchor": "fun ConversationDictationController.returnAsideDelivery(",
-        "test_ids": [
-          "DIC-038"
-        ]
       }
     ]
   },

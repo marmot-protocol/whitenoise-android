@@ -83,7 +83,7 @@ internal fun ConversationDictationController.promoteFollowUp(previousDelivered: 
         draftTargetRemoved = false
         discardFollowUps("target_removed") { it.key == finished }
     }
-    if (finished != null && !previousDelivered && followUp.queue.isNotEmpty()) followUp.undelivered += finished
+    if (finished != null && !previousDelivered) followUp.undelivered += finished
     val pending = nextFollowUp() ?: return returnAsideDelivery()
     followUp.drainingKey = pending.key
     val queuedTarget = pending.target
@@ -136,24 +136,6 @@ internal fun ConversationDictationController.clearConsumedFollowUpReply(target: 
 private fun ConversationDictationController.dequeueFollowUp(pending: Pending) {
     followUp.queue = followUp.queue - pending
     if (followUp.queue.isEmpty()) followUp.resetChain()
-}
-
-/** A recording that never opened its recorder starts afresh. If it cannot, a send beside the slot comes back. */
-private fun ConversationDictationController.startUnopenedFollowUp(
-    queuedTarget: ConversationDictationTarget,
-    draft: ConversationDictationDraftSnapshot?,
-) {
-    if (draft != null) {
-        requestStart(
-            queuedTarget.accountRef,
-            queuedTarget.groupIdHex,
-            draft.value,
-            queuedTarget.replyToMessageIdHex,
-            queuedTarget.restartChoice,
-            queuedTarget.editingMessageId,
-        )
-    }
-    returnAsideDelivery()
 }
 
 private fun ConversationDictationController.startPromotedFollowUp(

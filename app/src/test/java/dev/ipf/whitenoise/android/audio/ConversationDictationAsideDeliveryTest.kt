@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,10 @@ class ConversationDictationAsideDeliveryTest {
             sendScope = CoroutineScope(Dispatchers.Unconfined),
             holdsSends = true,
             membership = membership.takeIf { holdsMembership },
-        ).also { it.controller.completion.intent.choose(ConversationDictationDeliveryMode.SendOnFinish) }
+        ).also {
+            it.controller.completion.intent
+                .choose(ConversationDictationDeliveryMode.SendOnFinish)
+        }
 
     /** Queues a recording for chat "bob", finishes it with Send, and lets the first dictation reach its own Send. */
     private fun DictationFollowUpFixture.firstSendMakesWayForBob() {
@@ -98,8 +102,15 @@ class ConversationDictationAsideDeliveryTest {
         assertEquals(listOf("group"), fixture.held.map { it.first.groupIdHex })
         fixture.endSend("group")
         assertEquals(listOf("first"), fixture.sent)
-        assertTrue(fixture.controller.asideDeliveries.all.isEmpty())
-        assertEquals("bob", fixture.controller.state.target?.groupIdHex)
+        assertTrue(
+            fixture.controller.asideDeliveries.all
+                .isEmpty(),
+        )
+        assertEquals(
+            "bob",
+            fixture.controller.state.target
+                ?.groupIdHex,
+        )
     }
 
     /** A chat that the membership check reports as gone sends nothing and keeps the words readable. */
@@ -112,7 +123,11 @@ class ConversationDictationAsideDeliveryTest {
 
         // The words reach the draft at once, the reason is shown when the slot is free.
         assertEquals("first", fixture.drafts["group"]?.text)
-        assertNotNull(fixture.controller.asideDeliveries.all.single().resume)
+        assertNotNull(
+            fixture.controller.asideDeliveries.all
+                .single()
+                .resume,
+        )
         assertTrue(fixture.held.isEmpty())
     }
 
@@ -238,5 +253,102 @@ class ConversationDictationAsideDeliveryTest {
         assertTrue(fixture.held.isEmpty())
         assertTrue(fixture.sent.isEmpty())
         assertEquals("first", fixture.drafts["group"]?.text)
+    }
+
+    /** A refusal that was decided beside the slot stays one when the reply is shown again before the slot is free. */
+    @Test
+    fun aSendRefusedBesideTheSlotStaysRefusedWhenItsReplyIsShownAgain() {
+        val fixture = fixture(holdsMembership = true)
+        val controller = fixture.controller
+        fixture.firstSendMakesWayForBob()
+        fixture.replyShown = false
+        membership.complete(ConversationDictationTargetValidation.Available)
+        assertEquals("first", fixture.drafts["group"]?.text)
+
+        fixture.replyShown = true
+        fixture.deliverSlot("second")
+
+        assertEquals(listOf("second"), fixture.sent)
+        assertTrue(fixture.held.isEmpty())
+        assertEquals("first", fixture.drafts["group"]?.text)
+        assertTrue(controller.asideDeliveries.all.isEmpty())
+    }
+
+    /** A Send that silence chose stays in the slot during its membership check, where App Lock still stops it. */
+    @Test
+    fun anAutomaticSendStaysInTheSlotWhereAppLockStopsIt() {
+        val fixture =
+            DictationFollowUpFixture(CoroutineScope(Dispatchers.Unconfined), holdsSends = true, membership = membership)
+        val controller = fixture.controller
+        controller.completion.intent.choose(ConversationDictationDeliveryMode.SendOnFinish, automatic = true)
+        assertTrue(controller.queueDictation("account", "bob", null))
+        controller.send()
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(1L, fixture.target, "first")
+        assertTrue(controller.asideDeliveries.all.isEmpty())
+        assertEquals(1L, controller.state.sessionId)
+
+        controller.onAppLocked()
+        membership.complete(ConversationDictationTargetValidation.Available)
+
+        assertTrue(fixture.held.isEmpty())
+        assertTrue(fixture.sent.isEmpty())
+        assertEquals("first", (controller.state as? ConversationDictationState.Failed)?.retainedTranscript)
+    }
+
+    /** A message that arrives while a failed recording holds the slot lets its chat's next recording take the slot. */
+    @Test
+    fun aRecordingBehindAFinishedSendTakesTheSlotFromAFailedRecording() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        assertTrue(controller.continueDictation())
+        controller.send()
+        fixture.firstSendMakesWayForBob()
+        val bob = requireNotNull(controller.state.target)
+        fixture.platform.parksAudio = true
+        controller.fail(3L, bob, ConversationDictationFailure.Network)
+        assertEquals(3L, (controller.state as? ConversationDictationState.Failed)?.sessionId)
+
+        fixture.endSend("group")
+
+        assertEquals(listOf("first"), fixture.sent)
+        assertEquals(2L, controller.state.sessionId)
+        assertEquals(listOf(3L), controller.parkedRecoveries.map { it.failure.sessionId })
+    }
+
+    /** No new dictation starts for a chat whose earlier message is still on its way beside the slot. */
+    @Test
+    fun noNewDictationStartsForAChatWhoseSendIsBesideTheSlot() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.firstSendMakesWayForBob()
+
+        assertFalse(controller.requestStart("account", "group", fixture.draft))
+
+        assertEquals(listOf(1L), controller.asideDeliveries.all.map { it.sessionId })
+        assertEquals("bob", controller.state.target?.groupIdHex)
+        fixture.endSend("group")
+        assertEquals(listOf("first"), fixture.sent)
+    }
+
+    /** A Dictate that settles a failed recording, which lets a send come back to the slot, still records at once. */
+    @Test
+    fun aDictateThatBringsASendBackToTheSlotStillRecords() {
+        val fixture = fixture()
+        val controller = fixture.controller
+        fixture.firstSendMakesWayForBob()
+        val bob = requireNotNull(controller.state.target)
+        val bobSession = requireNotNull(controller.state.sessionId)
+        fixture.platform.parksAudio = true
+        controller.fail(bobSession, bob, ConversationDictationFailure.Network)
+        assertEquals(bobSession, (controller.state as? ConversationDictationState.Failed)?.sessionId)
+
+        controller.requestFreshComposerStart("account", "carol", TextFieldValue(), null)
+
+        assertEquals(listOf(1L), controller.asideDeliveries.all.map { it.sessionId })
+        assertEquals("carol", controller.state.target?.groupIdHex)
+        assertTrue(controller.captureInProgress)
+        fixture.endSend("group")
+        assertEquals(listOf("first"), fixture.sent)
     }
 }

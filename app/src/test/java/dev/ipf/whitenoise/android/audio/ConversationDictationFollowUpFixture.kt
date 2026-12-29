@@ -43,6 +43,9 @@ internal class DictationFollowUpFixture(
     /** Whether Android lets the foreground service start. */
     var serviceStarts = true
 
+    /** Whether the composer still shows the reply that a dictation captured. */
+    var replyShown = true
+
     /** The sends that wait for [endSend], oldest first. */
     val held = mutableListOf<Pair<ConversationDictationSendRequest, CompletableDeferred<HeldSendEnd>>>()
     private val revisions = mutableMapOf<String, Long>()
@@ -65,6 +68,7 @@ internal class DictationFollowUpFixture(
             markProviderDisclosureAccepted = {},
             scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
             targetAvailable = { _, group -> group !in removed },
+            targetReplyAvailable = { _, _, _ -> replyShown },
             targetValidator = membership?.let { answer -> { _, _ -> answer.await() } },
             targetValidationScope = sendScope,
             startDurableSession = { _, ready ->
@@ -107,8 +111,11 @@ internal class DictationFollowUpFixture(
     }
 
     /** Hands the message over at once and reports it as accepted. */
-    private fun handOver(request: ConversationDictationSendRequest): Boolean =
-        request.beginDispatch().also { if (it) sent += request.payload }
+    private fun handOver(request: ConversationDictationSendRequest): Boolean {
+        val accepted = request.beginDispatch()
+        if (accepted) sent += request.payload
+        return accepted
+    }
 
     /** Waits for [endSend] before the handover, then ends the send as the test asked. */
     private suspend fun heldSend(request: ConversationDictationSendRequest): Boolean {
@@ -139,6 +146,9 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
 
     /** Whether the session capture still holds audio that was not transcribed. An adopted recording always does. */
     var pendingAudio = true
+
+    /** Whether a failed recording's audio can be set aside for its chat. Off unless a test turns it on. */
+    var parksAudio = false
 
     /** The microphone permission is granted. */
     override fun hasRecordAudioPermission() = true
@@ -190,18 +200,39 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
     /** Reports [pendingAudio]. */
     override fun callerAudioHasPending() = pendingAudio
 
+    /** Sets the session's audio aside when [parksAudio] allows it, after which the session capture holds none. */
+    override fun parkCallerAudio(): ConversationDictationParkedAudio? {
+        if (!parksAudio) return null
+        pendingAudio = false
+        return object : ConversationDictationParkedAudio {
+            /** Puts the audio back into the session capture. */
+            override fun restore(): Boolean {
+                pendingAudio = true
+                return true
+            }
+
+            /** Drops the audio. */
+            override fun discard() = Unit
+        }
+    }
+
     /** Counts a recognizer that never answers, the tests deliver its transcript themselves. */
     override fun createSession(listener: ConversationDictationRecognitionListener): RecognitionSession {
         recognizers++
         return object : RecognitionSession {
+            /** The app records for this recognizer. */
             override fun usesCallerAudioCapture() = true
 
+            /** Starts nothing. */
             override fun start() = Unit
 
+            /** Stops nothing. */
             override fun stop() = Unit
 
+            /** Cancels nothing. */
             override fun cancel() = Unit
 
+            /** Frees nothing. */
             override fun destroy() = Unit
         }
     }

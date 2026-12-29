@@ -48,6 +48,8 @@ internal fun ConversationDictationController.canBeginCapture(
             hasUnrecoveredTranscript -> "unsaved_transcript"
             (state as? ConversationDictationState.Failed)?.reason == ConversationDictationFailure.DeliveryUnknown ->
                 "delivery_unknown"
+            // Its earlier message is still on its way beside the slot, and has to arrive first.
+            sendBesideSlotFor(accountRef, groupIdHex) -> "delivery_in_progress"
             !targetAvailable(accountRef, groupIdHex) -> "target_unavailable"
             editingMessageId != null && readOriginDraft(accountRef, groupIdHex, editingMessageId) == null ->
                 "edit_unavailable"
