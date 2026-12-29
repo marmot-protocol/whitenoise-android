@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -55,7 +56,9 @@ import dev.ipf.whitenoise.android.state.wideGroupMessagesForChat
 import dev.ipf.whitenoise.android.state.wideGroupMessagesInGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.ExplanationHost
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_SENDER_HEADER_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_TEXT_BUBBLE_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHeader
@@ -104,6 +107,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
 
     /** The Settings → Chats switch flips the global default both ways and Settings search finds it by its aliases. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun globalSwitchInChatsSettingsTogglesAndIsSearchable() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context
@@ -114,7 +118,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         val appState =
             UiOtherFixtures.appState(context, "account-a", draftStore = DraftStore.forContext(context))
         composeRule.setContent {
-            WhiteNoiseTheme { ChatsScreen(appState, onBack = {}, onOpenDetail = {}) }
+            WhiteNoiseTheme {
+                ExplanationHost { ChatsScreen(appState, onBack = {}, onOpenDetail = {}) }
+            }
         }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff().performClick()
         awaitWrite { appState.settingForDevice(WIDE_GROUP_MESSAGES.key).value }
@@ -138,10 +144,12 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             )
         }
         assertTrue(searchSettings(documents, "wide group").any { it.entry.id == "ChatDefaults.wide_group_messages" })
+        assertWideMessagesHelp("settings.chats.wide_group_messages", context)
     }
 
     /** The chat picker stores Off over a device On and clears the override through the account default. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun perGroupPickerOverridesAndRestoresGlobal() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context
@@ -162,7 +170,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         val groupController = wideSettingsGroup(appState)
         composeRule.setContent {
             WhiteNoiseTheme {
-                GroupDetailsScreen(appState = appState, controller = groupController, onBack = {}, onLeft = {})
+                ExplanationHost {
+                    GroupDetailsScreen(appState = appState, controller = groupController, onBack = {}, onLeft = {})
+                }
             }
         }
         composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
@@ -193,7 +203,20 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         assertTrue(appState.wideGroupMessagesInGroup("group-wide"))
         composeRule.awaitSavedSettingUi(hasTestTag(row) and isOn() and deviceSourceOn)
         composeRule.onNodeWithTag(resetRow).assertDoesNotExist()
+        assertWideMessagesHelp(row, context)
         groupController.onCleared()
+    }
+
+    /** Both settings surfaces open the shared explanation. */
+    private fun assertWideMessagesHelp(
+        row: String,
+        context: Context,
+    ) {
+        composeRule.onNodeWithTag(row).performTouchInput { longClick() }
+        composeRule.onNodeWithTag("explanation.sheet").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("explanation.body")
+            .assertTextEquals(context.getString(R.string.wide_group_messages_explanation))
     }
 
     /** Creates the group used to test a chat-local Wide group messages override. */
@@ -343,6 +366,46 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             .onNodeWithTag(MESSAGE_SENDER_HEADER_TEST_TAG, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
+    /** Holding the wide sender header opens message actions only outside multi-select. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideGroupSenderHeaderLongPressRespectsSelectionMode() {
+        pollState.saveWideDevice(true)
+        nameIncomingSender()
+        val controller = threeMemberController()
+        val item = message(1)
+        val menuOpen = mutableStateOf(false)
+        val selectionMode = mutableStateOf(false)
+        var openedDuringSelection = false
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                RealPollMessage(
+                    item,
+                    menuOpen.value,
+                    controller = controller,
+                    selectionMode = selectionMode.value,
+                ) { open ->
+                    if (open && selectionMode.value) openedDuringSelection = true
+                    menuOpen.value = open
+                }
+            }
+        }
+
+        val header = composeRule.onNodeWithTag(MESSAGE_SENDER_HEADER_TEST_TAG, useUnmergedTree = true)
+        val actions = composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG)
+        header.performTouchInput { longClick() }
+        actions.assertIsDisplayed()
+        composeRule.runOnIdle {
+            selectionMode.value = true
+            menuOpen.value = false
+        }
+
+        header.performTouchInput { longClick() }
+        actions.assertDoesNotExist()
+        composeRule.runOnIdle { assertFalse(openedDuringSelection) }
+        controller.onCleared()
+    }
+
     /** A lifted text bubble does not add a visible name inside its frame, and still announces the sender. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -378,7 +441,21 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         composeRule
             .onNode(hasText(SENDER_NAME) and hasAnyAncestor(preview), useUnmergedTree = true)
             .assertDoesNotExist()
+        assertFocusedReplyQuote(preview, parent.record.plaintext)
         controller.onCleared()
+    }
+
+    /** The lifted reply keeps both the quoted author's heading and the original excerpt. */
+    private fun assertFocusedReplyQuote(
+        preview: SemanticsMatcher,
+        excerpt: String,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val inPreview = hasAnyAncestor(preview)
+        composeRule
+            .onNode(hasText(context.getString(R.string.reply_you)) and inPreview, useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNode(hasText(excerpt) and inPreview, useUnmergedTree = true).assertIsDisplayed()
     }
 
     /** Only incoming messages in a wide group get the inline photo: not standard groups, overrides, DMs or own rows. */

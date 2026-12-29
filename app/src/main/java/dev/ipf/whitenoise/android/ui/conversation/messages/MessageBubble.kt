@@ -1609,9 +1609,8 @@ internal fun MessageBubble(
                         rowMerged = rowMerged,
                         showSenderName = showSenderName,
                         clickableEnabled = !textSelectionMode,
-                    ) {
-                        if (!deleted) onChildLongPress()
-                    }
+                        onLongClick = { if (!deleted) onChildLongPress() },
+                    )
 
                 /**
                  * The reply quote card. Self-contained (own translucent Surface),
