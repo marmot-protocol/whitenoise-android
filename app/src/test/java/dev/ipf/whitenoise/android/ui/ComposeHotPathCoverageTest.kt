@@ -218,12 +218,13 @@ class ComposeHotPathCoverageTest {
         )
     }
 
-    /** Chat-list search projects once per result dataset and language, and scroll reads stay out of the screen body. */
+    /** Chat-list search reads its rows once per dataset and matches once per query; the body reads no scroll state. */
     @Test fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {
         val source = source("chats/ChatsScreen.kt").motionOwnerSource()
-        val searchProjectionRemember =
-            "remember\\(\\s*scopedSourceList,\\s*normalizedSearchQuery,\\s*effectiveFolderChatIds,\\s*" +
-                "groupTitleCopy,\\s*messageCopy,\\s*profileRev,\\s*messageSearchConstraints,?\\s*\\)"
+        val compact = source.replace(Regex("\\s+"), "").replace(",)", ")")
+        val indexKeys = "appState,accountRef,generation,scopedSourceList,groupTitleCopy,messageCopy,profileRev"
+        val indexOnce = "remember($indexKeys){valtitles=AccountChatTitles("
+        val matchOnce = "remember(index,normalizedSearchQuery,effectiveFolderChatIds,messageSearchConstraints){"
         assertTrue(
             "scroll index must be observed from snapshotFlow",
             "snapshotFlow { chatListState.firstVisibleItemIndex }" in source,
@@ -237,9 +238,8 @@ class ComposeHotPathCoverageTest {
             "val normalizedSearchQuery = remember(trimmedQuery) { localeInvariantFold(trimmedQuery) }" in source,
         )
         assertTrue(
-            "title and metadata classification must be projected once per result dataset",
-            Regex(searchProjectionRemember).containsMatchIn(source) &&
-                "projectChatListSearchSections(" in source,
+            "titles and previews must be read once per result dataset, and matched once per query",
+            indexOnce in compact && matchOnce in compact && "projectChatListSearchSections(" in source,
         )
     }
 

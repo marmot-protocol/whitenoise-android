@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkCommandFailure
 import dev.ipf.whitenoise.android.state.DeviceLinkController
@@ -31,6 +32,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.DeviceRepairConfirmationRequired
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.decline
+import dev.ipf.whitenoise.android.state.deviceLinkRequestEventAccount
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.link
 import dev.ipf.whitenoise.android.state.onEvent
@@ -79,11 +81,11 @@ internal fun DeviceLinkRequestHost(
     val watcher = appState.deviceLinkRequests
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(watcher, lifecycle, accounts) {
-        appState.followEventsWhileStarted(lifecycle) { nextEvent ->
+        val watched = accounts.toSet()
+        val match: (MarmotEventFfi) -> Boolean = { deviceLinkRequestEventAccount(it, watched) != null }
+        appState.followEventsWhileStarted(lifecycle, matches = match) { nextEvent ->
             watcher.refresh(currentAccounts.value)
-            while (nextEvent != null) {
-                watcher.onEvent(nextEvent() ?: break, currentAccounts.value)
-            }
+            while (nextEvent != null) watcher.onEvent(nextEvent() ?: break, currentAccounts.value)
         }
     }
     SideEffect { watcher.blocked = blocked }

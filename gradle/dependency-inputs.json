@@ -361,15 +361,15 @@
   ],
   "files": {
     "app/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
-    "app/gradle.lockfile": "ee4b7fec94142610cd2faa98d374ec52b31cf3a7ca648deb4dcc84d01a2c61bb",
+    "app/gradle.lockfile": "a58a2d1a9e305c4aaa367b457a27348057ef894aeeaf3333b72462c6b775c41b",
     "benchmark/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
-    "benchmark/gradle.lockfile": "23209e9cd7df36423b207c5b39eccc7ee5272e29c44fc6f94b0bf03684aa12f4",
+    "benchmark/gradle.lockfile": "99fd94afe58bcf5a1d904ac013d1a67df9a574d99b7a3ccdf2b3af2cc75631db",
     "buildscript-gradle.lockfile": "7cf2d93686c580fca70b8769b5ef3b390dcaf218e5b0b9a6b80d40cdbbdcdaef",
     "cryptoBenchmark/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
     "cryptoBenchmark/gradle.lockfile": "75ae3de59a4d66742afcc30581068efaf15be90bab2fa55fc3fb5d58d1cf6567",
     "fuzz/buildscript-gradle.lockfile": "e4a6c3491a87c07fba697ac1da0e01cc29dde400f5d3a08031a0c7b46961f9f9",
     "fuzz/gradle.lockfile": "febbbb91b87db13502e8b7aad0ee5f9a3c0f49ee5dd3e77427518cf893b7454e",
-    "gradle/verification-metadata.xml": "447b98d166054284117bac31988883efcba166c32137642947335f82b76edf73",
+    "gradle/verification-metadata.xml": "1e32c2881b5d7cab821da0972c3fa539ba2499eced89b18268fa52834863d11a",
     "settings-gradle.lockfile": "e58bb2ed80db9f829601a658d7c33b9802eb7d2191c31e79c28e01f14c225926"
   },
   "post_lock_selection": [
@@ -901,13 +901,13 @@
     }
   ],
   "reviewed_from": {
-    "evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/52486727895/artifacts/18132231868",
+    "evidence": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/52432048121/artifacts/18107197229",
     "repository": "marmot-protocol/whitenoise-android",
     "retained": {
       "path": "gradle/dependency-evidence/capture.json",
-      "sha256": "e417646f493f6e1b5e02cc37617ece034c6954eaf4b0fddd18300a3b4e981364"
+      "sha256": "e0764d36befa2b694094671be1998de1aea6af1ba3b356e3de5e6644a5e23bdc"
     },
-    "source_sha": "264f557a7c59bcc080de32f02830cb73996abdd7"
+    "source_sha": "fa5fd6e0289401b6647af4429e904bc696758dce"
   },
   "schema": 1,
   "supplemental_tools": {
@@ -3231,10 +3231,7 @@
     "com.google.testparameterinjector:test-parameter-injector:1.25/test-parameter-injector-1.25.pom": "https://repo.maven.apache.org/maven2/com/google/testparameterinjector/test-parameter-injector/1.25/test-parameter-injector-1.25.pom.sha256",
     "com.google.zxing:core:3.5.4/core-3.5.4.jar": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.4/core-3.5.4.jar",
     "com.google.zxing:core:3.5.4/core-3.5.4.pom": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.4/core-3.5.4.pom",
-    "com.google.zxing:core:3.6.0/core-3.6.0.jar": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.6.0/core-3.6.0.jar",
-    "com.google.zxing:core:3.6.0/core-3.6.0.pom": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.6.0/core-3.6.0.pom",
     "com.google.zxing:zxing-parent:3.5.4/zxing-parent-3.5.4.pom": "https://repo.maven.apache.org/maven2/com/google/zxing/zxing-parent/3.5.4/zxing-parent-3.5.4.pom",
-    "com.google.zxing:zxing-parent:3.6.0/zxing-parent-3.6.0.pom": "https://repo.maven.apache.org/maven2/com/google/zxing/zxing-parent/3.6.0/zxing-parent-3.6.0.pom",
     "com.googlecode.juniversalchardet:juniversalchardet:1.0.3/juniversalchardet-1.0.3.jar": "https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.jar",
     "com.googlecode.juniversalchardet:juniversalchardet:1.0.3/juniversalchardet-1.0.3.pom": "https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom",
     "com.ibm.icu:icu4j:78.3/icu4j-78.3.jar": "https://repo.maven.apache.org/maven2/com/ibm/icu/icu4j/78.3/icu4j-78.3.jar",
@@ -4382,6 +4379,9 @@
     "org.maplibre.gl:android-sdk-opengl:13.8.0/android-sdk-opengl-13.8.0.aar": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-opengl/13.8.0/android-sdk-opengl-13.8.0.aar",
     "org.maplibre.gl:android-sdk-opengl:13.8.0/android-sdk-opengl-13.8.0.module": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-opengl/13.8.0/android-sdk-opengl-13.8.0.module.sha256",
     "org.maplibre.gl:android-sdk-opengl:13.8.0/android-sdk-opengl-13.8.0.pom": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-opengl/13.8.0/android-sdk-opengl-13.8.0.pom.sha256",
+    "org.maplibre.gl:android-sdk-opengl:13.8.1/android-sdk-opengl-13.8.1.aar": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-opengl/13.8.1/android-sdk-opengl-13.8.1.aar",
+    "org.maplibre.gl:android-sdk-opengl:13.8.1/android-sdk-opengl-13.8.1.module": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-opengl/13.8.1/android-sdk-opengl-13.8.1.module.sha256",
+    "org.maplibre.gl:android-sdk-opengl:13.8.1/android-sdk-opengl-13.8.1.pom": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-opengl/13.8.1/android-sdk-opengl-13.8.1.pom",
     "org.maplibre.gl:android-sdk-turf:6.0.1/android-sdk-turf-6.0.1.jar": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-turf/6.0.1/android-sdk-turf-6.0.1.jar",
     "org.maplibre.gl:android-sdk-turf:6.0.1/android-sdk-turf-6.0.1.module": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-turf/6.0.1/android-sdk-turf-6.0.1.module.sha256",
     "org.maplibre.gl:android-sdk-turf:6.0.1/android-sdk-turf-6.0.1.pom": "https://repo.maven.apache.org/maven2/org/maplibre/gl/android-sdk-turf/6.0.1/android-sdk-turf-6.0.1.pom.sha256",
