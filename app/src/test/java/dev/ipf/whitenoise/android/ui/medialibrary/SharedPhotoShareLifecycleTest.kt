@@ -93,7 +93,9 @@ class SharedPhotoShareLifecycleTest {
             share.selection.toggle(harbour)
             share.start()
         }
-        composeRule.waitUntil(TIMEOUT_MS) { secondRead.isCompleted }
+        // A share that ends early never reads the second photo, so stop waiting and report why it ended.
+        composeRule.waitUntil(TIMEOUT_MS) { secondRead.isCompleted || !share.sharing }
+        assertTrue("share ended before the second photo: checks=$checks failures=$failures", secondRead.isCompleted)
         assertTrue(share.sharing)
         assertEquals(1, sharedFiles().size)
     }
