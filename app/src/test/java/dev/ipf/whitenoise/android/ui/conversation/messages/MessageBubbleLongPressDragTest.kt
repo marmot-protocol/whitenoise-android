@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,12 +17,17 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.rightClick
 import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.R
@@ -43,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -70,6 +78,63 @@ class MessageBubbleLongPressDragTest {
         composeRule
             .onAllNodesWithContentDescription(context.getString(R.string.sent), useUnmergedTree = true)
             .assertCountEquals(1)
+    }
+
+    /** Opens the production menu via secondary input and records the focused message and actions. */
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @OptIn(ExperimentalRoborazziApi::class)
+    fun secondaryClickOpensActionsForTheClickedMessageOnly() {
+        val appState = appState()
+        val controller = ConversationController(appState = appState, initialGroup = group())
+        val first = timelineMessage(body = "How about a walk later?")
+        val second = timelineMessage(1, body = "See you at the park!")
+        var openFor by mutableStateOf<String?>(null)
+        var selectionMode by mutableStateOf(false)
+        val menuOpens = mutableListOf<String>()
+        composeRule.setThemed(darkTheme = true, amoled = true) {
+            Surface(Modifier.fillMaxSize()) {
+                Column {
+                    listOf(first, second).forEach { item ->
+                        Box(Modifier.testTag(item.id)) {
+                            MsgMediaBubble(
+                                item = item,
+                                controller = controller,
+                                appState = appState,
+                                selectionMode = selectionMode,
+                                isActionMenuOpen = openFor == item.id,
+                                onActionMenuOpenChange = { open ->
+                                    if (open) {
+                                        openFor = item.id
+                                        menuOpens += item.id
+                                    } else if (openFor == item.id) {
+                                        openFor = null
+                                    }
+                                },
+                            ).Content()
+                        }
+                    }
+                }
+            }
+        }
+
+        val target = composeRule.onNodeWithTag(second.id)
+        target.performMouseInput { click() }
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+        target.performMouseInput { rightClick() }
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
+            .captureRoboImage("src/test/snapshots/message_secondary_click_actions_amoled.png")
+        composeRule.runOnIdle {
+            assertEquals(listOf(second.id), menuOpens)
+            openFor = null
+            selectionMode = true
+        }
+        target.performMouseInput { rightClick() }
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(listOf(second.id), menuOpens) }
     }
 
     @Test
@@ -336,6 +401,7 @@ class MessageBubbleLongPressDragTest {
     private fun timelineMessage(
         index: Int = 0,
         mine: Boolean = false,
+        body: String = "$MESSAGE_BODY $index",
     ): TimelineMessage {
         val messageId = (5 + index).toString(16).padStart(2, '0') + "00".repeat(31)
         return TimelineMessage(
@@ -346,7 +412,7 @@ class MessageBubbleLongPressDragTest {
                     direction = if (mine) "sent" else "received",
                     groupIdHex = GROUP_ID,
                     sender = if (mine) ACCOUNT_ID else SENDER_ID,
-                    plaintext = "$MESSAGE_BODY $index",
+                    plaintext = body,
                 ),
             status = if (mine) MessageStatus.Sent else MessageStatus.Received,
         )

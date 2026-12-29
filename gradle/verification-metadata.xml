@@ -13303,6 +13303,17 @@
             <sha256 value="d385aefb11bd875efadd0323390e9d7277934d12607ea936ede443217441c8eb" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="org.maplibre.gl" name="android-sdk-opengl" version="13.8.1">
+         <artifact name="android-sdk-opengl-13.8.1.aar">
+            <sha256 value="10a85a5b74aa7341820f54dbab870955698374a4165e8e6eeefa7ef5ebc680ea" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-opengl-13.8.1.module">
+            <sha256 value="49d1c8cc72cd197367dc25f00f3d183058479e5ffc71bf1fc7bf41ab7b007433" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="android-sdk-opengl-13.8.1.pom">
+            <sha256 value="0fdc1e7651b4ef397fbde6169be93c3ad6d228ae9863d4d1dd14d6142dc66d3f" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="org.maplibre.gl" name="android-sdk-turf" version="6.0.1">
          <artifact name="android-sdk-turf-6.0.1.jar">
             <sha256 value="c0fd543d17fbd3b7c2e946515caf2d53b602f0eac1438ad4dca731d9a508af79" origin="Independent official supplier audit" />

@@ -108,6 +108,7 @@ internal fun TimelineRowMessageBubble(
     ttsSentenceLayoutSink: ConversationTtsSentenceLayoutSink? = null,
     onTtsSentenceSeek: (TtsState) -> Unit = {},
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi = { appState.parseMarkdownOrEmpty(it) },
+    acceptsSecondaryClick: () -> Boolean = { true },
 ) {
     val ttsHighlightState by rememberRowScopedTtsHighlightState(messageIdHex, appState)
     val ttsRowInstance = remember(messageIdHex) { Any() }
@@ -146,6 +147,7 @@ internal fun TimelineRowMessageBubble(
             quickReactionEmojis = quickReactionEmojis,
             recentEmojis = recentEmojis,
             onEmojiUsed = onEmojiUsed,
+            acceptsSecondaryClick = acceptsSecondaryClick,
             isActionMenuOpen = isActionMenuOpen,
             onActionMenuOpenChange = onActionMenuOpenChange,
             onForwardMenuHandoff = onForwardMenuHandoff,
