@@ -115,8 +115,8 @@ class GlobalSearchAccountSwitchTest {
                 initialAccountRef = ACCOUNT,
                 memberSnapshotLoader = { _, _ -> emptyList() },
             )
-        // Invites lead the list, so a worker is held at one before it reads the contact's chat.
-        controller.items = listOf(chat("01", invite = true), chat("02", invite = true), chat("03", peer = PEER))
+        // A worker is held at the invite that leads the list, and reads the last group only after the contact's chat.
+        controller.items = listOf(chat("01", invite = true), chat("02", peer = PEER), chat("03", members = LAST))
     }
 
     /** Composes the account-wide results for a query that no chat matches. */
@@ -166,7 +166,7 @@ class GlobalSearchAccountSwitchTest {
         composeRule.runOnIdle { appState.replaceActiveAccountForTest(OTHER) }
         composeRule.waitForIdle()
         titles.release.countDown()
-        await("the worker reads every title") { titles.read.get() >= 2 }
+        await("the worker reads the title after the contact's") { titles.readLast.get() > 0 }
         Thread.sleep(SETTLE_MS)
         composeRule.waitForIdle()
         assertTrue("the switch stays", appState.activeAccountRef == OTHER)
@@ -182,14 +182,15 @@ class GlobalSearchAccountSwitchTest {
             if (condition()) return
             Thread.sleep(WAIT_STEP_MS)
         }
-        fail("$what; asked $asked, held ${titles.held}, read ${titles.read}")
+        fail("$what; asked $asked, held ${titles.held}, read ${titles.readLast}")
     }
 
-    /** An unnamed chat with one other person, [peer], or an [invite] to an unnamed group of three. */
+    /** An unnamed chat with one other person, [peer], or an unnamed group of [members], also as an [invite]. */
     private fun chat(
         id: String,
         peer: String? = null,
         invite: Boolean = false,
+        members: Int = 3,
     ) = ChatListItem(
         group =
             StateRecords.groupRecord(
@@ -200,7 +201,7 @@ class GlobalSearchAccountSwitchTest {
             ),
         latest = null,
         otherMemberAccount = peer,
-        memberCount = if (invite) 3 else 2,
+        memberCount = if (peer == null) members else 2,
         memberSnapshot = null,
     )
 
@@ -208,7 +209,7 @@ class GlobalSearchAccountSwitchTest {
     private class HeldTitles {
         val release = CountDownLatch(1)
         val held = AtomicInteger()
-        val read = AtomicInteger()
+        val readLast = AtomicInteger()
         val copy =
             GroupTitleCopy(
                 inviteFromFormat = "",
@@ -216,7 +217,7 @@ class GlobalSearchAccountSwitchTest {
                     if (Looper.myLooper() != Looper.getMainLooper()) {
                         held.incrementAndGet()
                         release.await()
-                        read.incrementAndGet()
+                        if (count == LAST) readLast.incrementAndGet()
                     }
                     "Group of $count"
                 },
@@ -227,6 +228,9 @@ class GlobalSearchAccountSwitchTest {
     private companion object {
         const val ACCOUNT = "account"
         const val OTHER = "other"
+
+        /** Members of the last group, which tells its title from the invite's. */
+        const val LAST = 4
         val SELF = "a".repeat(64)
         val PEER = "b".repeat(64)
         val OTHER_SELF = "c".repeat(64)
