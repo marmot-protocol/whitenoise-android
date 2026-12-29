@@ -14,7 +14,7 @@
       {
         "surface": "Retry a group change once after a brief gap closes, before asking for consent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeAdmission.kt",
-        "anchor": "if (!catchUp(gap)) throw gap",
+        "anchor": "attemptWithGroupCatchUp(change, catchUp)",
         "test_ids": [
           "GRP-032"
         ]

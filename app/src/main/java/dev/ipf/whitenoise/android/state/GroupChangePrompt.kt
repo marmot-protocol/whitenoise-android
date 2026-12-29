@@ -29,6 +29,18 @@ internal suspend fun WhiteNoiseAppState.askAboutChange(
     }
 }
 
+/** Retry once after recovery. The retry and any attempt after consent must never start another wait. */
+internal suspend fun <T> attemptWithGroupCatchUp(
+    change: suspend () -> T,
+    catchUp: suspend (MarmotKitException.GroupCatchingUp) -> Boolean,
+): T =
+    try {
+        change()
+    } catch (gap: MarmotKitException.GroupCatchingUp) {
+        if (!catchUp(gap)) throw gap
+        change()
+    }
+
 /**
  * Let MDK recover only this group, using its default five-second budget. The wait releases the lock so sends
  * can proceed. Revalidate the account turn and reviewed roster under the lock before retrying without consent.
@@ -44,8 +56,9 @@ internal suspend fun WhiteNoiseAppState.catchUpForChange(
     recheck: suspend () -> Boolean,
 ): Boolean {
     if (!staysInView(accountRef) || teardownRunning(accountRef)) return false
-    val current = { wanted() && accountSwitchHandoff.isCurrent(turn) && !teardownRunning(accountRef) }
-    if (!current()) throw GroupChangeDeclinedException(refusal, withdrawn = true)
+    val current = {
+        wanted() && accountSwitchHandoff.captureForAccount(accountRef) == turn && !teardownRunning(accountRef)
+    }
     val outcome =
         outsideGroupCommitLock(accountRef, groupIdHex) {
             runCatchingCancellable {

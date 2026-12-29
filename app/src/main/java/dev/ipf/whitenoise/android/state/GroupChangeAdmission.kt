@@ -375,16 +375,7 @@ internal suspend fun <T> admitGroupChange(
     change: suspend () -> T,
 ): T {
     val asked = mutableSetOf<GroupChangeCaution>()
-    // Only the first refusal can trigger recovery. A retry after consent must spend it in the original turn.
-    var attempt =
-        suspend {
-            try {
-                change()
-            } catch (gap: MarmotKitException.GroupCatchingUp) {
-                if (!catchUp(gap)) throw gap
-                change()
-            }
-        }
+    var attempt: suspend () -> T = { attemptWithGroupCatchUp(change, catchUp) }
     while (true) {
         val refusal =
             try {

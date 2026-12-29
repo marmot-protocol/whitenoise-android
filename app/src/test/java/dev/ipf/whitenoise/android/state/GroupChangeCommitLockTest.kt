@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.GroupCatchUpOutcomeFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GroupChangeCommitLockTest {
+    private val catchUpRequests = Collections.synchronizedList(mutableListOf<List<Any?>>())
+
     /** A brief gap can close without consent. A normal retry must keep all the caller's admission checks. */
     @Test
     fun aBriefGapClosesWithoutAQuestionOrAcknowledgement() =
@@ -55,6 +58,7 @@ class GroupChangeCommitLockTest {
                     }
                 }
             assertEquals("renamed", result)
+            assertEquals(listOf(listOf(ACCOUNT, GROUP, null)), catchUpRequests.toList())
             assertNull(state.groupChangeConfirmations.pending)
         }
 
@@ -107,6 +111,7 @@ class GroupChangeCommitLockTest {
     private fun interruptCatchUp(cancel: Boolean) =
         runBlocking {
             val started = CompletableDeferred<Unit>()
+            val observed = CompletableDeferred<Throwable?>()
             val finish = CountDownLatch(1)
             val state =
                 appState(
@@ -125,7 +130,7 @@ class GroupChangeCommitLockTest {
                             attempts++
                             throw MarmotKitException.GroupCatchingUp(GROUP)
                         }
-                    }.exceptionOrNull()
+                    }.exceptionOrNull().also { observed.complete(it) }
                 }
             try {
                 withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) { started.await() }
@@ -148,10 +153,10 @@ class GroupChangeCommitLockTest {
                 change.join()
                 assertEquals("free", state.withGroupCommitLock(ACCOUNT, GROUP) { "free" })
             }
+            val failure = withTimeout(MILLIS_PER_SECOND) { observed.await() }
             if (cancel) {
-                assertTrue(change.isCancelled)
+                assertTrue(failure is CancellationException && failure !is GroupChangeDeclinedException)
             } else {
-                val failure = change.await()
                 assertTrue(failure is GroupChangeDeclinedException && failure.withdrawn)
             }
             assertEquals(1, attempts)
@@ -189,7 +194,13 @@ class GroupChangeCommitLockTest {
     @Test
     fun anOpenQuestionDoesNotHoldUpSendsToTheGroup() =
         runBlocking {
-            val state = appState(runtime(::nothingOwed))
+            val state =
+                appState(
+                    runtime { name ->
+                        if (name == "catchUpGroup") error("fetch failed")
+                        nothingOwed(name)
+                    },
+                )
             val change =
                 background.async {
                     runCatching {
@@ -200,6 +211,8 @@ class GroupChangeCommitLockTest {
                 }
             awaitUntil { state.groupChangeConfirmations.pending != null }
             val question = checkNotNull(state.groupChangeConfirmations.pending)
+            assertEquals(GroupChangeCaution.CatchingUp, question.caution)
+            assertEquals(1, catchUpRequests.size)
             val send = background.async { state.withGroupCommitLock(ACCOUNT, GROUP) { "sent" } }
             assertEquals("a send waited for the user's answer", "sent", withTimeout(SETTLE_MILLIS * 5) { send.await() })
             question.answer(proceed = false)
@@ -334,14 +347,7 @@ class GroupChangeCommitLockTest {
     @Test
     fun aChangeTheUserNeverAskedForIsNeverAsked() =
         runBlocking {
-            val calls = mutableListOf<String>()
-            val state =
-                appState(
-                    runtime { name ->
-                        calls += name
-                        nothingOwed(name)
-                    },
-                )
+            val state = appState(runtime(::nothingOwed))
             val refusal = MarmotKitException.GroupCatchingUp(GROUP)
             val failure =
                 runCatching {
@@ -350,7 +356,7 @@ class GroupChangeCommitLockTest {
                     }
                 }.exceptionOrNull()
             assertSame(refusal, failure)
-            assertFalse("catchUpGroup" in calls)
+            assertTrue(catchUpRequests.isEmpty())
             assertNull(state.groupChangeConfirmations.pending)
         }
 
@@ -358,14 +364,7 @@ class GroupChangeCommitLockTest {
     @Test
     fun aRefusalForAnInactiveAccountIsAnOrdinaryFailure() =
         runBlocking {
-            val calls = mutableListOf<String>()
-            val state =
-                appState(
-                    runtime { name ->
-                        calls += name
-                        nothingOwed(name)
-                    },
-                )
+            val state = appState(runtime(::nothingOwed))
             val refusal = MarmotKitException.GroupCatchingUp(GROUP)
             val failure =
                 runCatching {
@@ -374,7 +373,7 @@ class GroupChangeCommitLockTest {
                     }
                 }.exceptionOrNull()
             assertSame(refusal, failure)
-            assertFalse("catchUpGroup" in calls)
+            assertTrue(catchUpRequests.isEmpty())
             assertNull(state.groupChangeConfirmations.pending)
         }
 
@@ -428,7 +427,7 @@ class GroupChangeCommitLockTest {
                 ->
                 val name = method.name.substringBefore('-')
                 if (name == "catchUpGroup") {
-                    assertEquals(listOf(ACCOUNT, GROUP, null), arguments.take(3))
+                    catchUpRequests.add(arguments.take(3))
                 }
                 answer(name)
             } as MarmotInterface,
