@@ -4,15 +4,22 @@ import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.AttachmentPreviewRefusedException
 import dev.ipf.whitenoise.android.media.permitsPreview
 import dev.ipf.whitenoise.android.state.verifiedTestText
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** Guards the sole WebView construction/loading boundary and its fail-closed capabilities. */
 class LocalHtmlContainmentCoverageTest {
+    @get:Rule val temporary = TemporaryFolder()
+
     @Test fun senderMarkupCannotReachAnotherBrowserEntryPoint() {
         val loaders = appMainKotlinFiles().filter { "loadDataWithBaseURL(" in it.readText() }
         assertEquals(listOf("LocalHtmlView.kt"), loaders.map { it.name })
@@ -80,4 +87,16 @@ class LocalHtmlContainmentCoverageTest {
             assertFalse("active text must not reach $decoder", active.permitsPreview(decoder))
         }
     }
+
+    /** The production PDF path refuses active text before it writes the copy that the renderer would open. */
+    @Test fun activeTextNeverReachesThePdfRenderer() =
+        runTest {
+            val active = verifiedTestText("page.html").copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
+            val page = AttachmentPlaintext.Bytes("<p>garden</p>".toByteArray(), active)
+            var rendered = false
+            val refusal = runCatching { withPrivatePdfFile(temporary.root, { page }) { rendered = true } }
+            assertEquals(AttachmentPreviewRefusedException::class, refusal.exceptionOrNull()?.let { it::class })
+            assertFalse("active text reached the PDF renderer", rendered)
+            assertTrue("active text was copied for the renderer", temporary.root.list().isNullOrEmpty())
+        }
 }

@@ -214,11 +214,20 @@ internal class AttachmentOpenCoordinator(
     fun isVisible(request: AttachmentOpenRequest): Boolean = visibility(destination, request)
 }
 
-/** Whether a Retry outcome may reach [request]'s surface; only [allowHidden] delivers while it is out of view. */
+/**
+ * Whether a Retry outcome may reach [request]'s surface. Only [allowHidden] delivers while it is out of view, and never
+ * once [activeAccountRef] names another account, which can happen before the shell publishes its new destination.
+ */
 internal fun AttachmentOpenCoordinator.canDeliverTo(
     request: AttachmentOpenRequest?,
     allowHidden: Boolean,
-): Boolean = allowHidden || request == null || isVisible(request)
+    activeAccountRef: String?,
+): Boolean =
+    when {
+        request == null -> true
+        allowHidden -> request.transferRequest.accountRef == activeAccountRef
+        else -> isVisible(request)
+    }
 
 /** One attachment-scoped Retry token fenced by navigation, cancellation, or a newer Retry on the same attachment. */
 internal class AttachmentRetryAction(

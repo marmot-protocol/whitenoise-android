@@ -193,35 +193,48 @@ class ConversationAttachmentRetryRefusalTest {
 
     /** Leaving the app before the restart is accepted keeps the reload, so the reader does not return to its error. */
     @Test
-    fun readerRetryReloadsWhenItIsAcceptedInTheBackground() =
-        runTest {
-            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-            val admission = OverlappingRetryAdmissions(acceptFirst = true)
-            val state = scriptedMediaSendAppState(Dispatchers.IO, admission.engine)
-            val controller = ConversationController(state, group(), initialMemberSnapshot = memberSnapshot())
+    fun readerRetryReloadsWhenItIsAcceptedInTheBackground() {
+        assertReaderReloads(expected = 1) { it.setAppInForeground(false) }
+    }
+
+    /** Another account can be active before the shell replaces the destination, and the old reader must not reload. */
+    @Test
+    fun readerRetryIsDroppedOnceItsAccountIsNoLongerActive() {
+        assertReaderReloads(expected = 0) { it.clearActiveAccountForPendingSetup(ACCOUNT_REF) }
+    }
+
+    /** Taps Retry in a reader, runs [whileWaiting] before the restart is accepted, and counts the reloads. */
+    private fun assertReaderReloads(
+        expected: Int,
+        whileWaiting: (WhiteNoiseAppState) -> Unit,
+    ) = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val admission = OverlappingRetryAdmissions(acceptFirst = true)
+        val state = scriptedMediaSendAppState(Dispatchers.IO, admission.engine)
+        val controller = ConversationController(state, group(), initialMemberSnapshot = memberSnapshot())
+        try {
+            applyProjection(controller, projectedMediaMessage(1u, mediaReference()))
+            state.setAppInForeground(true)
+            state.setActiveConversationFromUi(ACCOUNT_REF, GROUP_ID, dismissOpened = false)
+            state.attachmentOpens.setDestination(AttachmentOpenDestination(ACCOUNT_REF, GROUP_ID, 1L))
+            val reloads = AtomicInteger()
+
+            retryReaderLoad(controller, CONFIRMED_MESSAGE_ID, 0) { reloads.incrementAndGet() }
+            admission.firstStarted.await()
+            whileWaiting(state)
+            admission.releaseFirst.countDown()
+            state.attachmentUserActions.pendingRetries.first { it.isEmpty() }
+
+            assertEquals(expected, reloads.get())
+        } finally {
+            admission.releaseFirst.countDown()
             try {
-                applyProjection(controller, projectedMediaMessage(1u, mediaReference()))
-                state.setAppInForeground(true)
-                state.setActiveConversationFromUi(ACCOUNT_REF, GROUP_ID, dismissOpened = false)
-                state.attachmentOpens.setDestination(AttachmentOpenDestination(ACCOUNT_REF, GROUP_ID, 1L))
-                val reloads = AtomicInteger()
-
-                retryReaderLoad(controller, CONFIRMED_MESSAGE_ID, 0) { reloads.incrementAndGet() }
-                admission.firstStarted.await()
-                state.setAppInForeground(false)
-                admission.releaseFirst.countDown()
-                state.attachmentUserActions.pendingRetries.first { it.isEmpty() }
-
-                assertEquals(1, reloads.get())
+                finishMediaFixture(controller, state)
             } finally {
-                admission.releaseFirst.countDown()
-                try {
-                    finishMediaFixture(controller, state)
-                } finally {
-                    Dispatchers.resetMain()
-                }
+                Dispatchers.resetMain()
             }
         }
+    }
 
     /** MDK reports the file failed for good until it is asked to download it again, which [restarts] counts. */
     private fun failedDownload(restarts: AtomicInteger) =
