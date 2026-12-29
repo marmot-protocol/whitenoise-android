@@ -1,0 +1,13 @@
+# AttachmentCollectionColdCancelCoverageTest
+
+[Test](../../app/src/test/java/dev/ipf/whitenoise/android/state/AttachmentCollectionColdCancelCoverageTest.kt)
+
+## Invariant
+
+Cancelling an attachment collection after partial acceptance records cancelRequested in the existing journal envelope so the cancel intent survives reload. Older journal records without cancel intent stay readable and retain ordinary resume behavior. When cancellation is set, a confirmed NOT_ACCEPTED result cancels the unresolved in-flight chunk, while already-cancelled files stay cancelled. Late acceptance of the in-flight chunk stays published, and previously accepted files remain published. When the in-flight token remains unresolved across reload, it keeps paused ownership, and Resume reconciles that token without restarting the collection.
+
+[Android process restart test](../../app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationCollectionColdCancelDeviceTest.kt)
+
+## Owning primitive or boundary
+
+`state/AttachmentCollectionJournal.kt`, `ui/conversation/AttachmentCollectionLaunch.kt` and `ui/conversation/AttachmentCollectionResume.kt`

@@ -275,6 +275,7 @@ internal fun encodeCollectionOperation(
         .put("created", operation.createdAtMs)
         .put("updated", operation.updatedAtMs)
         .put("items", items)
+        .put("cancelRequested", operation.cancelRequested)
         .put("cleanupOnly", operation.cleanupOnly)
         .put("sentEarly", operation.sentEarly)
         .put("sentCaption", operation.sentCaption?.let(::encodeSentCaption))
@@ -372,6 +373,7 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
         createdAtMs = json.getLong("created"),
         updatedAtMs = json.getLong("updated"),
         paused = true,
+        cancelRequested = json.optBoolean("cancelRequested"),
         cleanupOnly = json.optBoolean("cleanupOnly"),
         sentEarly = json.optBoolean("sentEarly"),
         sentCaption = decodeSentCaption(json.optJSONObject("sentCaption")),

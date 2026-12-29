@@ -32,7 +32,6 @@ import dev.ipf.whitenoise.android.state.replanned
 import dev.ipf.whitenoise.android.state.resolveFollowUpAgentMentions
 import dev.ipf.whitenoise.android.state.resumedWithout
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.state.withoutFailedItems
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -90,7 +89,7 @@ internal enum class CollectionTokenStatus {
     /** MDK owns the message: published, queued, or engine-owned. */
     ACCEPTED,
 
-    /** MDK never admitted the token, or refused it; the chunk must be sent again. */
+    /** MDK never admitted the token or refused it. */
     NOT_ACCEPTED,
 
     /** The probe failed, so nothing is known; the chunk and its token stay as they are until asked again. */
@@ -279,7 +278,17 @@ internal fun AttachmentCollectionOperation.withTokenStatuses(
         when (chunk.clientToken?.let(statuses::get)) {
             CollectionTokenStatus.ACCEPTED ->
                 result.withChunkState(chunk.id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, nowMs)
-            CollectionTokenStatus.NOT_ACCEPTED -> result.replanned(chunk.id, nowMs)
+            CollectionTokenStatus.NOT_ACCEPTED ->
+                if (result.cancelRequested) {
+                    result.withChunkState(
+                        chunk.id,
+                        CollectionChunkState.CANCELLED,
+                        CollectionItemState.CANCELLED,
+                        nowMs,
+                    )
+                } else {
+                    result.replanned(chunk.id, nowMs)
+                }
             CollectionTokenStatus.UNRESOLVED, null -> result
         }
     }
@@ -287,6 +296,7 @@ internal fun AttachmentCollectionOperation.withTokenStatuses(
 /**
  * Continues a paused operation with the same stable ids: MDK is asked about recorded tokens again, unreadable
  * items are skipped and named, and the remaining chunks are sent in order from their URIs.
+ * For a cancelled collection, Resume only reconciles the recorded tokens.
  */
 @Suppress("LongMethod") // The claim spans token reconciliation, consent and journal admission.
 internal fun ConversationMediaSender.resumeCollection(
@@ -318,47 +328,37 @@ internal fun ConversationMediaSender.resumeCollection(
                     return@launchMutation
                 }
                 val reconciled = paused.withTokenStatuses(statuses, registry.now())
-                if (reconciled.ownedByComposerDraft) {
-                    // As on restore: with nothing accepted, the composer's draft still owns the selection, the
-                    // caption and its clearing, so sending from here would lose the caption or duplicate the draft.
-                    registry.update(operationId) { it.withTokenStatuses(statuses, registry.now()) }
-                    appState.discardReconciledComposerCollection(paused)
-                    return@launchMutation
+                when {
+                    paused.cancelRequested -> Unit
+                    reconciled.ownedByComposerDraft -> {
+                        // As on restore: the native draft still owns the selection and caption.
+                        registry.update(operationId) { it.withTokenStatuses(statuses, registry.now()) }
+                        appState.discardReconciledComposerCollection(paused)
+                        return@launchMutation
+                    }
+                    else -> {
+                        keepPdfMetadata =
+                            confirmResumedPdfMetadata(reconciled, canAskForPdfConsent) ?: return@launchMutation
+                    }
                 }
-                keepPdfMetadata = confirmResumedPdfMetadata(reconciled, canAskForPdfConsent) ?: return@launchMutation
-                if (!shouldAcceptMediaUploadForAccount(
-                        paused.accountRef,
-                        sessionEpoch,
-                        appState.activeAccountRef,
-                        appState.mediaUploadSessionEpoch(),
-                    ) ||
-                    registry.operations.value[operationId] != paused
-                ) {
-                    return@launchMutation
-                }
+                if (!appState.stillOwnsPausedCollection(paused, sessionEpoch)) return@launchMutation
                 withContext(Dispatchers.IO) {
                     registry.update(operationId) { current ->
-                        skipped = current.unrecoverableItemIds.size
-                        current
-                            .withTokenStatuses(statuses, registry.now())
-                            .resumedWithout(current.unrecoverableItemIds, 1, registry.now())
+                        val recovered = current.withTokenStatuses(statuses, registry.now())
+                        if (current.cancelRequested) {
+                            // A token still in the local queue was not probed. Keep its ownership paused.
+                            recovered
+                        } else {
+                            skipped = current.unrecoverableItemIds.size
+                            recovered.resumedWithout(current.unrecoverableItemIds, 1, registry.now())
+                        }
                     }
                 }
             } finally {
                 releaseCollectionResume(operationId)
             }
         val resumed = updated ?: return@launchMutation
-        if (resumed.needsStoredDraftCleanup) appState.finishCollectionDraftCleanup(operationId)
-        if (resumed.nextChunk == null) return@launchMutation
-        val sourceAccount = appState.accounts.firstOrNull { it.label == resumed.accountRef }?.accountIdHex
-        val lease =
-            acquireStagedSources(context, resumed.items.map { Uri.parse(it.uri) }, sourceAccount).getOrElse {
-                // Unleased private sources could be cleaned up mid-read, so the operation waits paused instead.
-                registry.update(operationId) { op -> op.copy(paused = true, updatedAtMs = registry.now()) }
-                return@launchMutation appState.present(R.string.share_import_storage)
-            }
-        if (skipped > 0) appState.presentSkippedAttachments(skipped, R.string.attachment_collection_reselect)
-        driveResumedCollection(resumed, sessionEpoch, lease, original, keepPdfMetadata)
+        original.driveAfterCollectionReconciliation(resumed, sessionEpoch, skipped, keepPdfMetadata)
     }
 }
 
