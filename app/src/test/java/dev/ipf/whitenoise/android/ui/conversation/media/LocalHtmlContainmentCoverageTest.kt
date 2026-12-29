@@ -1,9 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.media.permitsPreview
+import dev.ipf.whitenoise.android.state.verifiedTestText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,5 +67,13 @@ class LocalHtmlContainmentCoverageTest {
         val literalRequest = Regex("(requirePreview|permitsPreview)\\(\"text/plain")
         val otherRequests = appMainKotlinFiles().filter { literalRequest.containsMatchIn(it.readText()) }
         assertEquals(emptyList<String>(), otherRequests.map { it.name })
+        val callers = appMainKotlinFiles().filter { "readForTextReader(" in it.readText() }
+        assertEquals(setOf("MediaFileAccess.kt", "ComposerDocumentReader.kt"), callers.map { it.name }.toSet())
+        assertEquals(2, access.split("readForTextReader(").size - 1)
+        assertTrue("readForTextReader(" in access.functionBody("loadTextReaderBytes"))
+        val active = verifiedTestText("page.html").copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
+        for (decoder in listOf("text/html", "text/vcard", "text/*", "application/json", "application/pdf", "image/*")) {
+            assertFalse("active text must not reach $decoder", active.permitsPreview(decoder))
+        }
     }
 }

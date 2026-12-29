@@ -71,6 +71,7 @@ internal fun PdfDocumentPages(
     source: String,
     actions: TextAttachmentNativeActions,
     withPdfFile: suspend (suspend (File) -> Unit) -> Unit,
+    retryLoad: ReaderLoadRetry,
     onOpenExternal: (() -> Unit)?,
 ) {
     val context = LocalContext.current
@@ -127,7 +128,7 @@ internal fun PdfDocumentPages(
             if (active && actions.isCurrent()) result.onFailure { failed = true }
         }
         if (failed) {
-            DocumentViewerError(R.string.document_pdf_unavailable, { retry++ }, onOpenExternal)
+            DocumentViewerError(R.string.document_pdf_unavailable, { retryLoad { retry++ } }, onOpenExternal)
         } else if (inspection == null) {
             DocumentLoading()
         } else {

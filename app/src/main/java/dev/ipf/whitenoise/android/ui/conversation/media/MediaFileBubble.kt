@@ -415,6 +415,7 @@ internal fun MediaFileBubble(
                 source = "$pillKey:${reference.sourceEpoch}:${reference.ciphertextSha256}",
                 actions = actions,
                 loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+                retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
                 // The renderer reads a private copy that no FileProvider path exposes and is deleted on close.
                 withPdfFile = { use ->
                     check(actions.isCurrent())
@@ -454,15 +455,8 @@ internal fun MediaFileBubble(
             speechContext = TextAttachmentSpeechContext(senderKey, senderDisplayName, messageIdHex, attachmentIndex),
             // One byte past the preview limit is enough to tell an over-limit file apart, so the reader never
             // reads the rest of a large file onto the heap.
-            loadBytes = {
-                loadTextReaderBytes(
-                    controller = controller,
-                    messageIdHex = messageIdHex,
-                    attachmentIndex = attachmentIndex,
-                    reference = reference,
-                    mine = mine,
-                )
-            },
+            loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+            retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
             onOpenExternal = openExternal@{
                 readerOpen = false
                 openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)

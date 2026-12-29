@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.group
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.mediaReference
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.memberSnapshot
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.projectedMediaMessage
+import dev.ipf.whitenoise.android.ui.conversation.media.retryReaderLoad
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,6 +33,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -125,6 +127,52 @@ class ConversationAttachmentRetryRefusalTest {
                 } finally {
                     Dispatchers.resetMain()
                 }
+            }
+        }
+
+    /** A reader's Retry starts a download that failed for good again, and reads the file only once that is admitted. */
+    @Test
+    fun readerRetryRestartsAFailedDownloadBeforeReloading() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val restarts = AtomicInteger()
+            val state = scriptedMediaSendAppState(Dispatchers.IO, failedDownload(restarts))
+            val controller = ConversationController(state, group(), initialMemberSnapshot = memberSnapshot())
+            try {
+                applyProjection(controller, projectedMediaMessage(1u, mediaReference()))
+                state.setAppInForeground(true)
+                state.setActiveConversationFromUi(ACCOUNT_REF, GROUP_ID, dismissOpened = false)
+                state.attachmentOpens.setDestination(AttachmentOpenDestination(ACCOUNT_REF, GROUP_ID, 1L))
+                val restartsAtReload = CompletableDeferred<Int>()
+
+                retryReaderLoad(controller, CONFIRMED_MESSAGE_ID, 0) { restartsAtReload.complete(restarts.get()) }
+
+                assertEquals(1, restartsAtReload.await())
+                assertNull(state.toast)
+            } finally {
+                try {
+                    finishMediaFixture(controller, state)
+                } finally {
+                    Dispatchers.resetMain()
+                }
+            }
+        }
+
+    /** MDK reports the file failed for good until it is asked to download it again, which [restarts] counts. */
+    private fun failedDownload(restarts: AtomicInteger) =
+        nativeBoundary { name, _ ->
+            when (name) {
+                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                "attachmentLocalAssets" -> listOf(localAssetFixture(null, 0u))
+                "attachmentTransferSnapshot" -> {
+                    val phase =
+                        if (restarts.get() > 0) AttachmentTransferStateFfi.QUEUED else AttachmentTransferStateFfi.FAILED
+                    AttachmentTransferSnapshotFfi(
+                        listOf(AttachmentTransferStatusFfi("job", phase, null, 1u, 0u, null, null)),
+                    )
+                }
+                "downloadAttachmentAgain" -> "new-job".also { restarts.incrementAndGet() }
+                else -> error("Unexpected retry call: $name")
             }
         }
 

@@ -344,6 +344,7 @@ class TextAttachmentReaderSessionTest {
                     appState,
                     TextAttachmentSpeechContext("alice", "Alice", "message", 0),
                     loadBytes = { source.toByteArray() },
+                    retryLoad = { reload -> reload() },
                     onOpenExternal = {},
                     onDismiss = { visible = false },
                 )

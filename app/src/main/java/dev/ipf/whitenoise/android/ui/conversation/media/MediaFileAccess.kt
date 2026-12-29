@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
 import dev.ipf.whitenoise.android.state.retainedDocumentAsset
+import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -220,6 +221,33 @@ internal suspend fun loadTextReaderBytes(
 ): ByteArray {
     val source = attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine)
     return source.useClosingOffMain { readForTextReader(it) }
+}
+
+/** What a reader's Retry does before it calls `reload` to load the file again. */
+internal typealias ReaderLoadRetry = (reload: () -> Unit) -> Unit
+
+/**
+ * Restarts a download that failed for good before [reload] reads it again, because loading alone only joins the
+ * failed one. A file with no download to restart, such as the sender's own pending copy, reloads at once.
+ */
+internal fun retryReaderLoad(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reload: () -> Unit,
+) {
+    val restarting =
+        controller.retryAttachmentTransfer(
+            messageIdHex,
+            attachmentIndex,
+            onAccepted = reload,
+            onReferenceNotReady = {
+                reload()
+                true
+            },
+            onFailure = {},
+        )
+    if (!restarting) reload()
 }
 
 /**

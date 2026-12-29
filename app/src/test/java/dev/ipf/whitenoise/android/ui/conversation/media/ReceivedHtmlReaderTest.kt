@@ -1,9 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import android.webkit.WebView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
@@ -12,10 +17,12 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.state.verifiedTestText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 
@@ -38,11 +45,12 @@ class ReceivedHtmlReaderTest {
         compose.onNodeWithText(PAGE).assertExists()
     }
 
-    /** A dropped transfer says so and its Retry loads the page. */
+    /** A dropped transfer says so, and its Retry loads the page once the download starts again. */
     @Test
     fun failedDownloadIsNamedAndRetries() {
         var loads = 0
-        show {
+        var reload: (() -> Unit)? = null
+        show(retryLoad = { reload = it }) {
             loads++
             if (loads == 1) throw IOException("relay unavailable")
             PAGE.toByteArray()
@@ -52,7 +60,11 @@ class ReceivedHtmlReaderTest {
         compose.onNodeWithText(context.getString(R.string.media_couldnt_load)).assertExists()
         compose.onNodeWithText(context.getString(R.string.retry)).performClick()
         compose.waitForIdle()
+        assertEquals("the page is read again only after the download restarts", 1, loads)
+        compose.runOnIdle { checkNotNull(reload)() }
+        compose.waitForIdle()
         assertEquals(2, loads)
+        assertTrue("the page must reach the Rendered tab", "Day overview" in renderedPage())
         compose.onNodeWithText(context.getString(R.string.media_couldnt_load)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.document_source)).performClick()
         compose.onNodeWithText(PAGE).assertExists()
@@ -68,8 +80,27 @@ class ReceivedHtmlReaderTest {
         compose.onNodeWithText(context.getString(R.string.retry)).assertDoesNotExist()
     }
 
+    /** The markup the Rendered tab handed to its WebView, which appears once the page is sanitized off main. */
+    private fun renderedPage(): String {
+        var browser: WebView? = null
+        compose.waitUntil(5_000) {
+            browser = WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull(::findBrowser)
+            browser != null
+        }
+        return compose.runOnIdle { shadowOf(browser).lastLoadDataWithBaseURL.data }
+    }
+
+    /** The WebView under [view], if any. */
+    private fun findBrowser(view: View): WebView? {
+        if (view is WebView) return view
+        return (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::findBrowser)
+    }
+
     /** Shows the production viewer over [loadBytes] and waits for its first result. */
-    private fun show(loadBytes: suspend () -> ByteArray) {
+    private fun show(
+        retryLoad: ReaderLoadRetry = { reload -> reload() },
+        loadBytes: suspend () -> ByteArray,
+    ) {
         val actions = TextAttachmentNativeActions(sourceIsCurrent = { true }, shareSource = null, saveSource = null)
         compose.setContent {
             WhiteNoiseTheme {
@@ -80,6 +111,7 @@ class ReceivedHtmlReaderTest {
                     source = "source",
                     actions = actions,
                     loadBytes = loadBytes,
+                    retryLoad = retryLoad,
                     withPdfFile = {},
                     onOpenExternal = null,
                     onDismiss = {},

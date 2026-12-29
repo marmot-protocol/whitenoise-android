@@ -65,6 +65,7 @@ internal fun DocumentAttachmentViewer(
     source: String,
     actions: TextAttachmentNativeActions,
     loadBytes: suspend () -> ByteArray,
+    retryLoad: ReaderLoadRetry,
     withPdfFile: suspend (suspend (File) -> Unit) -> Unit,
     onOpenExternal: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -123,13 +124,13 @@ internal fun DocumentAttachmentViewer(
             onSourceTab = { sourceTab = it },
         ) {
             if (kind == DocumentAttachmentKind.Pdf) {
-                PdfDocumentPages(account, source, actions, withPdfFile, onOpenExternal)
+                PdfDocumentPages(account, source, actions, withPdfFile, retryLoad, onOpenExternal)
             } else if (sourceTab && original != null) {
                 DocumentSource(original!!, name)
             } else if (error != null) {
                 DocumentViewerError(
                     error!!.message,
-                    if (error!!.retryable) ({ generation++ }) else null,
+                    if (error!!.retryable) ({ retryLoad { generation++ } }) else null,
                     onOpenExternal,
                 )
             } else {
