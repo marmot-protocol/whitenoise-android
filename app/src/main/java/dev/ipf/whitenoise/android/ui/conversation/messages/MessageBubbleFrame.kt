@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 internal const val MESSAGE_TARGET_HIGHLIGHT_FADE_MILLIS = 300
+internal const val MESSAGE_TEXT_BUBBLE_TEST_TAG = "message-text-bubble"
 
 /** Shared frame for caption and plain-text bubbles. */
 @Composable

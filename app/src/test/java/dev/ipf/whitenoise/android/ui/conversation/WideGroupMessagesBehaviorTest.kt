@@ -26,10 +26,13 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -46,6 +49,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.settingForDevice
+import dev.ipf.whitenoise.android.state.timelineReplyPreviewRecord
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForAccount
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForChat
 import dev.ipf.whitenoise.android.state.wideGroupMessagesInGroup
@@ -53,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_SENDER_HEADER_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_TEXT_BUBBLE_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHeader
 import dev.ipf.whitenoise.android.ui.conversation.messages.SENDER_INLINE_PHOTO_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
@@ -252,33 +257,46 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         dmController.onCleared()
     }
 
-    /** In a three-member group, wide mode moves the bubble to the start edge, widens it and keeps the sender name. */
+    /** In a three-member group, wide mode widens the bubble and moves the sender header above it. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real text measurement, so the wrapped bubble can use the freed width.
-    fun wideGroupModeRemovesAvatarGutterExpandsBubbleAndKeepsSenderName() {
+    fun wideGroupModeExpandsBubbleAndMovesSenderHeaderAboveIt() {
         val longMessage =
             message(
                 1,
                 3600uL,
                 text =
                     "When wide group messages is enabled, incoming bubbles align to the start edge " +
-                        "and gain the full avatar gutter width while keeping the sender name inside.",
+                        "and gain the full avatar gutter width.",
             )
+        val followUp = message(2, 3650uL, text = "Another message in the same sender run.")
         val groupId = pollController.group.groupIdHex
         nameIncomingSender()
         val controller = threeMemberController()
         composeRule.setContent {
-            Transcript(listOf(longMessage), dark = true, amoled = true, controller = controller, height = 420.dp)
+            Transcript(
+                listOf(longMessage, followUp),
+                dark = true,
+                amoled = true,
+                controller = controller,
+                height = 420.dp,
+            )
         }
         composeRule.waitForIdle()
-        val bubbleTag = messageBubbleColumnTestTag(longMessage.record.messageIdHex)
-        val standardBounds = composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val firstBubble =
+            composeRule.onNode(
+                hasTestTag(MESSAGE_TEXT_BUBBLE_TEST_TAG) and
+                    hasAnyAncestor(hasTestTag(messageBubbleColumnTestTag(longMessage.record.messageIdHex))),
+                useUnmergedTree = true,
+            )
+        val standardBounds = firstBubble.getUnclippedBoundsInRoot()
         val standardHeader = senderHeaderBounds()
+        assertTrue(standardHeader.top > standardBounds.top && standardHeader.bottom <= standardBounds.bottom)
 
         // Enable globally -> incoming bubble moves left and gets wider; sender name remains visible.
         composeRule.runOnIdle { pollState.saveWideDevice(true) }
         composeRule.waitForIdle()
-        val wideBounds = composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val wideBounds = firstBubble.getUnclippedBoundsInRoot()
         assertTrue(
             "Expected wide bubble to start closer to edge (std=${standardBounds.left}, wide=${wideBounds.left})",
             wideBounds.left.value < standardBounds.left.value - 30f,
@@ -287,8 +305,27 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             "Expected wide bubble to gain width (std=${standardBounds.width}, wide=${wideBounds.width})",
             wideBounds.width.value > standardBounds.width.value + 30f,
         )
-        // The header gains only the inline photo, one name line square plus its gap, and no height.
+        assertWideSenderHeader(wideBounds, standardHeader)
+
+        // Override this specific group back to Off -> standard layout with avatar gutter returns.
+        composeRule.runOnIdle { pollState.saveWideChat(groupId, false) }
+        composeRule.waitForIdle()
+        val overriddenOffBounds = firstBubble.getUnclippedBoundsInRoot()
+        assertEquals(standardBounds.left.value, overriddenOffBounds.left.value, 1f)
+        assertEquals(standardBounds.width.value, overriddenOffBounds.width.value, 1f)
+        val overriddenOffHeader = senderHeaderBounds()
+        assertEquals(standardHeader.width.value, overriddenOffHeader.width.value, 0.5f)
+        controller.onCleared()
+    }
+
+    /** The header aligns with the bubble and fits the avatar into the original name line. */
+    private fun assertWideSenderHeader(
+        wideBounds: DpRect,
+        standardHeader: DpRect,
+    ) {
         val wideHeader = senderHeaderBounds()
+        assertTrue(wideHeader.bottom < wideBounds.top)
+        assertEquals(wideBounds.left.value, wideHeader.left.value, 0.5f)
         composeRule
             .onNodeWithTag(MESSAGE_SENDER_HEADER_TEST_TAG, useUnmergedTree = true)
             .assertTextEquals(SENDER_NAME)
@@ -298,17 +335,6 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             wideHeader.width.value,
             1f,
         )
-
-        // Override this specific group back to Off -> standard layout with avatar gutter returns.
-        composeRule.runOnIdle { pollState.saveWideChat(groupId, false) }
-        composeRule.waitForIdle()
-        val overriddenOffBounds =
-            composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertEquals(standardBounds.left.value, overriddenOffBounds.left.value, 1f)
-        assertEquals(standardBounds.width.value, overriddenOffBounds.width.value, 1f)
-        val overriddenOffHeader = senderHeaderBounds()
-        assertEquals(standardHeader.width.value, overriddenOffHeader.width.value, 0.5f)
-        controller.onCleared()
     }
 
     /** Bounds of the transcript's one sender header, by tag, since with the photo its name is a child node. */
@@ -316,6 +342,44 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         composeRule
             .onNodeWithTag(MESSAGE_SENDER_HEADER_TEST_TAG, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
+
+    /** A lifted text bubble does not add a visible name inside its frame, and still announces the sender. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideGroupReplyMenuKeepsSenderNameOutOfPreviewFrame() {
+        pollState.saveWideDevice(true)
+        nameIncomingSender()
+        val controller = threeMemberController()
+        val parent = message(1, 3600uL, mine = true, text = "Can you share an update?")
+        val source = message(2, 3650uL, text = "A quick update from Avery.")
+        val quotedMessage =
+            timelineReplyPreviewRecord(parent.record.messageIdHex, parent.record.sender, parent.record.plaintext)
+        val reply =
+            source.copy(
+                projected =
+                    checkNotNull(source.projected).copy(
+                        replyToMessageIdHex = parent.record.messageIdHex,
+                        replyPreview = quotedMessage,
+                    ),
+            )
+        val menuOpen = mutableStateOf(false)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                RealPollMessage(reply, menuOpen.value, older = parent, controller = controller) { menuOpen.value = it }
+            }
+        }
+
+        val bubble = composeRule.onNodeWithTag(MESSAGE_TEXT_BUBBLE_TEST_TAG, useUnmergedTree = true)
+        assertTrue(senderHeaderBounds().bottom < bubble.getUnclippedBoundsInRoot().top)
+        bubble.performTouchInput { longClick() }
+
+        val preview = hasTestTag("message-actions-preview")
+        composeRule.onNode(preview).assertIsDisplayed().assert(hasContentDescription(SENDER_NAME, substring = true))
+        composeRule
+            .onNode(hasText(SENDER_NAME) and hasAnyAncestor(preview), useUnmergedTree = true)
+            .assertDoesNotExist()
+        controller.onCleared()
+    }
 
     /** Only incoming messages in a wide group get the inline photo: not standard groups, overrides, DMs or own rows. */
     @Test
