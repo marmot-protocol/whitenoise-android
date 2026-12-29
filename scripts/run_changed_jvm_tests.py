@@ -48,6 +48,30 @@ def unverified_classes(classes, outcomes):
     return sorted(set(classes) - passed)
 
 
+def effective_deadline(now, step_budget_s=16 * 60, job_deadline_env=None):
+    """Clamp changed-JVM verification to JOB_DEADLINE_MONOTONIC when set so reports survive."""
+    step_deadline = now + step_budget_s
+    if not job_deadline_env:
+        return step_deadline
+    return min(step_deadline, float(job_deadline_env))
+
+
+PREFETCH_MAX_BUDGET_S = 240
+PREFETCH_MIN_BUDGET_S = 2
+PREFETCH_CLEANUP_HEADROOM_S = 15
+PREFETCH_DEFAULT_OUTER_TIMEOUT_S = 300
+
+
+def prefetch_budgets(now, deadline):
+    """Return (internal_budget_s, outer_timeout_s) so prefetch runs its own cleanup before timeout."""
+    remaining = deadline - now
+    budget = min(PREFETCH_MAX_BUDGET_S, int(remaining) - PREFETCH_CLEANUP_HEADROOM_S)
+    if budget < PREFETCH_MIN_BUDGET_S:
+        raise SystemExit('Insufficient job budget remaining for Robolectric prefetch')
+    outer_timeout = min(float(PREFETCH_DEFAULT_OUTER_TIMEOUT_S), remaining)
+    return budget, outer_timeout
+
+
 def main():
     """Run the selected classes in one flavor and require fresh passing XML evidence."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -75,8 +99,15 @@ def main():
     if affected:
         print('Affected classes that this PR did not edit. A failure here can also come from develop:\n  '
               + '\n  '.join(affected), flush=True)
-    deadline = time.monotonic() + 16 * 60
-    subprocess.run(['./scripts/prefetch-robolectric-android-all.sh'], check=True, timeout=300)
+    now = time.monotonic()
+    deadline = effective_deadline(now, job_deadline_env=os.environ.get('JOB_DEADLINE_MONOTONIC'))
+    prefetch_budget, prefetch_timeout = prefetch_budgets(now, deadline)
+    subprocess.run(
+        ['./scripts/prefetch-robolectric-android-all.sh'],
+        check=True,
+        timeout=prefetch_timeout,
+        env={**os.environ, 'ROBOLECTRIC_PREFETCH_BUDGET_SECONDS': str(prefetch_budget)},
+    )
     subprocess.run([
         'python3', 'scripts/run_unit_tests_with_diagnostics.py', '--',
         './gradlew', f':app:test{variant}', *filters,

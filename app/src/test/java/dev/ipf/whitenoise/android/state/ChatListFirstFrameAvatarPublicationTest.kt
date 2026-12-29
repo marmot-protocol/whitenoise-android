@@ -97,6 +97,20 @@ class ChatListFirstFrameAvatarPublicationTest {
             assertSame(image, seed?.image)
         }
 
+    /** The launcher picks its own stored picture, so a published row must not hand it the list's first-frame one. */
+    @Test
+    fun launcherTargetsLeaveOutTheListsFirstFramePicture() =
+        runTest {
+            val image = AvatarScreenshotFixtures.distinctAvatarBitmap(Color.RED)
+            AvatarImageLoader.putCached(LEGACY_AVATAR_URL, image)
+            val controller = bindController(group(avatarUrl = LEGACY_AVATAR_URL))
+            val listed = controller.items.single()
+            assertSame(image, listed.firstFrameAvatar?.image)
+            val target = controller.launcherTargets().single()
+            assertNull(target.firstFrameAvatar)
+            assertEquals(controller.forwardTargets(), controller.launcherTargets())
+        }
+
     @Test
     fun locallyDecodedEncryptedAvatarIsAttachedBeforeItemsPublish() =
         runTest {

@@ -76,4 +76,18 @@ class ScopedPreferenceKeyTest {
     }
 
     private fun encode(scope: SettingScope) = ScopedPreferenceKey.encode(scope, WIDE_GROUP_MESSAGES_SETTING.id)
+
+    /** Setting IDs hold only `a-z`, `0-9`, `_` and `.`, and IDs that need trimming or lowercasing still normalize. */
+    @Test
+    fun settingIdsAndIdentifiersAreCheckedCharacterByCharacter() {
+        val accepted = listOf("a", "z9", "wide_group_messages", "a.b_c.0")
+        val rejected = listOf("", " ", "A", "a b", "a-b", "a:b", "é", "a\n", "`", "{", "/")
+        accepted.forEach { assertEquals("ss1:d:$it", ScopedPreferenceKey.encode(SettingScope.Device, it)) }
+        rejected.forEach { assertNull(it, ScopedPreferenceKey.encode(SettingScope.Device, it)) }
+
+        assertEquals("ab09", ScopedPreferenceKey.normalizedId("ab09"))
+        assertEquals("ab09", ScopedPreferenceKey.normalizedId(" AB09\n"))
+        assertEquals("ab-é", ScopedPreferenceKey.normalizedId("AB-É"))
+        listOf("", " ", "a b", "a:b").forEach { assertNull(it, ScopedPreferenceKey.normalizedId(it)) }
+    }
 }

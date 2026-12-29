@@ -298,7 +298,7 @@ after the slowest job, and it also stops when the queue drops its group. The
 `merge-group-fail-fast` job holds `actions: write` for that, runs no repository
 code and is not one of the aggregate's needs; the aggregate still runs, sees the
 cancelled jobs and fails.
-Unit execution has a 30-minute step budget within the 40-minute job budget,
+Unit execution has a 30-minute step budget (clamped to a 43-minute pre-checkout job deadline) within the 48-minute job budget,
 leaving time to retain failure reports and timing evidence. A timeout fails the gate; every retry requires a retained diagnosis.
 
 The aggregate validates the explicit `compile-pr`, `precheck`, `full` or `legacy-pr` mode and
