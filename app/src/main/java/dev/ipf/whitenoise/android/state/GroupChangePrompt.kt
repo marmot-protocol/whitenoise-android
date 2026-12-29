@@ -62,7 +62,8 @@ internal suspend fun WhiteNoiseAppState.catchUpForChange(
     val outcome =
         outsideGroupCommitLock(accountRef, groupIdHex) {
             runCatchingCancellable {
-                marmotIoIfAvailable {
+                if (marmotOrNull() == null) return@runCatchingCancellable null
+                marmotTransfer {
                     if (current()) catchUpGroup(accountRef, groupIdHex, null) else GroupCatchUpOutcomeFfi.CANCELLED
                 }
             }.getOrNull()

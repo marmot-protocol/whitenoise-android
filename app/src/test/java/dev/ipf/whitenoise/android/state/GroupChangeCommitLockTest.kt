@@ -62,6 +62,25 @@ class GroupChangeCommitLockTest {
             assertNull(state.groupChangeConfirmations.pending)
         }
 
+    /** A missing runtime cannot silently approve a refused change or suppress the user's choice to wait. */
+    @Test
+    fun missingRuntimeKeepsTheOriginalCaution() =
+        runBlocking {
+            val state = appState()
+            val refusal = MarmotKitException.GroupCatchingUp(GROUP)
+            val change =
+                async {
+                    runCatching { state.runGroupChange(ACCOUNT, GROUP) { throw refusal } }.exceptionOrNull()
+                }
+            awaitUntil { state.groupChangeConfirmations.pending != null }
+            val question = checkNotNull(state.groupChangeConfirmations.pending)
+            assertEquals(GroupChangeCaution.CatchingUp, question.caution)
+            question.answer(proceed = false)
+            val failure = change.await()
+            assertTrue(failure is GroupChangeDeclinedException && !failure.withdrawn)
+            assertSame(refusal, (failure as GroupChangeDeclinedException).refusal)
+        }
+
     /** A returning gap after a normal retry still needs explicit consent, without another wait. */
     @Test
     fun aRepeatedRefusalAsksOnceAfterTheBoundedRetry() =

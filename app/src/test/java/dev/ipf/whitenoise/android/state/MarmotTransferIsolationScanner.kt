@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.state
 /**
  * Source scanner backing [MarmotTransferDispatcherIsolationCoverageTest].
  *
- * Scans direct `marmotIo` blocks as well as local/private helper wrappers whose body delegates to `marmotIo`,
+ * Scans `marmotIo` and `marmotIoIfAvailable` blocks and helpers delegating to either IO entry point,
  * catches both unqualified and qualified/safe-chained transfer calls, and verifies the branch direction of
  * conditional transfer dispatchers.
  */
@@ -27,6 +27,7 @@ internal object MarmotTransferIsolationScanner {
             "uploadPreparedGroupImage",
             "updateGroupImage",
             "catchUpAccounts",
+            "catchUpGroup",
             "fetchStickerAsset",
             "syncStickerPacks",
             "fetchStickerPack",
@@ -47,7 +48,7 @@ internal object MarmotTransferIsolationScanner {
         fileName: String,
         source: String,
     ): List<String> {
-        val dispatchNames = setOf("marmotIo") + findMarmotIoWrapperNames(source)
+        val dispatchNames = setOf("marmotIo", "marmotIoIfAvailable") + findMarmotIoWrapperNames(source)
         return dispatchNames.flatMap { dispatchName ->
             extractCallBlocks(source, dispatchName).flatMap { (line, body) ->
                 val cleaned = stripCommentsAndStrings(body)
@@ -77,8 +78,8 @@ internal object MarmotTransferIsolationScanner {
     /** Finds local or private helper functions in [source] whose expression body delegates directly to `marmotIo`. */
     private fun findMarmotIoWrapperNames(source: String): Set<String> {
         val headerPattern = Regex("""(?m)\bfun\s+(?:<[^>]+>\s+)?(\w+)\s*\(""")
-        val bodyPrefixPattern = Regex("""^(?:\s*:\s*[^={]+)?\s*=\s*(?:\w+\.)?marmotIo\b""")
-        val excluded = setOf("marmotIo", "marmotTransfer", "dispatchMarmot")
+        val bodyPrefixPattern = Regex("""^(?:\s*:\s*[^={]+)?\s*=\s*(?:\w+\.)?marmotIo(?:IfAvailable)?\b""")
+        val excluded = setOf("marmotIo", "marmotIoIfAvailable", "marmotTransfer", "dispatchMarmot")
         return headerPattern
             .findAll(source)
             .mapNotNull { match ->
