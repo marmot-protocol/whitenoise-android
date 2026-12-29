@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -41,7 +42,7 @@ class ChatListWindowSearchTest {
 
     private var query by mutableStateOf("")
     private var profiles by mutableIntStateOf(0)
-    private var chats by mutableStateOf(CountedChats(listOf(chat("01", "Marmot club"), chat("02", "Market day"))))
+    private var chats by mutableStateOf(clubAndMarket(), referentialEqualityPolicy())
     private var filters by mutableStateOf(GlobalSearchState())
     private var titleCopy by mutableStateOf(TITLE_COPY)
     private var shown = emptyList<String>()
@@ -176,6 +177,25 @@ class ChatListWindowSearchTest {
         assertEquals("a changed list is prepared", 1, chats.walks)
     }
 
+    /** Typing again after a clear can bring equal rows in new lists; only the first key compares them. */
+    @Test
+    fun equalRowsInNewListsAreComparedOnce() {
+        showAccountWide()
+        typeAccountWide("marm", expected = listOf("01"))
+        clearAccountWide()
+        val before = chats
+        chats = clubAndMarket()
+        typeAccountWide("market", expected = listOf("02"))
+        assertEquals("the equal rows are not prepared again", 0, chats.walks)
+
+        fun comparisons() = before.comparisons + chats.comparisons
+        val first = comparisons()
+        assertTrue("the first key compares the lists", first > 0)
+        typeAccountWide("mar", expected = listOf("01", "02"))
+        typeAccountWide("marmot", expected = listOf("01"))
+        assertEquals("further keys compare no list", first, comparisons())
+    }
+
     /** An open search keeps one title revision whether its field is empty or not; the plain list follows none. */
     @Test
     fun anOpenSearchKeepsItsTitleRevisionWhileTheFieldIsEmpty() {
@@ -239,8 +259,9 @@ class ChatListWindowSearchTest {
         composeRule.setContent {
             // As on the screen, an empty field without filters has no scope and the next key resolves a new one.
             val searched = query.isNotEmpty() || filters.hasActiveFilters
+            // Keyed by identity, so the lists are compared only by the code under test.
             val scope =
-                remember(chats, searched) {
+                remember(System.identityHashCode(chats), searched) {
                     if (searched) GlobalSearchCompleteScope(fence, chats, chats, folderChatIds = null) else null
                 }
             complete =
@@ -296,6 +317,9 @@ class ChatListWindowSearchTest {
         return UiOtherFixtures.appState(context, activeAccountRef = null)
     }
 
+    /** Two named chats in a list of their own. */
+    private fun clubAndMarket() = CountedChats(listOf(chat("01", "Marmot club"), chat("02", "Market day")))
+
     /** A named group chat without messages. */
     private fun chat(
         id: String,
@@ -328,12 +352,19 @@ class ChatListWindowSearchTest {
         return appState.field("profiles").field("profileRefreshGate").field("retryAfterMillis") as MutableMap<*, *>
     }
 
-    /** Counts how often the whole list is walked, which only preparing the titles and previews does. */
+    /**
+     * Counts how often the whole list is walked, which only preparing the titles and previews does, and how often its
+     * rows are compared with those of another list.
+     */
     private class CountedChats(
         private val items: List<ChatListItem>,
     ) : AbstractList<ChatListItem>() {
         @Volatile
         var walks = 0
+            private set
+
+        @Volatile
+        var comparisons = 0
             private set
         override val size: Int get() = items.size
 
@@ -341,9 +372,13 @@ class ChatListWindowSearchTest {
 
         override fun iterator(): Iterator<ChatListItem> = items.iterator().also { walks += 1 }
 
-        override fun equals(other: Any?): Boolean = this === other
+        override fun equals(other: Any?): Boolean {
+            if (this === other || other !is CountedChats) return this === other
+            comparisons += 1
+            return items == other.items
+        }
 
-        override fun hashCode(): Int = System.identityHashCode(this)
+        override fun hashCode(): Int = items.hashCode()
     }
 
     private companion object {

@@ -575,10 +575,10 @@ private class HeldSearchIndex(
 ) {
     private var last: Pair<GlobalSearchCompleteScope, ChatListSearchIndex>? = null
 
-    /** The index over [scope], which is the previous one while the chats are the same. */
+    /** The index over [scope], which is the previous one while the chats are the same. Each scope is compared once. */
     fun over(scope: GlobalSearchCompleteScope): ChatListSearchIndex {
-        last?.let { (held, index) -> if (held === scope || held.sameAs(scope)) return index }
-        return prepare(scope).also { last = scope to it }
+        val kept = last?.let { (held, index) -> index.takeIf { held === scope || held.sameAs(scope) } }
+        return (kept ?: prepare(scope)).also { last = scope to it }
     }
 }
 
