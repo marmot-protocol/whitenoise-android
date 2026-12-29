@@ -231,7 +231,8 @@ class PushWakeExhaustedCooldownCoverageTest : PushWakeCooldownTestHarness() {
             awaitCondition { manager.getWorkInfoById(request).get()?.state == WorkInfo.State.ENQUEUED }
             awaitWorkerBodies()
             // Stopping the worker cancels its wait. The controller still timestamps the retry in its own scope.
-            awaitCondition { scope.coroutineContext.job.children.none() }
+            val controllerJob = scope.coroutineContext.job
+            awaitCondition { controllerJob.children.none() }
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS, manager.getWorkInfoById(request).get()?.runAttemptCount)
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
             val cooldownEndsAt = clock.get() + store.pushWakeRetryDelay(clock.get())
