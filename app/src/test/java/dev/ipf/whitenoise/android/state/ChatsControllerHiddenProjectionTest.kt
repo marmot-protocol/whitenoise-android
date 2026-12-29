@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AccountAttentionEntryFfi
 import dev.ipf.marmotkit.AccountAttentionSnapshotFfi
 import dev.ipf.marmotkit.AccountAttentionStateFfi
 import dev.ipf.marmotkit.AccountAttentionTotalFfi
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
@@ -161,6 +162,25 @@ class ChatsControllerHiddenProjectionTest {
         }
     }
 
+    /** An open chat can replace the account's cached roster, which names a chat that has none of its own yet. */
+    @Test
+    fun launcherTargetsFollowACachedRosterReplacedWithoutAPublication() {
+        val appState = testAppState()
+        appState.cacheGroupMemberSnapshot(ACCOUNT_REF, GROUP, roster("b"))
+        withController(appState) { controller ->
+            assertEquals("b".repeat(64), launcherPeer(controller))
+            appState.cacheGroupMemberSnapshot(ACCOUNT_REF, GROUP, roster("c"))
+            assertEquals("c".repeat(64), launcherPeer(controller))
+            assertEquals("unpublished", "b".repeat(64), controller.items.single().presentationOtherMemberAccount)
+
+            controller.recompute()
+            ShadowTrace.reset()
+            ShadowTrace.setEnabled(true)
+            assertEquals("c".repeat(64), launcherPeer(controller))
+            assertEquals("the new publication is reused again", 0, projections())
+        }
+    }
+
     /** Chats alike in name and time keep one order, active before archived, whichever the list itself puts first. */
     @Test
     fun alikeChatsKeepOneOrderInTheLauncher() {
@@ -194,6 +214,18 @@ class ChatsControllerHiddenProjectionTest {
             ),
         )
         controller.applyLocalGroupUpdate(group)
+    }
+
+    /** A direct chat's roster: the test account and the person whose id repeats [peer]. */
+    private fun roster(peer: String): List<AppGroupMemberRecordFfi> {
+        val members = listOf(ACCOUNT_ID, peer.repeat(64))
+        return members.map { StateRecords.groupMember(it, local = it == ACCOUNT_ID) }
+    }
+
+    /** The other person in the only launcher target, who names it. */
+    private fun launcherPeer(controller: ChatsController): String? {
+        val target = controller.launcherTargets().single()
+        return target.presentationOtherMemberAccount
     }
 
     /** The unread count of the only launcher target. */

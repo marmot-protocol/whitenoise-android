@@ -55,7 +55,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
-import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.SystemFolderKind
@@ -446,9 +445,7 @@ internal fun ChatsScreen(
     // search to attachments. It pages MDK's account attachment index (#2000): one bounded
     // native session per query, never a per-chat timeline walk.
     val browsingAttachments = searchOpen && globalSearchState.isBrowsingAttachments()
-    // Titles derived inside `remember` key on the profile revision; the plain list skips it, as rows track their own.
-    val titlesDerived = searchActive || browsingAttachments || selectedFolder?.sort == ChatFolderSort.NAME
-    val profileRev: Any = if (titlesDerived) appState.profileRevisionForCompose else Unit
+    val profileRev = appState.preparedTitleRevision(searchOpen, searchActive, selectedFolder?.sort)
     val libraryKinds = globalSearchState.contentFilterSelection.selectedKinds
     val libraryChatScoped =
         globalSearchState.folderFilters.isNotEmpty() ||

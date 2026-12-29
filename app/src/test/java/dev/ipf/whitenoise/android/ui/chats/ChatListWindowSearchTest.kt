@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -12,6 +13,7 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.core.projectChatListSearchSections
+import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.StateRecords
@@ -103,6 +105,43 @@ class ChatListWindowSearchTest {
         await("no chat is direct") { complete == emptyList<String>() }
     }
 
+    /** Clearing the field takes the scope away; typing again finds the same chats already prepared. */
+    @Test
+    fun clearingTheFieldKeepsThePreparedChats() {
+        showAccountWide()
+        typeAccountWide("marm", expected = listOf("01"))
+        clearAccountWide()
+        typeAccountWide("market", expected = listOf("02"))
+        assertEquals("the same chats are not prepared again", 1, chats.walks)
+
+        clearAccountWide()
+        chats = CountedChats(listOf(chat("01", "Renamed"), chat("02", "Market day")))
+        typeAccountWide("renamed", expected = listOf("01"))
+        assertEquals("a changed list is prepared", 1, chats.walks)
+    }
+
+    /** An open search keeps one title revision whether its field is empty or not; the plain list follows none. */
+    @Test
+    fun anOpenSearchKeepsItsTitleRevisionWhileTheFieldIsEmpty() {
+        val appState = appState()
+
+        fun revision(
+            searchOpen: Boolean,
+            searchActive: Boolean,
+            sort: ChatFolderSort? = null,
+        ) = appState.preparedTitleRevision(searchOpen, searchActive, sort)
+        assertEquals(appState.profileRevisionForCompose, revision(searchOpen = true, searchActive = true))
+        assertEquals(appState.profileRevisionForCompose, revision(searchOpen = true, searchActive = false))
+        assertEquals(appState.profileRevisionForCompose, revision(false, false, ChatFolderSort.NAME))
+        assertEquals(Unit, revision(searchOpen = false, searchActive = false))
+    }
+
+    /** Empties the account-wide search, which then has no scope and no sections. */
+    private fun clearAccountWide() {
+        composeRule.runOnIdle { query = "" }
+        await("an empty field has no sections") { complete == null }
+    }
+
     /** Enters [text] in the account-wide search and waits for the chats its background work leaves. */
     private fun typeAccountWide(
         text: String,
@@ -142,8 +181,13 @@ class ChatListWindowSearchTest {
                 folderFilters = emptySet(),
                 folderStore = null,
             )
-        val scope = GlobalSearchCompleteScope(fence, source = chats, allRows = chats, folderChatIds = null)
         composeRule.setContent {
+            // As on the screen, an empty field without filters has no scope and the next key resolves a new one.
+            val searched = query.isNotEmpty() || filters.hasActiveFilters
+            val scope =
+                remember(chats, searched) {
+                    if (searched) GlobalSearchCompleteScope(fence, chats, chats, folderChatIds = null) else null
+                }
             complete =
                 rememberCompleteChatSearchSections(
                     appState = appState,

@@ -8,9 +8,20 @@ import dev.ipf.whitenoise.android.core.ChatListSearchSections
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.core.projectChatListSearchSections
+import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
+
+/**
+ * The profile revision that titles prepared for the chat list depend on, or [Unit] for the plain list, whose rows
+ * track their own. An open search keeps it while its field is empty, so clearing the field keeps the prepared titles.
+ */
+internal fun WhiteNoiseAppState.preparedTitleRevision(
+    searchOpen: Boolean,
+    searchActive: Boolean,
+    folderSort: ChatFolderSort?,
+): Any = if (searchOpen || searchActive || folderSort == ChatFolderSort.NAME) profileRevisionForCompose else Unit
 
 /**
  * Projects the loaded chat-list window into search sections once per result dataset. Last messages match in the

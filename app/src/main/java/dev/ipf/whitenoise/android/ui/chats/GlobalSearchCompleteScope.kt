@@ -518,18 +518,19 @@ internal fun rememberCompleteChatSearchSections(
 ): ChatListSearchSections<ChatListItem>? {
     val messageCopy = rememberMessageTextCopy()
     // Titles and previews don't depend on the query, so further keys only compare with them.
-    val index =
+    val held =
         remember(
             appState,
-            scope,
             titleCopy,
             messageCopy,
             profileRevision,
+            state.isOpen,
             state.chatTypeFilters,
             state.chatFilters,
         ) {
-            scope?.let { ChatListSearchIndex({ it.scopedChats(state) }, appState, titleCopy, messageCopy) }
+            HeldSearchIndex { ChatListSearchIndex({ it.scopedChats(state) }, appState, titleCopy, messageCopy) }
         }
+    val index = scope?.let(held::over)
     val token = remember(index, normalizedQuery, messageOnly) { Any() }
     // The query the sections answer; while a new scope for the same query re-projects, the previous sections stay.
     val query = listOf(scope?.fence, normalizedQuery, messageOnly, state.chatTypeFilters, state.chatFilters)
@@ -563,6 +564,22 @@ internal fun rememberCompleteChatSearchSections(
             value = ProjectedSections(token, query, sections)
         }
     return produced.value?.takeIf { scope != null && (it.token === token || it.query == query) }?.sections
+}
+
+/**
+ * The index over the last scope of one open search. An empty field has no scope, so typing again resolves a new one;
+ * when that holds the same chats with the same rows, the titles and previews already prepared stay in use.
+ */
+private class HeldSearchIndex(
+    private val prepare: (GlobalSearchCompleteScope) -> ChatListSearchIndex,
+) {
+    private var last: Pair<GlobalSearchCompleteScope, ChatListSearchIndex>? = null
+
+    /** The index over [scope], which is the previous one while the chats are the same. */
+    fun over(scope: GlobalSearchCompleteScope): ChatListSearchIndex {
+        last?.let { (held, index) -> if (held === scope || held.sameAs(scope)) return index }
+        return prepare(scope).also { last = scope to it }
+    }
 }
 
 /** Sections projected for [token], and the [query] they answer. */

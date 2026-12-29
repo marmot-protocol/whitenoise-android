@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 /** Presentation-only scheduling; native rows and published lists remain owned by ChatsController. */
 internal class ChatListPresentationLifetime(
     private val scope: CoroutineScope,
-    private val inputs: () -> List<Any> = { emptyList() },
+    private val inputs: () -> List<Any?> = { emptyList() },
     private val publish: () -> Unit,
 ) {
     private var visible = true
@@ -18,7 +18,7 @@ internal class ChatListPresentationLifetime(
     private var cleared = false
 
     /** The [inputs] of the published list, or null once a folded update waits for the next publication. */
-    private var publishedInputs: List<Any>? = null
+    private var publishedInputs: List<Any?>? = null
 
     /**
      * Whether the published list still holds every folded update, so it needn't be projected again to be read.
@@ -28,7 +28,7 @@ internal class ChatListPresentationLifetime(
         get() {
             val published = publishedInputs ?: return false
             val current = inputs()
-            return published.indices.all { published[it] === current[it] }
+            return published.size == current.size && published.indices.all { published[it] === current[it] }
         }
 
     /** Coalesces folded updates without taking ownership of the controller's other scope jobs. */

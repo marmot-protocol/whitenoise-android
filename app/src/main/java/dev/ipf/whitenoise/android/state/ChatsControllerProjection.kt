@@ -271,8 +271,11 @@ internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? =
     }
 }
 
-/** The maps and sets [currentProjectedItems] reads that an update replaces whole; a kept instance is unchanged. */
-internal fun ChatsController.projectionInputs(): List<Any> =
+/**
+ * What [currentProjectedItems] reads that an update replaces whole; a kept instance is unchanged. A chat without its
+ * own roster takes its title and picture from the account's cached one, which an open conversation can replace.
+ */
+internal fun ChatsController.projectionInputs(): List<Any?> =
     listOf(
         groupRecordsById,
         memberCacheByGroup,
@@ -282,7 +285,14 @@ internal fun ChatsController.projectionInputs(): List<Any> =
         selectedAvatarAssetsByGroup,
         selectedPreviewsByGroup,
         selectedActionsByGroup,
-    )
+    ) + chatRows.mapNotNull { row -> row.groupIdHex.takeUnless(::hasOwnRoster)?.let(::cachedRoster) }
+
+/** Whether this controller holds a roster for [groupIdHex] itself, so the account's cached one is not read. */
+private fun ChatsController.hasOwnRoster(groupIdHex: String): Boolean =
+    memberCacheByGroup.containsKey(groupIdHex) || presentationMembersByGroup.containsKey(groupIdHex)
+
+/** The account's cached roster for the chat [id], or null when none is stored. */
+private fun ChatsController.cachedRoster(id: String) = appState.cachedGroupMemberSnapshot(accountRef, id)
 
 /** The chats in [projected] that a message can be forwarded into, recent first. */
 internal fun ChatsController.eligibleForwardTargets(
