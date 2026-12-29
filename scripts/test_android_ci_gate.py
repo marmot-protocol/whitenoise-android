@@ -630,6 +630,39 @@ class AndroidCiGateTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 prefetch_budgets(job_deadline - remaining, job_deadline)
 
+    def test_run_changed_jvm_tests_main_forwards_clamped_prefetch_and_supervisor_deadlines(self):
+        """run_changed_jvm_tests.main() forwards the 105s prefetch budget, 120s timeout, and 120s job deadline."""
+        from unittest import mock
+        import scripts.run_changed_jvm_tests as changed_runner
+        fixed_now = 1000.0
+        job_deadline = fixed_now + 120.0
+        recorded_calls = []
+
+        def fake_run(cmd, **kwargs):
+            recorded_calls.append((cmd, kwargs))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with mock.patch.object(sys, 'argv', ['run_changed_jvm_tests.py', '--base', 'a' * 40, '--flavor', 'Play']), \
+             mock.patch.dict(os.environ, {'JOB_DEADLINE_MONOTONIC': str(job_deadline)}, clear=False), \
+             mock.patch.object(changed_runner.time, 'monotonic', return_value=fixed_now), \
+             mock.patch.object(changed_runner.subprocess, 'check_output', return_value='b' * 40), \
+             mock.patch.object(changed_runner, 'complete_diff', return_value=b'M\0app/src/test/SampleTest.kt\0'), \
+             mock.patch.object(changed_runner, 'supplemental_campaigns_diff', return_value=False), \
+             mock.patch.object(changed_runner, 'changed_jvm_tests', return_value={'Play': ['dev.ipf.SampleTest'], 'Zapstore': []}), \
+             mock.patch.object(changed_runner, 'case_outcomes', return_value={'dev.ipf.SampleTest#ok': {'passed'}}), \
+             mock.patch.object(changed_runner.subprocess, 'run', side_effect=fake_run):
+            changed_runner.main()
+
+        self.assertEqual(len(recorded_calls), 2)
+        prefetch_cmd, prefetch_kwargs = recorded_calls[0]
+        self.assertEqual(prefetch_cmd, ['./scripts/prefetch-robolectric-android-all.sh'])
+        self.assertEqual(prefetch_kwargs.get('timeout'), 120.0)
+        self.assertIsNotNone(prefetch_kwargs.get('env'))
+        self.assertEqual(prefetch_kwargs['env'].get('ROBOLECTRIC_PREFETCH_BUDGET_SECONDS'), '105')
+        supervisor_cmd, supervisor_kwargs = recorded_calls[1]
+        self.assertEqual(supervisor_cmd[:3], ['python3', 'scripts/run_unit_tests_with_diagnostics.py', '--'])
+        self.assertEqual(supervisor_kwargs['env'].get('UNIT_TEST_DEADLINE_MONOTONIC'), str(job_deadline))
+
     def test_fixture_watchdog_reaps_stalled_wrapper_without_orphan_children(self):
         """A stalled synthetic wrapper is reaped by the supervisor deadline before the fixture watchdog."""
         if not Path('/proc/self/task').exists():
