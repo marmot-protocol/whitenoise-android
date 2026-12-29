@@ -74,6 +74,17 @@ internal fun ConversationDictationController.openedCaptureSessionFor(
     return session.takeIf { here && microphone.listeningSessionId == it }
 }
 
+/**
+ * The session a press created, given the newest session id that existed before it, or null.
+ *
+ * Session ids only grow. A press that was refused created none, and one whose waiting recording was dropped at once
+ * has none left, so the session in front is then an older one that the press did not start.
+ */
+internal fun ConversationDictationController.sessionCreatedSince(newestSessionBefore: Long): Long? {
+    val inFront = gestureSessionId ?: return null
+    return inFront.takeIf { it > newestSessionBefore }
+}
+
 /** Claims the one start vibration of [sessionId], false for no session or one that was already felt. */
 internal fun ConversationDictationController.claimStartHaptic(sessionId: Long?): Boolean {
     val session = sessionId ?: return false

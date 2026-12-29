@@ -29,7 +29,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationBinding
-import dev.ipf.whitenoise.android.audio.gestureSessionId
 import dev.ipf.whitenoise.android.audio.queueDictation
 import dev.ipf.whitenoise.android.audio.requestFreshComposerStart
 import dev.ipf.whitenoise.android.state.dictationFailureLabelResource
@@ -41,6 +40,10 @@ import kotlinx.coroutines.flow.filterNotNull
  * A tap is felt as one vibration when the dictation it asked for starts to listen. The speech service is checked
  * first and answers later, and it can still refuse after that, so a start that ends at a disclosure, a permission
  * prompt or a refusal is never felt. A hold comes through here too, and was already felt when it was recognized.
+ *
+ * Only a session the press itself created is waited for. A press that is refused, or whose waiting recording is
+ * dropped at once, leaves an older session in front, one that Continue or a notification may have started and
+ * whose start nobody has felt. That start is not this press's, so the press changes nothing about the wait.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -73,6 +76,7 @@ internal fun rememberComposerDictationAction(
     return {
         val reply = replyToMessageIdHex.takeIf { translates }
         val choice = if (translates) currentTranslation.value()?.choice else null
+        val newestSessionBefore = controller.nextSessionId
         if (binding.active && controller.queuesFromComposer(accountRef, groupIdHex)) {
             // Another chat's dictation is still being transcribed; this recording waits its turn.
             controller.queueDictation(accountRef, groupIdHex, reply, choice, editingMessageId)
@@ -86,14 +90,15 @@ internal fun rememberComposerDictationAction(
                 editingMessageId = editingMessageId,
             )
         }
-        if (binding.active) awaited.value = controller.gestureSessionId
+        if (binding.active) controller.sessionCreatedSince(newestSessionBefore)?.let { awaited.value = it }
     }
 }
 
 /**
- * Holds the session the last press in this composer asked for, and vibrates once when it starts to listen.
+ * Holds the session the last press in this composer created, and vibrates once when it starts to listen.
  *
- * A session a hold already made felt, and one that never comes to listen, give no vibration.
+ * A session a hold already made felt, and one that never comes to listen, give no vibration. A session that was
+ * dropped never comes to listen, and its id is never given to another, so nothing else can be felt in its place.
  */
 @Composable
 private fun rememberStartHapticFor(
