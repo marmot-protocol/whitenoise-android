@@ -43,10 +43,11 @@ internal suspend fun ConversationController.retryFailedMediaSend(
 }
 
 /**
- * Hands a Retry on a failed message to the collection that set its chunk aside, and tells whether the collection's
- * runner owns the retry. The runner sends one message at a time and retries this one when its turn comes, so a
- * second tap while it waits changes nothing. A paused collection has no runner, so the caller retries the message
- * itself and its acceptance settles the chunk.
+ * Hands a Retry on a failed message to the collection that set its chunk aside, and tells whether the caller has
+ * nothing left to do. The collection's runner sends one message at a time and retries this one when its turn comes,
+ * so a second tap while it waits changes nothing. A paused collection has no runner, so the caller retries the
+ * message itself and its acceptance settles the chunk. While another message of that paused collection is being
+ * sent, the Retry is declined with the paused notice, which keeps the collection to one upload at a time.
  */
 private fun ConversationController.requeueSetAsideChunk(
     account: String,
@@ -63,30 +64,53 @@ private fun ConversationController.requeueSetAsideChunk(
                 candidate.unsentChunk(token)?.state in waiting
         } ?: return false
     var handedOver = false
+    var declined: AttachmentCollectionOperation? = null
     registry.update(operation.id) { current ->
         val chunk = current.unsentChunk(token)?.takeIf { it.state in waiting }
         handedOver = chunk != null && !current.cancelRequested && !current.paused
+        declined = current.takeIf { chunk != null && it.paused && sendsAnotherChunk(it, token) }
         if (chunk != null && handedOver) current.withFailedRequeued(registry.now(), setOf(chunk.id)) else current
     }
-    return handedOver
+    declined?.let { paused ->
+        val notice = AppText.Resource(R.string.attachment_collection_paused, listOf(paused.published, paused.total))
+        val kind = TransientNoticeKind.Information
+        appState.presentConversationTransient(account, paused.groupIdHex, notice, kind = kind)
+    }
+    return handedOver || declined != null
 }
+
+/** Whether a message of [operation] other than [token] is being sent right now. */
+private fun ConversationController.sendsAnotherChunk(
+    operation: AttachmentCollectionOperation,
+    token: String,
+): Boolean =
+    operation.chunks.any { chunk ->
+        val other = chunk.clientToken?.takeIf { it != token && !chunk.state.isSettled }
+        other != null && optimisticMessages["msg:$other"]?.status == MessageStatus.Pending
+    }
 
 /**
  * Skips the chunk whose failed or waiting message [token] was withdrawn while the chunk still named it, which is
- * what a discard by the person does. The skip is journaled at once, so a restart never resumes a discarded file.
+ * what a discard by the person does, and tells whether it skipped one. The skip happens in the same step as the
+ * withdrawal and its journal write is queued at once, so neither the runner nor a restart resumes a discarded file.
  * A collection that withdraws its own message clears the chunk's token first and is left alone.
  */
-internal fun ConversationController.skipDiscardedCollectionChunk(token: String) {
+internal fun ConversationController.skipDiscardedCollectionChunk(token: String): Boolean {
     val registry = appState.attachmentCollections
     val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED)
     val operation =
         registry.operations.value.values.firstOrNull { candidate ->
             candidate.groupIdHex == group.groupIdHex && candidate.unsentChunk(token)?.state in waiting
-        } ?: return
-    registry.update(operation.id) { current ->
-        val chunk = current.unsentChunk(token)?.takeIf { it.state in waiting }
-        if (chunk == null) current else current.skipItems(chunk.itemIds.toSet(), registry.now())
+        }
+    var skipped = false
+    if (operation != null) {
+        registry.update(operation.id) { current ->
+            val chunk = current.unsentChunk(token)?.takeIf { it.state in waiting }
+            skipped = chunk != null
+            if (chunk == null) current else current.skipItems(chunk.itemIds.toSet(), registry.now())
+        }
     }
+    return skipped
 }
 
 /**

@@ -323,14 +323,13 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             awaitUntil("first chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
             val operation = requireNotNull(fixture.operation)
             val failed = operation.failedChunks.single()
-            val key = collectionChunkKey(requireNotNull(failed.clientToken))
-            fixture.controller.retainedMediaUploads.remove(key)
+            assertNull("the caption moved on, and the failed message that held it was withdrawn", failed.clientToken)
+            assertFalse(fixture.controller.timeline.any { it.status == MessageStatus.Failed })
             assertTrue(File(requireNotNull(picks.first().first.path)).delete())
             fixture.controller.retryCollectionChunk(operation.id, failed.id)
             awaitUntil("retry finished") { fixture.operation == null }
-            assertFalse(fixture.controller.optimisticMessages.containsKey(key))
             assertEquals(listOf(listOf(picks.last().second.fileName)), fixture.calls.uploads)
-            assertEquals("the caption stays in the composer draft", listOf<String?>(null), fixture.calls.publishes)
+            assertEquals(listOf("Caption survives"), fixture.calls.publishes)
             assertEquals(AppText.Resource(R.string.attachment_collection_reselect), fixture.state.toast?.detail)
         }
 

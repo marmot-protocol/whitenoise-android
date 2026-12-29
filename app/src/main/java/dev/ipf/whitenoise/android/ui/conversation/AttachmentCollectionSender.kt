@@ -144,7 +144,6 @@ internal class AttachmentCollectionSender(
      */
     private suspend fun step(run: CollectionRun): Boolean {
         setAside.settleAbandoned(run)
-        setAside.rehomeStrandedCaption(run, sender.controller)
         val operation = registry.operations.value[run.operationId]?.takeUnless { it.paused || it.isFinished }
         val chunk = operation?.nextChunk
         // With only failed chunks left, the session that started the run waits for the person and another one leaves.
@@ -182,7 +181,8 @@ internal class AttachmentCollectionSender(
                 // Its queued send left without acceptance, so the user discarded it or the session dropped it.
                 registry.update(run.operationId) { it.skipItems(chunk.itemIds.toSet(), registry.now()) }
             setAside.routeLost -> setAside.awaitConnection(run, chunk.id)
-            else -> sendChunk(run, operation, chunk)
+            // A caption whose own chunk failed goes with this one, and the next step sends it from the new plan.
+            else -> if (!setAside.passCaptionOn(run, sender.controller)) sendChunk(run, operation, chunk)
         }
         return holds
     }

@@ -16,11 +16,13 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Removes one optimistic send and all Android-owned presentation state.
@@ -117,7 +119,8 @@ internal fun ConversationController.optimisticSendKey(message: AppMessageRecordF
  * Competes with native admission under the group commit lock. Cancelling
  * before admission removes the optimistic row and wakes its sleeping retry.
  * [beforeWithdrawal] lets an owning collection replace its recorded token in the same transaction.
- * Once native owns the send, the canonical pending row remains intact.
+ * Once native owns the send, the canonical pending row remains intact. Withdrawing a collection chunk's
+ * message returns once the journal holds what that did to the chunk, so a restart does not bring it back.
  */
 @Suppress("ReturnCount") // Distinct unavailable-account/key exits precede the single lock-arbitrated result.
 internal suspend fun ConversationController.cancelOptimisticSendResult(
@@ -138,15 +141,20 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
     }
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
     retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
-    return appState.withGroupCommitLock(account, group.groupIdHex) {
-        val phase = optimisticSendPhases[optimisticKey]
-        when {
-            phase == OptimisticSendPhase.CANCELLED -> Result.success(Unit)
-            optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
-                withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
-            else -> Result.failure(IllegalStateException("Message is already owned by MarmotKit"))
+    val collections = appState.attachmentCollections.operations.value
+    val journaled = collections.values.any { it.unsentChunk(message.messageIdHex) != null }
+    val result =
+        appState.withGroupCommitLock(account, group.groupIdHex) {
+            val phase = optimisticSendPhases[optimisticKey]
+            when {
+                phase == OptimisticSendPhase.CANCELLED -> Result.success(Unit)
+                optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
+                    withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
+                else -> Result.failure(IllegalStateException("Message is already owned by MarmotKit"))
+            }
         }
-    }
+    if (journaled && result.isSuccess) withContext(Dispatchers.IO) { awaitAttachmentCollectionJournal() }
+    return result
 }
 
 /** Takes back a send MDK does not hold and removes its row. A send still in flight then ends as cancelled. */

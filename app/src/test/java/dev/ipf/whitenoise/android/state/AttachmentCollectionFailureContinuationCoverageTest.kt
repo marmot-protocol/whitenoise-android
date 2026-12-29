@@ -11,11 +11,11 @@ import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.conversation.retryCollectionChunk
 import dev.ipf.whitenoise.android.ui.conversation.retryFailedCollectionChunks
-import dev.ipf.whitenoise.android.ui.conversation.skipCollectionChunk
 import dev.ipf.whitenoise.android.ui.conversation.skipFailedCollectionChunks
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -87,6 +87,17 @@ class AttachmentCollectionFailureContinuationCoverageTest {
                 preparedDocumentAttachments = documents.toMap(),
             )
         }
+
+        /** Whether the chat shows a failed message. */
+        fun timelineHasFailure(): Boolean = controller.timeline.any { it.status == MessageStatus.Failed }
+
+        /** The failed messages of the send, in the order of their files. */
+        fun failedMessages(): List<TimelineMessage> =
+            operation
+                ?.failedChunks
+                .orEmpty()
+                .mapNotNull { it.clientToken }
+                .mapNotNull { controller.optimisticMessages[collectionChunkKey(it)] }
 
         /** The names of the files whose failed messages wait in the chat. */
         fun failedFiles(): List<String> =
@@ -280,58 +291,67 @@ class AttachmentCollectionFailureContinuationCoverageTest {
             assertEquals(13, fixture.server.publishes.size)
         }
 
-    /** The caption's file fails at upload: the others go without it and its retry carries the caption once. */
+    /**
+     * The caption's file fails: the caption goes with the next file instead, once, and the failed file is retried
+     * without it. A restart, which no longer knows the caption, finds it already sent.
+     */
     @Test
-    fun aFailedCaptionFileSendsItsCaptionExactlyOnce() =
+    fun aFailedCaptionFileHandsItsCaptionToTheNextFile() =
         withServer { fixture ->
-            fixture.server.rejects += "report-01.pdf"
-            fixture.send(thirteenFiles().take(3), caption = "Quarterly reports")
-            awaitUntil("the send to wait on the caption's file") {
+            fixture.server.rejects += "note-1.txt"
+            fixture.send(fixture.filesOnDisk(3), caption = "Quarterly reports")
+            awaitUntil("the send to wait on the failed file") {
                 fixture.operation?.phase == CollectionOperationPhase.BLOCKED
             }
-            assertEquals(listOf<String?>(null, null), fixture.server.publishes)
+            assertEquals(listOf("Quarterly reports", null), fixture.server.publishes)
+            assertFalse("the failed file waits without a message", fixture.timelineHasFailure())
+            awaitAttachmentCollectionJournal()
+            val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+            val journaled = journal.read(fixture.account, fixture.group).single()
+            assertEquals(CollectionChunkState.ACCEPTED, journaled.chunks.single { it.carriesCaption }.state)
+            assertEquals(listOf(CollectionChunkState.FAILED), journaled.chunks.take(1).map { it.state })
             fixture.server.rejects.clear()
             fixture.controller.retryFailedCollectionChunks(requireNotNull(fixture.operation).id)
             awaitUntil("the send to finish") { fixture.operation == null }
-            assertEquals(listOf(null, null, "Quarterly reports"), fixture.server.publishes)
+            assertEquals(listOf("Quarterly reports", null, null), fixture.server.publishes)
         }
 
-    /** The caption's message is uploaded but not published: its retry reuses the upload and the caption goes once. */
+    /** A message without the caption that was uploaded but not published reuses its upload when it is retried. */
     @Test
-    fun aCaptionMessageThatFailedToPublishReusesItsUpload() =
+    fun aMessageThatFailedToPublishReusesItsUpload() =
         withServer { fixture ->
-            fixture.server.rejectedPublishes += 1
+            fixture.server.rejectedPublishes += 2
             fixture.send(thirteenFiles().take(3), caption = "Quarterly reports")
-            awaitUntil("the send to wait on the caption's file") {
+            awaitUntil("the send to wait on the failed file") {
                 fixture.operation?.phase == CollectionOperationPhase.BLOCKED
             }
             fixture.controller.retryFailedCollectionChunks(requireNotNull(fixture.operation).id)
             awaitUntil("the send to finish") { fixture.operation == null }
-            assertEquals(listOf(null, null, "Quarterly reports"), fixture.server.publishes)
+            assertEquals(listOf("Quarterly reports", null, null), fixture.server.publishes)
             assertEquals("no file is uploaded twice", 3, fixture.server.attempts.size)
         }
 
-    /** Skipping the failed file that carried the caption moves the caption to a file still waiting, never losing it. */
+    /**
+     * Every file fails, so the caption ends on the last one, the only one that keeps its failed message. Whichever
+     * file is sent first afterwards takes the caption, here after the last one was discarded.
+     */
     @Test
-    fun aCaptionWhoseFileIsSkippedGoesWithAnotherFailedFile() =
+    fun whenEveryFileFailsTheCaptionGoesWithTheFirstFileSentAfterwards() =
         withServer { fixture ->
-            fixture.server.rejects += setOf("note-1.txt", "note-3.txt")
+            fixture.server.rejects += setOf("note-1.txt", "note-2.txt", "note-3.txt")
             fixture.send(fixture.filesOnDisk(3), caption = "Quarterly reports")
             awaitUntil("the send to wait on its failed files") {
                 fixture.operation?.phase == CollectionOperationPhase.BLOCKED
             }
             val operation = requireNotNull(fixture.operation)
-            fixture.controller.skipCollectionChunk(operation.id, operation.chunks.first().id)
-            awaitUntil("the caption to move to the other failed file") {
-                val heir = fixture.operation?.failedChunks?.singleOrNull()
-                heir?.carriesCaption == true && heir.clientToken == null
-            }
-            assertFalse(fixture.controller.timeline.any { it.status == MessageStatus.Failed })
+            assertEquals(listOf(false, false, true), operation.chunks.map { it.carriesCaption })
+            assertEquals(listOf("note-3.txt"), fixture.failedFiles())
+            fixture.controller.discardFailedSend(fixture.failedMessages().single())
             fixture.server.rejects.clear()
             fixture.controller.retryFailedCollectionChunks(operation.id)
             awaitUntil("the send to finish") { fixture.operation == null }
-            assertEquals(listOf(null, "Quarterly reports"), fixture.server.publishes)
-            assertEquals(listOf("note-2.txt", "note-3.txt"), fixture.server.uploads)
+            assertEquals(listOf("Quarterly reports", null), fixture.server.publishes)
+            assertEquals(listOf("note-1.txt", "note-2.txt"), fixture.server.uploads)
         }
 
     /** The connection drops under the second file: it and the files behind it wait, then go when it is back. */
@@ -363,7 +383,7 @@ class AttachmentCollectionFailureContinuationCoverageTest {
             val token = requireNotNull(awaitSecondFileWaiting(fixture).clientToken)
             val waiting = fixture.controller.optimisticMessages.getValue(collectionChunkKey(token))
             fixture.controller.discardFailedSend(waiting)
-            awaitAttachmentCollectionJournal()
+            // No wait for the journal here: the discard itself returns only once the skip is on disk.
             val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
             val journaled = journal.read(fixture.account, fixture.group).single()
             assertEquals("a restart finds nothing to resume", CollectionChunkState.SKIPPED, journaled.chunks[1].state)
@@ -385,6 +405,28 @@ class AttachmentCollectionFailureContinuationCoverageTest {
             settle()
             assertEquals("a session that ended starts no upload", 13, fixture.server.attempts.size)
             assertEquals(2, fixture.controller.timeline.count { it.status == MessageStatus.Failed })
+        }
+
+    /** With the send paused, a Retry tapped while another of its failed messages is being sent starts no upload. */
+    @Test
+    fun retriesOnAPausedSendGoOneAtATime() =
+        withServer { fixture ->
+            val operation = sendThirteenRejecting(fixture, setOf("report-02.pdf", "report-07.pdf"))
+            fixture.state.attachmentCollections.update(operation.id) { it.copy(paused = true) }
+            val (second, seventh) = fixture.failedMessages()
+            val held = CompletableDeferred<Unit>()
+            fixture.server.rejects.clear()
+            fixture.server.onAttempt = { name -> if (name == "report-02.pdf") held.await() }
+            launch { fixture.controller.retryFailedSend(second) }
+            awaitUntil("the second file to be uploading") { fixture.server.attempts.size == 14 }
+            fixture.controller.retryFailedSend(seventh)
+            settle()
+            assertEquals("the other retry is declined meanwhile", 14, fixture.server.attempts.size)
+            held.complete(Unit)
+            awaitUntil("the second file to be sent") { fixture.server.publishes.size == 12 }
+            fixture.controller.retryFailedSend(seventh)
+            awaitUntil("the seventh file to be sent") { fixture.server.publishes.size == 13 }
+            assertEquals(1, fixture.server.mostInFlight.get())
         }
 
     /** Skip failed ends the send with what was sent, and Cancel sending does the same. */

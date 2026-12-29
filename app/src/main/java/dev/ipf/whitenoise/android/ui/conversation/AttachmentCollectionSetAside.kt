@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CaptionHandover
 import dev.ipf.whitenoise.android.state.CollectionChunk
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionItemState
@@ -12,9 +13,9 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.cancelOptimisticSendResult
+import dev.ipf.whitenoise.android.state.captionHandover
 import dev.ipf.whitenoise.android.state.skipItems
-import dev.ipf.whitenoise.android.state.strandedCaptionHeir
-import dev.ipf.whitenoise.android.state.withCaptionRehomed
+import dev.ipf.whitenoise.android.state.withCaptionHandedOver
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.state.withFailedRequeued
 import kotlinx.coroutines.flow.combine
@@ -40,8 +41,8 @@ internal class CollectionSetAside(
     private val registry
         get() = appState.attachmentCollections
 
-    /** Caption moves already tried, so a chunk that could not take the caption is asked once and never spins. */
-    private val captionMovesTried = HashSet<String>()
+    /** Caption handovers already tried, so one that could not happen is asked once and the send goes on. */
+    private val handoversTried = HashSet<CaptionHandover>()
 
     /** The device reports that nothing can be uploaded right now, see `ConnectivitySignals.routeLost`. */
     val routeLost: Boolean
@@ -65,27 +66,18 @@ internal class CollectionSetAside(
     }
 
     /**
-     * Gives a caption whose own chunk was skipped to a chunk that is still unsent, when this process still knows the
-     * caption. Without that the caption would stay in the composer draft while its files went out without it.
+     * Gives the caption to the chunk about to be sent for the first time, when the chunk that carried it has failed,
+     * and tells whether it moved. The caller then starts over from the changed operation. Only a run that still knows
+     * the caption moves it, see [captionHandover].
      */
-    suspend fun rehomeStrandedCaption(
+    suspend fun passCaptionOn(
         run: CollectionRun,
         controller: ConversationController,
-    ) {
-        val operation = registry.operations.value[run.operationId]?.takeUnless { it.paused } ?: return
-        if (captionMoveDue(run, operation) && captionMovesTried.add(operation.captionMoveKey())) {
-            controller.rehomeStrandedCaption(run.operationId)
-        }
+    ): Boolean {
+        val live = registry.operations.value[run.operationId]?.takeUnless { it.paused || it.cancelRequested }
+        val handover = live?.captionHandover?.takeUnless { run.caption.isNullOrBlank() }
+        return handover != null && handoversTried.add(handover) && controller.handCaptionOver(live.id, handover)
     }
-
-    /** Whether [operation] has a stranded caption this run can still move and has not tried to. */
-    private fun captionMoveDue(
-        run: CollectionRun,
-        operation: AttachmentCollectionOperation,
-    ): Boolean =
-        !run.caption.isNullOrBlank() &&
-            operation.strandedCaptionHeir != null &&
-            operation.captionMoveKey() !in captionMovesTried
 
     /**
      * Waits until the message queued for [chunkId] is accepted, removed or fails, then settles the chunk. A removed
@@ -176,7 +168,7 @@ internal class CollectionSetAside(
 
     /**
      * Waits while every chunk still unsent has failed: until one is retried or skipped, a failed message is
-     * discarded, a caption is left without its chunk, or the operation pauses, is cancelled or ends.
+     * discarded, or the operation pauses, is cancelled or ends.
      */
     suspend fun awaitDecision(run: CollectionRun) {
         val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
@@ -187,7 +179,6 @@ internal class CollectionSetAside(
             operation == null ||
                 operation.cancelRequested ||
                 operation.phase != CollectionOperationPhase.BLOCKED ||
-                captionMoveDue(run, operation) ||
                 operation.failedChunks.any { chunk ->
                     chunk.clientToken?.let { collectionChunkKey(it) !in queued } == true
                 }
@@ -228,34 +219,25 @@ private fun AttachmentCollectionOperation.sends(
     return !paused && chunk?.id == chunkId && chunk.clientToken?.let(::collectionChunkKey) == key
 }
 
-/** Names one attempt to move a stranded caption: the chunk that would take it and the message it has queued. */
-private fun AttachmentCollectionOperation.captionMoveKey(): String {
-    val heir = strandedCaptionHeir
-    return "$id:${heir?.id}:${heir?.clientToken}"
-}
-
 /**
- * Moves a caption whose own chunk was skipped onto the first chunk still unsent, so the caption is sent once. A
- * failed message that chunk queued without the caption is withdrawn under the commit lock in the same step, and the
- * chunk is prepared afresh on its next attempt. Returns whether the caption moved.
+ * Moves the caption from a chunk that failed to the chunk about to be sent, so the caption goes once, with the next
+ * file that is sent. The failed message that held the caption is withdrawn under the commit lock in the same step,
+ * and its chunk is prepared afresh, without the caption, when it is retried. Returns whether the caption moved.
  */
-internal suspend fun ConversationController.rehomeStrandedCaption(operationId: String): Boolean {
+internal suspend fun ConversationController.handCaptionOver(
+    operationId: String,
+    handover: CaptionHandover,
+): Boolean {
     val registry = appState.attachmentCollections
-    val heir = registry.operations.value[operationId]?.strandedCaptionHeir ?: return false
     var moved = false
     val move = {
         registry.update(operationId) { current ->
-            val live = current.strandedCaptionHeir?.takeIf { it.id == heir.id && it.clientToken == heir.clientToken }
-            if (live == null || current.cancelRequested) {
-                current
-            } else {
-                moved = true
-                current.withCaptionRehomed(heir.id, registry.now())
-            }
+            moved = current.captionHandover == handover && !current.cancelRequested && !current.paused
+            if (moved) current.withCaptionHandedOver(handover, registry.now()) else current
         }
         moved
     }
-    val key = heir.clientToken?.let(::collectionChunkKey)
+    val key = handover.from.clientToken?.let(::collectionChunkKey)
     val queued = key?.let { optimisticMessages[it] }
     when {
         key == null -> move()

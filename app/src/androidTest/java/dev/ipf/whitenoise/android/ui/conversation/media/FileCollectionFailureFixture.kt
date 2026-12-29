@@ -114,7 +114,7 @@ internal class FileCollectionFailureFixture(
             } finally {
                 setNetwork(enabled = true)
             }
-            rule.waitUntil(SEND_TIMEOUT_MS) { operation() == null }
+            recovery.awaitSend("the send to finish", SEND_TIMEOUT_MS, controller, operation) { it == null }
             assertReceived(run, files.map { it.name })
         }
 

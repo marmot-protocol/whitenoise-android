@@ -70,13 +70,13 @@ internal fun AttachmentCollectionOperation.skipItems(
 }
 
 /**
- * Moves the caption off a skipped chunk onto the first chunk that has no message yet, if there is one. A chunk that
- * already queued its message, sending or set aside as failed, was built without the caption and cannot take it as it
- * is, see [strandedCaptionHeir].
+ * Moves the caption off a skipped chunk onto the first chunk that waits without a message, if there is one. A chunk
+ * that already built its message, or is building it now, did so without the caption and cannot take it as it is.
  */
 private fun List<CollectionChunk>.withCaptionHandedOff(): List<CollectionChunk> {
     val owner = firstOrNull { it.carriesCaption }?.takeIf { it.state == CollectionChunkState.SKIPPED }
-    val next = firstOrNull { !it.state.isSettled && it.clientToken == null }
+    val waiting = setOf(CollectionChunkState.PLANNED, CollectionChunkState.FAILED)
+    val next = firstOrNull { it.state in waiting && it.clientToken == null }
     if (owner == null || next == null) return this
     return map {
         when (it.id) {

@@ -13,10 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -131,8 +133,11 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
         composeRule.waitForIdle()
         val details = composeRule.onAllNodesWithTag("conversation.attachment.collection.details")
         repeat(details.fetchSemanticsNodes().size) { details[it].assertWidthIsAtLeast(48.dp) }
-        // A long translation at a large font once left the summary without its actions, so they are asserted here.
-        composeRule.onNodeWithTag("conversation.attachment.collection.blocked.actions").assertIsDisplayed()
+        // A screen too short for every row once left the summary without its actions, so both are asserted here.
+        val summaryActionsTag = "conversation.attachment.collection.blocked.actions"
+        val summaryActions = composeRule.onNodeWithTag(summaryActionsTag).onChildren()
+        summaryActions.assertCountEquals(2)
+        repeat(2) { summaryActions[it].assertIsDisplayed() }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_pending_$name.png")
     }
 

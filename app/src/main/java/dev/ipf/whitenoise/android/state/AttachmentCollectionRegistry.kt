@@ -489,7 +489,7 @@ private fun journaled(effect: () -> Boolean): Future<Boolean> {
     return JOURNAL_EFFECTS.submit(task)
 }
 
-/** Waits until every journal effect queued so far has run; tests use it before reading the files. */
+/** Waits until every journal effect queued so far has run, so what was decided before the call is on disk. */
 internal fun awaitAttachmentCollectionJournal() {
     journaled { true }.get()
 }

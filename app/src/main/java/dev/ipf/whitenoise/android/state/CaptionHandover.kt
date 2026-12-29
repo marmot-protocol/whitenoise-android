@@ -1,0 +1,43 @@
+package dev.ipf.whitenoise.android.state
+
+/**
+ * A caption about to change chunks: [from] carried it and failed or waits to be retried, [to] is about to be sent
+ * for the first time and takes it.
+ */
+internal data class CaptionHandover(
+    val from: CollectionChunk,
+    val to: CollectionChunk,
+)
+
+/**
+ * The handover owed before the next chunk is sent. Until the caption is sent it goes with whichever chunk is sent
+ * next, so a file MDK accepts always means the caption was accepted with it or before it. A restart no longer knows
+ * the caption, and this way it never has one left to send (#6519). Null when the next chunk already has its message
+ * or carries the caption itself, and when the caption is sent or gone.
+ */
+internal val AttachmentCollectionOperation.captionHandover: CaptionHandover?
+    get() {
+        val next = nextChunk?.takeIf { it.clientToken == null }
+        val carrier = chunks.firstOrNull { it.carriesCaption }?.takeUnless { it.state.isSettled }
+        return if (next == null || carrier == null || carrier.id == next.id) null else CaptionHandover(carrier, next)
+    }
+
+/**
+ * Applies [handover]: the taking chunk carries the caption, and the giving chunk loses it together with its token, so
+ * its next attempt is a fresh message without the caption. The caller withdraws the message it had queued.
+ */
+internal fun AttachmentCollectionOperation.withCaptionHandedOver(
+    handover: CaptionHandover,
+    nowMs: Long,
+): AttachmentCollectionOperation =
+    copy(
+        chunks =
+            chunks.map { chunk ->
+                when (chunk.id) {
+                    handover.to.id -> chunk.copy(carriesCaption = true)
+                    handover.from.id -> chunk.copy(carriesCaption = false, clientToken = null)
+                    else -> chunk
+                }
+            },
+        updatedAtMs = nowMs,
+    )
