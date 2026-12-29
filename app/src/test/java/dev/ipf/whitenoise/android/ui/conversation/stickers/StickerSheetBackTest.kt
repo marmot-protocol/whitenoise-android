@@ -18,9 +18,13 @@ import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.appState
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.controller
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.TwoPaneChatFrame
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +33,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import java.util.concurrent.CountDownLatch
 
 /** Back in the sticker sheet's own window goes back through its pages before it closes the sheet. */
 @RunWith(RobolectricTestRunner::class)
@@ -39,6 +44,12 @@ class StickerSheetBackTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private var open by mutableStateOf(true)
+    private val authorLookup = CountDownLatch(1)
+    private lateinit var state: WhiteNoiseAppState
+
+    /** Lets a lookup that a failed test left waiting finish. */
+    @After
+    fun releaseAuthorLookup() = authorLookup.countDown()
 
     /** Back goes from a pack to the browser, to the picker, and then closes the sheet. */
     @Test
@@ -53,14 +64,33 @@ class StickerSheetBackTest {
         awaitMain { !open }
     }
 
+    /** An author lookup that finishes after Back neither closes the sheet nor opens the author's profile. */
+    @Test
+    fun backDropsAnAuthorLookupStillRunning() {
+        openPackPage()
+        composeRule.onNodeWithTag(AUTHOR).performClick()
+        composeRule.waitForIdle()
+
+        pressBack()
+        awaitMain { shows(BROWSER) && !shows(PACK) }
+        authorLookup.countDown()
+        awaitMain { state.npubForDisplay(AUTHOR_HEX) == AUTHOR_NPUB }
+        composeRule.waitForIdle()
+
+        assertTrue("the sheet closed", open)
+        assertTrue("the browser is gone", shows(BROWSER))
+        assertNull(state.pendingProfileNpub)
+    }
+
     /** Opens the sheet from a conversation pane and goes through the pack browser to its only pack. */
     private fun openPackPage() {
-        val state =
+        state =
             appState(
                 native { name, args ->
                     when (name) {
                         "stickerPacks" -> if (args[1] == false) listOf(PACK_ROW) else emptyList<StickerPackFfi>()
                         "syncStickerPacks" -> Unit
+                        "npub" -> AUTHOR_NPUB.also { authorLookup.await() }
                         "fetchStickerAsset" -> StickerAssetFfi(STICKER, ByteArray(0))
                         else -> throw UnsupportedOperationException("Unused native test call: $name")
                     }
@@ -110,8 +140,11 @@ class StickerSheetBackTest {
         const val BROWSE = "sticker.browse"
         const val BROWSER = "sticker.browser"
         const val PACK = "sticker.pack.toggle"
+        const val AUTHOR = "sticker.pack.author"
+        const val AUTHOR_NPUB = "npub1author"
         const val TITLE = "Office cats"
-        val COORDINATE = "30031:${"cd".repeat(32)}:cats"
+        val AUTHOR_HEX = "cd".repeat(32)
+        val COORDINATE = "30031:$AUTHOR_HEX:cats"
         val STICKER =
             StickerFfi(
                 COORDINATE,
@@ -129,7 +162,7 @@ class StickerSheetBackTest {
         val PACK_ROW =
             StickerPackFfi(
                 COORDINATE,
-                "cd".repeat(32),
+                AUTHOR_HEX,
                 "cats",
                 "ef".repeat(32),
                 1uL,

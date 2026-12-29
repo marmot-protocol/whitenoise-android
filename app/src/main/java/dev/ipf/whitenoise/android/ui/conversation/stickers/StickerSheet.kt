@@ -80,7 +80,6 @@ internal fun StickerSheet(
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal =
         rememberSheetTerminalMotion(sheet, Triple(controller, appState.activeAccountRef, appState.runtimeGeneration))
-    val scope = rememberCoroutineScope()
     val close = { terminal.close(onDismiss) }
     // Closing refuses further input, so a second tap never sends a second sticker.
     val send: (StickerFfi) -> Unit = { sticker ->
@@ -120,9 +119,7 @@ internal fun StickerSheet(
                         library = library,
                         cache = cache,
                         authorName = appState.networkDisplayName(current.pack.authorPubkeyHex),
-                        onOpenAuthor = {
-                            openStickerPackAuthor(controller, current.pack.authorPubkeyHex, scope, terminal, onDismiss)
-                        },
+                        onOpenAuthor = stickerPackAuthorOpener(controller, current.pack, terminal, onDismiss),
                         onSend = send,
                         launchChange = appState::launchMutation,
                         onFailure = reportFailure,
@@ -147,6 +144,18 @@ private fun stickerFailureReporter(
             appState.presentFailure(title, code, throwable, stickerFailureDetail(throwable))
         }
     }
+
+/** Opens the author of [pack] from its page. A lookup still running ends with that page, so Back drops it. */
+@Composable
+private fun stickerPackAuthorOpener(
+    controller: ConversationController,
+    pack: StickerPackFfi,
+    terminal: dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion,
+    onDismiss: () -> Unit,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return { openStickerPackAuthor(controller, pack.authorPubkeyHex, scope, terminal, onDismiss) }
+}
 
 /** Opens the sticker pack author's profile, resolving an uncached npub off-main before dismissing the sheet. */
 private fun openStickerPackAuthor(
