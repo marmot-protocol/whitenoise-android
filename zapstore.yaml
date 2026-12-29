@@ -22,7 +22,7 @@ description: |
 
   No central server
 
-  Your chats do not depend on one company's servers. Messages travel over Nostr, an open network of independent servers called relays. Relays and media servers hold only encrypted copies. A chat can use several relays so messages keep arriving if one goes offline. Choose your relays or run your own, and your profile and contacts stay yours when you switch.
+  Your chats do not depend on one company's servers. Messages travel over Nostr, an open network of independent servers called relays. Relays and media servers store chat messages and attachments only in encrypted form. Your profile name, photo, bio, and follow list are public. A chat can use several relays so messages keep arriving if one goes offline. Choose your relays or run your own, and your profile and contacts stay yours when you switch.
 
   Open source
 
