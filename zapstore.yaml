@@ -3,43 +3,50 @@ release_source: ./build/production-release/*.apk
 match: ".*arm64-v8a\\.apk$"
 
 name: "White Noise: Secure Chat"
-summary: "Private chats and groups without a phone number. Encrypted and open source."
+summary: "Private messenger for encrypted chats and AI agents. No phone number needed."
 description: |
-  Chat with friends and with agents running on your own machines. The keys
-  stay on your device.
+  White Noise is a private messenger for one-to-one and group chats without a phone number or email. Pick a name, invite someone, and send messages right away. It also runs on Mac, Windows, and Linux.
 
-  White Noise is a messenger with no phone number, no email, and no account on
-  anyone's server. Your identity is a cryptographic key that belongs to you,
-  and your messages are readable only by the people you send them to.
+  Features and encryption
 
-  Built on the open Nostr network and the Marmot protocol, an implementation
-  of MLS (RFC 9420), the standard for end-to-end encrypted group messaging.
+  - Send text, photos, videos, voice messages, files, GIFs, stickers, polls, and location.
+  - Reply, react, mention people, edit messages, and delete for everyone.
+  - Set disappearing message timers, app lock, and screenshot blocking.
+  - Search, pin, mute, or archive chats. Organize them with folders.
 
-  No phone number. Create an identity in seconds. Use your real name, a
-  pseudonym, or nothing at all, and keep separate profiles for separate parts
-  of your life, in one app.
+  Messages, photos, videos, voice messages, and files are end-to-end encrypted before leaving your device, so relays and media servers cannot read them. Chats use MLS, an open internet standard for group messaging. Keys change as a chat goes on, helping protect earlier messages if a current key is stolen and later ones once keys update. New chats use quantum-safe encryption when every device supports it. Older chats can upgrade once everyone has updated.
 
-  Encrypted end to end. Every message, reply, reaction and photo is encrypted
-  with keys that exist only on your devices. Forward secrecy and post-compromise
-  security are built into the protocol, not bolted on.
+  Profiles
 
-  No central server. Your messages travel through relays: independent servers
-  you choose, run by anyone, replaceable at any time. You can even run your own.
-  There is no company server to breach, subpoena, or shut down.
+  Switch between separate profiles for friends and work. Share each with a link or QR code. Link a second device by signing in and comparing emoji on both screens.
 
-  An identity you keep. Your key works across the whole Nostr ecosystem. Switch
-  apps, keep your contacts. No one can lock you out of your own identity.
+  No central server
 
-  Your agents, encrypted too. Agents running on your own machines can hold
-  their own keys and chat with you like any other contact. End-to-end encrypted,
-  with no bot platform in the middle and no phone number to provision. Connectors
-  for OpenClaw, Hermes, Codex, Pi, and OpenCode ship with the Marmot Development Kit.
+  Messages travel over Nostr, an open network of independent servers called relays. Messages and files sent in chats are stored encrypted. Your profile name, photo, bio, and follow list are public. Creating a group encrypts its photo, but one chosen when editing the group can be public. The app tells you before uploading. A chat can use several relays so messages keep arriving if one goes offline. You can't change chat relays in the app. Choose your profile relays or run your own, and your profile and contacts stay yours when you switch.
 
-  Open source, open protocol. Every line of the apps and the protocol is public.
-  Inspect the code, verify our claims, build your own client on Marmot. Trust
-  what you can check, not what we say.
+  Open source
 
-  Learn how the app handles data at https://www.whitenoise.chat/privacy.
+  Your profile is not tied to this app. White Noise is open source (AGPL-3.0) and built on Marmot, an open protocol any developer can use to build an app that chats with White Noise. Anyone can inspect and build on the public code or fix problems. You can also test new releases, translate, give feedback, or help design.
+
+  Starting a chat and limits
+
+  A nickname is fine as your name. The other person needs White Noise or another Marmot app. Back up your private key to sign back in if you lose your phone. Nobody else can recover it. The key alone restores your profile, not your chats. Another linked device can add your new phone to chats that support this and try to send their earlier messages. Otherwise, you may lose your message history and group members must reinvite you.
+
+  Skipping a phone number does not make you anonymous. Servers the app connects to, such as relays and image hosts, can see your IP address, and people in a chat can still copy or share what they receive.
+
+  AI agents
+
+  Optionally connect an AI agent on your Apple silicon Mac or Linux computer. It keeps working with its usual tools and accounts while the computer is on, and appears in your chat list like any other contact. Free open source connectors support Hermes, OpenClaw, Codex, Claude Code, OpenCode, Pi, Goose, Cursor, and Antigravity.
+
+  Paste the app's setup prompt into your agent, approve the install, then add its public key in New Message. Give the agent tasks in that chat and check progress away from your desk. Answer questions or stop it in chat. Allow or deny actions when it asks. Some agents act without asking.
+
+  In a group, others see its answers. Mention the agent to talk to it. By default, only you, its owner, can give it work. That chat is end-to-end encrypted, though the model provider sees what you send and the agent may pass messages to connected tools.
+
+  Who supports White Noise
+
+  White Noise is supported by the Internet Privacy Foundation, a nonprofit, together with OpenSats, And Other Stuff, and the Human Rights Foundation. The app is free and shows no ads. The Internet Privacy Foundation does not sell personal information, and usage and telemetry sharing is off unless you turn it on.
+
+  Privacy policy: https://www.whitenoise.chat/privacy
 tags:
   - nostr
   - messaging

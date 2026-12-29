@@ -353,6 +353,117 @@ class AndroidCiGateTest(unittest.TestCase):
                     expected.append(':app:detektDevZapstoreDebug')
                 self.assertEqual(tasks, expected)
 
+    def test_pr_ktlint_scopes_to_changed_kotlin_files_unless_config_changes_or_non_pr(self):
+        """PRs scope ktlint to changed Kotlin files; config edits and shared-branch/queue runs stay full."""
+        step = self.named_step(self.build_contracts, 'ktlint and detekt')
+        script = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        self.assertIn('CI_EVENT: ${{ github.event_name }}', step)
+        self.assertIn('PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}', step)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runner_temp = root / 'runner-temp'
+            runner_temp.mkdir()
+            wrapper = root / 'gradlew'
+            wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+            wrapper.chmod(0o755)
+            git = ['git', '-C', str(root), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                   '-c', 'commit.gpgsign=false']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            (root / '.editorconfig').write_text('root = true\n')
+            (root / 'settings.gradle.kts').write_text('rootProject.name = "wn"\n')
+            (root / 'app/src/main/java').mkdir(parents=True)
+            (root / 'benchmark').mkdir(parents=True)
+            (root / 'app/gradle.lockfile').write_text('empty=\n')
+            (root / 'benchmark/gradle.lockfile').write_text('empty=\n')
+            (root / 'app/src/main/java/A.kt').write_text('class A\n')
+            os.symlink('A.kt', root / 'app/src/main/java/Link.kt')
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'base'], check=True)
+            base = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+
+            # Case 1: PR changing ASCII, non-ASCII, and symlink-to-regular-file (type-change T) Kotlin files
+            # passes NUL-delimited unquoted paths.
+            (root / 'app/src/main/java/A.kt').write_text('class A { val x = 1 }\n')
+            (root / 'app/src/main/java/État.kt').write_text('class Etat\n')
+            (root / 'app/src/main/java/Link.kt').unlink()
+            (root / 'app/src/main/java/Link.kt').write_text('class Link\n')
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'kt-only'], check=True)
+            res = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', script],
+                cwd=root,
+                env={**os.environ, 'BUILD_PHASE': 'tooling', 'CI_EVENT': 'pull_request',
+                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp)},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            flag = f'-Pwhitenoise.ktlintChangedFilesFile={runner_temp}/ktlint-changed-files.txt'
+            self.assertIn(flag, res.stdout.splitlines())
+            changed_entries = [
+                entry for entry in (runner_temp / 'ktlint-changed-files.txt').read_bytes().decode('utf-8').split('\x00')
+                if entry
+            ]
+            self.assertEqual(
+                changed_entries,
+                ['app/src/main/java/A.kt', 'app/src/main/java/Link.kt', 'app/src/main/java/État.kt'],
+            )
+
+            # Case 2: Non-PR events (push, merge_group, schedule) never scope ktlint.
+            for event in ('push', 'merge_group', 'schedule'):
+                res = subprocess.run(
+                    ['bash', '-euo', 'pipefail', '-c', script],
+                    cwd=root,
+                    env={**os.environ, 'BUILD_PHASE': 'tooling', 'CI_EVENT': event,
+                         'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp)},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertNotIn('-Pwhitenoise.ktlintChangedFilesFile=', res.stdout)
+
+            # Case 3: PR touching a nested .editorconfig falls back to full ktlint.
+            (root / 'app/src/main/.editorconfig').write_text('[*.kt]\nmax_line_length = 120\n')
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'nested-editorconfig'], check=True)
+            res = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', script],
+                cwd=root,
+                env={**os.environ, 'BUILD_PHASE': 'tooling', 'CI_EVENT': 'pull_request',
+                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp)},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertNotIn('-Pwhitenoise.ktlintChangedFilesFile=', res.stdout)
+
+            # Case 4: Configuration-only PRs changing root .editorconfig, settings.gradle.kts,
+            # or ktlint classpath lockfiles fall back to full ktlint even with no Kotlin edits.
+            for config_path, contents in (
+                ('.editorconfig', 'root = true\nmax_line_length = 120\n'),
+                ('settings.gradle.kts', 'rootProject.name = "wn-updated"\n'),
+                ('app/gradle.lockfile', 'com.pinterest.ktlint:ktlint-cli:1.5.0=ktlint\n'),
+                ('benchmark/gradle.lockfile', 'com.pinterest.ktlint:ktlint-cli:1.5.0=ktlint\n'),
+            ):
+                subprocess.run([*git, 'reset', '--hard', '-q', base], check=True)
+                (root / config_path).write_text(contents)
+                subprocess.run([*git, 'add', '-A'], check=True)
+                subprocess.run([*git, 'commit', '-qm', f'config-only-{config_path}'], check=True)
+                res = subprocess.run(
+                    ['bash', '-euo', 'pipefail', '-c', script],
+                    cwd=root,
+                    env={**os.environ, 'BUILD_PHASE': 'tooling', 'CI_EVENT': 'pull_request',
+                         'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp)},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertNotIn('-Pwhitenoise.ktlintChangedFilesFile=', res.stdout, config_path)
+
     def test_unit_deadline_reserves_early_failure_artifact_upload(self):
         self.assertIn('timeout-minutes: 40', self.tests_job)
         anchor = self.named_step(self.tests_job, 'Reserve unit-test diagnostics and upload time')

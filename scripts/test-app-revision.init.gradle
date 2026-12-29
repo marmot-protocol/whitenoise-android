@@ -14,10 +14,11 @@ gradle.projectsEvaluated {
                 environments.add(environment)
                 def expectedPr = environment == 'Production' ? '' : '3791'
                 assert revision.sourcePr.get() == expectedPr: "Incorrect PR metadata for ${revision.name}"
-                def generated = revision.outputDirectory.file('dev/ipf/whitenoise/android/AppRevision.kt').get().asFile.text
-                assert generated.contains('const val SOURCE_PR: String = "' + expectedPr + '"')
-                assert generated.contains('const val FULL_SHA: String = "' + revision.fullSha.get() + '"')
-                assert generated.contains('const val SHORT_SHA: String = "' + revision.shortSha.get() + '"')
+                def generated = revision.outputDirectory.file('META-INF/whitenoise-app-revision.properties').get().asFile.text
+                def lines = generated.readLines() as Set
+                assert lines.contains('source_pr=' + expectedPr)
+                assert lines.contains('full_sha=' + revision.fullSha.get())
+                assert lines.contains('short_sha=' + revision.shortSha.get())
             }
             assert environments == ['Dev', 'Preview', 'Staging', 'Production'] as Set
             println "Verified generated revision metadata for ${revisions.size()} variants"
