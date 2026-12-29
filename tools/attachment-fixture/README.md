@@ -537,3 +537,35 @@ until the transfer closes the download intent. The test waits for playback, evic
 the original while keeping the still, grows the album tile or increases the single image’s
 Compose density into a larger decode bucket, then rotates to landscape and back. Both cases must keep the still and Retry with just one GET.
 The phone's display preferences stay unchanged.
+
+## Same-process chat reopen traffic
+
+On a dedicated offline device connected by USB, install the app and instrumentation built
+with `scripts/media-latency.init.gradle`. Keep non-loopback interfaces off for the full run.
+The runner checks for external routes and instrumentation rejects default network changes.
+Only the owned reverse mappings carry traffic. The test creates two synthetic peers,
+sends a generated JPEG, signs the sender out, opens the real conversation controller,
+and opens a second controller against the same group, runtime, message and retained image.
+
+```sh
+python3 tools/attachment-fixture/warm_chat_traffic.py --serial "$SERIAL" \
+  --warm-limit "$BASELINE_BYTES" --output "$NEW_REPORT"
+```
+
+Use the same device, fixture revision and three-second idle windows on the reference
+and candidate. Freeze the maximum observed sum of warm WebSocket RX and TX across
+three clean reference runs before measuring the candidate. Keep the reference reports
+alongside the candidate. Never derive the limit from the run under test. The cold phase requires a quiet three-second interval.
+Require 20 consecutive idle seconds between closing and reopening so delayed setup
+subscriptions can settle. Abort after a minute if the fixture stays busy. A failed budget check still writes the counts with `passed`
+set to false. Never use a failed report as a reference.
+
+The report records the installed APK digests and checks the embedded MDK revision
+against the pin. It separates HTTP ciphertext body bytes, application WebSocket payload
+bytes at the relay, and whole-UID Android counters. These overlap and must never be added.
+Host monotonic nanoseconds bracket the commands. Android elapsed milliseconds bracket
+the actual open and close. The host uses app-private files to avoid control traffic.
+
+Use `--require-uid` on a lane that accounts for the fixture route. A zero, unsupported,
+reset or mismatched cold counter cannot qualify this lane. On other lanes the report
+marks unavailable UID measurements explicitly. The warm HTTP and relay gates still apply.
