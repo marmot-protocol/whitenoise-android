@@ -1,15 +1,23 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.state.attachmentDownloadWorkName
+import dev.ipf.whitenoise.android.state.runMainLooperTest
+import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,7 +27,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class TextReaderReadBudgetTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
     private val fixture = MediaDownloadIntegrationFixture().apply { verifyHtml() }
+
+    /** Records background downloads without running them. */
+    @Before
+    fun setUp() = useTestWorkManager(context)
 
     /** Releases only this test's files. */
     @After
@@ -35,7 +48,21 @@ class TextReaderReadBudgetTest {
         assertTrue("expected a too-large refusal, got $failure", failure is AttachmentTooLargeToPresentException)
         assertEquals("the body was copied before it was refused", 0, fixture.nativeAssetReads.get())
         assertEquals("too large offers no Retry", HtmlReaderError.Unavailable, htmlReaderError(failure))
+        assertEquals("a background job would copy the whole file", 0, queuedDownloads())
     }
+
+    /** A file this device does not hold yet still gets a background download that outlives the reader. */
+    @Test
+    fun missingFileQueuesABackgroundDownload() =
+        runMainLooperTest {
+            val body = "<h1>Day overview</h1>".toByteArray()
+            val loaded = async { loadFirst() }
+            val download = fixture.entered.receive()
+            assertEquals(1, queuedDownloads())
+            download.succeed(body)
+
+            assertArrayEquals(body, loaded.await())
+        }
 
     /** The limit does not refuse a file that fits. */
     @Test
@@ -47,8 +74,21 @@ class TextReaderReadBudgetTest {
     }
 
     /** Loads the first attachment the way a received file's reader does. */
-    private fun load(): ByteArray =
-        runBlocking {
-            loadTextReaderBytes(fixture.groupController(), request(0).messageIdHex, 0, reference(0), mine = false)
-        }
+    private fun load(): ByteArray = runBlocking { loadFirst() }
+
+    /** The production load of the first attachment. */
+    private suspend fun loadFirst(): ByteArray {
+        val controller = fixture.groupController()
+        return loadTextReaderBytes(controller, request(0).messageIdHex, 0, reference(0), mine = false)
+    }
+
+    /** Background downloads of the first attachment that were ever queued. */
+    private fun queuedDownloads(): Int {
+        val name = attachmentDownloadWorkName(request(0))
+        return WorkManager
+            .getInstance(context)
+            .getWorkInfosForUniqueWork(name)
+            .get()
+            .size
+    }
 }

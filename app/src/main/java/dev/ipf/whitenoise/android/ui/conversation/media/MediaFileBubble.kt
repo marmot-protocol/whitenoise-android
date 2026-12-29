@@ -453,8 +453,7 @@ internal fun MediaFileBubble(
             candidate = textCandidate,
             appState = appState,
             speechContext = TextAttachmentSpeechContext(senderKey, senderDisplayName, messageIdHex, attachmentIndex),
-            // One byte past the preview limit is enough to tell an over-limit file apart, so the reader never
-            // reads the rest of a large file onto the heap.
+            // Reading stops at the preview limit, so the reader never puts a large file on the heap.
             loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
             retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
             onOpenExternal = openExternal@{

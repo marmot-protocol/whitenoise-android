@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.whitenoise.android.media.UnverifiedForwardException
+import dev.ipf.whitenoise.android.media.permitsInertReading
 import dev.ipf.whitenoise.android.media.permitsPreview
 import dev.ipf.whitenoise.android.media.requireForwardable
 import dev.ipf.whitenoise.android.media.verifiedMime
@@ -101,20 +102,21 @@ class VerifiedAttachmentTest {
     /** The in-app readers never run a file, so HTML and scripts stay readable there and nowhere else. */
     @Test
     fun verifiedActiveTextReachesOnlyTheInertReader() {
+        val decoders = listOf("text/plain", "text/html", "text/vcard", "application/json", "application/pdf", "image/*")
         for (name in listOf("page.html", "setup.sh", "tool.py")) {
             val active = verifiedTestText(name).copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
-            assertTrue(name, active.permitsPreview("text/plain"))
-            for (decoder in listOf("text/html", "text/vcard", "application/json", "application/pdf", "image/*")) {
+            assertTrue(name, active.permitsInertReading)
+            for (decoder in decoders) {
                 assertFalse("$name as $decoder", active.permitsPreview(decoder))
             }
             assertFalse(name, active.canOpenDocument(requestedInstaller = false))
             assertThrows(UnverifiedForwardException::class.java) { active.requireForwardable() }
             for (match in listOf(AttachmentDeclaredMatchFfi.DIFFERS, AttachmentDeclaredMatchFfi.UNRECOGNIZED)) {
-                assertFalse("$name $match", active.copy(declaredMatch = match).permitsPreview("text/plain"))
+                assertFalse("$name $match", active.copy(declaredMatch = match).permitsInertReading)
             }
             // MarmotKit reports a script that starts with `#!` as EXECUTABLE, whatever type it declares.
             for (kind in listOf(AttachmentKindFfi.EXECUTABLE, AttachmentKindFfi.APK, AttachmentKindFfi.ZIP)) {
-                assertFalse("$name $kind", active.copy(kind = kind).permitsPreview("text/plain"))
+                assertFalse("$name $kind", active.copy(kind = kind).permitsInertReading)
             }
         }
     }

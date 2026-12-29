@@ -73,15 +73,9 @@ internal val AttachmentVerificationFfi.opaqueFile: Boolean
             declaredMatch == AttachmentDeclaredMatchFfi.UNRECOGNIZED &&
             openClass == AttachmentOpenClassFfi.DOCUMENT
 
-/** The type the in-app text and HTML readers request. They only show text and never run what they read. */
-internal const val INERT_READER_MIME = "text/plain"
-
 /**
  * Even a matching generic declaration says nothing about which decoder may consume these bytes. MDK's MP4 kind
  * names the container, so audio-only MP4 (a recorded voice note) may also reach an audio player.
- *
- * MDK marks HTML and scripts as running code because another app could run them. The in-app text and HTML readers
- * never do, so verified plain text still reaches them. Opening it in another app and forwarding it stay refused.
  */
 internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolean {
     if (declaredMatch != AttachmentDeclaredMatchFfi.MATCHES) return false
@@ -96,10 +90,23 @@ internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolea
                 AttachmentKindFfi.PLAIN_TEXT -> type.startsWith("text/") || type == "application/json"
                 else -> false
             }
-        AttachmentOpenClassFfi.RUNS_CODE -> kind == AttachmentKindFfi.PLAIN_TEXT && type == INERT_READER_MIME
-        AttachmentOpenClassFfi.ARCHIVE -> false
+        AttachmentOpenClassFfi.ARCHIVE, AttachmentOpenClassFfi.RUNS_CODE -> false
     }
 }
+
+/**
+ * Whether the in-app text and HTML readers may show these bytes. MDK marks HTML and scripts as running code because
+ * another app could run them. These readers never do, so verified plain text still reaches them. Every other preview,
+ * opening it in another app and forwarding it stay refused.
+ */
+internal val AttachmentVerificationFfi.permitsInertReading: Boolean
+    get() =
+        permitsPreview("text/plain") ||
+            (
+                declaredMatch == AttachmentDeclaredMatchFfi.MATCHES &&
+                    kind == AttachmentKindFfi.PLAIN_TEXT &&
+                    openClass == AttachmentOpenClassFfi.RUNS_CODE
+            )
 
 /**
  * NativeAttachmentLocalAccess rejects absent verification before creating any readable lease. Only pending
@@ -107,6 +114,11 @@ internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolea
  */
 internal fun AttachmentPlaintext.requirePreview(mediaType: String) {
     if (verification?.permitsPreview(mediaType) == false) throw AttachmentPreviewRefusedException()
+}
+
+/** [requirePreview] for the in-app text and HTML readers, the only callers that may show text another app could run. */
+internal fun AttachmentPlaintext.requireInertReading() {
+    if (verification?.permitsInertReading == false) throw AttachmentPreviewRefusedException()
 }
 
 /** The verified bytes are not what the reader asked for. Reading them again cannot change that. */

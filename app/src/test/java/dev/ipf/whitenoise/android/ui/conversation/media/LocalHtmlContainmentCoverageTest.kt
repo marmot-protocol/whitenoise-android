@@ -58,15 +58,12 @@ class LocalHtmlContainmentCoverageTest {
 
     /** Text that another app could run is readable here only because this one read path never runs it. */
     @Test fun activeTextIsReadOnlyThroughTheInertReader() {
-        val users = appMainKotlinFiles().filter { "INERT_READER_MIME" in it.readText() }
+        val users = appMainKotlinFiles().filter { "InertReading" in it.readText() }
         assertEquals(setOf("VerifiedAttachment.kt", "MediaFileAccess.kt"), users.map { it.name }.toSet())
         val access = users.single { it.name == "MediaFileAccess.kt" }.readText()
         val reader = access.functionBody("readForTextReader")
-        assertTrue("source.requirePreview(INERT_READER_MIME)" in reader)
-        assertEquals(1, access.split("requirePreview(").size - 1)
-        val literalRequest = Regex("(requirePreview|permitsPreview)\\(\"text/plain")
-        val otherRequests = appMainKotlinFiles().filter { literalRequest.containsMatchIn(it.readText()) }
-        assertEquals(emptyList<String>(), otherRequests.map { it.name })
+        assertTrue("source.requireInertReading()" in reader)
+        assertEquals(1, access.split("InertReading()").size - 1)
         val callers = appMainKotlinFiles().filter { "readForTextReader(" in it.readText() }
         assertEquals(setOf("MediaFileAccess.kt", "ComposerDocumentReader.kt"), callers.map { it.name }.toSet())
         assertEquals(2, access.split("readForTextReader(").size - 1)
@@ -79,7 +76,7 @@ class LocalHtmlContainmentCoverageTest {
         val readerLoads = bubble.split("loadBytes = { loadTextReaderBytes(").size - 1
         assertEquals("only a reader may load active text", 2, readerLoads)
         val active = verifiedTestText("page.html").copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
-        for (decoder in listOf("text/html", "text/vcard", "text/*", "application/json", "application/pdf", "image/*")) {
+        for (decoder in listOf("text/plain", "text/html", "text/*", "application/json", "application/pdf", "image/*")) {
             assertFalse("active text must not reach $decoder", active.permitsPreview(decoder))
         }
     }

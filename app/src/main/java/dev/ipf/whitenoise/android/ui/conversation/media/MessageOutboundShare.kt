@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
+import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -205,6 +206,9 @@ internal suspend fun attachmentSource(
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
 ): AttachmentPlaintext =
     resolveAttachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) { resolvedReference ->
+        // Durable work backs the foreground stream, as it does for a streaming Open or Save, and coalesces with any
+        // earlier request for the same attachment.
+        controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, resolvedReference)
         controller.downloadAttachmentSource(messageIdHex, attachmentIndex, resolvedReference, priority)
     }
 

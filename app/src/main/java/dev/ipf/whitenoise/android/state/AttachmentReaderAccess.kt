@@ -5,8 +5,9 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 
 /**
  * Resolves an attachment for a reader that takes at most [maxBytes] of it. A larger retained file comes back as
- * [AttachmentPlaintext.Oversized] from its declared size, before any of it is copied to disk. File-backed consumers
- * use [downloadAttachmentSource], which always returns the whole file.
+ * [AttachmentPlaintext.Oversized] from its declared size, before any of it is copied to disk. Durable work, which
+ * stages the whole file, is queued only when this device does not hold the file yet. File-backed consumers use
+ * [downloadAttachmentSource], which always returns the whole file.
  */
 @Suppress("MissingUseCall") // Caller owns and closes the returned AttachmentPlaintext.
 internal suspend fun ConversationController.downloadBoundedAttachmentSource(
@@ -20,6 +21,7 @@ internal suspend fun ConversationController.downloadBoundedAttachmentSource(
         request = attachmentSourceRequest(account, messageIdHex, attachmentIndex),
         reference = reference,
         nativeReadBudget = maxBytes,
+        onCacheMiss = { enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference) },
     )
 }
 

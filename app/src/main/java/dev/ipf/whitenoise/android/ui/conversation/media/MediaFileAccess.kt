@@ -5,9 +5,8 @@ import android.util.Log
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
-import dev.ipf.whitenoise.android.media.INERT_READER_MIME
 import dev.ipf.whitenoise.android.media.readWithin
-import dev.ipf.whitenoise.android.media.requirePreview
+import dev.ipf.whitenoise.android.media.requireInertReading
 import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentOpenPhase
@@ -210,8 +209,8 @@ private suspend fun CoroutineScope.durableWorkFinishedFirst(
 }
 
 /**
- * An own pending item's retained bytes, otherwise what [download] returns for the authoritative reference once durable
- * work backs it. The caller closes the source.
+ * An own pending item's retained bytes, otherwise what [download] returns for the authoritative reference. The caller
+ * closes the source.
  */
 @Suppress("MissingUseCall") // Caller owns and closes the returned AttachmentPlaintext.
 internal suspend fun resolveAttachmentSource(
@@ -229,14 +228,11 @@ internal suspend fun resolveAttachmentSource(
             ?.inMemoryBytes
             ?.let { return AttachmentPlaintext.Bytes(it) }
     }
-    val resolvedReference =
+    return download(
         authoritativeVisualMediaReference(reference, mine) {
             controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
-        }
-    // Durable work backs the foreground stream, as it does for a streaming Open or Save, and coalesces with any
-    // earlier request for the same attachment.
-    controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, resolvedReference)
-    return download(resolvedReference)
+        },
+    )
 }
 
 /**
@@ -295,7 +291,7 @@ internal fun retryReaderLoad(
  * source with even one byte more throws [AttachmentTooLargeToPresentException].
  */
 internal suspend fun readForTextReader(source: AttachmentPlaintext): ByteArray {
-    source.requirePreview(INERT_READER_MIME)
+    source.requireInertReading()
     return source.readWithin(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES.toLong())
 }
 
