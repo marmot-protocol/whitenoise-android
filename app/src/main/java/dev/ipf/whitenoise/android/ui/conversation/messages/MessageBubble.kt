@@ -1068,6 +1068,7 @@ internal fun MessageBubble(
                             },
                             onSecondaryClick = { pressState.openAnchoredMenu(onActionMenuOpenChange) },
                             acceptsSecondaryClick = { rowMerged && acceptsSecondaryClick() },
+                            mousePrimaryHold = pressState.mousePrimaryHold,
                         ),
                     ).messageBubbleSelectionRow(
                         selectionMode = selectionMode,
@@ -1444,9 +1445,8 @@ internal fun MessageBubble(
                                 !hasMedia &&
                                 visibleTranslation == null,
                     ) { EmojiShortcodes.art(it, customEmoji, receivedEmoji.art) }
-                // Captions share a frame with their media. Long presses open the
-                // message menu, anchored to the bubble as in the accessibility action.
-                val onMediaLongPress =
+                // Nested media and sender controls anchor their long-press menu to the bubble.
+                val onChildLongPress =
                     remember(
                         textSelectionMode,
                         selectionMode,
@@ -1455,7 +1455,7 @@ internal fun MessageBubble(
                         onActionMenuOpenChange,
                     ) {
                         {
-                            if (!selectionMode && !textSelectionMode) {
+                            if (!selectionMode && !textSelectionMode && !pressState.mousePrimaryHold.interrupted) {
                                 pressState.openAnchoredMenu(onActionMenuOpenChange)
                             }
                         }
@@ -1613,11 +1613,7 @@ internal fun MessageBubble(
                             rowMerged = rowMerged,
                             clickableEnabled = !textSelectionMode,
                             onClick = { appState.openSenderProfile(controller, record.sender) },
-                            onLongClick = {
-                                if (!deleted && !selectionMode && !textSelectionMode) {
-                                    pressState.openAnchoredMenu(onActionMenuOpenChange)
-                                }
-                            },
+                            onLongClick = { if (!deleted) onChildLongPress() },
                             leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
                         )
                     }
@@ -1891,7 +1887,7 @@ internal fun MessageBubble(
                                                 showStatus = showOutgoingStatus,
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
-                                                onMediaLongPress = onMediaLongPress,
+                                                onMediaLongPress = onChildLongPress,
                                                 focusedPreview = focusedCapture.measureFocusedMedia,
                                                 hasCaption = mediaCaption != null,
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,

@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.MarkdownLinkTextLayoutReporter
 import dev.ipf.whitenoise.android.ui.SelectableTextLayoutReporter
+import dev.ipf.whitenoise.android.ui.common.MousePrimaryHold
 import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import kotlinx.coroutines.Job
 import kotlin.math.roundToInt
@@ -260,6 +261,7 @@ internal class MessageBubbleSurfaceState(
  */
 @Stable
 internal class MessageBubblePressState {
+    val mousePrimaryHold = MousePrimaryHold()
     var longPressWindowPosition by mutableStateOf<Offset?>(null)
     var longPressTtsStart by mutableStateOf<TtsLongPressStart?>(null)
     var selectionSeedVisibleOffset by mutableStateOf<Int?>(null)
