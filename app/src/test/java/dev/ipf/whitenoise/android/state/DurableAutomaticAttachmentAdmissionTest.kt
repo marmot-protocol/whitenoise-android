@@ -463,6 +463,46 @@ class DurableAutomaticAttachmentAdmissionTest {
             assertEquals(1, fixture.explicitDemands.get())
         }
 
+    /** A cold receipt waits for native approval and shares the acquisition with a stoppable worker. */
+    @Test
+    fun receiptOutlivesWorkerStopAndPushBudget() =
+        runTest(dispatcher) {
+            setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
+            val state = fixture.state
+            val slot = IncomingAttachment(qualifiedRequest(0), MediaAutoDownloadType.Image)
+            state.startReceiptDownload(slot)
+            advanceTimeBy(NATIVE_ATTACHMENT_PERMISSION_SETTLE_MILLIS + 1)
+            assertEquals(0, fixture.automaticDemands.get())
+            state.refreshNativeAttachmentPermissions()
+            val transfer = fixture.entered.receive()
+            val worker = async { durable(AttachmentDownloadPriority.Automatic) }
+            runCurrent()
+            assertFalse(worker.isCompleted)
+            worker.cancel()
+            val lease = async { state.downloads.receiptDownloads.awaitPushShare() }
+            advanceTimeBy(3_001L)
+            assertTrue(lease.isCompleted)
+            assertFalse(fixture.cancellationObserved.isCompleted)
+            transfer.succeed(PAYLOAD)
+            state.downloads.receiptDownloads.awaitPushShare()
+            assertTrue(state.hasCachedAttachmentAfterHydration(slot.request))
+            assertEquals(1, fixture.automaticDemands.get())
+        }
+
+    /** Cancel wins even if a late native approval was already on its way. */
+    @Test
+    fun cancelBeforeReceiptApprovalPreventsDemand() =
+        runTest(dispatcher) {
+            setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
+            val slot = IncomingAttachment(qualifiedRequest(0), MediaAutoDownloadType.Image)
+            fixture.state.startReceiptDownload(slot)
+            runCurrent()
+            fixture.state.attachmentDownloadIntents.suppressAutomatic(slot.request)
+            fixture.state.refreshNativeAttachmentPermissions()
+            advanceUntilIdle()
+            assertEquals(0, fixture.automaticDemands.get())
+        }
+
     /** Runs the production durable entry point for the fixture's first canonical image slot. */
     private suspend fun durable(
         priority: AttachmentDownloadPriority,

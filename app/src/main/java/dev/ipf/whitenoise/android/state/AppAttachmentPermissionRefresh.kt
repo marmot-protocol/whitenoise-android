@@ -157,6 +157,7 @@ internal class AppAttachmentPermissionRefresh(
             if (!permissions.isCurrent(revision, runtime)) return
             if (pending.isEmpty()) {
                 onApplied()
+                appState.resumeWaitingReceipts(accountRefs)
                 return
             }
             attempt += 1

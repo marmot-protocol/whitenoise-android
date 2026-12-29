@@ -11,6 +11,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.Operation
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -266,19 +267,20 @@ class AttachmentDownloadWorker : CoroutineWorker {
         private val explicitFence = ExplicitEnqueueFence()
 
         /**
-         * Builds the durable request for one transfer. Ordinary (automatic) work opts into WorkManager's
-         * backoff for system interruptions: a job stopped by Android resumes after an exponential delay
-         * from [BACKOFF_SECONDS], doubling per run up to WorkManager's five-hour ceiling, instead of restarting
-         * at once. Explicit work does not opt in, so a stopped explicit download resumes immediately. Automatic
-         * work runs only on [networkType], the narrowest network its policy could allow it on. [id] updates an
-         * existing spec in place.
+         * Automatic work backs off from [BACKOFF_SECONDS] after interruptions and waits for [networkType].
+         * A new [receipt] can use expedited quota. Updating a wait by [id] preserves its interruption history.
+         * Explicit work resumes immediately.
          */
         internal fun buildRequest(
             request: AttachmentTransferRequest,
             priority: AttachmentDownloadPriority,
             id: UUID? = null,
             networkType: NetworkType = NetworkType.CONNECTED,
+            receipt: Boolean = false,
         ): OneTimeWorkRequest {
+            val expedited =
+                attachmentExecutionClass(priority, false, Build.VERSION.SDK_INT, receipt) ==
+                    AttachmentExecutionClass.ExpeditedWork
             val ordinary = priority == AttachmentDownloadPriority.Automatic
             return OneTimeWorkRequestBuilder<AttachmentDownloadWorker>()
                 .setInputData(AttachmentDownloadWorkData.encode(request, interruptionBackoff = ordinary))
@@ -287,12 +289,14 @@ class AttachmentDownloadWorker : CoroutineWorker {
                         .Builder()
                         .setRequiredNetworkType(if (ordinary) networkType else NetworkType.CONNECTED)
                         .setRequiresStorageNotLow(true)
-                        .setRequiresBatteryNotLow(ordinary)
+                        // Expedited work relies on live admission for the low-battery check.
+                        .setRequiresBatteryNotLow(ordinary && !expedited)
                         .build(),
                 ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .addTag(attachmentIdentityTag(request))
                 .addTag(attachmentAccountTag(request.accountRef))
                 .apply {
+                    if (expedited) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     if (id != null) setId(id)
                     if (ordinary) {
                         addTag(attachmentAutomaticAccountTag(request.accountRef))
@@ -412,7 +416,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 } else {
                     networkType
                 }
-            val queued = buildRequest(request, priority, networkType = effectiveNetwork)
+            val queued = buildRequest(request, priority, networkType = effectiveNetwork, receipt = type != null)
             val notQueued = {
                 if (registered) runCatching { waits.forget(request) }
                 onAutomaticNotQueued?.invoke()

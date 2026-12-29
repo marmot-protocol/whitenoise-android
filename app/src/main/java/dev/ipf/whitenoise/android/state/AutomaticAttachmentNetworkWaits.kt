@@ -130,6 +130,12 @@ internal class AutomaticAttachmentNetworkWaits(
     fun forgetAccounts(departed: (accountRef: String) -> Boolean): Boolean =
         update { current -> current.filterValues { decode(it)?.request?.accountRef?.let(departed) != true } }
 
+    /** Read once for the signed-in accounts, regardless of the number of loaded profiles. */
+    fun waitingFor(accounts: Set<String>): List<Wait> {
+        val all = synchronized(this) { records.readAll() }
+        return all.values.mapNotNull(::decode).filter { it.request.accountRef in accounts }
+    }
+
     /** The recorded waits for [accountRef]. */
     fun waiting(accountRef: String): List<Wait> {
         val all = synchronized(this) { records.readAll() }
