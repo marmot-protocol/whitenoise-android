@@ -1,0 +1,88 @@
+package dev.ipf.whitenoise.android.audio
+
+import androidx.compose.ui.text.input.TextFieldValue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Limits for a service that is slow to load its model or to decode a long request. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ConversationDictationAnswerLimitsTest : ConversationDictationControllerHarness() {
+    @Test
+    fun answerLimitGrowsWithTheAudioOfOneRequest() {
+        assertEquals(90_000L, callerAudioAnswerLimitMillis(0L))
+        assertEquals(90_000L, callerAudioAnswerLimitMillis(12_000L))
+        assertEquals(180_000L, callerAudioAnswerLimitMillis(30_000L))
+        assertEquals(330_000L, callerAudioAnswerLimitMillis(60_000L))
+        assertEquals(330_000L, callerAudioAnswerLimitMillis(600_000L))
+    }
+
+    /** A cold model needs longer than the ten seconds that a provider with its own microphone gets. */
+    @Test
+    fun slowModelLoadDoesNotEndTheRecording() {
+        val service = SimulatedService(speed = 1.0, readyDelayMillis = 25_000L)
+        val recording = ConversationDictationSimulatedRecording(this, service)
+        recording.start()
+        recording.record(120)
+        assertEquals(120, recording.recordedSeconds)
+        recording.controller.paste()
+        recording.settle()
+        assertEquals((0 until 120).toList(), recording.draftSeconds())
+    }
+
+    @Test
+    fun providerMicrophoneKeepsItsTenSecondStartLimit() {
+        val f = fixture(draft = TextFieldValue(""))
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.scheduler.advanceBy(10_000L)
+        val failed = f.controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.TimedOut, failed.reason)
+    }
+
+    /** Before Paste, a ready service that says nothing at all is asked again instead of blocking the queue forever. */
+    @Test
+    fun readyServiceThatNeverAnswersIsReplacedWhileRecording() {
+        val service = SimulatedService(speed = 1.0)
+        val recording = ConversationDictationSimulatedRecording(this, service)
+        recording.start()
+        recording.record(5)
+        service.hangs = true
+        recording.record(389)
+        service.hangs = false
+        recording.record(100)
+        assertTrue(recording.state !is ConversationDictationState.Failed)
+        recording.controller.paste()
+        recording.settle()
+        assertEquals((0 until 494).toList(), recording.draftSeconds())
+    }
+
+    /** Each recognized segment starts a new limit; a failed attempt does not. */
+    @Test
+    fun finishLimitIsRenewedOnlyByRecognizedAudio() {
+        val service = SimulatedService(speed = 0.2)
+        val recording = ConversationDictationSimulatedRecording(this, service)
+        recording.start()
+        recording.record(180)
+        recording.controller.paste()
+        val scheduler = recording.fixture.scheduler
+        val limit = callerAudioAnswerLimitMillis(60_000L)
+        assertEquals(1, scheduler.liveTaskCount(limit))
+        recording.settle()
+        assertEquals((0 until 180).toList(), recording.draftSeconds())
+
+        val broken = ConversationDictationSimulatedRecording(this, SimulatedService(speed = 1.5))
+        broken.start()
+        broken.record(50)
+        broken.controller.paste()
+        val drains = broken.fixture.scheduler.scheduledTaskCount(callerAudioAnswerLimitMillis(50_000L))
+        repeat(20) { broken.service.failures += ConversationDictationFailure.Network }
+        broken.settle()
+        assertTrue(broken.state is ConversationDictationState.Failed)
+        assertEquals(drains, broken.fixture.scheduler.scheduledTaskCount(callerAudioAnswerLimitMillis(50_000L)))
+        assertTrue(broken.buffer.hasPending)
+    }
+}

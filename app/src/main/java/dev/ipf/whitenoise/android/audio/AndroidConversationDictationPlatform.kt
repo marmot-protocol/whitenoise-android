@@ -360,13 +360,15 @@ internal class AndroidConversationDictationPlatform(
                 context = context,
                 preferredWords = { preferredSpeechWords(words(), context.packageManager.preferredWordsLimit(selected)) },
             )
+        val (stream, ownMicrophoneOnly) = openCallerAudioStream(selected, pinned.verifiedOffline, listener)
         return AndroidConversationDictationPlatformSession(
-            callerAudio = openCallerAudioStream(selected, pinned.verifiedOffline, listener),
+            callerAudio = stream,
             recognizer =
                 modelReadiness.take(selected) ?: SpeechRecognizer.createSpeechRecognizer(context, selected),
             listener = listener,
             offline = offline.takeIf { pinned.verifiedOffline },
             providerIsCurrent = { providerInstallationIsCurrent(pinned) },
+            ownMicrophoneOnly = ownMicrophoneOnly,
         )
     }
 
@@ -386,13 +388,14 @@ internal class AndroidConversationDictationPlatform(
     /**
      * Keeps capture continuous across provider decoding when caller audio is established.
      * Other selected/preinstalled providers retain their own microphone without a capability probe.
+     * The flag beside the stream says that the provider's microphone must not replace it.
      */
     @Suppress("MaxLineLength")
     private fun openCallerAudioStream(
         component: ComponentName,
         verifiedOffline: Boolean,
         listener: ConversationDictationRecognitionListener,
-    ): ConversationDictationCallerAudioStream? {
+    ): Pair<ConversationDictationCallerAudioStream?, Boolean> {
         val systemSelected = selectedRecognitionService() != null
         val providerRecords = sessionProviderCanRecord
         val supported = conversationDictationAudioSourceSupported()
@@ -426,7 +429,9 @@ internal class AndroidConversationDictationPlatform(
                 "context_edges=${source?.contextEdges != null} system_selected=$systemSelected " +
                 "provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
         )
-        return source
+        val ownMicrophoneOnly = conversationDictationOwnMicrophoneOnly(capture, supported, requirement)
+        if (source == null && ownMicrophoneOnly) throw missingCallerAudioStream(capture, providerContinuous)
+        return source to ownMicrophoneOnly
     }
 
     /** Returns true when the active session targets the verified offline provider with continuous audio support. */
@@ -459,6 +464,10 @@ internal class AndroidConversationDictationPlatform(
     }
 
     override fun acknowledgeRetainedCallerAudioFailure() = callerAudio.acknowledgeRetainedFailure()
+
+    override fun callerAudioPendingMillis(): Long = callerAudio.pendingMillis()
+
+    override fun callerAudioCaptureEnded(): Boolean = callerAudio.captureEnded()
 
     /** Uses capture activity rather than recognizer callbacks delayed by chunk buffering. */
     override fun callerAudioSilenceMillis(): Long? = callerAudio.silenceMillis()

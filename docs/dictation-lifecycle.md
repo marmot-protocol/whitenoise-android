@@ -109,8 +109,7 @@ result replaces that span, including corrections or punctuation changes; a
 blank result or NoMatch does not resolve any of the rejected samples. An exactly
 unchanged positive replay retains the earlier context and releases the newly
 covered quiet chunk, with its noncontiguous sample provenance kept explicit.
-Recognized context counts toward the 90-second volatile PCM limit, but is not
-unresolved audio. If context does not fit, is unavailable, or cannot be decoded,
+Recognized context counts toward the 10-minute volatile PCM limit, but is not unresolved audio. If context does not fit, is unavailable, or cannot be decoded,
 Retry retains every unresolved sample and does not open a new microphone. A
 foreground return after Android destroyed the service
 can reattach recovery; a rejected reattach preserves the existing failure/data. Every native closure acknowledgment uses the same logical-session fence. Returning before closure defers recovery reattachment and leaves the watchdog armed; leaving the foreground cancels that deferred request.
@@ -213,8 +212,7 @@ foreground service. A dictation recording that waits underneath gets its card ba
 when the voice note ends.
 
 Silence does not end a manual dictation. A provider that hears only room noise
-answers with no words, again and again. Retrying or keeping that audio would use up
-the retry budget or fill the 90-second buffer, and either would end the recording.
+answers with no words, again and again. Retrying or keeping that audio would use up the retry budget or fill the 10-minute buffer, and either would end the recording.
 While the microphone is open, a chunk that never reached the level the app counts
 as speech is therefore released once the provider has finished it without a word.
 When the words before it are still at hand, it is first heard once more together
@@ -223,6 +221,28 @@ speech is never released like this: without a result or without room, the dictat
 ends visibly and keeps its recording. After Paste, Send or automatic completion
 nothing is released this way, because the last part may be a quiet word. The
 65-minute limit of one dictation still applies.
+
+While recording with White Noise's own microphone, capture continues when the speech service
+falls behind or hits a retryable failure (network, disconnect, busy, no answer in time, or
+unknown server error). Audio stays queued while the request is repeated after 0.5, 1, 2, 4, 8,
+15, and 30 seconds. A started request that does not answer ends after 390 seconds and counts as
+a timeout. After a timeout, the request is repeated at most twice. Any accepted answer resets
+the count, and after those seven attempts or the third timeout, the recording ends visibly with
+all audio kept for Retry.
+
+Memory for the 10-minute volatile buffer is taken as audio arrives rather than up front,
+bounded by a pool shared across all recordings in the process where every recording is
+guaranteed 90 seconds and the rest is borrowed; reaching the limit still ends the recording
+visibly and keeps all audio for Retry. A failure of White Noise's own recorder is never
+answered by using another microphone: a speech service known to read White Noise's audio never
+opens its own microphone, so if White Noise cannot record, dictation fails visibly as
+"microphone in use", while services without support for app audio keep using their own
+microphone.
+
+If the reply or edit target disappears while audio is still pending, dictation stops visibly
+and keeps the text and the remaining audio. It does not continue on its own. Retry then
+recognizes that audio and writes the text into the chat draft. If the chat itself was removed,
+the audio is discarded with it as before; only words that are not in any draft stay readable.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while

@@ -216,6 +216,12 @@ internal interface ConversationDictationPlatform {
     /** Capture-side quiet time, or null when the provider owns microphone capture. */
     fun callerAudioSilenceMillis(): Long? = null
 
+    /** Length of the unacknowledged caller audio, which tells how long a slow provider may need for it. */
+    fun callerAudioPendingMillis(): Long = 0L
+
+    /** Whether White Noise's own recorder ended before anyone asked it to stop. */
+    fun callerAudioCaptureEnded(): Boolean = false
+
     /** Seals the current caller-audio tail when no provider generation currently owns it. */
     fun finishCallerAudioCapture(onClosed: () -> Unit): Boolean = false
 

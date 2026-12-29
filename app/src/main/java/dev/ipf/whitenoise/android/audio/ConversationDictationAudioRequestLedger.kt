@@ -7,6 +7,7 @@ internal fun ConversationDictationAudioChunkBuffer.acknowledge(chunkId: Long): B
         clearSealedLiveOwnership(chunkId)
         requests.cancelContext(chunkId)
         bufferedBytes -= chunk.pcm.size
+        chunk.pcm.fill(0)
         true
     }
 

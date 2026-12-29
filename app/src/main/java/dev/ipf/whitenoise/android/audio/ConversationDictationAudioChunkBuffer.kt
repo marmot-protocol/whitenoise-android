@@ -4,7 +4,6 @@ import java.util.ArrayDeque
 
 private const val DEFAULT_DICTATION_CHUNK_BYTES = 480_000
 private const val DEFAULT_DICTATION_REQUEST_BYTES = 960_000
-private const val DEFAULT_DICTATION_BUFFER_BYTES = 2_880_000
 
 /** One immutable, non-overlapping caller-audio segment owned by a logical dictation session. */
 internal data class ConversationDictationAudioChunk(
@@ -67,9 +66,10 @@ internal class ConversationDictationAudioChunkBuffer(
     private val sessionId: Long,
     private val chunkBytes: Int = DEFAULT_DICTATION_CHUNK_BYTES,
     internal val requestBytes: Int = DEFAULT_DICTATION_REQUEST_BYTES,
-    private val maxBufferedBytes: Int = DEFAULT_DICTATION_BUFFER_BYTES,
+    private val maxBufferedBytes: Int = MAX_DICTATION_BUFFER_BYTES,
     private val minimumTailBytes: Int = 0,
     internal val retainAnchor: Boolean = true,
+    private val memory: ConversationDictationAudioMemory = ConversationDictationAudioMemory.shared,
 ) {
     private val queued = ArrayDeque<ConversationDictationAudioChunk>()
     internal val inFlight = mutableMapOf<Long, ConversationDictationAudioChunk>()
@@ -97,7 +97,10 @@ internal class ConversationDictationAudioChunkBuffer(
     val requests = ConversationDictationAudioRequestLedger(this)
 
     var bufferedBytes: Int = 0
-        internal set
+        internal set(value) {
+            memory.release(heldBytes = field, remainingBytes = value)
+            field = value
+        }
 
     val hasPending: Boolean
         @Synchronized get() = currentSize > 0 || queued.isNotEmpty() || inFlight.isNotEmpty()
@@ -119,7 +122,8 @@ internal class ConversationDictationAudioChunkBuffer(
     ): Boolean {
         require(length in 0..source.size)
         require(length % 2 == 0)
-        if (finished || bufferedBytes + length > maxBufferedBytes) return false
+        val requested = bufferedBytes + length
+        if (finished || requested > maxBufferedBytes || !memory.reserve(bufferedBytes, requested)) return false
         var sourceOffset = 0
         while (sourceOffset < length) {
             val copied = minOf(length - sourceOffset, rotationAt + rotationLookaheadBytes - currentSize)
@@ -356,6 +360,7 @@ internal class ConversationDictationAudioChunkBuffer(
             val combined = ByteArray(merged.pcm.size + consumedBytes)
             merged.pcm.copyInto(combined)
             following.pcm.copyInto(combined, destinationOffset = merged.pcm.size, endIndex = consumedBytes)
+            merged.pcm.fill(0)
             merged =
                 merged.copy(
                     lastSampleExclusive = merged.lastSampleExclusive + consumedBytes / 2L,
@@ -370,6 +375,7 @@ internal class ConversationDictationAudioChunkBuffer(
                     ),
                 )
             }
+            following.pcm.fill(0)
         }
         queued.addFirst(extendFromLiveAudio(merged))
         notifyBuffer()
@@ -384,6 +390,7 @@ internal class ConversationDictationAudioChunkBuffer(
 
         val pcm = chunk.pcm.copyOf(chunk.pcm.size + take)
         current.copyInto(pcm, destinationOffset = chunk.pcm.size, endIndex = take)
+        chunk.pcm.fill(0)
         val hasSpeech = chunk.hasSpeech || currentHasSpeech
         consumeCurrentPrefix(take)
         return chunk.copy(lastSampleExclusive = nextSample, hasSpeech = hasSpeech, pcm = pcm)

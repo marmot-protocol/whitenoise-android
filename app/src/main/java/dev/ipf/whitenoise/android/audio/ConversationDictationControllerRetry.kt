@@ -92,6 +92,37 @@ internal fun ConversationDictationController.retryRetainedCallerAudio(failed: Co
     }
 }
 
+/**
+ * Whether a recognized chunk still has somewhere to go. A user's Retry after the reply or edit is gone writes into the
+ * chat's draft, so only the loss of the chat ends that.
+ */
+internal fun ConversationDictationController.canContinueInto(target: ConversationDictationTarget): Boolean =
+    targetAvailableForDrain(target) ||
+        (
+            finishRequested &&
+                recoveryHandedToComposer &&
+                completedTargetValidation(target, includeReply = false) !=
+                ConversationDictationTargetValidation.DefinitelyRemoved
+        )
+
+/** Ends the take because its target is gone. Audio that nobody has recognized yet stays for Retry. */
+internal fun ConversationDictationController.endWithoutTarget(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    if (runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
+        failWithRetainedCallerAudio(sessionId, target, ConversationDictationFailure.Unknown)
+    } else {
+        fail(
+            sessionId,
+            target,
+            ConversationDictationFailure.Unknown,
+            captureEnd = DictationFailureCapture.Cancel,
+            retainedTranscript = accumulatedTranscript.trim(),
+        )
+    }
+}
+
 /** Bounds exact-chunk recovery, then completes safe accumulated text through the chosen action. */
 internal fun ConversationDictationController.retryRetainedCallerAudioOrFail(
     sessionId: Long,

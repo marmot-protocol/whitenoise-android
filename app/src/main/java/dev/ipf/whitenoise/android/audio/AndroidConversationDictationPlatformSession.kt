@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
  * One recognizer generation, which owns [recognizer] from construction to [destroy].
  *
  * @param offline present only for the signer-verified offline provider, whose readiness gates caller audio.
+ * @param ownMicrophoneOnly the provider's microphone must not replace [callerAudio] when that cannot start.
  */
 @Suppress("TooManyFunctions")
 internal class AndroidConversationDictationPlatformSession(
@@ -20,6 +21,7 @@ internal class AndroidConversationDictationPlatformSession(
     private val listener: ConversationDictationRecognitionListener,
     private val offline: OfflineSpeechSession?,
     private val providerIsCurrent: () -> Boolean,
+    private val ownMicrophoneOnly: Boolean = false,
 ) : ConversationDictationRecognitionSession {
     private val recognitionIntent = conversationDictationRecognitionIntent()
     private var started = false
@@ -74,7 +76,8 @@ internal class AndroidConversationDictationPlatformSession(
                             ?: OfflineSpeechExplanation(error.toConversationDictationFailure()).apply { settle(null) }
                     if (reportedFailure == null) reportedFailure = explanation
                     deliverAfterCallerAudioCloses(emptyRecognition = explanation.fallback.isEmptyRecognition) {
-                        explanation.whenSettled { failure ->
+                        explanation.whenSettled { reported ->
+                            val failure = besideOwnMicrophone(reported)
                             conversationDictationDiagnostic("event=platform_error code=$error failure=${failure.name}")
                             listener.onError(failure)
                         }
@@ -131,6 +134,7 @@ internal class AndroidConversationDictationPlatformSession(
         started = true
         val capturing = callerAudio?.start(waitForProvider = offline != null) == true
         callerAudioCapturing = capturing
+        if (!capturing && ownMicrophoneOnly) throw ConversationDictationCaptureUnavailableException()
         check(!requireCallerAudio || capturing) { "Caller-audio drain requires a provider audio stream" }
         conversationDictationDiagnostic("event=platform_start_listening caller_audio=$capturing")
         val intent = startIntent(capturing).let { offline?.outgoing(it) ?: it }
@@ -148,8 +152,8 @@ internal class AndroidConversationDictationPlatformSession(
 
     /**
      * Adds White Noise's own capture to the request when capture actually started. Capture that
-     * refuses to start falls back to the provider's own microphone so a configuration that already
-     * works keeps working.
+     * refuses to start falls back to the provider's own microphone only for a provider that is not
+     * known to read caller audio, so a configuration that already works keeps working.
      */
     private fun startIntent(capturing: Boolean): Intent {
         val source = callerAudio
@@ -203,9 +207,17 @@ internal class AndroidConversationDictationPlatformSession(
     override fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean {
         val failure = reportedFailure ?: return false
         callerAudioCompletionBarrier.retire()
-        failure.whenSettled(onFailure)
+        failure.whenSettled { onFailure(besideOwnMicrophone(it)) }
         return true
     }
+
+    /** While White Noise records, a provider's audio error means that it could not read our pipe. */
+    private fun besideOwnMicrophone(failure: ConversationDictationFailure): ConversationDictationFailure =
+        if (callerAudioCapturing && failure == ConversationDictationFailure.MicrophoneInUse) {
+            ConversationDictationFailure.ProviderDisconnected
+        } else {
+            failure
+        }
 
     /** Serializes terminal callback decisions with UI actions on Android's main thread. */
     private fun dispatchOnMain(action: () -> Unit) {

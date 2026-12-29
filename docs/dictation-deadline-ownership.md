@@ -20,21 +20,32 @@ Generation readiness and retirement cancel only the generation bound.
 
 ## Correctness rule
 
-An accepted completion with queued caller audio starts one 90-second drain attempt. It cancels
-an existing generation-processing timer and suppresses replacement processing timers until that
-attempt ends. Provider startup still has its readiness bound. Processing for a provider-owned
-recording retains its 20-second bound. When a provider ends its turn while White Noise keeps
-recording, that turn may cover a minute of audio, so its processing gets the same 90 seconds as a
-drain. Target validation and transport dispatch keep their existing
-independent limits.
+An accepted completion with queued caller audio starts a drain attempt with a deadline of 90
+seconds or, if longer, 30 seconds plus five times the length of the pending audio of one
+request (at most 60 seconds counted), up to 330 seconds. It cancels an existing
+generation-processing timer and suppresses replacement processing timers until that attempt
+ends. Provider startup has a 30-second readiness bound when White Noise records (for model
+load) and a 10-second readiness bound when the provider records itself. The 20-second
+processing bound applies only to provider-owned recording. While White Noise keeps recording, a
+request that started but does not answer ends after 390 seconds and counts as a timeout. Target
+validation and transport dispatch keep their existing independent limits.
 
-The drain deadline survives ready callbacks and replacement recognizers. Repeating the same drain
-request leaves its deadline unchanged. Terminal cleanup releases it; an explicit Retry starts a
-fresh bounded attempt. Once all audio has settled, the drain timer is retired before completion
-validation or dispatch begins. Those operations retain their own bounds. Successful completion uses
-the captured Paste or Send intent and the original draft revision checks. Timeout or exhausted recognition retries retain the recognized prefix and
-unresolved audio for recovery. Late callbacks remain fenced by the existing session and generation
-authorities.
+A retryable provider failure during recording (network, disconnect, busy, no answer in time, or
+unknown server error) does not end the recording. The microphone keeps recording, audio stays
+queued, and White Noise repeats the request after 0.5, 1, 2, 4, 8, 15, and 30 seconds. After a
+timeout (including a started request that does not answer within 390 seconds), White Noise
+repeats the request at most twice. After those seven attempts or the third timeout, the
+recording ends visibly with all audio kept for Retry. Any accepted answer resets the count.
+
+The drain deadline survives ready callbacks and replacement recognizers, and resets each time a
+chunk is recognized. Repeating the same drain request leaves its deadline unchanged, so a
+provider that makes no progress still ends within that limit with the recognized text and audio
+kept. Terminal cleanup releases it; an explicit Retry starts a fresh bounded attempt. Once all
+audio has settled, the drain timer is retired before completion validation or dispatch begins.
+Those operations retain their own bounds. Successful completion uses the captured Paste or Send
+intent and the original draft revision checks. Timeout or exhausted recognition retries retain
+the recognized prefix and unresolved audio for recovery. Late callbacks remain fenced by the
+existing session and generation authorities.
 
 ## Verification and remaining work
 

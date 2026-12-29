@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.audio
 
-import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.CALLER_AUDIO_DRAIN_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
 
 /**
@@ -126,7 +125,7 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
 
 /**
  * Moves the session to processing and arms the processing deadline for this generation. While the microphone keeps
- * recording, a provider may still be working through a minute of audio, so it then gets the limit of a full buffer.
+ * recording, a provider may still be working through a minute of audio, so its limit then grows with that audio.
  */
 internal fun ConversationDictationController.enterGenerationProcessing(
     sessionId: Long,
@@ -138,7 +137,7 @@ internal fun ConversationDictationController.enterGenerationProcessing(
     armGenerationTimeout(
         sessionId,
         generationId,
-        if (recordsMeanwhile) CALLER_AUDIO_DRAIN_TIMEOUT_MILLIS else PROCESSING_TIMEOUT_MILLIS,
+        if (recordsMeanwhile) currentAnswerLimitMillis() else PROCESSING_TIMEOUT_MILLIS,
         ConversationDictationRecognitionDeadlines.GenerationPhase.Processing,
     ) {
         expireRecognition(sessionId, target)
@@ -191,7 +190,7 @@ internal fun ConversationDictationController.sealAndDrainCallerAudio(
     }
 }
 
-/** Keeps one drain deadline active while replacement recognizers move through their states. */
+/** Keeps one drain deadline active while replacement recognizers move through their states, until audio is resolved. */
 internal fun ConversationDictationController.armCallerAudioDrainTimeout(
     sessionId: Long,
     target: ConversationDictationTarget,
@@ -199,7 +198,7 @@ internal fun ConversationDictationController.armCallerAudioDrainTimeout(
     recognitionDeadlines.beginCallerAudioDrain(sessionId) {
         diagnosticTimeout(
             sessionId,
-            CALLER_AUDIO_DRAIN_TIMEOUT_MILLIS,
+            currentAnswerLimitMillis(),
             "caller_audio_drain",
             isCurrent = { finishRequested && state.sessionId == sessionId },
         ) {

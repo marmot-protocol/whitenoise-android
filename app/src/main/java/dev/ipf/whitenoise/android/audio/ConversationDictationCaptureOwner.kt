@@ -132,6 +132,11 @@ internal class ConversationDictationCaptureOwner(
         }
     }
 
+    fun pendingMillis(): Long = current?.pendingMillis() ?: 0L
+
+    /** Meaningful only while the controller records: nobody asked for an end then. */
+    fun captureEnded(): Boolean = current?.isFinishing() == true
+
     fun silenceMillis(): Long? = current?.silenceMillis()
 
     /** Consumes only the current retained recorder's already-published terminal receipt. */

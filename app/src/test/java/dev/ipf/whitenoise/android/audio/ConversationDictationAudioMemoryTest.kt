@@ -1,0 +1,65 @@
+package dev.ipf.whitenoise.android.audio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The ten-minute PCM bound of one recording and the shared bound of all of them. */
+class ConversationDictationAudioMemoryTest {
+    private val second = ByteArray(PCM_BYTES_PER_SECOND) { 1 }
+
+    private fun buffer(memory: ConversationDictationAudioMemory): ConversationDictationAudioChunkBuffer =
+        ConversationDictationAudioChunkBuffer(sessionId = 1L, memory = memory)
+
+    private fun ConversationDictationAudioChunkBuffer.fill(seconds: Int): Int =
+        (0 until seconds).takeWhile { append(second, second.size, hasSpeech = true) }.count()
+
+    @Test
+    fun oneRecordingHoldsTenMinutesAndRejectsTheNextRead() {
+        val memory = ConversationDictationAudioMemory.shared
+        val buffer = buffer(memory)
+        assertEquals(600, buffer.fill(700))
+        assertEquals(MAX_DICTATION_BUFFER_BYTES, buffer.bufferedBytes)
+        assertTrue(buffer.hasPending)
+        buffer.discard()
+        assertEquals(0, buffer.bufferedBytes)
+        // Discard returned the memory, so the next recording is as long.
+        val next = buffer(memory)
+        assertEquals(600, next.fill(700))
+        next.discard()
+    }
+
+    @Test
+    fun secondRecordingKeepsItsGuaranteedPartWhenTheFirstUsedTheSharedPart() {
+        val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES - 90 * PCM_BYTES_PER_SECOND)
+        val first = buffer(memory)
+        val second = buffer(memory)
+        assertEquals(600, first.fill(600))
+        assertEquals(90, second.fill(600))
+        first.discard()
+        assertEquals(510, second.fill(600))
+    }
+
+    @Test
+    fun acknowledgedAudioIsWipedAndItsMemoryReturned() {
+        val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES - 90 * PCM_BYTES_PER_SECOND)
+        val buffer =
+            ConversationDictationAudioChunkBuffer(
+                sessionId = 1L,
+                chunkBytes = CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS * PCM_BYTES_PER_SECOND,
+                requestBytes = CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS * PCM_BYTES_PER_SECOND,
+                minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                retainAnchor = false,
+                memory = memory,
+            )
+        assertEquals(600, buffer.fill(600))
+        assertFalse(buffer.append(second, second.size, hasSpeech = true))
+        val request = checkNotNull(buffer.requests.pollRequest())
+        val pcm = request.chunk.pcm
+        assertTrue(pcm.any { it != 0.toByte() })
+        checkNotNull(buffer.requests.acknowledge(request, "text"))
+        assertTrue(pcm.all { it == 0.toByte() })
+        assertTrue(buffer.append(second, second.size, hasSpeech = true))
+    }
+}

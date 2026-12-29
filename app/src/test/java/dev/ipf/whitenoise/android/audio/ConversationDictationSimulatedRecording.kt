@@ -1,0 +1,232 @@
+package dev.ipf.whitenoise.android.audio
+
+import androidx.compose.ui.text.input.TextFieldValue
+
+private const val STEP_MILLIS = 1_000L
+private const val STEP_BYTES = PCM_BYTES_PER_SECOND
+private const val SAMPLES_PER_STEP = CALLER_AUDIO_SAMPLE_RATE_HZ
+
+/** How a simulated speech service behaves. [speed] is seconds of audio decoded in one second. */
+internal data class SimulatedService(
+    val speed: Double,
+    var readyDelayMillis: Long = 0L,
+    /** Failures of the next requests, in order. */
+    val failures: ArrayDeque<ConversationDictationFailure> = ArrayDeque(),
+    var hangs: Boolean = false,
+)
+
+/**
+ * A recording in the continuous mode with the real audio buffer, the real controller and virtual time. The service
+ * starts to decode a segment only when it is complete, which is slower than a service that listens along. It writes the
+ * number of every second it was given, so a missing or repeated second shows in the text.
+ */
+internal class ConversationDictationSimulatedRecording(
+    harness: ConversationDictationControllerHarness,
+    val service: SimulatedService,
+    replyAvailable: () -> Boolean = { true },
+) {
+    val buffer =
+        ConversationDictationAudioChunkBuffer(
+            sessionId = 1L,
+            chunkBytes = CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS * PCM_BYTES_PER_SECOND,
+            requestBytes = CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS * PCM_BYTES_PER_SECOND,
+            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+            retainAnchor = false,
+            memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES),
+        )
+    private val platform = SimulatedPlatform()
+    val fixture =
+        with(harness) {
+            fixture(
+                draft = TextFieldValue(""),
+                platform = platform,
+                targetReplyAvailable = { replyAvailable() },
+            )
+        }
+    val controller get() = fixture.controller
+    val state get() = controller.state
+    var recordedSeconds = 0
+        private set
+    var mostBufferedBytes = 0
+        private set
+    var requests = 0
+        private set
+
+    /** Set when the recorder dies by itself. */
+    var recorderEnded = false
+    private var full = false
+    private var active: SimulatedSession? = null
+
+    fun start(replyToMessageIdHex: String? = null) {
+        val key = ConversationDictationControllerHarness.key()
+        controller.requestStart(key.first, key.second, TextFieldValue(""), replyToMessageIdHex)
+    }
+
+    /** Records one second of speech after another for as long as the controller records. */
+    fun record(seconds: Int) =
+        repeat(seconds) {
+            if (state.isRecording) {
+                if (!recorderEnded) capture()
+                step()
+            }
+        }
+
+    /** Lets the service work until the controller comes to rest, or fails the test after [maxHours]. */
+    fun settle(maxHours: Int = 4) {
+        repeat(maxHours * 3_600) {
+            if (state is ConversationDictationState.Idle || state is ConversationDictationState.Failed) return
+            step()
+        }
+        error("dictation never ended: $state")
+    }
+
+    /** The seconds of speech in the chat's draft. */
+    fun draftSeconds(): List<Int> {
+        val text = fixture.drafts.getValue(ConversationDictationControllerHarness.key()).text
+        return text.split(' ').filter(String::isNotBlank).map(String::toInt)
+    }
+
+    private fun capture() {
+        if (full) return
+        val pcm = ByteArray(STEP_BYTES) { AUDIBLE }
+        if (buffer.append(pcm, pcm.size, hasSpeech = true)) {
+            recordedSeconds += 1
+            mostBufferedBytes = maxOf(mostBufferedBytes, buffer.bufferedBytes)
+        } else {
+            full = true
+            buffer.finish()
+            active?.listener?.onCallerAudioFailure(ConversationDictationCallerAudioFailure.BufferFull) { true }
+        }
+    }
+
+    fun step() {
+        active?.work()
+        fixture.scheduler.advanceBy(STEP_MILLIS)
+    }
+
+    private val ConversationDictationState.isRecording: Boolean
+        get() =
+            this is ConversationDictationState.Starting ||
+                this is ConversationDictationState.Listening ||
+                this is ConversationDictationState.Processing
+
+    private inner class SimulatedPlatform :
+        ConversationDictationControllerHarness.FakePlatform(
+            callerAudio = ConversationDictationCallerAudioRequirement.Supported,
+        ) {
+        init {
+            audioBuffer = buffer
+        }
+
+        override fun createSession(listener: ConversationDictationRecognitionListener) = SimulatedSession(listener)
+
+        override fun callerAudioPendingMillis(): Long = buffer.bufferedBytes / 32L
+
+        override fun callerAudioCaptureEnded(): Boolean = recorderEnded
+
+        override fun discardCallerAudio(onClosed: () -> Unit): Boolean {
+            if (recordedSeconds == 0) return false
+            buffer.discard()
+            onClosed()
+            return true
+        }
+
+        override fun finishCallerAudioCapture(onClosed: () -> Unit): Boolean {
+            buffer.finish()
+            onClosed()
+            return true
+        }
+    }
+
+    private inner class SimulatedSession(
+        val listener: ConversationDictationRecognitionListener,
+    ) : ConversationDictationRecognitionSession {
+        private val createdAt = fixture.scheduler.now()
+        private var ready = false
+        private var ended = false
+        private var request: ConversationDictationAudioRequest? = null
+        private var doneAt = 0L
+
+        init {
+            active = this
+        }
+
+        override fun start() {
+            if (recorderEnded && !buffer.hasPending) throw ConversationDictationCaptureUnavailableException()
+        }
+
+        /** One look at the clock, as the service's own threads would do it. */
+        fun work() {
+            val now = fixture.scheduler.now()
+            if (ended || service.hangs || now - createdAt < service.readyDelayMillis) return
+            if (!ready) {
+                ready = true
+                listener.onReady()
+            } else if (request == null) {
+                claim(now)
+            } else if (now >= doneAt) {
+                ended = true
+                answer()
+            }
+        }
+
+        private fun claim(now: Long) {
+            val claimed = buffer.requests.pollRequest() ?: return
+            request = claimed
+            requests += 1
+            val failure = service.failures.removeFirstOrNull()
+            if (failure != null) {
+                ended = true
+                listener.onError(failure)
+            } else {
+                doneAt = now + (claimed.chunk.pcm.size / 32L / service.speed).toLong()
+            }
+        }
+
+        private fun answer() {
+            val chunk = checkNotNull(request).chunk
+            listener.onEndOfSpeech()
+            listener.onResult(
+                (chunk.firstSample until chunk.lastSampleExclusive step SAMPLES_PER_STEP.toLong())
+                    .joinToString(" ") { (it / SAMPLES_PER_STEP).toString() },
+            )
+        }
+
+        private fun release() {
+            ended = true
+            request?.let { buffer.retry(it.chunk.chunkId) }
+            request = null
+        }
+
+        override fun stop() = buffer.finish()
+
+        override fun cancel() = release()
+
+        override fun destroy() = release()
+
+        override fun callerAudioRequest(): ConversationDictationAudioRequest? = request
+
+        override fun acknowledgeCallerAudio(transcript: String): ConversationDictationAudioSettlement? =
+            request?.let { buffer.requests.acknowledge(it, transcript) }.also { request = null }
+
+        override fun retryCallerAudio(): Boolean {
+            val held = request ?: return false
+            request = null
+            return buffer.retry(held.chunk.chunkId)
+        }
+
+        override fun callerAudioChunkId(): Long? = request?.chunk?.chunkId
+
+        override fun callerAudioContainsSpeech(): Boolean? = request?.chunk?.hasSpeech
+
+        override fun callerAudioFullyFed(): Boolean = request != null
+
+        override fun callerAudioIsFinalChunk(): Boolean = request?.let { buffer.isFinalChunk(it.chunk.chunkId) } == true
+
+        override fun usesCallerAudioCapture(): Boolean = true
+    }
+
+    private companion object {
+        const val AUDIBLE: Byte = 32
+    }
+}

@@ -565,13 +565,13 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
         fixture.controller.cancel()
     }
 
-    /** Pipe failures use the existing logical-session retry budget and reject the dead provider's final. */
+    /** Pipe failures while recording use the bounded recording retries and reject the dead provider's final. */
     @Test
     fun callerAudioPipeRetriesAreBoundedAndRetainUnrecognizedAudio() {
         val platform = FakePlatform().apply { pendingCallerAudio = true }
         val fixture = fixture(draft = TextFieldValue("Draft"), platform = platform)
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        listOf(500L, 1_000L, 2_000L).forEach { delay ->
+        listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 30_000L).forEach { delay ->
             val dead = platform.listener
             val session = platform.session
             val report = mainThreadDictationCallerAudioFailure(dead) { true }

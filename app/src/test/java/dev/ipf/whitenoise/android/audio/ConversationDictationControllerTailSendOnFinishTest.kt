@@ -907,7 +907,9 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
             f.controller.send()
             f.scheduler.advanceBy(1_000L)
             if (readyArrives) platform.listener.onReady()
-            f.scheduler.advanceBy(9_000L)
+            f.scheduler.advanceBy(28_999L)
+            assertFalse(f.controller.state is ConversationDictationState.Failed)
+            f.scheduler.advanceBy(1L)
             if (readyArrives) {
                 assertTrue(f.controller.state is ConversationDictationState.Processing)
                 f.scheduler.advanceBy(20_000L)
@@ -925,9 +927,9 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
         }
     }
 
-    /** A real hang retains the prefix and PCM at the original total drain deadline. */
+    /** A real hang retains the prefix and PCM one full limit after the last recognized chunk. */
     @Test
-    fun callerAudioHangRetainsRecoveryAtOneTotalDeadline() {
+    fun callerAudioHangRetainsRecoveryAtTheDeadlineOfTheLastProgress() {
         val platform = FakePlatform().apply { pendingCallerAudio = true }
         val f = fixture(draft = TextFieldValue(""), platform = platform)
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
@@ -938,7 +940,7 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
         f.scheduler.runDelay(50L)
         platform.listener.onReady()
         platform.listener.onEndOfSpeech()
-        f.scheduler.advanceBy(59_949L)
+        f.scheduler.advanceBy(89_949L)
         assertFalse(f.controller.state is ConversationDictationState.Failed)
         f.scheduler.advanceBy(1L)
         val failed = f.controller.state as ConversationDictationState.Failed

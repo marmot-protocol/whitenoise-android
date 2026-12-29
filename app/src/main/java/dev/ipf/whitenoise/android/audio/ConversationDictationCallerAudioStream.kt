@@ -15,8 +15,8 @@ private const val PIPE_RETRY_MILLIS = 10L
 private const val REQUEST_POLL_MILLIS = 50L
 private const val NO_CHUNK_ID = -1L
 
-/** Allows an offline provider to finish binding/loading before declaring its caller-audio pipe dead. */
-private const val PIPE_STALL_TIMEOUT_MILLIS = 10_000L
+/** A provider may load its speech model before it reads on, so its pipe gets as long as a slow start. */
+private const val PIPE_STALL_TIMEOUT_MILLIS = CALLER_AUDIO_START_TIMEOUT_MILLIS
 
 /** Holds the provider's read descriptor and the caller's nonblocking write descriptor. */
 internal class ConversationDictationAudioPipe private constructor(

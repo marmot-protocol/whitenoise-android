@@ -62,7 +62,8 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
                 f.scheduler.runDelay(50L)
                 platform.listener.onReady()
                 platform.listener.onEndOfSpeech()
-                assertEquals(processingSchedules + 1, f.scheduler.scheduledTaskCount(90_000L))
+                // The recognized chunk renewed the drain, which still is the only limit that runs.
+                assertEquals(processingSchedules + 2, f.scheduler.scheduledTaskCount(90_000L))
                 assertEquals(1, f.scheduler.liveTaskCount(90_000L))
                 assertEquals(0, f.scheduler.scheduledTaskCount(20_000L))
                 f.scheduler.advanceBy(30_000L)

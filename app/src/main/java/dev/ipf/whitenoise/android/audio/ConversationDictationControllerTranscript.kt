@@ -10,6 +10,7 @@ internal fun ConversationDictationController.commitSegment(segment: String) {
 
 internal fun ConversationDictationController.resetAcceptedRecognitionState() {
     restart.resetRapidNoSpeech()
+    restart.recordingRetries.reset()
     recognition.resetFailure()
     silenceDeadlineElapsedMillis = null
 }

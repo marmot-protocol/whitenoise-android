@@ -113,11 +113,18 @@ internal fun ConversationDictationController.resolvedFailure(error: Conversation
         else -> error
     }
 
-/** Retries provider disconnects with one logical-session-wide bounded backoff budget. */
+/**
+ * Retries provider disconnects with one logical-session-wide bounded backoff budget. White Noise's own recording
+ * goes on without the provider and has a budget of its own.
+ */
 internal fun ConversationDictationController.recoverProviderDisconnect(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
+    if (generation.callerAudioEndpointingActive) {
+        recoverRecordingOrFail(sessionId, target, ConversationDictationFailure.ProviderDisconnected)
+        return
+    }
     val disconnectDelays = ConversationDictationController.PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS
     val delayMillis = restart.nextDisconnectDelay(disconnectDelays)
     if (delayMillis == null) {

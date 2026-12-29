@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
  * Registered gate for a manual dictation whose speaker says nothing for a while.
  *
  * Room noise that the provider finished without a word is let go while the microphone is open, so neither the
- * retry budget nor the 90-second audio limit can end the dictation. Audible speech is never let go.
+ * retry budget nor the audio limit can end the dictation. Audible speech is never let go.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -21,7 +21,8 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
     /** Three minutes of room noise in 15-second requests leave the dictation listening for the words after it. */
     @Test
     fun threeMinutesOfRoomNoiseLeaveTheDictationListening() {
-        val f = recording(ConversationDictationAudioChunkBuffer(1L), QUIET, seconds = CHUNK_SECONDS)
+        val buffer = ConversationDictationAudioChunkBuffer(1L, maxBufferedBytes = SMALL_BUFFER_BYTES)
+        val f = recording(buffer, QUIET, seconds = CHUNK_SECONDS)
 
         repeat(12) { index ->
             f.platform.listener.onError(ConversationDictationFailure.NoMatch)
@@ -37,7 +38,7 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
 
     /**
      * A provider that is fed live gets one-minute requests and needs 20 seconds to find no words in one. Two of
-     * those together would pass the 90-second limit, which is what ended the dictation on the phone.
+     * those together would pass a 90-second limit, which is what ended the dictation on the phone.
      */
     @Test
     fun aSlowProviderAndMinuteLongRequestsLeaveRoomForMoreRecording() {
@@ -47,6 +48,7 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
                 chunkBytes = MINUTE_SECONDS * BYTES_PER_SECOND,
                 requestBytes = MINUTE_SECONDS * BYTES_PER_SECOND,
                 retainAnchor = false,
+                maxBufferedBytes = SMALL_BUFFER_BYTES,
             )
         val f = recording(buffer, QUIET, seconds = MINUTE_SECONDS)
 
@@ -183,6 +185,9 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
         const val BYTES_PER_SECOND = 32_000
         const val CHUNK_SECONDS = 15
         const val MINUTE_SECONDS = 60
+
+        /** Small enough to fill up within a test that keeps its quiet audio. */
+        const val SMALL_BUFFER_BYTES = 90 * BYTES_PER_SECOND
         const val PROVIDER_SECONDS = 20
         const val RESTART_MILLIS = 500L
 

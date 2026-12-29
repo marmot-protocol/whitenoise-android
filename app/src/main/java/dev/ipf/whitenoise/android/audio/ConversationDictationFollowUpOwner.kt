@@ -111,7 +111,7 @@ internal class ConversationDictationFollowUpOwner {
     }
 
     internal companion object {
-        /** Four waiting recordings of at most 90 seconds each stay near 11.5 MB of PCM. */
+        /** [ConversationDictationAudioMemory] bounds the PCM of all waiting recordings together. */
         const val MAX_QUEUED = 4
     }
 }

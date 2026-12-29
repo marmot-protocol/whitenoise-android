@@ -18,6 +18,7 @@ import kotlin.math.max
 /** The PCM layout White Noise captures in and declares to the provider. */
 internal const val CALLER_AUDIO_SAMPLE_RATE_HZ = 16_000
 internal const val CALLER_AUDIO_CHANNEL_COUNT = 1
+private const val MILLIS_PER_SECOND = 1_000L
 
 /** Keep one second of following audio before exposing the newest sentence boundary. */
 internal const val CALLER_AUDIO_MINIMUM_TAIL_BYTES = CALLER_AUDIO_SAMPLE_RATE_HZ * 2
@@ -111,7 +112,7 @@ private class AndroidConversationDictationAudioCaptureDevice(
  * Recognition generations attach one provider stream at a time. Capture is split into immutable
  * sentence-aware fresh chunks bounded at 15 seconds. It remains active while the provider returns a
  * final and the next recognizer is created. Contextual requests may replay up to 30 seconds.
- * Queued, in-flight and recognized-context PCM is bounded to 90 seconds;
+ * Queued, in-flight and recognized-context PCM is bounded to [MAX_DICTATION_BUFFER_SECONDS];
  * overflow stops capture instead of silently dropping a read.
  */
 @Suppress("TooManyFunctions")
@@ -169,7 +170,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         conversationDictationDiagnostic(
             "event=caller_audio_started sample_rate=$CALLER_AUDIO_SAMPLE_RATE_HZ " +
                 "channels=$CALLER_AUDIO_CHANNEL_COUNT encoding=pcm16 chunk_seconds=$chunkSeconds " +
-                "request_seconds=$requestSeconds buffer_seconds=90",
+                "request_seconds=$requestSeconds buffer_seconds=$MAX_DICTATION_BUFFER_SECONDS",
         )
         captureThreadStarted.set(true)
         thread(name = "dictation-caller-audio-capture", isDaemon = true, block = ::capture)
@@ -267,6 +268,8 @@ internal class ConversationDictationCallerAudio internal constructor(
 
     /** Includes partial, queued, and in-flight audio until acknowledged or discarded. */
     fun hasPending(): Boolean = buffer.hasPending
+
+    fun pendingMillis(): Long = synchronized(buffer) { buffer.bufferedBytes } * MILLIS_PER_SECOND / PCM_BYTES_PER_SECOND
 
     /** Parking requires both sealed samples and acknowledged native recorder release. */
     val closed: Boolean get() = captureClosed.get()
