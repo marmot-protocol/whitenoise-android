@@ -144,6 +144,7 @@ internal class AttachmentCollectionSender(
      * Returns false once the operation finished, paused or disappeared, or its account session ended.
      */
     private suspend fun step(run: CollectionRun): Boolean {
+        registry.cancellations.awaitRecording(run.operationId)
         val operation = registry.operations.value[run.operationId]?.takeUnless { it.paused }
         val chunk = operation?.nextChunk
         if (operation == null || chunk == null) return false
@@ -215,6 +216,7 @@ internal class AttachmentCollectionSender(
         }
         markCollectionChunk(current.controller, queued, run.draftClear.takeIf { chunk.carriesCaption })
         val recorded = registry.recordChunkToken(run.operationId, chunk.id, queued.tempId)
+        registry.cancellations.awaitRecording(run.operationId)
         // A cancel, pause or discard that landed while the send was being seeded leaves the chunk without this
         // token, so the send is withdrawn before any upload, as is one whose token the journal could not hold.
         // The live operation, not the recorded snapshot: a discard may have landed while the write was awaited.
@@ -222,7 +224,7 @@ internal class AttachmentCollectionSender(
         val owned = live?.chunks?.firstOrNull { it.id == chunk.id }
         val claimed = owned?.state == CollectionChunkState.UPLOADING && owned.clientToken == queued.tempId
         if (!claimed || live.cancelRequested) {
-            val storageFailed = recorded == null && registry.operations.value[run.operationId] != null
+            val storageFailed = recorded == null && registry.operations.value[run.operationId]?.cancelRequested == false
             return appState.withdrawUnrecorded(current.controller, queued, run.operationId, chunk.id, storageFailed)
         }
         run.release(owned.itemIds, operation.items.filter { it.id in owned.itemIds }.map { Uri.parse(it.uri) })

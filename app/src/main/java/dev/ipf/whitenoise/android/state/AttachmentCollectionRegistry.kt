@@ -33,6 +33,19 @@ internal class AttachmentCollectionRegistry(
     private val lock = Any()
     val draftReleaseJournal = CollectionDraftReleaseJournal(lock, journal, onDraftOriginalsReleased)
     val admissions = CollectionAdmissionFence(lock)
+    val cancellations =
+        AttachmentCollectionCancellations(
+            lock,
+            JOURNAL_EFFECTS,
+            journal,
+            current = { state.value[it] },
+            now = clock,
+            publish = { before ->
+                val cancelled = before.cancelUnaccepted(now()).copy(paused = before.paused)
+                apply(before.id) { cancelled }
+                cancelled
+            },
+        )
 
     /** Every live operation by id. */
     val operations: StateFlow<Map<String, AttachmentCollectionOperation>> = state.asStateFlow()
@@ -107,7 +120,8 @@ internal class AttachmentCollectionRegistry(
         val next = transform(before)
         val remainsRegistered = next.phase != CollectionOperationPhase.FINISHED || next.needsStoredDraftCleanup
         val released = releasedStoredOriginals(before, next, remainsRegistered)
-        val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released)
+        val superseded = cancellations.supersededWrite(operationId)
+        val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released, superseded)
         state.update { if (remainsRegistered) it + (operationId to next) else it - operationId }
         return AppliedTransition(next, effect, released.isNotEmpty())
     }
@@ -285,8 +299,9 @@ internal class CollectionDraftReleaseJournal(
         operation: AttachmentCollectionOperation,
         keepRecord: Boolean,
         released: Set<String> = emptySet(),
+        superseded: () -> Boolean = { false },
     ): Future<Boolean> {
-        val write = JournalWrite(operation, keepRecord, ++journalSequence)
+        val write = JournalWrite(operation, keepRecord, ++journalSequence, superseded)
         val pending = pendingReleases[operation.id] ?: if (released.isEmpty()) null else PendingRelease(write)
         if (pending != null) {
             pending.latest = write
@@ -298,6 +313,7 @@ internal class CollectionDraftReleaseJournal(
 
     /** A successful write acknowledges only the releases already captured when that write was queued. */
     private fun persist(write: JournalWrite): Boolean {
+        if (write.superseded()) return false
         val operation = write.operation
         val saved =
             runCatching {
@@ -363,6 +379,7 @@ internal class CollectionDraftReleaseJournal(
         val operation: AttachmentCollectionOperation,
         val keepRecord: Boolean,
         val sequence: Long,
+        val superseded: () -> Boolean,
     ) {
         var retryDelayMillis = RELEASE_RETRY_INITIAL_MILLIS
         var retryScheduled = false

@@ -98,7 +98,6 @@ class ConversationCollectionColdCancelDeviceTest {
         }
         val saved =
             withContext(Dispatchers.IO) {
-                awaitAttachmentCollectionJournal()
                 AttachmentCollectionJournal(app.appContext.noBackupFilesDir).read(account, group)
             }
         assertEquals(2, saved.size)

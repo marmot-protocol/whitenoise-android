@@ -1,13 +1,17 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
+import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.conversation.withTokenStatuses
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -23,6 +27,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
@@ -128,6 +135,104 @@ class AttachmentCollectionColdCancelCoverageTest {
                 finishMediaFixture(controller, state)
                 Dispatchers.resetMain()
             }
+        }
+
+    /** A failed Cancel write leaves the visible collection retryable until its cancellation can be recorded. */
+    @Test
+    fun cancelOnlyCompletesAfterTheJournalCanRecordIt() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val controller = collectionLifecycleController(state)
+            try {
+                controller.retryMembers()
+                val account = requireNotNull(controller.boundAccountRef)
+                val group = controller.group.groupIdHex
+                val registry = state.attachmentCollections
+                val operation = partlyAcceptedCollection(account, group, registry.now())
+                val journal = AttachmentCollectionJournal(state.appContext.noBackupFilesDir)
+                assertTrue(registry.start(operation))
+                val record =
+                    File(state.appContext.noBackupFilesDir, "attachment_collections")
+                        .walkTopDown()
+                        .single { it.name == "${journalHash(operation.id)}.json" }
+                val blockedWrite = File(record.parentFile, "${record.name}.tmp")
+                assertTrue(blockedWrite.mkdir())
+                try {
+                    controller.cancelCollection(operation.id)
+                    assertEquals(operation, registry.operations.value[operation.id])
+                    assertFalse(journal.read(account, group).single().cancelRequested)
+                    assertEquals(AppText.Resource(R.string.share_import_storage), state.toast?.detail)
+                } finally {
+                    assertTrue(blockedWrite.delete())
+                }
+
+                controller.cancelCollection(operation.id)
+                val saved = journal.read(account, group).single()
+                assertTrue(saved.cancelRequested)
+                assertTrue(
+                    registry.operations.value
+                        .getValue(operation.id)
+                        .cancelRequested,
+                )
+                assertEquals(CollectionChunkState.ACCEPTED, saved.chunks[0].state)
+                assertEquals(IN_FLIGHT, saved.nextChunk?.clientToken)
+                assertEquals(CollectionChunkState.CANCELLED, saved.chunks[2].state)
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** A later queued journal snapshot cannot restore a collection after Cancel commits. */
+    @Test
+    fun cancelWaitsForJournalAndSupersedesAnOlderSnapshot() =
+        runTest {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val blockingJournal =
+                AttachmentCollectionJournal(
+                    folder.newFolder(),
+                    clock = { RESOLVED_MS },
+                    readFileBytes = {
+                        entered.countDown()
+                        check(release.await(10, TimeUnit.SECONDS))
+                        it.readBytes()
+                    },
+                )
+            val operation = partlyAcceptedCollection()
+            val journal = AttachmentCollectionJournal(folder.newFolder(), clock = { RESOLVED_MS })
+            val registry = AttachmentCollectionRegistry(journal) { RESOLVED_MS }
+            assertTrue(blockingJournal.write(operation))
+            assertTrue(registry.start(operation))
+            val blockingRegistry = AttachmentCollectionRegistry(blockingJournal)
+            val blocker = async(Dispatchers.IO) { blockingRegistry.journaledFor(ACCOUNT, GROUP) }
+            val (cancellation, staleWrite) =
+                try {
+                    assertTrue(entered.await(5, TimeUnit.SECONDS))
+                    val waiting =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            registry.cancellations.record(operation.id)
+                        }
+                    assertFalse(waiting.isCompleted)
+                    assertEquals(operation, registry.operations.value[operation.id])
+                    assertFalse(journal.read(ACCOUNT, GROUP).single().cancelRequested)
+                    val queued =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            registry.updateDurably(operation.id) { it.copy(updatedAtMs = CANCELLED_MS) }
+                        }
+                    waiting to queued
+                } finally {
+                    release.countDown()
+                }
+            blocker.await()
+            val recorded = requireNotNull(cancellation.await().getOrThrow())
+            assertTrue(recorded.after.cancelRequested)
+            assertNull(staleWrite.await())
+            awaitAttachmentCollectionJournal()
+            val sameRecord = journal.read(ACCOUNT, GROUP).single()
+            assertTrue(sameRecord.cancelRequested)
+            assertEquals(CollectionChunkState.CANCELLED, sameRecord.chunks[2].state)
         }
 
     /** Applies the Cancel transition and reloads the operation with a fresh journal instance. */

@@ -21,7 +21,6 @@ import dev.ipf.whitenoise.android.state.PlannedCollectionItem
 import dev.ipf.whitenoise.android.state.UnverifiedStoredDraftPdf
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
-import dev.ipf.whitenoise.android.state.cancelUnaccepted
 import dev.ipf.whitenoise.android.state.claimCollectionResume
 import dev.ipf.whitenoise.android.state.collectionDocumentIds
 import dev.ipf.whitenoise.android.state.journalHash
@@ -315,6 +314,8 @@ internal fun ConversationMediaSender.resumeCollection(
         var keepPdfMetadata = emptySet<Uri>()
         val updated =
             try {
+                registry.cancellations.awaitRecording(operationId)
+                if (!appState.stillOwnsPausedCollection(paused, sessionEpoch)) return@launchMutation
                 val optimistic = appState.optimisticMessages(paused.accountRef, paused.groupIdHex)
                 val statuses =
                     collectionTokenStatuses(
@@ -371,8 +372,10 @@ internal suspend fun ConversationController.retryCollectionChunk(
     chunkId: String,
 ) {
     val registry = appState.attachmentCollections
+    registry.cancellations.awaitRecording(operationId)
     val chunk =
         registry.operations.value[operationId]
+            ?.takeUnless { it.cancelRequested }
             ?.chunks
             ?.firstOrNull { it.id == chunkId }
     if (chunk?.state != CollectionChunkState.FAILED) return
@@ -393,8 +396,10 @@ internal suspend fun ConversationController.skipCollectionChunk(
     chunkId: String,
 ) {
     val registry = appState.attachmentCollections
+    registry.cancellations.awaitRecording(operationId)
     val chunk =
         registry.operations.value[operationId]
+            ?.takeUnless { it.cancelRequested }
             ?.chunks
             ?.firstOrNull { it.id == chunkId } ?: return
     if (chunk.state.isSettled) return
@@ -406,17 +411,16 @@ internal suspend fun ConversationController.skipCollectionChunk(
 
 /**
  * Cancels everything MDK has not accepted. A queued chunk is withdrawn through its bubble; if MDK already
- * owns it, the cancellation is refused there and the chunk later settles as sent. A paused operation has no
- * runner, so its record is dropped at once.
+ * owns it, the cancellation is refused there and the chunk later settles as sent. A failed journal write
+ * leaves the collection available for another Cancel.
  */
 internal suspend fun ConversationController.cancelCollection(operationId: String) {
     val registry = appState.attachmentCollections
-    val before = registry.operations.value[operationId] ?: return
-    val cancelled = registry.update(operationId) { it.cancelUnaccepted(registry.now()) }
-    if (before.paused || cancelled == null) {
-        registry.discard(operationId)
-        return
-    }
+    val (before, cancelled) =
+        registry.cancellations
+            .record(operationId)
+            .onFailure { appState.present(R.string.error_try_again, R.string.share_import_storage) }
+            .getOrNull() ?: return
     // Tokens come from the cancelled snapshot, so one recorded after `before` is withdrawn as well, and a chunk
     // MDK accepted meanwhile is never touched.
     val wasOpen = before.chunks.filter { !it.state.isSettled }.mapTo(hashSetOf()) { it.id }
