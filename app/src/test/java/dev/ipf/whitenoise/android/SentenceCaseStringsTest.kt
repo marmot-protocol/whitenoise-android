@@ -70,9 +70,12 @@ class SentenceCaseStringsTest {
             setOf(
                 "Amber",
                 "Android",
+                "Apple",
                 "GitHub",
                 "Google",
                 "Lightning",
+                "Linux",
+                "Mac",
                 "Markdown",
                 "Marmot",
                 "Noise",

@@ -11,7 +11,9 @@ import org.robolectric.annotation.Config
 class AiAgentsScreenScreenshotTest : ShotsComposeTest() {
     @Test fun aiAgentsScreenLight() = capture("ai_agents_screen_light", dark = false, amoled = false)
 
-    /** RTL: the copy button, key row and harness grid mirror, each logo staying above its name. */
+    @Test fun aiAgentsScreenAmoled() = capture("ai_agents_screen_amoled", dark = true, amoled = true)
+
+    /** RTL: the copy and share buttons, key row and harness grid mirror, each logo staying above its name. */
     @Test fun aiAgentsScreenRtl() = capture("ai_agents_screen_rtl", dark = false, rtl = true)
 
     /** Font scale 2.0: the harness grid reflows to fewer columns and every name stays whole. */
@@ -19,7 +21,7 @@ class AiAgentsScreenScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "en-w360dp-h2400dp-mdpi")
     fun aiAgentsScreenFont2x() = capture("ai_agents_screen_font_2x", dark = false, fontScale = 2f)
 
-    /** Without a public key: the error callout above the disabled copy button and key row. */
+    /** Without a public key: the error callout above the disabled copy and share buttons and key row. */
     @Test fun aiAgentsScreenWithoutPublicKey() = capture("ai_agents_screen_no_key_light", dark = false, npub = null)
 
     private fun capture(
