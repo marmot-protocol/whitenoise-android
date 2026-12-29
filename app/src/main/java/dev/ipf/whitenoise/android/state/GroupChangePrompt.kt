@@ -32,7 +32,8 @@ internal suspend fun WhiteNoiseAppState.askAboutChange(
 /**
  * Let MDK recover only this group, using its default five-second budget. The wait releases the lock so sends
  * can proceed. Revalidate the account turn and reviewed roster under the lock before retrying without consent.
- * A failed fetch leaves the original caution intact. Cancellation never offers an override.
+ * A failed fetch leaves the original caution intact. Cancellation or a superseded turn withdraws the action
+ * even if the same account comes back into view. Neither offers an override.
  */
 internal suspend fun WhiteNoiseAppState.catchUpForChange(
     accountRef: String,

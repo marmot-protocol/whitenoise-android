@@ -350,7 +350,8 @@ internal enum class GroupChangeAnswer {
 }
 
 /**
- * Runs [change], and after each overridable refusal [ask]s the user and, if they continue, [acknowledge]s that caution
+ * On a first catching-up refusal, [catchUp] can request one ordinary retry of [change] without consent.
+ * After any remaining overridable refusal, [ask]s the user and, if they continue, [acknowledge]s that caution
  * and retries. A change can need both acknowledgements, and each is asked at most once per run, so the same refusal
  * again is rethrown as an ordinary failure. Waiting ends the change with a [GroupChangeDeclinedException] carrying
  * the refusal; a question that could not be asked rethrows the refusal; any other failure is rethrown unchanged.
