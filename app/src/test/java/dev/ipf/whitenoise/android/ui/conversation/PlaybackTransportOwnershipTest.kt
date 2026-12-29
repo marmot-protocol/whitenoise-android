@@ -371,14 +371,16 @@ class PlaybackTransportOwnershipTest {
         setVoice()
         var opened = 0
         var dismissed = 0
-        var confirm: (() -> Unit)? = null
+        var discarded = 0
+        var confirm: ShellLeaveConfirmation? = null
         val host = ShellPlaybackHost(appState) { opened++ }
         host.registerLeaveGuard(this) { confirm = it }
         host.requestOpenSource { dismissed++ }
         VoicePlaybackController.stop()
-        checkNotNull(confirm).invoke()
+        checkNotNull(confirm).proceed { discarded++ }
         assertEquals(0, dismissed)
         assertEquals(0, opened)
+        assertEquals(0, discarded)
     }
 
     /** A current speech queue may advance naturally while the user decides whether to discard an editor draft. */
@@ -416,7 +418,8 @@ class PlaybackTransportOwnershipTest {
             ),
         )
         var opened = 0
-        var confirm: (() -> Unit)? = null
+        var discarded = 0
+        var confirm: ShellLeaveConfirmation? = null
         val host = ShellPlaybackHost(appState) { opened++ }
         host.registerLeaveGuard(this) { confirm = it }
         rule.waitUntil(timeoutMillis = 5_000) {
@@ -427,8 +430,9 @@ class PlaybackTransportOwnershipTest {
         host.requestOpenSource()
         assertEquals(TtsNavigationOutcome.Moved, appState.ttsController.skipNextMessage())
         assertEquals("next", appState.currentPlaybackConversationDestination()?.messageIdHex)
-        checkNotNull(confirm).invoke()
+        checkNotNull(confirm).proceed { discarded++ }
         assertEquals(1, opened)
+        assertEquals(1, discarded)
         appState.stopSpeaking()
     }
 
@@ -438,7 +442,7 @@ class PlaybackTransportOwnershipTest {
         setVoice()
         var opened = 0
         var mounted by mutableStateOf(true)
-        var confirm: (() -> Unit)? = null
+        var confirm: ShellLeaveConfirmation? = null
         val host = ShellPlaybackHost(appState) { opened++ }
         rule.setContent {
             CompositionLocalProvider(LocalShellPlaybackHost provides host) {
@@ -447,7 +451,7 @@ class PlaybackTransportOwnershipTest {
         }
         rule.runOnIdle { host.requestOpenSource() }
         rule.runOnIdle { mounted = false }
-        rule.runOnIdle { checkNotNull(confirm).invoke() }
+        rule.runOnIdle { checkNotNull(confirm).proceed() }
         assertEquals(0, opened)
     }
 

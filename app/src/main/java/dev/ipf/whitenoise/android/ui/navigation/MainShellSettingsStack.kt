@@ -36,7 +36,7 @@ internal fun ShellPlaybackHost.openRelayRecoveryAfterEditorExit(
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
     var navigated = false
-    runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) {
+    runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { discard ->
         val routeStillOwnsRequest =
             navigator.destinationRevision == destinationRevision &&
                 account == appState.activeAccountRef &&
@@ -45,6 +45,7 @@ internal fun ShellPlaybackHost.openRelayRecoveryAfterEditorExit(
             appState.appLock.screenVisible || appState.signOutInProgress || appState.wipeInProgress
         if (!navigated && routeStillOwnsRequest && !privacyBlocksNavigation) {
             navigated = true
+            discard()
             navigate(holder.sectionState.settingsStack.takeIf { it.isNotEmpty() })
         }
     }

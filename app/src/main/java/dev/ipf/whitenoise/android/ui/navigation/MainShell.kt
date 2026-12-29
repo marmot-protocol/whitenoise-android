@@ -451,7 +451,7 @@ internal fun MainShell(
         parents: List<ShellRoute.Settings>? = null,
     ) {
         shellNav(ShellNavEvent.OpenSettings(root, parents))
-        firstRunHelpRoot = root.takeIf { parents == null }
+        if (parents == null) firstRunHelpRoot = root
     }
     val visiblePickerRequest = visibleShareRequest.takeUnless { inboundDirectGroupId != null }
     val clearSharePickerRequest: () -> Unit = {

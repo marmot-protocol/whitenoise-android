@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,6 +31,9 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
+import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
+import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveDestination
+import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -246,6 +250,40 @@ class ChatFolderOwnershipTest {
         composeRule.onNodeWithText(app.getString(R.string.folder_autosave_failed)).assertExists()
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
         assertEquals(1, closed)
+    }
+
+    /** A failed autosave during relay recovery keeps the existing folder and its error visible for retry. */
+    @Test fun failedExistingFolderAutosaveBlocksFirstRelayRecoveryExit() {
+        val state = appState()
+        val preferences = failingFolderPreferences(state)
+        val host = ShellPlaybackHost(state) {}
+        var exits = 0
+        val requestExit = {
+            host.runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { exits++ }
+        }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalShellPlaybackHost provides host) {
+                    ChatFolderEditScreen(state, A, UNREAD, {})
+                }
+            }
+        }
+        composeRule.runOnIdle { preferences.failNext = true }
+        val name = composeRule.onNodeWithTag("folder.name")
+        name.performTextReplacement("Folder rename to keep")
+        composeRule.runOnIdle {
+            preferences.failNext = true
+            requestExit()
+            assertEquals(0, exits)
+        }
+        name.assertExists()
+        composeRule.onNodeWithText("Folder rename to keep").assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.folder_autosave_failed)).assertExists()
+        composeRule.runOnIdle {
+            requestExit()
+            assertEquals(1, exits)
+        }
+        assertEquals("Folder rename to keep", ChatFolderPreferences(app).foldersFor(A).first { it.id == UNREAD }.name)
     }
 
     /** An edit the store rejected is still unsaved after a configuration change, so leaving retries it. */

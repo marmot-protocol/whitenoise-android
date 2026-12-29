@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
@@ -15,10 +16,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
+import dev.ipf.marmotkit.RelayWarningKindFfi
+import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
@@ -27,7 +32,11 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.emptyTimelinePage
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.chats.RelayHealthObservation
 import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
+import dev.ipf.whitenoise.android.ui.settings.health
+import dev.ipf.whitenoise.android.ui.settings.warning
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -51,6 +60,34 @@ class ShellChatInfoRelayRecoveryTest {
 
     /** A full-width conversation on a large window also yields to account Relays. */
     @Test fun recoveryOpensAccountRelaysFromChatOnly() = openRelays(840.dp, chatOnly = true)
+
+    /** A Relays page opened by the Chats notice keeps its original Back destination during recovery. */
+    @Test fun recoveryPreservesChatsBackFromAnOpenRelayNotice() {
+        shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
+            prepareRetiredChat(fixture, holder)
+            val criticalWarning = warning(RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningSeverityFfi.CRITICAL)
+            val notices =
+                composeRule.runOnIdle {
+                    holder.paneStops.chosen = ChatPaneStop.Both
+                    val accountNotices =
+                        holder.relayNotices.forAccount(
+                            fixture.appState.activeAccountRef,
+                            fixture.appState.runtimeGeneration,
+                        )
+                    composeRule.activity.lifecycleScope.launch {
+                        accountNotices.readHealth { RelayHealthObservation(health(warnings = listOf(criticalWarning))) }
+                    }
+                    accountNotices
+                }
+            shell.awaitCondition { notices.critical }
+            shell.settle()
+            composeRule.onNodeWithTag("chats.relay.review").assertIsDisplayed().performClick()
+            shell.settle()
+            assertEquals(settingsChain(SettingsDetail.Relays), holder.sectionState.settingsStack)
+            confirmRecovery()
+            assertRelaysThenReturnToChats(holder)
+        }
+    }
 
     /** In split view the Relays action puts the existing Profile editor behind it in the Settings stack. */
     @Test fun recoveryPreservesAnUnsavedProfileDraftInSplitView() {
@@ -78,7 +115,7 @@ class ShellChatInfoRelayRecoveryTest {
 
     /**
      * Checks that Keep editing preserves the unsaved folder in split view and that explicitly discarding it
-     * opens Relays.
+     * opens Relays and clears the draft before Back returns to the folder list.
      */
     @Test fun recoveryRequiresDiscardingAnUnsavedNewFolderInSplitView() {
         shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
@@ -100,6 +137,15 @@ class ShellChatInfoRelayRecoveryTest {
                 CHATS_ROOT + settingsChain(SettingsDetail.Relays, parents = settingsChain(SettingsDetail.ChatFolders)),
                 holder.shellNavigator.stack,
             )
+
+            Espresso.pressBack()
+            shell.settle()
+            assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.ChatFolders), holder.shellNavigator.stack)
+            composeRule
+                .onNodeWithContentDescription(composeRule.activity.getString(R.string.folder_new_title))
+                .performClick()
+            shell.settle()
+            name.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         }
     }
 

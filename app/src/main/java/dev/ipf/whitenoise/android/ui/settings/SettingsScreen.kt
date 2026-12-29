@@ -130,14 +130,13 @@ internal fun rememberSettingsRouteRenderer(
 
     var openProfilePictureActions by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
     val pageState = rememberSettingsPageState(places)
-    val motionDepth: (SettingsDetail?) -> Int = { route ->
-        places.indexOfLast { it.detail == route }.takeIf { it >= 0 }?.plus(1) ?: settingsDetailDepth(route)
-    }
-    return SettingsRouteRenderer(motionDepth) { route ->
+    return SettingsRouteRenderer(settingsPageMotionDepth(places)) { route ->
+        val place = places.lastOrNull { it.detail == route } ?: ShellRoute.Settings(route)
         CompositionLocalProvider(
             LocalSettingsSearchTarget provides search.targetFor(route),
             LocalSettingsSearchRevealConsumed provides search.revealed,
             LocalSettingsSearchOnReveal provides search::markRevealed,
+            rememberSettingsPageDiscard(pageState, place),
         ) {
             if (route == null) {
                 SettingsHomeScreen(
@@ -163,7 +162,6 @@ internal fun rememberSettingsRouteRenderer(
                     onViewportChange = onHomeViewportChange,
                 )
             } else {
-                val place = places.lastOrNull { it.detail == route } ?: ShellRoute.Settings(route)
                 pageState.SaveableStateProvider(settingsPageStateKey(place)) {
                     SettingsDetailRoute(
                         appState = appState,

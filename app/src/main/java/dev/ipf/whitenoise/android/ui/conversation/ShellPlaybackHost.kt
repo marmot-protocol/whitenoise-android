@@ -10,12 +10,21 @@ import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
 
 internal enum class ShellLeaveDestination { PlaybackSource, AccountRelays }
 
+/** A mounted editor can attach discard work to a confirmed navigation. */
+internal fun interface ShellLeaveConfirmation {
+    /** Yields this editor, running [onNavigate] only if the destination accepts the navigation. */
+    fun proceed(onNavigate: () -> Unit)
+
+    /** Yields without changing any retained editor state. */
+    fun proceed() = proceed {}
+}
+
 /** Supplies one source-navigation owner and destination leave guards to every shell window. */
 internal class ShellPlaybackHost(
     val appState: WhiteNoiseAppState,
     private val openSource: () -> Unit,
 ) {
-    private val leaveGuards = linkedMapOf<Any, Pair<ShellLeaveDestination?, (() -> Unit) -> Unit>>()
+    private val leaveGuards = linkedMapOf<Any, Pair<ShellLeaveDestination?, (ShellLeaveConfirmation) -> Unit>>()
 
     /** Synchronous route owners remain compatible; modal exits use the completion form below. */
     fun requestOpenSource(beforeNavigate: () -> Unit = {}) =
@@ -40,11 +49,12 @@ internal class ShellPlaybackHost(
                 destination.matchesPlaybackSession(appState.currentPlaybackConversationDestination())
         }
         var completed = false
-        val navigate = {
+        val navigate = { discard: () -> Unit ->
             if (isCurrent()) {
                 closeWindows(::isCurrent) {
                     if (!completed && isCurrent()) {
                         completed = true
+                        discard()
                         openSource()
                     }
                 }
@@ -53,22 +63,30 @@ internal class ShellPlaybackHost(
         runAfterLeaveGuards(ShellLeaveDestination.PlaybackSource, navigate)
     }
 
-    /** Waits for every applicable mounted editor to permit leaving before running the caller's navigation. */
+    /** Waits for applicable editors to yield. [navigate] commits their discard work only on an accepted exit. */
     fun runAfterLeaveGuards(
         destination: ShellLeaveDestination,
-        navigate: () -> Unit,
+        navigate: (discard: () -> Unit) -> Unit,
     ) {
         leaveGuards.values
             .filter { (onlyFor, _) -> onlyFor == null || onlyFor == destination }
-            .fold(navigate) { next, (_, guard) -> { guard(next) } }
-            .invoke()
+            .fold(ShellLeaveConfirmation(navigate)) { next, (_, guard) ->
+                ShellLeaveConfirmation { discard ->
+                    guard { discardEditor ->
+                        next.proceed {
+                            discard()
+                            discardEditor()
+                        }
+                    }
+                }
+            }.proceed()
     }
 
     /** Registers a mounted editor without retaining its callback after the route leaves composition. */
     fun registerLeaveGuard(
         owner: Any,
         onlyFor: ShellLeaveDestination? = null,
-        guard: (() -> Unit) -> Unit,
+        guard: (ShellLeaveConfirmation) -> Unit,
     ) {
         leaveGuards[owner] = onlyFor to guard
     }
@@ -86,7 +104,7 @@ internal val LocalShellPlaybackHost = staticCompositionLocalOf<ShellPlaybackHost
 @Suppress("FunctionNaming")
 internal fun ShellRouteLeaveGuard(
     onlyFor: ShellLeaveDestination? = null,
-    guard: (() -> Unit) -> Unit,
+    guard: (ShellLeaveConfirmation) -> Unit,
 ) {
     val host = LocalShellPlaybackHost.current
     val current = rememberUpdatedState(guard)
@@ -94,7 +112,9 @@ internal fun ShellRouteLeaveGuard(
         val owner = Any()
         var attached = true
         host?.registerLeaveGuard(owner, onlyFor) { next ->
-            current.value { if (attached) next() }
+            current.value { discard ->
+                if (attached) next.proceed { if (attached) discard() }
+            }
         }
         onDispose {
             attached = false

@@ -32,6 +32,8 @@ import dev.ipf.whitenoise.android.state.smartFolderSummary
 import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
+import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveConfirmation
+import dev.ipf.whitenoise.android.ui.conversation.ShellRouteLeaveGuard
 import java.util.Locale
 
 internal const val CHAT_FOLDER_EDIT_CONTENT_TAG = "chat-folder-edit-content"
@@ -129,7 +131,7 @@ private fun ChatFolderEditSession(
     }
     var picker by rememberSaveable { mutableStateOf<FolderPicker?>(null) }
     var discard by rememberSaveable { mutableStateOf(false) }
-    var pendingRouteExit by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingRouteExit by remember { mutableStateOf<ShellLeaveConfirmation?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf(false) }
     var deleteFailed by rememberSaveable { mutableStateOf(false) }
@@ -239,27 +241,29 @@ private fun ChatFolderEditSession(
         }
     }
 
+    /** A failed save keeps the editor open once so the error is seen before leaving. */
+    fun canLeaveExistingFolder(): Boolean {
+        autosave()
+        if (!failed || missing) return true
+        return backRetryFailed.also { backRetryFailed = true }
+    }
+
     /** Back leaves an existing folder after saving it, and confirms discarding a dirty new draft. */
     fun back() {
         when {
             confirmDelete -> confirmDelete = false
-            folderId != null -> {
-                autosave()
-                // A failed save keeps the editor open once so the error is seen; Back again leaves.
-                if (!failed || missing || backRetryFailed) onClose() else backRetryFailed = true
-            }
+            folderId != null -> if (canLeaveExistingFolder()) onClose()
             dirty -> discard = true
             else -> onClose()
         }
     }
 
-    dev.ipf.whitenoise.android.ui.conversation.ShellRouteLeaveGuard { proceed ->
-        autosave()
+    ShellRouteLeaveGuard { confirmation ->
         if (folderId == null && dirty) {
-            pendingRouteExit = proceed
+            pendingRouteExit = confirmation
             discard = true
-        } else {
-            proceed()
+        } else if (folderId == null || canLeaveExistingFolder()) {
+            confirmation.proceed()
         }
     }
     BackHandler(onBack = ::back)
@@ -415,17 +419,15 @@ private fun ChatFolderEditSession(
     }
 
     if (discard) {
+        val clearState = LocalDiscardSettingsPageState.current
+        val confirmation = pendingRouteExit
+        val dismiss = {
+            discard = false
+            pendingRouteExit = null
+        }
         SettingsDraftDiscardDialog(
-            onDiscard = {
-                val proceed = pendingRouteExit
-                pendingRouteExit = null
-                discard = false
-                if (proceed != null) proceed() else onClose()
-            },
-            onKeepEditing = {
-                discard = false
-                pendingRouteExit = null
-            },
+            onDiscard = { discardFolderDraft(dismiss, confirmation, clearState, onClose) },
+            onKeepEditing = dismiss,
         )
     }
     picker?.let { mode ->
@@ -451,6 +453,17 @@ private fun ChatFolderEditSession(
             appState = appState,
         )
     }
+}
+
+/** Confirms discarding a new folder for the current editor or for a pending shell navigation. */
+private fun discardFolderDraft(
+    dismiss: () -> Unit,
+    confirmation: ShellLeaveConfirmation?,
+    clearState: () -> Unit,
+    onClose: () -> Unit,
+) {
+    dismiss()
+    if (confirmation == null) onClose() else confirmation.proceed(clearState)
 }
 
 /** Live preview rows paired with whether account-wide pending sends have hydrated for the editor. */

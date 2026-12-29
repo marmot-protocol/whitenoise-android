@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.state.networkPolicyGateway
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.clearSecretText
+import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.ShellLeaveDestination
 import dev.ipf.whitenoise.android.ui.conversation.ShellRouteLeaveGuard
 import kotlinx.coroutines.launch
@@ -102,27 +103,28 @@ internal fun NetworkProxyScreenContent(
     val usernameText = usernameField.text.toString()
     val passwordText = passwordField.text.toString()
     val hasChanges = state.loaded && state.hasUnsavedChanges(endpointText, usernameText, passwordText)
-    NetworkProxyRelayRecoveryGuard(state.busy, hasChanges)
+
+    /** Resets only the form inputs and keeps the Settings page's viewport. */
+    fun resetInputs(endpoint: String) {
+        if (endpointField.text.toString() != endpoint) endpointField.setTextAndPlaceCursorAtEnd(endpoint)
+        endpointEdited = false
+        lastObservedInputs = Triple(endpoint, "", "")
+        usernameField.clearSecretText()
+        passwordField.clearSecretText()
+    }
+    NetworkProxyRelayRecoveryGuard(state, hasChanges) { resetInputs(controller.initialCustomEndpoint) }
 
     /** Persists the current form inputs and clears secret fields when the save succeeds. */
     fun saveNow() {
         scope.launch {
-            val saved = controller.save(endpointText, usernameText, passwordText)
-            if (saved) {
+            if (controller.save(endpointText, usernameText, passwordText)) {
+                val saved = controller.uiState
                 val canonical =
-                    if (controller.uiState.selectedOption == NetworkProxyOption.CustomSocks5) {
-                        controller.uiState.savedStatus?.proxyEndpoint
-                    } else {
-                        null
+                    saved.savedStatus?.proxyEndpoint?.takeIf {
+                        saved.selectedOption == NetworkProxyOption.CustomSocks5 && it.isNotBlank()
                     }
-                if (!canonical.isNullOrBlank() && endpointField.text.toString() != canonical) {
-                    endpointField.setTextAndPlaceCursorAtEnd(canonical)
-                }
-                endpointEdited = false
-                lastObservedInputs = Triple(endpointField.text.toString(), "", "")
-                usernameField.clearSecretText()
-                passwordField.clearSecretText()
-                if (controller.uiState.restartRequired) listState.animateScrollToItem(0)
+                resetInputs(canonical ?: endpointField.text.toString())
+                if (saved.restartRequired) listState.animateScrollToItem(0)
             }
         }
     }
@@ -180,34 +182,36 @@ internal fun NetworkProxyScreenContent(
 
 /** Keeps the current proxy inputs in memory while the user decides whether to leave for Relays. */
 @Composable
-private fun NetworkProxyRelayRecoveryGuard(
-    busy: Boolean,
+internal fun NetworkProxyRelayRecoveryGuard(
+    state: NetworkProxyUiState,
     hasChanges: Boolean,
+    onDiscard: () -> Unit,
 ) {
-    var pendingExit by remember { mutableStateOf<(() -> Unit)?>(null) }
-    ShellRouteLeaveGuard(onlyFor = ShellLeaveDestination.AccountRelays) { proceed ->
-        if (busy || hasChanges) {
-            pendingExit = proceed
+    var pendingExit by remember { mutableStateOf<ShellLeaveConfirmation?>(null) }
+    val waitForCommit = state.saving || state.restarting
+    ShellRouteLeaveGuard(onlyFor = ShellLeaveDestination.AccountRelays) { confirmation ->
+        if (waitForCommit || hasChanges) {
+            pendingExit = confirmation
         } else {
-            proceed()
+            confirmation.proceed()
         }
     }
-    val proceed = pendingExit ?: return
-    LaunchedEffect(proceed, busy, hasChanges) {
-        if (!busy && !hasChanges) {
+    val confirmation = pendingExit ?: return
+    LaunchedEffect(confirmation, waitForCommit, hasChanges) {
+        if (!waitForCommit && !hasChanges) {
             pendingExit = null
-            proceed()
+            confirmation.proceed()
         }
     }
     if (hasChanges) {
         SettingsDraftDiscardDialog(
             onDiscard = {
                 pendingExit = null
-                if (!busy) proceed()
+                if (!state.busy) confirmation.proceed(onDiscard)
             },
             onKeepEditing = { pendingExit = null },
             showFolderDetails = false,
-            confirmEnabled = !busy,
+            confirmEnabled = !state.busy,
         )
     }
 }
