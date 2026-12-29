@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_html_omitted_pictures">Некоторые изображения не включены.</string>
+    <string name="document_html_omitted_styles">Некоторые стили не включены.</string>
+    <string name="document_picture_missing">Изображение не включено</string>
+    <string name="document_picture_waiting">Изображение не скачано</string>
+    <plurals name="document_pictures_from_site">
+        <item quantity="one">%1$d изображение с сайта %2$s</item>
+        <item quantity="few">%1$d изображения с сайта %2$s</item>
+        <item quantity="many">%1$d изображений с сайта %2$s</item>
+        <item quantity="other">%1$d изображений с сайта %2$s</item>
+    </plurals>
+    <plurals name="document_pictures_from_sites">
+        <item quantity="one">%1$d изображение с %2$d сайтов</item>
+        <item quantity="few">%1$d изображения с %2$d сайтов</item>
+        <item quantity="many">%1$d изображений с %2$d сайтов</item>
+        <item quantity="other">%1$d изображений с %2$d сайтов</item>
+    </plurals>
+    <string name="document_pictures_download">Скачать изображения</string>
+    <string name="document_pictures_downloading">Скачивание изображений</string>
+    <string name="document_pictures_failed">Некоторые изображения не удалось скачать.</string>
+    <string name="document_pictures_sites_title">Скачать изображения с этих сайтов?</string>
+    <string name="document_source_picture">[изображение, %1$s]</string>
+</resources>

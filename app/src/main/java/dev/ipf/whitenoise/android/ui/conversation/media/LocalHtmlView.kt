@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
-import java.io.ByteArrayInputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** The only browser entry point: receives a fresh-tree projection, never sender HTML. */
@@ -43,7 +42,7 @@ internal fun LocalHtmlView(
     val view =
         remember(document, fontScale) {
             var created: WebView? = null
-            // loadDataWithBaseURL arrives as one main-frame data: request; every later request is refused.
+            // loadDataWithBaseURL arrives as one main-frame data: request. Later ones get a picture or are refused.
             val documentPending = AtomicBoolean(true)
             runCatching {
                 object : WebView(context) {
@@ -65,8 +64,9 @@ internal fun LocalHtmlView(
                         allowFileAccessFromFileURLs = false
                         allowUniversalAccessFromFileURLs = false
                         blockNetworkLoads = true
-                        blockNetworkImage = true
-                        loadsImagesAutomatically = false
+                        // Both only let the pictures answered below paint. blockNetworkLoads still stops the network.
+                        blockNetworkImage = false
+                        loadsImagesAutomatically = true
                         cacheMode = WebSettings.LOAD_NO_CACHE
                         safeBrowsingEnabled = false
                         setGeolocationEnabled(false)
@@ -109,21 +109,11 @@ internal fun LocalHtmlView(
                         }
                     webViewClient =
                         object : WebViewClient() {
-                            private fun denied() =
-                                WebResourceResponse(
-                                    "text/plain",
-                                    "UTF-8",
-                                    403,
-                                    "Forbidden",
-                                    emptyMap(),
-                                    ByteArrayInputStream(byteArrayOf()),
-                                )
-
                             override fun shouldInterceptRequest(
                                 view: WebView?,
                                 request: WebResourceRequest?,
                             ): WebResourceResponse? =
-                                denied().takeUnless {
+                                document.pictureResponse(request).takeUnless {
                                     request != null &&
                                         request.isForMainFrame &&
                                         request.method == "GET" &&
@@ -134,7 +124,7 @@ internal fun LocalHtmlView(
                             override fun shouldInterceptRequest(
                                 view: WebView?,
                                 url: String?,
-                            ): WebResourceResponse = denied()
+                            ): WebResourceResponse = deniedHtmlResponse()
 
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,

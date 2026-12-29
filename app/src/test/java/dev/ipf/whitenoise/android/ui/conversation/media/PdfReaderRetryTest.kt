@@ -82,12 +82,13 @@ class PdfReaderRetryTest {
                     account = "account",
                     source = "source",
                     actions = ACTIONS,
-                    loadBytes = { error("a PDF is read from its file") },
+                    withHtmlBytes = { error("a PDF is read from its file") },
                     retryLoad = { restarts++ },
                     withPdfFile = {
                         opens++
                         withFile(it)
                     },
+                    locked = { false },
                     onOpenExternal = null,
                     onDismiss = {},
                 )

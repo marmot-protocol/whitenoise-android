@@ -12,11 +12,21 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 
+/**
+ * A page rebuilt from the sender's markup. [embedded] and [linked] name the pictures it may show, and [pictures] holds
+ * the ones it does show under their exact address on [origin].
+ */
 internal data class LocalHtmlDocument(
     val html: String,
     val links: List<String>,
-    val omitted: Boolean,
+    val omissions: Set<HtmlOmission>,
+    val origin: String,
+    val embedded: Set<String>,
+    val linked: List<LinkedHtmlPicture>,
+    val pictures: Map<String, ReencodedPicture> = emptyMap(),
 ) {
+    val omitted: Boolean get() = omissions.isNotEmpty()
+
     fun destination(token: String): String? =
         token
             .removePrefix("wn-document-link:")
@@ -32,10 +42,11 @@ internal data class LocalHtmlDocument(
 internal object LocalHtmlPolicy {
     private fun words(value: String) = value.split(' ').toSet()
 
+    // Never `link`: a browser connects for rel=preconnect and dns-prefetch past the CSP and every blocked load.
     private val htmlAllowed =
         words(
             "a abbr article aside b blockquote br caption cite code col colgroup dd del details div dl dt em " +
-                "figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i ins kbd li main mark nav ol p pre q s " +
+                "figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img ins kbd li main mark nav ol p pre q s " +
                 "samp section small span strong sub summary sup table tbody td tfoot th thead time tr u ul wbr",
         )
     private val htmlDropped =
@@ -68,6 +79,9 @@ internal object LocalHtmlPolicy {
     // Attributes with no effect once rebuilt; dropping them is not worth an omitted-content notice.
     private val ignoredAttributes = words("xmlns xmlns:xlink version target rel title")
     private val ignoredHeadTags = words("meta title")
+
+    // A <picture> only chooses between copies of the <img> inside it, which is kept.
+    private val unwrappedSilently = words("picture source")
     private val span = Regex("[1-9][0-9]{0,2}")
     private val number = Regex("-?[0-9]{1,6}")
     private val scope = Regex("(?i)row|col|rowgroup|colgroup")
@@ -85,25 +99,33 @@ internal object LocalHtmlPolicy {
     private const val FIRST_PRINTABLE = 0x20
     private const val DELETE = 0x7f
 
-    private const val HEAD =
+    /** The policy and base style of every page. Pictures load only from [origin], which only the reader answers. */
+    private fun head(origin: String) =
         "<meta charset=\"UTF-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; " +
-            "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><meta name=\"referrer\" " +
-            "content=\"no-referrer\"><meta http-equiv=\"X-DNS-Prefetch-Control\" content=\"off\"><meta " +
-            "name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>" +
+            "img-src $origin; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">" +
+            "<meta name=\"referrer\" content=\"no-referrer\">" +
+            "<meta http-equiv=\"X-DNS-Prefetch-Control\" content=\"off\">" +
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>" +
             "body{background:#000;color:#eee;font:16px sans-serif;line-height:1.5;margin:16px;" +
             "overflow-wrap:anywhere}a{color:#8ac7ff}table{border-collapse:collapse;max-width:100%}" +
             "td,th{border:1px solid #888;padding:4px}pre{white-space:pre-wrap}blockquote{margin-inline:16px}" +
-            "img,svg{max-width:100%}</style>"
+            "img,svg{max-width:100%}img{height:auto}.wn-picture{display:inline-block;max-width:100%;" +
+            "box-sizing:border-box;border:1px solid #888;border-radius:8px;padding:8px}</style>"
 
     private enum class Context { HTML, SVG, SVG_TEXT }
 
+    /** Rebuilds [source] from the allowlist. [origin] addresses the [lifted] pictures of the file. */
     @Suppress(
         "CyclomaticComplexMethod",
         "LongMethod",
         "LoopWithTooManyJumpStatements",
         "NestedBlockDepth",
     )
-    suspend fun sanitize(source: String): LocalHtmlDocument {
+    suspend fun sanitize(
+        source: String,
+        origin: String = newHtmlPictureOrigin(),
+        lifted: Int = 0,
+    ): LocalHtmlDocument {
         val context = currentCoroutineContext()
         context.ensureActive()
         val parsed = Jsoup.parse(source, "", Parser.htmlParser().setMaxDepth(MAX_DEPTH))
@@ -111,15 +133,8 @@ internal object LocalHtmlPolicy {
         val links = mutableListOf<String>()
         val styles = StringBuilder()
         var visited = 0
-        var omitted = false
-
-        fun plainValue(
-            value: String,
-            limit: Int,
-        ) = value.takeIf { candidate ->
-            candidate.length <= limit &&
-                candidate.none { (it.code < FIRST_PRINTABLE && it !in "\t\n\r") || it.code == DELETE }
-        }
+        val omissions = mutableSetOf<HtmlOmission>()
+        val images = LocalHtmlImages(origin, lifted)
 
         // Every source attribute is either copied through a rule, deliberately ignored, or reported.
         fun copyAttributes(
@@ -147,7 +162,7 @@ internal object LocalHtmlPolicy {
                         }
                         else -> copyHtmlAttribute(to, key, value)
                     }
-                if (!copied && key !in ignoredAttributes) omitted = true
+                if (!copied && key !in ignoredAttributes) omissions += omissionOf(key)
             }
         }
 
@@ -166,7 +181,7 @@ internal object LocalHtmlPolicy {
             if (valid && fits && '<' !in css) {
                 styles.append(css).append('\n')
             } else {
-                omitted = true
+                omissions += HtmlOmission.Styles
             }
         }
 
@@ -182,7 +197,7 @@ internal object LocalHtmlPolicy {
                 context.ensureActive()
                 require(++visited <= MAX_NODES) { "HTML node limit" }
                 if (child is TextNode) {
-                    target.appendText(child.wholeText)
+                    target.appendText(images.readable(child.wholeText))
                     continue
                 }
                 if (child !is Element) continue
@@ -199,13 +214,13 @@ internal object LocalHtmlPolicy {
                             copyAttributes(child, element, svg = true)
                             copy(child, element, depth + 1, Context.SVG)
                         } else if (namespace != Parser.NamespaceHtml || tag in htmlDropped) {
-                            omitted = true
+                            omissions += HtmlOmission.Content
                         } else if (tag !in htmlAllowed) {
-                            omitted = true
+                            if (tag !in unwrappedSilently) omissions += HtmlOmission.Content
                             copy(child, target, depth + 1, Context.HTML)
                         } else {
                             val element = target.appendElement(tag)
-                            if (tag == "a") rewriteLink(child, element, links)
+                            rewriteAddress(child, element, links, images)
                             copyAttributes(child, element, svg = false)
                             copy(child, element, depth + 1, Context.HTML)
                         }
@@ -217,17 +232,17 @@ internal object LocalHtmlPolicy {
                                 ?.takeIf { mode == Context.SVG || it == "tspan" }
                         if (namespace == Parser.NamespaceSvg && tag == "a") {
                             // SVG links stay inert: their text and shapes survive, the href never does.
-                            omitted = true
+                            omissions += HtmlOmission.Content
                             copy(child, target, depth + 1, mode)
                         } else if (name == null) {
-                            omitted = true
+                            omissions += HtmlOmission.Content
                         } else {
                             val element = target.appendElement(name)
                             copyAttributes(child, element, svg = true)
                             when (name) {
                                 // HTML integration points: only text, so nothing changes namespace on reparse.
                                 in svgTextOnly -> {
-                                    if (child.children().isNotEmpty()) omitted = true
+                                    if (child.children().isNotEmpty()) omissions += HtmlOmission.Content
                                     element.appendText(child.wholeText())
                                 }
                                 in svgTextContainers -> copy(child, element, depth + 1, Context.SVG_TEXT)
@@ -242,7 +257,8 @@ internal object LocalHtmlPolicy {
         for (child in parsed.head().children()) {
             when {
                 child.normalName() == "style" -> hoistStyle(child)
-                child.normalName() !in ignoredHeadTags -> omitted = true
+                child.normalName() !in ignoredHeadTags ->
+                    omissions += omissionOf(if (child.attr("rel").contains("stylesheet", true)) "style" else "")
             }
         }
         // The root keeps only its language and direction; a root class or style would restyle the reader shell.
@@ -254,37 +270,82 @@ internal object LocalHtmlPolicy {
                 if ((key == "lang" || key == "dir") && value != null) {
                     target.attr(key, value)
                 } else if (key !in ignoredAttributes) {
-                    omitted = true
+                    omissions += HtmlOmission.Content
                 }
             }
         }
         copyAttributes(parsed.body(), output.body(), svg = false)
         copy(parsed.body(), output.body(), 0, Context.HTML)
-        output.head().append(HEAD)
+        output.head().append(head(origin))
         if (styles.isNotEmpty()) output.head().appendElement("style").appendChild(DataNode(styles.toString()))
         output.outputSettings().prettyPrint(false).escapeMode(Entities.EscapeMode.base)
         // The browser parses this text again, and tree-builder repairs such as closing a <p> or <a> inside an
         // unwrapped element can change the nesting. Serializing jsoup's spec-following reparse, then refusing any
         // result that a further parse would still change, keeps the page the browser builds the tree checked here.
-        val html = reparse(output.html())
-        require(reparse(html) == html) { "HTML reparse changed the document" }
-        require(html.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT) { "HTML output limit" }
-        return LocalHtmlDocument(html, links.toList(), omitted)
+        val html = rewrite(output.html())
+        // A picture in a style, an SVG or a comment is never delivered, so it counts as left out as well.
+        if (images.refused || images.embedded.size < lifted) omissions += HtmlOmission.Pictures
+        val linked = images.linked.values.toList()
+        return LocalHtmlDocument(html, links.toList(), omissions, origin, images.embedded, linked)
     }
 
-    private fun reparse(html: String): String =
+    /** Applies [change] to the page and serializes it in the one form a browser parses back unchanged. */
+    fun rewrite(
+        source: String,
+        change: (Document) -> Unit = {},
+    ): String {
+        val html = reparse(source, change)
+        require(reparse(html) == html) { "HTML reparse changed the document" }
+        require(html.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT) { "HTML output limit" }
+        return html
+    }
+
+    /** Parses [html] once more, applies [change] and writes it out as the browser will read it. */
+    private fun reparse(
+        html: String,
+        change: (Document) -> Unit = {},
+    ): String =
         Jsoup
             .parse(if (html.startsWith("<!doctype html>", ignoreCase = true)) html else "<!doctype html>$html")
             .apply { outputSettings().prettyPrint(false).escapeMode(Entities.EscapeMode.base) }
+            .also(change)
             .html()
 
+    /** [value] when it is short enough and free of control characters. */
+    private fun plainValue(
+        value: String,
+        limit: Int,
+    ) = value.takeIf { candidate ->
+        candidate.length <= limit &&
+            candidate.none { (it.code < FIRST_PRINTABLE && it !in "\t\n\r") || it.code == DELETE }
+    }
+
+    /** What the reader left out when it dropped the attribute or element [name]. */
+    private fun omissionOf(name: String) = if (name == "style") HtmlOmission.Styles else HtmlOmission.Content
+
+    /** Decides what a link or a picture may point to. No other element has an address. */
+    private fun rewriteAddress(
+        from: Element,
+        to: Element,
+        links: MutableList<String>,
+        images: LocalHtmlImages,
+    ) {
+        when (to.normalName()) {
+            "a" -> rewriteLink(from, to, links, images)
+            "img" -> images.admit(from, to)
+        }
+    }
+
+    /** Replaces a web address by a number that opens the link dialog. Any other address is dropped. */
     @Suppress("ComplexCondition")
     private fun rewriteLink(
         from: Element,
         to: Element,
         links: MutableList<String>,
+        images: LocalHtmlImages,
     ) {
         val href = from.attr("href").trim()
+        if (images.isLifted(href)) return
         if ((href.startsWith("http://", true) || href.startsWith("https://", true)) &&
             href.length <= MAX_LINK_LENGTH &&
             href.none { it.code <= MAX_LINK_CONTROL_CODE } &&
@@ -314,6 +375,7 @@ internal object LocalHtmlPolicy {
                 tag == "ol" && key == "reversed" -> true
                 tag == "details" && key == "open" -> true
                 tag == "time" && key == "datetime" -> dateTime.matches(value)
+                tag == "img" -> return copyImageAttribute(to, key, value)
                 else -> false
             }
         if (accepted && key != "href") {

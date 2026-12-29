@@ -1,0 +1,269 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import android.graphics.Bitmap
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
+import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.Base64
+
+/** One opened page: which pictures it shows, when it asks a website for one, and when it stops asking. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HtmlDocumentStateTest {
+    private val picture = testPicture()
+    private val embedded = "data:image/png;base64," + Base64.getEncoder().encodeToString(picture)
+    private val requested = mutableListOf<String>()
+    private var current = true
+
+    /** Puts the shared test decoder back. */
+    @After fun restoreDecoder() = IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+
+    /** A reader state that records every requested address and answers it with [fetch]. */
+    private fun state(fetch: HtmlPictureFetch = { _, _, _ -> picture }) =
+        HtmlDocumentState(
+            account = "account",
+            file = "file",
+            labels = HtmlPictureLabels("Not included", "Not downloaded"),
+            isCurrent = { current },
+            sourcePicture = { "[picture $it]" },
+            fetch = { url, maxBytes, websites ->
+                requested += url
+                fetch(url, maxBytes, websites)
+            },
+        )
+
+    /** Opens [html] as a file held in memory. */
+    private suspend fun HtmlDocumentState.open(html: String) {
+        open(HtmlReaderBytes.of(AttachmentPlaintext.Bytes(html.toByteArray())))
+    }
+
+    /** The number of pictures the page can show. */
+    private fun HtmlDocumentState.shown() = checkNotNull(page).pictures.size
+
+    /** [count] pictures of one website. */
+    private fun linked(count: Int) = (0 until count).joinToString("") { "<img src='https://a.example/$it'>" }
+
+    /** Opening a file shows its own pictures and makes no request for the others. */
+    @Test fun openingShowsEmbeddedPicturesAndRequestsNothing() =
+        runTest {
+            val state = state()
+            state.open(
+                "<p style='background:url(https://b.example/c)'>x</p><img src='$embedded'>" +
+                    "<img src='https://a.example/1' srcset='https://a.example/2 2x'>" +
+                    "<video poster='https://a.example/3'>",
+            )
+            assertEquals(1, state.shown())
+            assertEquals(listOf("a.example"), state.waiting.map { it.website })
+            assertTrue("nothing may be requested before the tap", requested.isEmpty())
+            assertNull(state.error)
+        }
+
+    /** The browser never sees what the sender wrote for a picture, wherever it was written. */
+    @Test fun senderPictureBytesNeverReachThePage() =
+        runTest {
+            val state = state()
+            val payload = embedded.substringAfter("base64,")
+            state.open(
+                "<style>p{background:url($embedded)}</style><p style='background:url($embedded)'>x</p>" +
+                    "<svg><image href='$embedded'/></svg><!--$embedded--><img src='$embedded'>",
+            )
+            val page = checkNotNull(state.page)
+            assertFalse(payload in page.html)
+            assertEquals("only the <img> gets a picture", 1, page.pictures.size)
+            assertNotEquals(
+                picture.toList(),
+                page.pictures.values
+                    .single()
+                    .bytes
+                    .toList(),
+            )
+            assertTrue(HtmlOmission.Pictures in page.omissions)
+            assertFalse("Source shows a note in place of the data", payload in checkNotNull(state.source))
+            assertTrue("[picture ${picture.size}]" in checkNotNull(state.source))
+        }
+
+    /** Damaged and unsupported pictures cost only themselves. */
+    @Test fun badPicturesBecomeBoxesAndThePageStillOpens() =
+        runTest {
+            val state = state()
+            state.open(
+                "<h1>Notes</h1><img alt=damaged src='data:image/png;base64,AAAA'>" +
+                    "<img alt=broken src='data:image/png;base64,A'><img src='$embedded'>" +
+                    "<img alt=large src='data:image/png;base64,${"A".repeat(12 * 1024 * 1024)}'>",
+            )
+            val page = checkNotNull(state.page)
+            assertNull(state.error)
+            assertEquals(1, page.pictures.size)
+            for (alt in listOf("damaged", "broken", "large")) assertTrue(alt, "<bdi>$alt</bdi>" in page.html)
+            assertTrue("Notes" in page.html)
+        }
+
+    /** One tap fetches each waiting picture once and shows them together. */
+    @Test fun oneDownloadBringsEveryWaitingPicture() =
+        runTest {
+            val asked = mutableListOf<Set<String>>()
+            val state = state { _, _, websites -> picture.also { asked += websites } }
+            state.open(linked(2) + "<img src='https://b.example/x'>")
+            state.download()
+            assertEquals(3, state.shown())
+            assertTrue(state.waiting.isEmpty())
+            assertFalse(state.downloadFailed || state.downloading)
+            assertEquals(List(3) { setOf("a.example", "b.example") }, asked)
+            state.download()
+            assertEquals("nothing is left to ask for", 3, requested.size)
+        }
+
+    /** A failure leaves the picture waiting, so the button stays. */
+    @Test fun failedPicturesKeepTheirBoxAndCanBeTriedAgain() =
+        runTest {
+            var broken = true
+            val state = state { url, _, _ -> picture.takeUnless { broken && url.endsWith("/0") } }
+            state.open(linked(2))
+            state.download()
+            assertEquals(1, state.shown())
+            assertTrue(state.downloadFailed)
+            assertEquals(listOf("https://a.example/0"), state.waiting.map { it.url })
+            assertTrue("Not downloaded" in checkNotNull(state.page).html)
+            broken = false
+            state.download()
+            assertEquals(2, state.shown())
+            assertFalse(state.downloadFailed)
+        }
+
+    /** Four pictures that never arrive may each use up 8 MiB, so the next tap must start with the others. */
+    @Test fun deadAddressesCannotKeepTheOthersFromLoading() =
+        runTest {
+            val state = state { url, _, _ -> picture.takeIf { url.endsWith("/4") } }
+            state.open(linked(5))
+            state.download()
+            assertEquals(4, requested.size)
+            assertEquals(0, state.shown())
+            state.download()
+            assertEquals("https://a.example/4", requested[4])
+            assertEquals(1, state.shown())
+        }
+
+    /** The limit for one download covers all its pictures together. */
+    @Test fun aPageDownloadsAtMostItsLimit() =
+        runTest {
+            val limits = mutableListOf<Int>()
+            val state = state { _, maxBytes, _ -> ByteArray(maxBytes).also { limits += maxBytes } }
+            state.open(linked(6))
+            state.download()
+            assertEquals(List(4) { HTML_PICTURE_MAX_BYTES }, limits)
+            assertTrue("nothing more may be asked for", state.waiting.isEmpty())
+            assertTrue(HtmlOmission.Pictures in checkNotNull(state.page).omissions)
+        }
+
+    /** No request follows a cancelled one and the page stays as it was. */
+    @Test fun cancellingStopsAfterTheRunningRequestAndChangesNothing() =
+        runTest {
+            val started = CompletableDeferred<Unit>()
+            val state =
+                state { url, _, _ ->
+                    if (url.endsWith("/1")) {
+                        started.complete(Unit)
+                        awaitCancellation()
+                    }
+                    picture
+                }
+            state.open(linked(3))
+            val before = state.page
+            val download = launch { state.download() }
+            started.await()
+            download.cancelAndJoin()
+            assertEquals(2, requested.size)
+            assertSame(before, state.page)
+            assertEquals(3, state.waiting.size)
+            assertFalse(state.downloading)
+        }
+
+    /** The request ends by itself, but its page is gone. */
+    @Test fun lateResultsAreDropped() =
+        runTest {
+            val release = CompletableDeferred<Unit>()
+            val state = state { _, _, _ -> picture.also { release.await() } }
+            state.open(linked(2))
+            val before = state.page
+            val download = async { state.download() }
+            while (requested.isEmpty()) kotlinx.coroutines.yield()
+            current = false
+            release.complete(Unit)
+            download.await()
+            assertEquals("no further request", 1, requested.size)
+            assertSame(before, state.page)
+            state.open("<p>other</p>")
+            assertSame(before, state.page)
+        }
+
+    /** Pictures of one file may share a decoder with each other, those of websites with nothing at all. */
+    @Test fun everyPictureIsDecodedInItsOwnTrust() =
+        runTest {
+            val domains = mutableListOf<MediaTrustDomain>()
+            val retired = mutableListOf<MediaTrustDomain>()
+            IsolatedMediaDecoder.installTestTransport(
+                object : MediaDecodeTransport by TestMediaDecodeTransport {
+                    override fun decode(
+                        bytes: ByteArray,
+                        edge: Int,
+                        oriented: Boolean,
+                        operation: Int,
+                    ): Bitmap? {
+                        domains += MediaTrustScope.current()
+                        return TestMediaDecodeTransport.decode(bytes, edge, oriented, operation)
+                    }
+
+                    override fun retireDomain(domain: MediaTrustDomain) {
+                        retired += domain
+                    }
+                },
+            )
+            val html = "<img src='$embedded'><img src='$embedded'>" + linked(1)
+            val state = state()
+            state.open(html)
+            state.download()
+            state.open(html)
+            assertEquals(5, domains.size)
+            assertTrue(domains[0] is MediaTrustDomain.DocumentSession)
+            assertEquals(domains[0], domains[1])
+            assertEquals(MediaTrustDomain.Unique, domains[2])
+            assertNotEquals("another opening is another session", domains[0], domains[3])
+            assertEquals(listOf(domains[0], domains[3]), retired)
+        }
+
+    /** A file that cannot be read shows the normal error instead of a page. */
+    @Test fun textThatCannotBeReadEndsInTheErrorState() =
+        runTest {
+            val state = state()
+            state.open(HtmlReaderBytes.of(AttachmentPlaintext.Bytes(byteArrayOf(0, 1, 2, 0))))
+            assertNotNull(state.error)
+            assertNull(state.page)
+            state.reset()
+            state.open("<p>x</p>")
+            assertNull(state.error)
+            assertNotNull(state.page)
+        }
+}

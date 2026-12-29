@@ -38,7 +38,7 @@ class ReceivedHtmlReaderTest {
     /** The Source tab shows the original only once the bytes were read, whatever the WebView does here. */
     @Test
     fun receivedHtmlOpensInTheReader() {
-        show { readForTextReader(AttachmentPlaintext.Bytes(PAGE.toByteArray(), verdict)) }
+        show { it(readForHtmlReader(AttachmentPlaintext.Bytes(PAGE.toByteArray(), verdict))) }
 
         compose.onNodeWithText(context.getString(R.string.document_source)).performClick()
         awaitText(PAGE)
@@ -54,7 +54,7 @@ class ReceivedHtmlReaderTest {
         show(retryLoad = { reload = it }) {
             loads++
             if (loads == 1) throw IOException("relay unavailable")
-            PAGE.toByteArray()
+            it(readForHtmlReader(AttachmentPlaintext.Bytes(PAGE.toByteArray(), verdict)))
         }
 
         awaitText(context.getString(R.string.media_couldnt_load))
@@ -74,7 +74,7 @@ class ReceivedHtmlReaderTest {
     @Test
     fun mismatchedHtmlIsRefusedWithoutRetry() {
         val mismatch = verdict.copy(declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS)
-        show { readForTextReader(AttachmentPlaintext.Bytes(PAGE.toByteArray(), mismatch)) }
+        show { it(readForHtmlReader(AttachmentPlaintext.Bytes(PAGE.toByteArray(), mismatch))) }
 
         awaitText(context.getString(R.string.document_html_unavailable))
         compose.onNodeWithText(context.getString(R.string.retry)).assertDoesNotExist()
@@ -104,10 +104,10 @@ class ReceivedHtmlReaderTest {
         return (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::findBrowser)
     }
 
-    /** Shows the production viewer over [loadBytes]. */
+    /** Shows the production viewer over [withHtmlBytes]. */
     private fun show(
         retryLoad: ReaderLoadRetry = { reload -> reload() },
-        loadBytes: suspend () -> ByteArray,
+        withHtmlBytes: HtmlReaderSource,
     ) {
         val actions = TextAttachmentNativeActions(sourceIsCurrent = { true }, shareSource = null, saveSource = null)
         compose.setContent {
@@ -118,9 +118,10 @@ class ReceivedHtmlReaderTest {
                     account = "account",
                     source = "source",
                     actions = actions,
-                    loadBytes = loadBytes,
+                    withHtmlBytes = withHtmlBytes,
                     retryLoad = retryLoad,
                     withPdfFile = {},
+                    locked = { false },
                     onOpenExternal = null,
                     onDismiss = {},
                 )

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.maestro
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentAttachmentKind
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentAttachmentViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentCandidate
@@ -13,6 +14,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentReaderDial
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentReaderScreen
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentReaderState
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentUnavailableReason
+import dev.ipf.whitenoise.android.ui.conversation.media.readForHtmlReader
 
 /** Decoder result presentation is distinct from the retained native media/transfer campaigns. */
 @Composable
@@ -110,12 +112,14 @@ private fun LocalHtmlDocumentPresentation(fixture: MaestroPresentationFixture) {
         account = "11".repeat(32),
         source = "22".repeat(32),
         actions = actions,
-        loadBytes = {
+        withHtmlBytes = { use ->
             fixture.record("load-bytes")
-            "<h1>Fixture heading</h1><p>Fixture source paragraph</p>".toByteArray(Charsets.UTF_8)
+            val page = "<h1>Fixture heading</h1><p>Fixture source paragraph</p>"
+            use(readForHtmlReader(AttachmentPlaintext.Bytes(page.toByteArray(Charsets.UTF_8))))
         },
         retryLoad = { reload -> reload() },
         withPdfFile = { error("Not a PDF") },
+        locked = { false },
         onOpenExternal = { fixture.finish("external-handoff") },
         onDismiss = { fixture.finish("dismiss") },
     )

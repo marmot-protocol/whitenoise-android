@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_html_omitted_pictures">Algunas imágenes no se incluyen.</string>
+    <string name="document_html_omitted_styles">Algunos estilos no se incluyen.</string>
+    <string name="document_picture_missing">Imagen no incluida</string>
+    <string name="document_picture_waiting">Imagen no descargada</string>
+    <plurals name="document_pictures_from_site">
+        <item quantity="one">%1$d imagen de %2$s</item>
+        <item quantity="many">%1$d imágenes de %2$s</item>
+        <item quantity="other">%1$d imágenes de %2$s</item>
+    </plurals>
+    <plurals name="document_pictures_from_sites">
+        <item quantity="one">%1$d imagen de %2$d sitios web</item>
+        <item quantity="many">%1$d imágenes de %2$d sitios web</item>
+        <item quantity="other">%1$d imágenes de %2$d sitios web</item>
+    </plurals>
+    <string name="document_pictures_download">Descargar imágenes</string>
+    <string name="document_pictures_downloading">Descargando imágenes</string>
+    <string name="document_pictures_failed">No se pudieron descargar algunas imágenes.</string>
+    <string name="document_pictures_sites_title">¿Descargar imágenes de estos sitios web?</string>
+    <string name="document_source_picture">[imagen, %1$s]</string>
+</resources>

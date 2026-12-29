@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_html_omitted_pictures">Osa kuvista ei ole mukana.</string>
+    <string name="document_html_omitted_styles">Osa tyyleistä ei ole mukana.</string>
+    <string name="document_picture_missing">Kuva ei ole mukana</string>
+    <string name="document_picture_waiting">Kuvaa ei ole ladattu</string>
+    <plurals name="document_pictures_from_site">
+        <item quantity="one">%1$d kuva sivustolta %2$s</item>
+        <item quantity="other">%1$d kuvaa sivustolta %2$s</item>
+    </plurals>
+    <plurals name="document_pictures_from_sites">
+        <item quantity="one">%1$d kuva %2$d sivustolta</item>
+        <item quantity="other">%1$d kuvaa %2$d sivustolta</item>
+    </plurals>
+    <string name="document_pictures_download">Lataa kuvat</string>
+    <string name="document_pictures_downloading">Ladataan kuvia</string>
+    <string name="document_pictures_failed">Osaa kuvista ei voitu ladata.</string>
+    <string name="document_pictures_sites_title">Ladataanko kuvat näiltä sivustoilta?</string>
+    <string name="document_source_picture">[kuva, %1$s]</string>
+</resources>

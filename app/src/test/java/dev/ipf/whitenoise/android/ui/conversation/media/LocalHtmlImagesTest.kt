@@ -1,0 +1,192 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import android.graphics.Bitmap
+import kotlinx.coroutines.test.runTest
+import org.jsoup.Jsoup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Which pictures a page may name, and what stands in for the ones it may not show. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class LocalHtmlImagesTest {
+    private val labels = HtmlPictureLabels("Not included", "Not downloaded")
+
+    /** The page rebuilt from [html]. */
+    private suspend fun page(
+        html: String,
+        lifted: Int = 0,
+    ) = LocalHtmlPolicy.sanitize(html, ORIGIN, lifted)
+
+    /** The addresses of all pictures in the page. */
+    private fun LocalHtmlDocument.sources() = Jsoup.parse(html).select("img").map { it.attr("src") }
+
+    /** A picture used in a style, drawing or comment is never decoded or served. */
+    @Test fun onlyPicturesOfKeptImagesAreEverNamed() =
+        runTest {
+            val doc =
+                page(
+                    "<style>p{background:url($ORIGIN/0)}</style><p style='background:url($ORIGIN/1)'>x</p>" +
+                        "<svg><image href='$ORIGIN/2'/><rect fill='url($ORIGIN/3)'/></svg><!-- $ORIGIN/4 -->" +
+                        "<script>$ORIGIN/5</script><img src='$ORIGIN/6'><img src='$ORIGIN/6'>" +
+                        "<a href='$ORIGIN/7'>link</a><img srcset='$ORIGIN/8 2x'>",
+                    lifted = 9,
+                )
+            assertEquals(setOf("6"), doc.embedded)
+            assertTrue(doc.linked.isEmpty())
+            assertTrue("no link may name a picture address", doc.links.isEmpty())
+            assertTrue(HtmlOmission.Pictures in doc.omissions)
+        }
+
+    /** The same address is one picture, and its website is known before the tap. */
+    @Test fun linkedPicturesNameTheirWebsiteOnce() =
+        runTest {
+            val doc =
+                page(
+                    "<img src='https://A.example/x.png#top'><img src='https://a.example/x.png'>" +
+                        "<img src='https://b.example:443/y'>",
+                )
+            assertEquals(listOf("a.example", "b.example"), doc.linked.map { it.website })
+            assertEquals(listOf("$ORIGIN/w0", "$ORIGIN/w0", "$ORIGIN/w1"), doc.sources())
+            assertFalse("the page must not hold a website address", "a.example" in doc.html)
+            assertFalse("nothing was left out yet", doc.omitted)
+        }
+
+    /** Only plain https addresses of named websites are offered. */
+    @Test fun unsafeAddressesAreRefused() =
+        runTest {
+            for (source in listOf(
+                "http://a.example/x",
+                "//a.example/x",
+                "relative.png",
+                "https://localhost/x",
+                "https://192.168.1.4/x",
+                "https://[::1]/x",
+                "https://router/x",
+                "https://com./x",
+                "https://a.example./x",
+                "https://a.example:8443/x",
+                "https://user:secret@a.example/x",
+                "file:///etc/hosts",
+                "content://media/1",
+                "javascript:alert(1)",
+                "data:image/png;base64,AAAA",
+                "$ORIGIN/0",
+                "$ORIGIN/00",
+                "$ORIGIN/-1",
+                "$ORIGIN/w0",
+                "https://a.example/" + "x".repeat(3000),
+            )) {
+                val doc = page("<img src='$source' alt=Garden>")
+                assertTrue(source, doc.embedded.isEmpty() && doc.linked.isEmpty())
+                assertEquals(source, setOf(HtmlOmission.Pictures), doc.omissions)
+                assertEquals(source, listOf(""), doc.sources())
+                val box = Jsoup.parse(doc.withPictures(emptyMap(), emptySet(), labels).html).body()
+                assertEquals(source, "Not included Garden", box.text())
+            }
+        }
+
+    /** Embedded and linked pictures share one count. */
+    @Test fun aPageNamesAtMostSixtyFourPictures() =
+        runTest {
+            val embedded = (0 until 40).joinToString("") { "<img src='$ORIGIN/$it'>" }
+            val linked = (0 until 40).joinToString("") { "<img src='https://a.example/$it'>" }
+            val doc = page(embedded + linked, lifted = 40)
+            assertEquals(40, doc.embedded.size)
+            assertEquals(24, doc.linked.size)
+            assertTrue(HtmlOmission.Pictures in doc.omissions)
+        }
+
+    /** Only the description and sane sizes are kept. */
+    @Test fun imageAttributesAreValidatedAndHintsAreIgnored() =
+        runTest {
+            val doc =
+                page(
+                    "<picture><source srcset='https://b.example/y 2x'><img src='https://a.example/x' alt='A garden' " +
+                        "width=50% height=20 srcset='https://b.example/z 2x' sizes=1px loading=lazy></picture>",
+                )
+            val image = Jsoup.parse(doc.html).select("img").single()
+            assertEquals(setOf("src", "alt", "width", "height"), image.attributes().map { it.key }.toSet())
+            assertFalse(doc.omitted)
+            assertEquals(1, doc.linked.size)
+            val odd = page("<img src='https://a.example/x' width='1px;' onerror=x usemap='#a'>")
+            assertFalse(
+                Jsoup
+                    .parse(odd.html)
+                    .select("img")
+                    .single()
+                    .hasAttr("width"),
+            )
+            assertEquals(setOf(HtmlOmission.Content), odd.omissions)
+        }
+
+    /** The browser gets a picture only under an address this app answers, and a box for every other one. */
+    @Test fun missingPicturesBecomeBoxesThatShowTheirDescription() =
+        runTest {
+            val doc =
+                page(
+                    "<p><img src='$ORIGIN/0' alt='Roses'><img src='$ORIGIN/1' alt='&lt;b>Tulips'>" +
+                        "<img src='https://a.example/x' alt='Lilies'><img src='https://a.example/y'></p>",
+                    lifted = 2,
+                )
+            val picture = checkNotNull(ReencodedPicture.of(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)))
+            val shown = doc.withPictures(mapOf("0" to picture), setOf("w0"), labels)
+            val body = Jsoup.parse(shown.html).body()
+            assertEquals(listOf("$ORIGIN/0"), body.select("img").map { it.attr("src") })
+            assertEquals(
+                listOf("Not included <b>Tulips", "Not downloaded Lilies", "Not included"),
+                body.select("span.wn-picture").map { it.text() },
+            )
+            assertEquals(setOf("$ORIGIN/0"), shown.pictures.keys)
+            assertEquals(setOf(HtmlOmission.Pictures), shown.omissions)
+            val allWaiting = page("<img src='https://a.example/x'>").withPictures(emptyMap(), setOf("w0"), labels)
+            assertFalse("a picture that can still be downloaded is not left out", allWaiting.omitted)
+        }
+
+    /** The content policy names one origin and never data addresses. */
+    @Test fun thePolicyAllowsPicturesOnlyFromThisOpening() =
+        runTest {
+            val policy =
+                Jsoup
+                    .parse(page("<p>x</p>").html)
+                    .selectFirst("meta[http-equiv=Content-Security-Policy]")!!
+                    .attr("content")
+            assertEquals(
+                "default-src 'none'; img-src $ORIGIN; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+                policy,
+            )
+        }
+
+    /** The notice names pictures, styles and other content separately. */
+    @Test fun theNoticeKnowsWhatWasLeftOut() =
+        runTest {
+            assertEquals(setOf(HtmlOmission.Styles), page("<link rel=stylesheet href=x.css><p>x</p>").omissions)
+            assertEquals(setOf(HtmlOmission.Content), page("<script>x</script>").omissions)
+            assertEquals(setOf(HtmlOmission.Pictures), page("<!-- $ORIGIN/0 -->", lifted = 1).omissions)
+        }
+
+    /** A name that only ends alike is another website. */
+    @Test fun websitesAreMatchedByWholeNames() {
+        val named = setOf("a.example")
+        for ((host, allowed) in mapOf(
+            "a.example" to true,
+            "cdn.A.example" to true,
+            "ba.example" to false,
+            "a.example.evil.example" to false,
+            "example" to false,
+        )) {
+            assertEquals(host, allowed, isNamedWebsite(java.net.URL("https://$host/x"), named))
+        }
+        assertNull(fetchableHtmlPicture("https://a.example\\@evil.example/x")?.takeIf { it.second == "a.example" })
+    }
+
+    private companion object {
+        const val ORIGIN = "https://0123456789abcdef0123456789abcdef.invalid"
+    }
+}

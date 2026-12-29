@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,21 +34,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
-import dev.ipf.whitenoise.android.ui.openMarkdownLink
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -57,16 +51,17 @@ import java.io.File
  * canvas, and a sanitized HTML page renders exactly as the policy wrote it.
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // Optional exports keep both readers explicit.
+@Suppress("FunctionNaming") // Optional exports keep both readers explicit.
 internal fun DocumentAttachmentViewer(
     kind: DocumentAttachmentKind,
     name: String,
     account: String,
     source: String,
     actions: TextAttachmentNativeActions,
-    loadBytes: suspend () -> ByteArray,
+    withHtmlBytes: HtmlReaderSource,
     retryLoad: ReaderLoadRetry,
     withPdfFile: suspend (suspend (File) -> Unit) -> Unit,
+    locked: () -> Boolean,
     onOpenExternal: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
@@ -74,36 +69,8 @@ internal fun DocumentAttachmentViewer(
         snapshotFlow { actions.isCurrent() }.collect { if (!it) onDismiss() }
     }
     val scope = rememberCoroutineScope()
-    var original by remember(actions) { mutableStateOf<String?>(null) }
-    var html by remember(actions) { mutableStateOf<LocalHtmlDocument?>(null) }
-    var error by remember(actions) { mutableStateOf<HtmlReaderError?>(null) }
     var sourceTab by remember(actions) { mutableStateOf(false) }
-    var pendingLink by remember(actions) { mutableStateOf<String?>(null) }
-    var generation by remember(actions) { mutableIntStateOf(0) }
-    val context = LocalContext.current
-    LaunchedEffect(actions, generation) {
-        if (kind != DocumentAttachmentKind.Html) return@LaunchedEffect
-        error = null
-        html = null
-        original = null
-        val bytes = runCatchingCancellable { loadBytes() }
-        val decoded =
-            bytes.getOrNull()?.let {
-                withContext(Dispatchers.Default) { decodeTextAttachment(it) } as? TextAttachmentDecodeResult.Success
-            }
-        if (!actions.isCurrent()) return@LaunchedEffect
-        if (decoded == null) {
-            error = htmlReaderError(bytes.exceptionOrNull())
-            return@LaunchedEffect
-        }
-        // Source stays readable even when the sender markup exceeds the sanitizer's structure limits.
-        original = decoded.text
-        val sanitized =
-            runCatchingCancellable {
-                withContext(Dispatchers.Default) { LocalHtmlPolicy.sanitize(decoded.text) }
-            }
-        if (actions.isCurrent()) sanitized.onSuccess { html = it }.onFailure { error = HtmlReaderError.Unavailable }
-    }
+    val html = rememberHtmlReaderSession(account, source, actions)
     PlaybackDialog(
         onDismissRequest = onDismiss,
         properties =
@@ -125,46 +92,11 @@ internal fun DocumentAttachmentViewer(
         ) {
             if (kind == DocumentAttachmentKind.Pdf) {
                 PdfDocumentPages(account, source, actions, withPdfFile, retryLoad, onOpenExternal)
-            } else if (sourceTab && original != null) {
-                DocumentSource(original!!, name)
-            } else if (error != null) {
-                DocumentViewerError(
-                    error!!.message,
-                    if (error!!.retryable) ({ retryLoad { generation++ } }) else null,
-                    onOpenExternal,
-                )
             } else {
-                val document = html
-                if (document == null) {
-                    DocumentLoading()
-                } else {
-                    if (document.omitted) {
-                        Text(
-                            stringResource(R.string.document_html_omitted),
-                            color = Color.White,
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    LocalHtmlView(
-                        document,
-                        Modifier.fillMaxSize(),
-                        onLink = {
-                            if (actions.isCurrent()) pendingLink = it
-                        },
-                        onUnavailable = {
-                            error = HtmlReaderError.Unavailable
-                        },
-                    )
-                }
+                HtmlDocumentReader(html, name, sourceTab, actions, withHtmlBytes, retryLoad, locked, onOpenExternal)
             }
         }
-        pendingLink?.let { url ->
-            DocumentLinkConfirmation(url, onDismiss = { pendingLink = null }, onConfirm = {
-                pendingLink = null
-                if (actions.isCurrent()) openMarkdownLink(context, url, null)
-            })
-        }
+        HtmlReaderDialogs(html, actions)
     }
 }
 
