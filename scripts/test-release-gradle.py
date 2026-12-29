@@ -69,6 +69,57 @@ def verify_compile_task_timings_forced_timeout():
         print('PASS: compile-task-timings forced timeout retains :hang start record', flush=True)
 
 
+def verify_utc_build_date_invalidates_configuration_cache():
+    """Verify warm configuration cache reuses within a UTC day and invalidates on a UTC day change."""
+    with tempfile.TemporaryDirectory() as directory:
+        temporary = Path(directory)
+        init = temporary / 'assert-apk-date.gradle'
+        init.write_text('''gradle.beforeProject { project ->
+    if (project.path != ':app') return
+    project.pluginManager.withPlugin('com.android.application') {
+        def recorded = []
+        def components = project.extensions.getByName('androidComponents')
+        components.onVariants(components.selector().withName('stagingZapstoreRelease')) { variant ->
+            variant.outputs.each { output -> recorded.add(output.outputFileName) }
+        }
+        project.tasks.register('printStagingApkNames') {
+            def outputNames = recorded
+            doLast {
+                outputNames.each { prop -> println("APK_NAME=${prop.get()}") }
+            }
+        }
+    }
+}
+''')
+        base_env = dict(os.environ)
+        base_env.pop('SOURCE_DATE_EPOCH', None)
+
+        def run_with_epoch(epoch_str):
+            env = dict(base_env, SOURCE_DATE_EPOCH=epoch_str)
+            result = subprocess.run(
+                [
+                    './gradlew',
+                    ':app:printStagingApkNames',
+                    '--no-daemon',
+                    '--console=plain',
+                    '--init-script', str(init),
+                ],
+                cwd=ROOT, env=env, capture_output=True, text=True, timeout=180,
+            )
+            output = result.stdout + result.stderr
+            assert result.returncode == 0, output
+            return output
+
+        day1_start = run_with_epoch('1735430400')  # 2024-12-29T00:00:00Z
+        assert '2024-12-29' in day1_start, day1_start
+        day1_end = run_with_epoch('1735516799')  # 2024-12-29T23:59:59Z (same UTC day)
+        assert 'Reusing configuration cache.' in day1_end and '2024-12-29' in day1_end, day1_end
+        day2_start = run_with_epoch('1735516800')  # 2024-12-30T00:00:00Z (next UTC day)
+        assert 'Reusing configuration cache.' not in day2_start, day2_start
+        assert '2024-12-30' in day2_start and '2024-12-29' not in day2_start, day2_start
+        print('PASS: UTC build date reuses warm configuration cache same-day and invalidates across UTC days', flush=True)
+
+
 def main():
     """Assert the application build's signing and task-isolation contracts without packaging."""
     with tempfile.TemporaryDirectory() as directory:
@@ -127,6 +178,7 @@ def main():
                 assert result.returncode == 0 and assertions_ran, output
             print('PASS:', ' '.join(arguments), flush=True)
     verify_compile_task_timings_forced_timeout()
+    verify_utc_build_date_invalidates_configuration_cache()
 
 
 if __name__ == '__main__':

@@ -11,6 +11,8 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
@@ -27,7 +29,7 @@ import org.gradle.work.DisableCachingByDefault
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import java.io.File
 import java.net.URI
-import java.time.LocalDate
+import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Properties
 import javax.inject.Inject
@@ -888,6 +890,14 @@ tasks.matching { it.name.startsWith("runKtlint") }.configureEach {
     dependsOn(prepareMarmotKitArtifact)
 }
 
+abstract class UtcBuildDateValueSource : ValueSource<String, ValueSourceParameters.None> {
+    override fun obtain(): String {
+        val epochSeconds = System.getenv("SOURCE_DATE_EPOCH")?.trim()?.toLongOrNull()
+        val instant = if (epochSeconds != null) Instant.ofEpochSecond(epochSeconds) else Instant.now()
+        return instant.atOffset(ZoneOffset.UTC).toLocalDate().toString()
+    }
+}
+
 androidComponents {
     beforeVariants(selector().all()) { variantBuilder ->
         val environment =
@@ -922,8 +932,10 @@ androidComponents {
     // Embed short commit SHA + build date into every release APK filename so
     // multiple CI builds against master don't produce identically named APKs.
     // Local builds without GITHUB_SHA fall back to "local".
+    // Declared via ValueSource so Gradle's configuration cache re-evaluates the UTC
+    // date on every build and invalidates when the UTC day changes (or SOURCE_DATE_EPOCH changes).
     // See issue #992.
-    val buildDate = LocalDate.now(ZoneOffset.UTC).toString()
+    val buildDate = providers.of(UtcBuildDateValueSource::class) {}.get()
 
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
