@@ -134,6 +134,7 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { lookalikeDismissalPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { removeHiddenMessagesForAccounts(it) },
         AccountResidueStore { knownAgentAccountsStore.removeAccounts(it) },
+        AccountResidueStore { myAgentsStore.removeAccounts(it) },
         AccountResidueStore { removeRemoteSignerAccounts(it) },
         // Sign Out & Wipe clears these inline; this finishes a wipe cut short by a process stop or failed save.
         // Signed-out accounts still listed are kept.

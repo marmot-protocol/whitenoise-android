@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MyAgentConfirmDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+        "anchor": "fun MyAgentConfirmDialog(",
+        "test_ids": [
+          "PRO-026"
+        ]
+      },
+      {
+        "surface": "MyAgentMarkSwitch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+        "anchor": "fun MyAgentMarkSwitch(",
+        "test_ids": [
+          "PRO-026"
+        ]
+      },
+      {
+        "surface": "ProfileMyAgentMark",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+        "anchor": "fun ProfileMyAgentMark(",
+        "test_ids": [
+          "PRO-026"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:my_agent_badge_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+        "anchor": "R.string.my_agent_badge_label",
+        "test_ids": [
+          "PRO-026"
+        ]
+      },
+      {
+        "surface": "string:my_agent_private",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+        "anchor": "R.string.my_agent_private",
+        "test_ids": [
+          "PRO-026"
+        ]
+      },
+      {
+        "surface": "string:my_agent_confirm_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+        "anchor": "R.string.my_agent_confirm_title",
+        "test_ids": [
+          "PRO-026"
+        ]
+      },
+      {
+        "surface": "string:my_agent_confirm_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+        "anchor": "R.string.my_agent_confirm_message",
+        "test_ids": [
+          "PRO-026"
+        ]
+      },
+      {
+        "surface": "string:my_agent_confirm_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+        "anchor": "R.string.my_agent_confirm_action",
+        "test_ids": [
+          "PRO-026"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

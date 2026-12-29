@@ -1159,6 +1159,10 @@
       "owner": "The agent key check, a page reached from the AI Agents Review agent key row",
       "catalog_id": "AiAgents.review_agent_key"
     },
+    "AgentDetails": {
+      "owner": "One agent the account shares chats with, an entity page reached from the AI Agents list",
+      "catalog_id": "home.AiAgents"
+    },
     "ChatDefaults": {
       "catalog_id": "Account.chat_defaults"
     }

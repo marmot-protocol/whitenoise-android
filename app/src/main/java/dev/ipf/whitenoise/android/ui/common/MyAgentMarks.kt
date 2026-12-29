@@ -1,0 +1,145 @@
+package dev.ipf.whitenoise.android.ui.common
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.NPUB_PREFIX
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.myAgentsStore
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
+import dev.ipf.whitenoise.android.ui.settings.FullPublicKey
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Changes the marks of one account. A mark is only this user's private note; it is never sent and grants nothing. */
+internal interface MyAgentMarks {
+    /** The complete public key to compare, or null while it cannot be shown. */
+    suspend fun publicKey(accountIdHex: String): String?
+
+    /** Adds or removes the user's mark. */
+    fun set(
+        accountIdHex: String,
+        mine: Boolean,
+    )
+}
+
+/** The active account's marks, or null where nothing can be marked. */
+internal val LocalMyAgentMarks = compositionLocalOf<MyAgentMarks?> { null }
+
+/** Marks for the active account. After an account switch the earlier ones change nothing anymore. */
+@Composable
+internal fun rememberMyAgentMarks(appState: WhiteNoiseAppState): MyAgentMarks? {
+    val accountRef = appState.activeAccountRef
+    return remember(appState, accountRef) { accountRef?.let { AccountMyAgentMarks(appState, it) } }
+}
+
+private class AccountMyAgentMarks(
+    private val appState: WhiteNoiseAppState,
+    private val accountRef: String,
+) : MyAgentMarks {
+    private val current: Boolean
+        get() = appState.activeAccountRef == accountRef && !appState.signOutInProgress && !appState.wipeInProgress
+
+    /** Never returns the hex fallback, which the user could not compare. */
+    override suspend fun publicKey(accountIdHex: String): String? {
+        val key = appState.resolveNpubForDisplay(accountIdHex)
+        return key.takeIf { it.startsWith(NPUB_PREFIX) }
+    }
+
+    /** Runs outside the screen, so leaving right after the tap does not lose it. */
+    override fun set(
+        accountIdHex: String,
+        mine: Boolean,
+    ) = appState.launchMutation {
+        withContext(Dispatchers.IO) { if (current) appState.myAgentsStore.setMine(accountRef, accountIdHex, mine) }
+    }
+}
+
+/**
+ * The switch that marks [agentIdHex] as the user's own agent. Marking first asks to compare the full key, unless the
+ * screen already shows it to be compared ([keyShown]). Nothing the agent says about itself reaches this choice.
+ */
+@Composable
+internal fun MyAgentMarkSwitch(
+    agentIdHex: String,
+    modifier: Modifier = Modifier,
+    keyShown: Boolean = false,
+) {
+    val marks = LocalMyAgentMarks.current ?: return
+    var confirming by remember(marks, agentIdHex) { mutableStateOf(false) }
+    val mine = isMyAgent(agentIdHex)
+    SettingsGroup(modifier = modifier) {
+        switchRow(
+            key = "my_agent",
+            titleRes = R.string.my_agent_badge_label,
+            checked = mine,
+            onCheckedChange = { on -> if (on && !keyShown) confirming = true else marks.set(agentIdHex, on) },
+            iconRes = R.drawable.ic_robot,
+            subtitleRes = R.string.my_agent_private,
+            modifier = Modifier.testTag(MY_AGENT_SWITCH_TEST_TAG),
+        )
+    }
+    if (confirming) {
+        MyAgentConfirmDialog(
+            agentIdHex = agentIdHex,
+            marks = marks,
+            onDismiss = { confirming = false },
+        )
+    }
+}
+
+/** Shows the agent's full key and marks it only once the user says that it matches. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MyAgentConfirmDialog(
+    agentIdHex: String,
+    marks: MyAgentMarks,
+    onDismiss: () -> Unit,
+) {
+    val npub by produceState<String?>(null, marks, agentIdHex) { value = marks.publicKey(agentIdHex) }
+    ConfirmDialog(
+        title = stringResource(R.string.my_agent_confirm_title),
+        message = stringResource(R.string.my_agent_confirm_message),
+        confirmLabel = stringResource(R.string.my_agent_confirm_action),
+        onConfirm = {
+            marks.set(agentIdHex, mine = true)
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+        identity = {
+            when (val key = npub) {
+                null -> LoadingIndicator()
+                else -> FullPublicKey(key, Modifier.fillMaxWidth(), testTag = MY_AGENT_KEY_TEST_TAG)
+            }
+        },
+        confirmEnabled = npub != null,
+        protectInput = true,
+        confirmTag = MY_AGENT_CONFIRM_TEST_TAG,
+    )
+}
+
+/** The mark on a person's profile, offered only for accounts that carry an agent badge. */
+@Composable
+internal fun ProfileMyAgentMark(accountIdHex: String) {
+    if (showsAgentBadge(accountIdHex)) {
+        MyAgentMarkSwitch(accountIdHex, Modifier.padding(top = WhiteNoiseSpacing.FormField))
+    }
+}
+
+internal const val MY_AGENT_SWITCH_TEST_TAG = "my-agent-switch"
+internal const val MY_AGENT_KEY_TEST_TAG = "my-agent-key"
+internal const val MY_AGENT_CONFIRM_TEST_TAG = "my-agent-confirm"

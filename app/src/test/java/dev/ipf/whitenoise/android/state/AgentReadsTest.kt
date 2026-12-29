@@ -1,0 +1,176 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.core.agent.AgentRightHolders.Everyone
+import dev.ipf.whitenoise.android.core.agent.AgentRightHolders.Members
+import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What the agents screens say about rights and running, and how much they read for it. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AgentReadsTest {
+    /** Missing rights read as not reported, never as a permission. */
+    @Test
+    fun rightsNameWhatTheUserMayDo() {
+        val me = Members(listOf(ME.uppercase()))
+        val other = Members(listOf(OTHER))
+        val none = Members(emptyList())
+        mapOf(
+            AgentSessionRights(prompt = Everyone, approve = me) to AgentStanding.AskAndApprove,
+            AgentSessionRights(prompt = me, approve = other) to AgentStanding.Ask,
+            AgentSessionRights(prompt = Everyone, approve = none) to AgentStanding.Ask,
+            AgentSessionRights(prompt = other, approve = me) to AgentStanding.Approve,
+            AgentSessionRights(prompt = other, approve = none) to AgentStanding.ViewOnly,
+            null to AgentStanding.NotReported,
+        ).forEach { (rights, standing) -> assertEquals("$rights", standing, agentStanding(rights, ME)) }
+    }
+
+    /** Offline is the whole answer, so no rights are read. */
+    @Test
+    fun anOfflineAgentIsCalledOfflineWithoutReadingItsRights() =
+        runTest {
+            val source = FakeSource(liveness = AgentLiveness(true, 100, 900))
+            val reads = AgentReads(source) { 200 }
+            val agent = agent("dm" to 2, "team" to 4)
+            assertEquals(AgentSummary.Offline, reads.summary(agent))
+            assertTrue(reads.isOffline(agent))
+            assertTrue(source.standingReads.isEmpty())
+        }
+
+    /** The report lives in the chat with the user alone, so a group never says that an agent is offline. */
+    @Test
+    fun anAgentWithoutADirectChatIsNeverCalledOffline() =
+        runTest {
+            val source = FakeSource(liveness = AgentLiveness(true, 100, 900))
+            assertFalse(AgentReads(source) { 200 }.readOffline(agent("team" to 3)))
+            assertEquals(0, source.livenessReads)
+        }
+
+    /** Reading stops at the first chat where the user may ask. */
+    @Test
+    fun theFirstChatWhereTheUserMayAskAnswersTheSummary() =
+        runTest {
+            val source = FakeSource(mapOf("dm" to AgentStanding.Ask))
+            assertEquals(AgentSummary.CanAsk, AgentReads(source).summary(agent("team" to 4, "dm" to 2)))
+            assertEquals(listOf("dm"), source.standingReads)
+        }
+
+    /** "View only" would be wrong as long as one chat was not read or says nothing. */
+    @Test
+    fun viewOnlyNeedsEveryChatToSaySo() =
+        runTest {
+            val view = AgentStanding.ViewOnly
+            val two = agent("a" to 3, "b" to 3)
+            assertEquals(
+                AgentSummary.ViewOnly,
+                AgentReads(FakeSource(mapOf("a" to view, "b" to view))).summary(two),
+            )
+            assertEquals(AgentSummary.Unknown, AgentReads(FakeSource(mapOf("a" to view))).summary(two))
+
+            val many = (1..6).map { "$it" to 3 }.toTypedArray()
+            val source = FakeSource(many.associate { it.first to view })
+            assertEquals(AgentSummary.Unknown, AgentReads(source).summary(agent(*many)))
+            assertEquals(AgentReads.MAX_CHATS_PER_AGENT, source.standingReads.size)
+        }
+
+    /** A failure leaves the row without a claim and is not remembered. */
+    @Test
+    fun aFailedReadSaysNothingAndIsTriedAgain() =
+        runTest {
+            val source = FakeSource(mapOf("a" to AgentStanding.Ask)).apply { failing = true }
+            val reads = AgentReads(source)
+            assertNull(reads.readStanding(AGENT, "a"))
+            assertNull(reads.standing(AGENT, "a"))
+            source.failing = false
+            assertEquals(AgentStanding.Ask, reads.readStanding(AGENT, "a"))
+            reads.readStanding(AGENT, "a")
+            assertEquals("a finished read is kept", 2, source.standingReads.size)
+        }
+
+    /** Many rows at once stay at the limit, and a row that leaves gives its place back. */
+    @Test
+    fun readsAreBoundedAndCancelled() =
+        runTest {
+            val source = FakeSource().apply { hold = CompletableDeferred() }
+            val reads = AgentReads(source)
+            val rows = (1..20).map { launch { reads.readStanding(AGENT, "$it") } }
+            runCurrent()
+            assertEquals(AgentReads.MAX_PARALLEL_READS, source.running)
+            rows.take(AgentReads.MAX_PARALLEL_READS).forEach { it.cancel() }
+            runCurrent()
+            assertEquals(AgentReads.MAX_PARALLEL_READS, source.running)
+            assertEquals(2 * AgentReads.MAX_PARALLEL_READS, source.standingReads.size)
+            rows.forEach { it.cancel() }
+            runCurrent()
+            assertEquals(0, source.running)
+        }
+
+    private class FakeSource(
+        private val standings: Map<String, AgentStanding> = emptyMap(),
+        private val liveness: AgentLiveness? = null,
+    ) : AgentReadSource {
+        val standingReads = mutableListOf<String>()
+        var livenessReads = 0
+        var running = 0
+        var failing = false
+        var hold: CompletableDeferred<Unit>? = null
+
+        /** Records the read, then answers from the prepared standings. */
+        override suspend fun standing(
+            agentIdHex: String,
+            groupIdHex: String,
+        ): AgentStanding {
+            standingReads += groupIdHex
+            check(!failing)
+            running++
+            try {
+                if (hold != null) awaitCancellation()
+            } finally {
+                running--
+            }
+            return standings[groupIdHex] ?: AgentStanding.NotReported
+        }
+
+        /** Answers from the prepared notices. */
+        override suspend fun liveness(
+            agentIdHex: String,
+            groupIdHex: String,
+        ): AgentLiveness? = liveness.also { livenessReads++ }
+    }
+
+    /** An agent in chats named and sized by [chats]. */
+    private fun agent(vararg chats: Pair<String, Int>) =
+        AgentDirectoryEntry(
+            AGENT,
+            mine = false,
+            chats =
+                chats.map { (id, size) ->
+                    val members = List(size) { AppGroupMemberRecordFfi("$it".repeat(64), null, it == 0) }
+                    ChatListItem(
+                        group = UiOtherFixtures.groupRecord(id, "nostr-$id"),
+                        latest = null,
+                        otherMemberAccount = null,
+                        memberCount = size,
+                        memberSnapshot = GroupMemberSnapshot(members),
+                        projection = UiOtherFixtures.chatListRow(id, "Chat $id"),
+                    )
+                },
+        )
+
+    private companion object {
+        val ME = "e".repeat(64)
+        val OTHER = "d".repeat(64)
+        val AGENT = "a".repeat(64)
+    }
+}

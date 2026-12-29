@@ -75,7 +75,6 @@ import dev.ipf.whitenoise.android.ui.common.BrandImpersonationBanner
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.HoldClaim
-import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.PeerKeyHeaderActions
@@ -332,13 +331,8 @@ internal fun ConversationTopBar(
                                     val disappearingSecs = presentedGroup.disappearingMessageSecs
                                     val showTimer = disappearingSecs > 0uL
                                     val timerLabel = disappearingMessagesLabel(disappearingSecs)
-                                    val hasAgentMembers =
-                                        conversationHasKnownAgentMember(
-                                            isDm = controller.isDm,
-                                            members = controller.members,
-                                            selfAccountIdHex = controller.conversationAccountIdHex,
-                                            knownAgents = LocalKnownAgentAccounts.current,
-                                        )
+                                    val agentMember = headerAgentAccount(controller)
+                                    val hasAgentMembers = agentMember != null
                                     if (membersSubtitle != null || hasAgentMembers || showTimer) {
                                         val labelStyle = MaterialTheme.typography.labelSmall
                                         val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -349,6 +343,7 @@ internal fun ConversationTopBar(
                                                 showTimer = showTimer,
                                                 labelStyle = labelStyle,
                                                 labelColor = labelColor,
+                                                agentAccount = agentMember,
                                             ) {
                                                 HeaderTimerBadge(timerLabel, labelStyle, labelColor)
                                             }

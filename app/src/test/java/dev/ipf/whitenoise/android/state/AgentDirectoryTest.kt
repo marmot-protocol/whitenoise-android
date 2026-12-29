@@ -1,0 +1,90 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Which agents the list in AI agents shows, and in which chats. */
+class AgentDirectoryTest {
+    private val known = KnownAgentAccounts.of(listOf(CODEX, CLAUDE), ownAccountIdHex = ME)
+
+    /** Marked agents lead, and recent chats decide the order in both parts. */
+    @Test
+    fun myAgentsComeFirstAndEachPartIsRecentFirst() {
+        val chats =
+            listOf(chat("1", ME, CLAUDE), chat("2", ME, CODEX, HUMAN), chat("3", ME, HERMES), chat("4", ME, CODEX))
+        val agents = agentDirectory(chats, ME, known, MyAgents(setOf(HERMES)))
+
+        assertEquals(listOf(HERMES, CLAUDE, CODEX), agents.map { it.accountIdHex })
+        assertEquals(listOf(true, false, false), agents.map { it.mine })
+        assertEquals(listOf("2", "4"), agents.last().chatIds)
+        assertEquals(
+            "4",
+            agents
+                .last()
+                .directChat
+                ?.group
+                ?.groupIdHex,
+        )
+    }
+
+    /** What this device remembers of an agent does not matter once it is in no chat anymore. */
+    @Test
+    fun anAgentThatLeftEveryChatIsNotListed() {
+        val mine = MyAgents(setOf(CODEX))
+        assertEquals(1, agentDirectory(listOf(chat("1", ME, CODEX)), ME, known, mine).size)
+        assertTrue(agentDirectory(listOf(chat("1", ME, HUMAN)), ME, known, mine).isEmpty())
+    }
+
+    /** A chat with unread members, an invitation and a chat the user left never list an agent. */
+    @Test
+    fun onlyJoinedChatsWithAReadMemberListCount() {
+        val unread = chat("1", ME, CODEX).copy(memberSnapshot = null)
+        val invite = chat("2", ME, CODEX).let { it.copy(group = it.group.copy(pendingConfirmation = true)) }
+        val left = chat("3", CODEX, HUMAN)
+        val removed = chat("4", ME, CODEX).copy(removed = true)
+        assertTrue(agentDirectory(listOf(unread, invite, left, removed), ME, known, MyAgents.None).isEmpty())
+    }
+
+    /** Neither the user, even with a mark, nor a person appears among the agents. */
+    @Test
+    fun theUserAndPeopleAreNeverListed() {
+        val all = KnownAgentAccounts.of(listOf(ME, CODEX), ownAccountIdHex = null)
+        val agents = agentDirectory(listOf(chat("1", ME, CODEX, HUMAN)), ME.uppercase(), all, MyAgents(setOf(ME)))
+        assertEquals(listOf(CODEX), agents.map { it.accountIdHex })
+        assertTrue(agentDirectory(listOf(chat("1", ME, CODEX)), null, known, MyAgents.None).isEmpty())
+    }
+
+    /** A chat found twice counts once, and a group is never taken for the two-person chat. */
+    @Test
+    fun aRepeatedChatCountsOnceAndAGroupIsNoDirectChat() {
+        val group = chat("1", ME, CODEX, HUMAN)
+        val agent = agentDirectory(listOf(group, group), ME, known, MyAgents.None).single()
+        assertEquals(1, agent.chats.size)
+        assertNull(agent.directChat)
+    }
+
+    /** A chat with the given members. */
+    private fun chat(
+        id: String,
+        vararg members: String,
+    ) = ChatListItem(
+        group = UiOtherFixtures.groupRecord(id, "nostr-$id"),
+        latest = null,
+        otherMemberAccount = null,
+        memberCount = members.size,
+        memberSnapshot = GroupMemberSnapshot(members.map { AppGroupMemberRecordFfi(it, null, it == ME) }),
+        projection = UiOtherFixtures.chatListRow(id, "Chat $id"),
+    )
+
+    private companion object {
+        val ME = "e".repeat(64)
+        val HUMAN = "d".repeat(64)
+        val CODEX = "a".repeat(64)
+        val CLAUDE = "b".repeat(64)
+        val HERMES = "c".repeat(64)
+    }
+}

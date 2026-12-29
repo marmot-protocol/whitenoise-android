@@ -1,0 +1,118 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentChat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "fun AgentChat(",
+        "test_ids": [
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "AgentDetailsContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "fun AgentDetailsContent(",
+        "test_ids": [
+          "SET-140",
+          "PRO-026"
+        ]
+      },
+      {
+        "surface": "AgentDetailsRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "fun AgentDetailsRoute(",
+        "test_ids": [
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "AgentIdentityRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "fun AgentIdentityRow(",
+        "test_ids": [
+          "PRO-014",
+          "SET-140",
+          "PRO-026"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:agent_account_badge_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "R.string.agent_account_badge_label",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:chats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "R.string.chats",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_offline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "R.string.agent_offline",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_standing_ask_and_approve",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "R.string.agent_standing_ask_and_approve",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_standing_ask",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "R.string.agent_standing_ask",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_standing_approve",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "R.string.agent_standing_approve",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_view_only",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "R.string.agent_view_only",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      },
+      {
+        "surface": "string:agent_standing_not_reported",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDetailsScreen.kt",
+        "anchor": "R.string.agent_standing_not_reported",
+        "test_ids": [
+          "PRO-026",
+          "SET-140"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal fun AiAgentsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
+    agents: AgentRows = AgentRows(),
     onReviewKey: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -59,6 +60,7 @@ internal fun AiAgentsScreen(
         onShare = { shareAgentSetupPrompt(context, appState, it) },
         takePendingPrompt = appState::takePendingPrompt,
         onLeave = appState::leavePendingPrompt,
+        agents = agents,
     )
 }
 
@@ -77,6 +79,7 @@ internal fun AiAgentsContent(
     onShare: (String) -> Unit = {},
     takePendingPrompt: () -> AgentPromptAction? = { null },
     onLeave: () -> Unit = {},
+    agents: AgentRows = AgentRows(),
 ) {
     var feedback by rememberSaveable(npub) { mutableStateOf<Int?>(null) }
     // Every outcome is a new event, so a repeated tap re-creates its callout and TalkBack announces it again. The
@@ -105,9 +108,9 @@ internal fun AiAgentsContent(
         Unit
     }
     val list = rememberLazyListState()
-    PendingAgentPromptEffect(prompt, list, takePendingPrompt, onLeave, onPromptAction)
+    PendingAgentPromptEffect(prompt, list, agents.count, takePendingPrompt, onLeave, onPromptAction)
     SettingsScaffold(title = stringResource(R.string.ai_agents), onBack = onBack) {
-        SettingsList(state = list) {
+        AgentsFirstList(agents, list) {
             if (npub == null) {
                 item(key = "search.AiAgents.2") {
                     SettingsCallout(

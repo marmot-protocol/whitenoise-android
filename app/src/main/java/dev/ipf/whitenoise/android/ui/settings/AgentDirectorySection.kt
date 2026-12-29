@@ -1,0 +1,216 @@
+package dev.ipf.whitenoise.android.ui.settings
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.LookalikeCandidate
+import dev.ipf.whitenoise.android.state.AgentDirectoryEntry
+import dev.ipf.whitenoise.android.state.AgentReads
+import dev.ipf.whitenoise.android.state.AgentSummary
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.privateContactAvatarSource
+import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
+import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
+import dev.ipf.whitenoise.android.ui.common.WithPicturePermission
+import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
+import dev.ipf.whitenoise.android.ui.common.mayRequest
+import dev.ipf.whitenoise.android.ui.common.rememberPicturesOfPeopleIn
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.flow.first
+
+/** The agents the active account shares chats with, for the top of a settings list; no rows while unknown. */
+@Composable
+internal fun rememberAgentsSection(
+    appState: WhiteNoiseAppState,
+    onOpenAgent: (String) -> Unit,
+): AgentRows {
+    val agents = rememberAgentDirectory(appState).orEmpty()
+    val reads = rememberAgentReads(appState)
+    val pictures = rememberPicturesOfPeopleIn(appState, remember(agents) { agents.flatMap { it.chats }.distinct() })
+    return agentRows(agents) { agent, index ->
+        WithPicturePermission(pictures) {
+            AgentListRow(
+                agent = agent,
+                title = appState.chatMemberTitle(agent.accountIdHex),
+                summary = agentSummary(reads, agent),
+                index = index,
+                count = agents.size,
+                pictureUrl = appState.privateContactAvatarSource(agent.accountIdHex),
+                onClick = { onOpenAgent(agent.accountIdHex) },
+            )
+        }
+    }
+}
+
+/** What the reads say about [agent]; they start with its row and are cancelled when it leaves the screen. */
+@Composable
+private fun agentSummary(
+    reads: AgentReads?,
+    agent: AgentDirectoryEntry,
+): AgentSummary {
+    var summary by remember(reads, agent.accountIdHex) { mutableStateOf(AgentSummary.Unknown) }
+    LaunchedEffect(reads, agent.accountIdHex, agent.chatIds) {
+        if (reads != null) summary = reads.summary(agent)
+    }
+    return summary
+}
+
+/** A titled group with one lazy [row] per agent, or nothing without agents. */
+internal fun agentRows(
+    agents: List<AgentDirectoryEntry>,
+    row: @Composable (AgentDirectoryEntry, Int) -> Unit,
+): AgentRows {
+    if (agents.isEmpty()) return AgentRows()
+    return AgentRows(count = agents.size + 1) {
+        item(key = "agents.title") { SettingsSection(stringResource(R.string.agent_list_title)) }
+        agents.forEachIndexed { index, agent ->
+            item(key = "agents.${agent.accountIdHex}") {
+                ConnectedItem(connected = index < agents.lastIndex) { row(agent, index) }
+            }
+        }
+    }
+}
+
+/** One agent: its picture, name, badge and one line. A name that copies someone the user trusts gets the warning. */
+@Composable
+internal fun AgentListRow(
+    agent: AgentDirectoryEntry,
+    title: String,
+    summary: AgentSummary,
+    index: Int,
+    count: Int,
+    pictureUrl: String?,
+    onClick: () -> Unit,
+) {
+    PersonRow(
+        title = title,
+        subtitle = null,
+        avatarSeed = agent.accountIdHex,
+        avatarUrl = pictureUrl,
+        avatarDomain = AvatarImageLoader.publicProfiles(),
+        allowRemoteAvatarFetch = LocalPicturePermission.current?.mayRequest(agent.accountIdHex) != false,
+        officialAccount = agent.accountIdHex,
+        agentAccount = agent.accountIdHex,
+        index = index,
+        count = count,
+        onClick = onClick,
+        secondaryContent =
+            agentSecondLine(
+                agentRowLine(agent.chats.size, summary),
+                agentLookalikeWarning(agent.accountIdHex, agent.mine),
+            ),
+        modifier = Modifier.testTag("ai_agents.agent.${agent.accountIdHex}"),
+    )
+}
+
+/** A row's second line. It wraps, so large text never hides what the user may do; a [warning] goes below it. */
+internal fun agentSecondLine(
+    text: String?,
+    warning: (@Composable () -> Unit)? = null,
+): (@Composable () -> Unit)? {
+    if (text == null) return warning
+    return {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        warning?.invoke()
+    }
+}
+
+/** The usual lookalike warning. A key the user marked is one they checked, so it is never warned about. */
+@Composable
+internal fun agentLookalikeWarning(
+    accountIdHex: String,
+    mine: Boolean,
+): (@Composable () -> Unit)? {
+    val candidate = LookalikeCandidate(accountIdHex, emptyList()).takeUnless { mine }
+    return lookalikeSecondaryContent(candidate, existing = null)
+}
+
+/** The number of shared chats and, when known, the one thing worth saying about the agent. */
+@Composable
+private fun agentRowLine(
+    chats: Int,
+    summary: AgentSummary,
+): String {
+    val count = pluralStringResource(R.plurals.chat_folder_chat_count, chats, chats)
+    val state =
+        when (summary) {
+            AgentSummary.Offline -> R.string.agent_offline
+            AgentSummary.CanAsk -> R.string.agent_can_reply
+            AgentSummary.ViewOnly -> R.string.agent_view_only
+            AgentSummary.Unknown -> return count
+        }
+    return listOf(count, stringResource(state)).joinToString(" · ")
+}
+
+/** [agents] before the rest of a settings list. */
+@Composable
+internal fun AgentsFirstList(
+    agents: AgentRows,
+    list: LazyListState,
+    content: LazyListScope.() -> Unit,
+) {
+    RevealAgents(list, hasAgents = agents.count > 0)
+    SettingsList(state = list) {
+        agents.items(this)
+        content()
+    }
+}
+
+/**
+ * Agents are worked out after the first frame. The list keeps its first row in place when rows are added before it,
+ * which hides them, so it goes to where it opened: the top, or the saved place after a return or a rotation. A list
+ * that the user moved or that opened at a search result stays where it is.
+ */
+@Composable
+private fun RevealAgents(
+    list: LazyListState,
+    hasAgents: Boolean,
+) {
+    val openedAtResult = LocalSettingsSearchTarget.current?.itemKey != null
+    val opened = remember(list) { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+    var moved by remember(list) { mutableStateOf(false) }
+    LaunchedEffect(list) {
+        snapshotFlow { list.isScrollInProgress }.first { it }
+        moved = true
+    }
+    DisposableEffect(hasAgents) {
+        if (hasAgents && !openedAtResult && !moved) list.requestScrollToItem(opened.first, opened.second)
+        onDispose {}
+    }
+}
+
+/** Takes the list's spacing back below a row that the next row connects to. */
+@Composable
+private fun ConnectedItem(
+    connected: Boolean,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val spacing = if (connected) WhiteNoiseSpacing.Related.roundToPx() else 0
+            layout(placeable.width, (placeable.height - spacing).coerceAtLeast(0)) { placeable.place(0, 0) }
+        },
+    ) { content() }
+}
