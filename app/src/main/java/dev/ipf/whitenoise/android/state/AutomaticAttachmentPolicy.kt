@@ -118,7 +118,7 @@ internal data class AutomaticAttachmentPolicy(
     /**
      * Cover every possible allowed route, even when currently on a hotspot. Narrowing to unmetered
      * there would strand a switch to cellular after process death. The worker rechecks the live route
-     * before demanding bytes and backs off exponentially while a hotspot remains disallowed.
+     * before demanding bytes and schedules a bounded recheck while a hotspot remains disallowed.
      */
     fun networkType(type: MediaAutoDownloadType): NetworkType {
         val roaming = matrix.isEnabled(type, MediaAutoDownloadNetwork.Roaming)

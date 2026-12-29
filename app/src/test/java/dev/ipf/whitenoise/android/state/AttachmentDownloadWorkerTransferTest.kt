@@ -72,6 +72,7 @@ class AttachmentDownloadWorkerTransferTest {
         if (::camera.isInitialized && !camera.get().isDestroyed) camera.stop().destroy()
         AttachmentTransfers.installForTest(null)
         AutomaticAttachmentNetworkWaits.installForTest(null)
+        AutomaticAttachmentNetworkWaits.policyAllows = null
     }
 
     /** The endings recorded so far as outcome labels, in order. */
@@ -202,6 +203,33 @@ class AttachmentDownloadWorkerTransferTest {
                 assertEquals("run $run", Result.retry(), worker(run, request, download).doWork())
             }
             assertFalse(attachmentIntentStore(appContext).hasSpentTransientRetry(request))
+        }
+
+    /** A delayed hotspot receipt has a finite fallback and wakes immediately on the same coarse constraint. */
+    @Test
+    fun meteredHotspotToCellularRearmsTheQueuedImage() =
+        runTest {
+            val manager = WorkManager.getInstance(appContext)
+            val waits = AutomaticAttachmentNetworkWaits.get(appContext)
+            val type = MediaAutoDownloadType.Image
+            val network = NetworkType.NOT_ROAMING
+            AutomaticAttachmentNetworkWaits.policyAllows = { _, _ -> false }
+            AttachmentDownloadWorker.enqueue(appContext, request, networkType = network, type = type)
+            val queued = queuedWork()
+            val held: PerformDurableAttachmentDownload = { _, _, _ ->
+                throw AttachmentAutomaticPolicyDeferredException(type, AutomaticAttachmentHold.Network, network)
+            }
+            assertEquals(Result.success(), worker(8, request, id = queued.id, download = held).doWork())
+            val pending = manager.getWorkInfosByTag(ROUTE_WAIT_TAG).get().single()
+            assertEquals(ROUTE_RECHECK_MINUTES * 60_000L, pending.initialDelayMillis)
+            assertEquals(0, waits.rearmRoutes(manager) { _, _ -> false })
+            assertEquals(1, waits.rearmRoutes(manager) { account, row -> account == request.accountRef && row == type })
+            val resumed = requireNotNull(manager.getWorkInfoById(pending.id).get())
+            assertEquals(network, resumed.constraints.requiredNetworkType)
+            assertEquals(0L, resumed.initialDelayMillis)
+            assertEquals(0, resumed.runAttemptCount)
+            assertFalse(ROUTE_WAIT_TAG in resumed.tags)
+            assertEquals(0, waits.rearmRoutes(manager) { _, _ -> true })
         }
 
     /** A body that is not retained ends the run as failed without leaving a live entry. */
