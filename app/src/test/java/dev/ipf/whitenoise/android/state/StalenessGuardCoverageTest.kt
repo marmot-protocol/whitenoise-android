@@ -153,7 +153,13 @@ class StalenessGuardCoverageTest {
                         "var asked = isCurrentRefresh(owner)",
                         "if (!asked) return\n",
                         "refreshProfileFor(owner, accountIdHex) { isCurrentRefresh(owner) }",
+                        "publishRefresh(accountIdHex, owner, profile)",
+                    ),
+                "AppProfilePresentations.kt:publishRefresh" to
+                    listOf(
+                        "if (!isCurrentRefresh(owner)) return",
                         "if (isCurrentRefresh(owner)) {",
+                        "applyProfilePresentation(",
                     ),
                 "ProfileRefreshOwner.kt:isCurrentRefresh" to
                     listOf("profileCacheLifetime.isCurrent(owner.epoch)", "owner.accountRef == activeAccountRef"),
@@ -163,7 +169,8 @@ class StalenessGuardCoverageTest {
                         "accountNip65Relays(it)",
                         "refreshProfile(accountIdHex, relays)",
                     ),
-                "AppProfilePresentations.kt:requestProfile" to
+                "AppProfilePresentations.kt:requestProfile" to listOf("enqueueProfile(accountIdHex)"),
+                "ProfileRefreshOwner.kt:enqueueProfile" to
                     listOf("refreshOwner(profileCacheLifetime.capture())", "refreshProfile(id, owner)"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
