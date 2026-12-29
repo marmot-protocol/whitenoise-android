@@ -72,7 +72,6 @@ internal fun StickerSheet(
 ) {
     var page by remember { mutableStateOf<StickerSheetPage>(StickerSheetPage.Picker) }
     val back = { page = if (page is StickerSheetPage.Detail) StickerSheetPage.Browser else StickerSheetPage.Picker }
-    BackHandler(enabled = page != StickerSheetPage.Picker, onBack = back)
     val windowHeight = LocalWindowInfo.current.containerSize.height
     val maxHeight = with(LocalDensity.current) { (windowHeight * SHEET_HEIGHT_SHARE).toDp() }
     val library = controller.stickerLibrary
@@ -95,6 +94,8 @@ internal fun StickerSheet(
         sheetState = sheet,
         interactionEnabled = terminal.acceptsInput,
     ) {
+        // Declared inside the sheet because Back goes to the sheet's own window.
+        BackHandler(enabled = page != StickerSheetPage.Picker && terminal.acceptsInput, onBack = back)
         Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag("sticker.sheet")) {
             when (val current = page) {
                 StickerSheetPage.Picker ->
