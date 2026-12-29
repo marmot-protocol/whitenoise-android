@@ -339,7 +339,7 @@ internal fun CollectionTimelineDetails(
                 onSkipChunk = { appState.launchMutation { controller.skipCollectionChunk(operation.id, it) } },
                 onCancel = { appState.launchMutation { controller.cancelCollection(operation.id) } },
                 onResume = { details.resume(operation.id) },
-                onDiscard = { appState.discardCollection(operation.id) },
+                onDiscard = { appState.attachmentCollections.discard(operation.id) },
             ),
     )
 }

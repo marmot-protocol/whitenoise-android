@@ -35,7 +35,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.TimelineReplyDisplay
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_RESIZE_GESTURE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerResizeStripHeight
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -175,7 +178,7 @@ class ComposerAttachmentShelfTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("conversation.composer.attachments").assertHeightIsEqualTo(88.dp)
+        composeRule.onNodeWithTag("conversation.composer.attachments").assertHeightIsEqualTo(80.dp)
         composeRule
             .onNodeWithTag("conversation.composer.attachment.0")
             .assertHeightIsEqualTo(72.dp)
@@ -187,6 +190,37 @@ class ComposerAttachmentShelfTest {
             .onNodeWithContentDescription(context.getString(R.string.media_attachment_remove_named, name))
             .performClick()
         assertEquals(0, removed)
+    }
+
+    @Test
+    fun fileCardStartsJustBelowTheFullResizeStrip() {
+        composeRule.setThemed(darkTheme = true, amoled = true) {
+            Surface(Modifier.width(360.dp)) {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    hasPendingAttachments = true,
+                    attachmentContent = {
+                        ComposerAttachmentShelf(
+                            emptyList(),
+                            listOf(Uri.parse("file:///private/notes.pdf")),
+                            emptyMap(),
+                            onPreview = {},
+                            onRemoveMedia = {},
+                            onRemoveDocument = {},
+                        )
+                    },
+                )
+            }
+        }
+        val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).getUnclippedBoundsInRoot()
+        val strip = composeRule.onNodeWithTag(COMPOSER_RESIZE_GESTURE_TAG).getUnclippedBoundsInRoot()
+        val card = composeRule.onNodeWithTag("conversation.composer.attachment.0").getUnclippedBoundsInRoot()
+        assertEquals(surface.top, strip.top)
+        assertEquals(ComposerResizeStripHeight, strip.bottom - strip.top)
+        assertEquals(strip.bottom, card.top)
     }
 
     @Test
@@ -339,7 +373,7 @@ class ComposerAttachmentShelfTest {
         assertEquals(104 to 72, composerAttachmentCardSize(ComposerAttachmentCardKind.Contact))
         assertEquals(160 to 72, composerAttachmentCardSize(ComposerAttachmentCardKind.File))
         assertEquals(128, composerShelfHeight(hasVisualAttachment = true))
-        assertEquals(88, composerShelfHeight(hasVisualAttachment = false))
+        assertEquals(80, composerShelfHeight(hasVisualAttachment = false))
     }
 
     private fun createLandscapePhoto(fileName: String): File {

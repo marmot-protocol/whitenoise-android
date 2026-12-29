@@ -78,6 +78,21 @@ class RetainedConversationStatesTest {
         assertNotSame(held.messages, states.optimisticMessages(ACCOUNT, "a"))
     }
 
+    /** A delayed collection release wakes a retained chat without restoring an evicted one. */
+    @Test
+    fun lateCollectionReleaseDoesNotEvictAnotherChatsRetainedUploads() {
+        states.projectedMessageIds(ACCOUNT, "closed")
+        val other = fill("other")
+        states.projectedMessageIds(ACCOUNT, "mounted")
+        states.recordRetainedNativeComposerCleanup(ACCOUNT, "closed")
+        states.recordRetainedNativeComposerCleanup(ACCOUNT, "mounted")
+
+        assertEquals(0L, states.nativeComposerCleanupRevision(ACCOUNT, "closed"))
+        assertTrue(states.nativeComposerCleanupRevision(ACCOUNT, "mounted") > 0L)
+        assertFalse(other.sourceReleased)
+        assertSame(other.uploads, states.retainedMediaUploads(ACCOUNT, "other"))
+    }
+
     /** Opening other chats keeps a conversation whose vote is still sending, and releases it afterwards. */
     @Test
     fun runningPollVoteKeepsItsConversationUntilItSettles() =
