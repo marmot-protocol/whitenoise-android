@@ -316,6 +316,47 @@ class AttachmentCollectionFailureRaceTest {
             assertEquals(3, fixture.server.publishes.size)
         }
 
+    /**
+     * An account switch while a file is being prepared pauses the send with that file still marked as in preparation.
+     * A Retry on an earlier failed message is uploading when Resume is tapped: the resumed runner waits for it before
+     * it goes on with the interrupted file.
+     */
+    @Test
+    fun resumeWaitsForARetryBeforeAnInterruptedPreparation() =
+        withServer { fixture ->
+            val second = CompletableDeferred<Unit>()
+            fixture.server.rejects += "note-1.txt"
+            fixture.server.onAttempt = { name -> if (name == "note-2.txt") second.await() }
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("the second file to be uploading") { fixture.server.attempts.size == 2 }
+            val operation = requireNotNull(fixture.operation)
+            val preparing = CollectionChunkState.PREPARING to CollectionItemState.PREPARING
+            val now = fixture.registry.now()
+            // What the account switch leaves behind: the send paused, and the third file claimed for preparation.
+            fixture.registry.update(operation.id) { live ->
+                val third = live.chunks[2].id
+                live.copy(paused = true).withChunkState(third, preparing.first, preparing.second, now)
+            }
+            second.complete(Unit)
+            awaitUntil("the second file to be sent") {
+                fixture.operation?.chunks?.get(1)?.state == CollectionChunkState.ACCEPTED
+            }
+            val first = requireNotNull(fixture.failedMessage(0))
+            val held = CompletableDeferred<Unit>()
+            fixture.server.rejects.clear()
+            fixture.server.onAttempt = { name -> if (name == "note-1.txt") held.await() }
+            launch { fixture.controller.retryFailedSend(first) }
+            awaitUntil("the first file to be uploading again") { fixture.server.attempts.size == 3 }
+            fixture.sender.resumeCollection(operation.id) { CollectionTokenStatus.NOT_ACCEPTED }
+            awaitUntil("the send to be resumed") { fixture.operation?.paused == false }
+            settle()
+            assertEquals("Resume starts no upload beside the retry", 3, fixture.server.attempts.size)
+            held.complete(Unit)
+            awaitUntil("the send to finish") { fixture.operation == null }
+            assertEquals(1, fixture.server.mostInFlight.get())
+            assertEquals(listOf("note-2.txt", "note-1.txt", "note-3.txt"), fixture.server.uploads)
+        }
+
     private companion object {
         const val CAPTION = "Quarterly reports"
         const val SETTLE_ROUNDS = 200

@@ -121,7 +121,8 @@ internal class CollectionSetAside(
     ): Boolean {
         val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
         val uploading = { optimistic.filterValues { it.status == MessageStatus.Pending }.keys.toHashSet() }
-        val starts = chunk.state == CollectionChunkState.PLANNED
+        // A chunk still uploading is only followed. One that waits, or whose preparation was interrupted, starts one.
+        val starts = chunk.state != CollectionChunkState.UPLOADING
         val waits = starts && registry.operations.value[run.operationId].uploadsBeside(chunk.id, uploading())
         if (waits) {
             combine(snapshotFlow(uploading), registry.operations.map { it[run.operationId] }) { keys, operation ->

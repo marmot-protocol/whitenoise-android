@@ -417,13 +417,15 @@ class AttachmentCollectionFailureContinuationCoverageTest {
             val held = CompletableDeferred<Unit>()
             fixture.server.rejects.clear()
             fixture.server.onAttempt = { name -> if (name == "report-02.pdf") held.await() }
-            launch { fixture.controller.retryFailedSend(second) }
+            val firstRetry = launch { fixture.controller.retryFailedSend(second) }
             awaitUntil("the second file to be uploading") { fixture.server.attempts.size == 14 }
             fixture.controller.retryFailedSend(seventh)
             settle()
             assertEquals("the other retry is declined meanwhile", 14, fixture.server.attempts.size)
             held.complete(Unit)
             awaitUntil("the second file to be sent") { fixture.server.publishes.size == 12 }
+            // The count rises inside the publish, before the message settles, and a Retry in that gap is declined.
+            firstRetry.join()
             fixture.controller.retryFailedSend(seventh)
             awaitUntil("the seventh file to be sent") { fixture.server.publishes.size == 13 }
             assertEquals(1, fixture.server.mostInFlight.get())

@@ -53,6 +53,9 @@ internal class FileCollectionFailureFixture(
             val files = generatedFiles(run.session.root, PDF_COUNT)
             val port = run.session.blobPort
             recovery.mountConversation(run)
+            // The runner keeps one media server for every journey it runs, so only uploads from here on count.
+            val completed = { HeldAttachmentCancellationProbe.ledger(port).count { it.getString("kind") == COMPLETE } }
+            val completedBefore = completed()
             HeldAttachmentCancellationProbe.control(port, "/__reject-files/2,7")
             val operation = send(run, files)
             rule.waitUntil(SEND_TIMEOUT_MS) { operation()?.phase == CollectionOperationPhase.BLOCKED }
@@ -70,8 +73,7 @@ internal class FileCollectionFailureFixture(
             rule.waitUntil(SEND_TIMEOUT_MS) { operation() == null }
             rule.onNodeWithText(summary).assertDoesNotExist()
             assertReceived(run, files.map { it.name })
-            val ledger = HeldAttachmentCancellationProbe.ledger(port)
-            assertEquals("no file is uploaded twice", files.size, ledger.count { it.getString("kind") == COMPLETE })
+            assertEquals("no file is uploaded twice", files.size, completed() - completedBefore)
         }
 
     /**
