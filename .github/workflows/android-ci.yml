@@ -1263,6 +1263,14 @@ jobs:
       matrix:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.ci_mode == 'legacy-pr' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
+      # Reserve 5 minutes at the end of the job budget for diagnostics (30s), cleanup (35s), and upload (3m).
+      - name: Reserve compile job deadline
+        shell: bash
+        env:
+          JOB_BUDGET_MINUTES: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 51 || 37 }}
+        run: |
+          python3 -c 'import os, time; print("JOB_DEADLINE_MONOTONIC=" + str(time.monotonic() + int(os.environ["JOB_BUDGET_MINUTES"]) * 60))' >> "$GITHUB_ENV"
+
       - name: Checkout
         id: checkout
         continue-on-error: true
@@ -1325,7 +1333,7 @@ jobs:
       # heap within the runner's memory budget. The warmed JVM also compiles
       # androidTest before the Robolectric shards start.
       - name: Compile main and test source sets
-        # Keep the full 25-minute compile budget after setup/cache restore, with 3 minutes of step headroom for thread dumps and cleanup.
+        # Keep up to 25 minutes after setup while clamping to JOB_DEADLINE_MONOTONIC so diagnostics and upload survive.
         timeout-minutes: 28
         run: |
           tasks=(
@@ -1343,7 +1351,7 @@ jobs:
               -exec touch -a -t 200001010000 {} +
           fi
           touch "$RUNNER_TEMP/compile-started"
-          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import time; print(time.monotonic() + 25 * 60)')"
+          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import os, time; print(min(time.monotonic() + 25 * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"])))')"
           export UNIT_TEST_DEADLINE_MONOTONIC
           # Most compiles finish sooner. The ones that time out are still in main Kotlin here.
           export SLOW_BUILD_RECORD_AFTER_SECONDS=900
@@ -1478,6 +1486,14 @@ jobs:
       matrix:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
+      # Reserve 5 minutes at the end of the job budget for diagnostics (30s), cleanup (35s), and upload (3m).
+      - name: Reserve lint job deadline
+        shell: bash
+        env:
+          JOB_BUDGET_MINUTES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 97 || 57 }}
+        run: |
+          python3 -c 'import os, time; print("JOB_DEADLINE_MONOTONIC=" + str(time.monotonic() + int(os.environ["JOB_BUDGET_MINUTES"]) * 60))' >> "$GITHUB_ENV"
+
       - name: Checkout
         id: checkout
         continue-on-error: true
@@ -1543,7 +1559,7 @@ jobs:
       # lint tasks, switch to G1GC with a 10 GiB heap and 512 MiB CodeCache, and keep cold-cache
       # Kotlin compilation in-process so no 4 GiB Kotlin daemon coexists on the 16 GiB runner.
       - name: Android lint
-        # Keep the full lint budget after bounded checkout/setup, with 3 minutes of step headroom for thread dumps and cleanup.
+        # Keep up to the lint step budget after bounded checkout/setup while clamping to JOB_DEADLINE_MONOTONIC so diagnostics and upload survive.
         timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 88 || 48 }}
         env:
           LINT_TEST_SOURCES: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -1553,7 +1569,7 @@ jobs:
           if [[ "$LINT_TEST_SOURCES" != true ]]; then
             lint_scope+=(-Pwhitenoise.lintMainSourcesOnly=true)
           fi
-          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import os, time; print(time.monotonic() + int(os.environ["LINT_BUDGET_MINUTES"]) * 60)')"
+          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import os, time; print(min(time.monotonic() + int(os.environ["LINT_BUDGET_MINUTES"]) * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"])))')"
           export UNIT_TEST_DEADLINE_MONOTONIC
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
             ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" \
@@ -1630,6 +1646,12 @@ jobs:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
         shard: [0, 1, 2, 3, 4, 5]
     steps:
+      # Reserve 5 minutes at the end of the job budget for diagnostics (30s), cleanup (35s), and upload (3m).
+      - name: Reserve unit-test job deadline
+        shell: bash
+        run: |
+          python3 -c 'import time; print("JOB_DEADLINE_MONOTONIC=" + str(time.monotonic() + 43 * 60))' >> "$GITHUB_ENV"
+
       # Depth 2 keeps the PR merge's base parent, which the precheck diffs against.
       - name: Checkout
         id: checkout
@@ -1724,14 +1746,14 @@ jobs:
       # run's summary stays the coverage evidence: the whole-class run would also compare a
       # golden whose method the registry lacks.
       - name: Unit tests
-        # Keep the full 27-minute test budget after bounded checkout/setup, with 3 minutes of step headroom for thread dumps and cleanup.
+        # Keep up to 27 minutes after bounded checkout/setup while clamping to JOB_DEADLINE_MONOTONIC so diagnostics and upload survive.
         timeout-minutes: 30
         id: unit_tests
         env:
           CI_PRECHECK: ${{ needs.changes.outputs.precheck }}
           PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
         run: |
-          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import time; print(time.monotonic() + 27 * 60)')"
+          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import os, time; print(min(time.monotonic() + 27 * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"])))')"
           export UNIT_TEST_DEADLINE_MONOTONIC
           extra_tasks=()
           test_filters=()

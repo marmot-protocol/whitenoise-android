@@ -468,13 +468,17 @@ class AndroidCiGateTest(unittest.TestCase):
                 self.assertNotIn('-Pwhitenoise.ktlintChangedFilesFile=', res.stdout, config_path)
 
     def test_unit_deadline_reserves_early_failure_artifact_upload(self):
-        """Unit tests start their 27-minute deadline inside the step with outer headroom for checkout retry."""
+        """Unit tests clamp their 27m step budget against the 43m job deadline so upload always gets 5m."""
         self.assertIn('timeout-minutes: 48', self.tests_job)
-        self.assertNotIn('Reserve unit-test diagnostics and upload time', self.tests_job)
+        anchor = self.named_step(self.tests_job, 'Reserve unit-test job deadline')
+        self.assertIn('JOB_DEADLINE_MONOTONIC=', anchor)
+        self.assertIn('time.monotonic() + 43 * 60', anchor)
+        self.assertLess(self.tests_job.index('      - name: Reserve unit-test job deadline'),
+                        self.tests_job.index('      - name: Checkout'))
         unit = self.named_step(self.tests_job, 'Unit tests')
         self.assertIn('timeout-minutes: 30', unit)
         self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', unit)
-        self.assertIn('time.monotonic() + 27 * 60', unit)
+        self.assertIn('min(time.monotonic() + 27 * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"]))', unit)
         self.assertLess(unit.index('UNIT_TEST_DEADLINE_MONOTONIC='),
                         unit.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', unit)
@@ -493,16 +497,24 @@ class AndroidCiGateTest(unittest.TestCase):
                         self.tests_job.index('      - name: Upload reports'))
 
     def test_lint_deadline_leaves_diagnostics_before_each_event_timeout(self):
-        """Nightly test-source lint gets its own budget; every lint starts its deadline inside the step."""
+        """Lint clamps its step budget against the pre-checkout job deadline so reports always survive."""
         nightly = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
         header = self.static_analysis.split('    steps:', 1)[0]
         self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 102 || 62 }}}}', header)
-        self.assertNotIn('Reserve lint diagnostics and upload time', self.static_analysis)
+        anchor = self.named_step(self.static_analysis, 'Reserve lint job deadline')
+        self.assertIn(f'JOB_BUDGET_MINUTES: ${{{{ {nightly} && 97 || 57 }}}}', anchor)
+        self.assertIn('JOB_DEADLINE_MONOTONIC=', anchor)
+        self.assertLess(self.static_analysis.index('      - name: Reserve lint job deadline'),
+                        self.static_analysis.index('      - name: Checkout'))
         lint = self.named_step(self.static_analysis, 'Android lint')
         self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 88 || 48 }}}}', lint)
         self.assertIn(f'LINT_TEST_SOURCES: ${{{{ {nightly[1:-1]} }}}}', lint)
         self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 85 || 45 }}}}', lint)
         self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', lint)
+        self.assertIn(
+            'min(time.monotonic() + int(os.environ["LINT_BUDGET_MINUTES"]) * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"]))',
+            lint,
+        )
         self.assertLess(lint.index('UNIT_TEST_DEADLINE_MONOTONIC='),
                         lint.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', lint)
@@ -518,16 +530,84 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('app/build/reports/', upload)
 
     def test_compile_deadline_reserves_early_failure_artifact_upload(self):
-        """Test-source compilation starts its full 25-minute deadline inside the compile step with outer headroom."""
-        self.assertNotIn('Reserve compile diagnostics and upload time', self.compile_tests)
+        """Test-source compilation clamps its 25-minute budget against the job deadline so reports survive."""
         self.assertIn("needs.changes.outputs.full_matrix != 'true' && 56 || 42", self.compile_tests)
+        anchor = self.named_step(self.compile_tests, 'Reserve compile job deadline')
+        self.assertIn("JOB_BUDGET_MINUTES: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 51 || 37 }}", anchor)
+        self.assertIn('JOB_DEADLINE_MONOTONIC=', anchor)
+        self.assertLess(self.compile_tests.index('      - name: Reserve compile job deadline'),
+                        self.compile_tests.index('      - name: Checkout'))
+        step = self.named_step(self.compile_tests, 'Compile main and test source sets')
+        self.assertIn('timeout-minutes: 28', step)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', step)
+        self.assertIn('min(time.monotonic() + 25 * 60, float(os.environ["JOB_DEADLINE_MONOTONIC"]))', step)
+        self.assertLess(step.index('UNIT_TEST_DEADLINE_MONOTONIC='),
+                        step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
+        # Without this export the supervisor never records a slow compile.
+        self.assertIn('export SLOW_BUILD_RECORD_AFTER_SECONDS=900', step)
+        self.assertLess(step.index('export SLOW_BUILD_RECORD_AFTER_SECONDS='),
+                        step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
+        self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', step)
+        self.assertIn('-I scripts/compile-task-timings.init.gradle', step)
+        init_script = (ROOT / 'scripts/compile-task-timings.init.gradle').read_text()
+        self.assertIn('app/build/reports/unit-test-diagnostics/task-timings.jsonl', init_script)
+        self.assertIn('gradle.taskGraph.beforeTask', init_script)
+        self.assertIn('gradle.taskGraph.afterTask', init_script)
+        self.assertIn('state.skipped', init_script)
+        self.assertIn('--profile', step)
+        self.assertIn('--no-daemon', step)
+        self.assertNotIn('continue-on-error', step)
+        upload = self.named_step(self.compile_tests, 'Upload reports')
+        self.assertIn('        if: failure()\n', upload)
+        self.assertIn('timeout-minutes: 3', upload)
+        self.assertIn('app/build/reports/', upload)
+        self.assertIn('build/reports/profile/', upload)
+        self.assertLess(self.compile_tests.index('      - name: Compile main and test source sets'),
+                        self.compile_tests.index('      - name: Upload reports'))
+        profiles = self.named_step(self.compile_tests, 'Upload Gradle timing reports')
+        self.assertIn('        if: always()\n', profiles)
+        self.assertIn('build/reports/profile/', profiles)
+
+    def test_delayed_setup_clamps_gradle_deadlines_to_preserve_report_upload(self):
+        """Delayed checkout/setup clamps unit, lint, and compile deadlines to leave 5m for diagnostics and upload."""
+        cases = (
+            (self.tests_job, 'Unit tests', 48 * 60, 43 * 60, 27 * 60, 20.5 * 60, {}),
+            (self.static_analysis, 'Android lint', 62 * 60, 57 * 60, 45 * 60, 16.5 * 60, {'LINT_BUDGET_MINUTES': '45'}),
+            (self.static_analysis, 'Android lint', 102 * 60, 97 * 60, 85 * 60, 16.5 * 60, {'LINT_BUDGET_MINUTES': '85'}),
+            (self.compile_tests, 'Compile main and test source sets', 42 * 60, 37 * 60, 25 * 60, 15 * 60, {}),
+        )
+        for job_block, step_name, job_timeout_s, job_budget_s, step_budget_s, delayed_setup_s, extra_env in cases:
+            step = self.named_step(job_block, step_name)
+            line = next(
+                l.strip() for l in step.splitlines()
+                if l.strip().startswith('UNIT_TEST_DEADLINE_MONOTONIC=')
+            )
+            # Execute the real workflow expression for both normal (60s) and delayed setup.
+            for setup_s, expect_clamped in ((60.0, False), (delayed_setup_s, True)):
+                now = time.monotonic()
+                job_start = now - setup_s
+                job_deadline = job_start + job_budget_s
+                res = subprocess.run(
+                    ['bash', '-euo', 'pipefail', '-c', f'{line}; printf "%s" "$UNIT_TEST_DEADLINE_MONOTONIC"'],
+                    env={**os.environ, **extra_env, 'JOB_DEADLINE_MONOTONIC': str(job_deadline)},
+                    capture_output=True, text=True, check=True, timeout=10,
+                )
+                effective = float(res.stdout)
+                job_end = job_start + job_timeout_s
+                remaining_for_upload = job_end - effective
+                # At least 300s (5m) must survive for supervisor diagnostics (30s) + cleanup (35s) + upload (3m).
+                self.assertGreaterEqual(remaining_for_upload, 299.0, (step_name, setup_s))
+                if expect_clamped:
+                    self.assertAlmostEqual(effective, job_deadline, delta=2.0, msg=(step_name, setup_s))
+                else:
+                    self.assertAlmostEqual(effective, now + step_budget_s, delta=5.0, msg=(step_name, setup_s))
 
     def test_checkouts_bound_fetch_time_and_retry_cleanly(self):
         """Every Android CI checkout bounds fetch stalls to 5 minutes and retries once on a clean workspace."""
         jobs_section = self.workflow.split('\njobs:\n', 1)[1]
         job_names = re.findall(r'^  ([a-z][a-z-]*):\n', jobs_section, re.MULTILINE)
         checked_jobs = []
-        cleanup_script = None
+        cleanup_scripts = set()
         for job_name in job_names:
             job = self.job_block(self.workflow, job_name)
             if 'actions/checkout@' not in job:
@@ -562,8 +642,11 @@ class AndroidCiGateTest(unittest.TestCase):
             )
             self.assertEqual(retry_tail, first_tail, job_name)
             self.assertIn('persist-credentials: false', first_tail, job_name)
-            cleanup_script = textwrap.dedent(clean.split('        run: |\n', 1)[1])
+            cleanup_scripts.add(textwrap.dedent(clean.split('        run: |\n', 1)[1]))
         self.assertEqual(len(checked_jobs), 10)
+        # Every checkout job must share the exact same cleanup script before we test it once.
+        self.assertEqual(len(cleanup_scripts), 1, 'All checkout jobs must use identical cleanup commands')
+        cleanup_script = next(iter(cleanup_scripts))
         # Execute the real cleanup step on a workspace with .git/index.lock and read-only paths.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -577,39 +660,9 @@ class AndroidCiGateTest(unittest.TestCase):
             locked_file.chmod(0o444)
             locked_dir.chmod(0o555)
             res = subprocess.run(['bash', '-euo', 'pipefail', '-c', cleanup_script],
-                                 cwd=root, capture_output=True, text=True, check=False)
+                                 cwd=root, capture_output=True, text=True, check=False, timeout=10)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(list(root.iterdir()), [])
-        step = self.named_step(self.compile_tests, 'Compile main and test source sets')
-        self.assertIn('timeout-minutes: 28', step)
-        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', step)
-        self.assertIn('time.monotonic() + 25 * 60', step)
-        self.assertLess(step.index('UNIT_TEST_DEADLINE_MONOTONIC='),
-                        step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
-        # Without this export the supervisor never records a slow compile.
-        self.assertIn('export SLOW_BUILD_RECORD_AFTER_SECONDS=900', step)
-        self.assertLess(step.index('export SLOW_BUILD_RECORD_AFTER_SECONDS='),
-                        step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
-        self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', step)
-        self.assertIn('-I scripts/compile-task-timings.init.gradle', step)
-        init_script = (ROOT / 'scripts/compile-task-timings.init.gradle').read_text()
-        self.assertIn('app/build/reports/unit-test-diagnostics/task-timings.jsonl', init_script)
-        self.assertIn('gradle.taskGraph.beforeTask', init_script)
-        self.assertIn('gradle.taskGraph.afterTask', init_script)
-        self.assertIn('state.skipped', init_script)
-        self.assertIn('--profile', step)
-        self.assertIn('--no-daemon', step)
-        self.assertNotIn('continue-on-error', step)
-        upload = self.named_step(self.compile_tests, 'Upload reports')
-        self.assertIn('        if: failure()\n', upload)
-        self.assertIn('timeout-minutes: 3', upload)
-        self.assertIn('app/build/reports/', upload)
-        self.assertIn('build/reports/profile/', upload)
-        self.assertLess(self.compile_tests.index('      - name: Compile main and test source sets'),
-                        self.compile_tests.index('      - name: Upload reports'))
-        profiles = self.named_step(self.compile_tests, 'Upload Gradle timing reports')
-        self.assertIn('        if: always()\n', profiles)
-        self.assertIn('build/reports/profile/', profiles)
 
     def test_full_unit_suite_verifies_goldens_and_is_reused_by_coverage(self):
         """Coverage merges every shard's report instead of rerunning the suite."""
@@ -1776,11 +1829,12 @@ class AndroidCiGateTest(unittest.TestCase):
                 **os.environ,
                 'RUNNER_TEMP': directory,
                 'GRADLE_USER_HOME': str(gradle_home),
+                'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 60),
             }
             env.pop('UNIT_TEST_DEADLINE_MONOTONIC', None)
             result = subprocess.run(
                 ['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
-                cwd=directory, capture_output=True, text=True, env=env,
+                cwd=directory, capture_output=True, text=True, env=env, timeout=30,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
@@ -1983,12 +2037,12 @@ class AndroidCiGateTest(unittest.TestCase):
             runner_temp = Path(directory) / 'runner-temp'
             runner_temp.mkdir()
             result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
-                cwd=directory, capture_output=True, text=True,
+                cwd=directory, capture_output=True, text=True, timeout=30,
                 env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
                      'GRADLE_USER_HOME': str(Path(directory) / 'gradle-home'),
+                     'JOB_DEADLINE_MONOTONIC': str(time.monotonic() + 60),
                      'ORG_GRADLE_PROJECT_ciTestShard': shard, 'ORG_GRADLE_PROJECT_ciTestShardCount': '6',
-                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp),
-                     'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 5)})
+                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp)})
             if summaries is not None:
                 summaries.append((Path(directory) / summary).read_text().splitlines())
         self.assertEqual(result.returncode, 0, result.stderr)
