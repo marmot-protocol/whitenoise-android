@@ -5,9 +5,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.DeviceGroupMoveStateFfi
+import dev.ipf.marmotkit.DeviceGroupMoveViewFfi
 import dev.ipf.marmotkit.DeviceLinkEndReasonFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import kotlinx.coroutines.delay
 
@@ -154,18 +157,51 @@ internal class DeviceLinkAttemptHistory(
     }
 }
 
+/** Classifies [DeviceLinkSnapshotFfi] for process-owned post-link maintenance wakes. */
+internal fun DeviceLinkSnapshotFfi.postLinkSignal(linkedAtMs: Long? = null): PostLinkLinkSignal {
+    val inProgress = newDevice.isInProgressLink()
+    val directActive =
+        chatProgress.any { it.isJoiningChats() } ||
+            newDevice is NewDeviceLinkStateFfi.WaitingForOtherDevice ||
+            newDevice is NewDeviceLinkStateFfi.Joining ||
+            moves.any { it.isPendingDeviceGroupMove() }
+    val awaitingInventory =
+        !directActive &&
+            newDevice is NewDeviceLinkStateFfi.Linked &&
+            chatProgress.none { it.onNewDevice }
+    return PostLinkLinkSignal(
+        active = directActive,
+        inProgressLink = inProgress,
+        linkedAwaitingInventory = awaitingInventory,
+        linkedAtMs = linkedAtMs.takeIf { awaitingInventory },
+    )
+}
+
+/** Whether [NewDeviceLinkStateFfi] is an active linking attempt before reaching Linked or Ended. */
+private fun NewDeviceLinkStateFfi?.isInProgressLink(): Boolean {
+    val settled = this is NewDeviceLinkStateFfi.Linked || this is NewDeviceLinkStateFfi.Ended
+    return this != null && !settled
+}
+
+/** Whether [DeviceGroupMoveViewFfi] is waiting for Welcome or joining the destination device group. */
+private fun DeviceGroupMoveViewFfi.isPendingDeviceGroupMove(): Boolean {
+    val waiting = state == DeviceGroupMoveStateFfi.WAITING_FOR_WELCOME
+    return waiting || state == DeviceGroupMoveStateFfi.JOINING
+}
+
 /** Records terminal prompts and refreshes the paired link and import signals while the shell is stopped. */
 internal suspend fun WhiteNoiseAppState.refreshMissedDeviceLinkAttempts(accountRef: String) {
     val watchedAccount = accounts.firstOrNull { it.label == accountRef && signInAlertsApply(it) }
     if (!linkedDevicesAvailable() || watchedAccount == null) return
     val generation = runtimeGeneration
-    val reportWork = maintenanceLifecycle.postLinkRead(accountRef)
+    val reportWork = maintenanceLifecycle.postLinkSignalRead(accountRef)
     val snapshot = readDeviceLinkAttemptsWithRetry(accountRef, generation)
     val receiving = if (reportWork != null && generation == runtimeGeneration) readPostLinkHistory(accountRef) else null
     val watched = accounts.filter(::signInAlertsApply)
     val stillWatched = watched.any { it.label == accountRef && it.accountIdHex == watchedAccount.accountIdHex }
     if (generation == runtimeGeneration && stillWatched) {
-        reportWork?.invoke(snapshot?.chatProgress?.any { it.isJoiningChats() }, receiving)
+        val linkedAtMs = deviceLinkRequests.linkedAwaitingCount[accountRef]
+        reportWork?.invoke(snapshot?.postLinkSignal(linkedAtMs), receiving)
         if (snapshot != null) {
             deviceLinkRequests.attempts?.observe(
                 mapOf(accountRef to snapshot),
