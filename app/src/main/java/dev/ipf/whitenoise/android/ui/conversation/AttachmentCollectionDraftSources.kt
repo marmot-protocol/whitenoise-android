@@ -49,9 +49,10 @@ internal fun WhiteNoiseAppState.discardReconciledComposerCollection(paused: Atta
  */
 internal suspend fun WhiteNoiseAppState.finishCollectionDraftCleanup(operationId: String) {
     val registry = attachmentCollections
-    val operation = registry.operations.value[operationId]
-    if (operation == null || !operation.needsStoredDraftCleanup || deferRestoredTaggedCaptionCleanup(operation)) return
-    val recorded = registry.updateDurably(operationId) { it } ?: return
+    val recorded =
+        registry.updateDurably(operationId, waitForCancellation = true) { operation ->
+            operation.takeIf { it.needsStoredDraftCleanup && !deferRestoredTaggedCaptionCleanup(it) }
+        } ?: return
     val accepted = recorded.pendingDraftFiles
     val caption = recorded.pendingSentCaption
     var captionCleared = false

@@ -345,53 +345,77 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
     /** A token that could not be written is withdrawn before upload and the panel can retry after repair. */
     @Test
     fun panelRetriesAfterFailedTokenWriteWithNoBubble() =
-        lifecycle { fixture ->
-            val (uri, attachment) = document(0)
-            val planned = PlannedCollectionItem("first", CollectionItemKind.DOCUMENT, 64L)
-            val now = fixture.registry.now()
-            val operation =
-                AttachmentCollectionOperation(
-                    id = "unwritable-token",
-                    accountRef = requireNotNull(fixture.controller.boundAccountRef),
-                    groupIdHex = fixture.controller.group.groupIdHex,
-                    items = listOf(CollectionItem(planned.id, uri.toString(), planned.kind)),
-                    chunks = planAttachmentChunks("unwritable-token", listOf(planned)),
-                    createdAtMs = now,
-                    updatedAtMs = now,
-                )
-            assertTrue(fixture.registry.start(operation))
-            val journal = fixture.journalFiles.single()
-            // Atomic writes use this temporary path. A directory there refuses writes regardless of Unix uid.
-            val blockedWrite = File(journal.parentFile, "${journal.name}.tmp")
-            assertTrue(blockedWrite.mkdir())
-            val run =
-                CollectionRun(
-                    operation.id,
-                    operation.accountRef,
-                    operation.groupIdHex,
-                    fixture.state.mediaUploadSessionEpoch(),
-                    caption = null,
-                    preparedDocuments = mapOf(uri to attachment),
-                )
-            val sender = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
-            try {
-                awaitUntil("journal failure and withdrawal") {
-                    fixture.operation?.phase == CollectionOperationPhase.BLOCKED
-                }
-                assertTrue(fixture.controller.optimisticMessages.isEmpty())
-                assertTrue(fixture.calls.uploads.isEmpty())
-                val failed = requireNotNull(fixture.operation?.nextChunk)
-                assertNull(failed.clientToken)
-                assertTrue(blockedWrite.delete())
-                fixture.controller.retryCollectionChunk(operation.id, failed.id)
-                awaitUntil("retry finished") { fixture.operation == null }
-                assertEquals(listOf(listOf(attachment.fileName)), fixture.calls.uploads)
-                assertEquals(1, fixture.calls.publishes.size)
-            } finally {
-                blockedWrite.delete()
-                sender.cancel()
-            }
+        afterFailedTokenWrite { fixture, operation, blockedWrite, attachment ->
+            val failed = requireNotNull(fixture.operation?.nextChunk)
+            assertTrue(blockedWrite.delete())
+            fixture.controller.retryCollectionChunk(operation.id, failed.id)
+            awaitUntil("retry finished") { fixture.operation == null }
+            assertEquals(listOf(listOf(attachment.fileName)), fixture.calls.uploads)
+            assertEquals(1, fixture.calls.publishes.size)
         }
+
+    /** A terminal Cancel needs only to remove its record when no upload token or accepted draft work remains. */
+    @Test
+    fun panelCancelsWithoutWritingAfterFailedTokenWrite() =
+        afterFailedTokenWrite { fixture, operation, blockedWrite, _ ->
+            fixture.controller.cancelCollection(operation.id)
+            awaitUntil("terminal cancellation") { fixture.operation == null }
+            assertTrue(blockedWrite.isDirectory)
+            assertTrue(fixture.journalFiles.isEmpty())
+            assertTrue(fixture.calls.uploads.isEmpty())
+            assertTrue(fixture.calls.publishes.isEmpty())
+        }
+
+    /** Fails a real journal write while the first chunk is recording its token. */
+    private fun afterFailedTokenWrite(
+        exercise: suspend TestScope.(
+            fixture: Fixture,
+            operation: AttachmentCollectionOperation,
+            blockedWrite: File,
+            attachment: PendingAttachment,
+        ) -> Unit,
+    ) = lifecycle { fixture ->
+        val (uri, attachment) = document(0)
+        val planned = PlannedCollectionItem("first", CollectionItemKind.DOCUMENT, 64L)
+        val now = fixture.registry.now()
+        val operation =
+            AttachmentCollectionOperation(
+                id = "unwritable-token",
+                accountRef = requireNotNull(fixture.controller.boundAccountRef),
+                groupIdHex = fixture.controller.group.groupIdHex,
+                items = listOf(CollectionItem(planned.id, uri.toString(), planned.kind)),
+                chunks = planAttachmentChunks("unwritable-token", listOf(planned)),
+                createdAtMs = now,
+                updatedAtMs = now,
+            )
+        assertTrue(fixture.registry.start(operation))
+        val journal = fixture.journalFiles.single()
+        // Atomic writes use this temporary path. A directory there refuses writes regardless of Unix uid.
+        val blockedWrite = File(journal.parentFile, "${journal.name}.tmp")
+        assertTrue(blockedWrite.mkdir())
+        val run =
+            CollectionRun(
+                operation.id,
+                operation.accountRef,
+                operation.groupIdHex,
+                fixture.state.mediaUploadSessionEpoch(),
+                caption = null,
+                preparedDocuments = mapOf(uri to attachment),
+            )
+        val sender = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+        try {
+            awaitUntil("journal failure and withdrawal") {
+                fixture.operation?.phase == CollectionOperationPhase.BLOCKED
+            }
+            assertTrue(fixture.controller.optimisticMessages.isEmpty())
+            assertTrue(fixture.calls.uploads.isEmpty())
+            assertNull(requireNotNull(fixture.operation?.nextChunk).clientToken)
+            exercise(fixture, operation, blockedWrite, attachment)
+        } finally {
+            blockedWrite.delete()
+            sender.cancel()
+        }
+    }
 
     /** Skipping a failed chunk names its items skipped and lets the later chunks go. */
     @Test

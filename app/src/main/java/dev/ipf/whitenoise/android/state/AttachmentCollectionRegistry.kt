@@ -98,15 +98,22 @@ internal class AttachmentCollectionRegistry(
             ?.operation
 
     /**
-     * Like [update], but waits until the journal holds the result: null when the operation is gone or the
-     * journal could not record it. A chunk token must be on disk before its upload begins. Memory has already
-     * advanced when the write fails, so the caller corrects it.
+     * Like [update], but waits until the journal holds the result. A chunk token must be on disk before its upload
+     * begins. Memory has already advanced when the write fails, so the caller corrects it. [waitForCancellation]
+     * orders the transition after a pending Cancel when it cannot be superseded, as for accepted draft cleanup.
+     * Returns null if the operation is gone, the transform declines it, or the journal fails.
      */
     suspend fun updateDurably(
         operationId: String,
-        transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
+        waitForCancellation: Boolean = false,
+        transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation?,
     ): AttachmentCollectionOperation? {
-        val transition = synchronized(lock) { apply(operationId, transform) } ?: return null
+        val transition =
+            if (waitForCancellation) {
+                cancellations.afterRecording(operationId) { apply(operationId, transform) }
+            } else {
+                synchronized(lock) { apply(operationId, transform) }
+            } ?: return null
         val (next, effect) = transition
         return next.takeIf { withContext(Dispatchers.IO) { effect.get() } }
     }
@@ -114,11 +121,11 @@ internal class AttachmentCollectionRegistry(
     /** Applies one transition in memory and queues its journal effect; the caller holds [lock]. */
     private fun apply(
         operationId: String,
-        transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
+        transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation?,
     ): AppliedTransition? {
         val before = state.value[operationId] ?: return null
-        val next = transform(before)
-        val remainsRegistered = next.phase != CollectionOperationPhase.FINISHED || next.needsStoredDraftCleanup
+        val next = transform(before) ?: return null
+        val remainsRegistered = next.needsJournalRecord
         val released = releasedStoredOriginals(before, next, remainsRegistered)
         val superseded = cancellations.supersededWrite(operationId)
         val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released, superseded)

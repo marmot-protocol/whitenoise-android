@@ -154,3 +154,34 @@ number of `upload_complete` events in the Blossom server's `ledger.sqlite3`
 before and after `read`. It should stay at two. Remove the two mappings created
 above with `adb -s "$serial" reverse --remove tcp:55141` and `adb -s "$serial"
 reverse --remove tcp:55142`, then stop the fixture servers.
+
+## Cold attachment collection cancellation fixture
+
+This two-phase Android instrumentation check verifies cold cancellation of
+attachment collections across a force-stop. Install the exact candidate's
+[isolated app and test APKs](../../tools/attachment-fixture/README.md#exact-arm64-app-and-test-apks)
+in place on the authorized test device. Use a single session UUID for both
+phases and force-stop only the isolated fixture app between phases.
+
+```sh
+serial=YOUR_TEST_DEVICE_SERIAL
+fixture_app=dev.ipf.whitenoise.android.medialatency
+fixture_case='dev.ipf.whitenoise.android.ui.conversation.ConversationCollectionColdCancelDeviceTest#cancelledCollectionStaysStoppedAcrossProcessRestart'
+session=$(python3 -c 'import uuid; print(uuid.uuid4())')
+
+cold_cancel() {
+    adb -s "$serial" shell am instrument -w -r \
+        -e class "$fixture_case" -e coldCancelPhase "$1" \
+        -e fixtureRestartSession "$session" \
+        "${fixture_app}.test/androidx.test.runner.AndroidJUnitRunner"
+}
+
+cold_cancel prepare
+# Confirm the named test ran and passed before force-stopping the fixture.
+adb -s "$serial" shell am force-stop "$fixture_app"
+cold_cancel read
+```
+
+Both phases must execute the named test and pass without a skip. The read
+phase verifies a different process ID, preserves the accepted files and
+checks that confirmed non-acceptance and Resume settle the cancelled chunks.

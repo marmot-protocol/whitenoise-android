@@ -13,9 +13,13 @@ internal suspend fun ConversationController.retryFailedMediaSend(
     key: String,
     current: TimelineMessage,
 ) {
+    val registry = appState.attachmentCollections
+    val mediaTempId = current.record.messageIdHex
+    val collectionChunk = current.presentationId.startsWith(COLLECTION_CHUNK_PRESENTATION_PREFIX)
+    if (!registry.canSendChunk(account, group.groupIdHex, mediaTempId, requireOwner = collectionChunk)) return
+    if (optimisticMessages[key] !== current || !mediaUploadSessionStillCurrent(account)) return
     if (recoverCollectionRetry(account, key, current)) return
     val mediaOrder = retriedTimelineOrder(current.timelineOrder) { nextOptimisticTimelineOrder() }
-    val mediaTempId = current.record.messageIdHex
     optimisticMessages[key] =
         current.copy(
             status = MessageStatus.Pending,
@@ -72,7 +76,10 @@ private suspend fun ConversationController.recoverCollectionRetry(
             registry.update(operation.id) { current ->
                 val chunk =
                     current.nextChunk?.takeIf {
-                        !current.cleanupOnly && !current.cancelRequested && it.clientToken == token
+                        !current.cleanupOnly &&
+                            !current.cancelRequested &&
+                            it.clientToken == token &&
+                            !registry.cancellations.isRecording(operation.id)
                     }
                 when {
                     chunk == null -> current

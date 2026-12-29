@@ -8,12 +8,15 @@ import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.conversation.withTokenStatuses
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.json.JSONObject
@@ -31,6 +34,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -112,7 +116,9 @@ class AttachmentCollectionColdCancelCoverageTest {
                 val account = requireNotNull(controller.boundAccountRef)
                 val group = controller.group.groupIdHex
                 val now = System.currentTimeMillis()
-                val before = partlyAcceptedCollection(account, group, now)
+                val queued = seedCollectionChunk(controller)
+                val original = partlyAcceptedCollection(account, group, now)
+                val before = original.withChunkToken(original.chunks[1].id, queued.tempId, now)
                 val journal = AttachmentCollectionJournal(state.appContext.noBackupFilesDir)
                 val registry = state.attachmentCollections
                 assertTrue(journal.write(before.cancelUnaccepted(now)))
@@ -121,10 +127,28 @@ class AttachmentCollectionColdCancelCoverageTest {
                 }
                 val restored = registry.operations.value.getValue(before.id)
                 assertEquals(CollectionOperationPhase.PAUSED, restored.phase)
-                assertEquals(IN_FLIGHT, restored.nextChunk?.clientToken)
+                assertEquals(queued.tempId, restored.nextChunk?.clientToken)
                 assertEquals(CollectionChunkState.ACCEPTED, restored.chunks[0].state)
                 val sender =
                     ConversationMediaSender(state, controller, state.appContext, fileBackedLimits = { null }) {}
+                var probes = 0
+                sender.resumeCollection(before.id) {
+                    probes += 1
+                    CollectionTokenStatus.NOT_ACCEPTED
+                }
+                awaitUntil("resume releases its claim") {
+                    claimCollectionResume(before.id).also { if (it) releaseCollectionResume(before.id) }
+                }
+                assertEquals(0, probes)
+                assertEquals(CollectionOperationPhase.PAUSED, registry.operations.value[before.id]?.phase)
+                assertEquals(
+                    queued.tempId,
+                    registry.operations.value[before.id]
+                        ?.nextChunk
+                        ?.clientToken,
+                )
+                assertEquals(MessageStatus.Pending, controller.optimisticMessages[queued.key]?.status)
+                controller.optimisticMessages.remove(queued.key)
                 sender.resumeCollection(before.id) { CollectionTokenStatus.NOT_ACCEPTED }
                 awaitUntil("cancelled collection settles") { before.id !in registry.operations.value }
                 assertFalse(triedToSend.get())
@@ -183,6 +207,156 @@ class AttachmentCollectionColdCancelCoverageTest {
                 Dispatchers.resetMain()
             }
         }
+
+    /** A successful Cancel intercepts an upload that finishes before its first native send. */
+    @Test
+    fun uploadFinishedDuringCancelWaitsBeforeFirstAdmission() = uploadFinishingDuringCancel(cancelCanCommit = true)
+
+    /** The same upload can finish when the pending cancellation cannot reach disk. */
+    @Test
+    fun failedCancelLetsTheSameUploadAdmit() = uploadFinishingDuringCancel(cancelCanCommit = false)
+
+    /** Holds a real journal write while the previously started upload returns its references. */
+    private fun uploadFinishingDuringCancel(cancelCanCommit: Boolean) =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val uploaded = CompletableDeferred<Unit>()
+            val finishUpload = CompletableDeferred<Unit>()
+            val admissions = AtomicInteger()
+            val controller =
+                collectionLifecycleController(state, upload = {
+                    uploaded.complete(Unit)
+                    finishUpload.await()
+                }, publish = { admissions.incrementAndGet() })
+            try {
+                controller.retryMembers()
+                val queued = seedCollectionChunk(controller)
+                val operation = trackedChunk(state, controller, queued, CollectionChunkState.UPLOADING)
+                val blockedWrite = if (cancelCanCommit) null else blockCollectionWrite(state, operation)
+                val sending = async(start = CoroutineStart.UNDISPATCHED) { controller.uploadQueued(queued) }
+                try {
+                    uploaded.await()
+                    val cancellation =
+                        withBlockedCollectionJournal(folder.newFolder(), operation) {
+                            val cancel =
+                                async(start = CoroutineStart.UNDISPATCHED) {
+                                    controller.cancelCollection(operation.id)
+                                }
+                            finishUpload.complete(Unit)
+                            runCurrent()
+                            assertFalse(cancel.isCompleted)
+                            assertEquals(0, admissions.get())
+                            cancel
+                        }
+                    cancellation.await()
+                    sending.await()
+                    assertEquals(if (cancelCanCommit) 0 else 1, admissions.get())
+                    val expected = if (cancelCanCommit) null else AppText.Resource(R.string.share_import_storage)
+                    assertEquals(expected, state.toast?.detail)
+                } finally {
+                    blockedWrite?.delete()
+                    sending.cancel()
+                }
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** The failed bubble's direct Retry waits for Cancel and leaves the original failed upload unsubmitted. */
+    @Test
+    fun bubbleRetryCannotRestartAChunkDuringPendingCancel() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val uploadAttempts = AtomicInteger()
+            val admissions = AtomicInteger()
+            val controller =
+                collectionLifecycleController(state, upload = {
+                    if (uploadAttempts.incrementAndGet() == 1) error("first upload fails")
+                }, publish = { admissions.incrementAndGet() })
+            try {
+                controller.retryMembers()
+                val queued = seedCollectionChunk(controller)
+                val operation = trackedChunk(state, controller, queued, CollectionChunkState.FAILED)
+                controller.uploadQueued(queued)
+                val failed = controller.optimisticMessages.getValue(queued.key)
+                assertEquals(MessageStatus.Failed, failed.status)
+
+                val cancellations =
+                    withBlockedCollectionJournal(folder.newFolder(), operation) {
+                        val cancel =
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                controller.cancelCollection(operation.id)
+                            }
+                        val retries =
+                            List(2) {
+                                async(start = CoroutineStart.UNDISPATCHED) {
+                                    controller.retryFailedSend(failed)
+                                }
+                            }
+                        runCurrent()
+                        assertEquals(MessageStatus.Failed, controller.optimisticMessages[queued.key]?.status)
+                        assertEquals(1, uploadAttempts.get())
+                        listOf(cancel) + retries
+                    }
+                cancellations.forEach { it.await() }
+                assertEquals(1, uploadAttempts.get())
+                assertEquals(0, admissions.get())
+                assertNull(controller.optimisticMessages[queued.key])
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Uses the controller's real optimistic row and retained media payload. */
+    private suspend fun seedCollectionChunk(controller: ConversationController): ConversationController.QueuedAttachmentSend {
+        val pick = PendingAttachment(byteArrayOf(7), "image/jpeg", "a.jpg")
+        val presentation = "$COLLECTION_CHUNK_PRESENTATION_PREFIX$OPERATION:1"
+        val candidate = controller.queueAttachments(listOf(pick), caption = null, presentationId = presentation)
+        val queued = requireNotNull(candidate)
+        val retained = requireNotNull(controller.retainedMediaUploads.get(queued.key))
+        retained.draftHandling = RetainedDraftHandling.COLLECTION_CHUNK
+        return queued
+    }
+
+    /** Names the queued row in the partially accepted operation's durable token slot. */
+    private fun trackedChunk(
+        state: WhiteNoiseAppState,
+        controller: ConversationController,
+        queued: ConversationController.QueuedAttachmentSend,
+        chunkState: CollectionChunkState,
+    ): AttachmentCollectionOperation {
+        val now = state.attachmentCollections.now()
+        val operation = partlyAcceptedCollection(queued.account, controller.group.groupIdHex, now)
+        val chunkId = operation.chunks[1].id
+        val itemState =
+            if (chunkState == CollectionChunkState.FAILED) {
+                CollectionItemState.FAILED
+            } else {
+                CollectionItemState.UPLOADING
+            }
+        val tracked =
+            operation
+                .withChunkToken(chunkId, queued.tempId, now)
+                .withChunkState(chunkId, chunkState, itemState, now)
+        assertTrue(state.attachmentCollections.start(tracked))
+        return tracked
+    }
+
+    /** Refuses temp-file writes without removing the operation's last valid journal entry. */
+    private fun blockCollectionWrite(
+        state: WhiteNoiseAppState,
+        operation: AttachmentCollectionOperation,
+    ): File {
+        val record =
+            File(state.appContext.noBackupFilesDir, "attachment_collections")
+                .walkTopDown()
+                .single { it.name == "${journalHash(operation.id)}.json" }
+        return File(record.parentFile, "${record.name}.tmp").also { assertTrue(it.mkdir()) }
+    }
 
     /** A later queued journal snapshot cannot restore a collection after Cancel commits. */
     @Test
@@ -272,3 +446,36 @@ class AttachmentCollectionColdCancelCoverageTest {
         const val RESOLVED_MS = 4L
     }
 }
+
+/** Places one unrelated real journal read ahead of [block]'s asynchronous writes on the process-wide queue. */
+internal suspend fun <T> withBlockedCollectionJournal(
+    directory: File,
+    operation: AttachmentCollectionOperation,
+    block: suspend () -> T,
+): T =
+    coroutineScope {
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val journal =
+            AttachmentCollectionJournal(
+                directory,
+                clock = { operation.updatedAtMs },
+                readFileBytes = {
+                    entered.complete(Unit)
+                    check(release.await(10, TimeUnit.SECONDS))
+                    it.readBytes()
+                },
+            )
+        assertTrue(journal.write(operation))
+        val blocker =
+            async(Dispatchers.IO) {
+                AttachmentCollectionRegistry(journal).journaledFor(operation.accountRef, operation.groupIdHex)
+            }
+        try {
+            entered.await()
+            block()
+        } finally {
+            release.countDown()
+            blocker.await()
+        }
+    }

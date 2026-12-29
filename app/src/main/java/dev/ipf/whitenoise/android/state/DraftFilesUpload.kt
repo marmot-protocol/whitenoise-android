@@ -183,6 +183,9 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     } else {
                         null
                     }
+                if (retained.draftHandling == RetainedDraftHandling.COLLECTION_CHUNK) {
+                    admission.beforeCollectionAdmission()
+                }
                 sendPreparedMediaWithClientToken(
                     account,
                     group,
@@ -250,11 +253,12 @@ private fun MarmotInterface.exactInlineDraftRevision(
     }
 }
 
-/** The token, selected revision and text ownership of an admitted send. */
+/** The token, selected revision and ownership checks of a send about to be admitted. */
 internal data class DraftFilesAdmission(
     val consuming: MessageDraftRevisionFfi?,
     val token: String,
     val ownsCaption: () -> Boolean = { false },
+    val beforeCollectionAdmission: suspend () -> Unit = {},
 )
 
 /**

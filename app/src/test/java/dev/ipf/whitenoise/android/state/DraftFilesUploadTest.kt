@@ -20,9 +20,12 @@ import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.media.pdf.pdfFixture
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
+import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
 import dev.ipf.whitenoise.android.ui.conversation.finishCollectionDraftCleanup
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.profile.personTestGroup
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -736,6 +739,76 @@ class StoredDraftAcceptanceTest {
                 assertNull(cleaned.sentCaption)
             } finally {
                 registry.discard("album")
+                awaitAttachmentCollectionJournal()
+                app.mutationsScope.cancel()
+            }
+        }
+
+    /** A last chunk accepted during Cancel immediately removes its original and caption from the live draft. */
+    @Test
+    fun acceptedChunkCleansItsDraftAfterPendingCancel() =
+        runBlocking {
+            val group = personTestGroup("group", "Team", members = null).group
+            val file = draftAttachment("accepted-original")
+            val engine = DraftUploadEngine(content("album caption", file))
+            val app = acceptanceAppState(engine)
+            val controller = ConversationController(app, initialGroup = group)
+            val registry = app.attachmentCollections
+            val now = registry.now()
+            val item =
+                CollectionItem(
+                    "item",
+                    "content://fixture/item",
+                    CollectionItemKind.DOCUMENT,
+                    CollectionItemState.UPLOADING,
+                    CollectionStoredDraft(file.id, 900L, file.mediaType),
+                )
+            val chunk = CollectionChunk("c0", 0, listOf(item.id), true, "caption-token", CollectionChunkState.UPLOADING)
+            val operation =
+                AttachmentCollectionOperation(
+                    id = "album-cancel",
+                    accountRef = "acct",
+                    groupIdHex = group.groupIdHex,
+                    items = listOf(item),
+                    chunks = listOf(chunk),
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                )
+            try {
+                assertTrue(registry.start(operation))
+                val retained =
+                    RetainedMediaUpload(emptyList(), "album caption").apply {
+                        draftHandling = RetainedDraftHandling.COLLECTION_CHUNK
+                        draftSendClearToken = app.captureDraftForSend("acct", group.groupIdHex)
+                    }
+                controller.admitRetainedMedia("acct", emptyList(), retained, "caption-token")
+                val (cancel, cleanup) =
+                    withBlockedCollectionJournal(verificationFiles.newFolder(), operation) {
+                        val cancelling =
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                controller.cancelCollection(operation.id)
+                            }
+                        registry.update(operation.id) {
+                            it.withChunkState(
+                                chunk.id,
+                                CollectionChunkState.ACCEPTED,
+                                CollectionItemState.PUBLISHED,
+                                registry.now(),
+                            )
+                        }
+                        val cleaning =
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                app.finishCollectionDraftCleanup(operation.id)
+                            }
+                        assertEquals(content("album caption", file), engine.current)
+                        cancelling to cleaning
+                    }
+                cancel.await()
+                cleanup.await()
+                assertNull(engine.current)
+                assertNull(registry.operations.value[operation.id])
+            } finally {
+                registry.discard(operation.id)
                 awaitAttachmentCollectionJournal()
                 app.mutationsScope.cancel()
             }

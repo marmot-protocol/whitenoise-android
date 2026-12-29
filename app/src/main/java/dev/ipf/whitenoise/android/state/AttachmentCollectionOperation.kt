@@ -12,6 +12,9 @@ internal const val ATTACHMENT_COLLECTION_MAX_ITEMS = 100
  */
 internal const val ATTACHMENT_CHUNK_MAX_ITEMS = 10
 
+/** Prefix shared by a collection chunk's pending row and its failed Retry action. */
+internal const val COLLECTION_CHUNK_PRESENTATION_PREFIX = "collection:"
+
 /** Whether an occurrence came from the visual album or the document shelf; documents travel one per message. */
 internal enum class CollectionItemKind {
     MEDIA,
@@ -249,7 +252,7 @@ internal data class AttachmentCollectionOperation(
                 ?.joinToString(" ") { "@$it" }
 
     /** The timeline row identity of [chunk], keyed on its plan position so a replan keeps the row. */
-    fun presentationId(chunk: CollectionChunk): String = "collection:$id:${chunk.index}"
+    fun presentationId(chunk: CollectionChunk): String = "$COLLECTION_CHUNK_PRESENTATION_PREFIX$id:${chunk.index}"
 
     /** Every item the operation started with; it never shrinks, so progress cannot run backwards. */
     val total: Int
@@ -290,6 +293,10 @@ internal data class AttachmentCollectionOperation(
     /** Some accepted originals, or the accepted caption, have not yet been removed from their native draft. */
     val needsStoredDraftCleanup: Boolean
         get() = pendingDraftFiles.isNotEmpty() || pendingSentCaption != null
+
+    /** Finished collections with no draft cleanup are durably recorded by removing their journal entry. */
+    val needsJournalRecord: Boolean
+        get() = phase != CollectionOperationPhase.FINISHED || needsStoredDraftCleanup
 
     /** A chunk MDK might still own must remain probeable while it can account for a native draft attachment. */
     private val hasUnresolvedDraftToken: Boolean

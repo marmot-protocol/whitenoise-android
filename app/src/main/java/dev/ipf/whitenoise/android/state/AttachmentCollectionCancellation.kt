@@ -13,6 +13,26 @@ internal data class RecordedCollectionCancellation(
     val after: AttachmentCollectionOperation,
 )
 
+/** True when a collection-owned token can start a retry or be submitted to MDK. */
+internal suspend fun AttachmentCollectionRegistry.canSendChunk(
+    account: String,
+    group: String,
+    token: String,
+    requireOwner: Boolean = false,
+): Boolean {
+    val operation =
+        operations.value.values.firstOrNull {
+            !it.cleanupOnly &&
+                it.accountRef == account &&
+                it.groupIdHex == group &&
+                it.chunks.any { chunk -> chunk.clientToken == token }
+        } ?: return !requireOwner
+    return cancellations.afterRecording(operation.id) {
+        val live = operations.value[operation.id]
+        live != null && !live.cancelRequested && live.nextChunk?.clientToken == token
+    }
+}
+
 /** Orders cancellation with the registry's existing journal effects without doing disk I/O under its lock. */
 internal class AttachmentCollectionCancellations(
     private val lock: Any,
@@ -41,10 +61,21 @@ internal class AttachmentCollectionCancellations(
     }
 
     /** New send and retry work must wait for an in-progress Cancel before checking its current owner. */
-    suspend fun awaitRecording(operationId: String) {
-        val effect = synchronized(lock) { pending[operationId]?.effect } ?: return
-        withContext(Dispatchers.IO) { effect.get() }
+    suspend fun awaitRecording(operationId: String) = afterRecording(operationId) {}
+
+    /** Checks or changes live ownership while no Cancel can supersede the action; [action] must not do IO. */
+    suspend fun <T> afterRecording(
+        operationId: String,
+        action: () -> T,
+    ): T {
+        while (true) {
+            val effect = synchronized(lock) { pending[operationId]?.effect ?: return action() }
+            withContext(Dispatchers.IO) { effect.get() }
+        }
     }
+
+    /** Guards a synchronous retry transition after it has acquired the group commit lock. */
+    fun isRecording(operationId: String): Boolean = synchronized(lock) { operationId in pending }
 
     /** Captures the only Cancel that can make an already queued snapshot stale. The caller holds the registry lock. */
     fun supersededWrite(operationId: String): () -> Boolean {
@@ -58,7 +89,15 @@ internal class AttachmentCollectionCancellations(
         attempt: Attempt,
     ): Result<RecordedCollectionCancellation?> {
         val snapshot = synchronized(lock) { current(operationId)?.cancelUnaccepted(now()) }
-        val saved = snapshot != null && runCatching { journal.write(snapshot) }.getOrDefault(false)
+        val saved =
+            snapshot != null &&
+                runCatching {
+                    if (snapshot.needsJournalRecord) {
+                        journal.write(snapshot)
+                    } else {
+                        journal.delete(snapshot.accountRef, snapshot.groupIdHex, snapshot.id)
+                    }
+                }.getOrDefault(false)
         return synchronized(lock) {
             pending.remove(operationId)
             val before = current(operationId) ?: return@synchronized Result.success(null)

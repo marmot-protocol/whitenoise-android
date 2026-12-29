@@ -111,7 +111,10 @@ private suspend fun ConversationController.admitMediaWithDraftRecovery(
             .marmotIo(MarmotTraceSection.MEDIA_SEND) {
                 val ownsCaption = { ownsDraftCaption(retained) }
                 val consuming = retained.draftUploadRevision.takeIf { ownsCaption() }
-                val admission = DraftFilesAdmission(consuming, token, ownsCaption)
+                val admission =
+                    DraftFilesAdmission(consuming, token, ownsCaption) {
+                        requireCollectionChunkMayAdmit(account, token)
+                    }
                 publishRetainedMedia(account, group.groupIdHex, references, retained, admission)
             }.also {
                 when {
