@@ -79,7 +79,11 @@ internal fun AgentOverviewLayout(
     }
 }
 
-/** Every agent's section in the chat's account; several agents share a top chip switcher instead of stacking. */
+/**
+ * Every agent's section in the chat's account; several agents share a top chip switcher instead of stacking. An agent
+ * that works while its session cannot be read has a chip too, so its Stop stays within reach. A shown agent that is
+ * blocked or leaves is gone at once and leaves no section until the person picks another chip.
+ */
 @Composable
 @Suppress("LongParameterList")
 internal fun AgentOverviews(
@@ -90,38 +94,32 @@ internal fun AgentOverviews(
     onOpenActivity: () -> Unit,
     selectedAgentHex: String? = null,
     onSelectAgent: (String) -> Unit = {},
-    displayedAgentHex: String? = null,
-    onDisplayedAgent: (String?) -> Unit = {},
-    pinned: Boolean = false,
     onRetry: () -> Unit = {},
 ) {
     val account = controller.conversationAccountRef
     val canRename = !controller.isDm && controller.canEditGroupSettings
-    val selection = resolveAgentOverviewSelection(overviews, selectedAgentHex, displayedAgentHex, pinned)
-    val unavailableHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
-    if (selection is AgentOverviewSelection.Overview) {
-        val displayedHex = selection.agentPubkeyHex
-        if (!displayedHex.equals(selectedAgentHex, ignoreCase = true)) SideEffect { onSelectAgent(displayedHex) }
-        if (!displayedHex.equals(displayedAgentHex, ignoreCase = true)) SideEffect { onDisplayedAgent(displayedHex) }
-    } else if (displayedAgentHex != null) {
-        SideEffect { onDisplayedAgent(null) }
-    }
+    val turns = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty()
+    val working = workingWithoutOverview(turns, overviews)
+    val selection = controller.agentOverviewSelection(overviews, selectedAgentHex, working)
+    if (selectedAgentHex == null && selection != null) SideEffect { onSelectAgent(selection.agentPubkeyHex) }
+    val unavailable =
+        (working + listOfNotNull((selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex))
+            .distinctBy { it.lowercase() }
     AgentOverviewLayout(onOpenActivity) {
         val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
         val pictureOf: (String) -> String? = { conversationSenderAvatarUrl(it, controller, appState) }
         val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }
         val storedPictures =
-            rememberAgentAvatarPictures(overviews, unavailableHex, controller, appState, AgentOverviewAvatarSize)
-        if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
-            val hex = selection?.agentPubkeyHex
-            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailableHex, allowFetchOf) {
+            rememberAgentAvatarPictures(overviews, unavailable, controller, appState, AgentOverviewAvatarSize)
+        val hex = selection?.agentPubkeyHex
+        // Without a shown agent even a single chip is a choice to make.
+        if (overviews.size + unavailable.size > (if (hex == null) 0 else 1)) {
+            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailable, allowFetchOf) {
                 storedPictures[it]
             }
         }
         val selectedAvatar = selection?.agentPubkeyHex?.let(storedPictures::get)
-        val turns = rememberWorkingAgentTurns(controller, appState)
         val stop = selection?.agentPubkeyHex?.let { hex -> rememberAgentStop(turns, hex, controller, appState) }
-        val allowedStop = stop.takeUnless { readOnly }
         when (selection) {
             is AgentOverviewSelection.Overview -> {
                 val overview = selection.overview
@@ -130,14 +128,14 @@ internal fun AgentOverviews(
                 val people =
                     AgentOverviewPeople(viewer, nameOf(hex), pictureOf(hex), allowFetchOf(hex), selectedAvatar, nameOf)
                 val rename = groupRenameFor(overview, controller, appState, canRename, readOnly)
-                key(hex) { AgentLoadedOverview(overview, people, allowedStop, rename, controller, appState, readOnly) }
+                key(hex) { AgentLoadedOverview(overview, people, stop, rename, controller, appState, readOnly) }
             }
             is AgentOverviewSelection.Unavailable -> {
                 val hex = selection.agentPubkeyHex
                 val picture = pictureOf(hex)
                 val allowFetch = allowFetchOf(hex)
                 val name = nameOf(hex)
-                AgentOverviewUnavailableSection(hex, name, picture, allowFetch, selectedAvatar, allowedStop, onRetry)
+                AgentOverviewUnavailableSection(hex, name, picture, allowFetch, selectedAvatar, stop, onRetry)
             }
             null -> Unit
         }
@@ -145,8 +143,8 @@ internal fun AgentOverviews(
 }
 
 /**
- * Shown when Agent details opened for an agent that has no active session item, or that left. A turn it still works on
- * keeps its [stop].
+ * Shown when Agent details opened for an agent of the chat that has no active session item, or whose session cannot be
+ * read. A turn it still works on keeps its [stop].
  * [onRetry] reads the chat's agents again; the switcher above and the sheet's Close are the other ways out.
  */
 @Composable
@@ -170,7 +168,7 @@ internal fun AgentOverviewUnavailableSection(
             agentPictureUrl,
             allowRemoteAvatarFetch,
             agentPicture,
-            status = R.string.agent_overview_no_session_status,
+            status = if (stop == null) R.string.agent_overview_no_session_status else AgentStatus.Working.label,
             stop = stop,
         )
         Text(
@@ -325,6 +323,7 @@ private fun AgentOverviewHeader(
     ) {
         AgentIdentityWithStop(
             agentPubkeyHex = overview.agentPubkeyHex,
+            status = overview.status.label,
             stop = stop,
             avatar = {
                 Avatar(
@@ -337,15 +336,12 @@ private fun AgentOverviewHeader(
                     allowRemoteFetch = people.allowRemoteAvatarFetch,
                 )
             },
-        ) {
+        ) { status ->
             EmojiLabel(text = people.agentName, style = MaterialTheme.typography.titleMedium)
             harnessLabel(overview.session.harness, body.harnessVersion, body.label)?.let { harness ->
                 Text(harness, style = MaterialTheme.typography.bodyMedium, color = muted)
             }
-            Text(
-                stop?.stopStatusText() ?: stringResource(overview.status.label),
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Text(status, style = MaterialTheme.typography.labelLarge)
         }
         body.title?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
         body.rights?.let { rights ->

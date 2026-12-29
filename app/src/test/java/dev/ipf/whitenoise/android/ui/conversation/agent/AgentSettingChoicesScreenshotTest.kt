@@ -21,7 +21,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -34,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -163,6 +167,27 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         assertEquals(listOf("every_message"), chosen)
     }
 
+    /** Two exact ids that differ only at their end are both whole in the list, also with double font size. */
+    @Test fun idsThatDifferAtTheEndStayWhole() {
+        val prefix = "openrouter/anthropic/claude-opus-4-6-extended-thinking-preview-with-a-long-context-window"
+        val ids = listOf("$prefix-20260101", "$prefix-20260201")
+        val model = AgentSessionSetting("model", "Model", ids.first(), ids)
+        val chosen = mutableListOf<String>()
+        render(fontScale = 2f) { AgentSelectorOptionsContent("Atlas", model, onBack = {}, onChoose = { chosen += it }) }
+        for (id in ids) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule
+                .onNodeWithText(id, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals("$id is cut off", id.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+            assertFalse("$id is cut off", layout.didOverflowHeight)
+        }
+        capture("selector_long_ids")
+        composeRule.onNodeWithText(ids.last()).performScrollTo().performClick()
+        assertEquals(listOf(ids.last()), chosen)
+    }
+
     /** A folder the send step refuses is still there to correct when the row reopens, until the setting changes. */
     @Test fun typedFolderSurvivesARefusedApply() {
         var folder by mutableStateOf(AgentSessionSetting("cwd", "Folder", "/old", options = emptyList()))
@@ -281,10 +306,11 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
     private fun render(
         dark: Boolean = false,
         rtl: Boolean = false,
+        fontScale: Float = if (rtl) 1.3f else 1f,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = dark, rtl = rtl, fontScale = if (rtl) 1.3f else 1f) {
+            ShotsTheme(darkTheme = dark, amoled = dark, rtl = rtl, fontScale = fontScale) {
                 Surface {
                     Box(Modifier.padding(16.dp).testTag("choices")) { content() }
                 }

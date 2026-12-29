@@ -57,7 +57,8 @@ internal fun mergeAgentTurns(
 
 /**
  * The turns of agents working now, most recent first, from the chat's loaded timeline and the latest turn of each of
- * the chat's agents, which can sit outside that window.
+ * the chat's agents, which can sit outside that window. A blocked agent has none, nor has one outside the verified
+ * roster: it can leave before it reports the end of its turn, which then stays open in the loaded rows.
  */
 @Composable
 internal fun rememberWorkingAgentTurns(
@@ -78,7 +79,9 @@ internal fun rememberWorkingAgentTurns(
                 val reads = sessions.reads
                 val stamp = agentRowStamp(controller.agentTimeline.rows)
                 val current = reads.filterValues { it.stamp == stamp }.keys
+                val roster = controller.verifiedAgentRoster()
                 mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current)
+                    .filter { roster == null || it.agentPubkeyHex.lowercase() in roster }
                     .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }
         }.value

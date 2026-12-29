@@ -26,15 +26,15 @@ internal fun rememberAgentAvatarPicture(
         rememberConversationSenderAvatarPicture(pubkeyHex, controller, appState, allowRemoteFetch, size)
     }
 
-/** [rememberAgentAvatarPicture] for every overview's agent and [unavailableHex], one picture per agent. */
+/** [rememberAgentAvatarPicture] for every overview's agent and the [unavailable] ones, one picture per agent. */
 @Composable
 internal fun rememberAgentAvatarPictures(
     overviews: List<AgentOverview>,
-    unavailableHex: String?,
+    unavailable: List<String>,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     size: Dp,
 ): Map<String, ImageBitmap?> =
-    (overviews.map { it.agentPubkeyHex } + listOfNotNull(unavailableHex))
+    (overviews.map { it.agentPubkeyHex } + unavailable)
         .distinct()
         .associateWith { rememberAgentAvatarPicture(it, controller, appState, size) }

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import android.content.Context
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
@@ -10,12 +11,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -161,6 +164,71 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
         assertEquals(before, places())
     }
 
+    /**
+     * With double font size the lowest of several working agents goes through every step of a Stop and ends its turn.
+     * Its line needs more or less room each time, and no button or row of the open menu moves on the screen.
+     */
+    @Test fun everyStepOfTheLowestStopMovesNothingLargeText() = assertStepsMoveNothing(rtl = false)
+
+    /** The same, right to left. */
+    @Test fun everyStepOfTheLowestStopMovesNothingLargeTextRtl() = assertStepsMoveNothing(rtl = true)
+
+    /** The only agent's menu keeps its width, so Stop stays in place while its line changes from short to long. */
+    @Test fun theOnlyAgentsStopStaysInPlaceWhileItsLineChanges() {
+        var entries by mutableStateOf(listOf(codex()))
+        open({ entries }, onTarget = {})
+        val places = { listOf(stopTag(CODEX), AGENT_SELECTOR_TARGET_ROW_TAG, AGENT_SELECTOR_MENU_TAG).map(::onScreen) }
+        val before = places()
+        for ((step, entry) in steps(codex()).filter { it.second.stop != null }) {
+            entries = listOf(entry)
+            composeRule.waitForIdle()
+            assertEquals(step, before, places())
+        }
+    }
+
+    /** An agent that starts working while the list is open waits for the next opening, so it moves no other row. */
+    @Test fun aJoiningAgentWaitsForTheNextOpening() {
+        var entries by mutableStateOf(listOf(codex(), claude()))
+        open({ entries }, onTarget = {})
+        val places = { listOf(stopTag(CODEX), stopTag(CLAUDE), rowTag(CODEX), rowTag(CLAUDE)).map(::onScreen) }
+        val before = places()
+        entries = listOf(gemini(), codex(), claude())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(rowTag(GEMINI)).assertDoesNotExist()
+        assertEquals(before, places())
+
+        repeat(2) {
+            composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag(rowTag(GEMINI)).assertExists()
+    }
+
+    /** An agent that is blocked or leaves would let the rows above it slide down, so the menu closes. */
+    @Test fun anAgentLeavingClosesTheMenu() {
+        var entries by mutableStateOf(listOf(codex(), claude()))
+        open({ entries }, onTarget = {})
+        entries = listOf(codex())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithTag(stopTag(CODEX)).assertExists()
+    }
+
+    /** A setting waiting for the agent's answer keeps its row, disabled, so the answer moves no button. */
+    @Test fun aSettingRequestMovesNothing() {
+        val waiting = codex().copy(settings = codex().settings.map { it.copy(enabled = false, waits = true) })
+        var entries by mutableStateOf(listOf(waiting))
+        open({ entries }, onTarget = {})
+        composeRule.onNodeWithText("Model").assertIsNotEnabled()
+        val places = { listOf(stopTag(CODEX), AGENT_SELECTOR_TARGET_ROW_TAG).map(::onScreen) }
+        val before = places()
+        entries = listOf(codex())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Model").assertIsEnabled()
+        assertEquals(before, places())
+    }
+
     /** With double font size the name, the model and its version stay whole beside the buttons of a row and a page. */
     @Test fun largeTextKeepsTheWholeModelName() = assertModelNamesWhole(rtl = false)
 
@@ -188,6 +256,38 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
                     context.getString(R.string.agent_turn_stopping),
                 ),
             )
+    }
+
+    private fun assertStepsMoveNothing(rtl: Boolean) {
+        var entries by mutableStateOf(listOf(codex(), claude(), gemini()))
+        open({ entries }, onTarget = {}, fontScale = 2f, rtl = rtl)
+        val agents = listOf(CODEX, CLAUDE, GEMINI)
+        val mentions = agents.map { "$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.$it" }
+        val tags = agents.map(::rowTag) + mentions + listOf(stopTag(CODEX), stopTag(CLAUDE))
+        val before = tags.associateWith(::onScreen)
+        val stop = onScreen(stopTag(GEMINI))
+        for ((step, entry) in steps(gemini())) {
+            entries = listOf(codex(), claude(), entry)
+            composeRule.waitForIdle()
+            assertEquals(step, before, tags.associateWith(::onScreen))
+            if (entry.stop != null) assertEquals(step, stop, onScreen(stopTag(GEMINI)))
+        }
+    }
+
+    /** What [working] shows while its turn is stopped, tried again and ended, and what other states it can be in. */
+    private fun steps(working: AgentSelectorEntry): List<Pair<String, AgentSelectorEntry>> {
+        val stop = checkNotNull(working.stop)
+        return listOf(
+            // First straight from working, before a taller line could have made room already.
+            "turn ended" to working.idle(),
+            "working" to working,
+            "stopping" to working.copy(stop = stop.copy(status = AgentRequestStatus.AwaitingAgent)),
+            "no response" to working.copy(stop = stop.copy(noResponse = true)),
+            "ready" to working.idle(),
+            "waiting for the viewer" to working.copy(status = AgentStatus.WaitingForYou, stop = null),
+            "waiting" to working.copy(status = AgentStatus.Waiting, stop = null),
+            "working again" to working,
+        )
     }
 
     private fun assertAStartingTurnMovesNothing(
@@ -248,6 +348,15 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
     private fun rowBounds(hex: String): Rect = bounds(rowTag(hex))
 
     private fun mentionBounds(hex: String): Rect = bounds("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.$hex")
+
+    private fun stopTag(hex: String) = "$AGENT_MENU_STOP_TAG_PREFIX.$hex"
+
+    /** Where [tag] is on the screen: its place in the menu's window, and where that window is now. */
+    private fun onScreen(tag: String): Rect {
+        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+        val window = (node.root as ViewRootForTest).view.rootView.layoutParams as WindowManager.LayoutParams
+        return node.boundsInRoot.translate(window.x.toFloat(), window.y.toFloat())
+    }
 
     private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
@@ -324,6 +433,11 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
         noResponse: Boolean = false,
     ) = working(CLAUDE, "Claude Code", AgentLab.Anthropic, "claude-opus-4-6", status, noResponse)
 
+    private fun gemini(): AgentSelectorEntry {
+        val idle = AgentRequestStatus.Idle
+        return working(GEMINI, "Gemini", AgentLab.Google, "gemini-3-pro", idle, noResponse = false)
+    }
+
     private fun working(
         hex: String,
         name: String,
@@ -358,5 +472,6 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
         const val TAG = "agent-menu-stop"
         val CODEX = "a1".repeat(32)
         val CLAUDE = "b2".repeat(32)
+        val GEMINI = "d4".repeat(32)
     }
 }

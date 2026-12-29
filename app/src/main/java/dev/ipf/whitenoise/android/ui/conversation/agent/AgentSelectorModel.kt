@@ -58,20 +58,25 @@ internal data class AgentSelectorEntry(
 
     /**
      * The composer popup's quick settings: Model and Reasoning effort when the viewer may change them, in the session's
-     * order. Every other setting, and a read-only Model or effort, stays in Agent details.
+     * order. One that only [waits][AgentSelectorSetting.waits] keeps its row, so no button moves when a request ends.
+     * Every other setting, and a read-only Model or effort, stays in Agent details.
      */
     val quickSettings: List<AgentSelectorSetting>
-        get() = settings.filter { it.opensOptions && it.setting.id in AGENT_QUICK_SETTING_IDS }
+        get() = settings.filter { (it.opensOptions || it.waits) && it.setting.id in AGENT_QUICK_SETTING_IDS }
 }
 
 /** The settings the composer's agent menu offers directly: the model and its reasoning effort. */
 private val AGENT_QUICK_SETTING_IDS = setOf(AGENT_MODEL_SETTING_ID, "effort")
 
-/** A session setting in the menu; [enabled] says whether the viewer may change it now. */
+/**
+ * A session setting in the menu; [enabled] says whether the viewer may change it now, and [waits] that the viewer may
+ * once the agent has settled the request in flight.
+ */
 @Immutable
 internal data class AgentSelectorSetting(
     val setting: AgentSessionSetting,
     val enabled: Boolean,
+    val waits: Boolean = false,
 ) {
     /** Keep choice controls reachable while the agent is still publishing its list. */
     val opensOptions: Boolean get() = enabled && !setting.needsPath
@@ -140,10 +145,13 @@ internal fun List<AgentSelectorEntry>.resolveSetting(
         entry.settings.firstOrNull { it.setting.id == setting && it.opensOptions }?.let { entry to it.setting }
     }
 
-/** The entries in the menu's [order] of agent keys, taken when it opened; agents that joined since come last. */
+/**
+ * The entries in the menu's [order] of agent keys, taken when it opened. An agent that joined since waits for the next
+ * opening, because a new row would move the others.
+ */
 internal fun List<AgentSelectorEntry>.inMenuOrder(order: List<String>): List<AgentSelectorEntry> {
-    val rank = order.withIndex().associate { (index, key) -> key.lowercase() to index }
-    return sortedBy { rank[it.pubkeyHex.lowercase()] ?: Int.MAX_VALUE }
+    val live = associateBy { it.pubkeyHex.lowercase() }
+    return order.mapNotNull { live[it.lowercase()] }
 }
 
 /**
@@ -172,12 +180,15 @@ internal fun agentSelectorSettings(
     viewerPubkeyHex: String?,
     readOnly: Boolean,
     requestIdle: Boolean,
-): List<AgentSelectorSetting> {
-    val canSend = !readOnly && requestIdle
-    return overview.body.settings.map { setting ->
-        AgentSelectorSetting(setting, canSend && overview.body.rights.allowsChange(setting, viewerPubkeyHex))
+): List<AgentSelectorSetting> =
+    overview.body.settings.map { setting ->
+        val allowed = !readOnly && overview.body.rights.allowsChange(setting, viewerPubkeyHex)
+        AgentSelectorSetting(
+            setting = setting,
+            enabled = allowed && requestIdle,
+            waits = allowed && !requestIdle && !setting.needsPath,
+        )
     }
-}
 
 /** Navigation depth inside the composer's agent popup: Root (single agent or agent list) -> Agent -> Options. */
 internal sealed interface AgentSelectorPage {

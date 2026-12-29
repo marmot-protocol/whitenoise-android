@@ -90,6 +90,20 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
     /** The same with large text, where Stop has its own line. */
     @Test fun aTurnAndItsStopMoveNoRowOfTheDetailsRtlLargeFont() = assertDetailsStayPut(rtlLarge = true)
 
+    /** With double font size Stop is below the agent's words and stays there, whichever line they end with. */
+    @Test fun stopKeepsItsPlaceWhileItsLineChangesLargeFont() {
+        val working = AgentItemActions("Claude", enabled = true)
+        showDetails(stop = working, fontScale = 2f)
+        val stop = { composeRule.onNodeWithContentDescription("Stop Claude").fetchSemanticsNode().boundsInWindow }
+        val before = stop()
+        val stopping = working.copy(status = AgentRequestStatus.Sending)
+        for (next in listOf(stopping, working.copy(noResponse = true), working)) {
+            shownStop = next
+            composeRule.waitForIdle()
+            assertEquals("$next", before, stop())
+        }
+    }
+
     private fun assertDetailsStayPut(rtlLarge: Boolean) {
         showDetails(stop = null, rtlLarge = rtlLarge)
         val rows = {
@@ -175,6 +189,7 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
         stop: AgentItemActions?,
         amoled: Boolean = true,
         rtlLarge: Boolean = false,
+        fontScale: Float = if (rtlLarge) 1.5f else 1f,
         settings: List<AgentSessionSetting> = SETTINGS,
         onSend: (AgentRequest) -> Unit = {},
     ) {
@@ -183,7 +198,7 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
         val body = (session.body as AgentItemBody.Session).copy(title = null, settings = settings, rights = EVERYONE)
         val overview = AgentOverview(session.copy(body = body), body, AgentStatus.Working)
         composeRule.setContent {
-            ShotsTheme(darkTheme = amoled, amoled = amoled, fontScale = if (rtlLarge) 1.5f else 1f, rtl = rtlLarge) {
+            ShotsTheme(darkTheme = amoled, amoled = amoled, fontScale = fontScale, rtl = rtlLarge) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.width(360.dp).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
                         WhiteNoiseSheetHeader("Claude agent", onClose = {})

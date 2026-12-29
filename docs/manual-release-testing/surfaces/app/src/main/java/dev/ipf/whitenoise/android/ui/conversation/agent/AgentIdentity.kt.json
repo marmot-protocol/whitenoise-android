@@ -30,11 +30,12 @@
         ]
       },
       {
-        "surface": "Modifier.keepingTallest",
+        "surface": "R.string.agent_overview_no_session_status",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentIdentity.kt",
-        "anchor": "fun Modifier.keepingTallest(",
+        "anchor": "R.string.agent_overview_no_session_status",
         "test_ids": [
-          "CON-059"
+          "CON-059",
+          "CON-064"
         ]
       }
     ]

@@ -111,7 +111,6 @@ class AgentChromeRosterReadTest {
         val logOpen = mutableStateOf(false)
         val threadPath = mutableStateOf(emptyList<String>())
         val selected = mutableStateOf<String?>(null)
-        val pinned = mutableStateOf(false)
         val activity =
             ConversationAgentActivity(
                 controller = controller,
@@ -122,13 +121,11 @@ class AgentChromeRosterReadTest {
                 logOpen = logOpen,
                 threadPath = threadPath,
                 selectedAgent = selected,
-                pinned = pinned,
                 requestProgress = AgentRequestProgress(),
             )
 
         activity.show(AGENT_ID)
         activity.showThread("nested")
-        assertTrue(pinned.value)
         assertEquals(AGENT_ID, selected.value)
         assertEquals(listOf("nested"), threadPath.value)
 
@@ -139,7 +136,6 @@ class AgentChromeRosterReadTest {
         assertTrue(open.value)
         assertTrue(logOpen.value)
         assertEquals(listOf("from-transcript"), threadPath.value)
-        assertFalse(pinned.value)
         assertNull(selected.value)
     }
 

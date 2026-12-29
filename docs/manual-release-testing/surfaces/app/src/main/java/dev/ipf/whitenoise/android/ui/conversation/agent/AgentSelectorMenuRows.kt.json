@@ -90,22 +90,6 @@
         ]
       },
       {
-        "surface": "R.string.agent_selector_loading",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
-        "anchor": "R.string.agent_selector_loading",
-        "test_ids": [
-          "CON-072"
-        ]
-      },
-      {
-        "surface": "R.string.agent_selector_model_not_reported",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
-        "anchor": "R.string.agent_selector_model_not_reported",
-        "test_ids": [
-          "CON-112"
-        ]
-      },
-      {
         "surface": "R.plurals.agent_prompt_restricted",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
         "anchor": "R.plurals.agent_prompt_restricted",
@@ -163,15 +147,6 @@
         "anchor": "R.string.agent_selector_mention_agent",
         "test_ids": [
           "CON-100"
-        ]
-      },
-      {
-        "surface": "AgentSelectorSubtitleLine",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
-        "anchor": "fun AgentSelectorSubtitleLine(",
-        "test_ids": [
-          "CON-059",
-          "CON-072"
         ]
       }
     ]

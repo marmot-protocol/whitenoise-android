@@ -1,0 +1,42 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorSubtitle.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "R.string.agent_selector_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorSubtitle.kt",
+        "anchor": "R.string.agent_selector_loading",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_selector_model_not_reported",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorSubtitle.kt",
+        "anchor": "R.string.agent_selector_model_not_reported",
+        "test_ids": [
+          "CON-112"
+        ]
+      },
+      {
+        "surface": "AgentSelectorSubtitleLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorSubtitle.kt",
+        "anchor": "fun AgentSelectorSubtitleLine(",
+        "test_ids": [
+          "CON-059",
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "Modifier.roomForSubtitles",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorSubtitle.kt",
+        "anchor": "fun Modifier.roomForSubtitles(",
+        "test_ids": [
+          "CON-059"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

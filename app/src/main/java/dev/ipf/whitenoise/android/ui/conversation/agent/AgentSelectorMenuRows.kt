@@ -60,6 +60,7 @@ internal fun AgentSelectorHeader(
     entry: AgentSelectorEntry,
     showModelInSubtitle: Boolean = false,
 ) {
+    val subtitle = agentSelectorSubtitle(entry, includeModel = showModelInSubtitle, includeLabel = false)
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -70,7 +71,8 @@ internal fun AgentSelectorHeader(
             Modifier
                 .weight(1f)
                 .keepingTallest(entry.pubkeyHex)
-                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)
+                .roomForSubtitles(entry, subtitle, includeModel = showModelInSubtitle, includeLabel = false),
             verticalArrangement = Arrangement.Center,
         ) {
             EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
@@ -82,7 +84,6 @@ internal fun AgentSelectorHeader(
                     maxLines = 1,
                 )
             }
-            val subtitle = agentSelectorSubtitle(entry, includeModel = showModelInSubtitle, includeLabel = false)
             subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
             AgentPromptRestrictionNote(entry)
         }
@@ -149,7 +150,10 @@ private fun AgentSummaryLabel(
     modifier: Modifier,
 ) {
     val subtitle = agentSelectorSubtitle(entry, includeModel = true)
-    Column(modifier.keepingTallest(entry.pubkeyHex), verticalArrangement = Arrangement.Center) {
+    Column(
+        modifier.keepingTallest(entry.pubkeyHex).roomForSubtitles(entry, subtitle, includeModel = true),
+        verticalArrangement = Arrangement.Center,
+    ) {
         EmojiLabel(
             entry.name,
             style = MaterialTheme.typography.titleSmall,
@@ -158,28 +162,6 @@ private fun AgentSummaryLabel(
         )
         subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
     }
-}
-
-/** The line under an agent's name. It wraps rather than cut off a model or version beside the row's buttons. */
-@Composable
-private fun AgentSelectorSubtitleLine(
-    entry: AgentSelectorEntry,
-    line: AgentOptionText,
-) {
-    Text(
-        line.shown,
-        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
-        color =
-            if (entry.status == AgentStatus.WaitingForYou) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        textAlign = LocalLayoutDirection.current.leadingTextAlign,
-        maxLines = AGENT_SUBTITLE_MAX_LINES,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.speakingExactValue(line.shown, line.exact),
-    )
 }
 
 /** Checked state names the saved default and stays on the root page when tapped. */
@@ -306,13 +288,19 @@ internal fun AgentSelectorBackHeader(
     totalRows: Int,
     onBack: () -> Unit,
 ) {
+    val subtitle = agentSelectorSubtitle(entry, includeModel = showModelInSubtitle)
     DropdownMenuItem(
         text = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).keepingTallest(entry.pubkeyHex), verticalArrangement = Arrangement.Center) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .keepingTallest(entry.pubkeyHex)
+                        .roomForSubtitles(entry, subtitle, includeModel = showModelInSubtitle),
+                    verticalArrangement = Arrangement.Center,
+                ) {
                     EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                    agentSelectorSubtitle(entry, includeModel = showModelInSubtitle)
-                        ?.let { AgentSelectorSubtitleLine(entry, it) }
+                    subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
                 }
                 AgentMenuStop(entry)
             }
@@ -360,38 +348,6 @@ internal fun AgentSelectorDetailsGroup(
     }
 }
 
-/**
- * Concise subtitle combining optional install label, status (or Loading), and the agent's model when [includeModel]
- * asks for it, with the model's exact id for TalkBack. An agent that has been read and named no model says so instead
- * of leaving it out. A pending or unanswered Stop replaces the whole line. Beside a Stop only TalkBack still says that
- * the agent is working, which leaves the short line to the model and its version.
- */
-@Composable
-internal fun agentSelectorSubtitle(
-    entry: AgentSelectorEntry,
-    includeModel: Boolean,
-    includeLabel: Boolean = true,
-): AgentOptionText? {
-    entry.stop?.stopStatusText()?.let { return AgentOptionText(it) }
-    val labelText = entry.label?.takeIf { includeLabel && it.isNotBlank() }
-    val statusText =
-        (entry.status?.selectorLabel ?: R.string.agent_selector_loading.takeIf { entry.loading })
-            ?.let { stringResource(it) }
-    val modelText =
-        when {
-            !includeModel -> null
-            entry.modelValue == null && !entry.loading -> stringResource(R.string.agent_selector_model_not_reported)
-            else -> entry.modelValue
-        }
-    val stopSaysWorking =
-        entry.stop != null && entry.status == AgentStatus.Working && modelText != null
-    val parts = listOfNotNull(labelText, statusText.takeUnless { stopSaysWorking }, modelText)
-    val spoken = listOfNotNull(statusText.takeIf { stopSaysWorking }, entry.modelId.takeIf { includeModel })
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")?.let {
-        AgentOptionText(it, spoken.takeIf(List<String>::isNotEmpty)?.joinToString(", "))
-    }
-}
-
 /** The note under a setting's choices: that they are only suggestions, or that the agent has shared none. */
 internal val AgentSessionSetting.choiceNotice: Int?
     get() =
@@ -410,11 +366,5 @@ internal val AgentHeaderAvatarSize = 32.dp
 internal val AgentRowIconSize = 24.dp
 private val AgentValueMaxWidth = 140.dp
 
-/** Wrapped lines follow the row, not their own words: a model name reads left to right in every language. */
-private val LayoutDirection.leadingTextAlign: TextAlign
-    get() = if (this == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
 private val LayoutDirection.trailingTextAlign: TextAlign
     get() = if (this == LayoutDirection.Rtl) TextAlign.Left else TextAlign.Right
-
-/** Enough lines for "No response yet. Try again." beside the buttons at double font scale. */
-private const val AGENT_SUBTITLE_MAX_LINES = 4

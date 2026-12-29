@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -47,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
-import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -319,8 +316,7 @@ internal fun AgentSelectorMenuContent(
     }
     Column(
         modifier
-            // Always the full width, so words that change while the list is open move no button in it.
-            .width(AgentMenuMaxWidth)
+            .width(AgentMenuWidth)
             .fadingVerticalScroll(rememberScrollState())
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
@@ -390,8 +386,7 @@ private fun AgentSelectorSingleAgentBody(
     val hasModelRow = quick.any { it.setting.id == AGENT_MODEL_SETTING_ID && !it.setting.value.isNullOrBlank() }
     Column(
         modifier
-            .boundedIntrinsicWidth(IntrinsicSize.Max)
-            .widthIn(min = AgentMenuMinWidth, max = AgentMenuMaxWidth)
+            .width(AgentMenuWidth)
             .fadingVerticalScroll(rememberScrollState())
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
@@ -438,7 +433,8 @@ private fun AgentSelectorSingleAgentBody(
 
 /**
  * One setting's options; the current one is selected and choosing it changes nothing. The first row goes back and
- * names the agent with the setting, so the options read as that agent's in a chat with several.
+ * names the agent with the setting, so the options read as that agent's in a chat with several. An option is never cut
+ * off, because two exact ids can differ only at their end.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -457,8 +453,7 @@ internal fun AgentSelectorOptionsContent(
         shadowElevation = MenuDefaults.ShadowElevation,
         modifier =
             modifier
-                .boundedIntrinsicWidth(IntrinsicSize.Max)
-                .widthIn(min = AgentMenuMinWidth, max = AgentMenuMaxWidth)
+                .width(AgentMenuWidth)
                 .testTag(AGENT_SELECTOR_OPTIONS_TAG),
     ) {
         Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
@@ -496,8 +491,6 @@ internal fun AgentSelectorOptionsContent(
                             words.shown,
                             modifier = Modifier.speakingExactValue(words.shown, words.exact),
                             style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     shapes = MenuDefaults.itemShape(index + 1, count),
@@ -512,5 +505,6 @@ internal fun AgentSelectorOptionsContent(
 internal const val AGENT_SELECTOR_MENU_TAG = "composer.agent.menu"
 internal const val AGENT_SELECTOR_OPTIONS_TAG = "composer.agent.options"
 internal const val AGENT_SELECTOR_TARGET_ROW_TAG = "composer.agent.menu.target"
-private val AgentMenuMinWidth = 248.dp
-private val AgentMenuMaxWidth = 320.dp
+
+/** Every page has one width, so words that change while the menu is open move no button in it. */
+private val AgentMenuWidth = 320.dp

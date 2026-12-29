@@ -77,8 +77,6 @@ internal fun rememberConversationAgentActivity(
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
     val selectedAgent = remember(controller) { mutableStateOf<String?>(null) }
-    val displayedAgent = remember(controller) { mutableStateOf<String?>(null) }
-    val pinned = remember(controller) { mutableStateOf(false) }
     val progress = rememberAgentRequestProgress(controller)
     val projected =
         remember(controller) {
@@ -102,8 +100,6 @@ internal fun rememberConversationAgentActivity(
             logOpen = logOpen,
             threadPath = threadPath,
             selectedAgent = selectedAgent,
-            displayedAgent = displayedAgent,
-            pinned = pinned,
             requestProgress = progress,
             messageTarget = target,
             sessions = sessions,
@@ -122,9 +118,6 @@ internal class ConversationAgentActivity(
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
     private val selectedAgent: MutableState<String?> = mutableStateOf(null),
-    private val displayedAgent: MutableState<String?> = mutableStateOf(null),
-    /** Whether the overview stays on [selectedAgent], opened as its Agent details, rather than falling back. */
-    private val pinned: MutableState<Boolean> = mutableStateOf(false),
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
     val messageTarget: AgentMessageTarget = AgentMessageTarget(),
@@ -169,8 +162,6 @@ internal class ConversationAgentActivity(
      */
     fun show(agentPubkeyHex: String? = null) {
         selectedAgent.value = agentPubkeyHex
-        pinned.value = agentPubkeyHex != null
-        displayedAgent.value = null
         threadPath.value = emptyList()
         logOpen.value = false
         open.value = true
@@ -206,8 +197,6 @@ internal class ConversationAgentActivity(
         logOpen.value = false
         threadPath.value = emptyList()
         selectedAgent.value = null
-        displayedAgent.value = null
-        pinned.value = false
     }
 
     /** What the transcript's agent rows read from this chat: request progress, the sheet openers and agent reads. */
@@ -236,7 +225,8 @@ internal class ConversationAgentActivity(
 
     /**
      * Keeps the sheet in the current chat's composition and action scope. It opens on the agents' overview, which
-     * pushes the log; a chat whose agents have no session item shows the log directly, as before.
+     * pushes the log. A chat whose agents have no session item and do not work shows the log directly; Back leads to
+     * the overview, with its Stop, once an agent starts.
      */
     @Composable
     fun ActivitySheet(
@@ -247,25 +237,20 @@ internal class ConversationAgentActivity(
             val taskId = threadPath.value.lastOrNull()
             val load = rememberAgentOverviews(appState, controller, knownAgents)
             val overviews = load.overviews
-            val pinnedAgent = selectedAgent.value?.takeIf { pinned.value }
-            val showLog = taskId != null || logOpen.value || (overviews?.isEmpty() == true && pinnedAgent == null)
-            val selection =
-                overviews?.let {
-                    resolveAgentOverviewSelection(it, selectedAgent.value, displayedAgent.value, pinned.value)
-                }
-            val unavailableAgentHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
+            val sheetReadOnly = readOnly || controller.group.pendingConfirmation
+            val turns = rememberWorkingAgentTurns(controller, appState).takeUnless { sheetReadOnly }.orEmpty()
+            val working = workingWithoutOverview(turns, overviews.orEmpty())
+            val selection = overviews?.let { controller.agentOverviewSelection(it, selectedAgent.value, working) }
+            // Without an agent to show the sheet is the log, and stays the log when one starts working meanwhile.
+            val nothingToShow = overviews != null && selection == null && selectedAgent.value == null
+            if (nothingToShow) SideEffect { logOpen.value = true }
+            val showLog = taskId != null || logOpen.value || nothingToShow
+            val shownAgents = overviews?.let { shownOverviewAgents(it, working, selection) } ?: knownAgents
             AgentActivitySheet(
-                title = sheetTitle(taskId, showLog, overviews, unavailableAgentHex, controller),
+                title = sheetTitle(taskId, showLog, shownAgents, controller),
                 onClose = ::close,
-                onBack =
-                    when {
-                        taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
-                        logOpen.value && (!overviews.isNullOrEmpty() || pinnedAgent != null) ->
-                            ({ logOpen.value = false })
-                        else -> null
-                    },
+                onBack = backAction(taskId, hasOverview = selection != null || selectedAgent.value != null),
             ) {
-                val sheetReadOnly = readOnly || controller.group.pendingConfirmation
                 // A draft put in the message box is for the chat, so the sheet steps aside to show it.
                 CompositionLocalProvider(
                     LocalAgentDraftInsert provides closingAfterInsert(LocalAgentDraftInsert.current, ::close),
@@ -274,11 +259,8 @@ internal class ConversationAgentActivity(
                         load = load,
                         showLog = showLog,
                         taskId = taskId,
-                        pinned = pinned.value,
                         selectedAgentHex = selectedAgent.value,
                         onSelectAgent = { selectedAgent.value = it },
-                        displayedAgentHex = displayedAgent.value,
-                        onDisplayedAgent = { displayedAgent.value = it },
                         appState = appState,
                         controller = controller,
                         readOnly = sheetReadOnly,
@@ -289,26 +271,28 @@ internal class ConversationAgentActivity(
         }
     }
 
+    /** Back goes up one thread, then from the log to the overview when it [hasOverview]. */
+    private fun backAction(
+        taskId: String?,
+        hasOverview: Boolean,
+    ): (() -> Unit)? =
+        when {
+            taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
+            logOpen.value && hasOverview -> ({ logOpen.value = false })
+            else -> null
+        }
+
     @Composable
     private fun sheetTitle(
         taskId: String?,
         showLog: Boolean,
-        overviews: List<AgentOverview>?,
-        unavailableAgentHex: String?,
+        shownAgents: List<String>,
         controller: ConversationController,
     ): String =
         when {
             taskId != null -> stringResource(R.string.agent_thread_title)
             showLog -> stringResource(R.string.agent_activity)
-            else -> {
-                val titleAgents =
-                    overviews
-                        ?.let { loaded ->
-                            (loaded.map { it.agentPubkeyHex } + listOfNotNull(unavailableAgentHex))
-                                .distinctBy { it.lowercase() }
-                        } ?: knownAgents
-                agentEntryLabel(titleAgents, controller)
-            }
+            else -> agentEntryLabel(shownAgents, controller)
         }
 }
 
@@ -319,11 +303,8 @@ private fun AgentSheetBody(
     load: AgentOverviewLoad,
     showLog: Boolean,
     taskId: String?,
-    pinned: Boolean,
     selectedAgentHex: String?,
     onSelectAgent: (String) -> Unit,
-    displayedAgentHex: String?,
-    onDisplayedAgent: (String?) -> Unit,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
@@ -342,9 +323,6 @@ private fun AgentSheetBody(
                 onOpenActivity = onOpenLog,
                 selectedAgentHex = selectedAgentHex,
                 onSelectAgent = onSelectAgent,
-                displayedAgentHex = displayedAgentHex,
-                onDisplayedAgent = onDisplayedAgent,
-                pinned = pinned,
                 onRetry = load.onRetry,
             )
     }

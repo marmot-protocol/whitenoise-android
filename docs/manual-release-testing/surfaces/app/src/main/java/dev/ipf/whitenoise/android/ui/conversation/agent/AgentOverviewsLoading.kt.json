@@ -11,6 +11,24 @@
           "CON-059",
           "CON-064"
         ]
+      },
+      {
+        "surface": "LoadingAgentRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewsLoading.kt",
+        "anchor": "fun LoadingAgentRow(",
+        "test_ids": [
+          "CON-059",
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "LoadingState",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewsLoading.kt",
+        "anchor": "fun LoadingState(",
+        "test_ids": [
+          "CON-059",
+          "CON-064"
+        ]
       }
     ]
   },

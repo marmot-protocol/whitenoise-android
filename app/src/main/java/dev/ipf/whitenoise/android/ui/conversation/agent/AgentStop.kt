@@ -127,5 +127,12 @@ internal fun AgentItemActions.stopStatusText(): String? =
         else -> null
     }
 
+/** Every line [stopStatusText] can give. */
+@Composable
+internal fun stopStatusTexts(): List<String> {
+    val unanswered = stringResource(R.string.agent_request_unanswered)
+    return listOf(stringResource(R.string.agent_turn_stopping), unanswered)
+}
+
 private val AgentMenuStopTarget = 48.dp
 internal const val AGENT_MENU_STOP_TAG_PREFIX = "composer.agent.menu.stop"

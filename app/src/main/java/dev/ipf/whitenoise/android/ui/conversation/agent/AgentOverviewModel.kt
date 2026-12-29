@@ -70,52 +70,6 @@ internal data class AgentOverview(
 internal val AgentItem.sessionCanSend: Boolean get() = state.isOpen && !session.isNullOrBlank()
 
 /**
- * What the overview sheet displays: either a loaded session [Overview] or an explicitly requested [Unavailable] agent.
- */
-internal sealed interface AgentOverviewSelection {
-    val agentPubkeyHex: String
-
-    @Immutable
-    data class Overview(
-        val overview: AgentOverview,
-    ) : AgentOverviewSelection {
-        override val agentPubkeyHex: String get() = overview.agentPubkeyHex
-    }
-
-    @Immutable
-    data class Unavailable(
-        override val agentPubkeyHex: String,
-    ) : AgentOverviewSelection
-}
-
-/**
- * Picks which agent the overview displays:
- * - If [selectedHex] matches a loaded overview in [overviews], show that overview.
- * - If [selectedHex] was explicitly requested and has not been displayed in this sheet yet ([displayedHex] does not
- *   match it), keep it as [AgentOverviewSelection.Unavailable] rather than silently showing another agent's controls.
- * - Otherwise (no explicit request, or an already-displayed agent disappeared from [overviews]), fall back to the first
- *   loaded overview, unless the sheet was [pinned] to [selectedHex] from that agent's menu: a pinned agent
- *   that leaves stays [AgentOverviewSelection.Unavailable] until the person switches agents or closes the sheet.
- */
-internal fun resolveAgentOverviewSelection(
-    overviews: List<AgentOverview>,
-    selectedHex: String?,
-    displayedHex: String?,
-    pinned: Boolean = false,
-): AgentOverviewSelection? {
-    val matched =
-        selectedHex?.let { target ->
-            overviews.firstOrNull { it.agentPubkeyHex.equals(target, ignoreCase = true) }
-        }
-    return when {
-        matched != null -> AgentOverviewSelection.Overview(matched)
-        selectedHex != null && (pinned || !selectedHex.equals(displayedHex, ignoreCase = true)) ->
-            AgentOverviewSelection.Unavailable(selectedHex)
-        else -> overviews.firstOrNull()?.let { AgentOverviewSelection.Overview(it) }
-    }
-}
-
-/**
  * Builds an overview for each agent in [sessions], in their order, skipping items that are not sessions. [items] are
  * the agents' loaded items in timeline order; only those of the agent's current session count towards its status.
  * [latestTurns] hold each agent's running or newest turn, which can sit outside the loaded items; see

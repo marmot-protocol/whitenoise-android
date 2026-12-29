@@ -211,8 +211,14 @@ class BlockedAgentChromeCoverageTest {
         val directory = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent"
         val filter = appModuleSource("$directory/AgentRosterAgents.kt").functionBody("allowedAgents")
         assertTrue("allowedAgents must drop blocked senders", "isBlockedOrUnresolved(" in filter)
-        for (file in listOf("ConversationAgentSessions.kt", "AgentOpeningReads.kt")) {
+        for (file in listOf("ConversationAgentSessions.kt", "AgentOpeningReads.kt", "AgentOverviewsLoading.kt")) {
             assertTrue("$file must use allowedAgents", "allowedAgents(" in appModuleSource("$directory/$file"))
+        }
+        val chosen = appModuleSource("$directory/AgentOverviewSelection.kt").functionBody("agentOverviewSelection")
+        assertTrue("agentOverviewSelection must use allowedAgents", "allowedAgents(" in chosen)
+        for (file in listOf("AgentActivitySheet.kt", "AgentOverview.kt")) {
+            val source = appModuleSource("$directory/$file")
+            assertTrue("$file must use agentOverviewSelection", ".agentOverviewSelection(" in source)
         }
     }
 
