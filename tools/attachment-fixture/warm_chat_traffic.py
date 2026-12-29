@@ -48,6 +48,7 @@ def window(start, end, sample, events):
             raise ValueError("empty measurement window")
     frames = {key: nonnegative(end[key] - start[key]) for key in DIRECTIONS}
     gets = [event["seq"] for event in events if event["kind"] == "get"]
+    heads = sum(event["kind"] == "head" for event in events)
     bodies = [event for event in events if event["kind"] == "body_bytes"]
     if any(event["request"] not in gets for event in bodies):
         raise ValueError("body crossed phase boundary")
@@ -57,7 +58,7 @@ def window(start, end, sample, events):
     return {
         "host_ns": [start["ns"], end["ns"]],
         "elapsed_ms": [before["ms"], after["ms"]],
-        "http": {"gets": len(gets), "body": sum(nonnegative(e["value"]) for e in bodies)},
+        "http": {"heads": heads, "gets": len(gets), "body": sum(nonnegative(e["value"]) for e in bodies)},
         "websocket": frames, "uid": uid_delta(before, after),
     }
 
@@ -67,20 +68,21 @@ def verify(report, budget, require_uid):
     cold, warm = report["cold"], report["warm"]
     if report["image_bytes"] <= 0:
         raise ValueError("empty image")
-    if cold["http"] != {"gets": 1, "body": nonnegative(report["image_bytes"]) + 16}:
+    nonnegative(cold["http"]["heads"])
+    if cold["http"]["gets"] != 1 or cold["http"]["body"] != nonnegative(report["image_bytes"]) + 16:
         raise ValueError("expected exactly one cold ciphertext")
-    if warm["http"] != {"gets": 0, "body": 0}:
+    if "unavailable" not in cold["uid"] and (
+            cold["uid"]["rx"] < cold["http"]["body"] or cold["uid"]["tx"] == 0):
+        cold["uid"] = {"unavailable": "path-mismatch"}
+    if "unavailable" in cold["uid"]:
+        warm["uid"] = {"unavailable": "cold-" + cold["uid"]["unavailable"]}
+    if warm["http"] != {"heads": 0, "gets": 0, "body": 0}:
         raise ValueError("warm acquisition")
     for phase in (cold, warm):
         for key in DIRECTIONS:
             nonnegative(phase["websocket"][key])
     if sum(nonnegative(warm["websocket"][key]) for key in DIRECTIONS) > nonnegative(budget):
         raise ValueError("warm relay payload over budget")
-    if "unavailable" not in cold["uid"] and (
-            cold["uid"]["rx"] < cold["http"]["body"] or cold["uid"]["tx"] == 0):
-        cold["uid"] = {"unavailable": "path-mismatch"}
-    if "unavailable" in cold["uid"]:
-        warm["uid"] = {"unavailable": "cold-" + cold["uid"]["unavailable"]}
     if require_uid and any("unavailable" in phase["uid"] for phase in (cold, warm)):
         raise ValueError("UID lane lacks a measured positive transfer")
 

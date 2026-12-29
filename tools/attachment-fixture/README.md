@@ -560,6 +560,7 @@ Require 20 consecutive idle seconds between closing and reopening so delayed set
 subscriptions can settle. Abort after a minute if the fixture stays busy. A failed budget check still writes the counts with `passed`
 set to false. Never use a failed report as a reference.
 
+The report counts HEAD and GET separately. A warm reopen must make neither request.
 The report records the installed APK digests and checks the embedded MDK revision
 against the pin. It separates HTTP ciphertext body bytes, application WebSocket payload
 bytes at the relay, and whole-UID Android counters. These overlap and must never be added.

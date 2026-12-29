@@ -9,9 +9,9 @@ from warm_chat_traffic import await_quiet, require_isolation, uid_delta, verify,
 def sample():
     """A single synthetic cold image with an idle retained read."""
     return {"image_bytes": 512,
-            "cold": {"http": {"gets": 1, "body": 528}, "websocket": {"rx": 12, "tx": 10},
+            "cold": {"http": {"heads": 0, "gets": 1, "body": 528}, "websocket": {"rx": 12, "tx": 10},
                      "uid": {"rx": 623, "tx": 63}},
-            "warm": {"http": {"gets": 0, "body": 0}, "websocket": {"rx": 6, "tx": 2},
+            "warm": {"http": {"heads": 0, "gets": 0, "body": 0}, "websocket": {"rx": 6, "tx": 2},
                      "uid": {"rx": 6, "tx": 8}}}
 
 
@@ -48,6 +48,26 @@ class WarmTrafficTest(unittest.TestCase):
                 verify(data, 8, True)
             self.assertEqual({"unavailable": "cold-path-mismatch"}, data["warm"]["uid"])
 
+    def test_warm_head_is_a_request_even_without_a_body(self):
+        """A cached image must not need a server metadata check on reopen."""
+        data = sample()
+        counters = {"start": {"ms": 1, "rx": 10, "tx": 10}, "end": {"ms": 2, "rx": 16, "tx": 18}}
+        data["warm"] = window({"ns": 1, "rx": 0, "tx": 0}, {"ns": 2, "rx": 0, "tx": 0},
+                              counters, [{"kind": "head", "seq": 9}])
+        self.assertEqual({"heads": 1, "gets": 0, "body": 0}, data["warm"]["http"])
+        with self.assertRaisesRegex(ValueError, "warm acquisition"):
+            verify(data, 8, True)
+
+    def test_failed_budget_still_labels_uid_counters(self):
+        """The failed report must distinguish a missing positive control from measured zeros."""
+        data = sample()
+        for phase in ("cold", "warm"):
+            data[phase]["uid"] = {"rx": 0, "tx": 0}
+        with self.assertRaisesRegex(ValueError, "warm relay payload over budget"):
+            verify(data, 7, True)
+        self.assertEqual({"unavailable": "path-mismatch"}, data["cold"]["uid"])
+        self.assertEqual({"unavailable": "cold-path-mismatch"}, data["warm"]["uid"])
+
     def test_missing_tally_body_and_warm_budget(self):
         """Drop each required layer or introduce an unexpected request."""
         for phase in ("cold", "warm"):
@@ -82,7 +102,7 @@ class WarmTrafficTest(unittest.TestCase):
         result = window(before, after, counters, events)
         self.assertEqual({"rx": 8, "tx": 7}, result["websocket"])
         self.assertEqual({"rx": 606, "tx": 50}, result["uid"])
-        self.assertEqual({"gets": 1, "body": 528}, result["http"])
+        self.assertEqual({"heads": 0, "gets": 1, "body": 528}, result["http"])
         for invalid in (events[1:], events[:-1]):
             with self.assertRaises(ValueError):
                 window(before, after, counters, invalid)
