@@ -216,18 +216,24 @@ internal class AttachmentOpenCoordinator(
 
 /**
  * Whether a Retry outcome may reach [request]'s surface. Only [allowHidden] delivers while it is out of view, and never
- * once [activeAccountRef] names another account, which can happen before the shell publishes its new destination.
+ * once its account is inactive or its chat was left, which can both happen before the shell publishes its destination.
  */
-internal fun AttachmentOpenCoordinator.canDeliverTo(
+internal fun WhiteNoiseAppState.canDeliverAttachmentRetry(
     request: AttachmentOpenRequest?,
     allowHidden: Boolean,
-    activeAccountRef: String?,
 ): Boolean =
     when {
         request == null -> true
-        allowHidden -> request.transferRequest.accountRef == activeAccountRef
-        else -> isVisible(request)
+        allowHidden -> ownsConversationRoute(request.transferRequest)
+        else -> attachmentOpens.isVisible(request)
     }
+
+/** Whether the user is still in [request]'s chat, whether or not the app is in the foreground. */
+private fun WhiteNoiseAppState.ownsConversationRoute(request: AttachmentTransferRequest): Boolean =
+    request.accountRef == activeAccountRef &&
+        conversationControllers.isConversationRouteOpen(request.accountRef, request.groupIdHex) {
+            activeConversationGroupIdHex.equals(request.groupIdHex, ignoreCase = true)
+        }
 
 /** One attachment-scoped Retry token fenced by navigation, cancellation, or a newer Retry on the same attachment. */
 internal class AttachmentRetryAction(

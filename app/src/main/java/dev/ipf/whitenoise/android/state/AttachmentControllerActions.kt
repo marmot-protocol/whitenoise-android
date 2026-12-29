@@ -41,9 +41,7 @@ internal fun ConversationController.retryAttachmentTransfer(
     val ownsRetry = { acceptsConversationActionOwner(request.accountRef, request.groupIdHex) }
     if (!ownsRetry() || request.cacheKey() in appState.attachmentUserActions.pendingRetries.value) return false
     val isCurrent = appState.attachmentOpens.retryActionGuard(request.cacheKey(), fenceAcrossAttachments)
-    val canDeliver = { hidden: Boolean ->
-        isCurrent() && appState.attachmentOpens.canDeliverTo(destination, hidden, appState.activeAccountRef)
-    }
+    val canDeliver = { hidden: Boolean -> isCurrent() && appState.canDeliverAttachmentRetry(destination, hidden) }
     // A Retry changes the native phase, so the card reads it again; replaced rather than removed, see the read.
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
     attachmentTransfers.supersedeNativeOutcomeRead("$messageIdHex#$attachmentIndex")

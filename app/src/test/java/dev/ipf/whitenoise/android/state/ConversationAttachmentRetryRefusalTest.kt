@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.mediaRefer
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.memberSnapshot
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.projectedMediaMessage
 import dev.ipf.whitenoise.android.ui.conversation.media.retryReaderLoad
+import dev.ipf.whitenoise.android.ui.navigation.clearMainShellConversationOwnership
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -203,6 +204,12 @@ class ConversationAttachmentRetryRefusalTest {
         assertReaderReloads(expected = 0) { it.clearActiveAccountForPendingSetup(ACCOUNT_REF) }
     }
 
+    /** Back clears the chat's route before the shell replaces the destination, and the old reader must not reload. */
+    @Test
+    fun readerRetryIsDroppedOnceItsChatWasLeft() {
+        assertReaderReloads(expected = 0) { clearMainShellConversationOwnership(it) }
+    }
+
     /** Taps Retry in a reader, runs [whileWaiting] before the restart is accepted, and counts the reloads. */
     private fun assertReaderReloads(
         expected: Int,
@@ -216,6 +223,7 @@ class ConversationAttachmentRetryRefusalTest {
             applyProjection(controller, projectedMediaMessage(1u, mediaReference()))
             state.setAppInForeground(true)
             state.setActiveConversationFromUi(ACCOUNT_REF, GROUP_ID, dismissOpened = false)
+            state.conversationControllers.setOpenConversationRoute(ACCOUNT_REF, GROUP_ID)
             state.attachmentOpens.setDestination(AttachmentOpenDestination(ACCOUNT_REF, GROUP_ID, 1L))
             val reloads = AtomicInteger()
 
