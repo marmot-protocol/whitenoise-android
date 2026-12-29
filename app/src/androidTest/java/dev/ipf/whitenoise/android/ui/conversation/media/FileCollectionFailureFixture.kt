@@ -88,6 +88,11 @@ internal class FileCollectionFailureFixture(
             val controller = run.harness.controller
             val files = generatedFiles(run.session.root, WAITING_PDF_COUNT)
             val port = run.session.blobPort
+            // The injected fixture state never ran the app's bootstrap. A returning network would run it now, on the
+            // device's own empty root, and replace the fixture's runtime, so the state counts as started and the
+            // notification recovery after a reconnect stays off.
+            state.bootstrapCompleted = true
+            state.networkNotificationRecoverySuppressed = true
             // The injected fixture state skips process callbacks, so the unchanged real listener is registered here.
             withContext(Dispatchers.IO) { state.network.registerActiveNetworkListener() }
             rule.waitUntil(30_000) { state.connectivitySignals.value.let { it.networkObserved && !it.routeLost } }
