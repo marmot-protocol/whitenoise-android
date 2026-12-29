@@ -537,10 +537,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Drafts keep compile/ktlint/detekt and defer release packaging. The shipping R8
-        # phases are required for merge groups and full-matrix pull requests.
+        # Drafts keep compile/ktlint/detekt (tooling) and Gradle contract/probe checks (contracts)
+        # in parallel while deferring release packaging. The shipping R8 phases are required for
+        # merge groups and full-matrix pull requests. Keeping tooling at index 0 preserves the
+        # single Gradle cache writer and dependency-security-build-contracts-0 baseline artifact.
         # Android Release Runtime Verify owns the separate runtime checks.
-        phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'compile-pr' && '["source-style"]' || ((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling"]' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "baseline"]')) }}
+        phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'compile-pr' && '["source-style"]' || ((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling", "contracts"]' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "contracts", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "contracts", "baseline"]')) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -562,10 +564,9 @@ jobs:
 
       # Retain this job's task outputs instead of relying on the unit test cache.
       # Only the tooling phase on non-schedule shared branches writes the cache so concurrent
-      # matrix phases (tooling + baseline) and overlapping scheduled runs do not hit ReserveCacheError.
-      # Tooling runs intentional negative Gradle fixture builds (detekt probes, release
-      # isolation, dependency security), which would otherwise cause setup-gradle's default
-      # on-success cleanup to skip pruning old wrappers, dependencies, and transforms.
+      # matrix phases (tooling + contracts + baseline) and overlapping scheduled runs do not hit ReserveCacheError.
+      # Negative Gradle fixture builds live in the read-only contracts phase, and keeping
+      # cache-cleanup: always ensures setup-gradle still prunes old wrappers, dependencies, and transforms.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -621,11 +622,11 @@ jobs:
           key: media-decoder-${{ runner.os }}-${{ steps.media_decoder.outputs.key }}
 
       - name: Prepare MarmotKit API signature
-        if: matrix.phase == 'tooling'
+        if: matrix.phase == 'contracts'
         run: ./gradlew :app:stageMarmotKitApiSignature --build-cache --profile --daemon --stacktrace
 
       - name: Upload MarmotKit API signature
-        if: matrix.phase == 'tooling'
+        if: matrix.phase == 'contracts'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: marmotkit-api-signature
@@ -634,14 +635,14 @@ jobs:
           retention-days: 14
 
       - name: Verify packaged system labels for every app variant
-        if: matrix.phase == 'tooling'
+        if: matrix.phase == 'contracts'
         run: |
           ./scripts/test-system-labels.sh
           # This runner owns the lightweight daemon; free its heap before isolated builds.
           ./gradlew --stop
 
       - name: Verify production signing and bundle task isolation
-        if: matrix.phase == 'tooling'
+        if: matrix.phase == 'contracts'
         run: python3 scripts/test-release-gradle.py
 
       - name: Compile (Kotlin)
@@ -685,7 +686,7 @@ jobs:
 
       # The type-resolved task passes silently if it stops resolving types, so prove it still reports each rule.
       - name: Type-resolved detekt probes
-        if: matrix.phase == 'tooling'
+        if: matrix.phase == 'contracts'
         run: |
           python3 -m unittest scripts/test_check_type_resolved_detekt_probes.py
           python3 scripts/check_type_resolved_detekt_probes.py --build-cache --no-daemon --stacktrace
@@ -966,7 +967,7 @@ jobs:
           retention-days: 7
 
       - name: Verify dependency security resolution fixture
-        if: matrix.phase == 'tooling'
+        if: matrix.phase == 'contracts'
         run: |
           python3 scripts/test_dependency_security_fixture.py
           python3 scripts/test_dependency_inputs_fixture.py
