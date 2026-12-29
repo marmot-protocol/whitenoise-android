@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -268,6 +270,27 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         assertEquals("nothing listens, so no tap is felt", 0L, controller.microphone.listeningSessionId)
     }
 
+    /**
+     * A waiting recording asked for while Android blocks the microphone opens no recorder: it would record silence.
+     * It is dropped like any other that fails to start, with no sound and nothing listening for a tap to follow.
+     */
+    @Test
+    fun waitingRecordingWithTheMicrophoneBlockedOpensNoRecorder() {
+        val granted = ConversationDictationMicrophoneAccess.Granted
+        for (blocked in ConversationDictationMicrophoneAccess.entries - granted) {
+            val platform = FollowUpPlatform(access = blocked)
+            val controller = followUpController(platform)
+
+            controller.continueDictation()
+
+            assertEquals("$blocked opens no recorder", 0, platform.capturesBegun)
+            assertEquals(0, platform.listeningCues)
+            assertEquals(0L, controller.microphone.listeningSessionId)
+            assertNull("the recording is dropped", controller.followUp.pending)
+            assertFalse("the microphone is free again", controller.microphone.held)
+        }
+    }
+
     /** A waiting recording keeps its session when it is promoted, so listening again plays nothing more. */
     @Test
     fun promotedRecordingDoesNotPlayASecondCue() {
@@ -307,10 +330,14 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A platform that records for itself, so a second recording can wait beside the first. */
     private class FollowUpPlatform(
         private val captureOpens: Boolean = true,
+        private val access: ConversationDictationMicrophoneAccess = ConversationDictationMicrophoneAccess.Granted,
     ) : ConversationDictationPlatform {
         var listeningCues = 0
+        var capturesBegun = 0
 
         override fun hasRecordAudioPermission() = true
+
+        override fun microphoneAccess() = access
 
         override fun recognitionAvailable() = true
 
@@ -324,7 +351,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
 
         override fun followUpCaptures() =
             object : ConversationDictationFollowUpCaptures {
-                override fun beginFollowUp(sessionId: Long) = captureOpens
+                override fun beginFollowUp(sessionId: Long) = captureOpens.also { capturesBegun += 1 }
 
                 override fun finishFollowUp(
                     sessionId: Long,

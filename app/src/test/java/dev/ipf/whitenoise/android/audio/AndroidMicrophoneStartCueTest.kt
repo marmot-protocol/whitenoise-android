@@ -188,18 +188,23 @@ class AndroidMicrophoneStartCueTest {
     }
 
     /**
-     * The player's own limits fit inside the longest capture stretch, so a cue that sounds is covered to its end
-     * however slowly it starts and plays.
+     * The player's own limits fit inside the longest capture stretch, which opens when the tone starts, so a cue
+     * that sounds is covered to its end however slowly the mixer takes it and the output presents it. The time
+     * given to the output is longer than the latency assumed for any route.
      */
     @Test
     fun playerLimitsFitInsideTheCaptureStretch() {
         val longestCue =
-            AndroidMicrophoneStartCue.START_BOUND_MILLIS +
-                AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS +
+            AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS +
+                AndroidMicrophoneStartCue.PRESENTATION_LIMIT_MILLIS +
                 AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS
+        val slowestRoute =
+            listOf(null, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+                .maxOf(::fallbackPresentationLatencyMs)
 
         assertTrue(longestCue < MicrophoneStartCueWindow.LONGEST_MILLIS)
         assertTrue(MicrophoneStartCueTone.DURATION_MILLIS < AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS)
+        assertTrue(slowestRoute < AndroidMicrophoneStartCue.PRESENTATION_LIMIT_MILLIS)
     }
 
     /** A stopped cue refuses the final start: nothing is played and nothing is kept to cut off. */

@@ -94,6 +94,53 @@ internal data class MicrophoneStartCueOutput(
 )
 
 /**
+ * Follows one started tone, [frames] long, until the output has presented what was played of it.
+ *
+ * The wait has two parts, and each has its own limit. The mixer gets
+ * [AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS] from [playingAtMillis] to take the whole tone, and a tone it has
+ * not taken by then is cut off. What the mixer took is then waited for until the output has presented it, for at
+ * most [AndroidMicrophoneStartCue.PRESENTATION_LIMIT_MILLIS]. A slow mixer therefore never shortens the time the
+ * route needs, and the capture stays silenced and the cue stoppable until the tone has left the output.
+ */
+internal class MicrophoneStartCueWait(
+    private val playingAtMillis: Long,
+    private val frames: Int,
+    private val sampleRateHz: Int,
+    private val routeLatencyMillis: Long,
+) {
+    private var mixerDoneAtMillis: Long? = null
+
+    /** Whether the mixer ran out of time, so that the rest of the tone must not be played any more. */
+    var cutOff = false
+        private set
+
+    /**
+     * Whether the tone has left the output at [nowMillis], given how many frames the mixer has taken by then.
+     *
+     * [output] reads what the output reports, for a tone whose last frame the mixer took the given time ago. A tone
+     * that was cut off reports nothing more about its end, so its taken part is given the route's latency.
+     */
+    fun over(
+        nowMillis: Long,
+        framesTaken: Int,
+        output: (sinceMixerTookAllMillis: Long) -> MicrophoneStartCueOutput,
+    ): Boolean {
+        if (mixerDoneAtMillis == null) {
+            val late = nowMillis - playingAtMillis >= AndroidMicrophoneStartCue.PLAYBACK_LIMIT_MILLIS
+            cutOff = framesTaken < frames && late
+            if (cutOff || framesTaken >= frames) mixerDoneAtMillis = nowMillis
+        }
+        val sinceMixerDone = nowMillis - (mixerDoneAtMillis ?: return false)
+        return when {
+            cutOff -> sinceMixerDone >= routeLatencyMillis
+            sinceMixerDone >= AndroidMicrophoneStartCue.PRESENTATION_LIMIT_MILLIS -> true
+            else ->
+                AndroidMicrophoneStartCue.presented(output(sinceMixerDone), frames, sampleRateHz, routeLatencyMillis)
+        }
+    }
+}
+
+/**
  * Plays [MicrophoneStartCueTone] as a system sound when a dictation starts to listen.
  *
  * The usage is [AudioAttributes.USAGE_ASSISTANCE_SONIFICATION]. Android plays it on the system stream, which the
@@ -202,8 +249,14 @@ internal class AndroidMicrophoneStartCue(
         /** How long after listening began a cue may still start. A later one would no longer mark that moment. */
         internal const val START_BOUND_MILLIS = 250L
 
-        /** How long a started tone may take to be presented before the wait for it is given up. */
+        /** How long the mixer may take to take a started tone. What it has not taken by then is cut off. */
         internal const val PLAYBACK_LIMIT_MILLIS = 500L
+
+        /**
+         * How long the output may take to present a tone the mixer has taken, longer than the latency this app
+         * assumes for any route. An output whose timestamps never reach the tone's end is taken as done then.
+         */
+        internal const val PRESENTATION_LIMIT_MILLIS = 350L
         private const val PLAYBACK_POLL_MILLIS = 5L
 
         /** How long the cue is taken to sound after its last sample was presented: the room's short tail. */
@@ -227,7 +280,8 @@ internal class AndroidMicrophoneStartCue(
          *
          * The track is built first, and the tone starts only if [run] still allows it then. The wait follows what
          * the output reports as presented, so an output that plays late is waited for and the capture silenced
-         * meanwhile stays silenced. A stopped run has cut the tone off already.
+         * meanwhile stays silenced. [MicrophoneStartCueWait] bounds it, and a tone the mixer does not take in time
+         * is paused. A stopped run has cut the tone off already.
          */
         private fun playToTheEnd(
             samples: ShortArray,
@@ -252,21 +306,22 @@ internal class AndroidMicrophoneStartCue(
                 track.write(samples, 0, samples.size)
                 if (!run.startIfAllowed(play = track::play, cutOff = track::pause)) return logDropped()
                 val playingAt = SystemClock.elapsedRealtime()
-                val giveUpAt = playingAt + PLAYBACK_LIMIT_MILLIS
                 val routeLatency = fallbackPresentationLatencyMs(runCatching { track.routedDevice?.type }.getOrNull())
-                var mixerTookAllAt: Long? = null
-                while (!run.stopped() && SystemClock.elapsedRealtime() < giveUpAt) {
-                    val now = SystemClock.elapsedRealtime()
-                    if (mixerTookAllAt == null && track.playbackHeadPosition >= samples.size) mixerTookAllAt = now
-                    val output = track.output(mixerTookAllAt?.let { now - it })
-                    if (presented(output, samples.size, track.sampleRate, routeLatency)) break
+                val wait = MicrophoneStartCueWait(playingAt, samples.size, track.sampleRate, routeLatency)
+                var cutOff = false
+                while (!run.stopped()) {
+                    val over = wait.over(SystemClock.elapsedRealtime(), track.playbackHeadPosition) { track.output(it) }
+                    // The mixer ran out of time. Nothing more of the tone may start once its wait is over.
+                    if (wait.cutOff && !cutOff) cutOff = runCatching { track.pause() }.isSuccess
+                    if (over) break
                     Thread.sleep(PLAYBACK_POLL_MILLIS)
                 }
                 val presentedAt = SystemClock.elapsedRealtime()
                 if (!run.stopped()) Thread.sleep(OUTPUT_TAIL_MILLIS)
                 if (BuildConfig.DEBUG) {
                     val timing = "setup_ms=${playingAt - askedAt} presented_ms=${presentedAt - playingAt}"
-                    Log.d(LOG_TAG, "start cue $timing route_latency_ms=$routeLatency stopped=${run.stopped()}")
+                    val end = "cut_off=${wait.cutOff} stopped=${run.stopped()}"
+                    Log.d(LOG_TAG, "start cue $timing route_latency_ms=$routeLatency $end")
                 }
             } finally {
                 run.ended()
@@ -275,7 +330,7 @@ internal class AndroidMicrophoneStartCue(
         }
 
         /** Reads what the output says now about a tone the mixer took all of [sinceMixerTookAllMillis] ago. */
-        private fun AudioTrack.output(sinceMixerTookAllMillis: Long?): MicrophoneStartCueOutput {
+        private fun AudioTrack.output(sinceMixerTookAllMillis: Long): MicrophoneStartCueOutput {
             val stamp = AudioTimestamp()
             val stamped = getTimestamp(stamp)
             return MicrophoneStartCueOutput(

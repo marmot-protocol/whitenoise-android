@@ -116,12 +116,20 @@ private fun rejectFollowUp(): Boolean {
     return false
 }
 
-/** Opens the follow-up recorder only after the previous one released the microphone. */
+/**
+ * Opens the follow-up recorder only after the previous one released the microphone.
+ *
+ * Android can block the microphone while the earlier dictation is still being transcribed. A recorder opened then
+ * would record silence, so access is read first and a blocked recording is dropped like any other that fails to
+ * start: nothing listens, and nothing is heard or felt.
+ */
 internal fun ConversationDictationController.armFollowUpCapture() {
     val pending = followUp.pending?.takeIf { it.phase == Phase.Arming } ?: return
     if (!inActiveRecognitionState || foregroundMicrophoneRequired || microphone.held) return
+    val access = runCatching { platform.microphoneAccess() }.getOrNull()
     val started =
-        microphone.acquire(pending.sessionId) &&
+        access == ConversationDictationMicrophoneAccess.Granted &&
+            microphone.acquire(pending.sessionId) &&
             runCatching { onBeforeRecognition(pending.target) }.isSuccess &&
             runCatching { platform.followUpCaptures()?.beginFollowUp(pending.sessionId) }.getOrNull() == true
     conversationDictationDiagnostic("event=follow_up action=capture started=$started")
