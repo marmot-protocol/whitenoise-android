@@ -217,7 +217,8 @@ class AndroidMicrophoneStartCueTest {
                     starting.countDown()
                     // The stop is asked for now and has to wait at the run's lock until the tone was started.
                     val giveUpAt = System.nanoTime() + WAIT_NANOS
-                    while (stopper.state != Thread.State.BLOCKED && System.nanoTime() < giveUpAt) Thread.yield()
+                    val waiting = { stopper.state != Thread.State.BLOCKED && stopper.isAlive }
+                    while (waiting() && System.nanoTime() < giveUpAt) Thread.yield()
                     events += "played"
                 },
                 cutOff = { events += "cut off" },
