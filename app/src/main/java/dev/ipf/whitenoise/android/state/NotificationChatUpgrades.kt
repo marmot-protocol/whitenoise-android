@@ -122,7 +122,7 @@ internal suspend fun WhiteNoiseAppState.upgradePostGates(update: NotificationUpd
 private fun isUnconfirmedUpgrade(gate: NotificationUpgradePostGate): Boolean =
     when (gate) {
         is NotificationUpgradePostGate.Delivery -> false
-        is NotificationUpgradePostGate.Verification -> !gate.recorded
+        is NotificationUpgradePostGate.Verification -> !gate.knownPredecessor
     }
 
 /** Use a fresh native read when a first post waits on an unverified predecessor. */
@@ -203,12 +203,12 @@ internal data class ChatUpgradeMove(
     /** Verify and move the intermediate chat first so its newer saved choices keep precedence. */
     suspend fun recoverRecorded(app: WhiteNoiseAppState): Boolean {
         val resolve = app::readNotificationUpgradeTarget
-        val result = reconcileNotification(app, resolve, recorded = true)
+        val result = reconcileNotification(app, resolve, recordedDestination = target)
         val latest = result.verifiedReplacement ?: return result.postGate !is NotificationUpgradePostGate.Verification
         val retargeted = copy(target = latest)
         if (!retargeted.current(app)) return true
 
-        val updated = retargeted.reconcileNotification(app, resolve, recorded = true)
+        val updated = retargeted.reconcileNotification(app, resolve, recordedDestination = latest)
         return updated.postGate !is NotificationUpgradePostGate.Verification && updated.verifiedReplacement == null
     }
 
@@ -216,18 +216,14 @@ internal data class ChatUpgradeMove(
     suspend fun reconcileNotification(
         app: WhiteNoiseAppState,
         resolve: suspend (String, String) -> String?,
-        recorded: Boolean = false,
+        recordedDestination: String? = null,
     ): ChatUpgradeCheck =
         app.chatMuteOwner.upgrades.withLookup(owner, previous) {
             if (!owns(app)) return@withLookup ChatUpgradeCheck(complete = false)
             val result = runCatchingCancellable { resolve(owner.label, previous) }
             val resolved = result.getOrNull()
             when {
-                result.isFailure ->
-                    ChatUpgradeCheck(
-                        complete = false,
-                        postGate = NotificationUpgradePostGate.Verification(this, recorded),
-                    )
+                result.isFailure -> checkRecordedDestination(app, resolve, recordedDestination)
                 !target.equals(resolved, ignoreCase = true) ->
                     ChatUpgradeCheck(
                         complete = true,
@@ -236,6 +232,29 @@ internal data class ChatUpgradeMove(
                 else -> app.chatMuteOwner.upgrades.movePreferences(app, this, resolve)
             }
         }
+
+    /** A fresh read of the recorded destination can rule a different chat in or out without moving settings. */
+    private suspend fun checkRecordedDestination(
+        app: WhiteNoiseAppState,
+        resolve: suspend (String, String) -> String?,
+        recordedDestination: String?,
+    ): ChatUpgradeCheck {
+        if (!owns(app)) return ChatUpgradeCheck(complete = false)
+        val resolvedDestination =
+            recordedDestination
+                ?.takeUnless { target.equals(it, ignoreCase = true) }
+                ?.let { runCatchingCancellable { resolve(owner.label, it) }.getOrNull() }
+                ?.takeUnless { it.isBlank() || previous.equals(it, ignoreCase = true) }
+        val knownPredecessor = target.equals(resolvedDestination ?: recordedDestination, ignoreCase = true)
+        // Leave this check uncached until a fresh predecessor lookup succeeds.
+        val gate =
+            if (!owns(app) || (resolvedDestination != null && !knownPredecessor)) {
+                null
+            } else {
+                NotificationUpgradePostGate.Verification(this, recordedDestination, knownPredecessor)
+            }
+        return ChatUpgradeCheck(complete = false, postGate = gate)
+    }
 }
 
 /** Discovery output plus the exact immutable store snapshots inspected, so Session stays current after reloads. */
@@ -257,7 +276,8 @@ internal sealed interface NotificationUpgradePostGate {
 
     data class Verification(
         override val move: ChatUpgradeMove,
-        val recorded: Boolean = false,
+        val recordedDestination: String?,
+        val knownPredecessor: Boolean,
     ) : NotificationUpgradePostGate
 
     data class Delivery(
@@ -459,19 +479,6 @@ internal class NotificationChatUpgrades {
                 vibration == app.conversationVibrationPreferences.revision() &&
                 profiles === app.notificationProfiles.state.value
 
-        /** A journal may name an intermediate chat. Only the matching target may inherit unverified choices. */
-        private fun gateForIncoming(
-            gate: NotificationUpgradePostGate,
-            incomingId: String,
-        ): NotificationUpgradePostGate =
-            when (gate) {
-                is NotificationUpgradePostGate.Verification -> {
-                    val recordedTarget = pendingMoves[gate.move.previous]
-                    gate.copy(recorded = recordedTarget.equals(incomingId, ignoreCase = true))
-                }
-                is NotificationUpgradePostGate.Delivery -> gate
-            }
-
         /** Cache a completed lookup only while every result still belongs to this signed-in account. */
         suspend fun reconcile(
             app: WhiteNoiseAppState,
@@ -486,8 +493,8 @@ internal class NotificationChatUpgrades {
                 if (id.equals(incomingId, ignoreCase = true)) continue
                 val epoch = NotificationChannelWriteGuard.captureEpoch()
                 val move = ChatUpgradeMove(identity, id, incomingId, selectionEpoch, epoch)
-                val result = move.reconcileNotification(app, resolve)
-                result.postGate?.let { gateForIncoming(it, incomingId) }?.let(postGates::add)
+                val result = move.reconcileNotification(app, resolve, recordedDestination = pendingMoves[id])
+                result.postGate?.let(postGates::add)
                 if (!move.owns(app)) return postGates
                 if (!result.complete) complete = false
             }

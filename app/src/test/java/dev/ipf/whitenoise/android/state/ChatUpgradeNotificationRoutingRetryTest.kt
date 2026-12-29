@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.overrideSharedPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,9 +43,7 @@ class ChatUpgradeNotificationRoutingRetryTest {
     fun firstPushWaitsForBlockedPredecessorPastItsRecordedIntermediate() =
         runBlocking {
             val context = applicationWithChannels()
-            val resources = ChatUpgradeResources(context)
-            resources.remember(ACCOUNT, listOf(OLD)) { true }
-            assertEquals(INTERMEDIATE, resources.begin(ACCOUNT, OLD, INTERMEDIATE) { true })
+            rememberPendingMove(context)
             val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
             val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
             seedBlockedChild(manager, parent, OLD)
@@ -68,6 +67,81 @@ class ChatUpgradeNotificationRoutingRetryTest {
                 available.set(true)
                 awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
                 assertEquals(NotificationManager.IMPORTANCE_NONE, manager.getNotificationChannel(successor)?.importance)
+            }
+        }
+
+    @Test
+    fun firstRetryWithholdsCardWhileRecordedPredecessorBlockIsUnresolved() {
+        verifyFirstRetryWithholdsCard(recordedDestinationResolvesTo = HEAD)
+    }
+
+    @Test
+    fun firstRetryWithholdsCardWhenRecordedDestinationCannotBeVerified() {
+        verifyFirstRetryWithholdsCard(recordedDestinationResolvesTo = null)
+    }
+
+    private fun verifyFirstRetryWithholdsCard(recordedDestinationResolvesTo: String?) =
+        runBlocking {
+            val context = applicationWithChannels()
+            rememberPendingMove(context)
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+            seedBlockedChild(manager, parent, OLD)
+            val failures = AtomicInteger()
+            withOneFastRetry {
+                withReceipt(
+                    context,
+                    recordedDestinationResolvesTo = recordedDestinationResolvesTo,
+                    beforePredecessorRead = {
+                        failures.incrementAndGet()
+                        error("predecessor read unavailable")
+                    },
+                ) { fixture ->
+                    val readsBeforeReceipt = failures.get()
+                    fixture.runWithMainLooperPumping {
+                        fixture.appState.processNotificationUpdateForTest(fixture.update)
+                    }
+                    awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
+                    assertTrue("the first retry rechecked the predecessor", failures.get() >= readsBeforeReceipt + 2)
+                    assertNull(
+                        "an unresolved predecessor block must not show a card",
+                        fixture.activeCardNotificationOrNull(),
+                    )
+                }
+            }
+        }
+
+    @Test
+    fun unrelatedSharedMentionPostsNormallyWhenRecordedDestinationIsStillCurrent() =
+        runBlocking {
+            val context = applicationWithChannels()
+            rememberPendingMove(context)
+            val reads = AtomicInteger()
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            withOneFastRetry {
+                withReceipt(
+                    context,
+                    recordedDestinationResolvesTo = INTERMEDIATE,
+                    beforePredecessorRead = {
+                        reads.incrementAndGet()
+                        error("predecessor read unavailable")
+                    },
+                ) { fixture ->
+                    val readsBeforeReceipt = reads.get()
+                    val update = fixture.update.copy(isMention = true)
+                    fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(update) }
+                    awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
+                    val key = LocalNotificationFormatter.notificationDismissalKey(update)
+                    val card =
+                        manager.activeNotifications.singleOrNull { it.tag == key.tag && it.id == key.id }?.notification
+                    assertTrue("receipt tried the recorded predecessor", reads.get() > readsBeforeReceipt)
+                    assertEquals(NotificationChannelSpec.MENTIONS.id, card?.channelId)
+                    assertFalse(
+                        "another chat's upgrade must not redact the mention",
+                        checkNotNull(card).extras.getBoolean(EXTRA_CONTENT_REDACTED),
+                    )
+                    assertEquals(Notification.GROUP_ALERT_CHILDREN, card.groupAlertBehavior)
+                }
             }
         }
 
@@ -121,6 +195,24 @@ class ChatUpgradeNotificationRoutingRetryTest {
         return application
     }
 
+    /** Leaves the move journaled at the intermediate id while the native lookup is unavailable. */
+    private suspend fun rememberPendingMove(context: Context) {
+        val resources = ChatUpgradeResources(context)
+        resources.remember(ACCOUNT, listOf(OLD)) { true }
+        assertEquals(INTERMEDIATE, resources.begin(ACCOUNT, OLD, INTERMEDIATE) { true })
+    }
+
+    /** Runs a single retry so tests can observe its outcome without sleeping through the full schedule. */
+    private suspend fun withOneFastRetry(check: suspend () -> Unit) {
+        val original = notificationCandidateRetryDelaysMillis
+        try {
+            notificationCandidateRetryDelaysMillis = listOf(20L)
+            check()
+        } finally {
+            notificationCandidateRetryDelaysMillis = original
+        }
+    }
+
     private fun seedBlockedChild(
         manager: NotificationManager,
         parent: String,
@@ -145,11 +237,17 @@ class ChatUpgradeNotificationRoutingRetryTest {
 
     private suspend fun withReceipt(
         context: Context,
+        recordedDestinationResolvesTo: String? = null,
         beforePredecessorRead: () -> Unit = {},
         check: suspend (NotificationBootstrapTestFixture) -> Unit,
     ) {
         val row = StateRecords.chatListRow(groupIdHex = HEAD, title = "Upgraded chat")
         val presented = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
+        val recorded =
+            recordedDestinationResolvesTo?.let { group ->
+                val destination = StateRecords.chatListRow(groupIdHex = group, title = "Recorded chat")
+                MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(destination)).rows.single()
+            }
         NotificationBootstrapTestFixture(
             context = context,
             accounts = listOf(StateRecords.accountSummary(ACCOUNT, "aa")),
@@ -157,7 +255,12 @@ class ChatUpgradeNotificationRoutingRetryTest {
             chatListRows = listOf(row),
             emitStartupNotification = false,
             onPresentedChatListRow = { label, id ->
-                presented.takeIf { label == ACCOUNT && id == OLD }?.also { beforePredecessorRead() }
+                when {
+                    label != ACCOUNT -> null
+                    id == OLD -> presented.also { beforePredecessorRead() }
+                    id == INTERMEDIATE -> recorded
+                    else -> null
+                }
             },
         ).use { fixture ->
             fixture.bootstrap()

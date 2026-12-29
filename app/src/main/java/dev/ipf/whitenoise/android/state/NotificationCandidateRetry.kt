@@ -60,13 +60,20 @@ private class WaitingCandidate(
     var ambiguousRowLookups: Int = 0
     private var upgradeGates = firstPost.pendingUpgradeMoves
 
+    /** A journaled predecessor with no verified route cannot be skipped when deciding whether to show a quiet card. */
+    val hasUnresolvedRecordedPredecessor: Boolean
+        get() =
+            upgradeGates.any {
+                it is NotificationUpgradePostGate.Verification && it.recordedDestination != null && !it.knownPredecessor
+            }
+
     /** A recorded move remains a known predecessor while a fresh native read is unavailable. */
     val fallbackPredecessors: Set<String>
         get() =
             upgradeGates.mapNotNullTo(mutableSetOf()) { gate ->
                 when (gate) {
                     is NotificationUpgradePostGate.Delivery -> gate.move.previous
-                    is NotificationUpgradePostGate.Verification -> gate.move.previous.takeIf { gate.recorded }
+                    is NotificationUpgradePostGate.Verification -> gate.move.previous.takeIf { gate.knownPredecessor }
                 }
             }
 
@@ -97,8 +104,10 @@ private class WaitingCandidate(
         val move = gate.move
         if (move.notificationTarget != null) return null
         if (gate !is NotificationUpgradePostGate.Verification || !move.owns(app)) return gate
-        val verified = move.reconcileNotification(app, app::readNotificationUpgradeTarget, recorded = gate.recorded)
-        return verified.postGate ?: gate.takeIf { !verified.complete && move.notificationTarget == null }
+        val verified = move.reconcileNotification(app, app::readNotificationUpgradeTarget, gate.recordedDestination)
+        return verified.postGate ?: gate.takeIf {
+            !verified.complete && !move.owns(app) && move.notificationTarget == null
+        }
     }
 
     /** Chooses the appropriate kind of card and starts enrichment for an eligible first write. */
@@ -388,6 +397,7 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
             PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
             return true
         }
+        if (candidate.hasUnresolvedRecordedPredecessor) return false
         val choicesUnavailable = upgrade == NotificationUpgradeStatus.Waiting
         return settleReadyCandidate(candidate, last, alertChoicesUnavailable = choicesUnavailable)
     } finally {
