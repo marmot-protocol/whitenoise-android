@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -7,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -27,23 +29,32 @@ import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
+import dev.ipf.whitenoise.android.state.ChatFolderPreferences
+import dev.ipf.whitenoise.android.state.ChatFolderSecureStore
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.FolderCommitRecordingPreferences
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.emptyTimelinePage
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.chats.RelayHealthObservation
+import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
+import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TOP_BAR_TAG
 import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
 import dev.ipf.whitenoise.android.ui.settings.health
 import dev.ipf.whitenoise.android.ui.settings.warning
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -166,6 +177,104 @@ class ShellChatInfoRelayRecoveryTest {
             shell.settle()
             assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.ChatFolders), holder.shellNavigator.stack)
             name.assertTextContains("Weekend folder draft")
+        }
+    }
+
+    /** Chat Info's toolbar Back leaves the transcript open and supersedes a pending relay recovery. */
+    @Test fun delayedFolderSaveDoesNotOpenRelaysAfterChatInfoBack() {
+        val fixture = ReturnFixture(rowCount = 1)
+        val context = composeRule.activity.applicationContext
+        val preferences =
+            FolderCommitRecordingPreferences(
+                context.getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE),
+            )
+        val store = ChatFolderPreferences(context, preferences, asyncOnMain = true)
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("chatFolderPreferences")
+            .apply { isAccessible = true }
+            .set(fixture.appState, store)
+        shell.withMountedShell(mutableStateOf(840.dp), fixture) { mounted, holder ->
+            prepareRetiredChat(mounted, holder)
+            openFoldersInSplitView(holder)
+            val folder = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
+            composeRule.onNodeWithTag("folder.row.$folder").assertIsDisplayed().performClick()
+            val name = composeRule.onNodeWithTag("folder.name")
+            name.performTextReplacement("Weekend folder rename")
+            shell.settle()
+            store.awaitPendingWrites()
+            val committing = CountDownLatch(1)
+            val completeCommit = CountDownLatch(1)
+            preferences.beforeCommit = {
+                committing.countDown()
+                check(completeCommit.await(15, TimeUnit.SECONDS))
+            }
+            try {
+                confirmRecovery()
+                assertTrue(committing.await(5, TimeUnit.SECONDS))
+                val destinationRevision = holder.shellNavigator.destinationRevision
+                composeRule
+                    .onNode(hasTestTag(WHITE_NOISE_TOP_BAR_BACK_TAG) and !hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG)))
+                    .assertIsDisplayed()
+                    .performClick()
+                shell.settle()
+                composeRule.onNodeWithTag(CONVERSATION_TOP_BAR_TAG).assertIsDisplayed()
+                assertEquals(destinationRevision, holder.shellNavigator.destinationRevision)
+            } finally {
+                preferences.beforeCommit = null
+                completeCommit.countDown()
+            }
+            store.awaitPendingWrites()
+            shell.settle()
+            assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
+            name.assertTextContains("Weekend folder rename")
+
+            confirmRecovery()
+            shell.awaitCondition {
+                holder.sectionState.settingsStack
+                    .lastOrNull()
+                    ?.detail == SettingsDetail.Relays
+            }
+        }
+    }
+
+    /** Reopening a restored default folder after relay recovery must use the current store values. */
+    @Test fun recoveryDoesNotRestoreAnExistingFolderDraftOverNewStoreValues() {
+        shell.withMountedShell(mutableStateOf(840.dp), ReturnFixture(rowCount = 1)) { fixture, holder ->
+            prepareRetiredChat(fixture, holder)
+            openFoldersInSplitView(holder)
+            val account = requireNotNull(fixture.appState.activeAccountRef)
+            val store = fixture.appState.chatFolderPreferences
+            val folder = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
+            val row = composeRule.onNodeWithTag("folder.row.$folder")
+            val addDescription = composeRule.onNodeWithTag("folder.addDescription")
+            val description = composeRule.onNodeWithTag("folder.description")
+            row.assertIsDisplayed().performClick()
+            addDescription.performScrollTo().performClick()
+            val oldDescription = "Weekend folder draft"
+            description.performTextReplacement(oldDescription)
+            shell.awaitCondition { store.foldersFor(account).single { it.id == folder }.description == oldDescription }
+
+            confirmRecovery()
+            shell.awaitCondition {
+                holder.sectionState.settingsStack
+                    .lastOrNull()
+                    ?.detail == SettingsDetail.Relays
+            }
+            shell.settle()
+            Espresso.pressBack()
+            shell.settle()
+            assertEquals(CHATS_ROOT + settingsChain(SettingsDetail.ChatFolders), holder.shellNavigator.stack)
+            composeRule.runOnIdle {
+                assertTrue(store.deleteFolder(account, folder))
+                assertTrue(store.restoreDefaultFolders(account))
+                assertEquals("", store.foldersFor(account).single { it.id == folder }.description)
+            }
+            shell.settle()
+            row.assertIsDisplayed().performClick()
+            shell.settle()
+
+            assertEquals("", store.foldersFor(account).single { it.id == folder }.description)
+            addDescription.performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -331,14 +440,18 @@ class ShellChatInfoRelayRecoveryTest {
 
     /** Opens the Settings New folder action while the conversation remains open beside it in split view. */
     private fun openNewFolderInSplitView(holder: MainShellStateHolder) {
+        openFoldersInSplitView(holder)
+        composeRule
+            .onNodeWithContentDescription(composeRule.activity.getString(R.string.folder_new_title))
+            .performClick()
+        shell.settle()
+    }
+
+    private fun openFoldersInSplitView(holder: MainShellStateHolder) {
         composeRule.runOnIdle {
             holder.paneStops.chosen = ChatPaneStop.Both
             holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.ChatFolders))
         }
-        shell.settle()
-        composeRule
-            .onNodeWithContentDescription(composeRule.activity.getString(R.string.folder_new_title))
-            .performClick()
         shell.settle()
     }
 

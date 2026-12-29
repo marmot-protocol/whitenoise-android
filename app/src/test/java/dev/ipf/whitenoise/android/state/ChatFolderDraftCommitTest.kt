@@ -250,6 +250,8 @@ internal class FolderCommitRecordingPreferences(
 
     @Volatile var failCommit = false
 
+    @Volatile var beforeCommit: (() -> Unit)? = null
+
     val commitAttempts = AtomicInteger()
 
     /** Fake preferences: opens an editor. */
@@ -287,6 +289,7 @@ internal class FolderCommitRecordingPreferences(
             override fun remove(key: String?): SharedPreferences.Editor = apply { editor.remove(key) }
 
             override fun commit(): Boolean {
+                beforeCommit?.invoke()
                 commitAttempts.incrementAndGet()
                 return !failCommit && editor.commit()
             }

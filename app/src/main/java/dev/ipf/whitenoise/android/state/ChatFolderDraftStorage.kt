@@ -15,28 +15,32 @@ internal fun ChatFolderPreferences.folderDraftChanges(
         folderKey(account, "r", folderId) to state.rules[folderId]?.let { encodeChatFolderRule(it).toString() },
     )
 
-/** Waits behind queued edits and confirms the existing folder's latest draft reached storage. */
+internal data class FolderDraftAcknowledgment(
+    val snapshot: ChatFolderAccountState,
+    val saved: Boolean,
+)
+
+/** Waits behind queued edits and reports which existing-folder snapshot was committed. */
 internal suspend fun ChatFolderPreferences.acknowledgeFolderDraft(
     accountRef: String,
     folderId: String,
-): Boolean {
-    val account = normalizedTrimmed(accountRef) ?: return false
+): FolderDraftAcknowledgment? {
+    val account = normalizedTrimmed(accountRef) ?: return null
     return suspendCancellableCoroutine { continuation ->
         secureStore.enqueueWrite {
             if (!continuation.isActive) return@enqueueWrite
-            val saved =
-                runCatching {
-                    synchronized(diskWriteLock) {
-                        val changes =
-                            synchronized(mutationLock) {
-                                state.value[account]
-                                    ?.takeIf { it.folders.any { folder -> folder.id == folderId } }
-                                    ?.let { folderDraftChanges(account, folderId, it) }
-                            }
-                        changes?.let(secureStore::writeAllDurablyLocked) ?: false
+            val acknowledgment =
+                synchronized(diskWriteLock) {
+                    val snapshot = synchronized(mutationLock) { state.value[account] }
+                    snapshot?.takeIf { it.folders.any { folder -> folder.id == folderId } }?.let {
+                        val saved =
+                            runCatching {
+                                secureStore.writeAllDurablyLocked(folderDraftChanges(account, folderId, it))
+                            }.getOrDefault(false)
+                        FolderDraftAcknowledgment(it, saved)
                     }
-                }.getOrDefault(false)
-            continuation.resume(saved)
+                }
+            continuation.resume(acknowledgment)
         }
     }
 }

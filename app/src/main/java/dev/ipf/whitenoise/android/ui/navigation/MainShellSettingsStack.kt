@@ -34,6 +34,7 @@ internal fun relayRecoverySettingsDetail(parents: List<ShellRoute.Settings>?): S
 /** Opens Relays only after the current Settings editor yields, with its real opener chain for Back. */
 internal fun ShellPlaybackHost.openRelayRecoveryAfterEditorExit(
     holder: MainShellStateHolder,
+    originStillCurrent: () -> Boolean,
     navigate: (List<ShellRoute.Settings>?) -> Unit,
 ) {
     val navigator = holder.shellNavigator
@@ -42,13 +43,12 @@ internal fun ShellPlaybackHost.openRelayRecoveryAfterEditorExit(
     val runtime = appState.runtimeGeneration
     var navigated = false
     runAfterLeaveGuards(ShellLeaveDestination.AccountRelays) { discard ->
-        val routeStillOwnsRequest =
-            navigator.destinationRevision == destinationRevision &&
-                account == appState.activeAccountRef &&
-                runtime == appState.runtimeGeneration
+        val routeStillOwnsRequest = navigator.destinationRevision == destinationRevision && originStillCurrent()
+        val accountStillOwnsRequest = account == appState.activeAccountRef && runtime == appState.runtimeGeneration
+        val ownsRequest = routeStillOwnsRequest && accountStillOwnsRequest
         val privacyBlocksNavigation =
             appState.appLock.screenVisible || appState.signOutInProgress || appState.wipeInProgress
-        if (!navigated && routeStillOwnsRequest && !privacyBlocksNavigation) {
+        if (!navigated && ownsRequest && !privacyBlocksNavigation) {
             navigated = true
             discard()
             navigate(holder.sectionState.settingsStack.takeIf { it.isNotEmpty() })

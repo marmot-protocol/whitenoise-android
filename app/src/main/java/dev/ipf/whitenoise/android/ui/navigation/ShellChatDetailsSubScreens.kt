@@ -70,11 +70,17 @@ internal fun rememberShellChatDetailsSubScreens(
     val groupIdHex = content.chat.group.groupIdHex
     val playbackHost = LocalShellPlaybackHost.current
     val openCurrentAccountRelays by rememberUpdatedState(openAccountRelays)
+    val currentSurface by rememberUpdatedState(content.surfaceState)
     val subScreens =
         remember(holder, accountRef, groupIdHex, appState, playbackHost) {
             ShellChatDetailsSubScreens(holder, accountRef, groupIdHex) {
                 if (appState.activeAccountRef == accountRef && !appState.appLock.screenVisible) {
-                    playbackHost?.openRelayRecoveryAfterEditorExit(holder) { parents ->
+                    val origin = currentSurface
+                    val revision = origin?.navigationRevision
+                    playbackHost?.openRelayRecoveryAfterEditorExit(
+                        holder = holder,
+                        originStillCurrent = { currentSurface === origin && origin?.navigationRevision == revision },
+                    ) { parents ->
                         openCurrentAccountRelays(parents)
                     }
                 }

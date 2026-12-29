@@ -25,7 +25,9 @@ internal fun FolderRecoveryDurabilityGuard(
     onSaveResult: (Boolean) -> Unit,
 ) {
     if (folderId == null) return
+    val clearPageState = LocalDiscardSettingsPageState.current
     val scope = rememberCoroutineScope()
+    val account = accountRef.trim()
     var inProgress by remember { mutableStateOf(false) }
     val latestDraft by rememberUpdatedState(acceptedDraft)
     val latestSaveResult by rememberUpdatedState(onSaveResult)
@@ -33,17 +35,22 @@ internal fun FolderRecoveryDurabilityGuard(
         if (inProgress) return@ShellRouteLeaveGuard
         val requestedDraft = acceptedDraft() ?: return@ShellRouteLeaveGuard
         if (!pendingSave.value) {
-            confirmation.proceed()
+            confirmation.proceed(clearPageState)
             return@ShellRouteLeaveGuard
         }
+        val requestedSnapshot = store.state.value[account] ?: return@ShellRouteLeaveGuard
         inProgress = true
         scope.launch {
             try {
-                val saved = store.acknowledgeFolderDraft(accountRef, folderId)
-                if (latestDraft() == requestedDraft) {
+                val acknowledgment = store.acknowledgeFolderDraft(account, folderId) ?: return@launch
+                if (acknowledgment.snapshot === requestedSnapshot &&
+                    latestDraft() == requestedDraft &&
+                    store.state.value[account] === requestedSnapshot
+                ) {
+                    val saved = acknowledgment.saved
                     pendingSave.value = !saved
                     latestSaveResult(saved)
-                    if (saved) confirmation.proceed()
+                    if (saved) confirmation.proceed(clearPageState)
                 }
             } finally {
                 inProgress = false
