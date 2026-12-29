@@ -880,9 +880,10 @@ androidComponents {
         }
     }
 
-    // The commit SHA changes on every push. Emitting it as a packaged Java resource
-    // (loaded by static AppRevision.kt) instead of a generated Kotlin source file keeps
-    // Kotlin compilation, Detekt, and Android Lint build-cache entries reusable across commits.
+    // Emit per-commit revision metadata as a packaged Java resource (loaded by AppRevision.kt)
+    // instead of generated Kotlin source so dev CI variants can reuse Kotlin compile, Detekt, and
+    // Android Lint build-cache entries across commits (preview and staging still embed the SHA in
+    // BuildConfig.VERSION_NAME).
     onVariants { variant ->
         val generateAppRevision =
             tasks.register<GenerateAppRevision>(
