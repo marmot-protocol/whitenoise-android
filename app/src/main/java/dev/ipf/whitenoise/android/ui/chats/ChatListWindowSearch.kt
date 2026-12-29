@@ -76,7 +76,7 @@ internal fun rememberWindowChatSearchSections(
                 messageOnly = messageSearchConstraints != null,
             ).also {
                 attempt?.success()
-                index.requestMissingNames()
+                index.requestMissingNames(trimmedQuery)
             }
         } catch (throwable: Throwable) {
             attempt?.failure()

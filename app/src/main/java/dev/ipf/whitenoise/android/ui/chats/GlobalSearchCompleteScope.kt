@@ -571,7 +571,7 @@ internal fun rememberCompleteChatSearchSections(
                     }
                 }
             value = ProjectedSections(token, query, sections)
-            chats.requestMissingNames()
+            chats.requestMissingNames(rawQuery)
         }
     return produced.value?.takeIf { scope != null && (it.token === token || it.query == query) }?.sections
 }

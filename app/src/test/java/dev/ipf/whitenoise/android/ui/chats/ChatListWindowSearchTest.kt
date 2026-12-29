@@ -121,17 +121,7 @@ class ChatListWindowSearchTest {
     fun typingAsksAgainForAContactNameThatFailedToLoad() {
         var name: String? = null
         val asked = AtomicInteger()
-        val appState =
-            WhiteNoiseAppState(
-                context = ApplicationProvider.getApplicationContext<Context>(),
-                draftStore = DraftStore(NoOpDraftPersistence),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = null,
-                profileReader = { null },
-                profileDisplayNameReader = { name },
-                profileRefreshRequest = { asked.incrementAndGet() },
-            )
+        val appState = appState(storedName = { name }, asked = asked)
         chats = CountedChats(listOf(chat("01", "Marmot club"), unnamedDirectChat("03")))
         showAccountWide(appState)
         typeAccountWide("mar", expected = listOf("01"))
@@ -143,6 +133,39 @@ class ChatListWindowSearchTest {
         cooldowns(appState).clear()
         typeAccountWide("ali", expected = listOf("03"))
         assertEquals(2, asked.get())
+    }
+
+    /** Clearing the field looks up no name, even one that may be tried again; the next key does. */
+    @Test
+    fun clearingTheFieldAsksForNoName() {
+        val asked = AtomicInteger()
+        val appState = appState(storedName = { null }, asked = asked)
+        chats = CountedChats(listOf(chat("01", "Marmot club"), unnamedDirectChat("03")))
+        show(appState)
+        type("mar", expected = listOf("01"))
+        await("the first lookup fails") { cooldowns(appState).containsKey(PEER) }
+
+        cooldowns(appState).clear()
+        type("", expected = listOf("01", "03"))
+        assertTrue("clearing starts no lookup", cooldowns(appState).isEmpty())
+        Thread.sleep(SETTLE_MS)
+        composeRule.waitForIdle()
+        assertEquals("clearing starts no lookup", 1, asked.get())
+        type("marm", expected = listOf("01"))
+        await("the next key asks again") { asked.get() == 2 }
+    }
+
+    /** A contact named only by a notification is found by the stored profile name, without a relay lookup. */
+    @Test
+    fun aStoredNameReplacesTheNameFromANotification() {
+        val asked = AtomicInteger()
+        val appState = appState(storedName = { "Alice" }, asked = asked)
+        appState.profiles.recordNotificationDisplayNameHint(PEER, "Bob")
+        chats = CountedChats(listOf(chat("01", "Marmot club"), unnamedDirectChat("03")))
+        showAccountWide(appState)
+        typeAccountWide("alice", expected = listOf("03"))
+        typeAccountWide("bob", expected = emptyList())
+        assertEquals("the stored profile is enough", 0, asked.get())
     }
 
     /** A name that is already known is read while the chats are prepared and by no further key. */
@@ -286,8 +309,8 @@ class ChatListWindowSearchTest {
     }
 
     /** Composes the search over [chats] with the current [query]. */
-    private fun show() {
-        val controller = controller(appState())
+    private fun show(appState: WhiteNoiseAppState = appState()) {
+        val controller = controller(appState)
         composeRule.setContent {
             val groups =
                 rememberWindowChatSearchSections(
@@ -297,7 +320,7 @@ class ChatListWindowSearchTest {
                     normalizedSearchQuery = localeInvariantFold(query),
                     effectiveFolderChatIds = null,
                     groupTitleCopy = titleCopy,
-                    profileRev = profiles,
+                    profileRev = profiles to appState.profileRevisionForCompose,
                     messageSearchConstraints = null,
                     measured = false,
                 ).groups
@@ -312,6 +335,21 @@ class ChatListWindowSearchTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return UiOtherFixtures.appState(context, activeAccountRef = null)
     }
+
+    /** App state without an account. Stored profiles hold [storedName]; relay lookups fail and count in [asked]. */
+    private fun appState(
+        storedName: () -> String?,
+        asked: AtomicInteger,
+    ) = WhiteNoiseAppState(
+        context = ApplicationProvider.getApplicationContext<Context>(),
+        draftStore = DraftStore(NoOpDraftPersistence),
+        accountIdHexResolver = { null },
+        accounts = emptyList(),
+        activeAccountRef = null,
+        profileReader = { null },
+        profileDisplayNameReader = { storedName() },
+        profileRefreshRequest = { asked.incrementAndGet() },
+    )
 
     /** A chat list for the searches, which bring their own chats. */
     private fun controller(appState: WhiteNoiseAppState) = ChatsController(appState)
@@ -389,6 +427,7 @@ class ChatListWindowSearchTest {
     private companion object {
         const val WAIT_STEPS = 500
         const val WAIT_STEP_MS = 10L
+        const val SETTLE_MS = 200L
         val PEER = "b".repeat(64)
         val TITLE_COPY = GroupTitleCopy("", { "" }, "Group")
     }

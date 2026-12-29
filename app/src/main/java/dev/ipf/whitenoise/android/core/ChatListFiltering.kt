@@ -153,7 +153,7 @@ internal fun projectChatListSearchSections(
     val titles = AccountChatTitles(appState, appState.activeAccountRef, appState.runtimeGeneration, titleCopy)
     val index = ChatListSearchIndex({ source }, titles, messageCopy)
     return projectChatListSearchSections(index, rawQuery, folderChatIds, messageOnly).also {
-        index.requestMissingNames()
+        index.requestMissingNames(rawQuery)
     }
 }
 
@@ -187,8 +187,13 @@ internal class ChatListSearchIndex(
         }
     }
 
-    /** Asks for the names the titles still miss, unless their account is no longer current. Main thread only. */
-    fun requestMissingNames() = titles.requestMissingNames()
+    /**
+     * Asks for the names the titles still miss after [rawQuery] compared with them, unless their account is no longer
+     * current. An empty query compares no title and asks for nothing. Main thread only.
+     */
+    fun requestMissingNames(rawQuery: String) {
+        if (rawQuery.isNotBlank()) titles.requestMissingNames()
+    }
 }
 
 /** Projects the chats of [index] into the search sections for one query. */
