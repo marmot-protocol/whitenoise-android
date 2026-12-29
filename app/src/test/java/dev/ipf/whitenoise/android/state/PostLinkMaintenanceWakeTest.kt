@@ -228,6 +228,92 @@ class PostLinkMaintenanceWakeTest {
             }
         }
 
+    /** Chat inventory arriving after provisional pre-inventory expiry keeps only the remaining background budget. */
+    @Test
+    fun inventoryArrivingAfterProvisionalPreInventoryExpiryKeepsOnlyRemainingBudget() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingWakeMarmot()
+            withScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                lifecycle.setAppInForeground(false)
+                runCurrent()
+                marmot.calls.clear()
+
+                // 1 minute in Joining, then 3 minutes in provisional pre-inventory wait -> 4 minutes spent.
+                lifecycle.reportSignal(snapshot(newDevice = NewDeviceLinkStateFfi.Joining), receiving = false)
+                runCurrent()
+                assertEquals(listOf("resume:alice"), marmot.calls)
+
+                advanceTimeBy(60_000L)
+                lifecycle.reportSignal(snapshot(newDevice = NewDeviceLinkStateFfi.Linked), receiving = false)
+                advanceTimeBy(POST_LINK_PRE_INVENTORY_WAIT_MILLIS)
+                runCurrent()
+                assertEquals(listOf("resume:alice", "pause:alice"), marmot.calls)
+
+                // Inventory arrives 1 minute later; only the original 6 remaining minutes are allowed.
+                advanceTimeBy(60_000L)
+                lifecycle.reportSignal(
+                    snapshot(
+                        newDevice = NewDeviceLinkStateFfi.Linked,
+                        chatProgress = listOf(LinkChatProgressFfi("self", true, 5u, 3u)),
+                    ),
+                    receiving = false,
+                )
+                runCurrent()
+                assertEquals(listOf("resume:alice", "pause:alice", "resume:alice"), marmot.calls)
+
+                advanceTimeBy(5 * 60_000L)
+                runCurrent()
+                assertEquals(listOf("resume:alice", "pause:alice", "resume:alice"), marmot.calls)
+
+                advanceTimeBy(60_000L)
+                runCurrent()
+                assertEquals(listOf("resume:alice", "pause:alice", "resume:alice", "pause:alice"), marmot.calls)
+            }
+        }
+
+    /** Foreground watcher publishing a fresh Linked timestamp after process refresh keeps maintenance awake. */
+    @Test
+    fun foregroundLinkedPublishAfterProcessRefreshKeepsMaintenanceAwake() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingWakeMarmot()
+            withScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                lifecycle.setAppInForeground(true)
+                var current = snapshot(newDevice = NewDeviceLinkStateFfi.Joining)
+                val watcher =
+                    DeviceLinkRequestWatcher(
+                        readSnapshot = { current },
+                        nowMs = { dispatcher.scheduler.currentTime },
+                        onLinkedAwaitingCount = lifecycle::recordLinkedAwaitingInventory,
+                    )
+                // Watcher saw Joining earlier, while process maintenance missed all in-progress states.
+                watcher.reread("alice")
+
+                // Process refresh reads Linked first with no earlier in-progress state and no linkedAtMs yet.
+                current = snapshot(newDevice = NewDeviceLinkStateFfi.Linked)
+                lifecycle.reportSignal(current, receiving = false, linkedAtMs = watcher.linkedAwaitingCount["alice"])
+
+                // Watcher then publishes Linked from the same event and reports the timestamp to maintenance.
+                watcher.reread("alice")
+
+                // Backgrounding before any subsequent native event must keep maintenance awake for 3 minutes.
+                lifecycle.setAppInForeground(false)
+                runCurrent()
+                assertTrue(marmot.calls.isEmpty())
+
+                advanceTimeBy(POST_LINK_PRE_INVENTORY_WAIT_MILLIS - 1_000L)
+                runCurrent()
+                assertTrue(marmot.calls.isEmpty())
+
+                advanceTimeBy(1_000L)
+                runCurrent()
+                assertEquals(listOf("pause:alice"), marmot.calls)
+            }
+        }
+
     /** An already-Linked device with no prior linking state does not wake, while foreground linkedAtMs arms once. */
     @Test
     fun alreadyLinkedDeviceDoesNotWakeAndForegroundLinkedAtMsArmsOnce() =
@@ -305,7 +391,10 @@ class PostLinkMaintenanceWakeTest {
             }
         }
 
-    /** Comparing with a transient history-read failure still records in-progress linking for the pre-inventory wait. */
+    /**
+     * Comparing with a transient history-read failure retains its in-progress observation across an older definitive
+     * report completing after it (while preserving valid history evidence) and still holds the pre-inventory wake.
+     */
     @Test
     fun comparingWithFailedHistoryReadStillArmsPreInventoryWaitOnLinked() =
         runTest {
@@ -314,10 +403,14 @@ class PostLinkMaintenanceWakeTest {
             withScope(dispatcher) { scope ->
                 val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
                 lifecycle.setAppInForeground(true)
-                lifecycle.reportSignal(
-                    snapshot(newDevice = NewDeviceLinkStateFfi.Comparing(fixtureCode())),
-                    receiving = null,
-                )
+                val olderIdleRead = checkNotNull(lifecycle.postLinkSignalRead("alice"))
+                val comparingRead = checkNotNull(lifecycle.postLinkSignalRead("alice"))
+
+                // Newer Comparing snapshot with failed history read completes before older idle definitive report.
+                val comparing = snapshot(newDevice = NewDeviceLinkStateFfi.Comparing(fixtureCode())).postLinkSignal()
+                comparingRead(comparing, null)
+                olderIdleRead(snapshot().postLinkSignal(), false)
+
                 lifecycle.reportSignal(snapshot(newDevice = NewDeviceLinkStateFfi.Linked), receiving = false)
                 lifecycle.setAppInForeground(false)
                 runCurrent()

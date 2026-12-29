@@ -59,7 +59,8 @@ internal class MarmotMaintenanceLifecycle(
 
     private class PostLinkWake {
         var readSequence = 0L
-        var appliedSequence = 0L
+        var linkSequence = 0L
+        var receivingSequence = 0L
         var active = false
         var exhausted = false
         var remainingWakeMs = POST_LINK_WAKE_MILLIS
@@ -67,6 +68,7 @@ internal class MarmotMaintenanceLifecycle(
         var expiry: Job? = null
         var sawInProgressLink = false
         var lastDirectActive = false
+        var lastLinkedAwaitingInventory = false
         var lastReceiving = false
         var preInventoryConsumed = false
         var preInventoryExpiry: Job? = null
@@ -160,7 +162,8 @@ internal class MarmotMaintenanceLifecycle(
                     slots.values.forEach { slot ->
                         slot.applied = AppliedState.UNCERTAIN
                         // Keep the original deadline for surviving work and discard outstanding activity reads.
-                        slot.postLink.appliedSequence = slot.postLink.readSequence
+                        slot.postLink.linkSequence = slot.postLink.readSequence
+                        slot.postLink.receivingSequence = slot.postLink.readSequence
                     }
                 }
                 currentRuntime = runtime
@@ -228,7 +231,28 @@ internal class MarmotMaintenanceLifecycle(
         return { signal, receiving -> recordPostLinkSignal(accountRef, owner, sequence, signal, receiving) }
     }
 
-    /** Applies the classified snapshot and import reads together, keeping the prior state when inconclusive. */
+    /** Arms the bounded pre-inventory wake when the foreground watcher observes a fresh Linked transition. */
+    fun recordLinkedAwaitingInventory(
+        accountRef: String,
+        linkedAtMs: Long,
+    ) {
+        val jobsToStart =
+            synchronized(stateLock) {
+                val owner = slots[accountRef]?.postLink ?: return
+                if (owner.preInventoryExpiry != null || owner.preInventoryConsumed) return
+                val waitMs = (linkedAtMs + POST_LINK_PRE_INVENTORY_WAIT_MILLIS - clockMs()).coerceAtLeast(0L)
+                if (waitMs <= 0L) return
+                owner.sawInProgressLink = false
+                owner.lastLinkedAwaitingInventory = true
+                owner.preInventoryConsumed = true
+                owner.preInventoryExpiry = startPreInventoryExpiry(accountRef, owner, waitMs)
+                if (!setPostLinkActiveLocked(accountRef, owner, active = true, resetBudget = false)) return
+                scheduleLocked()
+            }
+        jobsToStart.forEach(Job::start)
+    }
+
+    /** Applies the classified snapshot and import reads together, fencing each signal independently. */
     private fun recordPostLinkSignal(
         accountRef: String,
         owner: PostLinkWake,
@@ -238,35 +262,48 @@ internal class MarmotMaintenanceLifecycle(
     ) {
         val jobsToStart =
             synchronized(stateLock) {
-                if (slots[accountRef]?.postLink !== owner || sequence <= owner.appliedSequence) return
-                val pendingWaitMs = pendingPreInventoryWaitMsLocked(owner, signal)
-                val awaiting = owner.preInventoryExpiry != null || pendingWaitMs > 0L
-                val joining = signal?.let { it.active || (it.linkedAwaitingInventory && awaiting) }
-                val active = joining == true || receiving == true
-                val settled = joining == false && receiving == false
-                if (!active && !settled) {
-                    if (signal?.inProgressLink == true) {
-                        owner.sawInProgressLink = true
-                        owner.preInventoryConsumed = false
-                    }
-                    return
-                }
-                owner.appliedSequence = sequence
-                applyPostLinkSignalLocked(accountRef, owner, signal, pendingWaitMs)
-                if (receiving != null) owner.lastReceiving = receiving
-                if (!setPostLinkActiveLocked(accountRef, owner, active)) return
+                if (slots[accountRef]?.postLink !== owner) return
+                if (!applyObservationsLocked(accountRef, owner, sequence, signal, receiving)) return
+                val effectiveJoining =
+                    if (signal != null) owner.lastDirectActive || owner.preInventoryExpiry != null else null
+                val effectiveReceiving = if (receiving != null) owner.lastReceiving else null
+                val active = effectiveJoining == true || effectiveReceiving == true
+                val settled = effectiveJoining == false && effectiveReceiving == false
+                if (!active && !settled) return
+                val definitiveSettlement = settled && !owner.lastLinkedAwaitingInventory
+                if (!setPostLinkActiveLocked(accountRef, owner, active, resetBudget = definitiveSettlement)) return
                 scheduleLocked()
             }
         jobsToStart.forEach(Job::start)
     }
 
+    /** Records any newer link or history observation in [sequence] order; returns false if both were stale/missing. */
+    private fun applyObservationsLocked(
+        accountRef: String,
+        owner: PostLinkWake,
+        sequence: Long,
+        signal: PostLinkLinkSignal?,
+        receiving: Boolean?,
+    ): Boolean {
+        val applyLink = signal != null && sequence > owner.linkSequence
+        val applyReceiving = receiving != null && sequence > owner.receivingSequence
+        if (applyLink) {
+            owner.linkSequence = sequence
+            applyPostLinkSignalLocked(accountRef, owner, checkNotNull(signal))
+        }
+        if (applyReceiving) {
+            owner.receivingSequence = sequence
+            owner.lastReceiving = checkNotNull(receiving)
+        }
+        return applyLink || applyReceiving
+    }
+
     /** Computes the pre-inventory wait duration [signal] would arm without mutating [owner]. */
     private fun pendingPreInventoryWaitMsLocked(
         owner: PostLinkWake,
-        signal: PostLinkLinkSignal?,
+        signal: PostLinkLinkSignal,
     ): Long {
-        if (signal == null || !signal.linkedAwaitingInventory) return 0L
-        if (owner.preInventoryExpiry != null || owner.preInventoryConsumed) return 0L
+        if (!signal.linkedAwaitingInventory || owner.preInventoryExpiry != null || owner.preInventoryConsumed) return 0L
         return when {
             owner.sawInProgressLink -> POST_LINK_PRE_INVENTORY_WAIT_MILLIS
             signal.linkedAtMs != null ->
@@ -275,17 +312,21 @@ internal class MarmotMaintenanceLifecycle(
         }
     }
 
-    /** Commits snapshot-derived transition state after the paired read has been accepted as definitive. */
+    /** Commits snapshot-derived transition state in link-sequence order. */
     private fun applyPostLinkSignalLocked(
         accountRef: String,
         owner: PostLinkWake,
-        signal: PostLinkLinkSignal?,
-        pendingWaitMs: Long,
+        signal: PostLinkLinkSignal,
     ) {
-        if (signal == null) return
+        val pendingWaitMs = pendingPreInventoryWaitMsLocked(owner, signal)
         owner.lastDirectActive = signal.active
+        owner.lastLinkedAwaitingInventory = signal.linkedAwaitingInventory
         when {
             signal.inProgressLink -> {
+                if (!owner.active) {
+                    owner.exhausted = false
+                    owner.remainingWakeMs = POST_LINK_WAKE_MILLIS
+                }
                 owner.sawInProgressLink = true
                 owner.preInventoryConsumed = false
                 owner.preInventoryExpiry?.cancel()
@@ -306,21 +347,39 @@ internal class MarmotMaintenanceLifecycle(
         }
     }
 
-    /** Transitions [owner] active state, deferring the 10-minute wake countdown until the app is backgrounded. */
+    /** Transitions [owner] active state, deferring the 10-minute wake countdown until backgrounded. */
     private fun setPostLinkActiveLocked(
         accountRef: String,
         owner: PostLinkWake,
         active: Boolean,
+        resetBudget: Boolean,
     ): Boolean {
+        if (resetBudget && !active) {
+            owner.exhausted = false
+            owner.remainingWakeMs = POST_LINK_WAKE_MILLIS
+        }
         if (active == owner.active) return false
         owner.active = active
-        owner.expiry?.cancel()
-        owner.expiry = null
-        owner.exhausted = false
-        owner.remainingWakeMs = POST_LINK_WAKE_MILLIS
-        if (active && !appInForeground) {
-            owner.backgroundSinceMs = clockMs()
-            owner.expiry = startPostLinkExpiry(accountRef, owner, owner.remainingWakeMs)
+        if (active) {
+            if (!appInForeground && !owner.exhausted && owner.expiry == null) {
+                if (owner.remainingWakeMs <= 0L) {
+                    owner.exhausted = true
+                } else {
+                    owner.backgroundSinceMs = clockMs()
+                    owner.expiry = startPostLinkExpiry(accountRef, owner, owner.remainingWakeMs)
+                }
+            }
+        } else {
+            val running = owner.expiry
+            if (running != null) {
+                running.cancel()
+                owner.expiry = null
+                if (!resetBudget) {
+                    val elapsed = (clockMs() - owner.backgroundSinceMs).coerceAtLeast(0L)
+                    owner.remainingWakeMs = (owner.remainingWakeMs - elapsed).coerceAtLeast(0L)
+                    if (owner.remainingWakeMs <= 0L) owner.exhausted = true
+                }
+            }
         }
         return true
     }
@@ -386,7 +445,7 @@ internal class MarmotMaintenanceLifecycle(
                     }
                     owner.preInventoryExpiry = null
                     if (owner.lastDirectActive || owner.lastReceiving) return@launch
-                    if (!setPostLinkActiveLocked(accountRef, owner, active = false)) return@launch
+                    if (!setPostLinkActiveLocked(accountRef, owner, active = false, resetBudget = false)) return@launch
                     scheduleLocked()
                 }
             jobsToStart.forEach(Job::start)

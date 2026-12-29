@@ -160,6 +160,7 @@ internal class DeviceLinkRequestWatcher(
     private val historyNowMs: () -> Long = nowMs,
     private val records: DeviceLinkRequestRecords? = null,
     private val blockedNotices: BlockedLinkNotices? = null,
+    private val onLinkedAwaitingCount: (accountRef: String, linkedAtMs: Long) -> Unit = { _, _ -> },
 ) {
     var snapshots by mutableStateOf<Map<String, DeviceLinkSnapshotFfi>>(emptyMap())
         private set
@@ -234,16 +235,18 @@ internal class DeviceLinkRequestWatcher(
                             if (synchronized(stateLock) { account in inFlight.retiredAccounts }) return@mapNotNull null
                             read(account)?.let { account to it }
                         }.toMap()
-                synchronized(stateLock) {
-                    activeReads -= inFlight
-                    if (!owns()) return
-                    val retained = accounts.filterNot { it in inFlight.retiredAccounts }
-                    // A command result published meanwhile is newer than these reads, so it stays.
-                    val fresh = read.filterKeys { it in retained && accepted[it] == before[it] }
-                    successfulReads = successfulReads.counted(fresh.keys)
-                    watchedAccounts = retained.toSet()
-                    publish(snapshots.filterKeys { it in retained } + fresh)
-                }
+                val addedAwaiting =
+                    synchronized(stateLock) {
+                        activeReads -= inFlight
+                        if (!owns()) return
+                        val retained = accounts.filterNot { it in inFlight.retiredAccounts }
+                        // A command result published meanwhile is newer than these reads, so it stays.
+                        val fresh = read.filterKeys { it in retained && accepted[it] == before[it] }
+                        successfulReads = successfulReads.counted(fresh.keys)
+                        watchedAccounts = retained.toSet()
+                        publish(snapshots.filterKeys { it in retained } + fresh)
+                    }
+                addedAwaiting.forEach(onLinkedAwaitingCount)
             }
         } finally {
             synchronized(stateLock) { activeReads -= inFlight }
@@ -301,14 +304,18 @@ internal class DeviceLinkRequestWatcher(
                         accepted[accountRef]
                     }
                 val snapshot = read(accountRef)
-                synchronized(stateLock) {
-                    activeReads -= inFlight
-                    val active = snapshot != null && owns() && accountRef !in inFlight.retiredAccounts
-                    if (active && accepted[accountRef] == before) {
-                        successfulReads = successfulReads.counted(setOf(accountRef))
-                        publish(snapshots + (accountRef to snapshot))
+                val addedAwaiting =
+                    synchronized(stateLock) {
+                        activeReads -= inFlight
+                        val active = snapshot != null && owns() && accountRef !in inFlight.retiredAccounts
+                        if (active && accepted[accountRef] == before) {
+                            successfulReads = successfulReads.counted(setOf(accountRef))
+                            publish(snapshots + (accountRef to snapshot))
+                        } else {
+                            emptyMap()
+                        }
                     }
-                }
+                addedAwaiting.forEach(onLinkedAwaitingCount)
             }
         } finally {
             synchronized(stateLock) { activeReads -= inFlight }
@@ -325,11 +332,13 @@ internal class DeviceLinkRequestWatcher(
         snapshot: DeviceLinkSnapshotFfi,
         beforeCommand: DeviceLinkSnapshotFfi?,
     ) {
-        synchronized(stateLock) {
-            if (!owns() || snapshots[accountRef] !== beforeCommand) return
-            accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
-            publish(snapshots + (accountRef to snapshot))
-        }
+        val addedAwaiting =
+            synchronized(stateLock) {
+                if (!owns() || snapshots[accountRef] !== beforeCommand) return
+                accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
+                publish(snapshots + (accountRef to snapshot))
+            }
+        addedAwaiting.forEach(onLinkedAwaitingCount)
     }
 
     /**
@@ -400,9 +409,11 @@ internal class DeviceLinkRequestWatcher(
     private fun publish(
         next: Map<String, DeviceLinkSnapshotFfi>,
         persistRecords: Boolean = true,
-    ) {
+    ): Map<String, Long> {
         val now = nowMs()
-        linkedAwaitingCount = awaitingChatCount(snapshots, next, linkedAwaitingCount, now)
+        val previousAwaiting = linkedAwaitingCount
+        val nextAwaiting = awaitingChatCount(snapshots, next, previousAwaiting, now)
+        linkedAwaitingCount = nextAwaiting
         val historyTime = historyNowMs()
         val previous = refused
         val unreadAccounts = previous.filterKeys { it !in next && watchedAccounts?.contains(it) != false }
@@ -423,6 +434,7 @@ internal class DeviceLinkRequestWatcher(
                 request.open || blocked || canPresentOutcome(request.accountRef)
             }
         queue = queue.offer(visible)
+        return nextAwaiting.filter { (account, linkedAt) -> previousAwaiting[account] != linkedAt }
     }
 
     /** [request], no longer announced as blocked once the user dismissed that notice for its sign-in. */
@@ -498,5 +510,8 @@ internal fun WhiteNoiseAppState.runtimeLinkRequests() =
             historyNowMs = System::currentTimeMillis,
             records = DeviceLinkRequestRecords(appContext),
             blockedNotices = AppBlockedLinkNotices(this),
+            onLinkedAwaitingCount = { account, linkedAtMs ->
+                if (runtimeGeneration == epoch) maintenanceLifecycle.recordLinkedAwaitingInventory(account, linkedAtMs)
+            },
         )
     }

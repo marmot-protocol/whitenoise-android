@@ -107,6 +107,8 @@ class MarmotMaintenanceLifecycleCoverageTest {
         val setForeground = lifecycle.functionBody("setAppInForeground")
         assertTrue(setForeground.contains("syncPostLinkBudgetLocked("))
         val setActive = lifecycle.functionBody("setPostLinkActiveLocked")
-        assertTrue(setActive.contains("if (active && !appInForeground)"))
+        assertTrue(setActive.contains("if (!appInForeground && !owner.exhausted && owner.expiry == null)"))
+        val requests = appModuleSource("$root/DeviceLinkRequests.kt").functionBody("runtimeLinkRequests")
+        assertTrue(requests.contains("maintenanceLifecycle.recordLinkedAwaitingInventory(account, linkedAtMs)"))
     }
 }
