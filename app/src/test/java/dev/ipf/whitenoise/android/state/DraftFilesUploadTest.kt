@@ -356,6 +356,8 @@ class DraftFilesUploadTest {
 /** Exercises admission and the shelf refresh through the same real controller that owns an in-flight send. */
 @RunWith(RobolectricTestRunner::class)
 class StoredDraftAcceptanceTest {
+    @get:Rule val cancellationJournalFiles = TemporaryFolder()
+
     /** Runs [block] with this app state and cancels its mutation scope afterwards. */
     private inline fun WhiteNoiseAppState.cancelAfter(block: (WhiteNoiseAppState) -> Unit) {
         try {
@@ -764,7 +766,7 @@ class StoredDraftAcceptanceTest {
                     }
                 controller.admitRetainedMedia("acct", emptyList(), retained, "caption-token")
                 val (cancel, cleanup) =
-                    withBlockedCollectionJournal(verificationFiles.newFolder(), operation) {
+                    withBlockedCollectionJournal(cancellationJournalFiles.newFolder(), operation) {
                         val cancelling =
                             async(start = CoroutineStart.UNDISPATCHED) {
                                 controller.cancelCollection(operation.id)
