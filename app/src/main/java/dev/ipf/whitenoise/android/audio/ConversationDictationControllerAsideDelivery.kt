@@ -97,7 +97,8 @@ internal fun ConversationDictationController.returnAsideDelivery() {
     if (delivery.replyInvalidated) originReplyInvalidatedSessionId = delivery.sessionId
     if (delivery.translationInvalidated) originTranslationInvalidatedSessionId = delivery.sessionId
     finishRequested = true
-    foregroundMicrophoneRequired = false
+    // A recorder that is still closing keeps its microphone registration until it reports that it is closed.
+    if (!foregroundLease.releaseDeferred) foregroundMicrophoneRequired = false
     // A recording for this chat that still waits is judged by how this send ends.
     if (followUp.queue.isNotEmpty()) followUp.drainingKey = delivery.key
     notificationActionGeneration += 1L
@@ -184,12 +185,15 @@ internal fun ConversationDictationController.finishAsideValidation(
                 fail(sessionId, target, ConversationDictationFailure.Unknown, retainedTranscript = transcript)
             }
         }
-        editedTranslationHoldsSend(target) ->
+        editedTranslationHoldsSend(target) -> {
+            // The words go into the draft now, before the chat's own Send is free again. The step below finds them.
+            recoverRecognizedDraftResult(sessionId, target, transcript)
             settleAsideDelivery(sessionId) {
                 conversationDictationDiagnostic("event=send_outcome outcome=retained reason=edited_translation")
                 completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
                 deliverTranscript(sessionId, target, transcript)
             }
+        }
         else -> sendTranscriptOnFinish(sessionId, target, transcript)
     }
 }

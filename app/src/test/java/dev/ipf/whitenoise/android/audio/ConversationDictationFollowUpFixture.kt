@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
 /** How a send that the fixture holds back ends once the test lets it go on. */
@@ -46,6 +49,12 @@ internal class DictationFollowUpFixture(
     /** How often the controller asked for the foreground service. */
     var serviceStartRequests = 0
 
+    /** How often the controller stopped the foreground service. */
+    var serviceStops = 0
+
+    /** Chats whose draft holds a translation that the person edited by hand. */
+    val editedTranslations = mutableSetOf<String>()
+
     /** Whether the composer still shows the reply that a dictation captured. */
     var replyShown = true
 
@@ -64,7 +73,11 @@ internal class DictationFollowUpFixture(
             platform = platform,
             readDraft = { _, group ->
                 check(!failedDraftReads.remove(group))
-                ConversationDictationDraftSnapshot(drafts[group] ?: TextFieldValue(), revisions[group] ?: 0L)
+                ConversationDictationDraftSnapshot(
+                    drafts[group] ?: TextFieldValue(),
+                    revisions[group] ?: 0L,
+                    editedTranslationWaits = group in editedTranslations,
+                )
             },
             writeDraft = { _, group, expected, value -> write(group, expected, value) },
             providerDisclosureAccepted = { true },
@@ -79,6 +92,7 @@ internal class DictationFollowUpFixture(
                 if (serviceStarts) ready()
                 serviceStarts
             },
+            stopDurableSession = { serviceStops++ },
             sendTranscriptIfOriginUnchanged = { request -> if (holdsSends) heldSend(request) else handOver(request) },
             detachedTranslation = { _, choice ->
                 ConversationDictationTranslation(choice, { 1L }) { source -> "${choice.target}: $source" }
@@ -139,6 +153,41 @@ internal class DictationFollowUpFixture(
     }
 }
 
+/**
+ * A fixture whose sends are held, with Send chosen for the first dictation. With [membership] every membership check
+ * waits for its answer instead.
+ */
+internal fun heldSendFixture(membership: CompletableDeferred<ConversationDictationTargetValidation>? = null) =
+    DictationFollowUpFixture(
+        sendScope = CoroutineScope(Dispatchers.Unconfined),
+        holdsSends = true,
+        membership = membership,
+    ).also {
+        it.controller.completion.intent
+            .choose(ConversationDictationDeliveryMode.SendOnFinish)
+    }
+
+/** Queues a recording for chat "bob", finishes it with Send, and lets the first dictation reach its own Send. */
+internal fun DictationFollowUpFixture.firstSendMakesWayForBob() {
+    assertTrue(controller.queueDictation("account", "bob", null))
+    controller.send()
+    platform.pendingAudio = false
+    controller.validateAndDeliverTranscript(1L, target, "first")
+    assertEquals(listOf(1L), controller.asideDeliveries.all.map { it.sessionId })
+    assertEquals("bob", controller.state.target?.groupIdHex)
+}
+
+/** Transcribes the recording in the slot as [words] and lets its Send end. */
+internal fun DictationFollowUpFixture.deliverSlot(
+    words: String,
+    end: HeldSendEnd = HeldSendEnd.Pending,
+) {
+    val target = requireNotNull(controller.state.target)
+    platform.pendingAudio = false
+    controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), target, words)
+    endSend(target.groupIdHex, end)
+}
+
 /** Counts recorders and recognizers, and keeps follow-up recorders by the session they were opened for. */
 internal class FakeFollowUpPlatform : ConversationDictationPlatform {
     var captures = 0
@@ -148,9 +197,12 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
     val adopted = mutableListOf<Long>()
     lateinit var discardedCaptureClosed: () -> Unit
 
-    /** Whether the recorder of a cancelled session stays open until the test calls [sessionCaptureClosed]. */
+    /** Whether the recorder of a cancelled session stays open until the test calls [closeSessionCapture]. */
     var holdsSessionCaptureClosure = false
-    lateinit var sessionCaptureClosed: () -> Unit
+    private val sessionCaptureClosures = mutableListOf<() -> Unit>()
+
+    /** Whether the next recorder for a waiting recording refuses to open. */
+    var refusesFollowUp = false
 
     /** Whether the session capture still holds audio that was not transcribed. An adopted recording always does. */
     var pendingAudio = true
@@ -172,6 +224,7 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
         object : ConversationDictationFollowUpCaptures {
             /** Opens a recorder for [sessionId]. */
             override fun beginFollowUp(sessionId: Long): Boolean {
+                if (refusesFollowUp) return false
                 captures++
                 open += sessionId
                 return true
@@ -208,10 +261,22 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
     /** Reports [pendingAudio]. */
     override fun callerAudioHasPending() = pendingAudio
 
-    /** Drops the session's audio. The recorder reports closure at once unless [holdsSessionCaptureClosure] is set. */
+    /**
+     * Drops the session's audio. Without a recorder that is still closing there is nothing to wait for. With one, every
+     * caller is told when it is closed, as the capture owner tells every observer of the recorder it is closing.
+     */
     override fun discardCallerAudio(onClosed: () -> Unit): Boolean {
-        if (holdsSessionCaptureClosure) sessionCaptureClosed = onClosed
-        return holdsSessionCaptureClosure
+        if (!holdsSessionCaptureClosure) return false
+        sessionCaptureClosures += onClosed
+        return true
+    }
+
+    /** The recorder that was closing is closed. Everyone who waited for it hears of it, in the order they asked. */
+    fun closeSessionCapture() {
+        holdsSessionCaptureClosure = false
+        val waiting = sessionCaptureClosures.toList()
+        sessionCaptureClosures.clear()
+        waiting.forEach { it() }
     }
 
     /** Sets the session's audio aside when [parksAudio] allows it, after which the session capture holds none. */

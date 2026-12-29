@@ -313,7 +313,7 @@ internal class ConversationDictationController internal constructor(
     /** Opaque process-and-session identity; delayed notification taps cannot target a later draft. */
     val notificationSessionToken: String?
         get() =
-            foregroundLease.deferredReleaseToken
+            foregroundLease.heldToken
                 ?: state.sessionId?.let { "$notificationInstanceId:${foregroundLease.generation}:$it" }
 
     val deliveryInProgress: Boolean

@@ -90,11 +90,15 @@ internal fun ConversationDictationController.blockSend(
 }
 
 /**
- * A send that came back while the recorder before it was still closing found the foreground service taken, and that
- * recorder gives the service up as soon as it is closed. The send asks for its own then, so that the app can go to the
- * background without ending it.
+ * A send that came back while the recorder before it was still closing runs under that recorder's foreground service.
+ * When the recorder of [closedSessionId] is closed, the send keeps the service instead of the service being stopped
+ * and asked for again, which Android can refuse once the app is in the background. The service then narrows itself to
+ * the type a Send needs, because the microphone is no longer required. False when no such send has the slot.
  */
-internal fun ConversationDictationController.leaseReturnedSend() {
-    val send = state as? ConversationDictationState.Processing ?: return
-    if (returnedSendInSlot && !foregroundLease.active) ensureDurableSession(send.sessionId, send.target)
-}
+internal fun ConversationDictationController.keepLeaseForReturnedSend(
+    closedSessionId: Long,
+    captureGeneration: Long,
+): Boolean =
+    returnedSendInSlot &&
+        state.sessionId != closedSessionId &&
+        foregroundLease.handOverAfterCaptureClosed(captureGeneration)

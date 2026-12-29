@@ -12,9 +12,10 @@ internal fun ConversationDictationController.acknowledgeCaptureClosed(
     foregroundMicrophoneRequired = false
     captureClosureTimeoutHandle?.cancel()
     captureClosureTimeoutHandle = null
-    foregroundLease.releaseAfterCaptureClosed(captureGeneration)
-    // Only the recorder of another dictation leaves a send that came back without the service.
-    if (releasesTerminalLease && state.sessionId != sessionId) leaseReturnedSend()
+    // A send that came back while this recorder closed takes its service over, everything else gives it up.
+    if (!keepLeaseForReturnedSend(sessionId, captureGeneration)) {
+        foregroundLease.releaseAfterCaptureClosed(captureGeneration)
+    }
     val failed = state as? ConversationDictationState.Failed
     val recoveryPresented =
         failed?.let { pendingForegroundRecoverySessionId == sessionId || it.draftSuperseded } == true

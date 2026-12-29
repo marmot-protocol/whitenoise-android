@@ -29,10 +29,12 @@ internal fun ConversationDictationController.requestFreshComposerStart(
     }
     // Settling the failure can bring a send back from beside the slot. This recording then waits its turn behind it.
     if (returnedSendInSlot && canQueueDictation(accountRef, groupIdHex)) {
-        val queued = queueDictation(accountRef, groupIdHex, replyToMessageIdHex, outgoingTranslation, editingMessageId)
+        queueDictation(accountRef, groupIdHex, replyToMessageIdHex, outgoingTranslation, editingMessageId)
         val access = captureAccess(accountRef, groupIdHex)
-        // A recording that was taken is a start that succeeded, as in requestComposerStart.
-        return if (queued) access.copy(phase = ConversationDictationComposerPhase.Ready, failure = null) else access
+        // A recording that was taken is a start that succeeded, as in requestComposerStart. One whose recorder did
+        // not open is gone again, whatever the queue answered.
+        val recording = recordsFor(accountRef, groupIdHex)
+        return if (recording) access.copy(phase = ConversationDictationComposerPhase.Ready, failure = null) else access
     }
     val startingDraft =
         if (editingMessageId != null || completionRevision(accountRef, groupIdHex) != previousRevision) {
@@ -51,6 +53,14 @@ internal fun ConversationDictationController.requestFreshComposerStart(
         )
     } ?: captureAccess(accountRef, groupIdHex)
 }
+
+/** Whether a recording for this chat is open now, waiting in the queue or already in the session slot. */
+private fun ConversationDictationController.recordsFor(
+    accountRef: String,
+    groupIdHex: String,
+): Boolean =
+    followUpRecordingFor(accountRef, groupIdHex) ||
+        (captureInProgress && state.target?.matchesConversation(accountRef, groupIdHex) == true)
 
 /** No queued restart: resolution only makes the next explicit Dictate gesture eligible. */
 internal fun ConversationDictationController.requestComposerStart(
