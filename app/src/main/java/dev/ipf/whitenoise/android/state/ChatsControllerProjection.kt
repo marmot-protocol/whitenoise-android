@@ -271,6 +271,19 @@ internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? =
     }
 }
 
+/** The maps and sets [currentProjectedItems] reads that an update replaces whole; a kept instance is unchanged. */
+internal fun ChatsController.projectionInputs(): List<Any> =
+    listOf(
+        groupRecordsById,
+        memberCacheByGroup,
+        presentationMembersByGroup,
+        removedGroupIds,
+        selectedPresentationsByGroup,
+        selectedAvatarAssetsByGroup,
+        selectedPreviewsByGroup,
+        selectedActionsByGroup,
+    )
+
 /** The chats in [projected] that a message can be forwarded into, recent first. */
 internal fun ChatsController.eligibleForwardTargets(
     projected: List<ChatListItem>,

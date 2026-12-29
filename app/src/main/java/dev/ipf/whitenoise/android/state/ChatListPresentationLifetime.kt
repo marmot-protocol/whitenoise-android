@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 /** Presentation-only scheduling; native rows and published lists remain owned by ChatsController. */
 internal class ChatListPresentationLifetime(
     private val scope: CoroutineScope,
+    private val inputs: () -> List<Any> = { emptyList() },
     private val publish: () -> Unit,
 ) {
     private var visible = true
@@ -16,13 +17,23 @@ internal class ChatListPresentationLifetime(
     private var scheduled: Job? = null
     private var cleared = false
 
-    /** Whether the published list still holds every folded update, so it needn't be projected again to be read. */
-    var isPublicationCurrent = false
-        private set
+    /** The [inputs] of the published list, or null once a folded update waits for the next publication. */
+    private var publishedInputs: List<Any>? = null
+
+    /**
+     * Whether the published list still holds every folded update, so it needn't be projected again to be read.
+     * Some updates replace an input without scheduling a publication, so the inputs must be the same instances too.
+     */
+    val isPublicationCurrent: Boolean
+        get() {
+            val published = publishedInputs ?: return false
+            val current = inputs()
+            return published.indices.all { published[it] === current[it] }
+        }
 
     /** Coalesces folded updates without taking ownership of the controller's other scope jobs. */
     fun schedule() {
-        isPublicationCurrent = false
+        publishedInputs = null
         if (cleared || scheduled != null) return
         scheduled =
             scope.launch {
@@ -34,7 +45,7 @@ internal class ChatListPresentationLifetime(
 
     /** Records that the backing rows changed ahead of their own publication, as a new binding does while it loads. */
     fun outdatePublication() {
-        isPublicationCurrent = false
+        publishedInputs = null
     }
 
     /** Returning must publish synchronously before navigation compares its head snapshot. */
@@ -60,7 +71,7 @@ internal class ChatListPresentationLifetime(
         scheduled?.cancel()
         scheduled = null
         pending = !shown
-        isPublicationCurrent = shown
+        publishedInputs = if (shown) inputs() else null
         return shown
     }
 
@@ -69,7 +80,7 @@ internal class ChatListPresentationLifetime(
         scheduled?.cancel()
         scheduled = null
         pending = false
-        isPublicationCurrent = false
+        publishedInputs = null
     }
 
     /** Cancels only this lifetime's job; the controller separately disposes its shared scope. */

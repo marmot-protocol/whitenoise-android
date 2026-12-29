@@ -1463,7 +1463,7 @@ class ChatsController private constructor(
     internal var pendingStoppedProfileRefresh = false
     internal var pendingStoppedRecompute = false
     internal var pendingStoppedAvatarDecode = false
-    internal val presentationLifetime = ChatListPresentationLifetime(recomputeScope) { recompute() }
+    internal val presentationLifetime = ChatListPresentationLifetime(recomputeScope, ::projectionInputs) { recompute() }
 
     /** Keeps folded native updates synchronous while coalescing only their visible publication. */
     internal fun scheduleRecompute() = presentationLifetime.schedule()

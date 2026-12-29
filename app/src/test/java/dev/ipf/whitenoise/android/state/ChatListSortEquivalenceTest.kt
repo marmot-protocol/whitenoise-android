@@ -51,6 +51,13 @@ class ChatListSortEquivalenceTest {
         val ids = twins.map { it.id }
         assertEquals(ids, sortChatListItems(twins).map { it.id })
         assertEquals(ids, sortChatListItems(twins.reversed()).map { it.id })
+
+        // An archived chat never takes the place of an active one that looks the same.
+        val archivedFirst = twins.first().let { it.copy(group = it.group.copy(archived = true)) }
+        val mixed = listOf(archivedFirst) + twins.drop(1)
+        val activeFirst = ids.drop(1) + ids.first()
+        assertEquals(activeFirst, sortChatListItems(mixed).map { it.id })
+        assertEquals(activeFirst, sortChatListItems(mixed.reversed()).map { it.id })
     }
 
     @Test
@@ -95,6 +102,7 @@ class ChatListSortEquivalenceTest {
                     val tie = referenceTie(item, draftedAtById[item.id])
                     if (tie.recency == 0uL || tie in tiesWithDraft) 0uL else item.activitySequence
                 }.thenBy { chatListItemSortKey(it) }
+                .thenBy { it.group.archived }
                 .thenBy { it.id },
         )
     }
