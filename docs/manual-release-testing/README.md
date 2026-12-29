@@ -100,7 +100,7 @@ the next daily run. This change adds no daily scheduler or publication trigger.
 
 ## Tagged emoji restart fixture
 
-Use the [isolated ARM64 fixture APKs](../../tools/attachment-fixture/README.md#exact-arm64-app-and-test-apks)
+Use the [isolated ARM64 fixture APKs](../../tools/attachment-fixture/README.md#exact-arm64-apks-for-the-legacy-measurement-fixture)
 for the candidate and install the app and test APKs in place. From the repository
 root, run the Blossom fixture in one terminal and the Nostr relay in another.
 Use two ports that are free on the host and device.
@@ -159,7 +159,7 @@ reverse --remove tcp:55142`, then stop the fixture servers.
 
 This two-phase Android instrumentation check verifies cold cancellation of
 attachment collections across a force-stop. Install the exact candidate's
-[isolated app and test APKs](../../tools/attachment-fixture/README.md#exact-arm64-app-and-test-apks)
+[isolated app and test APKs](../../tools/attachment-fixture/README.md#exact-arm64-apks-for-the-legacy-measurement-fixture)
 in place on the authorized test device. Use a single session UUID for both
 phases and force-stop only the isolated fixture app between phases.
 
