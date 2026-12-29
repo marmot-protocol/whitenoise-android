@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -93,9 +94,13 @@ class SharedPhotoShareLifecycleTest {
             share.selection.toggle(harbour)
             share.start()
         }
-        // A share that ends early never reads the second photo, so stop waiting and report why it ended.
-        composeRule.waitUntil(TIMEOUT_MS) { secondRead.isCompleted || !share.sharing }
-        assertTrue("share ended before the second photo: checks=$checks failures=$failures", secondRead.isCompleted)
+        // A share that ends early never reads the second photo, so stop waiting then too.
+        try {
+            composeRule.waitUntil(TIMEOUT_MS) { secondRead.isCompleted || !share.sharing }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("the second photo was not read in time: ${shareProgress()}", timeout)
+        }
+        assertTrue("share ended before the second photo: ${shareProgress()}", secondRead.isCompleted)
         assertTrue(share.sharing)
         assertEquals(1, sharedFiles().size)
     }
@@ -222,6 +227,9 @@ class SharedPhotoShareLifecycleTest {
             )
         }
     }
+
+    /** Setup state for a failure message: how far the share got and what it reported. */
+    private fun shareProgress() = "checks=$checks files=${sharedFiles().size} failures=$failures"
 
     private fun sharedFiles(): List<File> =
         File(context.cacheDir, MediaCacheDirs.SHARED)

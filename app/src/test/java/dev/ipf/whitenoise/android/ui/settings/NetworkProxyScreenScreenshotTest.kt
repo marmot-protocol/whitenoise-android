@@ -64,6 +64,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.WelcomeScreen
 import dev.ipf.whitenoise.android.ui.onboarding.assertWelcomeActionsAtBottom
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.screenshot.awaitDeliveryStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -273,7 +274,7 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
                 )
             }
         }
-        composeRule.waitForIdle()
+        composeRule.awaitDeliveryStatus(state)
         composeRule.onNodeWithTag("notification-delivery.fcm").assertIsDisplayed()
         composeRule.onNodeWithTag("notification-delivery.proxy-hint").performScrollTo().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/notification_delivery_push_proxy_hint_amoled.png")
