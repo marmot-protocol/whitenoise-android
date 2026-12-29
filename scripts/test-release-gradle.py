@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Resolve release task graphs with disposable signing inputs; never run tasks."""
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -93,9 +94,10 @@ def verify_utc_build_date_invalidates_configuration_cache():
 ''')
         base_env = dict(os.environ)
         base_env.pop('SOURCE_DATE_EPOCH', None)
+        base_env.pop('WHITENOISE_TEST_UTC_BUILD_DATE_EPOCH', None)
 
         def run_with_epoch(epoch_str):
-            env = dict(base_env, SOURCE_DATE_EPOCH=epoch_str)
+            env = dict(base_env, WHITENOISE_TEST_UTC_BUILD_DATE_EPOCH=epoch_str)
             result = subprocess.run(
                 [
                     './gradlew',
@@ -117,7 +119,46 @@ def verify_utc_build_date_invalidates_configuration_cache():
         day2_start = run_with_epoch('1735516800')  # 2024-12-30T00:00:00Z (next UTC day)
         assert 'Reusing configuration cache.' not in day2_start, day2_start
         assert '2024-12-30' in day2_start and '2024-12-29' not in day2_start, day2_start
-        print('PASS: UTC build date reuses warm configuration cache same-day and invalidates across UTC days', flush=True)
+
+        # Real build tasks must ignore inherited SOURCE_DATE_EPOCH and fixture clock env vars.
+        real_init = temporary / 'assert-real-apk-date.gradle'
+        real_init.write_text('''gradle.beforeProject { project ->
+    if (project.path != ':app') return
+    project.pluginManager.withPlugin('com.android.application') {
+        def recorded = []
+        def components = project.extensions.getByName('androidComponents')
+        components.onVariants(components.selector().withName('stagingZapstoreRelease')) { variant ->
+            variant.outputs.each { output -> recorded.add(output.outputFileName) }
+        }
+        project.gradle.taskGraph.whenReady {
+            recorded.each { prop -> println("REAL_APK_NAME=${prop.get()}") }
+        }
+    }
+}
+''')
+        real_env = dict(
+            base_env,
+            SOURCE_DATE_EPOCH='1735430400',
+            WHITENOISE_TEST_UTC_BUILD_DATE_EPOCH='1735430400',
+        )
+        utc_before = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        real_result = subprocess.run(
+            [
+                './gradlew',
+                ':app:assembleStagingZapstoreRelease',
+                '--dry-run',
+                '--no-daemon',
+                '--console=plain',
+                '--init-script', str(real_init),
+            ],
+            cwd=ROOT, env=real_env, capture_output=True, text=True, timeout=180,
+        )
+        utc_after = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        real_output = real_result.stdout + real_result.stderr
+        assert real_result.returncode == 0, real_output
+        assert '2024-12-29' not in real_output, real_output
+        assert f'REAL_APK_NAME=' in real_output and (utc_before in real_output or utc_after in real_output), real_output
+        print('PASS: UTC build date reuses warm configuration cache same-day, invalidates across UTC days, and ignores overrides on real builds', flush=True)
 
 
 def main():

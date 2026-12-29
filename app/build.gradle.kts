@@ -30,6 +30,7 @@ import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import java.io.File
 import java.net.URI
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Properties
 import javax.inject.Inject
@@ -890,11 +891,27 @@ tasks.matching { it.name.startsWith("runKtlint") }.configureEach {
     dependsOn(prepareMarmotKitArtifact)
 }
 
-abstract class UtcBuildDateValueSource : ValueSource<String, ValueSourceParameters.None> {
+abstract class UtcBuildDateValueSource : ValueSource<String, UtcBuildDateValueSource.Params> {
+    interface Params : ValueSourceParameters {
+        val allowFixtureClockOverride: Property<Boolean>
+    }
+
     override fun obtain(): String {
-        val epochSeconds = System.getenv("SOURCE_DATE_EPOCH")?.trim()?.toLongOrNull()
-        val instant = if (epochSeconds != null) Instant.ofEpochSecond(epochSeconds) else Instant.now()
-        return instant.atOffset(ZoneOffset.UTC).toLocalDate().toString()
+        val epochSeconds =
+            if (parameters.allowFixtureClockOverride.getOrElse(false)) {
+                System.getenv("WHITENOISE_TEST_UTC_BUILD_DATE_EPOCH")?.trim()?.toLongOrNull()
+            } else {
+                null
+            }
+        return if (epochSeconds != null) {
+            Instant
+                .ofEpochSecond(epochSeconds)
+                .atOffset(ZoneOffset.UTC)
+                .toLocalDate()
+                .toString()
+        } else {
+            LocalDate.now(ZoneOffset.UTC).toString()
+        }
     }
 }
 
@@ -932,10 +949,18 @@ androidComponents {
     // Embed short commit SHA + build date into every release APK filename so
     // multiple CI builds against master don't produce identically named APKs.
     // Local builds without GITHUB_SHA fall back to "local".
-    // Declared via ValueSource so Gradle's configuration cache re-evaluates the UTC
-    // date on every build and invalidates when the UTC day changes (or SOURCE_DATE_EPOCH changes).
+    // Declared via ValueSource so Gradle's configuration cache re-evaluates today's
+    // UTC date on every build and invalidates when the UTC day changes.
+    // Real builds always use today's UTC date; the deterministic clock override is
+    // strictly scoped to the UTC cache fixture task.
     // See issue #992.
-    val buildDate = providers.of(UtcBuildDateValueSource::class) {}.get()
+    val allowUtcBuildDateFixtureOverride =
+        gradle.startParameter.taskNames == listOf(":app:printStagingApkNames")
+    val buildDate =
+        providers
+            .of(UtcBuildDateValueSource::class) {
+                parameters.allowFixtureClockOverride.set(allowUtcBuildDateFixtureOverride)
+            }.get()
 
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
