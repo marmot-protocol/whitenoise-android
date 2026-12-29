@@ -477,6 +477,7 @@ private const val RELEASE_RETRY_INITIAL_MILLIS = 1_000L
 private const val RELEASE_RETRY_MAX_MILLIS = 30_000L
 
 // One thread for every registry's journal effects, so each registry's effects run in the order it queued them.
+@Suppress("MissingUseCall") // The app process owns the shared executor until exit.
 private val JOURNAL_EFFECTS =
     ScheduledThreadPoolExecutor(1) { runnable ->
         Thread(runnable, "attachment-collection-journal").apply { isDaemon = true }
