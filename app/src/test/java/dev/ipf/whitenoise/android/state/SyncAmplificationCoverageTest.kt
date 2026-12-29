@@ -2,7 +2,10 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.ui.conversation.PeerKeyCoverageSourceScanner
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,18 +24,42 @@ class SyncAmplificationCoverageTest {
         assertTrue(body.indexOf("readyMirrorUnreadValue(") in 0 until body.indexOf("chatList("))
     }
 
-    /** Collectors pass a predicate, and the shared reader filters on IO before resuming the caller. */
+    /** Every collector passes a real predicate, and the shared reader filters on IO before resuming Main. */
     @Test
     fun eventCollectorsFilterOffMain() {
-        val follow = main("ui/devices/DeviceLinkBinding.kt").functionBody("followEventsWhileStarted")
+        val binding = main("ui/devices/DeviceLinkBinding.kt")
+        assertTrue("matches: (MarmotEventFfi) -> Boolean," in binding)
+        assertFalse("= { true }" in binding)
+        val follow = binding.functionBody("followEventsWhileStarted")
         assertTrue("nextMatchingEvent(matches = matches)" in follow)
         assertTrue("Dispatchers.IO" in main("state/EventStreamFilter.kt"))
-        listOf(
-            "ui/devices/DeviceLinkBinding.kt",
-            "ui/conversation/ImportedHistory.kt",
-            "ui/chats/AccountHistoryNoticeBanner.kt",
-            "ui/chats/ExternalTreeInviteNotices.kt",
-        ).forEach { assertTrue(it, "matches = " in main(it)) }
+        val callPattern = Regex("""\bfollowEventsWhileStarted\s*\(""")
+        val declarationPrefix = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:\w+\.)*$""")
+        val matchAll = Regex("""\{\s*(?:[A-Za-z_]\w*(?:\s*:\s*[^->\n]+)?\s*->\s*)?true\s*\}""")
+        val callers = mutableListOf<String>()
+        PeerKeyCoverageSourceScanner.appProductionKotlinFiles().forEach { file ->
+            val code = PeerKeyCoverageSourceScanner.stripCommentsAndStrings(file.readText())
+            callPattern.findAll(code).forEach { match ->
+                val lineStart = code.lastIndexOf('\n', match.range.first) + 1
+                if (declarationPrefix.containsMatchIn(code.substring(lineStart, match.range.first))) return@forEach
+                val args =
+                    code.kotlinBlockFrom(
+                        openDelimiter = match.range.last,
+                        description = "${file.name} followEventsWhileStarted",
+                        opening = '(',
+                        closing = ')',
+                    )
+                assertTrue("${file.name} must pass an explicit matches filter", "matches = " in args)
+                assertFalse("${file.name} must not use a match-all filter", matchAll.containsMatchIn(args))
+                callers += file.name
+            }
+        }
+        assertTrue("DeviceLinkRequestHost.kt" in callers)
+        assertTrue("DeviceManagementBinding.kt" in callers)
+        assertTrue("DeviceLinkBinding.kt" in callers)
+        assertTrue("ImportedHistory.kt" in callers)
+        assertTrue("AccountHistoryNoticeBanner.kt" in callers)
+        assertTrue("ExternalTreeInviteNotices.kt" in callers)
     }
 
     /** Every stream next() in the agent effects is wrapped in withContext(Dispatchers.IO). */

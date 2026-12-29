@@ -443,12 +443,18 @@ internal class DeviceLinkRequestWatcher(
         }
 }
 
+/** Returns the watched account label when [event] is a device-link change for one of [accounts]. */
+internal fun deviceLinkRequestEventAccount(
+    event: MarmotEventFfi,
+    accounts: Collection<String>,
+): String? = (event as? MarmotEventFfi.DeviceLinkChanged)?.accountLabel?.takeIf { it in accounts }
+
 /** Re-reads the one profile [event] concerns, when it is a link change for a watched profile. */
 internal suspend fun DeviceLinkRequestWatcher.onEvent(
     event: MarmotEventFfi,
     accounts: List<String>,
 ) {
-    val account = (event as? MarmotEventFfi.DeviceLinkChanged)?.accountLabel?.takeIf { it in accounts } ?: return
+    val account = deviceLinkRequestEventAccount(event, accounts) ?: return
     reread(account)
 }
 

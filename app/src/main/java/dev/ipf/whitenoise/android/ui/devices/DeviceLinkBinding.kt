@@ -40,7 +40,7 @@ private const val EVENT_STREAM_RETRY_MS = 2_000L
 internal suspend fun WhiteNoiseAppState.followEventsWhileStarted(
     lifecycle: Lifecycle,
     retryMs: Long = EVENT_STREAM_RETRY_MS,
-    matches: (MarmotEventFfi) -> Boolean = { true },
+    matches: (MarmotEventFfi) -> Boolean,
     follow: suspend (nextEvent: (suspend () -> MarmotEventFfi?)?) -> Unit,
 ) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
