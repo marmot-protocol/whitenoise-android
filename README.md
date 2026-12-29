@@ -135,7 +135,7 @@ risk-selected supplemental campaign, including on merge groups. Separate release
 conservative qualification policy;
 release qualification remains tied to the exact release candidate.
 
-Each full unit suite runs as four parallel shards per distribution, using measured
+Each full unit suite runs as six parallel shards per distribution, using measured
 class weights where available and a class-name hash for unmeasured classes
 (`-PciTestShard`/`-PciTestShardCount`). A
 separate `coverage` job merges the Zapstore shards' Kover binary reports

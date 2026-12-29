@@ -63,6 +63,14 @@
         "test_ids": [
           "NTF-077"
         ]
+      },
+      {
+        "surface": "BackgroundConnectionNotification.ensureChannel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+        "anchor": "private fun ensureChannel(",
+        "test_ids": [
+          "NTF-003"
+        ]
       }
     ]
   },
