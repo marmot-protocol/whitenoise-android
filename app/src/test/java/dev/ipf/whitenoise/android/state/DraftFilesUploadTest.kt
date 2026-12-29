@@ -24,7 +24,9 @@ import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
 import dev.ipf.whitenoise.android.ui.conversation.finishCollectionDraftCleanup
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.profile.personTestGroup
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -746,6 +748,49 @@ class StoredDraftAcceptanceTest {
             }
         }
 
+    /** Verifies that a journaled Cancel stops a collection's first prepared-media admission. */
+    @Test
+    fun collectionCancelStopsFirstPreparedMediaAdmission() =
+        runBlocking {
+            val group = personTestGroup("group", "Team", members = null).group
+            val file = draftAttachment("pending-original")
+            val engine = DraftUploadEngine(content("album caption", file))
+            val app = acceptanceAppState(engine, marmotIoDispatcher = Dispatchers.Unconfined)
+            val controller = ConversationController(app, initialGroup = group)
+            val registry = app.attachmentCollections
+            val operation = oneChunkWithStoredDraft(group.groupIdHex, file, registry.now())
+            try {
+                assertTrue(registry.start(operation))
+                val retained = RetainedMediaUpload(emptyList(), "album caption")
+                retained.draftHandling = RetainedDraftHandling.COLLECTION_CHUNK
+                val (cancellation, admission) =
+                    withBlockedCollectionJournal(cancellationJournalFiles.newFolder(), operation) {
+                        val cancelling =
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                controller.cancelCollection(operation.id)
+                            }
+                        assertTrue(registry.cancellations.isRecording(operation.id))
+                        val admitting =
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                runCatching {
+                                    controller.admitRetainedMedia("acct", emptyList(), retained, "caption-token")
+                                }
+                            }
+                        assertTrue("localSendStatus" in engine.calls)
+                        assertNull("Prepared media reached the engine while Cancel was pending", engine.admittedToken)
+                        assertFalse(admitting.isCompleted)
+                        cancelling to admitting
+                    }
+                cancellation.await()
+                assertTrue(admission.await().exceptionOrNull() is OptimisticSendCancelledException)
+                assertNull(engine.admittedToken)
+            } finally {
+                registry.discard(operation.id)
+                awaitAttachmentCollectionJournal()
+                app.mutationsScope.cancel()
+            }
+        }
+
     /** A last chunk accepted during Cancel immediately removes its original and caption from the live draft. */
     @Test
     fun acceptedChunkCleansItsDraftAfterPendingCancel() =
@@ -882,7 +927,10 @@ class StoredDraftAcceptanceTest {
         )
 
     /** Provides the test engine through the real app state and its coordinated draft shelf. */
-    private fun acceptanceAppState(engine: DraftUploadEngine): WhiteNoiseAppState {
+    private fun acceptanceAppState(
+        engine: DraftUploadEngine,
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
+    ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val runtime = AppMarmotRuntime("test", engine.marmot)
         return WhiteNoiseAppState(
@@ -893,6 +941,7 @@ class StoredDraftAcceptanceTest {
             activeAccountRef = "acct",
             initialMarmotRuntime = runtime,
             marmotRuntimeFactory = { runtime },
+            marmotIoDispatcher = marmotIoDispatcher,
         )
     }
 }
