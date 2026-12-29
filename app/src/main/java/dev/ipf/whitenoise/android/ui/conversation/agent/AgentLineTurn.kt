@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 @Immutable
 internal data class AgentLineTurn(
     val item: AgentItem,
+    val running: Boolean,
     val canStop: Boolean,
     /** Whether the details name this turn by its start time, because the agent works on another one too. */
     val showsTime: Boolean,
@@ -70,6 +71,7 @@ internal fun rememberAgentLineTurn(
     val worksOnAnother = open.any { it.rowId != item.rowId }
     return AgentLineTurn(
         item = item,
+        running = running,
         canStop = canSend && running && controller.allowedAgents(listOf(agent)).isNotEmpty(),
         showsTime = worksOnAnother && (running || !item.state.isOpen),
     )

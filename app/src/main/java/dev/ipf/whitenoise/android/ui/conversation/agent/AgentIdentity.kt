@@ -77,7 +77,10 @@ internal fun AgentIdentityWithStop(
     words: @Composable ColumnScope.(status: String) -> Unit,
 ) {
     val lineTurn = currentAgentLineTurn(agentPubkeyHex)
-    val line = stop?.stopStatusText() ?: lineTurn?.statusText() ?: stringResource(status)
+    // The agent's status follows its newest session, and the tapped turn can still go on in an older one.
+    val lineTurnGoesOn = status == AgentStatus.Idle.label && lineTurn?.running == true
+    val statusText = stringResource(if (lineTurnGoesOn) AgentStatus.Working.label else status)
+    val line = stop?.stopStatusText() ?: lineTurn?.statusText() ?: statusText
     val statuses = AgentStatus.entries.map { it.label } + R.string.agent_overview_no_session_status
     val lines = statuses.map { stringResource(it) } + stopStatusTexts() + lineTurn?.statusTexts().orEmpty()
     val stopBelow = agentButtonTextIsLarge()

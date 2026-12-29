@@ -224,7 +224,8 @@ internal class AgentHistoryRows(
 
     /**
      * The usable row of session [name], which landed at [at], reporting [model] when given. Each of [choices] is a
-     * setting's id with the values it offers, the first of them current.
+     * setting's id with the values it offers, the first of them current. Only [prompters] may prompt the agent, when
+     * given.
      */
     fun session(
         name: String,
@@ -232,6 +233,7 @@ internal class AgentHistoryRows(
         model: String? = null,
         version: Int = 1,
         choices: Map<String, List<String>> = emptyMap(),
+        prompters: List<String>? = null,
     ): TimelineMessageRecordFfi {
         val item = checkNotNull(session.agentItem)
         val fields = JSONObject(item.fieldsJson)
@@ -241,7 +243,10 @@ internal class AgentHistoryRows(
             val setting = JSONObject().put("id", id).put("label", id).put("value", values.first())
             settings.put(setting.put("options", JSONArray(values)))
         }
-        fields.getJSONObject("body").put("settings", settings)
+        val body = fields.getJSONObject("body").put("settings", settings)
+        prompters?.let {
+            body.put("rights", JSONObject().put("prompt", JSONArray(it)).put("approve", "everyone"))
+        }
         return session.copy(
             messageIdHex = id(name),
             timelineAt = at.toULong(),

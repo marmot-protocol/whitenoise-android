@@ -14,6 +14,24 @@
         ]
       },
       {
+        "surface": "AgentHeaderLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "fun AgentHeaderLine(",
+        "test_ids": [
+          "CON-072",
+          "CON-094",
+          "CON-112"
+        ]
+      },
+      {
+        "surface": "AgentPromptRestrictionRoom",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "fun AgentPromptRestrictionRoom(",
+        "test_ids": [
+          "CON-094"
+        ]
+      },
+      {
         "surface": "AgentPromptRestrictionNote",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
         "anchor": "fun AgentPromptRestrictionNote(",

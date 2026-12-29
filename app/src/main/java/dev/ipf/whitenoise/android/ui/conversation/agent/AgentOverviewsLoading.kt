@@ -44,7 +44,7 @@ internal fun AgentOverviewsLoading(
     readOnly: Boolean,
 ) {
     val turns = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty()
-    val working = turns.map { it.agentPubkeyHex }
+    val working = workingAgents(turns, LocalAgentLineTurn.current)
     val listed = remember(controller) { arrayOf(emptyList<String>()) }
     val heights = remember(controller) { HashMap<String, Int>() }
     val agents = (working - listed[0].toSet()) + listed[0]
@@ -69,6 +69,17 @@ internal fun AgentOverviewsLoading(
         item(key = LOADING_STATE_KEY) { LoadingState(load) }
     }
 }
+
+/**
+ * The agents working on [turns], each on its latest one, and the agent of the [tapped] turn while that can be stopped.
+ * It can go on in an older session after the agent's latest turn has ended.
+ */
+private fun workingAgents(
+    turns: List<AgentItem>,
+    tapped: AgentLineTurn?,
+): List<String> =
+    (turns.map { it.agentPubkeyHex } + listOfNotNull(tapped?.takeIf { it.canStop }?.item?.agentPubkeyHex))
+        .distinctBy { it.lowercase() }
 
 /** One agent's identity while its session is not read yet, with the Stop of its turn among [turns]. */
 @Composable

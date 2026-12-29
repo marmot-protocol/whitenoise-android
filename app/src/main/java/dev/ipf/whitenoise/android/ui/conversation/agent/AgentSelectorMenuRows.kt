@@ -53,12 +53,14 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
  * Compact header for a single-agent page: avatar, name, optional install label, concise status (plus read-only model
- * name when no interactive Model row is shown), and prompt-restriction note when restricted.
+ * name when no interactive Model row is shown), and prompt-restriction note when restricted; see [AgentHeaderLine] for
+ * [noteHasRoom].
  */
 @Composable
 internal fun AgentSelectorHeader(
     entry: AgentSelectorEntry,
     showModelInSubtitle: Boolean = false,
+    noteHasRoom: Boolean = entry.promptHolders != null,
 ) {
     val subtitle = agentSelectorSubtitle(entry, includeModel = showModelInSubtitle, includeLabel = false)
     Row(
@@ -84,19 +86,43 @@ internal fun AgentSelectorHeader(
                     maxLines = 1,
                 )
             }
-            subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
-            AgentPromptRestrictionNote(entry)
+            AgentHeaderLine(entry, subtitle, noteHasRoom)
+            if (noteHasRoom) AgentPromptRestrictionRoom(entry)
         }
         AgentMenuStop(entry)
     }
 }
 
-/** Prompt restriction line shown when the agent limits who may prompt it and the viewer is excluded. */
+/**
+ * The line under the agent's name in the header: its [subtitle]. A prompt restriction that came after the menu opened
+ * has no room of its own, unless [noteHasRoom], and one that gave it some would move Stop. It takes this line instead
+ * while no Stop needs it, cut off if longer; the next opening has room for both.
+ */
 @Composable
-internal fun AgentPromptRestrictionNote(
+private fun AgentHeaderLine(
+    entry: AgentSelectorEntry,
+    subtitle: AgentOptionText?,
+    noteHasRoom: Boolean,
+) {
+    if (!noteHasRoom && entry.promptHolders != null && entry.stop?.stopStatusText() == null) {
+        AgentPromptRestrictionNote(entry)
+    } else {
+        subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
+    }
+}
+
+/** The prompt restriction the menu opened with, as it is now. Its room stays when it ends, so no button moves. */
+@Composable
+private fun AgentPromptRestrictionRoom(
     entry: AgentSelectorEntry,
     modifier: Modifier = Modifier,
 ) {
+    Box(modifier.keepingOpeningHeight(entry.pubkeyHex)) { AgentPromptRestrictionNote(entry) }
+}
+
+/** Prompt restriction line shown when the agent limits who may prompt it and the viewer is excluded. */
+@Composable
+private fun AgentPromptRestrictionNote(entry: AgentSelectorEntry) {
     val holders = entry.promptHolders ?: return
     val text =
         if (holders.isEmpty()) {
@@ -108,7 +134,7 @@ internal fun AgentPromptRestrictionNote(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -289,6 +315,7 @@ internal fun AgentSelectorBackHeader(
     showModelInSubtitle: Boolean,
     totalRows: Int,
     onBack: () -> Unit,
+    noteHasRoom: Boolean = entry.promptHolders != null,
 ) {
     val subtitle = agentSelectorSubtitle(entry, includeModel = showModelInSubtitle)
     DropdownMenuItem(
@@ -302,7 +329,7 @@ internal fun AgentSelectorBackHeader(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                    subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
+                    AgentHeaderLine(entry, subtitle, noteHasRoom)
                 }
                 AgentMenuStop(entry)
             }
@@ -318,10 +345,7 @@ internal fun AgentSelectorBackHeader(
         shape = MenuDefaults.itemShape(0, totalRows.coerceAtLeast(1)).shape,
         colors = MenuDefaults.selectableItemColors(),
     )
-    AgentPromptRestrictionNote(
-        entry,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-    )
+    if (noteHasRoom) AgentPromptRestrictionRoom(entry, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
 }
 
 /** Footer card opening Agent details, by one name whether it opens one agent's page or the overview of several. */

@@ -386,7 +386,8 @@ private fun AgentSelectorSingleAgentBody(
 ) {
     val opening = remember(entry.pubkeyHex) { entry }
     val quick = entry.quickSettingsSince(opening)
-    val header = entry.copy(label = opening.label, promptHolders = opening.promptHolders)
+    val header = entry.copy(label = opening.label)
+    val noteHasRoom = opening.promptHolders != null
     // A Model row without a value leaves the header to name the model, or to say there is none yet.
     val hasModelRow = quick.any { it.setting.id == AGENT_MODEL_SETTING_ID && !it.setting.value.isNullOrBlank() }
     Column(
@@ -410,9 +411,10 @@ private fun AgentSelectorSingleAgentBody(
                     showModelInSubtitle = !hasModelRow,
                     totalRows = totalRows,
                     onBack = onBack,
+                    noteHasRoom = noteHasRoom,
                 )
             } else {
-                AgentSelectorHeader(header, showModelInSubtitle = !hasModelRow)
+                AgentSelectorHeader(header, showModelInSubtitle = !hasModelRow, noteHasRoom = noteHasRoom)
             }
             if (onTarget != null) {
                 AgentSelectorTargetRow(

@@ -131,6 +131,9 @@ internal class ConversationAgentActivity(
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
+    /** Opens on the agent of a turn tapped on its line. One function for this chat, see [transcriptLocals]. */
+    private val showTurn: (AgentItem) -> Unit = { turn -> show(turn.agentPubkeyHex, turn) }
+
     /**
      * The agents seen sending items in the loaded timeline, then the roster's known agents, plus any active persisted
      * target.
@@ -215,12 +218,15 @@ internal class ConversationAgentActivity(
         selectedTurn.value = null
     }
 
-    /** What the transcript's agent rows read from this chat: request progress, the sheet openers and agent reads. */
+    /**
+     * What the transcript's agent rows read from this chat: request progress, the sheet openers and agent reads. Each
+     * value must equal the one from the call before, because a changed one redraws every visible message.
+     */
     fun transcriptLocals(): Array<ProvidedValue<*>> =
         arrayOf(
             LocalAgentRequestProgress provides requestProgress,
             LocalOpenAgentThread provides ::showThread,
-            LocalOpenAgentDetails provides { turn -> show(turn.agentPubkeyHex, turn) },
+            LocalOpenAgentDetails provides showTurn,
             LocalConversationAgentSessions provides sessions,
         )
 

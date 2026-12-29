@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -102,6 +105,42 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         open()
         tap(older)
         composeRule.onNodeWithText(status("Working", older)).assertDoesNotExist()
+        detailsStop(claude).performClick()
+        assertStopped(older)
+    }
+
+    /** The tapped turn still reads as working, beside its Stop, once the agent's latest one elsewhere has ended. */
+    @Test
+    fun anOlderSessionsTurnStillReadsAsWorking() {
+        native.records = native.records.map { if (it == newer) it.finished() else it }
+        open()
+        tap(older)
+        composeRule.onNodeWithText("Idle").assertDoesNotExist()
+        val inTheTranscript = hasTestTag(older.messageIdHex)
+        composeRule.onNode(hasText("Working") and !inTheTranscript and !hasAnyAncestor(inTheTranscript)).assertExists()
+        detailsStop(claude).performClick()
+        assertStopped(older)
+    }
+
+    /** Every value the transcript's rows read stays equal between updates, or each update would redraw all of them. */
+    @Test
+    fun theTranscriptsValuesStayEqual() {
+        open()
+        val first = activity.transcriptLocals().map { it.value }
+        assertEquals(first, activity.transcriptLocals().map { it.value })
+    }
+
+    /**
+     * The tapped turn keeps its Stop while another agent's failing read keeps the details loading, also after the
+     * agent's latest turn, in its newer session, has ended.
+     */
+    @Test
+    fun anOlderSessionsTurnCanBeStoppedWhileTheDetailsLoad() {
+        native.records = native.records.map { if (it == newer) it.finished() else it }
+        native.failingSenders += codex.sender
+        open()
+        tap(older)
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
         detailsStop(claude).performClick()
         assertStopped(older)
     }

@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -50,6 +52,72 @@ class AgentMenuOpeningRowsTest : AgentStopRoutesCase() {
         assertEquals("a session without settings", before, places())
         update(native.records + session("e", EFFORT, MODEL, at = 6))
         assertEquals("a session with both", before, places())
+    }
+
+    /** A prompt restriction that comes and goes while the menu is open is shown as it is, and moves nothing. */
+    @Test
+    fun aNewPromptRestrictionShowsAtOnce() {
+        native.records = listOf(claude.session("c", 1), claudeTurn)
+        openOnly()
+        assertRestrictionFollows(::places, restrictedAtFirst = false)
+    }
+
+    /** One that is there at first leaves its room when another session lifts it. */
+    @Test
+    fun aLiftedPromptRestrictionGoesAtOnce() {
+        native.records = listOf(claude.session("c", 1, prompters = emptyList()), claudeTurn)
+        openOnly()
+        assertRestrictionFollows(::places, restrictedAtFirst = true)
+    }
+
+    /** The same for a new restriction on the page of one of several agents. */
+    @Test
+    fun aNewPromptRestrictionShowsOnAnAgentsPage() {
+        openPage()
+        assertRestrictionFollows(::pagePlaces, restrictedAtFirst = false)
+    }
+
+    /** The same for a lifted one. */
+    @Test
+    fun aLiftedPromptRestrictionGoesFromAnAgentsPage() {
+        val restricted = claude.session("c", 1, prompters = emptyList())
+        native.records = listOf(restricted, codex.session("x", 2), claudeTurn, codexTurn)
+        openPage()
+        assertRestrictionFollows(::pagePlaces, restrictedAtFirst = true)
+    }
+
+    /** Claude moves to sessions that limit prompting or not, in turn, and the open menu follows each time. */
+    private fun assertRestrictionFollows(
+        places: () -> List<Rect>,
+        restrictedAtFirst: Boolean,
+    ) {
+        assertRestricted(restrictedAtFirst)
+        val before = places()
+        listOf("d" to !restrictedAtFirst, "e" to restrictedAtFirst).forEachIndexed { index, (name, restricted) ->
+            val session = claude.session(name, 5 + index, prompters = emptyList<String>().takeIf { restricted })
+            update(native.records + session)
+            assertRestricted(restricted)
+            assertEquals("session $name", before, places())
+        }
+    }
+
+    private fun assertRestricted(restricted: Boolean) {
+        val note = composeRule.onAllNodesWithText("No one here can prompt ${name(claude)}", useUnmergedTree = true)
+        note.assertCountEquals(if (restricted) 1 else 0)
+    }
+
+    /** Opens Claude's page in the menu of a chat with two agents. */
+    private fun openPage() {
+        openMenu()
+        composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${claude.sender}").performClick()
+        settle()
+        composeRule.waitForIdle()
+    }
+
+    /** Where Stop and the details row of an agent's page are. */
+    private fun pagePlaces(): List<Rect> {
+        val details = composeRule.onNodeWithText("Agent details")
+        return listOf(menuStop(claude.sender), details).map(::onScreen)
     }
 
     /** Opens the menu in a chat whose only agent is Claude. */
