@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "CancelRestoreOnTextEdit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreEffects.kt",
+        "anchor": "fun CancelRestoreOnTextEdit(",
+        "test_ids": [
+          "CON-033"
+        ]
+      },
+      {
         "surface": "ConversationImeReanchorEffect",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreEffects.kt",
         "anchor": "fun ConversationImeReanchorEffect(",

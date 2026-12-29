@@ -42,6 +42,22 @@
         "test_ids": [
           "MED-077"
         ]
+      },
+      {
+        "surface": "Cancelled collection files return to the open composer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionLaunch.kt",
+        "anchor": "cancelCollection",
+        "test_ids": [
+          "MED-077"
+        ]
+      },
+      {
+        "surface": "Skipped collection files return to the open composer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionLaunch.kt",
+        "anchor": "skipCollectionChunk",
+        "test_ids": [
+          "MED-077"
+        ]
       }
     ]
   },

@@ -227,6 +227,7 @@ internal fun MessageBubble(
     ttsSentenceLayoutSink: ConversationTtsSentenceLayoutSink? = null,
     onTtsSentenceSeek: (TtsState) -> Unit = {},
     ttsRowInstance: Any? = null,
+    acceptsSecondaryClick: () -> Boolean = { true },
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi = { appState.parseMarkdownOrEmpty(it) },
 ) = traceConversationUiSection(ConversationUiTrace.BUBBLE) {
     val record = item.record
@@ -964,9 +965,8 @@ internal fun MessageBubble(
                         // long-press — which is why long-press did nothing on a
                         // media bubble while it worked on a text bubble (#262).
                         // A quick tap still reaches the child's viewer/player.
-                        // Once held, ordinary message actions open at the platform
-                        // threshold while a vertical drag dismisses them and
-                        // switches to anchored batch selection. Markdown links
+                        // At the hold threshold, actions open. A vertical drag
+                        // dismisses them and starts anchored selection. Markdown links
                         // keep their copy-on-release routing. Horizontal motion
                         // remains available to swipe-to-reply above. Batch/text selection
                         // own the row, and a tombstone stays actionable only when its local
@@ -1066,6 +1066,9 @@ internal fun MessageBubble(
                                 onActionMenuOpenChange(false)
                                 if (!deleted || batchSelectable) onDragSelectionCancel()
                             },
+                            onSecondaryClick = { pressState.openAnchoredMenu(onActionMenuOpenChange) },
+                            acceptsSecondaryClick = { rowMerged && acceptsSecondaryClick() },
+                            mousePrimaryHold = pressState.mousePrimaryHold,
                         ),
                     ).messageBubbleSelectionRow(
                         selectionMode = selectionMode,
@@ -1092,6 +1095,7 @@ internal fun MessageBubble(
                                     !textSelectionMode &&
                                     (canSpeakAloud || canEditMessage || shortcut != null),
                             owner = listOf(swipeOwner, swipeGroup, shortcut),
+                            secondaryClickOpensActions = true,
                             allowConsumedTapAt = { position ->
                                 pressState.rowCoordinates[0]
                                     ?.localToWindow(position)
@@ -1137,8 +1141,7 @@ internal fun MessageBubble(
                                     onLongClick(label = messageActionsLabel) {
                                         // Accessibility entry has no touch point;
                                         // anchor to the bubble top and seed the first word.
-                                        pressState.anchorMenuToMessage()
-                                        onActionMenuOpenChange(true)
+                                        pressState.openAnchoredMenu(onActionMenuOpenChange)
                                         true
                                     }
                                 }
@@ -1442,9 +1445,8 @@ internal fun MessageBubble(
                                 !hasMedia &&
                                 visibleTranslation == null,
                     ) { EmojiShortcodes.art(it, customEmoji, receivedEmoji.art) }
-                // Captions share a frame with their media. Long presses open the
-                // message menu, anchored to the bubble as in the accessibility action.
-                val onMediaLongPress =
+                // Nested media and sender controls anchor their long-press menu to the bubble.
+                val onChildLongPress =
                     remember(
                         textSelectionMode,
                         selectionMode,
@@ -1453,9 +1455,8 @@ internal fun MessageBubble(
                         onActionMenuOpenChange,
                     ) {
                         {
-                            if (!selectionMode && !textSelectionMode) {
-                                pressState.anchorMenuToMessage()
-                                onActionMenuOpenChange(true)
+                            if (!selectionMode && !textSelectionMode && !pressState.mousePrimaryHold.interrupted) {
+                                pressState.openAnchoredMenu(onActionMenuOpenChange)
                             }
                         }
                     }
@@ -1612,12 +1613,7 @@ internal fun MessageBubble(
                             rowMerged = rowMerged,
                             clickableEnabled = !textSelectionMode,
                             onClick = { appState.openSenderProfile(controller, record.sender) },
-                            onLongClick = {
-                                if (!deleted && !selectionMode && !textSelectionMode) {
-                                    pressState.anchorMenuToMessage()
-                                    onActionMenuOpenChange(true)
-                                }
-                            },
+                            onLongClick = { if (!deleted) onChildLongPress() },
                             leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
                         )
                     }
@@ -1891,7 +1887,7 @@ internal fun MessageBubble(
                                                 showStatus = showOutgoingStatus,
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
-                                                onMediaLongPress = onMediaLongPress,
+                                                onMediaLongPress = onChildLongPress,
                                                 focusedPreview = focusedCapture.measureFocusedMedia,
                                                 hasCaption = mediaCaption != null,
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,

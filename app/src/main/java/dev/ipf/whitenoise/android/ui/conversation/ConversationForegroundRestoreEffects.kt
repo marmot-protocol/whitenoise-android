@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.isLoadingOlder
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -453,5 +454,28 @@ internal fun CancelRestoreOnInputChange(
 ) {
     LaunchedEffect(controller, controller.editingMessageId, controller.replyingTo, searchOpen()) {
         scrollCoordinator.cancelForegroundRestoreForUserIntent()
+    }
+}
+
+/** An edit of the composer text after the chat opened cancels pending foreground restoration. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun CancelRestoreOnTextEdit(
+    controller: ConversationController,
+    textState: ComposerTextState,
+    revisionOnEntry: Long,
+    scrollCoordinator: ConversationScrollCoordinator,
+) {
+    LaunchedEffect(controller, textState) {
+        var observedRevision = revisionOnEntry
+        snapshotFlow { textState.userTextEditRevision }.collect { revision ->
+            if (revision != observedRevision) {
+                observedRevision = revision
+                if (scrollCoordinator.foregroundRestorePending) {
+                    scrollCoordinator.cancelForegroundRestoreForUserIntent()
+                    WarmResumeTrace.conversationPhase(WarmResumeConversationPhase.InputReceived)
+                }
+            }
+        }
     }
 }

@@ -41,6 +41,8 @@ internal class ConversationStateRetention(
         return evictOverflow(protectedKey)
     }
 
+    fun contains(key: String): Boolean = recentKeys.containsKey(key)
+
     fun keysSnapshot(): List<String> = recentKeys.keys.toList()
 
     /** Settled uploads return to the ordinary retention window without promoting stale state. */
