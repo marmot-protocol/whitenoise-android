@@ -1,9 +1,12 @@
 """Evidence validation for host-controlled receiver traffic measurements."""
 
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from warm_chat_traffic import await_quiet, require_isolation, uid_delta, verify, window
+from warm_chat_traffic import await_quiet, require_isolation, save_report, uid_delta, verify, window
 
 
 def sample():
@@ -67,6 +70,23 @@ class WarmTrafficTest(unittest.TestCase):
             verify(data, 7, True)
         self.assertEqual({"unavailable": "path-mismatch"}, data["cold"]["uid"])
         self.assertEqual({"unavailable": "cold-path-mismatch"}, data["warm"]["uid"])
+
+    def test_failed_cold_control_invalidates_saved_uid_comparison(self):
+        """No GET or a partial transfer cannot establish that a warm zero was measured."""
+        for field, value in (("gets", 0), ("gets", 2), ("body", 527), ("body", 0)):
+            with self.subTest(field=field, value=value), tempfile.TemporaryDirectory() as root:
+                data = sample()
+                data.update(warm_limit=8, require_uid=False)
+                data["cold"]["http"][field] = value
+                data["warm"]["uid"] = {"rx": 0, "tx": 0}
+                path = Path(root) / "failed.json"
+                with self.assertRaisesRegex(ValueError, "one cold ciphertext"):
+                    save_report(data, path)
+                saved = json.loads(path.read_text())
+                self.assertFalse(saved["passed"])
+                self.assertEqual({"unavailable": "invalid-control"}, saved["cold"]["uid"])
+                self.assertEqual({"unavailable": "cold-invalid-control"}, saved["warm"]["uid"])
+                self.assertEqual(data["cold"]["http"], saved["cold"]["http"])
 
     def test_missing_tally_body_and_warm_budget(self):
         """Drop each required layer or introduce an unexpected request."""

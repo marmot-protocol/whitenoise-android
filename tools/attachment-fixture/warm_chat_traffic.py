@@ -63,19 +63,31 @@ def window(start, end, sample, events):
     }
 
 
-def verify(report, budget, require_uid):
-    """Require a known transfer before trusting a quiet warm reopen or whole-UID data."""
+def qualify_uid(report):
+    """Reject unproven UID counters before a failed measurement can reach the report."""
     cold, warm = report["cold"], report["warm"]
-    if report["image_bytes"] <= 0:
-        raise ValueError("empty image")
-    nonnegative(cold["http"]["heads"])
-    if cold["http"]["gets"] != 1 or cold["http"]["body"] != nonnegative(report["image_bytes"]) + 16:
-        raise ValueError("expected exactly one cold ciphertext")
-    if "unavailable" not in cold["uid"] and (
-            cold["uid"]["rx"] < cold["http"]["body"] or cold["uid"]["tx"] == 0):
-        cold["uid"] = {"unavailable": "path-mismatch"}
+    try:
+        expected = nonnegative(report["image_bytes"])
+        http = cold["http"]
+        nonnegative(http["heads"])
+        if not expected or nonnegative(http["gets"]) != 1 or nonnegative(http["body"]) != expected + 16:
+            raise ValueError("expected exactly one cold ciphertext")
+        uid = cold["uid"]
+        if "unavailable" not in uid and (
+                nonnegative(uid["rx"]) < http["body"] or nonnegative(uid["tx"]) == 0):
+            cold["uid"] = {"unavailable": "path-mismatch"}
+    except (ValueError, KeyError, TypeError):
+        cold["uid"] = {"unavailable": "invalid-control"}
+        warm["uid"] = {"unavailable": "cold-invalid-control"}
+        raise
     if "unavailable" in cold["uid"]:
         warm["uid"] = {"unavailable": "cold-" + cold["uid"]["unavailable"]}
+
+
+def verify(report, budget, require_uid):
+    """Require a known transfer before trusting a quiet warm reopen or whole-UID data."""
+    qualify_uid(report)
+    cold, warm = report["cold"], report["warm"]
     if warm["http"] != {"heads": 0, "gets": 0, "body": 0}:
         raise ValueError("warm acquisition")
     for phase in (cold, warm):
@@ -223,14 +235,17 @@ def run(args):
                 raise ValueError("reverse binding cleanup failed")
     offline()
     report.update(inputs, warm_limit=args.warm_limit, require_uid=args.require_uid)
+    save_report(report, args.output)
+
+
+def save_report(report, path):
+    """Keep failed measurements for diagnosis, including the reason UID counters cannot be used."""
+    report["passed"] = False
     try:
-        verify(report, args.warm_limit, args.require_uid)
+        verify(report, report["warm_limit"], report["require_uid"])
         report["passed"] = True
-    except (ValueError, KeyError):
-        report["passed"] = False
-        raise
     finally:
-        with args.output.open("x") as output:
+        with path.open("x") as output:
             json.dump(report, output, indent=2, sort_keys=True)
 
 
