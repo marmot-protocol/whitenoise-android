@@ -1,0 +1,162 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.util.Base64
+import java.util.concurrent.CancellationException
+
+/** Pictures leave the text while the file streams past, and only the text counts against the text limit. */
+class HtmlPictureLifterTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    private val payload = ByteArray(300) { it.toByte() }
+    private val base64 = Base64.getEncoder().encodeToString(payload)
+
+    /** Lifts the pictures out of [html] held in memory. */
+    private fun lift(html: String) = memory(html.toByteArray()).liftPictures(ORIGIN)
+
+    /** [bytes] as a file held in memory. */
+    private fun memory(bytes: ByteArray) = HtmlReaderBytes.of(AttachmentPlaintext.Bytes(bytes))
+
+    /** The text gets addresses, and each one leads back to the exact bytes. */
+    @Test fun embeddedPicturesBecomeAddressesAndTheirBytesStayReadable() {
+        val html =
+            "<p>é data: image</p><img src=\"data:image/png;base64,$base64\" alt=a>" +
+                "<img src='DATA:image/x-odd;charset=utf-8;BASE64,$base64'><img src=data:image/gif;base64,$base64>"
+        val file = temporary.newFile().apply { writeText(html) }
+        for (bytes in listOf(memory(html.toByteArray()), HtmlReaderBytes(file))) {
+            val lifted = bytes.liftPictures(ORIGIN)
+            assertEquals(
+                "<p>é data: image</p><img src=\"$ORIGIN/0\" alt=a><img src='$ORIGIN/1'><img src=$ORIGIN/2>",
+                lifted.text.decodeToString(),
+            )
+            assertEquals(3, lifted.pictures.size)
+            for (picture in lifted.pictures) {
+                assertEquals(payload.size.toLong(), picture.size)
+                assertArrayEquals(payload, bytes.payload(picture))
+            }
+        }
+    }
+
+    /** Line breaks belong to a picture only where a browser would skip them. */
+    @Test fun wrappedPayloadsAreLiftedOnlyInsideQuotes() {
+        val wrapped = base64.chunked(76).joinToString("\r\n\t")
+        val bytes = memory("<img src=\"data:image/png;base64,\r\n $wrapped\">".toByteArray())
+        val lifted = bytes.liftPictures(ORIGIN)
+        assertEquals("<img src=\"$ORIGIN/0\">", lifted.text.decodeToString())
+        assertArrayEquals(payload, bytes.payload(lifted.pictures.single()))
+        // Without quotes the first space ends the address, and the rest is an attribute of its own.
+        val unquoted = lift("<img src=data:image/png;base64,AAAA\nalt=x>")
+        assertEquals("<img src=$ORIGIN/0\nalt=x>", unquoted.text.decodeToString())
+    }
+
+    /** Only base64 pictures are lifted. */
+    @Test fun otherAddressesStayInTheText() {
+        for (html in listOf(
+            "<img src='data:image/svg+xml,%3Csvg/%3E'>",
+            "<img src='data:text/html;base64,AAAA'>",
+            "<img src='&#100;ata:image/png;base64,AAAA'>",
+            "<img src='data:image/png'>data:image/",
+        )) {
+            val lifted = lift(html)
+            assertEquals(html, lifted.text.decodeToString())
+            assertTrue(html, lifted.pictures.isEmpty())
+        }
+    }
+
+    /** A cut-off file keeps its text. */
+    @Test fun aFileThatEndsInsideAPictureStillOpens() {
+        val lifted = lift("<p>Hi</p><img src=\"data:image/png;base64,AAAA")
+        assertEquals("<p>Hi</p><img src=\"$ORIGIN/0", lifted.text.decodeToString())
+    }
+
+    /** The old reader refused this file, whose size is all pictures. */
+    @Test fun aLargeFileOpensWhenItsSizeIsPictures() {
+        val file = temporary.newFile()
+        file.bufferedWriter().use { writer ->
+            writer.write("<p>Album</p>")
+            repeat(5) {
+                writer.write("<img src='data:image/png;base64,")
+                repeat(1024) { writer.write("A".repeat(4096)) }
+                writer.write("'>")
+            }
+        }
+        assertTrue(file.length() > 20L * 1024 * 1024)
+        val lifted = HtmlReaderBytes(file).liftPictures(ORIGIN)
+        assertEquals(5, lifted.pictures.size)
+        assertTrue(lifted.text.size < 1024)
+    }
+
+    /** Pictures may fill a large file, but the text keeps its small limit. */
+    @Test fun textAndFileLimitsHold() {
+        val limit = 512 * 1024
+        assertEquals("the text reader's own limit stays", limit, TEXT_ATTACHMENT_PREVIEW_MAX_BYTES)
+        assertEquals(limit, lift("a".repeat(limit)).text.size)
+        assertRefused { lift("a".repeat(limit + 1)) }
+        assertRefused { lift("<img src='data:image/png;base64,$base64'>" + "a".repeat(limit)) }
+        val file = temporary.newFile()
+        file.outputStream().use { output ->
+            output.write("<img src='data:image/png;base64,".toByteArray())
+            repeat(33) { output.write(ByteArray(1024 * 1024) { 'A'.code.toByte() }) }
+        }
+        assertRefused { HtmlReaderBytes(file).liftPictures(ORIGIN) }
+    }
+
+    /** UTF-16 text is never searched, so its pictures count as text. */
+    @Test fun utf16FilesKeepTheTextLimitInTotal() {
+        val html = "<img src='data:image/png;base64,$base64'>"
+        for (charset in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            val small = "\uFEFF$html".toByteArray(charset)
+            val lifted = memory(small).liftPictures(ORIGIN)
+            assertArrayEquals(small, lifted.text)
+            assertTrue(lifted.pictures.isEmpty())
+            val large = "\uFEFF" + html + "A".repeat(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES / 2)
+            assertRefused { memory(large.toByteArray(charset)).liftPictures(ORIGIN) }
+        }
+    }
+
+    /** An oversized picture is refused by its measured size. */
+    @Test fun picturesPastTheirOwnLimitAreNeverRead() {
+        val none = LiftedPicture(0, 4, HTML_PICTURE_MAX_BYTES + 1L)
+        assertEquals(null, memory(ByteArray(4)).payload(none))
+        assertEquals(null, memory(ByteArray(4)).payload(LiftedPicture(0, 13 * 1024 * 1024, 4)))
+        assertEquals("a truncated file", null, HtmlReaderBytes(temporary.newFile()).payload(LiftedPicture(0, 4, 3)))
+    }
+
+    /** Closing the reader stops the reading of a large file. */
+    @Test fun cancellationStopsTheStream() {
+        val stopped = runCatching { memory(ByteArray(10)).liftPictures(ORIGIN) { throw CancellationException() } }
+        assertTrue(stopped.exceptionOrNull() is CancellationException)
+    }
+
+    /** The address of a picture cannot be guessed or resolved. */
+    @Test fun everyOpeningGetsAnotherOriginThatCannotExist() {
+        val origins = List(20) { newHtmlPictureOrigin() }
+        assertEquals(20, origins.toSet().size)
+        assertTrue(origins.all { Regex("https://[0-9a-f]{32}\\.invalid").matches(it) })
+    }
+
+    /** The source view shows a short note in place of the data. */
+    @Test fun sourceNamesThePictureInsteadOfItsData() {
+        val lifted = lift("<img src='data:image/png;base64,$base64'><img src='https://a.example/1'>")
+        assertEquals(
+            "<img src='[300]'><img src='https://a.example/1'>",
+            lifted.sourceText(lifted.text.decodeToString()) { "[$it]" },
+        )
+    }
+
+    /** Expects [block] to refuse the file as too large. */
+    private fun assertRefused(block: () -> Unit) {
+        assertTrue(runCatching(block).exceptionOrNull() is AttachmentTooLargeToPresentException)
+    }
+
+    private companion object {
+        const val ORIGIN = "https://0123456789abcdef0123456789abcdef.invalid"
+    }
+}
