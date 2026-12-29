@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "R.string.share_import_storage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionLaunch.kt",
+        "anchor": "R.string.share_import_storage",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
         "surface": "Failed photo collection Retry from the compact panel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionLaunch.kt",
         "anchor": "retryCollectionChunk",
