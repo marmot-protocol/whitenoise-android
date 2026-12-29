@@ -6,14 +6,34 @@ import dev.detekt.gradle.DetektCreateBaselineTask
 import groovy.json.JsonSlurper
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.testing.Test
+import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
+import java.io.File
 import java.net.URI
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Properties
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
@@ -145,40 +165,76 @@ val mediaDecoderCacheKey =
 check(mediaDecoderCacheKey.matches(Regex("[a-f0-9]{64}"))) { "Invalid media decoder cache identity" }
 val mediaDecoderPreparedDir =
     gradle.gradleUserHomeDir.resolve("caches/whitenoise/media-decoder/$mediaDecoderCacheKey")
+
+@DisableCachingByDefault(because = "The preparer verifies every cached binary against its manifest before reuse.")
+abstract class PrepareNativeMediaDecoder
+    @Inject
+    constructor(
+        private val execOperations: ExecOperations,
+    ) : DefaultTask() {
+        @get:InputDirectory
+        @get:PathSensitive(PathSensitivity.RELATIVE)
+        abstract val sourceDir: DirectoryProperty
+
+        @get:InputFile
+        @get:PathSensitive(PathSensitivity.NONE)
+        abstract val preparerScript: RegularFileProperty
+
+        @get:Input
+        abstract val abiSelection: ListProperty<String>
+
+        @get:Input
+        abstract val launcher: ListProperty<String>
+
+        @get:Input
+        abstract val abiArguments: ListProperty<String>
+
+        @get:Optional
+        @get:Input
+        abstract val ndkDirectoryPath: Property<String>
+
+        @get:Internal
+        abstract val preparedOutputDir: DirectoryProperty
+
+        @get:OutputDirectory
+        abstract val jniLibsOutputDir: DirectoryProperty
+
+        @TaskAction
+        fun prepare() {
+            val ndkArguments =
+                ndkDirectoryPath.orNull?.let { listOf("--ndk", it) } ?: emptyList()
+            execOperations.exec {
+                environment("PYTHONDONTWRITEBYTECODE", "1")
+                commandLine(
+                    launcher.get() +
+                        listOf(
+                            preparerScript.get().asFile.absolutePath,
+                            "--output",
+                            preparedOutputDir.get().asFile.absolutePath,
+                            "--jobs",
+                            "2",
+                        ) + ndkArguments + abiArguments.get(),
+                )
+            }
+        }
+    }
+
 val prepareNativeMediaDecoder =
-    tasks.register<Exec>("prepareNativeMediaDecoder") {
+    tasks.register<PrepareNativeMediaDecoder>("prepareNativeMediaDecoder") {
         group = "build setup"
         description = "Prepare verified software codecs for the permissionless media worker"
-        inputs.dir(rootProject.file("native/media-decoder"))
-        inputs.file(rootProject.file("scripts/prepare_media_decoder.py"))
-        inputs.property("abiSelection", mediaDecoderAbis)
-        outputs.dir(mediaDecoderPreparedDir.resolve("jniLibs"))
+        sourceDir.set(rootProject.file("native/media-decoder"))
+        preparerScript.set(rootProject.file("scripts/prepare_media_decoder.py"))
+        abiSelection.set(mediaDecoderAbis)
+        launcher.set(marmotKitPreparationLauncher)
+        abiArguments.set(mediaDecoderAbiArguments)
+        if (!System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
+            ndkDirectoryPath.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
+        }
+        preparedOutputDir.set(mediaDecoderPreparedDir)
+        jniLibsOutputDir.set(mediaDecoderPreparedDir.resolve("jniLibs"))
         // The preparer verifies every cached binary against its manifest before reuse.
         outputs.upToDateWhen { false }
-        environment("PYTHONDONTWRITEBYTECODE", "1")
-        doFirst {
-            val ndkArguments =
-                if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
-                    emptyList()
-                } else {
-                    listOf(
-                        "--ndk",
-                        androidComponents.sdkComponents.ndkDirectory
-                            .get()
-                            .asFile.absolutePath,
-                    )
-                }
-            commandLine(
-                marmotKitPreparationLauncher +
-                    listOf(
-                        rootProject.file("scripts/prepare_media_decoder.py").absolutePath,
-                        "--output",
-                        mediaDecoderPreparedDir.absolutePath,
-                        "--jobs",
-                        "2",
-                    ) + ndkArguments + mediaDecoderAbiArguments,
-            )
-        }
     }
 tasks.configureEach {
     if (name.startsWith("merge") && (name.endsWith("NativeLibs") || name.endsWith("JniLibFolders"))) {
@@ -835,6 +891,30 @@ tasks.matching { it.name.startsWith("runKtlint") }.configureEach {
     dependsOn(prepareMarmotKitArtifact)
 }
 
+abstract class UtcBuildDateValueSource : ValueSource<String, UtcBuildDateValueSource.Params> {
+    interface Params : ValueSourceParameters {
+        val allowFixtureClockOverride: Property<Boolean>
+    }
+
+    override fun obtain(): String {
+        val epochSeconds =
+            if (parameters.allowFixtureClockOverride.getOrElse(false)) {
+                System.getenv("WHITENOISE_TEST_UTC_BUILD_DATE_EPOCH")?.trim()?.toLongOrNull()
+            } else {
+                null
+            }
+        return if (epochSeconds != null) {
+            Instant
+                .ofEpochSecond(epochSeconds)
+                .atOffset(ZoneOffset.UTC)
+                .toLocalDate()
+                .toString()
+        } else {
+            LocalDate.now(ZoneOffset.UTC).toString()
+        }
+    }
+}
+
 androidComponents {
     beforeVariants(selector().all()) { variantBuilder ->
         val environment =
@@ -869,8 +949,18 @@ androidComponents {
     // Embed short commit SHA + build date into every release APK filename so
     // multiple CI builds against master don't produce identically named APKs.
     // Local builds without GITHUB_SHA fall back to "local".
+    // Declared via ValueSource so Gradle's configuration cache re-evaluates today's
+    // UTC date on every build and invalidates when the UTC day changes.
+    // Real builds always use today's UTC date; the deterministic clock override is
+    // strictly scoped to the UTC cache fixture task.
     // See issue #992.
-    val buildDate = LocalDate.now(ZoneOffset.UTC).toString()
+    val allowUtcBuildDateFixtureOverride =
+        gradle.startParameter.taskNames == listOf(":app:printStagingApkNames")
+    val buildDate =
+        providers
+            .of(UtcBuildDateValueSource::class) {
+                parameters.allowFixtureClockOverride.set(allowUtcBuildDateFixtureOverride)
+            }.get()
 
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
@@ -1019,25 +1109,100 @@ fun isValidProductionPushRelayHint(rawRelayHint: String): Boolean {
         relayUri.fragment == null
 }
 
-fun configuredGoogleServicesPackageNames(): Set<String> {
-    val root =
-        try {
-            JsonSlurper().parse(googleServicesConfigFile) as? Map<*, *>
-        } catch (exception: Exception) {
+@DisableCachingByDefault(because = "Validates release Firebase config inputs")
+abstract class VerifyProductionFirebaseConfig : DefaultTask() {
+    @get:Input
+    abstract val mayOmit: Property<Boolean>
+
+    @get:Input
+    abstract val expectedApplicationId: Property<String>
+
+    @get:Input
+    abstract val configFilePath: Property<String>
+
+    @TaskAction
+    fun verify() {
+        if (mayOmit.get()) {
+            logger.warn("Production Firebase validation skipped for a non-publishable verification build.")
+            return
+        }
+        val configFile = File(configFilePath.get())
+        val expectedId = expectedApplicationId.get()
+        if (!configFile.isFile) {
             throw GradleException(
-                "Unable to parse app/google-services.json for production release packaging.",
-                exception,
+                "Production release packaging requires app/google-services.json " +
+                    "with an Android client for $expectedId.",
             )
         }
-    val clients = root?.get("client") as? Iterable<*> ?: emptyList<Any>()
+        val root =
+            try {
+                JsonSlurper().parse(configFile) as? Map<*, *>
+            } catch (exception: Exception) {
+                throw GradleException(
+                    "Unable to parse app/google-services.json for production release packaging.",
+                    exception,
+                )
+            }
+        val clients = root?.get("client") as? Iterable<*> ?: emptyList<Any>()
+        val packageNames =
+            clients
+                .mapNotNull { client ->
+                    val clientInfo = (client as? Map<*, *>)?.get("client_info") as? Map<*, *>
+                    val androidClientInfo = clientInfo?.get("android_client_info") as? Map<*, *>
+                    androidClientInfo?.get("package_name") as? String
+                }.filter(String::isNotBlank)
+                .toSet()
+        if (expectedId !in packageNames) {
+            throw GradleException(
+                "app/google-services.json does not contain an Android client for " +
+                    "$expectedId; refusing production release packaging.",
+            )
+        }
+    }
+}
 
-    return clients
-        .mapNotNull { client ->
-            val clientInfo = (client as? Map<*, *>)?.get("client_info") as? Map<*, *>
-            val androidClientInfo = clientInfo?.get("android_client_info") as? Map<*, *>
-            androidClientInfo?.get("package_name") as? String
-        }.filter(String::isNotBlank)
-        .toSet()
+@DisableCachingByDefault(because = "Validates release push config inputs")
+abstract class VerifyProductionPushConfig : DefaultTask() {
+    @get:Input
+    abstract val mayOmit: Property<Boolean>
+
+    @get:Input
+    abstract val pubkeyValid: Property<Boolean>
+
+    @get:Input
+    abstract val kemKeyValid: Property<Boolean>
+
+    @get:Input
+    abstract val relayHintValid: Property<Boolean>
+
+    @TaskAction
+    fun verify() {
+        if (mayOmit.get()) {
+            logger.warn("Production push validation skipped for a non-publishable verification build.")
+            return
+        }
+        if (!pubkeyValid.get()) {
+            throw GradleException(
+                "Production release packaging requires " +
+                    "WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX " +
+                    "(or WHITENOISE_PUSH_SERVER_PUBKEY_HEX) to be exactly 64 hexadecimal characters.",
+            )
+        }
+        if (!kemKeyValid.get()) {
+            throw GradleException(
+                "Production release packaging requires " +
+                    "WHITENOISE_PRODUCTION_PUSH_SERVER_KEM_PUBLIC_KEY_HEX " +
+                    "(or WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX), when set, to be " +
+                    "exactly 2432 hexadecimal characters (1216 bytes).",
+            )
+        }
+        if (!relayHintValid.get()) {
+            throw GradleException(
+                "Production release packaging requires " +
+                    "WHITENOISE_PUSH_RELAY_HINT to be a valid wss:// URI.",
+            )
+        }
+    }
 }
 
 fun mayOmitProductionReleaseConfig(): Boolean {
@@ -1053,65 +1218,27 @@ fun mayOmitProductionReleaseConfig(): Boolean {
 }
 
 val verifyProductionFirebaseConfig =
-    tasks.register("verifyProductionFirebaseConfig") {
+    tasks.register<VerifyProductionFirebaseConfig>("verifyProductionFirebaseConfig") {
         group = "verification"
         description = "Require Firebase resources for production release packaging"
-
-        doLast {
-            if (mayOmitProductionReleaseConfig()) {
-                logger.warn("Production Firebase validation skipped for a non-publishable verification build.")
-                return@doLast
-            }
-            if (!googleServicesConfigFile.isFile) {
-                throw GradleException(
-                    "Production release packaging requires app/google-services.json " +
-                        "with an Android client for $productionApplicationId.",
-                )
-            }
-            if (productionApplicationId !in configuredGoogleServicesPackageNames()) {
-                throw GradleException(
-                    "app/google-services.json does not contain an Android client for " +
-                        "$productionApplicationId; refusing production release packaging.",
-                )
-            }
-        }
+        mayOmit.set(mayOmitProductionReleaseConfig())
+        expectedApplicationId.set(productionApplicationId)
+        configFilePath.set(googleServicesConfigFile.absolutePath)
     }
 
 val verifyProductionPushConfig =
-    tasks.register("verifyProductionPushConfig") {
+    tasks.register<VerifyProductionPushConfig>("verifyProductionPushConfig") {
         group = "verification"
         description = "Require a valid MIP-05 server identity for production release packaging"
-
-        doLast {
-            if (mayOmitProductionReleaseConfig()) {
-                logger.warn("Production push validation skipped for a non-publishable verification build.")
-                return@doLast
-            }
-            if (!mip05PubkeyRegex.matches(productionPushServerPubkeyHex)) {
-                throw GradleException(
-                    "Production release packaging requires " +
-                        "WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX " +
-                        "(or WHITENOISE_PUSH_SERVER_PUBKEY_HEX) to be exactly 64 hexadecimal characters.",
-                )
-            }
-            if (
+        mayOmit.set(mayOmitProductionReleaseConfig())
+        pubkeyValid.set(mip05PubkeyRegex.matches(productionPushServerPubkeyHex))
+        kemKeyValid.set(
+            !(
                 productionPushServerKemPublicKeyHex.isNotBlank() &&
-                !mip05KemPublicKeyRegex.matches(productionPushServerKemPublicKeyHex.trim())
-            ) {
-                throw GradleException(
-                    "Production release packaging requires " +
-                        "WHITENOISE_PRODUCTION_PUSH_SERVER_KEM_PUBLIC_KEY_HEX " +
-                        "(or WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX), when set, to be " +
-                        "exactly 2432 hexadecimal characters (1216 bytes).",
-                )
-            }
-            if (!isValidProductionPushRelayHint(productionPushRelayHint)) {
-                throw GradleException(
-                    "Production release packaging requires " +
-                        "WHITENOISE_PUSH_RELAY_HINT to be a valid wss:// URI.",
-                )
-            }
-        }
+                    !mip05KemPublicKeyRegex.matches(productionPushServerKemPublicKeyHex.trim())
+            ),
+        )
+        relayHintValid.set(isValidProductionPushRelayHint(productionPushRelayHint))
     }
 
 // Attach the guard to production packaging entry points and their terminal
@@ -1151,10 +1278,14 @@ tasks
             !it.name.contains("BenchmarkRelease") &&
             !it.name.contains("NonMinifiedRelease")
     }.configureEach {
+        val packageTaskName = name
+        val signingConfigured = releaseSigningConfiguredForPackageTask(packageTaskName)
+        val signingHint = releaseSigningHintForPackageTask(packageTaskName)
+        val unsignedAllowed = allowUnsignedRelease
         doFirst {
-            if (!releaseSigningConfiguredForPackageTask(name) && !allowUnsignedRelease) {
+            if (!signingConfigured && !unsignedAllowed) {
                 throw GradleException(
-                    "Release signing is not configured for $name (set ${releaseSigningHintForPackageTask(name)}). " +
+                    "Release signing is not configured for $packageTaskName (set $signingHint). " +
                         "Refusing to produce an unsigned release artifact; " +
                         "set WHITENOISE_ALLOW_UNSIGNED_RELEASE=true to override.",
                 )
