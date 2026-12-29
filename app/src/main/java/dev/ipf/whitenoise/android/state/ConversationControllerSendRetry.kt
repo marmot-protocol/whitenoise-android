@@ -72,6 +72,24 @@ private fun ConversationController.requeueSetAsideChunk(
 }
 
 /**
+ * Skips the chunk whose failed or waiting message [token] was withdrawn while the chunk still named it, which is
+ * what a discard by the person does. The skip is journaled at once, so a restart never resumes a discarded file.
+ * A collection that withdraws its own message clears the chunk's token first and is left alone.
+ */
+internal fun ConversationController.skipDiscardedCollectionChunk(token: String) {
+    val registry = appState.attachmentCollections
+    val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED)
+    val operation =
+        registry.operations.value.values.firstOrNull { candidate ->
+            candidate.groupIdHex == group.groupIdHex && candidate.unsentChunk(token)?.state in waiting
+        } ?: return
+    registry.update(operation.id) { current ->
+        val chunk = current.unsentChunk(token)?.takeIf { it.state in waiting }
+        if (chunk == null) current else current.skipItems(chunk.itemIds.toSet(), registry.now())
+    }
+}
+
+/**
  * Recovers an evicted upload for a user-visible collection. Paused collections keep the failed row and show
  * their interrupted progress, and standalone sends keep their ordinary reattach path.
  */

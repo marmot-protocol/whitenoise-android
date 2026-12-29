@@ -145,11 +145,17 @@ internal class AttachmentCollectionSender(
     private suspend fun step(run: CollectionRun): Boolean {
         setAside.settleAbandoned(run)
         setAside.rehomeStrandedCaption(run, sender.controller)
-        val operation =
-            registry.operations.value[run.operationId]?.takeUnless { it.paused || it.isFinished } ?: return false
-        val chunk = operation.nextChunk
-        if (chunk == null) setAside.awaitDecision(run)
-        return chunk == null || advance(run, operation, chunk)
+        val operation = registry.operations.value[run.operationId]?.takeUnless { it.paused || it.isFinished }
+        val chunk = operation?.nextChunk
+        // With only failed chunks left, the session that started the run waits for the person and another one leaves.
+        val waits = operation != null && chunk == null && sessionHolds(run)
+        when {
+            operation == null -> Unit
+            chunk != null -> return advance(run, operation, chunk)
+            waits -> setAside.awaitDecision(run)
+            else -> leaveToAnotherSession(run, operation)
+        }
+        return waits
     }
 
     /** Moves [chunk] one step on. Returns false once another account or session owns the app. */
@@ -160,8 +166,10 @@ internal class AttachmentCollectionSender(
     ): Boolean {
         val key = chunk.clientToken?.let(::collectionChunkKey).orEmpty()
         val message = appState.optimisticMessages(run.accountRef, run.groupIdHex)[key]
-        // A queued chunk settles for its own account even after a switch, as sent or as a Failed Retry (#5666).
-        val holds = message != null || sessionHolds(run)
+        // A chunk in flight settles for its own account even after a switch, as sent or as a Failed Retry (#5666).
+        // One that only waits to be retried starts nothing new once the session is gone.
+        val inFlight = message != null && chunk.state != CollectionChunkState.PLANNED
+        val holds = inFlight || sessionHolds(run)
         if (!holds) leaveToAnotherSession(run, operation)
         when {
             !holds -> Unit
@@ -205,7 +213,7 @@ internal class AttachmentCollectionSender(
         run: CollectionRun,
         operation: AttachmentCollectionOperation,
     ) {
-        val retryable = operation.failedChunks.any { it.clientToken != null }
+        val retryable = operation.chunks.any { !it.state.isSettled && it.clientToken != null }
         if (operation.ownedByComposerDraft && !retryable) {
             registry.discard(run.operationId)
         } else {

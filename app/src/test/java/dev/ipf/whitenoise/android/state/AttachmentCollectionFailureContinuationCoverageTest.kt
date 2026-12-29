@@ -166,6 +166,27 @@ class AttachmentCollectionFailureContinuationCoverageTest {
             Uri.fromFile(file) to PendingAttachment(file.readBytes(), "text/plain", file.name)
         }
 
+    /** Makes the device lose its network under the first upload of [name], which fails that upload. */
+    private fun Fixture.dropConnectionUnder(name: String) {
+        state.network.noteActiveNetworkSnapshot(isOnline = true)
+        val dropped = AtomicBoolean()
+        server.onAttempt = { attempt ->
+            if (attempt == name && dropped.compareAndSet(false, true)) {
+                state.network.noteActiveNetworkSnapshot(isOnline = false)
+                error("the connection dropped")
+            }
+        }
+    }
+
+    /** Waits until the second file is back to waiting with the message it queued, and returns its chunk. */
+    private fun TestScope.awaitSecondFileWaiting(fixture: Fixture): CollectionChunk {
+        val second = { fixture.operation?.chunks?.get(1) }
+        awaitUntil("the second file to wait with its message") {
+            second()?.state == CollectionChunkState.PLANNED && second()?.clientToken != null
+        }
+        return requireNotNull(second())
+    }
+
     /** Sends the thirteen files while the server rejects [rejected], and waits until nothing else can be sent. */
     private fun TestScope.sendThirteenRejecting(
         fixture: Fixture,
@@ -318,19 +339,9 @@ class AttachmentCollectionFailureContinuationCoverageTest {
     fun aLostConnectionHoldsTheRemainingFilesInsteadOfFailingThem() =
         withServer { fixture ->
             val files = thirteenFiles().take(5)
-            fixture.state.network.noteActiveNetworkSnapshot(isOnline = true)
-            val dropped = AtomicBoolean()
-            fixture.server.onAttempt = { name ->
-                if (name == "report-02.pdf" && dropped.compareAndSet(false, true)) {
-                    fixture.state.network.noteActiveNetworkSnapshot(isOnline = false)
-                    error("the connection dropped")
-                }
-            }
+            fixture.dropConnectionUnder("report-02.pdf")
             fixture.send(files)
-            awaitUntil("the second file to wait with its message") {
-                val second = fixture.operation?.chunks?.get(1)
-                second?.state == CollectionChunkState.PLANNED && second.clientToken != null
-            }
+            awaitSecondFileWaiting(fixture)
             settle()
             val waiting = requireNotNull(fixture.operation)
             assertEquals("no later file is tried without a connection", 2, fixture.server.attempts.size)
@@ -341,6 +352,39 @@ class AttachmentCollectionFailureContinuationCoverageTest {
             awaitUntil("the send to finish") { fixture.operation == null }
             assertEquals(files.map { it.second.fileName }, fixture.server.uploads)
             assertEquals(5, fixture.server.publishes.size)
+        }
+
+    /** A file discarded while it waits for the connection is skipped in the journal at once and is never sent. */
+    @Test
+    fun aFileDiscardedWhileItWaitsForTheConnectionIsNeverSent() =
+        withServer { fixture ->
+            fixture.dropConnectionUnder("report-02.pdf")
+            fixture.send(thirteenFiles().take(3))
+            val token = requireNotNull(awaitSecondFileWaiting(fixture).clientToken)
+            val waiting = fixture.controller.optimisticMessages.getValue(collectionChunkKey(token))
+            fixture.controller.discardFailedSend(waiting)
+            awaitAttachmentCollectionJournal()
+            val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+            val journaled = journal.read(fixture.account, fixture.group).single()
+            assertEquals("a restart finds nothing to resume", CollectionChunkState.SKIPPED, journaled.chunks[1].state)
+            fixture.state.network.noteActiveNetworkSnapshot(isOnline = true)
+            awaitUntil("the send to finish") { fixture.operation == null }
+            assertEquals(listOf("report-01.pdf", "report-03.pdf"), fixture.server.uploads)
+        }
+
+    /** Retry failed in an account session that has ended pauses the send for Resume and starts no upload. */
+    @Test
+    fun aRetryAfterTheSessionEndedPausesTheSend() =
+        withServer { fixture ->
+            val operation = sendThirteenRejecting(fixture, setOf("report-02.pdf", "report-07.pdf"))
+            val lifetime = WhiteNoiseAppState::class.java.getDeclaredField("mediaUploadSessionLifetime")
+            (lifetime.apply { isAccessible = true }.get(fixture.state) as StalenessGuard).advance()
+            fixture.server.rejects.clear()
+            fixture.controller.retryFailedCollectionChunks(operation.id)
+            awaitUntil("the send to pause") { fixture.operation?.phase == CollectionOperationPhase.PAUSED }
+            settle()
+            assertEquals("a session that ended starts no upload", 13, fixture.server.attempts.size)
+            assertEquals(2, fixture.controller.timeline.count { it.status == MessageStatus.Failed })
         }
 
     /** Skip failed ends the send with what was sent, and Cancel sending does the same. */

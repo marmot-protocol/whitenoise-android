@@ -48,27 +48,19 @@ internal class CollectionSetAside(
         get() = appState.connectivitySignals.value.routeLost
 
     /**
-     * Settles chunks set aside that nothing can retry any more, before the runner picks its next chunk: one whose
-     * failed message the person discarded is skipped, and after Cancel every one of them is cancelled.
+     * Skips chunks set aside whose failed message is gone without them, before the runner picks its next chunk, so
+     * nothing waits on a message nobody can retry. A message the person discards skips its chunk by itself.
      */
     fun settleAbandoned(run: CollectionRun) {
         val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
-        val abandoned = { operation: AttachmentCollectionOperation, chunk: CollectionChunk ->
-            operation.cancelRequested || chunk.clientToken?.let { optimistic[collectionChunkKey(it)] == null } == true
+        val abandoned = { chunk: CollectionChunk ->
+            chunk.clientToken?.let { optimistic[collectionChunkKey(it)] == null } == true
         }
         val live = registry.operations.value[run.operationId]?.takeUnless { it.paused } ?: return
-        if (live.failedChunks.none { abandoned(live, it) }) return
+        if (live.failedChunks.none(abandoned)) return
         registry.update(run.operationId) { current ->
-            val now = registry.now()
-            val gone = current.failedChunks.filter { !current.paused && abandoned(current, it) }
-            gone.fold(current) { operation, chunk ->
-                if (operation.cancelRequested) {
-                    val cancelled = CollectionChunkState.CANCELLED
-                    operation.withChunkState(chunk.id, cancelled, CollectionItemState.CANCELLED, now)
-                } else {
-                    operation.skipItems(chunk.itemIds.toSet(), now)
-                }
-            }
+            val gone = current.failedChunks.filter { !current.paused && abandoned(it) }
+            current.skipItems(gone.flatMapTo(hashSetOf()) { it.itemIds }, registry.now())
         }
     }
 
@@ -143,7 +135,8 @@ internal class CollectionSetAside(
         chunkId: String,
         key: String,
     ) {
-        val lostConnection = connectionLost()
+        val cancelled = registry.operations.value[run.operationId]?.cancelRequested == true
+        val lostConnection = !cancelled && connectionLost()
         val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
         registry.update(run.operationId) { current ->
             val now = registry.now()

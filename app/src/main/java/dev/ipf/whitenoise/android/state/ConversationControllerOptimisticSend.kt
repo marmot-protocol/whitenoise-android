@@ -161,7 +161,9 @@ private fun ConversationController.withdrawUnadmittedSend(
     optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
     optimisticCancellationGeneration.value += 1
     if (inFlight) discardedDuringRetry.add(optimisticKey)
-    removeCancelledOptimisticSend(optimisticKey, current?.record?.messageIdHex ?: messageId)
+    val token = current?.record?.messageIdHex ?: messageId
+    removeCancelledOptimisticSend(optimisticKey, token)
+    skipDiscardedCollectionChunk(token)
     if (!inFlight) trimCancelledSendTombstones()
     return Result.success(Unit)
 }

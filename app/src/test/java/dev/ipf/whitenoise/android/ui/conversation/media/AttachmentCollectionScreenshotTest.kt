@@ -73,8 +73,11 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
     /** Keeps pending states and controls readable at doubled font scale in RTL. */
     @Test fun pendingCollectionAmoledLargeRtl() = capturePendingRows("amoled_large_rtl", dark = true, rtl = true)
 
-    /** Long German labels at doubled font scale wrap the row actions instead of squeezing Details out. */
-    @Config(qualifiers = "de-rDE-w360dp-h780dp-mdpi")
+    /**
+     * Long German labels at doubled font scale wrap the row actions instead of squeezing Details out. The screen is
+     * tall enough for every row, as the transcript scrolls and never runs out of height.
+     */
+    @Config(qualifiers = "de-rDE-w360dp-h1100dp-mdpi")
     @Test
     fun pendingCollectionGermanLarge() = capturePendingRows("de_large", fontScale = 2f)
 
