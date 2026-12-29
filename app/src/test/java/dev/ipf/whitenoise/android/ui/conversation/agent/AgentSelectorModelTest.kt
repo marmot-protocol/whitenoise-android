@@ -187,7 +187,7 @@ class AgentSelectorModelTest {
                     ),
             )
         assertEquals(listOf("effort", "model"), entry.quickSettings.map { it.setting.id })
-        assertEquals("gpt-5.1", entry.modelValue)
+        assertEquals("GPT-5.1", entry.modelValue)
     }
 
     /** A read-only Model leaves the quick rows and is still the entry's model value, which the menu summary shows. */
@@ -210,7 +210,7 @@ class AgentSelectorModelTest {
                     ),
             )
         assertEquals(listOf("effort"), entry.quickSettings.map { it.setting.id })
-        assertEquals("gpt-5.1", entry.modelValue)
+        assertEquals("GPT-5.1", entry.modelValue)
     }
 
     /**

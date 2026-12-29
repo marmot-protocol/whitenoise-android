@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Verifies blocked and unresolved kind-1201 agent senders cannot populate live conversation chrome (running/waiting
- * bar, subagent bar, composer stop, slash commands, composer selector, or agent overview) or expose interactive
+ * bar, subagent bar, menu Stop, slash commands, composer selector, or agent overview) or expose interactive
  * timeline approval controls, while unblocked agents surface normally once the block list resolves.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -66,7 +66,7 @@ class BlockedAgentChromeCoverageTest {
             WhiteNoiseTheme {
                 waiting.value = rememberAgentWaitingItems(controller, state)
                 working.value = rememberWorkingAgentTurns(controller, state)
-                AgentRunningBar(waiting.value, working.value, controller, agentActivity = null, onReview = {})
+                AgentRunningBar(waiting.value, controller, agentActivity = null, onReview = {})
             }
         }
         assertChromeSuppressed(waiting, working)

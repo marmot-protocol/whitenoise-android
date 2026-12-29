@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
@@ -45,9 +49,9 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * The line at the start of a turn. While the agent works it says so and offers Stop; afterwards it
- * says how long the work took, that it failed, or that it was stopped. A failed turn with a diagnostic
- * opens like an activity line to the whole text and Copy details.
+ * The line at the start of a turn. While the agent works it says so and opens Agent details, where Stop is; afterwards
+ * it says how long the work took, that it failed, or that it was stopped. A failed turn with a diagnostic opens like an
+ * activity line to the whole text and Copy details.
  */
 @Composable
 internal fun AgentTurnLine(
@@ -60,15 +64,18 @@ internal fun AgentTurnLine(
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
     val details = rememberAgentDisclosure(item.rowId, expanded)
     val meta = agentTurnMeta(item, startedByName)
+    val onOpenDetails = LocalOpenAgentDetails.current?.takeIf { item.state.isOpen }
     Column(modifier.fillMaxWidth()) {
-        AgentTurnHeader(item, actions, expanded, onToggle = if (expandable) ({ expanded = !expanded }) else null) {
+        AgentTurnHeader(
+            item = item,
+            expanded = expanded,
+            onToggle = if (expandable) ({ expanded = !expanded }) else null,
+            onOpenDetails = onOpenDetails?.let { open -> { open(item.agentPubkeyHex) } },
+        ) {
             // An opening failure carries its cut notes in the details, beside the text they describe.
             val status =
-                if (item.state.isOpen && actions.canRetry) {
-                    stringResource(R.string.agent_request_unanswered)
-                } else {
-                    turnLineStatus(item, preview = !expanded && details?.isIdle != false)
-                }
+                actions.takeIf { item.state.isOpen }?.stopStatusText()
+                    ?: turnLineStatus(item, preview = !expanded && details?.isIdle != false)
             AgentTurnSummary(item, status, meta, showCutNotes = !expandable)
         }
         if (expandable) {
@@ -78,24 +85,31 @@ internal fun AgentTurnLine(
 }
 
 /**
- * The turn's progress ring or failure icon, its [summary], and Stop while it works. With [onToggle] the whole line
- * opens and closes the details and shows the disclosure chevron.
+ * The turn's progress ring or failure icon and its [summary]. With [onToggle] the whole line opens and closes the
+ * failure's text and shows the disclosure chevron; with [onOpenDetails] it opens Agent details. It never carries Stop
+ * itself: the line appears on its own, and a control that appears under a finger can end work by accident.
  */
 @Composable
 private fun AgentTurnHeader(
     item: AgentItem,
-    actions: AgentItemActions,
     expanded: Boolean,
     onToggle: (() -> Unit)?,
+    onOpenDetails: (() -> Unit)?,
     summary: @Composable () -> Unit,
 ) {
+    val tappable = onToggle != null || onOpenDetails != null
+    val detailsLabel = stringResource(R.string.agent_selector_details)
+    val open =
+        onOpenDetails?.let { Modifier.clickable(onClickLabel = detailsLabel, role = Role.Button, onClick = it) }
+            ?: Modifier
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = if (onToggle != null) TappableLineMinHeight else LineMinHeight)
+                .defaultMinSize(minHeight = if (tappable) TappableLineMinHeight else LineMinHeight)
                 .clip(MaterialTheme.shapes.small)
                 .agentDisclosure(onToggle != null, expanded) { onToggle?.invoke() }
+                .then(open)
                 .padding(start = Dimens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
@@ -117,7 +131,14 @@ private fun AgentTurnHeader(
         }
         Column(Modifier.weight(1f)) { summary() }
         if (onToggle != null) DisclosureChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (item.state.isOpen && actions.enabled) AgentStopButton(actions)
+        if (onOpenDetails != null) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -214,7 +235,8 @@ internal fun AgentSessionDivider(
     modifier: Modifier = Modifier,
 ) {
     val session = item.body as? AgentItemBody.Session
-    val model = session?.settings?.firstOrNull { it.id == "model" }?.value
+    val setting = session?.settings?.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }
+    val model = setting?.displayValue
     val started = stringResource(R.string.agent_session_started, agentName)
     val label =
         listOfNotNull(started, model?.let { stringResource(R.string.agent_session_model, it) }, session?.label)
@@ -225,7 +247,11 @@ internal fun AgentSessionDivider(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 440.dp).semantics { heading() },
+            modifier =
+                Modifier
+                    .widthIn(max = 440.dp)
+                    .semantics { heading() }
+                    .speakingExactValue(label, setting?.value?.let(setting::exactModelId)),
         )
     }
 }

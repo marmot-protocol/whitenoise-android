@@ -299,17 +299,35 @@ data class AgentSessionSetting(
     /** Optional human-readable labels keyed by wire option values (marmot-agents D-201). */
     val optionLabels: Map<String, String> = emptyMap(),
 ) {
-    /** Human-readable display label for a wire option [optionValue], falling back to the sanitized wire value. */
-    fun displayOption(optionValue: String): String {
-        val label = optionLabels[optionValue]
-        return label ?: AgentItemSanitizer.singleLine(optionValue, MAX_AGENT_PATH_LENGTH)
-    }
+    /** Model names are resolved over the whole list, so two ids of one list never look the same. */
+    private val modelNames: Map<String, String> =
+        if (id == AGENT_MODEL_SETTING_ID) agentModelNames(options + listOfNotNull(value), optionLabels) else emptyMap()
+
+    /**
+     * What the app shows for a wire option [optionValue]: the agent's own label, else a short model name for the
+     * model, else the sanitized wire value.
+     */
+    fun displayOption(optionValue: String): String = modelNames[optionValue] ?: labelOrWireValue(optionValue)
 
     /** Human-readable display label for the current [value], or null when unset. */
     val displayValue: String? get() = value?.let(::displayOption)
 
-    /** Plain fallback summary sent in [AgentRequest.Set.words] for [optionValue]. */
-    fun requestSummary(optionValue: String): String = "$label · ${displayOption(optionValue)}"
+    /** The exact id behind a model shown by another name, or null when [displayOption] already shows it. */
+    fun exactModelId(optionValue: String): String? =
+        AgentItemSanitizer
+            .singleLine(optionValue, MAX_AGENT_PATH_LENGTH)
+            .takeIf { id == AGENT_MODEL_SETTING_ID && it != displayOption(optionValue) }
+
+    /**
+     * Plain fallback summary sent in [AgentRequest.Set.words] for [optionValue]. It goes to the agent, so it names the
+     * agent's own label or the wire value and never a name the app made up.
+     */
+    fun requestSummary(optionValue: String): String = "$label · ${labelOrWireValue(optionValue)}"
+
+    private fun labelOrWireValue(optionValue: String): String {
+        val label = optionLabels[optionValue]
+        return label ?: AgentItemSanitizer.singleLine(optionValue, MAX_AGENT_PATH_LENGTH)
+    }
 }
 
 /**

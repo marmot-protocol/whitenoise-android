@@ -121,61 +121,34 @@ internal fun AgentOverviews(
             }
         }
         val selectedAvatar = selection?.agentPubkeyHex?.let(storedPictures::get)
+        val turns = rememberWorkingAgentTurns(controller, appState)
+        val stop = selection?.agentPubkeyHex?.let { hex -> rememberAgentStop(turns, hex, controller, appState) }
+        val allowedStop = stop.takeUnless { readOnly }
         when (selection) {
             is AgentOverviewSelection.Overview -> {
                 val overview = selection.overview
-                key(overview.agentPubkeyHex) {
-                    val hex = overview.agentPubkeyHex
-                    val agentName = nameOf(hex)
-                    val requests = rememberAgentRequestSender(overview.session, controller, appState)
-                    val viewer = controller.conversationAccountIdHex
-                    val picture = pictureOf(hex)
-                    val allowFetch = allowFetchOf(hex)
-                    val people = AgentOverviewPeople(viewer, agentName, picture, allowFetch, selectedAvatar, nameOf)
-                    val actions =
-                        AgentItemActions(
-                            agentName = agentName,
-                            enabled =
-                                !readOnly &&
-                                    !controller.agentTimeline.sessionReads.mayHideRunningSession(overview.session),
-                            status = requests.status,
-                            onSend = requests::send,
-                            noResponse = requests.noResponse,
-                        )
-                    val rename = groupRenameFor(overview, controller, appState, canRename, readOnly)
-                    AgentOverviewSection(overview, people, actions, rename)
-                }
+                val hex = overview.agentPubkeyHex
+                val viewer = controller.conversationAccountIdHex
+                val people =
+                    AgentOverviewPeople(viewer, nameOf(hex), pictureOf(hex), allowFetchOf(hex), selectedAvatar, nameOf)
+                val rename = groupRenameFor(overview, controller, appState, canRename, readOnly)
+                key(hex) { AgentLoadedOverview(overview, people, allowedStop, rename, controller, appState, readOnly) }
             }
             is AgentOverviewSelection.Unavailable -> {
                 val hex = selection.agentPubkeyHex
                 val picture = pictureOf(hex)
                 val allowFetch = allowFetchOf(hex)
-                AgentOverviewUnavailableSection(hex, nameOf(hex), picture, allowFetch, selectedAvatar, onRetry)
+                val name = nameOf(hex)
+                AgentOverviewUnavailableSection(hex, name, picture, allowFetch, selectedAvatar, allowedStop, onRetry)
             }
             null -> Unit
         }
     }
 }
 
-private fun groupRenameFor(
-    overview: AgentOverview,
-    controller: ConversationController,
-    appState: WhiteNoiseAppState,
-    canRename: Boolean,
-    readOnly: Boolean,
-): AgentGroupRename? =
-    sessionTitleGroupName(overview.body.title, controller.group.name)
-        ?.takeIf { canRename }
-        ?.let { name ->
-            AgentGroupRename(name, enabled = !readOnly && !controller.mutationInFlight) {
-                appState.launchMutation {
-                    controller.updateGroupProfile(name, controller.group.description)
-                }
-            }
-        }
-
 /**
- * Shown when an agent's More settings opened the overview for an agent that has no active session item, or that left.
+ * Shown when Agent details opened for an agent that has no active session item, or that left. A turn it still works on
+ * keeps its [stop].
  * [onRetry] reads the chat's agents again; the switcher above and the sheet's Close are the other ways out.
  */
 @Composable
@@ -185,6 +158,7 @@ internal fun AgentOverviewUnavailableSection(
     agentPictureUrl: String?,
     allowRemoteAvatarFetch: Boolean = true,
     agentPicture: ImageBitmap? = null,
+    stop: AgentItemActions? = null,
     onRetry: (() -> Unit)? = null,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -213,7 +187,9 @@ internal fun AgentOverviewUnavailableSection(
                     color = muted,
                 )
             }
+            stop?.let { AgentStopButton(it) }
         }
+        AgentStopRetryNote(stop)
         Text(
             stringResource(R.string.agent_overview_no_session_message),
             style = MaterialTheme.typography.bodyMedium,
@@ -231,9 +207,9 @@ internal const val AGENT_OVERVIEW_RETRY_TAG = "agent.overview.retry"
 
 /**
  * One agent: who it is, what it runs, what it is doing and who may act; then its settings, its actions and its
- * commands. Each setting and action is read-only when the agent does not list the viewer for the right it needs; own
- * actions also need an open named session, while settings and New session act on the current session item whatever its
- * state (D-175, D-190).
+ * commands. [stop] ends the turn it is working on. Each setting and action is read-only when the agent does not list
+ * the viewer for the right it needs; own actions also need an open named session, while settings and New session act on
+ * the current session item whatever its state (D-175, D-190).
  */
 @Composable
 internal fun AgentOverviewSection(
@@ -241,12 +217,13 @@ internal fun AgentOverviewSection(
     people: AgentOverviewPeople,
     actions: AgentItemActions,
     rename: AgentGroupRename? = null,
+    stop: AgentItemActions? = null,
 ) {
     val body = overview.body
     val rights = body.rights
     val viewer = people.viewerPubkeyHex
     Column(Modifier.fillMaxWidth()) {
-        AgentOverviewHeader(overview, people)
+        AgentOverviewHeader(overview, people, stop)
         Column(
             Modifier.padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
@@ -349,11 +326,12 @@ private fun AgentActionsGroup(
     }
 }
 
-/** The agent's avatar and name, then its harness and version, its status, the session's title and its rights. */
+/** The agent's avatar, name, harness, version, status and [stop], then the session's title and its rights. */
 @Composable
 private fun AgentOverviewHeader(
     overview: AgentOverview,
     people: AgentOverviewPeople,
+    stop: AgentItemActions?,
 ) {
     val body = overview.body
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -382,7 +360,9 @@ private fun AgentOverviewHeader(
                 }
                 Text(stringResource(overview.status.label), style = MaterialTheme.typography.labelLarge)
             }
+            stop?.let { AgentStopButton(it) }
         }
+        AgentStopRetryNote(stop)
         body.title?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
         body.rights?.let { rights ->
             Column {
@@ -393,6 +373,12 @@ private fun AgentOverviewHeader(
             }
         }
     }
+}
+
+/** Says that a Stop got no answer, so the button beside the name can be tried again. */
+@Composable
+private fun AgentStopRetryNote(stop: AgentItemActions?) {
+    if (stop?.canRetry == true) AgentRequestStatusLabel(stop)
 }
 
 @Composable

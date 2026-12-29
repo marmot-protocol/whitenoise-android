@@ -1,0 +1,125 @@
+@file:Suppress("FunctionNaming") // Composable names follow the framework convention.
+
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.state.AgentRequestStatus
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canSendAgentControl
+import dev.ipf.whitenoise.android.ui.common.pageInputGuard
+
+/**
+ * Stop for the turn [agentPubkeyHex] is working on, or null while it has none in [turns], the open turns from
+ * [rememberWorkingAgentTurns]. It is bound to that one turn and shares the turn's request progress, so the agent menu,
+ * Agent details and the turn's line in the activity log read Stopping together.
+ */
+@Composable
+internal fun rememberAgentStop(
+    turns: List<AgentItem>,
+    agentPubkeyHex: String,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): AgentItemActions? {
+    val turn = turns.firstOrNull { it.agentPubkeyHex.equals(agentPubkeyHex, ignoreCase = true) } ?: return null
+    return key(turn.rowId) {
+        val progress = rememberAgentRequestProgress(controller)
+        rememberAgentRequestSender(turn, controller, appState, progress).stopActions(
+            agentName = appState.displayNameForAccount(controller.conversationAccountRef, turn.agentPubkeyHex),
+            enabled = controller.canSendAgentControl && !controller.group.pendingConfirmation,
+        )
+    }
+}
+
+/** Each entry with the Stop of its agent's open turn, if it has one. */
+@Composable
+internal fun List<AgentSelectorEntry>.withStops(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): List<AgentSelectorEntry> {
+    val turns = rememberWorkingAgentTurns(controller, appState)
+    return map { entry ->
+        key(entry.pubkeyHex) { entry.copy(stop = rememberAgentStop(turns, entry.pubkeyHex, controller, appState)) }
+    }
+}
+
+internal fun AgentRequestSender.stopActions(
+    agentName: String,
+    enabled: Boolean,
+): AgentItemActions =
+    AgentItemActions(
+        agentName = agentName,
+        enabled = enabled,
+        status = status,
+        onSend = ::send,
+        noResponse = noResponse,
+    )
+
+/** The same entry with a Stop that does nothing once [accepts] is false, as when the menu closes under a tap. */
+internal fun AgentSelectorEntry.stoppingWhile(accepts: () -> Boolean): AgentSelectorEntry =
+    copy(stop = stop?.let { stop -> stop.copy(onSend = { if (accepts()) stop.onSend(it) }) })
+
+/**
+ * The agent menu's Stop: one small icon beside the agent's name. Once an agent has shown it, its place stays reserved
+ * and inert until the page closes, so a turn that ends under the finger neither moves the row nor opens it.
+ */
+@Composable
+internal fun AgentMenuStop(entry: AgentSelectorEntry) {
+    val stop = entry.stop
+    val shownBefore = remember(entry.pubkeyHex) { booleanArrayOf(false) }
+    if (stop == null) {
+        if (shownBefore[0]) Box(Modifier.size(AgentMenuStopTarget).pageInputGuard(active = false))
+        return
+    }
+    SideEffect { shownBefore[0] = true }
+    val words = stringResource(R.string.agent_turn_stop)
+    val description = stringResource(R.string.agent_turn_stop_description, stop.agentName)
+    val stopping = stringResource(R.string.agent_turn_stopping)
+    IconButton(
+        onClick = { stop.onSend(AgentRequest.Interrupt(words = words)) },
+        enabled = stop.canSend,
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        modifier =
+            Modifier
+                .size(AgentMenuStopTarget)
+                .testTag("$AGENT_MENU_STOP_TAG_PREFIX.${entry.pubkeyHex}")
+                .semantics {
+                    contentDescription = description
+                    if (stop.status != AgentRequestStatus.Idle) stateDescription = stopping
+                },
+    ) {
+        Icon(painterResource(R.drawable.ic_stop), contentDescription = null, Modifier.size(24.dp))
+    }
+}
+
+/** What a pending or unanswered Stop says in place of the agent's status; null while there is nothing to add. */
+@Composable
+internal fun AgentItemActions.stopStatusText(): String? =
+    when {
+        status != AgentRequestStatus.Idle -> stringResource(R.string.agent_turn_stopping)
+        canRetry -> stringResource(R.string.agent_request_unanswered)
+        else -> null
+    }
+
+private val AgentMenuStopTarget = 48.dp
+internal const val AGENT_MENU_STOP_TAG_PREFIX = "composer.agent.menu.stop"

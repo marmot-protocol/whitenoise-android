@@ -29,7 +29,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 /**
- * The overview opened from an agent's More settings after that agent left the chat: it stays on the agent, unavailable,
+ * The overview opened from Agent details after that agent left the chat: it stays on the agent, unavailable,
  * with Retry, the switcher to the other agents and Activity, rather than showing another agent's settings.
  */
 @Config(qualifiers = "w360dp-h1400dp-mdpi")
@@ -64,7 +64,7 @@ class AgentOverviewPinnedScreenshotTest : ShotsComposeV2Test() {
             .captureRoboImage("src/test/snapshots/agent_overview_pinned_unavailable_amoled_rtl_large.png")
     }
 
-    /** Draws the sheet as it resolves Claude, pinned from its More settings, among [overviews]. */
+    /** Draws the sheet as it resolves Claude, pinned from its Agent details, among [overviews]. */
     private fun render(
         overviews: List<AgentOverview>,
         dark: Boolean,

@@ -4,17 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
-import androidx.compose.ui.res.stringResource
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.AgentRequest
-import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 
 /**
  * Every turn Stop can interrupt, most recent first, or none when the viewer cannot send controls. Each agent counts
@@ -79,46 +74,14 @@ internal fun rememberWorkingAgentTurns(
                 val windowTurns =
                     controller.agentTimeline.rows
                         .mapNotNull { row -> if (row.source.isUsableItem("turn")) row.item else null }
-                        .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
                 // Turns kept from an earlier read leave with their agent.
                 val reads = sessions.reads
                 val stamp = agentRowStamp(controller.agentTimeline.rows)
                 val current = reads.filterValues { it.stamp == stamp }.keys
                 mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current)
+                    .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }
         }.value
     val canSendControls = controller.canSendAgentControl && !controller.group.pendingConfirmation
     return rememberEqualInstance(composerStopTurns(merged, canSendControls))
 }
-
-/**
- * Stop for the direct-chat composer while exactly one agent works. It uses the turn line's retained request
- * progress, so the turn line and the composer read Stopping together.
- */
-@Composable
-internal fun rememberComposerStopAction(
-    turns: List<AgentItem>,
-    controller: ConversationController,
-    appState: WhiteNoiseAppState,
-): ComposerStopAction? {
-    val turn = turns.singleOrNull() ?: return null
-    val progress = rememberAgentRequestProgress(controller)
-    val sender = rememberAgentRequestSender(turn, controller, appState, progress)
-    val stopWords = stringResource(R.string.agent_turn_stop)
-    return sender.composerStopAction(
-        appState.displayNameForAccount(controller.conversationAccountRef, turn.agentPubkeyHex),
-        stopWords,
-    )
-}
-
-/** The composer shares the turn row’s guard, including its retry after an unanswered interrupt. */
-internal fun AgentRequestSender.composerStopAction(
-    name: String,
-    stopWords: String,
-): ComposerStopAction =
-    ComposerStopAction(
-        agentName = name,
-        stopping = status != AgentRequestStatus.Idle,
-        noResponse = noResponse,
-        onStop = { send(AgentRequest.Interrupt(words = stopWords)) },
-    )

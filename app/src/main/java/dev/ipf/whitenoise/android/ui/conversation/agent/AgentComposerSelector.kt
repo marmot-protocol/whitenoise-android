@@ -157,6 +157,7 @@ internal fun rememberAgentSelectorEntries(
                     allowRemoteAvatarFetch = allowRemoteAvatar,
                     picture = picture,
                     knownModel = shown?.modelLabel,
+                    knownModelId = shown?.modelId,
                 )
             } else {
                 key(hex) {
@@ -164,8 +165,7 @@ internal fun rememberAgentSelectorEntries(
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
                     val session = overview.session.session
-                    val sessionReadPending =
-                        controller.agentTimeline.sessionReads.mayHideRunningSession(overview.session)
+                    val readPending = controller.agentTimeline.sessionReads.mayHideRunningSession(overview.session)
                     val mark = agentMarkFor(session, overview.session.harness, overview.body.settings, seen)
                     // An item that names no session cannot replace the mark a named session will come back to.
                     if (session != null) SideEffect { seenMarks[hex] = mark }
@@ -178,15 +178,16 @@ internal fun rememberAgentSelectorEntries(
                         label = overview.body.label,
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
                         lab = mark.lab,
-                        settings = agentSelectorSettings(overview, viewer, readOnly || sessionReadPending, idle),
+                        settings = agentSelectorSettings(overview, viewer, readOnly || readPending, idle),
                         allowRemoteAvatarFetch = allowRemoteAvatar,
                         picture = picture,
                         knownModel = mark.modelLabel,
+                        knownModelId = mark.modelId,
                     )
                 }
             }
         }
-    return entries to senders
+    return entries.withStops(controller, appState) to senders
 }
 
 /**

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_permission_ask_first">Einmal pro Aktionstyp fragen</string>
+    <string name="agent_permission_plan">Nur lesen und planen</string>
+    <string name="agent_permission_accept_edits">Änderungen erlauben, sonst fragen</string>
+    <string name="agent_permission_auto">Auto-Sicherheitscheck entscheidet</string>
+    <string name="agent_permission_dont_ask">Nie fragen, nur Freigegebenes</string>
+    <string name="agent_permission_bypass">Ohne Prüfung, alles ausführen</string>
+    <string name="agent_approval_policy_untrusted">Fragen, außer als sicher bekannt</string>
+    <string name="agent_approval_policy_on_request">Agent entscheidet, wann er fragt</string>
+    <string name="agent_approval_policy_on_failure">Nur fragen, wenn Befehle scheitern</string>
+    <string name="agent_approval_policy_never">Nie um Freigabe fragen</string>
+    <string name="agent_sandbox_read_only">Nur Dateien lesen</string>
+    <string name="agent_sandbox_workspace_write">Schreiben nur im Arbeitsordner</string>
+    <string name="agent_sandbox_full_access">Ohne Sandbox, voller Zugriff</string>
+</resources>

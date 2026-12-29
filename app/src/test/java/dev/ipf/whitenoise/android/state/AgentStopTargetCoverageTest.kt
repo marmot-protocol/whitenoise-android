@@ -358,6 +358,42 @@ class AgentStopTargetCoverageTest {
             assertEquals("accepted", stop("settled"))
         }
 
+    /**
+     * With two agents working, each Stop names only its own agent and turn, and one agent's turn ending leaves the
+     * other's Stop working (#6533).
+     */
+    @Test
+    fun twoWorkingAgentsAreStoppedSeparately() =
+        runTest {
+            val agents = listOf(AgentHistoryRows(), AgentHistoryRows("b2".repeat(32)))
+            val (first, second) = agents.map { it.turn("t", "s", 2) }
+            val timeline = FakeAgentTimeline()
+            timeline.records = agents.map { it.session("s", 1) } + first + second
+            val published = mutableListOf<List<List<String>>>()
+            val app =
+                scriptedMediaSendAppState(
+                    StandardTestDispatcher(testScheduler),
+                    stopNative(timeline::read, published),
+                )
+            val controller = fileBackedController(app) { _, _ -> error("unused") }
+            val chat = OpenChat(timeline, controller)
+            try {
+                controller.retryMembers()
+                assertEquals("accepted", chat.stop("second", second))
+                assertEquals(listOf(listOf("p", second.sender)), published.single().filter { it.first() == "p" })
+                assertEquals(listOf(listOf("e", second.messageIdHex)), published.single().filter { it.first() == "e" })
+
+                timeline.put(second.finished())
+                assertNull("the second agent's turn ended", chat.stop("second-again", second))
+                assertEquals("accepted", chat.stop("first", first))
+                assertEquals(listOf(listOf("p", first.sender)), published.last().filter { it.first() == "p" })
+                assertEquals(listOf(listOf("e", first.messageIdHex)), published.last().filter { it.first() == "e" })
+                assertEquals(2, published.size)
+            } finally {
+                controller.onCleared()
+            }
+        }
+
     /** Runs [block] in an open chat whose agent sent 10,000 messages since the turn it is still working on. */
     private fun withOpenChat(block: suspend OpenChat.() -> Unit) =
         runTest {
@@ -389,8 +425,11 @@ class AgentStopTargetCoverageTest {
             controller.appState.retainedConversationStates
                 .agentHistory(controller.boundAccountRef, controller.group.groupIdHex)
 
-        /** Presses the turn's Stop and returns the sent request, or null when it was refused. */
-        suspend fun stop(token: String): String? = send(turn, AgentRequest.Interrupt(words = "Stop"), token)
+        /** Presses the Stop of [target], the chat's turn by default, and returns the request, or null when refused. */
+        suspend fun stop(
+            token: String,
+            target: TimelineMessageRecordFfi = turn,
+        ): String? = send(target, AgentRequest.Interrupt(words = "Stop"), token)
 
         /** Picks a model in [target]'s settings and returns the sent request, or null when it was refused. */
         suspend fun setModel(

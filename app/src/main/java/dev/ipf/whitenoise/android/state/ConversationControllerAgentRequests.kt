@@ -7,12 +7,12 @@ import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
-import dev.ipf.whitenoise.android.ui.conversation.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
 import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
 

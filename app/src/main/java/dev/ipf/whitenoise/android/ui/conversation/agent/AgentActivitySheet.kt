@@ -123,7 +123,7 @@ internal class ConversationAgentActivity(
     private val threadPath: MutableState<List<String>>,
     private val selectedAgent: MutableState<String?> = mutableStateOf(null),
     private val displayedAgent: MutableState<String?> = mutableStateOf(null),
-    /** Whether the overview stays on [selectedAgent], opened from its More settings, rather than falling back. */
+    /** Whether the overview stays on [selectedAgent], opened as its Agent details, rather than falling back. */
     private val pinned: MutableState<Boolean> = mutableStateOf(false),
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
@@ -163,7 +163,7 @@ internal class ConversationAgentActivity(
         }
 
     /**
-     * Opens on the overview, or on [agentPubkeyHex]'s settings from that agent's More settings; the sheet then stays on
+     * Opens on the overview, or on [agentPubkeyHex]'s details from its menu page or turn line; the sheet then stays on
      * that agent through loading and roster changes, showing it unavailable rather than another agent until the person
      * switches or closes.
      */
@@ -210,11 +210,12 @@ internal class ConversationAgentActivity(
         pinned.value = false
     }
 
-    /** What the transcript's agent rows read from this chat: request progress, the thread opener and agent reads. */
+    /** What the transcript's agent rows read from this chat: request progress, the sheet openers and agent reads. */
     fun transcriptLocals(): Array<ProvidedValue<*>> =
         arrayOf(
             LocalAgentRequestProgress provides requestProgress,
             LocalOpenAgentThread provides ::showThread,
+            LocalOpenAgentDetails provides ::show,
             LocalConversationAgentSessions provides sessions,
         )
 

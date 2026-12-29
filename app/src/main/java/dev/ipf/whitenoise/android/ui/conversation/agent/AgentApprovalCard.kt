@@ -93,8 +93,8 @@ private fun approvalWaitingText(holders: List<String>): String =
     }
 
 /**
- * Two short choices sit side by side, the safe one first. Longer or more choices stack at full
- * width with the primary first, so every label stays readable at large font sizes.
+ * Up to three short choices share one row, the declining ones apart from the allowing ones. Longer or more choices
+ * stack at full width with the primary first, so every label stays readable at large font sizes.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,31 +103,40 @@ private fun AgentApprovalChoices(
     actions: AgentItemActions,
 ) {
     val primary = choices.firstOrNull { it.allows && !it.labelTruncated }
-    val send = { choice: AgentApprovalChoice ->
-        if (!choice.labelTruncated && actions.canSend) {
-            actions.onSend(AgentRequest.Choice(choiceId = choice.id, words = choice.label))
+    val others = choices.filter { it.allows && it != primary } + choices.filterNot { it.allows }
+    val stacked = listOfNotNull(primary) + others
+    val short = choices.all { it.label.length <= SIDE_BY_SIDE_LABEL_LENGTH }
+    if (short && choices.size == COMPACT_CHOICES) {
+        AgentCompactChoiceLayout(declining = choices.count { !it.allows }) {
+            AgentChoiceButtons(stacked, primary, actions)
         }
-    }
-    if (choices.size <= 2 && choices.all { it.label.length <= SIDE_BY_SIDE_LABEL_LENGTH }) {
+    } else if (short && choices.size < COMPACT_CHOICES) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
-            (choices.filterNot { it == primary } + listOfNotNull(primary)).forEach { choice ->
-                val choiceEnabled = actions.canSend && !choice.labelTruncated
-                AgentChoiceButton(choice.label, choice == primary, choiceEnabled) { send(choice) }
-            }
+            AgentChoiceButtons(choices.filterNot { it == primary } + listOfNotNull(primary), primary, actions)
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-            val others = choices.filter { it.allows && it != primary } + choices.filterNot { it.allows }
-            (listOfNotNull(primary) + others).forEach { choice ->
-                val choiceEnabled = actions.canSend && !choice.labelTruncated
-                AgentChoiceButton(choice.label, choice == primary, choiceEnabled, Modifier.fillMaxWidth()) {
-                    send(choice)
-                }
-            }
+            AgentChoiceButtons(stacked, primary, actions, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** One button per choice, in the given order. A choice whose label arrived cut cannot be sent. */
+@Composable
+private fun AgentChoiceButtons(
+    choices: List<AgentApprovalChoice>,
+    primary: AgentApprovalChoice?,
+    actions: AgentItemActions,
+    modifier: Modifier = Modifier,
+) {
+    choices.forEach { choice ->
+        val enabled = actions.canSend && !choice.labelTruncated
+        AgentChoiceButton(choice.label, choice == primary, enabled, modifier) {
+            if (enabled) actions.onSend(AgentRequest.Choice(choiceId = choice.id, words = choice.label))
         }
     }
 }
@@ -203,3 +212,4 @@ internal fun AgentWaitingCard(
 
 private const val APPROVAL_SUBJECT_MAX_LINES = 8
 private const val SIDE_BY_SIDE_LABEL_LENGTH = 14
+private const val COMPACT_CHOICES = 3

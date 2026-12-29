@@ -8,24 +8,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MessageTextCopy
-import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentComposerSelector
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentLab
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBarContent
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSelectorEntry
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSelectorSetting
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentStatus
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentWorkingTurn
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 
 /**
- * The production composer and working-agent bar over two synthetic agents. Choosing a setting option records it,
- * and an agent's More settings finishes the presentation. Nothing is sent.
+ * The production composer over two synthetic working agents. Choosing a setting option records it, and Agent details
+ * finishes the presentation. Nothing is sent.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -44,7 +39,6 @@ internal fun MaestroAgentSelectorPresentation(fixture: MaestroPresentationFixtur
             }
         }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-        AgentRunningBarContent(needsYou = null, working = MAESTRO_WORKING_TURNS)
         ComposerBar(
             replyingTo = null,
             messageTextCopy = MessageTextCopy.Default,
@@ -78,6 +72,7 @@ private val MAESTRO_AGENT_ENTRIES =
                         true,
                     ),
                 ),
+            stop = maestroStop("Codex"),
         ),
         AgentSelectorEntry(
             pubkeyHex = "b2".repeat(32),
@@ -87,27 +82,14 @@ private val MAESTRO_AGENT_ENTRIES =
             session = "session-1",
             lab = AgentLab.Anthropic,
             settings = emptyList(),
+            stop = maestroStop("Claude Code"),
         ),
     )
 
-private val MAESTRO_WORKING_TURNS =
-    MAESTRO_AGENT_ENTRIES.mapIndexed { index, agent ->
-        val turnId = "turn-$index"
-        AgentWorkingTurn(
-            turn =
-                AgentItem(
-                    rowId = turnId,
-                    agentPubkeyHex = agent.pubkeyHex,
-                    version = 1,
-                    state = AgentItemState.Running,
-                    title = "",
-                    text = "",
-                    itemId = turnId,
-                    session = agent.session,
-                    turn = turnId,
-                    body = AgentItemBody.Turn(durationMs = null),
-                ),
-            name = agent.name,
-            actions = AgentItemActions(agentName = agent.name, enabled = true, onSend = { error("Unexpected Stop") }),
-        )
-    }
+/** A Stop the flow only looks at. */
+private fun maestroStop(name: String) =
+    AgentItemActions(
+        agentName = name,
+        enabled = true,
+        onSend = { error("Unexpected Stop") },
+    )

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 
 /**
@@ -33,19 +34,31 @@ internal data class AgentSelectorEntry(
     val picture: ImageBitmap? = null,
     /** The model the session named before, for when [settings] name none: not read yet, or left out of a refresh. */
     val knownModel: String? = null,
+    /** The exact id behind [knownModel] when that is shown by a shorter name. */
+    val knownModelId: String? = null,
+    /** Stop for the turn this agent is working on; null while it has none or the viewer cannot send controls. */
+    val stop: AgentItemActions? = null,
 ) {
-    /** The display label for the model the agent's session reported, if any. */
-    val modelValue: String?
+    private val reportedModel: AgentSessionSetting?
         get() =
             settings
                 .firstOrNull { it.setting.id == AGENT_MODEL_SETTING_ID }
                 ?.setting
-                ?.displayValue
-                ?.takeIf { it.isNotBlank() } ?: knownModel
+                ?.takeUnless { it.displayValue.isNullOrBlank() }
+
+    /** The display label for the model the agent's session reported, if any. */
+    val modelValue: String? get() = reportedModel?.displayValue ?: knownModel
+
+    /** The exact id behind [modelValue] for TalkBack, or null when [modelValue] already shows it. */
+    val modelId: String?
+        get() {
+            val shown = reportedModel ?: return knownModelId
+            return shown.value?.let(shown::exactModelId)
+        }
 
     /**
      * The composer popup's quick settings: Model and Reasoning effort when the viewer may change them, in the session's
-     * order. Every other setting, and a read-only Model or effort, stays in the agent's overview under More settings.
+     * order. Every other setting, and a read-only Model or effort, stays in Agent details.
      */
     val quickSettings: List<AgentSelectorSetting>
         get() = settings.filter { it.opensOptions && it.setting.id in AGENT_QUICK_SETTING_IDS }
@@ -77,7 +90,10 @@ internal data class SeenAgentMark(
     val lab: AgentLab?,
     val model: String?,
     val modelLabel: String? = model,
-)
+) {
+    /** The exact [model] id when [modelLabel] shows another name for it. */
+    val modelId: String? get() = model?.takeIf { it != modelLabel }
+}
 
 /** A known agent of the chat, with its read overview once a read has found its session. */
 @Immutable

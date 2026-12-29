@@ -1,0 +1,254 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import dev.ipf.whitenoise.android.state.AgentRequestStatus
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** Stop in the composer's agent menu: one per working agent, and nothing in its place once the turn ends (#6533). */
+@Config(qualifiers = "en-rUS-w360dp-h800dp-xhdpi")
+class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val stopped = mutableListOf<Pair<String, AgentRequest>>()
+
+    /** Two working agents each have a Stop; the ready one has none. */
+    @Test fun twoWorkingLight() = record("agent_menu_stop_two_light", listOf(codex(), claude(), ready))
+
+    /** The same menu on AMOLED black, right to left, at double font scale. */
+    @Test fun twoWorkingAmoledLargeRtl() {
+        val agents = listOf(codex(), claude(), ready)
+        record("agent_menu_stop_two_amoled_large_rtl", agents, amoled = true, rtlLarge = true)
+    }
+
+    /** With one agent the Stop sits in the menu's header. */
+    @Test fun oneWorkingAmoled() = record("agent_menu_stop_one_amoled", listOf(codex()), amoled = true)
+
+    /** A pending Stop reads Stopping, and an unanswered one says so and can be tried again. */
+    @Test fun stoppingAndUnansweredAmoled() =
+        record(
+            "agent_menu_stop_pending_amoled",
+            listOf(codex(status = AgentRequestStatus.AwaitingAgent), claude(noResponse = true)),
+            amoled = true,
+        )
+
+    /** Nothing in the chat offers Stop; two taps from it stop the one agent, in a target of at least 48 dp. */
+    @Test fun twoTapsStopTheOnlyAgent() {
+        open(listOf(codex()), expand = false)
+        composeRule.onNodeWithContentDescription(stopText("Codex")).assertDoesNotExist()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule
+            .onNodeWithContentDescription(stopText("Codex"))
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(listOf("Codex" to AgentRequest.Interrupt(context.getString(R.string.agent_turn_stop))), stopped)
+    }
+
+    /** With several working agents each Stop reaches its own agent, in the list and on that agent's page. */
+    @Test fun eachStopReachesItsOwnAgent() {
+        open(listOf(codex(), claude()))
+        composeRule.onNodeWithContentDescription(stopText("Claude Code")).performClick()
+        assertEquals(listOf("Claude Code"), stopped.map { it.first })
+        composeRule.onNodeWithText("Codex").performClick()
+        composeRule.onNodeWithContentDescription(stopText("Claude Code")).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(stopText("Codex")).performClick()
+        assertEquals(listOf("Claude Code", "Codex"), stopped.map { it.first })
+    }
+
+    /** A turn that ends while the menu is open takes its Stop away, and a tap already on its way does nothing. */
+    @Test fun aTurnEndingLeavesNothingWhereStopWas() {
+        val targets = mutableListOf<String>()
+        var entries by mutableStateOf(listOf(codex(), claude()))
+        open({ entries }, onTarget = { targets += it.name })
+        val place = composeRule.onNodeWithContentDescription(stopText("Codex")).fetchSemanticsNode().boundsInRoot
+        val others = { listOf(mentionBounds(CODEX), mentionBounds(CLAUDE), rowBounds(CODEX), rowBounds(CLAUDE)) }
+        val before = others()
+
+        entries = listOf(codex().copy(status = AgentStatus.Idle, stop = null), claude())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(stopText("Codex")).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(stopText("Claude Code")).assertExists()
+        assertEquals("nothing else moved", before, others())
+
+        val menu = composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG)
+        val origin = menu.fetchSemanticsNode().boundsInRoot.topLeft
+        menu.performTouchInput { click(place.center - origin) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(rowTag(CLAUDE)).assertExists()
+        assertEquals("no Stop was sent", emptyList<Any>(), stopped)
+        assertEquals("no agent was addressed", emptyList<String>(), targets)
+    }
+
+    /** Beside a Stop the short line is the model with its version, and TalkBack still says the agent is working. */
+    @Test fun aWorkingRowKeepsItsModelAndVersion() {
+        open(listOf(codex(), claude()))
+        val working = context.getString(R.string.agent_turn_working)
+        composeRule
+            .onNodeWithText("Opus 4.6", useUnmergedTree = true)
+            .assert(hasContentDescription("Opus 4.6, $working, claude-opus-4-6"))
+    }
+
+    /** A pending Stop is announced and cannot be pressed twice. */
+    @Test fun aPendingStopIsAnnouncedAndDisabled() {
+        open(listOf(codex(status = AgentRequestStatus.Sending)))
+        composeRule
+            .onNodeWithContentDescription(stopText("Codex"))
+            .assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.agent_turn_stopping),
+                ),
+            )
+    }
+
+    private fun stopText(name: String) = context.getString(R.string.agent_turn_stop_description, name)
+
+    private fun rowTag(hex: String) = "$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.$hex"
+
+    /** Where the row that opens an agent's page sits. */
+    private fun rowBounds(hex: String): Rect = composeRule.onNodeWithTag(rowTag(hex)).fetchSemanticsNode().boundsInRoot
+
+    private fun mentionBounds(hex: String): Rect =
+        composeRule
+            .onNodeWithTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.$hex")
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+    private fun open(
+        entries: List<AgentSelectorEntry>,
+        expand: Boolean = true,
+    ) = open({ entries }, expand)
+
+    /** The composer's agent button over [entries], with its menu open when [expand] is on. */
+    private fun open(
+        entries: () -> List<AgentSelectorEntry>,
+        expand: Boolean = true,
+        onTarget: ((AgentSelectorEntry) -> Unit)? = null,
+    ) {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                Surface {
+                    Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                        AgentComposerSelector(
+                            entries = entries(),
+                            onSet = { _, _, _ -> },
+                            onDetails = {},
+                            onTarget = onTarget,
+                        )
+                    }
+                }
+            }
+        }
+        if (expand) composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.waitForIdle()
+    }
+
+    /** Opens the menu with [entries] and records its popup. */
+    private fun record(
+        name: String,
+        entries: List<AgentSelectorEntry>,
+        amoled: Boolean = false,
+        rtlLarge: Boolean = false,
+    ) {
+        composeRule.setContent {
+            ShotsTheme(
+                darkTheme = amoled,
+                amoled = amoled,
+                fontScale = if (rtlLarge) 2f else 1f,
+                rtl = rtlLarge,
+            ) {
+                Surface { Menu(entries) }
+            }
+        }
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    @Composable
+    private fun Menu(entries: List<AgentSelectorEntry>) {
+        Box(Modifier.padding(16.dp).testTag(TAG)) {
+            AgentSelectorMenuContent(
+                entries,
+                onSetting = { _, _ -> },
+                onDetails = {},
+                onPickTarget = if (entries.size > 1) ({}) else null,
+            )
+        }
+    }
+
+    private fun codex(
+        status: AgentRequestStatus = AgentRequestStatus.Idle,
+        noResponse: Boolean = false,
+    ) = working(CODEX, "Codex", AgentLab.OpenAi, "gpt-5.1-codex", status, noResponse)
+
+    private fun claude(
+        status: AgentRequestStatus = AgentRequestStatus.Idle,
+        noResponse: Boolean = false,
+    ) = working(CLAUDE, "Claude Code", AgentLab.Anthropic, "claude-opus-4-6", status, noResponse)
+
+    private fun working(
+        hex: String,
+        name: String,
+        lab: AgentLab,
+        model: String,
+        status: AgentRequestStatus,
+        noResponse: Boolean,
+    ) = AgentSelectorEntry(
+        pubkeyHex = hex,
+        name = name,
+        pictureUrl = null,
+        status = AgentStatus.Working,
+        session = "session",
+        lab = lab,
+        settings = listOf(AgentSelectorSetting(AgentSessionSetting("model", "Model", model, listOf(model)), true)),
+        stop =
+            AgentItemActions(
+                agentName = name,
+                enabled = true,
+                status = status,
+                noResponse = noResponse,
+                onSend = { stopped += name to it },
+            ),
+    )
+
+    private val ready =
+        codex().copy(pubkeyHex = "c3".repeat(32), name = "Reviewer", status = AgentStatus.Idle, stop = null)
+
+    private companion object {
+        const val TAG = "agent-menu-stop"
+        val CODEX = "a1".repeat(32)
+        val CLAUDE = "b2".repeat(32)
+    }
+}

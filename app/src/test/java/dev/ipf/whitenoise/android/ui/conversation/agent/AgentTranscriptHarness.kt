@@ -60,7 +60,7 @@ internal class AgentTranscriptHarness {
     /**
      * A chat with the agent alone, or a group where another person is present too. A [direct] chat with the agent alone
      * is unnamed, so it presents as a direct message. [moreAgents] are members as well, and runtime changes come from
-     * [events] when given.
+     * [events] when given. A [started] controller reads its messages from the app state's subscriptions at once.
      */
     fun controller(
         appState: WhiteNoiseAppState,
@@ -68,6 +68,7 @@ internal class AgentTranscriptHarness {
         direct: Boolean = false,
         moreAgents: List<String> = emptyList(),
         events: (() -> RuntimeEventStream)? = null,
+        started: Boolean = false,
     ): ConversationController {
         val memberIds =
             listOf(AgentRecordingFixtures.VIEWER_ID, AgentRecordingFixtures.AGENT_ID) +
@@ -85,6 +86,7 @@ internal class AgentTranscriptHarness {
                     ),
                 groupRosterReader = { _, _ -> roster(memberIds.map(::member)) },
                 runtimeEventStreamOpener = { events?.invoke() ?: appState.openRuntimeEventStream() },
+                startOnConstruction = started,
             )
         runBlocking { controller.retryMembers() }
         return controller

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Permission modes that Claude Code and Codex send without a label. Keep the warning strength of each. -->
+    <string name="agent_permission_ask_first">Ask once per action type</string>
+    <string name="agent_permission_plan">Read and plan only</string>
+    <string name="agent_permission_accept_edits">Allow edits, ask otherwise</string>
+    <string name="agent_permission_auto">Auto safety check decides</string>
+    <string name="agent_permission_dont_ask">Never ask, block unapproved</string>
+    <string name="agent_permission_bypass">No checks, run everything</string>
+    <string name="agent_approval_policy_untrusted">Ask unless known safe</string>
+    <string name="agent_approval_policy_on_request">Agent decides when to ask</string>
+    <string name="agent_approval_policy_on_failure">Ask only when commands fail</string>
+    <string name="agent_approval_policy_never">Never ask for approval</string>
+    <string name="agent_sandbox_read_only">Read files only</string>
+    <string name="agent_sandbox_workspace_write">Write only in work folder</string>
+    <string name="agent_sandbox_full_access">No sandbox, full access</string>
+</resources>

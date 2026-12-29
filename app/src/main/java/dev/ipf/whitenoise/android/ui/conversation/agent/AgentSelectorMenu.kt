@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -40,9 +41,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -195,9 +198,8 @@ private fun agentSelectorPageContent(
     onDetails: (String?) -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
-    val goFromPage: (AgentSelectorPage) -> Unit = { next ->
-        if (currentPopup().acceptsInput && isPageLive()) onNavigate(next)
-    }
+    val accepts = { currentPopup().acceptsInput && isPageLive() }
+    val goFromPage: (AgentSelectorPage) -> Unit = { next -> if (accepts()) onNavigate(next) }
     val openOptionsFromPage: (AgentSelectorEntry, AgentSessionSetting) -> Unit = { entry, setting ->
         goFromPage(AgentSelectorPage.Options(entry.pubkeyHex, entry.session, setting.id))
     }
@@ -207,7 +209,7 @@ private fun agentSelectorPageContent(
     when (target) {
         ResolvedAgentPage.Root ->
             AgentSelectorMenuContent(
-                entries = entries,
+                entries = entries.map { it.stoppingWhile(accepts) },
                 onSetting = openOptionsFromPage,
                 onOpenAgent = { entry -> goFromPage(AgentSelectorPage.Agent(entry.pubkeyHex)) },
                 onDetails = { closeDetailsFromPage(entries.singleOrNull()?.pubkeyHex) },
@@ -215,12 +217,12 @@ private fun agentSelectorPageContent(
                 onTarget = currentPopup().closingTarget(onDismiss, onTarget, isPageLive),
                 onPickTarget =
                     onTarget?.let { target ->
-                        { entry -> if (currentPopup().acceptsInput && isPageLive()) target(entry) }
+                        { entry -> if (accepts()) target(entry) }
                     },
             )
         is ResolvedAgentPage.Agent ->
             AgentSelectorAgentPageContent(
-                entry = target.entry,
+                entry = target.entry.stoppingWhile(accepts),
                 onBack = { goFromPage(AgentSelectorPage.Root) },
                 onSetting = { setting -> openOptionsFromPage(target.entry, setting) },
                 onDetails = { closeDetailsFromPage(target.entry.pubkeyHex) },
@@ -233,10 +235,9 @@ private fun agentSelectorPageContent(
                 setting = target.setting,
                 onBack = { goFromPage(parent) },
                 onChoose = { value ->
-                    val livePopup = currentPopup()
-                    if (livePopup.acceptsInput && isPageLive()) {
+                    if (accepts()) {
                         val latest = resolveSetting(target.key)
-                        chooseAgentOption(livePopup, value, latest, parent, onNavigate, onDismiss, onSet)
+                        chooseAgentOption(currentPopup(), value, latest, parent, onNavigate, onDismiss, onSet)
                     }
                 },
                 modifier = pageModifier,
@@ -287,9 +288,10 @@ private fun PopupSurfaceMotion.closingTarget(
 
 /**
  * Root popup content: for a single agent, shows its compact header, optional group target toggle, a changeable Model
- * and Reasoning effort, and More settings for the rest; for several agents, a compact one-row-per-agent list, then
- * Agent details for the general overview. With [onPickTarget], each row's mention toggle picks or clears the agent
- * the viewer's messages mention and keeps the menu open. Tapping the rest of the row opens the agent's settings.
+ * and Reasoning effort, and Agent details for the rest; for several agents, a compact one-row-per-agent list, then
+ * Agent details for the general overview. A working agent has its own Stop beside its name. With [onPickTarget], each
+ * row's mention toggle picks or clears the agent the viewer's messages mention and keeps the menu open. Tapping the
+ * rest of the row opens the agent's settings.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -318,7 +320,7 @@ internal fun AgentSelectorMenuContent(
     Column(
         modifier
             .boundedIntrinsicWidth(IntrinsicSize.Max)
-            .widthIn(min = AgentMenuMinWidth, max = AgentMenuMaxWidth)
+            .widthIn(min = agentListMinWidth(entries), max = AgentMenuMaxWidth)
             .fadingVerticalScroll(rememberScrollState())
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
@@ -331,12 +333,14 @@ internal fun AgentSelectorMenuContent(
                 shadowElevation = MenuDefaults.ShadowElevation,
             ) {
                 entries.forEachIndexed { index, entry ->
-                    AgentSelectorSummaryRow(
-                        entry = entry,
-                        position = index to entries.size,
-                        onClick = { onOpenAgent(entry) },
-                        onTarget = onPickTarget?.let { pick -> { pick(entry) } },
-                    )
+                    key(entry.pubkeyHex) {
+                        AgentSelectorSummaryRow(
+                            entry = entry,
+                            position = index to entries.size,
+                            onClick = { onOpenAgent(entry) },
+                            onTarget = onPickTarget?.let { pick -> { pick(entry) } },
+                        )
+                    }
                 }
             }
         }
@@ -347,6 +351,15 @@ internal fun AgentSelectorMenuContent(
             leadingSlotSize = if (entries.isNotEmpty()) AgentHeaderAvatarSize else AgentRowIconSize,
         )
     }
+}
+
+/** Full width once a Stop has shown, so a turn that ends while the list is open moves no other button in it. */
+@Composable
+private fun agentListMinWidth(entries: List<AgentSelectorEntry>): Dp {
+    val stopShown = remember { mutableStateOf(false) }
+    val stops = entries.any { it.stop != null }
+    SideEffect { if (stops) stopShown.value = true }
+    return if (stops || stopShown.value) AgentMenuMaxWidth else AgentMenuMinWidth
 }
 
 /** Drill-in page for one agent inside a multi-agent popup, with Back returning to the agent list. */
@@ -369,6 +382,7 @@ internal fun AgentSelectorAgentPageContent(
     )
 }
 
+/** One agent's compact controls, shown directly when it is the only one or after its row is opened. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList")
@@ -420,14 +434,14 @@ private fun AgentSelectorSingleAgentBody(
                 AgentSelectorRow(
                     icon = setting.setting.icon,
                     label = setting.setting.label,
-                    value = setting.setting.displayValue,
+                    value = setting.setting.value?.let { setting.setting.optionText(it) },
                     position = (backCount + targetCount + row) to totalRows,
                     enabled = setting.enabled,
                     onClick = { onSetting(setting.setting) },
                 )
             }
         }
-        AgentSelectorDetailsGroup(1, 2, onDetails, moreSettings = true)
+        AgentSelectorDetailsGroup(1, 2, onDetails)
     }
 }
 
@@ -486,10 +500,12 @@ internal fun AgentSelectorOptionsContent(
                     selected = option == setting.value,
                     onClick = { onChoose(option) },
                     text = {
+                        val words = setting.optionText(option)
                         Text(
-                            setting.displayOption(option),
+                            words.shown,
+                            modifier = Modifier.speakingExactValue(words.shown, words.exact),
                             style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },

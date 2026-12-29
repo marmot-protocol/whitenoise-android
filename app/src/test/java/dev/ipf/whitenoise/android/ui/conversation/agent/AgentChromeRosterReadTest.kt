@@ -102,7 +102,7 @@ class AgentChromeRosterReadTest {
         assertEquals(listOf(seen, AGENT_ID, target), activity.knownAgents)
     }
 
-    /** Only threads opened during the same sheet visit retain the agent picked in More settings. */
+    /** Only threads opened during the same sheet visit retain the agent picked in Agent details. */
     @Test
     fun reopeningOnAThreadDoesNotReuseTheClosedSheetsPin() {
         val state = harness.appState("Claude")

@@ -94,7 +94,7 @@ internal sealed interface AgentOverviewSelection {
  * - If [selectedHex] was explicitly requested and has not been displayed in this sheet yet ([displayedHex] does not
  *   match it), keep it as [AgentOverviewSelection.Unavailable] rather than silently showing another agent's controls.
  * - Otherwise (no explicit request, or an already-displayed agent disappeared from [overviews]), fall back to the first
- *   loaded overview, unless the sheet was [pinned] to [selectedHex] from that agent's More settings: a pinned agent
+ *   loaded overview, unless the sheet was [pinned] to [selectedHex] from that agent's menu: a pinned agent
  *   that leaves stays [AgentOverviewSelection.Unavailable] until the person switches agents or closes the sheet.
  */
 internal fun resolveAgentOverviewSelection(

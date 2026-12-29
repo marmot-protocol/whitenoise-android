@@ -14,7 +14,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,23 +147,14 @@ internal data class AgentNeedsYou(
     val onReview: () -> Unit,
 )
 
-/** One working agent's turn with its name and the Stop for it. */
-@Immutable
-internal data class AgentWorkingTurn(
-    val turn: AgentItem,
-    val name: String,
-    val actions: AgentItemActions,
-)
-
 /**
  * Sits above the composer and keeps what needs the viewer in reach: a Review row that jumps to the oldest waiting
- * approval or question the viewer may answer among the loaded rows. In groups, the working row names a lone worker
- * beside its Stop, or opens the Stop list when several agents work.
+ * approval or question the viewer may answer among the loaded rows, and the subagent row. An agent that only works adds
+ * nothing here: a row that came and went with every turn would move Jump to newest and put its own control in the way.
  */
 @Composable
 internal fun AgentRunningBar(
     waiting: List<AgentItem>,
-    working: List<AgentItem>,
     controller: ConversationController,
     agentActivity: ConversationAgentActivity?,
     onReview: (String) -> Unit,
@@ -174,16 +164,13 @@ internal fun AgentRunningBar(
     val account = controller.conversationAccountRef
     val blocks = appState.runtimeMirrors.blocks
     val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
-    val allowedWorking = working.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val subagents = rememberSubagentBar(controller, allowedWaiting)
-    val named = allowedWorking.size > 1 || (!controller.isDirectConversation && allowedWorking.isNotEmpty())
-    // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
+    // Same gate as the agent selector and its Stop: no answers to review while sending is unavailable.
     val canSend = controller.canSendAgentControl && !controller.group.pendingConfirmation
     // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
     val ownWaiting = allowedWaiting.filterNot { it.rowId in subagents.waitingRowIds }
     val subagentState = subagents.state
-    val idle = (ownWaiting.isEmpty() || !canSend) && !named
-    if (idle && subagentState == null) return
+    if ((ownWaiting.isEmpty() || !canSend) && subagentState == null) return
     val needsYou =
         ownWaiting.firstOrNull()?.takeIf { canSend }?.let { first ->
             AgentNeedsYou(
@@ -193,47 +180,18 @@ internal fun AgentRunningBar(
                 onReview = { onReview(first.rowId) },
             )
         }
-    val turns =
-        if (named) {
-            allowedWorking.map { turn ->
-                key(turn.rowId) {
-                    val requests =
-                        rememberAgentRequestSender(turn, controller, appState, rememberAgentRequestProgress(controller))
-                    val name = appState.displayNameForAccount(account, turn.agentPubkeyHex)
-                    AgentWorkingTurn(
-                        turn = turn,
-                        name = name,
-                        actions =
-                            AgentItemActions(
-                                agentName = name,
-                                enabled = canSend,
-                                status = requests.status,
-                                noResponse = requests.noResponse,
-                                onSend = requests::send,
-                            ),
-                    )
-                }
-            }
-        } else {
-            emptyList()
-        }
-    // Another chat or account starts with the working list closed.
-    key(controller, account) {
-        AgentRunningBarContent(
-            needsYou = needsYou,
-            working = turns,
-            modifier = modifier,
-            subagents = subagentState,
-            onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
-        )
-    }
+    AgentRunningBarContent(
+        needsYou = needsYou,
+        modifier = modifier,
+        subagents = subagentState,
+        onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
+    )
 }
 
 /** The bar's rows, drawn from resolved names and actions. */
 @Composable
 internal fun AgentRunningBarContent(
     needsYou: AgentNeedsYou?,
-    working: List<AgentWorkingTurn>,
     modifier: Modifier = Modifier,
     subagents: SubagentBarState? = null,
     onOpenSubagent: () -> Unit = {},
@@ -256,20 +214,6 @@ internal fun AgentRunningBarContent(
             )
         }
         subagents?.let { AgentSubagentRow(it, onOpenSubagent) }
-        when (working.size) {
-            0 -> Unit
-            1 -> {
-                val worker = working.single()
-                Surface(
-                    shape = RoundedCornerShape(Radii.md),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    AgentWorkingRow(worker, title = stringResource(R.string.agent_working_description, worker.name))
-                }
-            }
-            else -> AgentWorkingSummary(working)
-        }
     }
 }
 
@@ -342,4 +286,3 @@ private fun AgentNeedsYouRow(
 
 internal const val AGENT_NEEDS_YOU_TAG = "agent.needs_you"
 internal const val AGENT_SUBAGENTS_TAG = "agent.subagents"
-internal const val AGENT_WORKING_TAG = "agent.working"

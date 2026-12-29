@@ -20,6 +20,9 @@ import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 
 internal val LocalOpenAgentThread = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+/** Opens Agent details for the agent with the given key in hex; null where a row has no chat sheet to open. */
+internal val LocalOpenAgentDetails = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 /**
  * Returns the task id whose thread a tapped agent-thread row belongs to, or null for other rows, reading the loaded
  * timeline only when ancestors or a held edit must be resolved.

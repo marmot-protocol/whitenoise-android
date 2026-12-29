@@ -24,7 +24,6 @@ import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.applyPreComposeWindowBackground
 import dev.ipf.whitenoise.android.state.AppThemeMode
-import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_STOP_TAG
 import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -50,7 +49,6 @@ class AgentChatMotionDeviceTest {
     private val groupButton = By.desc(context.getString(R.string.agent_selector_description_several, 2))
     private val singleButton = By.desc(context.getString(R.string.agent_selector_description_ready, "Atlas"))
     private val details = By.text(context.getString(R.string.agent_selector_details))
-    private val moreSettings = By.text(context.getString(R.string.agent_selector_more_settings))
     private val back = By.desc(context.getString(R.string.back))
     private val model = By.textContains("Model")
     private val deep = By.text("Deep")
@@ -114,7 +112,7 @@ class AgentChatMotionDeviceTest {
             mark("reverse")
             touch(header)
             settle()
-            node(moreSettings)
+            node(details)
             gone(deep)
             mark("new_options")
             touch(row)
@@ -122,7 +120,7 @@ class AgentChatMotionDeviceTest {
             mark("replace_session")
             scenario.scenario.onActivity { fixture.replaceSession() }
             settle()
-            node(moreSettings)
+            node(details)
             gone(deep)
             tap(model, "options_after_refresh", mark)
             node(deep)
@@ -130,38 +128,45 @@ class AgentChatMotionDeviceTest {
             device.pressBack()
             gone(deep)
             tap(singleButton, "reopen", mark)
-            node(moreSettings)
+            node(details)
             mark("outside_cancel")
             assertTrue(device.click(device.displayWidth / 2, device.displayHeight / 4))
-            gone(moreSettings)
+            gone(details)
             scenario.scenario.onActivity { assertTrue(fixture.choices.isEmpty()) }
         }
 
-    /** The same interrupt disables the row and composer. Inspect the breathing mark through the hold and fade. */
+    /** Stop in the menu disables itself while pending. Inspect the breathing mark through the hold and fade. */
     @Test
     fun stopWorkingTurnAndReturnToReady() =
         record("agent_stop", group = false) { fixture, mark ->
             val working = By.desc(context.getString(R.string.agent_selector_description_working, "Atlas"))
-            val disc = By.res(COMPOSER_STOP_TAG)
-            val row = By.text(context.getString(R.string.agent_turn_stop))
+            val stop = By.desc(context.getString(R.string.agent_turn_stop_description, "Atlas"))
             mark("start")
             scenario.scenario.onActivity { fixture.startTurn() }
             node(working)
-            val rowBounds = node(row).visibleBounds
             SystemClock.sleep(2_250L)
-            tap(disc, "stop", mark)
-            assertFalse(node(disc).isEnabled)
-            node(By.text(context.getString(R.string.agent_turn_stopping)))
-            mark("repeat_at_row")
-            touch(rowBounds)
+            gone(stop)
+            tap(working, "open", mark)
+            val stopBounds = node(stop).visibleBounds
+            tap(stop, "stop", mark)
+            assertFalse(node(stop).isEnabled)
+            node(By.textContains(context.getString(R.string.agent_turn_stopping)))
+            mark("repeat_at_stop")
+            touch(stopBounds)
             settle()
             mark("confirm")
             scenario.scenario.onActivity {
                 assertEquals(1, fixture.interrupts)
                 fixture.confirmCancellation()
             }
-            gone(disc)
+            gone(stop)
             node(By.text(context.getString(R.string.agent_turn_stopped)))
+            mark("touch_where_stop_was")
+            touch(stopBounds)
+            settle()
+            node(details)
+            device.pressBack()
+            gone(details)
             node(singleButton)
             SystemClock.sleep(2_100L)
         }

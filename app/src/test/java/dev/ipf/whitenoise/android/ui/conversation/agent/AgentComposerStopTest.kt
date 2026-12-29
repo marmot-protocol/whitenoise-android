@@ -3,17 +3,17 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AGENT_REPLY_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.state.AgentRequestAdmission
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
-import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceComposerPhase
-import dev.ipf.whitenoise.android.ui.conversation.composer.composerShowsStop
+import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Which disc the composer shows: Stop for the chat's working agent while nothing is drafted, otherwise Send. */
+/** Which open turns the agent menu and Agent details offer to stop, and how an unanswered Stop retries. */
 class AgentComposerStopTest {
     /** Stop retries only on a fresh tap. A delayed acknowledgement belongs to the earlier tap. */
     @Test
@@ -27,67 +27,69 @@ class AgentComposerStopTest {
                 complete(AgentRequestAdmission(token))
             }
 
-        fun stop() = sender.composerStopAction("Codex", "Stop")
-        stop().onStop()
-        assertTrue(stop().stopping)
+        fun stop() = sender.stopActions("Codex", enabled = true)
+        val words = AgentRequest.Interrupt("Stop")
+        stop().onSend(words)
+        assertFalse(stop().canSend)
         now += AGENT_REPLY_TIMEOUT_MILLIS
         progress.expireRequests()
-        assertFalse(stop().stopping)
-        assertTrue(stop().noResponse)
+        assertTrue(stop().canRetry)
         assertEquals(1, tokens.size)
-        stop().onStop()
+        stop().onSend(words)
         assertEquals(2, tokens.distinct().size)
         progress.confirm(CODEX, sequenceOf(tokens.first()))
-        assertTrue(stop().stopping)
-        assertFalse(stop().noResponse)
+        assertFalse(stop().canSend)
+        assertFalse(stop().canRetry)
         progress.confirm(CODEX, sequenceOf(tokens.last()))
-        assertFalse(stop().stopping)
+        assertEquals(AgentRequestStatus.Idle, stop().status)
+        assertFalse(stop().canRetry)
     }
 
-    /** Without a working agent the composer keeps Send. */
+    /** Two working agents' Stops are separate: one that is stopping leaves the other ready, each with its own turn. */
     @Test
-    fun noAgentKeepsSend() {
-        assertFalse(showsStop(emptyList()))
+    fun eachWorkingAgentStopsOnlyItsOwnTurn() {
+        val sent = mutableListOf<String>()
+
+        fun sender(
+            turn: String,
+            agent: String,
+        ) = AgentRequestSender(AgentRequestProgress { 0L }, turn, agent) { _, token, complete ->
+            sent += turn
+            complete(AgentRequestAdmission(token))
+        }
+        val codex = sender("t1", CODEX)
+        val claude = sender("t2", CLAUDE)
+        claude.stopActions("Claude", enabled = true).onSend(AgentRequest.Interrupt("Stop"))
+        assertEquals(listOf("t2"), sent)
+        assertFalse(claude.stopActions("Claude", enabled = true).canSend)
+        assertTrue(codex.stopActions("Codex", enabled = true).canSend)
     }
 
-    /** A single open turn shows Stop while the box is empty or holds only spaces. */
+    /** A Stop taken from a menu that has since closed or changed page sends nothing. */
     @Test
-    fun openTurnWithAnEmptyBoxShowsStop() {
-        assertTrue(showsStop(listOf(turn("t1", CODEX, AgentItemState.Running))))
-        assertTrue(showsStop(listOf(turn("t1", CODEX, AgentItemState.Waiting)), text = "  "))
+    fun aStopFromAClosedMenuSendsNothing() {
+        var accepts = true
+        var sent = 0
+        val stop = AgentItemActions(agentName = "Codex", enabled = true, onSend = { sent++ })
+        val entry = AgentSelectorEntry(CODEX, "Codex", null, AgentStatus.Working, null, emptyList(), stop = stop)
+        val shown = requireNotNull(entry.stoppingWhile { accepts }.stop)
+        shown.onSend(AgentRequest.Interrupt("Stop"))
+        accepts = false
+        shown.onSend(AgentRequest.Interrupt("Stop"))
+        assertEquals(1, sent)
     }
 
-    /** Typed text keeps Send even while an agent works. */
+    /** Only the open states offer Stop, and only while the viewer may send controls. */
     @Test
-    fun openTurnWithTextKeepsSend() {
-        assertFalse(showsStop(listOf(turn("t1", CODEX, AgentItemState.Running)), text = "and also"))
-    }
-
-    /** A turn in any closed state keeps Send. */
-    @Test
-    fun closedTurnKeepsSend() {
-        AgentItemState.entries.filterNot { it.isOpen }.forEach { state ->
-            assertFalse(state.name, showsStop(listOf(turn("t1", CODEX, state))))
+    fun onlyAnOpenTurnTheViewerMayControlOffersStop() {
+        AgentItemState.entries.forEach { state ->
+            val turns = listOf(turn("t1", CODEX, state))
+            assertEquals(state.name, state.isOpen, composerStopTurns(turns, canSendControls = true).isNotEmpty())
+            assertTrue(state.name, composerStopTurns(turns, canSendControls = false).isEmpty())
         }
     }
 
-    @Test
-    fun viewerWhoCannotSendControlsKeepsSend() {
-        assertFalse(showsStop(listOf(turn("t1", CODEX, AgentItemState.Running)), canSendControls = false))
-    }
-
-    /** Attachments, an edit or a voice recording in progress keep Send. */
-    @Test
-    fun stagedWorkKeepsSend() {
-        val working = listOf(turn("t1", CODEX, AgentItemState.Running))
-        assertFalse(showsStop(working, attachments = true))
-        assertFalse(showsStop(working, editing = "message"))
-        VoiceComposerPhase.entries.filterNot { it == VoiceComposerPhase.Idle }.forEach { phase ->
-            assertFalse(phase.name, showsStop(working, voice = phase))
-        }
-    }
-
-    /** Open turns from several agents are listed most recent first, so the composer shows no single Stop. */
+    /** Open turns from several agents are listed most recent first. */
     @Test
     fun severalOpenTurnsListTheMostRecentFirst() {
         val items =
@@ -118,19 +120,6 @@ class AgentComposerStopTest {
     fun openToolCallsAreNotTurns() {
         assertTrue(composerStopTurns(listOf(tool("x1", CODEX)), canSendControls = true).isEmpty())
     }
-
-    /** Whether the composer shows Stop for [items] with this draft state: exactly one open turn and nothing staged. */
-    @Suppress("LongParameterList")
-    private fun showsStop(
-        items: List<AgentItem>,
-        canSendControls: Boolean = true,
-        text: String = "",
-        attachments: Boolean = false,
-        editing: String? = null,
-        voice: VoiceComposerPhase = VoiceComposerPhase.Idle,
-    ): Boolean =
-        composerStopTurns(items, canSendControls).singleOrNull() != null &&
-            composerShowsStop(text.isBlank(), attachments, editing, voice)
 
     /** Merging keeps the higher version of a row and ignores a stale one. */
     @Test

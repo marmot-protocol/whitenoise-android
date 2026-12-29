@@ -277,7 +277,7 @@ class AgentOverviewModelTest {
     }
 
     /**
-     * Opened from an agent's More settings, the overview stays on that agent: shown while it has a session, and
+     * Opened from Agent details, the overview stays on that agent: shown while it has a session, and
      * unavailable rather than another agent's after it leaves, also when no agent is left.
      */
     @Test
