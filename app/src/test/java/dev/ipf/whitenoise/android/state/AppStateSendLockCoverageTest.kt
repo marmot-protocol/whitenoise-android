@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.bracedBlockAfter
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
+import dev.ipf.whitenoise.android.requiredSection
 import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,15 +139,13 @@ class AppStateSendLockCoverageTest {
     @Test
     fun everyForwardTargetListLeavesOutBlockedPeople() {
         val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
-        val picker = chats.substringAfter("fun forwardTargets(").substringBefore("\n\n")
+        val picker = chats.requiredSection("fun forwardTargets(", "\n\n")
         assertTrue("eligibleForwardTargets(currentProjectedItems(), blocks)" in picker)
-        val projection =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerProjection.kt")
-        val rule = projection.functionBody("eligibleForwardTargets")
-        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in rule)
-        val launcher = projection.substringAfter("fun ChatsController.launcherTargets(").substringBefore("\n\n")
+        val shared = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerProjection.kt")
+        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in shared.functionBody("eligibleForwardTargets"))
+        val launcher = shared.requiredSection("fun ChatsController.launcherTargets(", "\n\n")
         assertTrue("eligibleForwardTargets(published, appState.runtimeMirrors.blocks)" in launcher)
-        assertTrue("forwardTargets()" in launcher.substringAfter("} else {"))
+        assertTrue("forwardTargets()" in launcher.bracedBlockAfter("} else {"))
     }
 
     /** Verifies ambiguous recovery propagates cancellation and never catches generic Exception/Throwable. */

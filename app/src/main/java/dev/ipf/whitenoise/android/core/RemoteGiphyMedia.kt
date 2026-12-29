@@ -109,6 +109,7 @@ data class RemoteGiphyMedia(
                 numberedMediaHost.matches(normalized)
         }
 
+        /** Whether [raw] is an HTTPS link of normal length to a GIF host, without credentials or another port. */
         private fun isAllowedGiphyAuthority(raw: String): Boolean {
             if (!hasHttpsPrefix(raw) || raw.length > MAX_MEDIA_URL_LENGTH) return false
             val uri = runCatching { URI(raw) }.getOrNull() ?: return false

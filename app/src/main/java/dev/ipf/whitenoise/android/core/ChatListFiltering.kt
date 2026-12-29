@@ -25,6 +25,7 @@ internal const val GROUP_ID_SEARCH_MIN_LENGTH = 8
 internal fun looksLikeGroupIdNeedle(ciNeedle: String): Boolean =
     ciNeedle.length >= GROUP_ID_SEARCH_MIN_LENGTH && ciNeedle.all { it in '0'..'9' || it in 'a'..'f' }
 
+/** The trimmed, case-folded form of a group ID, so two spellings of one ID name the same chat. */
 internal fun canonicalChatListGroupId(groupIdHex: String): String = localeInvariantFold(groupIdHex.trim())
 
 internal data class ChatListSearchCandidate<T>(
@@ -73,6 +74,7 @@ private val ChatListSynchronousSearchMatch.priority: Int
             ChatListSynchronousSearchMatch.NONE -> 0
         }
 
+/** How this chat matches the folded [ciNeedle] by its own text: a copied group ID first, then title, then the rest. */
 @Suppress("ReturnCount") // Ordered guard clauses avoid computing lower-priority matches after a hit.
 private fun <T> ChatListSearchCandidate<T>.synchronousMatch(ciNeedle: String): ChatListSynchronousSearchMatch {
     if (

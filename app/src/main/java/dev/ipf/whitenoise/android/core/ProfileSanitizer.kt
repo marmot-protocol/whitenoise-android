@@ -67,6 +67,7 @@ object ProfileSanitizer {
         return candidate
     }
 
+    /** [raw] as one safe display line of at most [maxLength] characters, or null when nothing visible is left. */
     private fun singleLine(
         raw: String?,
         maxLength: Int,
@@ -134,6 +135,7 @@ object ProfileSanitizer {
     /** Strips unsafe invisible/control characters while preserving the three Unicode subdivision flags. */
     fun stripUnsafeDisplayText(value: String): String = stripUnsafe(value, preserveSubdivisionFlags = true)
 
+    /** [value] without invisible, control, and text-direction characters; subdivision flags survive only when asked. */
     fun stripUnsafe(
         value: String,
         preserveSubdivisionFlags: Boolean = false,

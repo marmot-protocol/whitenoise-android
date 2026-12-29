@@ -61,6 +61,7 @@ private class ChatListSortEntry(
     val sequence: ULong,
 )
 
+/** The sort keys of [item], read once so that comparing two chats projects neither again. */
 private fun chatListSortEntry(
     item: ChatListItem,
     draftedAt: ULong?,
