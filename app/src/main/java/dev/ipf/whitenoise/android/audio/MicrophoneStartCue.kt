@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.os.SystemClock
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -11,26 +10,14 @@ import kotlin.math.sin
 
 /** The short sound that tells the person the microphone is listening. */
 internal interface MicrophoneStartCue {
-    /** A speech service is about to start, so a start sound of its own can be heard before [play]. */
-    fun expectProviderSound() = Unit
-
-    /** Whether [play] would be heard now: false in silent or vibrate mode and while a screen reader speaks. */
+    /** Whether [sound] would be heard now: false in silent or vibrate mode and while a screen reader speaks. */
     fun audibleNow(): Boolean
 
     /**
-     * Starts the cue once and returns at once. False means nothing was played.
-     *
-     * [afterProvider] says the microphone went live through the speech service [expectProviderSound] announced, so a
-     * start sound that service made itself replaces this one.
+     * Plays the cue and returns when it has left the speaker, about a fifth of a second later, so never call it on
+     * Main. False means nothing was played.
      */
-    fun play(afterProvider: Boolean = false): Boolean
-
-    /** A platform or test without sound. */
-    object Silent : MicrophoneStartCue {
-        override fun audibleNow(): Boolean = false
-
-        override fun play(afterProvider: Boolean): Boolean = false
-    }
+    fun sound(): Boolean
 }
 
 /**
@@ -42,12 +29,6 @@ internal interface MicrophoneStartCue {
 internal object MicrophoneStartCueTone {
     const val SAMPLE_RATE_HZ = 48_000
     const val DURATION_MILLIS = 80L
-
-    /**
-     * How long a recorder is held, or its samples are zeroed, from the moment the cue is asked for. It covers the
-     * tone, the time the output takes to reach the speaker and the room's short tail.
-     */
-    const val CAPTURE_GATE_MILLIS = 250L
 
     private const val FUNDAMENTAL_HZ = 880.0
     private const val SECOND_PARTIAL_GAIN = 0.2
@@ -84,19 +65,30 @@ internal object MicrophoneStartCueTone {
  *
  * Dictation that records for itself keeps capturing while the cue sounds, so the samples of this stretch are
  * replaced with silence. The cue then is neither speech for the silence timers nor audio for the speech service.
+ * The stretch starts when the cue is asked for and ends when its player says the sound is over, so a slow start of
+ * the output lengthens it instead of letting the tone through.
  */
-internal class MicrophoneStartCueWindow(
-    private val lengthMillis: Long = MicrophoneStartCueTone.CAPTURE_GATE_MILLIS + INPUT_DELAY_ALLOWANCE_MILLIS,
-) {
-    private val openedAtMillis = AtomicLong(NEVER)
+internal class MicrophoneStartCueWindow {
+    @Volatile
+    private var stretch: LongRange? = null
 
-    /** Starts the stretch at [nowMillis], the moment the cue is asked for. */
-    fun open(nowMillis: Long) = openedAtMillis.set(nowMillis)
+    /** Starts the stretch at [nowMillis]. It ends by itself after [LONGEST_MILLIS] if [close] never comes. */
+    fun open(nowMillis: Long) {
+        stretch = nowMillis..nowMillis + LONGEST_MILLIS
+    }
+
+    /** Ends the stretch at [nowMillis], when the cue has left the speaker. */
+    fun close(nowMillis: Long) {
+        val open = stretch ?: return
+        stretch = open.first..nowMillis.coerceIn(open.first, open.last)
+    }
 
     /**
      * Zeroes the part of a read that falls inside the stretch and returns how many samples that was.
      *
-     * [readEndMillis] is when the read returned, its last sample's time. Earlier samples are dated back from it.
+     * [readEndMillis] is when the read returned, its last sample's time. Earlier samples are dated back from it,
+     * and the stretch is taken [INPUT_DELAY_ALLOWANCE_MILLIS] longer, because a read returns what the microphone
+     * heard a little earlier.
      */
     fun silence(
         samples: ShortArray,
@@ -104,24 +96,23 @@ internal class MicrophoneStartCueWindow(
         readEndMillis: Long,
         sampleRateHz: Int,
     ): Int {
-        val openedAt = openedAtMillis.get()
-        if (openedAt == NEVER || count <= 0) return 0
+        val open = stretch ?: return 0
+        if (count <= 0) return 0
         val readStartMillis = readEndMillis - count * MILLIS_PER_SECOND / sampleRateHz
-        val from = ((openedAt - readStartMillis) * sampleRateHz / MILLIS_PER_SECOND).coerceIn(0L, count.toLong())
+        val from = ((open.first - readStartMillis) * sampleRateHz / MILLIS_PER_SECOND).coerceIn(0L, count.toLong())
         val until =
-            ((openedAt + lengthMillis - readStartMillis) * sampleRateHz / MILLIS_PER_SECOND)
+            ((open.last + INPUT_DELAY_ALLOWANCE_MILLIS - readStartMillis) * sampleRateHz / MILLIS_PER_SECOND)
                 .coerceIn(0L, count.toLong())
         if (until <= from) return 0
         samples.fill(0, from.toInt(), until.toInt())
         return (until - from).toInt()
     }
 
-    private companion object {
-        const val NEVER = Long.MIN_VALUE
-        const val MILLIS_PER_SECOND = 1_000L
-
-        /** A read returns samples the microphone heard a little earlier, so the stretch ends that much later. */
+    companion object {
+        /** No cue takes this long, so a player that never reports back cannot silence a whole dictation. */
+        const val LONGEST_MILLIS = 1_000L
         const val INPUT_DELAY_ALLOWANCE_MILLIS = 50L
+        private const val MILLIS_PER_SECOND = 1_000L
     }
 }
 

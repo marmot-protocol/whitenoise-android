@@ -6,7 +6,7 @@
       {
         "surface": "Voice note start cue cannot be heard in the take",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/VoiceRecorder.kt",
-        "anchor": "internal fun MicrophoneStartCue.playWithCaptureHeld(",
+        "anchor": "internal fun MicrophoneStartCue.soundWithCaptureHeld(",
         "test_ids": [
           "MED-130"
         ]

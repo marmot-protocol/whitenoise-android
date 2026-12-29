@@ -282,12 +282,12 @@ open class ConversationDictationControllerHarness {
             captureSessionsStarted += 1
         }
 
-        /** Every start cue the controller asked for, each noted with whether a speech service start preceded it. */
-        val listeningCues = mutableListOf<Boolean>()
+        /** How many start cues the controller asked this platform to play. */
+        var listeningCues = 0
 
-        /** Records the cue request and reports it as heard. */
-        override fun playListeningCue(afterProvider: Boolean): Boolean {
-            listeningCues += afterProvider
+        /** Counts the cue request and reports it as heard. */
+        override fun playListeningCue(): Boolean {
+            listeningCues += 1
             return true
         }
 

@@ -32,18 +32,12 @@ class MicrophoneStartCueTest {
         assertArrayEquals(MicrophoneStartCueTone.pcm16(), MicrophoneStartCueTone.pcm16())
     }
 
-    /** The gate outlasts the tone by enough for the output's delay and the room. */
-    @Test
-    fun captureGateOutlastsTheTone() {
-        assertTrue(MicrophoneStartCueTone.CAPTURE_GATE_MILLIS >= MicrophoneStartCueTone.DURATION_MILLIS + 150L)
-    }
-
     /** Before any cue was played nothing is silenced. */
     @Test
     fun windowThatNeverOpenedSilencesNothing() {
         val samples = ShortArray(1_600) { 1_000 }
 
-        val silenced = MicrophoneStartCueWindow(lengthMillis = 300L).silence(samples, samples.size, 5_000L, RATE)
+        val silenced = MicrophoneStartCueWindow().silence(samples, samples.size, 5_000L, RATE)
 
         assertEquals(0, silenced)
         assertTrue(samples.all { it.toInt() == 1_000 })
@@ -52,7 +46,7 @@ class MicrophoneStartCueTest {
     /** A read that ends before the cue keeps every sample, so words spoken while starting survive. */
     @Test
     fun readBeforeTheWindowKeepsItsSamples() {
-        val window = MicrophoneStartCueWindow(lengthMillis = 300L).apply { open(1_000L) }
+        val window = closedWindow()
         val samples = ShortArray(1_600) { 1_000 }
 
         assertEquals(0, window.silence(samples, samples.size, readEndMillis = 1_000L, sampleRateHz = RATE))
@@ -62,7 +56,7 @@ class MicrophoneStartCueTest {
     /** A read that straddles the cue's start loses only the samples from the cue onwards. */
     @Test
     fun readAcrossTheWindowStartLosesOnlyItsLaterPart() {
-        val window = MicrophoneStartCueWindow(lengthMillis = 300L).apply { open(1_000L) }
+        val window = closedWindow()
         val samples = ShortArray(1_600) { 1_000 }
 
         // The read covers 960 to 1060 ms, so its last 60 ms are inside the window.
@@ -74,20 +68,20 @@ class MicrophoneStartCueTest {
     /** A read wholly inside the window is silence. */
     @Test
     fun readInsideTheWindowIsSilenced() {
-        val window = MicrophoneStartCueWindow(lengthMillis = 300L).apply { open(1_000L) }
+        val window = closedWindow()
         val samples = ShortArray(1_600) { 1_000 }
 
         assertEquals(1_600, window.silence(samples, samples.size, readEndMillis = 1_200L, sampleRateHz = RATE))
         assertTrue(samples.all { it.toInt() == 0 })
     }
 
-    /** A read that straddles the window's end keeps the samples after it. */
+    /** A read that straddles the window's end keeps the samples after it and after the microphone's own delay. */
     @Test
     fun readAcrossTheWindowEndKeepsItsLaterPart() {
-        val window = MicrophoneStartCueWindow(lengthMillis = 300L).apply { open(1_000L) }
+        val window = closedWindow()
         val samples = ShortArray(1_600) { 1_000 }
 
-        // The read covers 1250 to 1350 ms, so its first 50 ms are inside the window.
+        // The read covers 1250 to 1350 ms. The cue ended at 1250 ms, and 50 ms more are taken for the input delay.
         assertEquals(800, window.silence(samples, samples.size, readEndMillis = 1_350L, sampleRateHz = RATE))
         assertTrue(samples.take(800).all { it.toInt() == 0 })
         assertTrue(samples.drop(800).all { it.toInt() == 1_000 })
@@ -96,7 +90,7 @@ class MicrophoneStartCueTest {
     /** A read after the window keeps every sample, and only the counted part of a short read is touched. */
     @Test
     fun readAfterTheWindowKeepsItsSamples() {
-        val window = MicrophoneStartCueWindow(lengthMillis = 300L).apply { open(1_000L) }
+        val window = closedWindow()
         val samples = ShortArray(1_600) { 1_000 }
 
         assertEquals(0, window.silence(samples, 800, readEndMillis = 1_400L, sampleRateHz = RATE))
@@ -105,21 +99,61 @@ class MicrophoneStartCueTest {
         assertTrue(samples.all { it.toInt() == 1_000 })
     }
 
-    /** The default window covers the capture gate plus the microphone's own delay. */
+    /** While the cue has not reported its end, every read is silenced, however late the output started. */
     @Test
-    fun defaultWindowCoversTheGateAndTheInputDelay() {
-        val window = MicrophoneStartCueWindow().apply { open(0L) }
-        val samples = ShortArray(RATE) { 1_000 }
+    fun windowStaysOpenUntilTheCueEnds() {
+        val window = MicrophoneStartCueWindow().apply { open(1_000L) }
+        val samples = ShortArray(1_600) { 1_000 }
 
-        // One second of audio that ends at 1000 ms: the first 300 ms are inside the window.
-        assertEquals(4_800, window.silence(samples, samples.size, readEndMillis = 1_000L, sampleRateHz = RATE))
+        assertEquals(1_600, window.silence(samples, samples.size, readEndMillis = 1_700L, sampleRateHz = RATE))
+
+        window.close(1_750L)
+        samples.fill(1_000)
+        assertEquals(0, window.silence(samples, samples.size, readEndMillis = 1_900L, sampleRateHz = RATE))
+    }
+
+    /** A cue that never reports its end cannot silence a whole dictation: the window ends by itself. */
+    @Test
+    fun windowThatIsNeverClosedEndsByItself() {
+        val window = MicrophoneStartCueWindow().apply { open(0L) }
+        val samples = ShortArray(RATE * 2) { 1_000 }
+        val longest = MicrophoneStartCueWindow.LONGEST_MILLIS + MicrophoneStartCueWindow.INPUT_DELAY_ALLOWANCE_MILLIS
+
+        // Two seconds of audio from 0 ms: only the longest window plus the input delay is silenced.
+        val silenced = window.silence(samples, samples.size, readEndMillis = 2_000L, sampleRateHz = RATE)
+
+        assertEquals((longest * RATE / 1_000L).toInt(), silenced)
+    }
+
+    /** A late or repeated end report neither lengthens the window past its limit nor moves it before its start. */
+    @Test
+    fun endReportIsKeptInsideTheWindow() {
+        val late = MicrophoneStartCueWindow().apply { open(0L) }
+        late.close(5_000L)
+        val early = MicrophoneStartCueWindow().apply { open(1_000L) }
+        early.close(500L)
+        val samples = ShortArray(RATE * 2) { 1_000 }
+
+        assertEquals(16_800, late.silence(samples, samples.size, readEndMillis = 2_000L, sampleRateHz = RATE))
+        samples.fill(1_000)
+        // The window is 1000 to 1000 ms, which with the input delay silences 50 ms of a read from 0 to 2000 ms.
+        assertEquals(800, early.silence(samples, samples.size, readEndMillis = 2_000L, sampleRateHz = RATE))
+    }
+
+    /** An end report without a cue is ignored. */
+    @Test
+    fun endReportWithoutACueChangesNothing() {
+        val window = MicrophoneStartCueWindow().apply { close(1_000L) }
+        val samples = ShortArray(1_600) { 1_000 }
+
+        assertEquals(0, window.silence(samples, samples.size, readEndMillis = 1_000L, sampleRateHz = RATE))
     }
 
     /** A capture device read through the decorator returns its count with the cue's stretch zeroed. */
     @Test
     fun captureDeviceIsSilentDuringTheCue() {
         var now = 0L
-        val window = MicrophoneStartCueWindow(lengthMillis = 300L)
+        val window = MicrophoneStartCueWindow()
         val device = LoudDevice().silentDuringStartCue(window, RATE) { now }
         val samples = ShortArray(1_600)
 
@@ -128,6 +162,7 @@ class MicrophoneStartCueTest {
         assertTrue("capture before the cue is untouched", samples.all { it.toInt() == 1_000 })
 
         window.open(150L)
+        window.close(400L)
         now = 200L
         assertEquals(1_600, device.read(samples))
         assertTrue(samples.take(800).all { it.toInt() == 1_000 })
@@ -185,6 +220,13 @@ class MicrophoneStartCueTest {
             calls += "release"
         }
     }
+
+    /** A window for a cue asked for at 1000 ms that left the speaker at 1250 ms. */
+    private fun closedWindow() =
+        MicrophoneStartCueWindow().apply {
+            open(1_000L)
+            close(1_250L)
+        }
 
     private companion object {
         const val RATE = 16_000

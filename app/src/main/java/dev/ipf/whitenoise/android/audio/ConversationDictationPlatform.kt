@@ -243,11 +243,10 @@ internal interface ConversationDictationPlatform {
     }
 
     /**
-     * Says with a short sound that the microphone is listening, and returns whether it sounded.
-     *
-     * [afterProvider] is true when a speech service just became ready, which may have made a start sound itself.
+     * Says with a short sound that the microphone White Noise opened is listening, and returns whether it sounded.
+     * It returns at once, and the audio captured while the sound lasts is handed on as silence.
      */
-    fun playListeningCue(afterProvider: Boolean): Boolean = false
+    fun playListeningCue(): Boolean = false
 
     /** Creates one recognition generation whose callbacks are owned by [listener]. */
     fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession

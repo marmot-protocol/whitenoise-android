@@ -64,20 +64,19 @@ internal fun VoiceRecordingSession.startAnnounced(stillWanted: () -> Boolean) {
  * take, and returns for how many nanoseconds capture was held.
  *
  * The microphone is open by now, which is what the cue says. [pause] holds the encoder before the sound is asked
- * for and [resume] releases it [MicrophoneStartCueTone.CAPTURE_GATE_MILLIS] later, when the tone has left the
- * speaker and the room. A cue nobody would hear, as in silent mode, holds nothing, and a recorder that cannot be
- * held gets no cue.
+ * for, and [resume] releases it when [MicrophoneStartCue.sound] returns, which is when the tone has left the
+ * speaker. A cue nobody would hear, as in silent mode, holds nothing, and a recorder that cannot be held gets no
+ * cue.
  */
-internal fun MicrophoneStartCue.playWithCaptureHeld(
+internal fun MicrophoneStartCue.soundWithCaptureHeld(
     pause: () -> Unit,
     resume: () -> Unit,
-    hold: (Long) -> Unit = Thread::sleep,
     nanoTime: () -> Long = System::nanoTime,
 ): Long {
     if (!audibleNow() || runCatching(pause).isFailure) return 0L
     val heldAtNanos = nanoTime()
     try {
-        if (play()) hold(MicrophoneStartCueTone.CAPTURE_GATE_MILLIS)
+        sound()
     } finally {
         resume()
     }
@@ -165,10 +164,13 @@ internal class VoiceRecorder(
         }
     }
 
-    /** Plays the start cue with the encoder held, and leaves the held stretch out of the take's length. */
+    /**
+     * Plays the start cue with the encoder held, and leaves the held stretch out of the take's length. A recorder
+     * Android already silenced is not listening, so it is not announced.
+     */
     override fun announceStarted() {
-        val r = recorder ?: return
-        startedAtNanos += startCue.playWithCaptureHeld(r::pause, r::resume)
+        val r = recorder?.takeUnless { captureInterrupted } ?: return
+        startedAtNanos += startCue.soundWithCaptureHeld(r::pause, r::resume)
     }
 
     /**

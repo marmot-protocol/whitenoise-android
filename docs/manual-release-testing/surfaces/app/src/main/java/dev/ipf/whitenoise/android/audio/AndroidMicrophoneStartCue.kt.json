@@ -21,11 +21,11 @@
         ]
       },
       {
-        "surface": "A speech service with its own start sound is heard alone",
+        "surface": "No start cue while microphone access is off",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidMicrophoneStartCue.kt",
-        "anchor": "internal class ProviderStartSoundWatch(",
+        "anchor": "audioManager.isMicrophoneMute -> \"microphone_muted\"",
         "test_ids": [
-          "DIC-037"
+          "MED-130"
         ]
       }
     ]

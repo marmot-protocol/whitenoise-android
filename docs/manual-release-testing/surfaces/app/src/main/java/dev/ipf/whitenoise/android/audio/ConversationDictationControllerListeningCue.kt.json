@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Dictation plays one start cue when it starts to listen",
+        "surface": "Dictation that records for itself plays one start cue when it starts to listen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
         "anchor": "internal fun ConversationDictationController.enterListening(",
         "test_ids": [
@@ -15,6 +15,14 @@
         "surface": "A waiting dictation recording plays its own start cue once",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
         "anchor": "internal fun ConversationDictationController.playListeningCue(",
+        "test_ids": [
+          "DIC-037"
+        ]
+      },
+      {
+        "surface": "A speech service that owns the microphone is not followed by a second start sound",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
+        "anchor": "appOwnsCapture = recordsForItself && !finishRequested",
         "test_ids": [
           "DIC-037"
         ]

@@ -4,15 +4,13 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioPlaybackConfiguration
 import android.media.AudioTrack
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Plays [MicrophoneStartCueTone] as a system sound.
@@ -26,34 +24,69 @@ internal class AndroidMicrophoneStartCue(
     private val audioManager: AudioManager,
     private val window: MicrophoneStartCueWindow = microphoneStartCueWindow,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
-    private val output: Executor = cueThread(),
-    private val sound: (ShortArray) -> Unit = ::soundOnce,
+    private val background: Executor = cueThread(),
+    private val tone: (ShortArray) -> Unit = ::playToTheEnd,
 ) : MicrophoneStartCue {
-    private val providerSound = ProviderStartSoundWatch(audioManager)
+    private val sounding = AtomicBoolean(false)
     private val samples by lazy(MicrophoneStartCueTone::pcm16)
 
-    override fun expectProviderSound() = providerSound.arm()
+    override fun audibleNow(): Boolean = heldBack() == null
 
-    override fun audibleNow(): Boolean = !streamSilenced() && !screenReaderSpeaking()
-
-    /**
-     * Opens the capture window before the sound is queued, so app-owned dictation is silent from the first sample
-     * the cue could reach. A speech service that was heard making its own start sound keeps the only sound.
-     */
-    override fun play(afterProvider: Boolean): Boolean {
-        val heldBack =
-            when {
-                afterProvider && providerSound.heard() -> "provider_sound"
-                streamSilenced() -> "stream_silenced"
-                screenReaderSpeaking() -> "screen_reader"
-                else -> null
-            }
-        if (BuildConfig.DEBUG) Log.d(LOG_TAG, "start cue held_back=${heldBack ?: "no"} after_provider=$afterProvider")
-        if (heldBack != null) return false
-        window.open(elapsedRealtime())
-        output.execute { runCatching { sound(samples) } }
+    override fun sound(): Boolean {
+        if (!claim()) return false
+        try {
+            runCatching { tone(samples) }
+        } finally {
+            sounding.set(false)
+        }
         return true
     }
+
+    /**
+     * Starts the cue for a caller on Main and returns at once. False means nothing will be played.
+     *
+     * Dictation that records for itself goes on capturing, so its samples are silenced from this moment until the
+     * cue has left the speaker, however late the output starts.
+     */
+    fun soundWhileCaptureIsSilenced(): Boolean {
+        if (!claim()) return false
+        window.open(elapsedRealtime())
+        val queued =
+            runCatching {
+                background.execute {
+                    try {
+                        runCatching { tone(samples) }
+                    } finally {
+                        endSilencedSound()
+                    }
+                }
+            }
+        if (queued.isFailure) endSilencedSound()
+        return queued.isSuccess
+    }
+
+    /** Ends the capture stretch before another cue may start, so a new stretch is never cut short by this one. */
+    private fun endSilencedSound() {
+        window.close(elapsedRealtime())
+        sounding.set(false)
+    }
+
+    /** Takes the one cue that may sound at a time. A cue asked for while another still sounds is dropped. */
+    private fun claim(): Boolean {
+        val heldBack = heldBack() ?: "already_sounding".takeUnless { sounding.compareAndSet(false, true) }
+        if (BuildConfig.DEBUG) Log.d(LOG_TAG, "start cue held_back=${heldBack ?: "no"}")
+        return heldBack == null
+    }
+
+    /** Why no cue should sound now, or null when one would be heard and would be true. */
+    private fun heldBack(): String? =
+        when {
+            // Android hands a recorder silence while microphone access is off, so nothing is listening.
+            audioManager.isMicrophoneMute -> "microphone_muted"
+            streamSilenced() -> "stream_silenced"
+            screenReaderSpeaking() -> "screen_reader"
+            else -> null
+        }
 
     /** The system's own verdict on the cue's stream, which the ringer mode mutes in silent and vibrate mode. */
     private fun streamSilenced(): Boolean {
@@ -71,8 +104,8 @@ internal class AndroidMicrophoneStartCue(
         @Volatile
         private var shared: AndroidMicrophoneStartCue? = null
 
-        /** The one player of this process, so every recorder and dictation shares its thread and its window. */
-        fun shared(context: Context): MicrophoneStartCue =
+        /** The one player of this process, so a recorder and a dictation can never sound two cues at once. */
+        fun shared(context: Context): AndroidMicrophoneStartCue =
             shared ?: synchronized(this) {
                 shared ?: AndroidMicrophoneStartCue(
                     context.applicationContext.getSystemService(AudioManager::class.java),
@@ -88,17 +121,30 @@ internal class AndroidMicrophoneStartCue(
 
         private const val LOG_TAG = "WNMicCue"
 
-        /** How long the track is kept after the tone, for the output to finish playing it. */
-        private const val RELEASE_AFTER_MILLIS = 300L
+        /** How long a tone may take to pass through the mixer before the wait for it is given up. */
+        private const val PLAYBACK_LIMIT_MILLIS = 500L
+        private const val PLAYBACK_POLL_MILLIS = 5L
 
-        /** One daemon thread, so building and releasing a track never runs on Main or a recorder thread. */
+        /**
+         * How long the cue is taken to sound after its last sample went to the output: the output's own delay on
+         * the way to the speaker, and the room's short tail.
+         */
+        private const val OUTPUT_TAIL_MILLIS = 120L
+
+        /** One daemon thread, so a dictation's cue never builds or waits for a track on Main. */
         private fun cueThread(): Executor =
             Executors.newSingleThreadExecutor { work ->
                 Thread(work, "microphone-start-cue").apply { isDaemon = true }
             }
 
-        /** Plays [samples] once through a static track and releases it when the tone has ended. */
-        private fun soundOnce(samples: ShortArray) {
+        /**
+         * Plays [samples] once through a static track and returns when the tone has left the speaker.
+         *
+         * The wait follows the track's own playback position, so an output that starts late is waited for and a
+         * capture held meanwhile stays held.
+         */
+        private fun playToTheEnd(samples: ShortArray) {
+            val askedAt = SystemClock.elapsedRealtime()
             val track =
                 AudioTrack
                     .Builder()
@@ -116,7 +162,16 @@ internal class AndroidMicrophoneStartCue(
             try {
                 track.write(samples, 0, samples.size)
                 track.play()
-                Thread.sleep(MicrophoneStartCueTone.DURATION_MILLIS + RELEASE_AFTER_MILLIS)
+                val playingAt = SystemClock.elapsedRealtime()
+                val giveUpAt = playingAt + PLAYBACK_LIMIT_MILLIS
+                while (track.playbackHeadPosition < samples.size && SystemClock.elapsedRealtime() < giveUpAt) {
+                    Thread.sleep(PLAYBACK_POLL_MILLIS)
+                }
+                val mixedAt = SystemClock.elapsedRealtime()
+                Thread.sleep(OUTPUT_TAIL_MILLIS)
+                if (BuildConfig.DEBUG) {
+                    Log.d(LOG_TAG, "start cue setup_ms=${playingAt - askedAt} mixed_ms=${mixedAt - playingAt}")
+                }
             } finally {
                 track.release()
             }
@@ -129,68 +184,3 @@ internal val AudioAttributes.isScreenReaderSpeech: Boolean
     get() =
         usage == AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY &&
             contentType != AudioAttributes.CONTENT_TYPE_SONIFICATION
-
-/**
- * Notices a sound that starts while a speech service is getting ready.
- *
- * Some speech services play a start sound of their own. Android tells every app which players are active, without
- * saying whose they are, so a player that starts between the request and the service's ready signal is taken to be
- * that sound. Screen-reader speech is left out, and audio that was already playing is the baseline.
- */
-internal class ProviderStartSoundWatch(
-    private val audioManager: AudioManager,
-    private val handler: Handler = Handler(Looper.getMainLooper()),
-) {
-    private var callback: AudioManager.AudioPlaybackCallback? = null
-    private var players = 0
-    private var started = false
-    private val expire = Runnable { disarm() }
-
-    /** Starts a fresh watch from what is playing now. It ends by itself after [EXPIRE_MILLIS]. */
-    @Synchronized
-    fun arm() {
-        handler.removeCallbacks(expire)
-        handler.postDelayed(expire, EXPIRE_MILLIS)
-        started = false
-        players = runCatching { audioManager.activePlaybackConfigurations }.getOrDefault(emptyList()).otherPlayers()
-        if (callback != null) return
-        val watching =
-            object : AudioManager.AudioPlaybackCallback() {
-                /** A player more than the last list had means something started to sound. */
-                override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = note(configs)
-            }
-        callback = watching
-        runCatching { audioManager.registerAudioPlaybackCallback(watching, handler) }
-    }
-
-    /** Ends the watch and says whether a sound started during it. False when nothing was watching. */
-    @Synchronized
-    fun heard(): Boolean = started.also { disarm() }
-
-    @Synchronized
-    private fun note(configs: List<AudioPlaybackConfiguration>) {
-        if (callback == null) return
-        val now = configs.otherPlayers()
-        if (now > players) started = true
-        players = now
-    }
-
-    @Synchronized
-    private fun disarm() {
-        handler.removeCallbacks(expire)
-        callback?.let { runCatching { audioManager.unregisterAudioPlaybackCallback(it) } }
-        callback = null
-        started = false
-    }
-
-    /** Players that are not a screen reader's, the only ones a speech service's start sound can be among. */
-    private fun List<AudioPlaybackConfiguration>.otherPlayers(): Int =
-        count {
-            it.audioAttributes.usage != AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
-        }
-
-    private companion object {
-        /** Longer than a speech service may take to become ready, so an abandoned start cannot watch for ever. */
-        const val EXPIRE_MILLIS = 15_000L
-    }
-}

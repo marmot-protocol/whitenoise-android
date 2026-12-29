@@ -14,30 +14,39 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.Duration
+import java.util.concurrent.RejectedExecutionException
 
-/** The Android cue follows the phone's sound mode, yields to a screen reader and to a speech service's own sound. */
+/** The Android cue follows the phone's sound mode, yields to a screen reader and keeps capture silent meanwhile. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AndroidMicrophoneStartCueTest {
     private val audioManager: AudioManager =
         ApplicationProvider.getApplicationContext<Context>().getSystemService(AudioManager::class.java)
-    private val window = MicrophoneStartCueWindow(lengthMillis = 300L)
+    private val window = MicrophoneStartCueWindow()
     private val sounded = mutableListOf<ShortArray>()
+    private val queued = ArrayDeque<Runnable>()
+    private var now = 1_000L
+
+    /** What runs while the tone sounds, such as the 200 ms it takes or a second request. */
+    private var whileSounding: () -> Unit = { now += 200L }
     private val cue =
         AndroidMicrophoneStartCue(
             audioManager = audioManager,
             window = window,
-            elapsedRealtime = { 1_000L },
-            output = { work -> work.run() },
-            sound = sounded::add,
+            elapsedRealtime = { now },
+            background = queued::addLast,
+            tone = { samples ->
+                sounded += samples
+                whileSounding()
+            },
         )
 
-    /** Starts every case with an audible system stream and nothing playing. */
+    /** Starts every case with an audible system stream, an open microphone and nothing playing. */
     @Before
     fun audibleAndQuiet() {
         audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, 5, 0)
         audioManager.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
+        audioManager.isMicrophoneMute = false
         playing()
     }
 
@@ -51,16 +60,84 @@ class AndroidMicrophoneStartCueTest {
         assertEquals(AudioManager.STREAM_SYSTEM, attributes.volumeControlStream)
     }
 
-    /** With an audible stream the tone is handed to the output once and the capture window opens. */
+    /** A recorder's cue plays the tone on the caller's thread and returns when it is over. */
     @Test
-    fun audibleCuePlaysTheToneAndOpensTheCaptureWindow() {
+    fun audibleCuePlaysTheToneBeforeItReturns() {
         assertTrue(cue.audibleNow())
-        assertTrue(cue.play())
+        assertTrue(cue.sound())
+
+        assertEquals(MicrophoneStartCueTone.pcm16().toList(), sounded.single().toList())
+        assertEquals(1_200L, now)
+        assertTrue("nothing is left for the background thread", queued.isEmpty())
+    }
+
+    /** A dictation's cue returns at once and plays from the background thread. */
+    @Test
+    fun dictationCuePlaysInTheBackground() {
+        assertTrue(cue.soundWhileCaptureIsSilenced())
+        assertTrue("the caller on Main never plays the tone itself", sounded.isEmpty())
+
+        queued.removeFirst().run()
 
         assertEquals(1, sounded.size)
-        assertEquals(MicrophoneStartCueTone.pcm16().toList(), sounded.single().toList())
-        val read = ShortArray(1_600) { 9 }
-        assertEquals(1_600, window.silence(read, read.size, readEndMillis = 1_200L, sampleRateHz = 16_000))
+    }
+
+    /** Capture is silenced from the request until the tone is over, also when the output thread starts late. */
+    @Test
+    fun captureStaysSilencedUntilALateCueIsOver() {
+        assertTrue(cue.soundWhileCaptureIsSilenced())
+
+        // The background thread is stalled for 600 ms. Every read meanwhile is silence.
+        now = 1_600L
+        assertEquals(1_600, silencedOfAReadEndingAt(1_600L))
+
+        queued.removeFirst().run()
+
+        // The tone took until 1800 ms. A read up to then is silence, a read well after it is kept.
+        assertEquals(1_800L, now)
+        assertEquals(1_600, silencedOfAReadEndingAt(1_800L))
+        assertEquals(0, silencedOfAReadEndingAt(2_000L))
+    }
+
+    /** A cue asked for while another still sounds is dropped, so it can never play after its capture resumed. */
+    @Test
+    fun cueAskedForWhileAnotherSoundsIsDropped() {
+        var second: Boolean? = null
+        var secondInBackground: Boolean? = null
+        whileSounding = {
+            second = cue.sound()
+            secondInBackground = cue.soundWhileCaptureIsSilenced()
+        }
+
+        assertTrue(cue.sound())
+
+        assertEquals(false, second)
+        assertEquals(false, secondInBackground)
+        assertEquals(1, sounded.size)
+        assertTrue(queued.isEmpty())
+    }
+
+    /** A dictation cue that is still waiting for its thread also keeps a second cue out. */
+    @Test
+    fun cueAskedForWhileAnotherWaitsIsDropped() {
+        assertTrue(cue.soundWhileCaptureIsSilenced())
+
+        assertTrue("the phone's sound mode has not changed", cue.audibleNow())
+        assertFalse(cue.sound())
+        assertFalse(cue.soundWhileCaptureIsSilenced())
+
+        assertEquals(1, queued.size)
+    }
+
+    /** When a cue is over the next one plays again, for a recorder and for a dictation. */
+    @Test
+    fun nextCuePlaysAfterTheFirstIsOver() {
+        assertTrue(cue.sound())
+        assertTrue(cue.soundWhileCaptureIsSilenced())
+        queued.removeFirst().run()
+        assertTrue(cue.sound())
+
+        assertEquals(3, sounded.size)
     }
 
     /** A muted system stream, as in silent and vibrate mode, plays nothing and leaves capture untouched. */
@@ -69,10 +146,12 @@ class AndroidMicrophoneStartCueTest {
         audioManager.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0)
 
         assertFalse(cue.audibleNow())
-        assertFalse(cue.play())
+        assertFalse(cue.sound())
+        assertFalse(cue.soundWhileCaptureIsSilenced())
 
         assertTrue(sounded.isEmpty())
-        assertEquals(0, window.silence(ShortArray(1_600) { 9 }, 1_600, readEndMillis = 1_200L, sampleRateHz = 16_000))
+        assertTrue(queued.isEmpty())
+        assertEquals(0, silencedOfAReadEndingAt(1_200L))
     }
 
     /** A system stream turned all the way down plays nothing. */
@@ -81,7 +160,18 @@ class AndroidMicrophoneStartCueTest {
         audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0)
 
         assertFalse(cue.audibleNow())
-        assertFalse(cue.play())
+        assertFalse(cue.sound())
+        assertTrue(sounded.isEmpty())
+    }
+
+    /** With microphone access turned off nothing is listening, so nothing says it is. */
+    @Test
+    fun mutedMicrophonePlaysNothing() {
+        audioManager.isMicrophoneMute = true
+
+        assertFalse(cue.audibleNow())
+        assertFalse(cue.sound())
+        assertFalse(cue.soundWhileCaptureIsSilenced())
         assertTrue(sounded.isEmpty())
     }
 
@@ -91,7 +181,8 @@ class AndroidMicrophoneStartCueTest {
         playing(attributes(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY, AudioAttributes.CONTENT_TYPE_SPEECH))
 
         assertFalse(cue.audibleNow())
-        assertFalse(cue.play())
+        assertFalse(cue.sound())
+        assertFalse(cue.soundWhileCaptureIsSilenced())
         assertTrue(sounded.isEmpty())
     }
 
@@ -103,101 +194,46 @@ class AndroidMicrophoneStartCueTest {
             attributes(AudioAttributes.USAGE_MEDIA, AudioAttributes.CONTENT_TYPE_MUSIC),
         )
 
-        assertTrue(cue.play())
+        assertTrue(cue.sound())
         assertEquals(1, sounded.size)
     }
 
-    /** A sound that starts while the speech service gets ready is that service's start sound, so ours is skipped. */
+    /** A failing output is contained: the caller goes on, capture is released and the next cue can play. */
     @Test
-    fun speechServiceStartSoundReplacesTheCue() {
-        cue.expectProviderSound()
-        playing(attributes(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.CONTENT_TYPE_SONIFICATION))
-        playing()
+    fun failingOutputIsContained() {
+        whileSounding = { error("no audio track") }
 
-        assertFalse(cue.play(afterProvider = true))
-        assertTrue(sounded.isEmpty())
+        assertTrue(cue.sound())
+        assertTrue(cue.soundWhileCaptureIsSilenced())
+        queued.removeFirst().run()
+
+        assertEquals(0, silencedOfAReadEndingAt(now + 200L))
+        whileSounding = {}
+        assertTrue(cue.sound())
     }
 
-    /** What was heard belongs to one start: the next session without such a sound gets the cue. */
+    /** A background thread that refuses the work plays nothing and silences nothing. */
     @Test
-    fun speechServiceStartSoundIsForgottenAfterItsSession() {
-        cue.expectProviderSound()
-        playing(attributes(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.CONTENT_TYPE_SONIFICATION))
-        playing()
-        assertFalse(cue.play(afterProvider = true))
-
-        cue.expectProviderSound()
-        assertTrue(cue.play(afterProvider = true))
-        assertEquals(1, sounded.size)
-    }
-
-    /** A fresh watch forgets what an abandoned start heard. */
-    @Test
-    fun newWatchForgetsAnAbandonedStart() {
-        cue.expectProviderSound()
-        playing(attributes(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.CONTENT_TYPE_SONIFICATION))
-        playing()
-
-        cue.expectProviderSound()
-
-        assertTrue(cue.play(afterProvider = true))
-    }
-
-    /** Music that was already playing when the service started is the baseline, not a start sound. */
-    @Test
-    fun audioAlreadyPlayingIsNotAStartSound() {
-        val music = attributes(AudioAttributes.USAGE_MEDIA, AudioAttributes.CONTENT_TYPE_MUSIC)
-        playing(music)
-
-        cue.expectProviderSound()
-        playing(music)
-
-        assertTrue(cue.play(afterProvider = true))
-    }
-
-    /** A screen reader's sound during the start is not the speech service's. */
-    @Test
-    fun screenReaderSoundIsNotAStartSound() {
-        cue.expectProviderSound()
-        playing(attributes(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY, AudioAttributes.CONTENT_TYPE_SONIFICATION))
-        playing()
-
-        assertTrue(cue.play(afterProvider = true))
-    }
-
-    /** A recording that no speech service started ignores what a watch heard. */
-    @Test
-    fun cueWithoutASpeechServiceIgnoresTheWatch() {
-        cue.expectProviderSound()
-        playing(attributes(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.CONTENT_TYPE_SONIFICATION))
-        playing()
-
-        assertTrue(cue.play(afterProvider = false))
-    }
-
-    /** A watch nobody asked about ends by itself, so a later sound is not counted against the next cue. */
-    @Test
-    fun abandonedWatchExpires() {
-        cue.expectProviderSound()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(16))
-        playing(attributes(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.CONTENT_TYPE_SONIFICATION))
-        playing()
-
-        assertTrue(cue.play(afterProvider = true))
-    }
-
-    /** A failing output is contained: the cue was asked for and the caller goes on. */
-    @Test
-    fun failingOutputDoesNotReachTheCaller() {
-        val failing =
+    fun refusedBackgroundWorkPlaysNothing() {
+        val refusing =
             AndroidMicrophoneStartCue(
                 audioManager = audioManager,
                 window = window,
-                output = { work -> work.run() },
-                sound = { error("no audio track") },
+                elapsedRealtime = { now },
+                background = { throw RejectedExecutionException() },
+                tone = sounded::add,
             )
 
-        assertTrue(failing.play())
+        assertFalse(refusing.soundWhileCaptureIsSilenced())
+
+        assertEquals(0, silencedOfAReadEndingAt(now + 200L))
+        assertTrue("the cue is free again", refusing.sound())
+    }
+
+    /** How many samples of a 100 ms read that ends at [readEndMillis] the capture window silences. */
+    private fun silencedOfAReadEndingAt(readEndMillis: Long): Int {
+        val read = ShortArray(1_600) { 9 }
+        return window.silence(read, read.size, readEndMillis, sampleRateHz = 16_000)
     }
 
     /** Reports [players] as the active players and tells every registered playback callback. */

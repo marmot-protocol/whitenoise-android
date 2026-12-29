@@ -1,10 +1,11 @@
 package dev.ipf.whitenoise.android.audio
 
 /**
- * Shows the owned generation as listening and says so with the start cue.
+ * Moves a dictation from starting to listening, and says so with the start cue when White Noise itself records.
  *
- * A dictation restarts its speech service many times, and each restart comes back through here, so the cue is
- * claimed once per logical session. A start that fails or is cancelled never reaches this point.
+ * A speech service that opens the microphone for itself gets no cue from the app: the app cannot keep the sound
+ * out of that service's audio, where it could come back as text, and a service with a start sound of its own
+ * plays it there. A request that only finishes audio already recorded opens no microphone and gets none either.
  */
 internal fun ConversationDictationController.enterListening(
     sessionId: Long,
@@ -17,20 +18,21 @@ internal fun ConversationDictationController.enterListening(
             target = target,
             startedAtElapsedMillis = readyAtElapsedMillis,
         )
-    playListeningCue(sessionId, afterProvider = true)
+    val recordsForItself = runCatching { generation.session?.usesCallerAudioCapture() }.getOrNull() == true
+    playListeningCue(sessionId, appOwnsCapture = recordsForItself && !finishRequested)
 }
 
 /**
- * Plays the start cue for [sessionId] unless that session already had it.
+ * Plays the start cue once per dictation session, for a microphone White Noise opened itself.
  *
- * [afterProvider] is false for a recording that waits beside an earlier dictation: no speech service started for
- * it, so there is no start sound of a service to give way to.
+ * A session keeps its id through every restart of the speech service, and a recording that waited keeps it when
+ * its turn comes, so only the first call of a session can sound. A cue that cannot be played changes nothing else.
  */
 internal fun ConversationDictationController.playListeningCue(
     sessionId: Long,
-    afterProvider: Boolean,
+    appOwnsCapture: Boolean,
 ) {
     if (!microphone.claimListeningCue(sessionId)) return
-    val played = runCatching { platform.playListeningCue(afterProvider) }.getOrDefault(false)
-    conversationDictationDiagnostic("event=listening_cue played=$played after_provider=$afterProvider")
+    val played = appOwnsCapture && runCatching { platform.playListeningCue() }.getOrDefault(false)
+    conversationDictationDiagnostic("event=listening_cue played=$played app_capture=$appOwnsCapture")
 }

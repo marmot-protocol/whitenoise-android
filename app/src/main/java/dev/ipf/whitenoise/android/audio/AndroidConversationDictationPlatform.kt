@@ -73,8 +73,8 @@ internal class AndroidConversationDictationPlatform(
     private val dictationPreferences by lazy { ConversationDictationPreferences(context) }
     private val startCue by lazy { AndroidMicrophoneStartCue.shared(context) }
 
-    /** Plays the shared start cue, unless the speech service being started was heard making a sound of its own. */
-    override fun playListeningCue(afterProvider: Boolean): Boolean = startCue.play(afterProvider)
+    /** Starts the shared cue from its own thread, while this platform's capture is handed on as silence. */
+    override fun playListeningCue(): Boolean = startCue.soundWhileCaptureIsSilenced()
 
     /** Starts a new gesture, so a recognizer that an earlier one checked but never used is released. */
     override fun beginCaptureSession() {
@@ -359,7 +359,6 @@ internal class AndroidConversationDictationPlatform(
                 ?: throw ConversationDictationProviderUnavailableException()
         val pinned = sessionProvider ?: throw ConversationDictationProviderUnavailableException()
         conversationDictationDiagnostic("event=create_recognizer ${selected.describeProvider()}")
-        startCue.expectProviderSound()
         val offline =
             OfflineSpeechSession(
                 context = context,
