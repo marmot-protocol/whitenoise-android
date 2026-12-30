@@ -849,7 +849,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                         if (received != null && received.mayCarryIncomingAttachments()) {
                             // A supervised child whose failure is logged, so one receipt can never cancel the
                             // loop or, through it, the notification listener.
-                            launch(notificationDispatcher) {
+                            downloads.receiptDownloads.scheduleLookup(this, notificationDispatcher) {
                                 runCatchingCancellable { scheduleRuntimeEventReceipt(received) }
                                     .onFailure { Log.w(INCOMING_ATTACHMENT_TAG, "muted_receipt_schedule_failed") }
                             }
