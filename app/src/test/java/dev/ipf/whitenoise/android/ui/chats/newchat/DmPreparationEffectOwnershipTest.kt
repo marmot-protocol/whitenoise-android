@@ -6,12 +6,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MemberKeyPackagePrewarmSummaryFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.TestNip19
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
@@ -24,13 +27,10 @@ import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -39,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 import java.lang.reflect.Proxy
 
 /** Reproduces Compose cancelling an old preparation scope before starting the replacement recipient effect. */
@@ -157,30 +158,100 @@ class DmPreparationEffectOwnershipTest {
         }
     }
 
-    /** A query edit while IO is queued must fence the original native call, even before disposal. */
+    /** A temporary edit fences queued IO, and restoring the same query lets the original effect dispatch once. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun queuedNativePrewarmRechecksQueryAfterDispatch() =
-        runTest {
-            val native = RecipientPrewarmNative()
-            val state = recipientPrewarmAppState(native, StandardTestDispatcher(testScheduler))
-            var query = "first query"
-            val queued =
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    state.prewarmNewMessageRecipient(ACCOUNT_REF, ACCOUNT_HEX) { query == "first query" }
-                }
-            try {
-                assertTrue(queued.isActive)
-                query = "replacement query"
-                runCurrent()
-                assertTrue(queued.isCancelled)
-                assertTrue(native.references.isEmpty())
-            } finally {
-                queued.cancel()
-                state.runtimeMirrors.blocks.stop()
-                state.mutationsScope.cancel()
-            }
+    fun restoredQueryDispatchesTheOriginalPrewarmOnce() =
+        withRecipientPicker { native, io, _ ->
+            val search = composeRule.onNodeWithTag("new_message.searchField")
+            composeRule.mainClock.autoAdvance = false
+            search.performTextReplacement("replacement query")
+            composeRule.runOnUiThread { io.runCurrent() }
+            assertTrue("Transient query dispatched native prewarm", native.references.isEmpty())
+
+            search.performTextReplacement(TARGET_NPUB)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.runOnIdle { io.runCurrent() }
+            composeRule.runOnIdle { io.runCurrent() }
+            assertEquals(
+                "Restored query did not retain one native prewarm",
+                listOf(requireNotNull(TestNip19.npubToHex(TARGET_NPUB))),
+                native.references,
+            )
+            assertEquals(listOf("start"), preparationOutcomes("prewarm"))
         }
+
+    /** Back invalidates ownership before composition leaves, so an already running prewarm reports cancellation. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun backDropsLatePrewarmSuccessBeforePickerDisposal() {
+        var wentBack = false
+        withRecipientPicker(onBack = { wentBack = true }) { native, io, unmount ->
+            val back = ApplicationProvider.getApplicationContext<Context>().getString(R.string.back)
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                io.runCurrent()
+                val lookupFinished = preparationOutcomes("existing_lookup").any { it == "success" || it == "failure" }
+                native.references.size == 1 && lookupFinished
+            }
+            composeRule.onNodeWithContentDescription(back).performClick()
+            assertTrue(wentBack)
+            assertTrue("Disposal ran before the native response", preparationOutcomes("owner").isEmpty())
+
+            native.release.complete(Unit)
+            composeRule.runOnIdle { io.runCurrent() }
+            composeRule.runOnIdle {
+                assertEquals(1, native.completed)
+                assertEquals(listOf("start", "cancelled"), preparationOutcomes("prewarm"))
+            }
+            unmount()
+            composeRule.runOnIdle { assertEquals(listOf("replaced"), preparationOutcomes("owner")) }
+        }
+    }
+
+    /** Holds the picker in composition and leaves its first native dispatch queued on the test scheduler. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun withRecipientPicker(
+        onBack: () -> Unit = {},
+        exercise: (RecipientPrewarmNative, TestCoroutineScheduler, () -> Unit) -> Unit,
+    ) {
+        val native = RecipientPrewarmNative()
+        val io = StandardTestDispatcher()
+        val state = recipientPrewarmAppState(native, io)
+        val mounted = mutableStateOf(true)
+        val unmount = { composeRule.runOnIdle { mounted.value = false } }
+        ShadowLog.clear()
+        try {
+            composeRule.setUiOtherContent {
+                if (mounted.value) NewMessageScreen(state, onBack, {}, { _, _ -> })
+            }
+            composeRule.onNodeWithTag("new_message.searchField").performTextReplacement(TARGET_NPUB)
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.runOnUiThread {
+                    // Drain recipient setup without dispatching the prewarm as soon as its effect starts.
+                    if (preparationOutcomes("prewarm").isEmpty()) io.scheduler.runCurrent()
+                    preparationOutcomes("prewarm") == listOf("start")
+                }
+            }
+            assertTrue("Native prewarm ran during picker setup", native.references.isEmpty())
+            exercise(native, io.scheduler, unmount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            unmount()
+            composeRule.runOnIdle { io.scheduler.runCurrent() }
+            native.release.complete(Unit)
+            state.runtimeMirrors.blocks.stop()
+            state.profileScope.cancel()
+            state.mutationsScope.cancel()
+        }
+    }
+
+    /** Reads the outcomes belonging to the original preparation in the mounted picker. */
+    private fun preparationOutcomes(phase: String): List<String> =
+        ShadowLog
+            .getLogsForTag("GroupCreation")
+            .map { it.msg }
+            .filter { "attempt=0 " in it && "phase=$phase " in it }
+            .map { it.substringAfter("outcome=").substringBefore(' ') }
 
     /** The real picker retains its pending prewarm when the displayed native reference changes to an npub. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -271,5 +342,9 @@ class DmPreparationEffectOwnershipTest {
             ) { _, method, _ ->
                 error("Unexpected native call in recipient prewarm fixture: ${method.name}")
             } as MarmotInterface
+    }
+
+    private companion object {
+        const val TARGET_NPUB = "npub1yqsjygeyy5nzw2pf9g4jctfw9ucrzv3nxs6nvdec8yark0pa8clst3m4tg"
     }
 }

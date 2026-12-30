@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationFailure
 import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
@@ -14,6 +15,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 
 /** Identifies one short-lived recipient preparation within its screen owner. */
@@ -190,17 +192,30 @@ internal class NewMessageRecipientPreparationCoordinator(
     }
 }
 
-/** Prewarms without reserving a package; MarmotKit revalidates it during the eventual create. */
+/** Waits for the owned query when an edit reaches the field before Compose replaces the picker effect. */
 internal suspend fun WhiteNoiseAppState.prewarmNewMessageRecipient(
     accountRef: String,
     targetReference: String,
-    isCurrent: () -> Boolean,
+    session: NewMessageSession,
+    queryMatches: () -> Boolean,
 ) {
-    marmotIo(MarmotTraceSection.PREWARM_KEY_PACKAGES) {
-        if (!isCurrent()) throw CancellationException("Recipient preparation was replaced")
-        prewarmGroupMemberKeyPackages(accountRef, listOf(targetReference))
+    while (true) {
+        try {
+            session.currentValue {
+                marmotIo(MarmotTraceSection.PREWARM_KEY_PACKAGES) {
+                    session.ensureCurrent()
+                    if (!queryMatches()) throw RecipientQueryChangedBeforeDispatch()
+                    prewarmGroupMemberKeyPackages(accountRef, listOf(targetReference))
+                }
+            }
+            return
+        } catch (_: RecipientQueryChangedBeforeDispatch) {
+            snapshotFlow(queryMatches).first { it }
+        }
     }
 }
+
+private class RecipientQueryChangedBeforeDispatch : CancellationException()
 
 /** Captures cancellation before the cancellable-result helper rethrows it unchanged. */
 private suspend fun <T> diagnosticBoundary(

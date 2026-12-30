@@ -317,8 +317,8 @@ private fun NewMessageAccountScreen(
                 scope = this,
                 key = key,
                 prewarm = {
-                    appState.prewarmNewMessageRecipient(key.accountRef, key.targetReference) {
-                        session.isCurrent() && queryState.text.toString() == key.query
+                    appState.prewarmNewMessageRecipient(key.accountRef, key.targetReference, session) {
+                        queryState.text.toString() == key.query
                     }
                 },
                 lookup = {
