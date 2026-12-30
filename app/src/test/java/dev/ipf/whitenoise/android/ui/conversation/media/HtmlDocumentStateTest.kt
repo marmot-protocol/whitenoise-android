@@ -8,9 +8,11 @@ import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.jsoup.Jsoup
@@ -286,6 +288,44 @@ class HtmlDocumentStateTest {
                 assertEquals(5 - shown, state.waiting.size)
             }
             assertFalse(state.downloadFailed || HtmlOmission.Pictures in checkNotNull(state.page).omissions)
+        }
+
+    /** Websites that do not answer cannot hold back a picture that arrived, and get their turn again after the rest. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun oneDownloadEndsInTimeAndShowsWhatArrived() =
+        runTest {
+            val clock = { TimeUnit.MILLISECONDS.toNanos(testScheduler.currentTime) }
+            val state =
+                state(nanoTime = clock) { request ->
+                    if (!request.url.endsWith("/0")) delay(25_000)
+                    picture.takeIf { request.url.endsWith("/0") }
+                }
+            state.open(linked(6))
+            state.download()
+            assertEquals(60_000, testScheduler.currentTime)
+            assertEquals((0..3).map { "https://a.example/$it" }, requested)
+            assertEquals(1, state.shown())
+            assertEquals(5, state.waiting.size)
+            assertTrue(state.downloadFailed && !state.downloading)
+            state.download()
+            assertEquals((listOf(0, 1, 2, 3) + listOf(4, 5, 1)).map { "https://a.example/$it" }, requested)
+        }
+
+    /** A picture that was still being decoded when the time ran out is not taken for a damaged one. */
+    @Test fun aPictureCutOffByTheTimeLimitStaysWaiting() =
+        runTest {
+            var now = 0L
+            installSlowDecoder { now += TimeUnit.SECONDS.toNanos(1) }
+            val state =
+                state(nanoTime = { now }) {
+                    now += TimeUnit.MILLISECONDS.toNanos(59_500)
+                    byteArrayOf(1)
+                }
+            state.open(linked(2))
+            state.download()
+            assertEquals("the time limit covers decoding", 1, requested.size)
+            assertEquals(2, state.waiting.size)
         }
 
     /** A decoder that calls [work] before each picture. */

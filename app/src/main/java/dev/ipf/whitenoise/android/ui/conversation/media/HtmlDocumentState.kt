@@ -10,7 +10,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * One opened HTML file: its source text, the page shown for it and the pictures on websites the user may ask for.
@@ -48,7 +50,7 @@ internal class HtmlDocumentState(
     // What downloads have cost this page so far, also those that failed or were cancelled.
     private var linkedBytes = 0
     private val linkedSpent get() = linkedBytes >= HTML_LINKED_MAX_BYTES
-    private val failures = mutableMapOf<String, Int>()
+    private val attempts = mutableMapOf<String, Int>()
 
     /** Forgets the file, so that it can be opened again. */
     fun reset() {
@@ -60,7 +62,7 @@ internal class HtmlDocumentState(
         rebuilt = null
         pictures = emptyMap()
         linkedBytes = 0
-        failures.clear()
+        attempts.clear()
     }
 
     /** Ends in the reader's error state. The source stays readable when it was already found. */
@@ -91,9 +93,10 @@ internal class HtmlDocumentState(
     }
 
     /**
-     * Downloads the waiting pictures one after another and then shows them together. A cancelled download shows
-     * nothing. Pictures that failed most often go last, so that dead addresses cannot keep the others from loading.
-     * Once the page has nothing left to spend, no later download can bring the rest.
+     * Downloads the waiting pictures one after another, for [DOWNLOAD_SECONDS] in all, and then shows together what
+     * arrived. The rest keeps waiting for another download. A cancelled download shows nothing. Pictures that were
+     * tried most often go last, so that dead or slow addresses cannot keep the others from loading. Once the page has
+     * nothing left to spend, no later download can bring the rest.
      */
     suspend fun download() {
         val document = rebuilt ?: return
@@ -102,7 +105,7 @@ internal class HtmlDocumentState(
         try {
             val batch = fetchAll(waiting)
             currentCoroutineContext().ensureActive()
-            if (batch == null || !isCurrent()) return
+            if (!isCurrent()) return
             runCatchingCancellable {
                 val settled = batch.shown.keys + batch.unusable
                 show(document, pictures + batch.shown, waiting.filterNot { linkedSpent || it.name in settled })
@@ -118,28 +121,26 @@ internal class HtmlDocumentState(
         val unusable = mutableSetOf<String>()
     }
 
-    /**
-     * Pictures that are neither shown nor unusable afterwards can be asked for again. Null when the page stopped being
-     * current.
-     */
-    @Suppress("ReturnCount") // A page that stopped being current ends its download at either check.
-    private suspend fun fetchAll(wanted: List<LinkedHtmlPicture>): Batch? {
+    /** Pictures that are neither shown nor unusable afterwards can be asked for again. */
+    private suspend fun fetchAll(wanted: List<LinkedHtmlPicture>): Batch {
         val batch = Batch()
         val websites = wanted.mapTo(mutableSetOf()) { it.website }
         val decoder = decoder(checkNotNull(rebuilt), pictures)
-        for (picture in wanted.sortedBy { failures[it.name] ?: 0 }) {
-            if (linkedSpent || decoder.outOfTime) break
-            if (!isCurrent()) return null
+        val deadline = nanoTime() + TimeUnit.SECONDS.toNanos(DOWNLOAD_SECONDS)
+        val millisLeft = { TimeUnit.NANOSECONDS.toMillis(deadline - nanoTime()) }
+        val ranOut = { decoder.outOfTime || millisLeft() <= 0 }
+        for (picture in wanted.sortedBy { attempts[it.name] ?: 0 }) {
+            if (linkedSpent || ranOut() || !isCurrent()) break
+            attempts.merge(picture.name, 1, Int::plus)
             val limit = minOf(HTML_PICTURE_MAX_BYTES, HTML_LINKED_MAX_BYTES - linkedBytes)
             val request = HtmlPictureRequest(picture.url, limit, websites)
-            val encoded = fetchCounted(request)
+            val encoded = withTimeoutOrNull(millisLeft()) { fetchCounted(request) }
             currentCoroutineContext().ensureActive()
-            if (!isCurrent()) return null
-            val decoded = encoded?.let { decoder.decode(it, MediaTrustDomain.Unique) }
+            val wantedStill = encoded?.takeIf { isCurrent() }
+            val decoded = wantedStill?.let { decoder.decode(it, MediaTrustDomain.Unique, millisLeft()) }
             when {
                 decoded != null -> batch.shown[picture.name] = decoded
-                request.tooLarge || (encoded != null && !decoder.outOfTime) -> batch.unusable += picture.name
-                else -> failures.merge(picture.name, 1, Int::plus)
+                request.tooLarge || (encoded != null && !ranOut()) -> batch.unusable += picture.name
             }
         }
         return batch
@@ -200,6 +201,10 @@ internal class HtmlDocumentState(
         pictures = shown
         waiting = stillWaiting
         page = ready
+    }
+
+    private companion object {
+        const val DOWNLOAD_SECONDS = 60L
     }
 }
 

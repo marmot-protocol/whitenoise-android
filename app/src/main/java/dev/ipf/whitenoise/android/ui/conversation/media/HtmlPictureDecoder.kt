@@ -89,13 +89,17 @@ internal class HtmlPictureDecoder(
     /** True once the time limit is used up, after which no picture is decoded. */
     val outOfTime get() = TimeUnit.NANOSECONDS.toMillis(nanosLeft) <= 0
 
-    /** The picture in [encoded], whatever its declared type, or null when it is damaged or past a limit. */
+    /**
+     * The picture in [encoded], whatever its declared type, or null when it is damaged or past a limit. The caller may
+     * have only [millisLeft] to wait for it.
+     */
     suspend fun decode(
         encoded: ByteArray,
         domain: MediaTrustDomain,
+        millisLeft: Long = Long.MAX_VALUE,
     ): ReencodedPicture? {
         if (encoded.isEmpty() || encoded.size > HTML_PICTURE_MAX_BYTES) return null
-        return timed {
+        return timed(millisLeft) {
             val pixels =
                 decodeOwnedMedia(
                     decode = {
@@ -115,12 +119,18 @@ internal class HtmlPictureDecoder(
             pixels.recycle()
         }
 
-    /** Runs [work] within what is left of the page's time. Running out of memory costs the picture, not the page. */
-    private suspend fun <T : Any> timed(work: suspend () -> T?): T? {
+    /**
+     * Runs [work] within [millisLeft] and what is left of the page's time. Running out of memory costs the picture, not
+     * the page.
+     */
+    private suspend fun <T : Any> timed(
+        millisLeft: Long,
+        work: suspend () -> T?,
+    ): T? {
         val started = nanoTime()
         return try {
             withContext(Dispatchers.Default) {
-                withTimeoutOrNull(TimeUnit.NANOSECONDS.toMillis(nanosLeft)) { work() }
+                withTimeoutOrNull(minOf(TimeUnit.NANOSECONDS.toMillis(nanosLeft), millisLeft)) { work() }
             }
         } catch (_: OutOfMemoryError) {
             null
