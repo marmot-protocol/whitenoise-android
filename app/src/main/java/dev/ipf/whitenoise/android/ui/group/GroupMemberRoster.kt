@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.GroupInviteNotice
 import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cachedContactAvatarSource
+import dev.ipf.whitenoise.android.state.cachedRosterTitle
 import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.memberInviteNotice
@@ -290,7 +291,7 @@ internal fun GroupMemberRosterRow(
                 if (expired) {
                     MemberExpiredInviteDismissAction(
                         member.memberIdHex,
-                        appState.contactDisplayNameCached(controller.boundAccountRef, member.memberIdHex),
+                        appState.cachedRosterTitle(controller.boundAccountRef, member.memberIdHex),
                         inviteNotices,
                         onDismissExpired,
                         modifier = Modifier.padding(end = Dimens.spaceXs),
@@ -343,7 +344,7 @@ private fun GroupMemberPersonRow(
         if (isSelfRow) {
             stringResource(R.string.you)
         } else {
-            appState.contactDisplayNameCached(controller.boundAccountRef, member.memberIdHex)
+            appState.cachedRosterTitle(controller.boundAccountRef, member.memberIdHex)
         }
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
     val copyKey = if (titleIsKey) publicKeyCopyAction(profileNpub) else null
