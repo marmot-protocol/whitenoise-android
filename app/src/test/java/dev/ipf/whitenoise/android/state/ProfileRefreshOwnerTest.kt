@@ -53,6 +53,10 @@ class ProfileRefreshOwnerTest {
     private var cached = false
     private var cachedOnly = emptySet<String>()
     private var writes = emptyList<String>()
+
+    @Volatile
+    private var localProfiles = emptyMap<String, UserProfileMetadataFfi>()
+
     private var missing = emptySet<String>()
     private val lookups = CopyOnWriteArrayList<Pair<String, List<String>>>()
     private val relayReads = CopyOnWriteArrayList<String>()
@@ -186,6 +190,72 @@ class ProfileRefreshOwnerTest {
         await { app.profiles.cachedPresentation(SHARED_CONTACT)?.displayName == "Member bbbb" }
         composeRule.onNodeWithText("Member bbbb").assertExists()
         assertEquals(listOf(listOf(ALICES_CONTACT, SHARED_CONTACT)), pages.toList())
+        assertTrue(lookups.isEmpty())
+    }
+
+    /** Publishing our own profile clears remote names even while the composer stays mounted. */
+    @Test
+    fun mountedMentionsReadLocalProfilesAfterInvalidation() {
+        sharedOnly = true
+        val controller = ConversationController(app, group("12".repeat(16)))
+        controller.members = listOf(member(ALICES_CONTACT, false))
+        app.profiles.npubs.put(ALICES_CONTACT, "npub1member")
+        var shown: Pair<String, String?>? = null
+        composeRule.setContent {
+            val candidate = rememberConversationMentionPickerState(controller, app).candidates.single()
+            SideEffect { shown = candidate.displayName to candidate.avatarUrl }
+        }
+        await { app.profiles.cachedPresentation(ALICES_CONTACT)?.displayName == "Member aaaa" }
+        composeRule.runOnIdle { assertEquals("Member aaaa", shown?.first) }
+        val picture = "https://example.com/member.jpg"
+        localProfiles = mapOf(ALICES_CONTACT to profilePortTestMetadata("Stored member").copy(picture = picture))
+        invalidateMountedProfiles()
+        composeRule.runOnIdle { assertEquals("Stored member" to picture, shown) }
+        assertEquals(listOf(listOf(ALICES_CONTACT)), pages.toList())
+        assertTrue(lookups.isEmpty())
+    }
+
+    /** The same mounted Members screen must restore both applied and pending profiles from disk. */
+    @Test
+    fun mountedMembersReadLocalProfilesAfterInvalidation() {
+        sharedOnly = true
+        val controller = ConversationController(app, group("12".repeat(16)))
+        controller.members = listOf(member(ALICES_CONTACT, false))
+        val invite = GroupPendingInvite(SHARED_CONTACT, queued = false)
+        composeRule.setThemedContent {
+            RosterProfileEffect(controller, controller.presentedMembers, listOf(invite))
+            GroupPendingInviteRow(app, invite, controller, onCopy = {}, onCancel = {})
+        }
+        val ids = listOf(ALICES_CONTACT, SHARED_CONTACT)
+        await { ids.all { app.profiles.cachedPresentation(it)?.displayName == "Member " + it.takeLast(4) } }
+        composeRule.onNodeWithText("Member bbbb").assertExists()
+        localProfiles = ids.associateWith { profilePortTestMetadata("Stored " + it.takeLast(4)) }
+        invalidateMountedProfiles()
+        composeRule.onNodeWithText("Stored bbbb").assertExists()
+        assertEquals(listOf(ids), pages.toList())
+        assertTrue(lookups.isEmpty())
+    }
+
+    /** Use the publication invalidation while preserving the composition, members and refresh cooldown. */
+    private fun invalidateMountedProfiles() {
+        composeRule.runOnIdle { app.profiles.notifyProfilesChanged() }
+        composeRule.waitForIdle()
+        await { localProfiles.all { (id, profile) -> app.userProfileCached(id) == profile } }
+        composeRule.waitForIdle()
+    }
+
+    /** Timeline requests cannot take the roster-only retry, even when they arrive first. */
+    @Test
+    fun timelineRequestsLeaveEarlyRetryAvailableForTheRoster() {
+        sharedOnly = true
+        val ids = listOf(ALICES_CONTACT, SHARED_CONTACT)
+        val owner = ProfileRefreshOwner(ALICE, app.profiles.profileCacheLifetime.capture())
+        val elapsed = System.currentTimeMillis() - ProfileRefreshPolicy.MISSING_PROFILE_BACKOFF_MILLIS.first()
+        ids.forEach { app.profiles.profileRefreshGate.deferVerification(it, elapsed, owner) }
+        ids.forEach(app::requestProfile)
+        app.requestRosterProfiles(ALICE, ids)
+        await { pages.isNotEmpty() || lookups.isNotEmpty() }
+        assertEquals(listOf(ids), pages.toList())
         assertTrue(lookups.isEmpty())
     }
 
@@ -364,6 +434,7 @@ class ProfileRefreshOwnerTest {
 
     /** The relay has newer data for the author omitted from the multi-author response. */
     private fun storedProfile(id: String): UserProfileMetadataFfi? {
+        localProfiles[id]?.let { return it }
         val refreshed = id in cachedOnly && lookups.any { it.first == id }
         return if (refreshed) profilePortTestMetadata("Updated") else null
     }

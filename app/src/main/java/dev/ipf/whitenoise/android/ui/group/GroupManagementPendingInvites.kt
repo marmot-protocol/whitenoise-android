@@ -107,7 +107,8 @@ internal fun RosterProfileEffect(
 ) {
     val appState = controller.appState
     val account = controller.conversationAccountRef
-    LaunchedEffect(appState, account, appState.activeAccountRef, members, pending) {
+    val epoch = appState.profilePresentationEpochForCompose
+    LaunchedEffect(appState, account, appState.activeAccountRef, epoch, members, pending) {
         appState.requestRosterProfiles(account, members.map { it.memberIdHex } + pending.map { it.memberRef })
     }
 }

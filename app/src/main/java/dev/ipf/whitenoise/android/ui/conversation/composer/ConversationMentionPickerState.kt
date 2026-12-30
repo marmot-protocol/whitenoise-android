@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cachedContactAvatarSource
 import dev.ipf.whitenoise.android.state.requestRosterProfiles
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Stable
 internal class ConversationMentionPickerState(
@@ -39,11 +38,12 @@ internal fun rememberConversationMentionPickerState(
     val enabled = !controller.isDm
     LaunchedEffect(controller, appState, appState.activeAccountRef, enabled, requestProfiles) {
         if (!enabled || !requestProfiles) return@LaunchedEffect
-        snapshotFlow { controller.members.map { it.memberIdHex } }
-            .distinctUntilChanged()
-            .collect { memberIds ->
-                appState.requestRosterProfiles(controller.conversationAccountRef, memberIds)
-            }
+        // Publishing a profile clears cached presentations without changing membership.
+        snapshotFlow {
+            appState.profilePresentationEpochForCompose to controller.members.map { it.memberIdHex }
+        }.collect { (_, memberIds) ->
+            appState.requestRosterProfiles(controller.conversationAccountRef, memberIds)
+        }
     }
     val candidatesState =
         remember(controller, appState, enabled) {
