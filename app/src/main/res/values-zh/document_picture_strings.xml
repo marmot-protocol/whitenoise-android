@@ -1,22 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="document_html_omitted_pictures">部分图片未包含。</string>
-    <string name="document_html_omitted_styles">部分样式未包含。</string>
     <string name="document_picture_missing">图片未包含</string>
-    <string name="document_picture_waiting">图片未下载</string>
-    <plurals name="document_pictures_from_site">
-        <item quantity="other">来自 %2$s 的 %1$d 张图片</item>
-    </plurals>
-    <plurals name="document_pictures_from_sites">
-        <item quantity="other">来自 %2$d 个网站的 %1$d 张图片</item>
-    </plurals>
-    <plurals name="document_pictures_from_one_site">
-        <item quantity="other">来自一个网站的 %1$d 张图片</item>
-    </plurals>
-    <string name="document_pictures_download">下载图片</string>
+    <string name="document_picture_download">下载图片</string>
+    <string name="document_pictures_download">下载</string>
     <string name="document_pictures_downloading">正在下载图片</string>
-    <string name="document_pictures_failed">部分图片未能下载。</string>
-    <string name="document_pictures_sites_title">从这些网站下载图片？</string>
-    <string name="document_pictures_site_title">从这个网站下载图片？</string>
+    <string name="document_pictures_title">下载图片？</string>
     <string name="document_source_picture">[图片，%1$s]</string>
 </resources>

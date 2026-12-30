@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LocalHtmlImagesTest {
-    private val labels = HtmlPictureLabels("Not included", "Not downloaded")
+    private val labels = HtmlPictureLabels("Missing", "Download", "Retry")
 
     /** The page rebuilt from [html]. */
     private suspend fun page(
@@ -41,7 +41,7 @@ class LocalHtmlImagesTest {
             assertEquals(setOf("6"), doc.embedded)
             assertTrue(doc.linked.isEmpty())
             assertTrue("no link may name a picture address", doc.links.isEmpty())
-            assertTrue(HtmlOmission.Pictures in doc.omissions)
+            assertTrue(doc.omitted)
         }
 
     /** The same address is one picture, and its website is known before the tap. */
@@ -85,10 +85,11 @@ class LocalHtmlImagesTest {
             )) {
                 val doc = page("<img src='$source' alt=Garden>")
                 assertTrue(source, doc.embedded.isEmpty() && doc.linked.isEmpty())
-                assertEquals(source, setOf(HtmlOmission.Pictures), doc.omissions)
+                assertTrue(source, doc.omitted)
                 assertEquals(source, listOf(""), doc.sources())
-                val box = Jsoup.parse(doc.withPictures(emptyMap(), emptySet(), labels).html).body()
-                assertEquals(source, "Not included Garden", box.text())
+                val box = Jsoup.parse(doc.withPictures(emptyMap(), emptySet(), emptySet(), labels).html).body()
+                assertEquals(source, "Garden", box.text())
+                assertTrue(source, box.select("a").isEmpty())
             }
         }
 
@@ -100,7 +101,7 @@ class LocalHtmlImagesTest {
             val doc = page(embedded + linked, lifted = 40)
             assertEquals(40, doc.embedded.size)
             assertEquals(24, doc.linked.size)
-            assertTrue(HtmlOmission.Pictures in doc.omissions)
+            assertTrue(doc.omitted)
         }
 
     /** Only the description and sane sizes are kept. */
@@ -123,30 +124,63 @@ class LocalHtmlImagesTest {
                     .single()
                     .hasAttr("width"),
             )
-            assertEquals(setOf(HtmlOmission.Content), odd.omissions)
+            assertTrue(odd.omitted)
         }
 
-    /** The browser gets a picture only under an address this app answers, and a box for every other one. */
-    @Test fun missingPicturesBecomeBoxesThatShowTheirDescription() =
+    /** The browser gets a picture only under an address this app answers. A website picture becomes the button. */
+    @Test fun missingPicturesBecomeButtonsOrIcons() =
         runTest {
             val doc =
                 page(
                     "<p><img src='$ORIGIN/0' alt='Roses'><img src='$ORIGIN/1' alt='&lt;b>Tulips'>" +
-                        "<img src='https://a.example/x' alt='Lilies'><img src='https://a.example/y'></p>",
+                        "<img src='https://a.example/x' alt='Lilies'><img src='https://a.example/y'>" +
+                        "<img src='https://a.example/z' alt=''></p>",
                     lifted = 2,
                 )
             val picture = checkNotNull(ReencodedPicture.of(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), 10_000))
-            val shown = doc.withPictures(mapOf("0" to picture), setOf("w0"), labels)
+            val shown = doc.withPictures(mapOf("0" to picture), setOf("w0", "w1"), setOf("w1"), labels)
             val body = Jsoup.parse(shown.html).body()
             assertEquals(listOf("$ORIGIN/0"), body.select("img").map { it.attr("src") })
-            assertEquals(
-                listOf("Not included <b>Tulips", "Not downloaded Lilies", "Not included"),
-                body.select("span.wn-picture").map { it.text() },
-            )
+            assertEquals("a decoration leaves nothing", 3, body.select(".wn-picture").size)
+            assertEquals("<b>Tulips", body.select("span.wn-picture").single().text())
+            val buttons = body.select("a.wn-picture")
+            assertEquals(listOf("Download, Lilies", "Retry"), buttons.map { it.attr("aria-label") })
+            assertEquals(listOf("Lilies", ""), buttons.map { it.text() })
+            assertEquals(listOf(HTML_PICTURES_LINK, HTML_PICTURES_LINK), buttons.map { it.attr("href") })
             assertEquals(setOf("$ORIGIN/0"), shown.pictures.keys)
-            assertEquals(setOf(HtmlOmission.Pictures), shown.omissions)
-            val allWaiting = page("<img src='https://a.example/x'>").withPictures(emptyMap(), setOf("w0"), labels)
-            assertFalse("a picture that can still be downloaded is not left out", allWaiting.omitted)
+        }
+
+    /** Links cannot nest, so the button stands in front and the sender's link keeps its place and words. */
+    @Test fun aWaitingPictureInsideALinkLeavesTheLinkUsable() =
+        runTest {
+            val doc = page("<a href='https://b.example/'><img src='https://a.example/x' alt=Roses> and more</a>")
+            val body = Jsoup.parse(doc.withPictures(emptyMap(), setOf("w0"), emptySet(), labels).html).body()
+            val (button, link) = body.select("a")
+            assertEquals("Download, Roses", button.attr("aria-label"))
+            assertEquals("Roses and more", link.text())
+            assertEquals("https://b.example/", doc.destination(link.attr("href")))
+        }
+
+    /** No sender can write the button's address, and only its exact address opens the download. */
+    @Test fun onlyThisAppMakesDownloadButtons() =
+        runTest {
+            val doc = page("<a href='$HTML_PICTURES_LINK'>x</a><a href='${HTML_PICTURES_LINK.uppercase()}'>y</a>")
+            assertFalse(HTML_PICTURES_LINK in doc.html.lowercase())
+            assertEquals(HTML_PICTURES_LINK, doc.destination(HTML_PICTURES_LINK))
+            for (other in listOf("$HTML_PICTURES_LINK/", "wn-document-link:0", "wn-document-link:")) {
+                assertNull(other, doc.destination(other))
+            }
+        }
+
+    /** A picture too small to see is there to report the reader, so it is neither shown nor offered. */
+    @Test fun trackingPixelsAreDropped() =
+        runTest {
+            for (size in listOf("width=1 height=1", "width=0", "height=' 1 '")) {
+                val doc = page("<p>x</p><img src='https://a.example/t' $size>")
+                assertTrue(size, doc.linked.isEmpty() && doc.sources().isEmpty())
+            }
+            assertEquals(1, page("<img src='https://a.example/t' width=1%>").linked.size)
+            assertEquals(1, page("<img src='$ORIGIN/0' width=1>", lifted = 1).embedded.size)
         }
 
     /** The content policy names one origin and never data addresses. */
@@ -164,14 +198,7 @@ class LocalHtmlImagesTest {
             assertFalse("a data address in the sender's CSS must stay undecoded", "data:" in policy)
         }
 
-    /** The notice names pictures, styles and other content separately. */
-    @Test fun theNoticeKnowsWhatWasLeftOut() =
-        runTest {
-            assertEquals(setOf(HtmlOmission.Styles), page("<link rel=stylesheet href=x.css><p>x</p>").omissions)
-            assertEquals(setOf(HtmlOmission.Content), page("<script>x</script>").omissions)
-        }
-
-    /** The notice is for pictures that are missing from the page, not for unused copies of them. */
+    /** Pictures that are missing from the page count as left out, unused copies of them do not. */
     @Test fun onlyPicturesMissingFromThePageAreReported() =
         runTest {
             for (unseen in listOf(
@@ -179,7 +206,7 @@ class LocalHtmlImagesTest {
                 "<link rel='shortcut icon' href='$ORIGIN/1'><img src='$ORIGIN/0'>",
                 "<!-- $ORIGIN/1 --><img src='$ORIGIN/0'>",
             )) {
-                assertTrue(unseen, page(unseen, lifted = 2).omissions.isEmpty())
+                assertFalse(unseen, page(unseen, lifted = 2).omitted)
             }
             for (missing in listOf(
                 "<style>p{background:url($ORIGIN/0)}</style><p>x</p>",
@@ -187,7 +214,7 @@ class LocalHtmlImagesTest {
                 "<svg><image href='$ORIGIN/0' /></svg>",
                 "<img src='$ORIGIN/7'>",
             )) {
-                assertEquals(missing, setOf(HtmlOmission.Pictures), page(missing, lifted = 1).omissions)
+                assertTrue(missing, page(missing, lifted = 1).omitted)
             }
         }
 

@@ -2980,7 +2980,6 @@
     <string name="emoji_name_marmot_angry">Vihainen murmeli</string>
     <string name="document_rendered">Näkymä</string>
     <string name="document_source">Lähdekoodi</string>
-    <string name="document_html_omitted">Osa sisällöstä ei ole mukana.</string>
     <string name="document_html_unavailable">Tätä HTML-tiedostoa ei voi esikatsella. Se voi olla liian suuri tai monimutkainen tai käyttää merkistökoodausta, jota ei tueta.</string>
     <string name="document_pdf_unavailable">Tätä PDF-tiedostoa ei voi esikatsella. Se voi olla vioittunut, suojattu tai liian suuri.</string>
     <string name="document_pdf_page">Sivu %1$d/%2$d</string>

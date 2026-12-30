@@ -104,12 +104,12 @@ class LocalHtmlPolicyTest {
         ).split(' ').toSet()
     private val forbiddenAttribute = Regex("(?i)on.*|.*:.*|src|srcset|srcdoc|background|action|poster|data|ping")
 
-    private val labels = HtmlPictureLabels("Not included", "Not downloaded")
+    private val labels = HtmlPictureLabels("Missing", "Download", "Retry")
 
-    /** What the browser gets before any picture is ready: every picture is still a box. */
+    /** What the browser gets before any picture is ready: every picture is still a button or an icon. */
     private suspend fun shownPage(source: String): LocalHtmlDocument {
         val page = LocalHtmlPolicy.sanitize(source)
-        return page.withPictures(emptyMap(), page.linked.mapTo(mutableSetOf()) { it.name }, labels)
+        return page.withPictures(emptyMap(), page.linked.mapTo(mutableSetOf()) { it.name }, emptySet(), labels)
     }
 
     private fun bodyInvariants(
@@ -158,7 +158,7 @@ class LocalHtmlPolicyTest {
                     val source = place.replace("@", tag)
                     val page = LocalHtmlPolicy.sanitize(source, ORIGIN)
                     val waiting = page.linked.mapTo(mutableSetOf()) { it.name }
-                    val html = page.withPictures(emptyMap(), waiting, labels).html
+                    val html = page.withPictures(emptyMap(), waiting, emptySet(), labels).html
                     val output = Jsoup.parse(html)
                     assertEquals(source, 0, output.select("link, base, *|link, *|base").size)
                     assertEquals(source, own, output.select("meta, *|meta").outerHtml())
@@ -181,16 +181,21 @@ class LocalHtmlPolicyTest {
                 )
             for (source in hostile + unwrappedNesting + AGENT_OVERVIEW) {
                 val html = shownPage(source).html
-                val reparsed = Jsoup.parse(html)
-                reparsed.outputSettings().prettyPrint(false).escapeMode(Entities.EscapeMode.base)
-                assertEquals(source, html, reparsed.html())
-                val first = Jsoup.parse(html)
+                assertEquals(source, html, exactly(html).html())
+                val first = exactly(html)
                 first.select("a[href]").removeAttr("href")
                 val second = LocalHtmlPolicy.sanitize(first.html())
                 assertFalse(source, second.omitted)
-                assertEquals(source, first.body().html(), Jsoup.parse(second.html).body().html())
+                assertEquals(source, first.body().html(), exactly(second.html).body().html())
             }
         }
+
+    /** The page, printed later without any added white space. */
+    private fun exactly(html: String): Document {
+        val page = Jsoup.parse(html)
+        page.outputSettings().prettyPrint(false).escapeMode(Entities.EscapeMode.base)
+        return page
+    }
 
     @Test fun senderStylesheetFollowsPolicyInOneHeadBlock() =
         runTest {

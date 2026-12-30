@@ -1,32 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Notices above an HTML file, each shown only when it is true. -->
-    <string name="document_html_omitted_pictures">Some pictures are not included.</string>
-    <string name="document_html_omitted_styles">Some styles are not included.</string>
-    <!-- Bold label of a box that stands where a picture would be, followed by the picture's description. -->
+    <!-- Read out for the icon that stands in for a picture. -->
     <string name="document_picture_missing">Picture not included</string>
-    <string name="document_picture_waiting">Picture not downloaded</string>
-    <!-- Beside a button that downloads the pictures. %2$s is a website such as example.com. -->
-    <plurals name="document_pictures_from_site">
-        <item quantity="one">%1$d picture from %2$s</item>
-        <item quantity="other">%1$d pictures from %2$s</item>
-    </plurals>
-    <!-- %2$d is always two or more. -->
-    <plurals name="document_pictures_from_sites">
-        <item quantity="one">%1$d picture from %2$d websites</item>
-        <item quantity="other">%1$d pictures from %2$d websites</item>
-    </plurals>
-    <!-- Used when the website name is too long to show here. -->
-    <plurals name="document_pictures_from_one_site">
-        <item quantity="one">%1$d picture from one website</item>
-        <item quantity="other">%1$d pictures from one website</item>
-    </plurals>
-    <string name="document_pictures_download">Download pictures</string>
+    <string name="document_picture_download">Download picture</string>
+    <string name="document_pictures_download">Download</string>
     <string name="document_pictures_downloading">Downloading pictures</string>
-    <string name="document_pictures_failed">Some pictures could not be downloaded.</string>
-    <!-- Title above a list of websites, with the buttons Cancel and Download pictures. -->
-    <string name="document_pictures_sites_title">Download pictures from these websites?</string>
-    <string name="document_pictures_site_title">Download pictures from this website?</string>
+    <!-- Title above a list of websites, with the buttons Cancel and Download. -->
+    <string name="document_pictures_title">Download pictures?</string>
     <!-- Stands in for a picture's data in the file's source text. %1$s is a size such as 1.2 MB. -->
     <string name="document_source_picture">[picture, %1$s]</string>
 </resources>

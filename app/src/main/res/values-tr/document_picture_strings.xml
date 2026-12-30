@@ -1,25 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="document_html_omitted_pictures">Bazı resimler dahil edilmedi.</string>
-    <string name="document_html_omitted_styles">Bazı stiller dahil edilmedi.</string>
     <string name="document_picture_missing">Resim dahil edilmedi</string>
-    <string name="document_picture_waiting">Resim indirilmedi</string>
-    <plurals name="document_pictures_from_site">
-        <item quantity="one">%2$s web sitesinden %1$d resim</item>
-        <item quantity="other">%2$s web sitesinden %1$d resim</item>
-    </plurals>
-    <plurals name="document_pictures_from_sites">
-        <item quantity="one">%2$d web sitesinden %1$d resim</item>
-        <item quantity="other">%2$d web sitesinden %1$d resim</item>
-    </plurals>
-    <plurals name="document_pictures_from_one_site">
-        <item quantity="one">Bir web sitesinden %1$d resim</item>
-        <item quantity="other">Bir web sitesinden %1$d resim</item>
-    </plurals>
-    <string name="document_pictures_download">Resimleri indir</string>
+    <string name="document_picture_download">Resmi indir</string>
+    <string name="document_pictures_download">İndir</string>
     <string name="document_pictures_downloading">Resimler indiriliyor</string>
-    <string name="document_pictures_failed">Bazı resimler indirilemedi.</string>
-    <string name="document_pictures_sites_title">Resimler bu web sitelerinden indirilsin mi?</string>
-    <string name="document_pictures_site_title">Resimler bu web sitesinden indirilsin mi?</string>
+    <string name="document_pictures_title">Resimler indirilsin mi?</string>
     <string name="document_source_picture">[resim, %1$s]</string>
 </resources>

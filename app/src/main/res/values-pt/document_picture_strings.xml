@@ -1,28 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="document_html_omitted_pictures">Algumas imagens não estão incluídas.</string>
-    <string name="document_html_omitted_styles">Alguns estilos não estão incluídos.</string>
     <string name="document_picture_missing">Imagem não incluída</string>
-    <string name="document_picture_waiting">Imagem não baixada</string>
-    <plurals name="document_pictures_from_site">
-        <item quantity="one">%1$d imagem de %2$s</item>
-        <item quantity="many">%1$d imagens de %2$s</item>
-        <item quantity="other">%1$d imagens de %2$s</item>
-    </plurals>
-    <plurals name="document_pictures_from_sites">
-        <item quantity="one">%1$d imagem de %2$d sites</item>
-        <item quantity="many">%1$d imagens de %2$d sites</item>
-        <item quantity="other">%1$d imagens de %2$d sites</item>
-    </plurals>
-    <plurals name="document_pictures_from_one_site">
-        <item quantity="one">%1$d imagem de um site</item>
-        <item quantity="many">%1$d imagens de um site</item>
-        <item quantity="other">%1$d imagens de um site</item>
-    </plurals>
-    <string name="document_pictures_download">Baixar imagens</string>
+    <string name="document_picture_download">Baixar imagem</string>
+    <string name="document_pictures_download">Baixar</string>
     <string name="document_pictures_downloading">Baixando imagens</string>
-    <string name="document_pictures_failed">Não foi possível baixar algumas imagens.</string>
-    <string name="document_pictures_sites_title">Baixar imagens destes sites?</string>
-    <string name="document_pictures_site_title">Baixar imagens deste site?</string>
+    <string name="document_pictures_title">Baixar imagens?</string>
     <string name="document_source_picture">[imagem, %1$s]</string>
 </resources>

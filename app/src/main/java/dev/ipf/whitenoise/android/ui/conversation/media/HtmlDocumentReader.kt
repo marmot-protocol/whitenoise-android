@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,12 +10,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -52,8 +49,9 @@ internal fun rememberHtmlReaderSession(
     val resources = LocalResources.current
     val labels =
         HtmlPictureLabels(
-            notIncluded = stringResource(R.string.document_picture_missing),
-            notDownloaded = stringResource(R.string.document_picture_waiting),
+            missing = stringResource(R.string.document_picture_missing),
+            download = stringResource(R.string.document_picture_download),
+            retry = stringResource(R.string.retry),
         )
     return remember(actions) {
         HtmlReaderSession(
@@ -100,22 +98,26 @@ internal fun HtmlDocumentReader(
                 onOpenExternal,
             )
         page == null -> DocumentLoading()
-        else -> {
-            HtmlOmissionNotice(page.omissions)
-            HtmlPictureBar(state, onDownload = { session.requestPictures() })
-            LocalHtmlView(
-                page,
-                Modifier.fillMaxSize(),
-                onLink = { if (actions.isCurrent()) session.pendingLink = it },
-                onUnavailable = { state.fail(HtmlReaderError.Unavailable) },
-            )
-        }
+        else ->
+            Box(Modifier.fillMaxSize()) {
+                LocalHtmlView(
+                    page,
+                    Modifier.fillMaxSize(),
+                    onLink = { if (actions.isCurrent()) session.follow(it) },
+                    onUnavailable = { state.fail(HtmlReaderError.Unavailable) },
+                )
+                if (state.downloading) HtmlPictureProgress(Modifier.align(Alignment.TopCenter))
+            }
     }
 }
 
-/** Starts at once for a website whose name is on the bar. Others are listed for the user to confirm first. */
-private fun HtmlReaderSession.requestPictures() {
-    if (needsWebsiteList(state.waitingWebsites())) namingWebsites = true else requests++
+/** Asks before anything leaves the app: for a link its address, for a picture the websites of all that are waiting. */
+private fun HtmlReaderSession.follow(link: String) {
+    if (link != HTML_PICTURES_LINK) {
+        pendingLink = link
+    } else if (!state.downloading && state.waiting.isNotEmpty()) {
+        namingWebsites = true
+    }
 }
 
 /**
@@ -152,29 +154,6 @@ internal suspend fun runWhile(
         }
     running.join()
     guard.cancel()
-}
-
-/** Names only what the page really leaves out. */
-@Composable
-@Suppress("FunctionNaming")
-private fun HtmlOmissionNotice(omissions: Set<HtmlOmission>) {
-    if (omissions.isEmpty()) return
-    val sentences =
-        HtmlOmission.entries.filter { it in omissions }.map {
-            stringResource(
-                when (it) {
-                    HtmlOmission.Pictures -> R.string.document_html_omitted_pictures
-                    HtmlOmission.Styles -> R.string.document_html_omitted_styles
-                    HtmlOmission.Content -> R.string.document_html_omitted
-                },
-            )
-        }
-    Text(
-        sentences.joinToString(" "),
-        color = Color.White,
-        modifier = Modifier.padding(12.dp),
-        style = MaterialTheme.typography.bodySmall,
-    )
 }
 
 /** Confirms a link, or the websites that pictures will be downloaded from. */

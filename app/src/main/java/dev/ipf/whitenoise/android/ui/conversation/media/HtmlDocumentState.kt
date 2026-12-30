@@ -34,14 +34,10 @@ internal class HtmlDocumentState(
     var error by mutableStateOf<HtmlReaderError?>(null)
         private set
 
-    /** Linked pictures the page shows as boxes and that a download can still bring. */
+    /** Linked pictures the page shows as buttons and that a download can still bring. */
     var waiting by mutableStateOf<List<LinkedHtmlPicture>>(emptyList())
         private set
     var downloading by mutableStateOf(false)
-        private set
-
-    /** True when the last download left a picture that another one may bring. */
-    var downloadFailed by mutableStateOf(false)
         private set
 
     private var rebuilt: LocalHtmlDocument? = null
@@ -58,7 +54,6 @@ internal class HtmlDocumentState(
         page = null
         error = null
         waiting = emptyList()
-        downloadFailed = false
         rebuilt = null
         pictures = emptyMap()
         linkedBytes = 0
@@ -88,6 +83,8 @@ internal class HtmlDocumentState(
                 withContext(Dispatchers.Default) {
                     LocalHtmlPolicy.sanitize(text, lifted.origin, lifted.pictures.size)
                 }
+            // A page made by its scripts alone would open as an empty screen.
+            require(!document.omitted || !document.blank) { "HTML shows nothing" }
             show(document, decodeEmbedded(document, lifted, bytes), document.linked)
         }.onFailure { fail(HtmlReaderError.Unavailable) }
     }
@@ -111,7 +108,6 @@ internal class HtmlDocumentState(
                 val settled = batch.shown.keys + batch.unusable
                 show(document, pictures + batch.shown, waiting.filterNot { linkedSpent || it.name in settled })
             }.onFailure { fail(HtmlReaderError.Unavailable) }
-            downloadFailed = waiting.isNotEmpty()
         } finally {
             downloading = false
         }
@@ -194,14 +190,14 @@ internal class HtmlDocumentState(
         nanoTime = nanoTime,
     )
 
-    /** Rebuilds the page with [shown] pictures and boxes for the rest, unless the file is no longer the current one. */
+    /** Rebuilds the page with [shown] pictures, unless the file is no longer the current one. */
     private suspend fun show(
         document: LocalHtmlDocument,
         shown: Map<String, ReencodedPicture>,
         stillWaiting: List<LinkedHtmlPicture>,
     ) {
         val names = stillWaiting.mapTo(mutableSetOf()) { it.name }
-        val ready = withContext(Dispatchers.Default) { document.withPictures(shown, names, labels) }
+        val ready = withContext(Dispatchers.Default) { document.withPictures(shown, names, attempts.keys, labels) }
         if (!isCurrent()) return
         rebuilt = document
         pictures = shown

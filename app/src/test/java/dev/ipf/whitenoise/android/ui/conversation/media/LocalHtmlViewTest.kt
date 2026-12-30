@@ -107,7 +107,7 @@ class LocalHtmlViewTest {
             runBlocking {
                 LocalHtmlPolicy
                     .sanitize("<img src='$origin/0'><img src='$origin/1'>", origin, lifted = 2)
-                    .withPictures(mapOf("0" to picture), emptySet(), HtmlPictureLabels("Missing", "Waiting"))
+                    .withPictures(mapOf("0" to picture), emptySet(), emptySet(), HtmlPictureLabels("a", "b", "c"))
             }
         var root: View? = null
         compose.setContent {

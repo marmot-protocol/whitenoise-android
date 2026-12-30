@@ -885,9 +885,9 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
       "calls": {
-        "fadingVerticalScroll": 2
+        "fadingVerticalScroll": 1
       },
       "family": "conversation/media",
       "policy": "ordinary",

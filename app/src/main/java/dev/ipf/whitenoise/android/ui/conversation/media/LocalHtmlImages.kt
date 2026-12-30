@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import dev.ipf.whitenoise.android.core.HostSafety
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
 import java.net.URI
 import java.util.Locale
 import java.util.UUID
@@ -13,9 +14,6 @@ internal const val HTML_PAGE_MAX_PICTURES = 64
 /** A web origin that cannot exist and that the sender cannot guess, made anew for each opening. */
 internal fun newHtmlPictureOrigin(): String = "https://${UUID.randomUUID().toString().replace("-", "")}.invalid"
 
-/** What the reader left out of a page, so that its notice names nothing else. */
-internal enum class HtmlOmission { Pictures, Styles, Content }
-
 /** A picture on a website, which is only fetched after the user asks. [website] is the host its request goes to. */
 internal data class LinkedHtmlPicture(
     val name: String,
@@ -23,10 +21,11 @@ internal data class LinkedHtmlPicture(
     val website: String,
 )
 
-/** The words inside a box that stands in for a picture. */
+/** What a screen reader says for the icon that stands in for a picture. */
 internal class HtmlPictureLabels(
-    val notIncluded: String,
-    val notDownloaded: String,
+    val missing: String,
+    val download: String,
+    val retry: String,
 )
 
 /** Decides which `<img>` of a page may show a picture, and gives each an address only the reader answers. */
@@ -44,12 +43,18 @@ internal class LocalHtmlImages(
     var refused = false
         private set
 
-    /** Gives [to] the address of the picture that [from] names, or none when the page may not show it. */
+    /**
+     * Gives [to] the address of the picture that [from] names, or none when the page may not show it. A website picture
+     * too small to see only tells its sender that the page was opened, so it goes without a trace.
+     */
     fun admit(
         from: Element,
         to: Element,
     ) {
         val source = from.attr("src").trim()
+        if (!isLifted(source) && (from.attr("width").trim() in tiny || from.attr("height").trim() in tiny)) {
+            return to.remove()
+        }
         val name = if (isLifted(source)) embeddedName(source) else linkedName(source)
         if (name == null) refused = true else to.attr("src", "$origin/$name")
     }
@@ -81,6 +86,7 @@ internal class LocalHtmlImages(
     private fun hasRoom() = embedded.size + linked.size < HTML_PAGE_MAX_PICTURES
 }
 
+private val tiny = setOf("0", "1")
 private const val MAX_PICTURE_URL = 2048
 
 /** The canonical address and host of an HTTPS picture on a public website, or null when it may not be fetched. */
@@ -122,32 +128,93 @@ internal fun copyImageAttribute(
         else -> key in ignoredImageAttributes
     }
 
+/** The link on a picture that can be downloaded. Only this app writes it: a sender's links are all numbered. */
+internal const val HTML_PICTURES_LINK = "wn-document-link:pictures"
+
 /**
- * The page the browser gets: an `<img>` stays only when its picture is in [pictures], and every other one becomes a
- * box with its alternative text. A linked picture named in [waiting] can still be downloaded, any other missing one is
- * reported as left out. Pictures are named as in [LocalHtmlDocument.embedded] and [LinkedHtmlPicture.name].
+ * The page the browser gets: an `<img>` stays only when its picture is in [pictures]. One that is [waiting] becomes a
+ * button with its description, which offers another try when it is in [tried]. Any other one leaves an icon with its
+ * description, or nothing when the sender marked it as decoration. Pictures are named as in
+ * [LocalHtmlDocument.embedded] and [LinkedHtmlPicture.name].
  */
 internal fun LocalHtmlDocument.withPictures(
     pictures: Map<String, ReencodedPicture>,
     waiting: Set<String>,
+    tried: Set<String>,
     labels: HtmlPictureLabels,
 ): LocalHtmlDocument {
     val html =
         LocalHtmlPolicy.rewrite(html) { page ->
             for (image in page.select("img")) {
                 val name = image.attr("src").removePrefix("$origin/")
-                if (name in pictures) continue
-                val box = Element("span").addClass("wn-picture").attr("dir", "auto")
-                box.appendElement("b").text(if (name in waiting) labels.notDownloaded else labels.notIncluded)
                 val alt = image.attr("alt").trim()
-                if (alt.isNotEmpty()) box.appendText(" ").appendElement("bdi").text(alt)
-                image.replaceWith(box)
+                when {
+                    name in pictures -> Unit
+                    name in waiting && name in tried -> image.becomeButton(HtmlPictureIcon.Retry, labels.retry, alt)
+                    name in waiting -> image.becomeButton(HtmlPictureIcon.Download, labels.download, alt)
+                    alt.isEmpty() && image.hasAttr("alt") -> image.remove()
+                    else -> image.replaceWith(pictureBox("span", HtmlPictureIcon.Picture, labels.missing, alt))
+                }
             }
         }
-    val missing = (embedded + linked.map { it.name }).any { it !in pictures && it !in waiting }
-    return copy(
-        html = html,
-        omissions = if (missing) omissions + HtmlOmission.Pictures else omissions,
-        pictures = pictures.mapKeys { (name, _) -> "$origin/$name" },
-    )
+    return copy(html = html, pictures = pictures.mapKeys { (name, _) -> "$origin/$name" })
+}
+
+/** Puts a button in the place of this image. Links cannot nest, so inside one it goes in front and leaves the words. */
+private fun Element.becomeButton(
+    icon: HtmlPictureIcon,
+    label: String,
+    alt: String,
+) {
+    val link = closest("a")
+    val button = pictureBox("a", icon, label, if (link == null) alt else "").attr("href", HTML_PICTURES_LINK)
+    button.attr("aria-label", if (alt.isEmpty()) label else "$label, $alt")
+    if (link == null) return replaceWith(button)
+    link.before(button)
+    replaceWith(TextNode(alt))
+}
+
+/** An [icon] with the description [alt] of the picture it stands for. */
+private fun pictureBox(
+    tag: String,
+    icon: HtmlPictureIcon,
+    label: String,
+    alt: String,
+): Element {
+    val box = Element(tag).addClass("wn-picture").attr("dir", "auto")
+    val drawing = "<svg viewBox=\"0 ${icon.top} 960 960\" role=\"img\"><path d=\"${icon.path}\"></path></svg>"
+    box.append(drawing).selectFirst("svg")?.attr("aria-label", label)
+    if (alt.isNotEmpty()) box.appendElement("bdi").text(alt)
+    return box
+}
+
+/** The app's own ic_download, ic_refresh and ic_image. [top] is the upper edge of the area a path is drawn in. */
+private enum class HtmlPictureIcon(
+    val top: Int,
+    val path: String,
+) {
+    Download(
+        -960,
+        "M480,-320L280,-520L336,-578L440,-474L440,-800L520,-800L520,-474L624,-578L680,-520L480,-320Z" +
+            "M240,-160Q207,-160 183.5,-183.5Q160,-207 160,-240L160,-360L240,-360L240,-240L720,-240L720,-360" +
+            "L800,-360L800,-240Q800,-207 776.5,-183.5Q753,-160 720,-160L240,-160Z",
+    ),
+    Retry(
+        0,
+        "M480,800Q346,800 253,707Q160,614 160,480Q160,346 253,253Q346,160 480,160Q549,160 612,188.5" +
+            "Q675,217 720,270L720,200Q720,183 731.5,171.5Q743,160 760,160Q777,160 788.5,171.5Q800,183 800,200" +
+            "L800,400Q800,417 788.5,428.5Q777,440 760,440L560,440Q543,440 531.5,428.5Q520,417 520,400" +
+            "Q520,383 531.5,371.5Q543,360 560,360L688,360Q656,304 600.5,272Q545,240 480,240Q380,240 310,310" +
+            "Q240,380 240,480Q240,580 310,650Q380,720 480,720Q548,720 604.5,685.5Q661,651 692,593" +
+            "Q700,579 714.5,573.5Q729,568 744,573Q760,578 767,594Q774,610 766,624Q725,704 649,752" +
+            "Q573,800 480,800Z",
+    ),
+    Picture(
+        0,
+        "M200,840Q167,840 143.5,816.5Q120,793 120,760L120,200Q120,167 143.5,143.5Q167,120 200,120L760,120" +
+            "Q793,120 816.5,143.5Q840,167 840,200L840,760Q840,793 816.5,816.5Q793,840 760,840L200,840Z" +
+            "M200,760L760,760L760,200L200,200L200,760ZM280,680L680,680Q692,680 698,669Q704,658 696,648" +
+            "L586,501Q580,493 570,493Q560,493 554,501L450,640L376,541Q370,533 360,533Q350,533 344,541L264,648" +
+            "Q256,658 262,669Q268,680 280,680Z",
+    ),
 }

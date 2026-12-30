@@ -19,16 +19,19 @@ import org.jsoup.parser.Parser
 internal data class LocalHtmlDocument(
     val html: String,
     val links: List<String>,
-    val omissions: Set<HtmlOmission>,
+    val omitted: Boolean,
     val origin: String,
     val embedded: Set<String>,
     val linked: List<LinkedHtmlPicture>,
     val pictures: Map<String, ReencodedPicture> = emptyMap(),
 ) {
-    val omitted: Boolean get() = omissions.isNotEmpty()
+    /** True when nothing of the page is left to see. */
+    val blank: Boolean
+        get() = Jsoup.parse(html).body().run { !hasText() && selectFirst("img,svg") == null }
 
+    /** The address behind a link of the page, or [HTML_PICTURES_LINK] itself. */
     fun destination(token: String): String? =
-        token
+        token.takeIf { it == HTML_PICTURES_LINK } ?: token
             .removePrefix("wn-document-link:")
             .toIntOrNull()
             ?.takeIf { token == "wn-document-link:$it" }
@@ -109,8 +112,10 @@ internal object LocalHtmlPolicy {
             "body{background:#000;color:#eee;font:16px sans-serif;line-height:1.5;margin:16px;" +
             "overflow-wrap:anywhere}a{color:#8ac7ff}table{border-collapse:collapse;max-width:100%}" +
             "td,th{border:1px solid #888;padding:4px}pre{white-space:pre-wrap}blockquote{margin-inline:16px}" +
-            "img,svg{max-width:100%}img{height:auto}.wn-picture{display:inline-block;max-width:100%;" +
-            "box-sizing:border-box;border:1px solid #888;border-radius:8px;padding:8px}</style>"
+            "img,svg{max-width:100%}img{height:auto}" +
+            ".wn-picture{display:inline-flex;align-items:center;gap:8px;max-width:100%;box-sizing:border-box;" +
+            "color:inherit;text-decoration:none}a.wn-picture{border:1px solid #888;border-radius:8px;padding:12px}" +
+            "span.wn-picture{opacity:.7}.wn-picture svg{flex:none;width:24px;height:24px;fill:currentColor}</style>"
 
     private enum class Context { HTML, SVG, SVG_TEXT }
 
@@ -133,7 +138,7 @@ internal object LocalHtmlPolicy {
         val links = mutableListOf<String>()
         val styles = StringBuilder()
         var visited = 0
-        val omissions = mutableSetOf<HtmlOmission>()
+        var omitted = false
         val images = LocalHtmlImages(origin, lifted)
 
         // Every source attribute is either copied through a rule, deliberately ignored, or reported.
@@ -162,8 +167,8 @@ internal object LocalHtmlPolicy {
                         }
                         else -> copyHtmlAttribute(to, key, value)
                     }
-                if (!copied && key !in ignoredAttributes) omissions += omissionOf(key)
-                if (copied && key == "style" && images.isLifted(value)) omissions += HtmlOmission.Pictures
+                if (!copied && key !in ignoredAttributes) omitted = true
+                if (copied && key == "style" && images.isLifted(value)) omitted = true
             }
         }
 
@@ -181,9 +186,9 @@ internal object LocalHtmlPolicy {
             val fits = styles.length + css.length <= MAX_CSS && plainValue(css.toString(), MAX_CSS) != null
             if (valid && fits && '<' !in css) {
                 styles.append(css).append('\n')
-                if (images.isLifted(css.toString())) omissions += HtmlOmission.Pictures
+                if (images.isLifted(css.toString())) omitted = true
             } else {
-                omissions += HtmlOmission.Styles
+                omitted = true
             }
         }
 
@@ -216,9 +221,9 @@ internal object LocalHtmlPolicy {
                             copyAttributes(child, element, svg = true)
                             copy(child, element, depth + 1, Context.SVG)
                         } else if (namespace != Parser.NamespaceHtml || tag in htmlDropped) {
-                            omissions += HtmlOmission.Content
+                            omitted = true
                         } else if (tag !in htmlAllowed) {
-                            if (tag !in unwrappedSilently) omissions += HtmlOmission.Content
+                            if (tag !in unwrappedSilently) omitted = true
                             copy(child, target, depth + 1, Context.HTML)
                         } else {
                             val element = target.appendElement(tag)
@@ -234,17 +239,17 @@ internal object LocalHtmlPolicy {
                                 ?.takeIf { mode == Context.SVG || it == "tspan" }
                         if (namespace == Parser.NamespaceSvg && tag == "a") {
                             // SVG links stay inert: their text and shapes survive, the href never does.
-                            omissions += HtmlOmission.Content
+                            omitted = true
                             copy(child, target, depth + 1, mode)
                         } else if (name == null) {
-                            omissions += if (tag == "image") HtmlOmission.Pictures else HtmlOmission.Content
+                            omitted = true
                         } else {
                             val element = target.appendElement(name)
                             copyAttributes(child, element, svg = true)
                             when (name) {
                                 // HTML integration points: only text, so nothing changes namespace on reparse.
                                 in svgTextOnly -> {
-                                    if (child.children().isNotEmpty()) omissions += HtmlOmission.Content
+                                    if (child.children().isNotEmpty()) omitted = true
                                     element.appendText(child.wholeText())
                                 }
                                 in svgTextContainers -> copy(child, element, depth + 1, Context.SVG_TEXT)
@@ -261,8 +266,7 @@ internal object LocalHtmlPolicy {
                 child.normalName() == "style" -> hoistStyle(child)
                 // The reader has no place that would show the page's icon.
                 child.normalName() == "link" && child.attr("rel").contains("icon", true) -> Unit
-                child.normalName() !in ignoredHeadTags ->
-                    omissions += omissionOf(if (child.attr("rel").contains("stylesheet", true)) "style" else "")
+                child.normalName() !in ignoredHeadTags -> omitted = true
             }
         }
         // The root keeps only its language and direction; a root class or style would restyle the reader shell.
@@ -274,7 +278,7 @@ internal object LocalHtmlPolicy {
                 if ((key == "lang" || key == "dir") && value != null) {
                     target.attr(key, value)
                 } else if (key !in ignoredAttributes) {
-                    omissions += HtmlOmission.Content
+                    omitted = true
                 }
             }
         }
@@ -287,9 +291,9 @@ internal object LocalHtmlPolicy {
         // unwrapped element can change the nesting. Serializing jsoup's spec-following reparse, then refusing any
         // result that a further parse would still change, keeps the page the browser builds the tree checked here.
         val html = rewrite(output.html())
-        if (images.refused) omissions += HtmlOmission.Pictures
+        if (images.refused) omitted = true
         val linked = images.linked.values.toList()
-        return LocalHtmlDocument(html, links.toList(), omissions, origin, images.embedded, linked)
+        return LocalHtmlDocument(html, links.toList(), omitted, origin, images.embedded, linked)
     }
 
     /** Applies [change] to the page and serializes it in the one form a browser parses back unchanged. */
@@ -322,9 +326,6 @@ internal object LocalHtmlPolicy {
         candidate.length <= limit &&
             candidate.none { (it.code < FIRST_PRINTABLE && it !in "\t\n\r") || it.code == DELETE }
     }
-
-    /** What the reader left out when it dropped the attribute or element [name]. */
-    private fun omissionOf(name: String) = if (name == "style") HtmlOmission.Styles else HtmlOmission.Content
 
     /** Decides what a link or a picture may point to. No other element has an address. */
     private fun rewriteAddress(

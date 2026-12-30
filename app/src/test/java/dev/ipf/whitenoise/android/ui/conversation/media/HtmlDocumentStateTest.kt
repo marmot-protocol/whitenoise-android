@@ -52,7 +52,7 @@ class HtmlDocumentStateTest {
     ) = HtmlDocumentState(
         account = "account",
         file = "file",
-        labels = HtmlPictureLabels("Not included", "Not downloaded"),
+        labels = HtmlPictureLabels("Missing", "Download", "Retry"),
         isCurrent = { current },
         sourcePicture = { "[picture $it]" },
         fetch = { request ->
@@ -72,6 +72,20 @@ class HtmlDocumentStateTest {
 
     /** [count] pictures of one website. */
     private fun linked(count: Int) = (0 until count).joinToString("") { "<img src='https://a.example/$it'>" }
+
+    /** A page that only its scripts would fill opens as an error, not as an empty screen. Source stays readable. */
+    @Test fun aPageThatShowsNothingIsAnError() =
+        runTest {
+            val state = state()
+            state.open("<div id=root></div><script>render()</script>")
+            assertEquals(HtmlReaderError.Unavailable, state.error)
+            assertTrue("render()" in checkNotNull(state.source))
+            for (html in listOf("", "<p>x</p><script>render()</script>", linked(1) + "<script>render()</script>")) {
+                state.reset()
+                state.open(html)
+                assertNull(html, state.error)
+            }
+        }
 
     /** Opening a file shows its own pictures and makes no request for the others. */
     @Test fun openingShowsEmbeddedPicturesAndRequestsNothing() =
@@ -110,7 +124,7 @@ class HtmlDocumentStateTest {
                     .bytes
                     .toList(),
             )
-            assertTrue(HtmlOmission.Pictures in page.omissions)
+            assertTrue(page.omitted)
             assertFalse("Source shows a note in place of the data", payload in checkNotNull(state.source))
             assertTrue("[picture ${picture.size}]" in checkNotNull(state.source))
         }
@@ -166,7 +180,7 @@ class HtmlDocumentStateTest {
             state.download()
             assertEquals(3, state.shown())
             assertTrue(state.waiting.isEmpty())
-            assertFalse(state.downloadFailed || state.downloading)
+            assertFalse(state.downloading)
             assertEquals(List(3) { setOf("a.example", "b.example") }, asked)
             state.download()
             assertEquals("nothing is left to ask for", 3, requested.size)
@@ -180,13 +194,12 @@ class HtmlDocumentStateTest {
             state.open(linked(2))
             state.download()
             assertEquals(1, state.shown())
-            assertTrue(state.downloadFailed)
             assertEquals(listOf("https://a.example/0"), state.waiting.map { it.url })
-            assertTrue("Not downloaded" in checkNotNull(state.page).html)
+            assertTrue("the box offers another try", "\"Retry\"" in checkNotNull(state.page).html)
             broken = false
             state.download()
             assertEquals(2, state.shown())
-            assertFalse(state.downloadFailed)
+            assertTrue(state.waiting.isEmpty())
         }
 
     /** An answer without a picture costs nothing, so one download reaches the picture behind it. */
@@ -248,8 +261,7 @@ class HtmlDocumentStateTest {
             state.download()
             assertEquals(List(4) { HTML_PICTURE_MAX_BYTES }, limits)
             assertTrue("nothing more may be asked for", state.waiting.isEmpty())
-            assertFalse(state.downloadFailed)
-            assertTrue(HtmlOmission.Pictures in checkNotNull(state.page).omissions)
+            assertTrue("Missing" in checkNotNull(state.page).html)
         }
 
     /** Asking again for a picture that is too large cannot help. */
@@ -259,8 +271,7 @@ class HtmlDocumentStateTest {
             state.open("<img src='https://a.example/0' alt=Roses>")
             state.download()
             assertTrue(state.waiting.isEmpty())
-            assertFalse(state.downloadFailed)
-            assertTrue("Not included" in checkNotNull(state.page).html)
+            assertTrue("Missing" in checkNotNull(state.page).html)
         }
 
     /** A download that does not fit in memory costs one picture, which can be tried again. */
@@ -290,7 +301,7 @@ class HtmlDocumentStateTest {
             state.open("<img src='$embedded'>".repeat(6))
             assertEquals(2, state.shown())
             assertEquals("each picture that is read takes the time twice", 4, clockReads)
-            assertTrue(HtmlOmission.Pictures in checkNotNull(state.page).omissions)
+            assertTrue("Missing" in checkNotNull(state.page).html)
         }
 
     /** Once the time for decoding is used up nothing more is requested, and the next tap goes on from there. */
@@ -306,7 +317,7 @@ class HtmlDocumentStateTest {
                 assertEquals(shown, state.shown())
                 assertEquals(5 - shown, state.waiting.size)
             }
-            assertFalse(state.downloadFailed || HtmlOmission.Pictures in checkNotNull(state.page).omissions)
+            assertFalse("wn-document-link" in checkNotNull(state.page).html)
         }
 
     /** Websites that do not answer cannot hold back a picture that arrived, and get their turn again after the rest. */
@@ -326,7 +337,7 @@ class HtmlDocumentStateTest {
             assertEquals((0..3).map { "https://a.example/$it" }, requested)
             assertEquals(1, state.shown())
             assertEquals(5, state.waiting.size)
-            assertTrue(state.downloadFailed && !state.downloading)
+            assertFalse(state.downloading)
             state.download()
             assertEquals((listOf(0, 1, 2, 3) + listOf(4, 5, 1)).map { "https://a.example/$it" }, requested)
         }

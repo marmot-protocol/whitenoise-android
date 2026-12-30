@@ -3138,7 +3138,6 @@
     <string name="emoji_name_marmot_angry">Angry marmot</string>
     <string name="document_rendered">Rendered</string>
     <string name="document_source">Source</string>
-    <string name="document_html_omitted">Some content is not included.</string>
     <string name="document_html_unavailable">This HTML cannot be previewed. It may be too large, too complex or use an unsupported encoding.</string>
     <string name="document_pdf_unavailable">This PDF cannot be previewed. It may be damaged, protected or too large.</string>
     <string name="document_pdf_page">Page %1$d of %2$d</string>

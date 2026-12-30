@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.view.children
@@ -40,7 +43,8 @@ class LocalHtmlPicturesDeviceTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val resources = InstrumentationRegistry.getInstrumentation().targetContext
+    private val confirm =
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.document_pictures_download)
 
     /** Every accepted format goes through the received-file viewer and the real isolated decoder, and is painted. */
     @Test
@@ -50,7 +54,7 @@ class LocalHtmlPicturesDeviceTest {
         awaitPainted(*pictures.keys.toIntArray())
     }
 
-    /** A linked picture is a box until the button is tapped, then it is painted. */
+    /** A linked picture is a button until it is tapped and its website confirmed, then it is painted. */
     @Test
     fun linkedPicturePaintsOnlyAfterTheTap() {
         val requested = AtomicInteger()
@@ -62,7 +66,9 @@ class LocalHtmlPicturesDeviceTest {
         Thread.sleep(SETTLE_MILLIS)
         assertEquals("nothing may be requested before the tap", 0, requested.get())
         assertFalse(painted(Color.MAGENTA))
-        rule.onNodeWithText(resources.getString(R.string.document_pictures_download)).performClick()
+        tapPicture()
+        assertEquals("the list of websites is not consent yet", 0, requested.get())
+        rule.onNodeWithText(confirm).performClick()
         awaitPainted(Color.MAGENTA)
         assertEquals(1, requested.get())
     }
@@ -71,8 +77,10 @@ class LocalHtmlPicturesDeviceTest {
     @Test
     fun aDownloadKeepsTheScrollOffset() {
         val filler = "<p>" + "Tomatoes and beans. ".repeat(2_000) + "</p>"
-        val state = open("$filler<img src='https://pictures.example/x' width=100%>$filler") { pictureBytes }
+        val state = open("<body style='margin:0'><img src='https://a.example/x' width=100%>$filler") { pictureBytes }
         rule.waitUntil(WAIT_MILLIS) { onBrowser { it?.canScrollVertically(1) } == true }
+        Thread.sleep(SETTLE_MILLIS)
+        tapPicture()
         val (first, offset) =
             checkNotNull(
                 onBrowser { browser ->
@@ -81,11 +89,31 @@ class LocalHtmlPicturesDeviceTest {
                 },
             )
         assertTrue(offset > 0)
-        rule.onNodeWithText(resources.getString(R.string.document_pictures_download)).performClick()
+        rule.onNodeWithText(confirm).performClick()
         rule.waitUntil(WAIT_MILLIS) { state.waiting.isEmpty() }
         rule.waitUntil("a new page near $offset", WAIT_MILLIS) {
             onBrowser { it != null && it !== first && abs(it.scrollY - offset) < 50 } == true
         }
+    }
+
+    /** Taps the picture's button, which stands in the top corner of the page, until the websites are listed. */
+    private fun tapPicture() {
+        val (x, y) =
+            checkNotNull(
+                onBrowser { browser ->
+                    browser?.let {
+                        val corner = IntArray(2).also(it::getLocationOnScreen)
+                        val inside = 30 * it.resources.displayMetrics.density
+                        corner[0] + inside to corner[1] + inside
+                    }
+                },
+            )
+        val began = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, x, y, 0)
+            InstrumentationRegistry.getInstrumentation().sendPointerSync(event)
+        }
+        rule.waitUntil(WAIT_MILLIS) { rule.onAllNodesWithText(confirm).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** Runs [block] with the reader's browser, or with null when there is none. */
@@ -197,7 +225,7 @@ class LocalHtmlPicturesDeviceTest {
             HtmlDocumentState(
                 account = "account",
                 file = "file",
-                labels = HtmlPictureLabels("Picture not included", "Picture not downloaded"),
+                labels = HtmlPictureLabels("Picture not included", "Download picture", "Retry"),
                 isCurrent = actions::isCurrent,
                 sourcePicture = { "" },
                 fetch = fetch,
@@ -217,6 +245,7 @@ class LocalHtmlPicturesDeviceTest {
                         onOpenExternal = null,
                     )
                 }
+                HtmlReaderDialogs(session, actions)
             }
         }
         rule.waitUntil(WAIT_MILLIS) { state.page != null || state.error != null }
