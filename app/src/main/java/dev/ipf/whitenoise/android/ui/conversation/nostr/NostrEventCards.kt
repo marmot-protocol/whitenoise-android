@@ -145,6 +145,10 @@ private fun ResolvedNostrEventCard(
     val readerCard = (state as? NostrEventCardState.Loaded)?.card
     val presentedState = rememberNostrEventPreviewState(state, mentionDisplayName, parseMarkdown)
     val authoredReference = occurrence.authoredReference
+    val read: (NostrEventCardModel) -> Unit = { preview ->
+        val selected = readerCard?.copy(mediaUrl = preview.mediaUrl, mediaMimeType = preview.mediaMimeType) ?: preview
+        onReadEvent(selected, authoredReference, launchOrigin)
+    }
     NostrEventCard(
         state = presentedState,
         authorDisplayName = authorDisplayName,
@@ -155,12 +159,12 @@ private fun ResolvedNostrEventCard(
             val loaded = presentedState as? NostrEventCardState.Loaded
             clipboard.copy(loaded?.card?.shareReference ?: nostrEventUri(authoredReference), "Nostr event")
         },
-        onReadNote = { card -> onReadEvent(readerCard ?: card, authoredReference, launchOrigin) },
+        onReadNote = read,
         onPlayVideo = { card -> onPlayVideo(card, launchOrigin) },
         onLaunchOrigin = { launchOrigin = it },
         onOpen = { card ->
             when {
-                card != null -> onReadEvent(readerCard ?: card, authoredReference, launchOrigin)
+                card != null -> read(card)
                 else -> externalOpen.request(authoredReference)
             }
         },

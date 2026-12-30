@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
 import dev.ipf.whitenoise.android.ui.parseDisplayMath
 import kotlinx.coroutines.CancellationException
@@ -47,7 +48,7 @@ internal data class NostrReaderPreparation(
     val textChunks: List<String> = emptyList(),
     val parsing: Boolean = true,
     val media: NostrEventMediaCandidates? = null,
-    val inlineImageUrls: Set<String> = emptySet(),
+    val inlineImages: Map<MarkdownInlineFfi, String> = emptyMap(),
 )
 
 /** Prepares the complete body off the main thread and discards cancelled reader work. */
@@ -72,7 +73,7 @@ internal fun rememberNostrReaderPreparation(
                         textChunks = textChunks,
                         parsing = false,
                         media = nostrEventMediaCandidates(card.imageUrls, listOfNotNull(card.mediaUrl), document),
-                        inlineImageUrls = nostrReaderInlineImageUrls(card.kind, document, blocks),
+                        inlineImages = nostrReaderInlineImages(card.kind, document, blocks),
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -89,18 +90,18 @@ internal fun rememberNostrReaderPreparation(
 }
 
 /** Only articles replace their body links. Notes keep their direct media actions. */
-internal fun nostrReaderInlineImageUrls(
+internal fun nostrReaderInlineImages(
     kind: NostrEventCardKind,
     document: MarkdownDocumentFfi?,
     blocks: List<NostrReaderBlockItem>,
-): Set<String> {
-    if (kind != NostrEventCardKind.Article || blocks.isEmpty()) return emptySet()
+): Map<MarkdownInlineFfi, String> {
+    if (kind != NostrEventCardKind.Article || blocks.isEmpty()) return emptyMap()
     return nostrEventInlineImageCandidates(document)
 }
 
 internal data class NostrReaderImagePlacement(
     val covers: List<String>,
-    val inline: Set<URI>,
+    val inline: Map<MarkdownInlineFfi, String>,
 )
 
 /** Places article images after parsing and keeps the ordinary note gallery unchanged. */
@@ -113,26 +114,41 @@ internal fun rememberNostrReaderImagePlacement(
     media: NostrEventMediaCandidates,
     parsing: Boolean,
 ): NostrReaderImagePlacement {
-    val inlineImageUrls =
-        preparation?.inlineImageUrls ?: remember(card.kind, document, blocks) {
-            nostrReaderInlineImageUrls(card.kind, document, blocks)
+    val inlineImages =
+        preparation?.inlineImages ?: remember(card.kind, document, blocks) {
+            nostrReaderInlineImages(card.kind, document, blocks)
         }
-    return remember(card.kind, card.imageUrls, inlineImageUrls, media.imageUrls, blocks.isEmpty(), parsing) {
+    val cover = remember(card.rawEventData) { card.articleCoverUrl() }
+    return remember(card.kind, card.imageUrls, cover, inlineImages, media.imageUrls, blocks.isEmpty(), parsing) {
         when {
-            card.kind != NostrEventCardKind.Article -> NostrReaderImagePlacement(media.imageUrls, emptySet())
-            parsing -> NostrReaderImagePlacement(emptyList(), emptySet())
-            blocks.isEmpty() -> NostrReaderImagePlacement(media.imageUrls, emptySet())
-            else -> nostrReaderImagePlacement(card.imageUrls, inlineImageUrls)
+            card.kind != NostrEventCardKind.Article -> NostrReaderImagePlacement(media.imageUrls, emptyMap())
+            parsing -> NostrReaderImagePlacement(emptyList(), emptyMap())
+            blocks.isEmpty() -> NostrReaderImagePlacement(media.imageUrls, emptyMap())
+            else -> nostrReaderImagePlacement(cover, card.imageUrls, inlineImages)
         }
     }
 }
 
-/** Keeps the bounded inline images and at most one tagged cover that does not repeat a body image. */
-internal fun nostrReaderImagePlacement(
+/** An article's explicit cover outranks other image tags, even when it lies beyond the attachment budget. */
+private fun NostrEventCardModel.articleCoverUrl(): String? =
+    rawEventData
+        ?.tags
+        ?.firstOrNull { it.firstOrNull() == "image" }
+        ?.getOrNull(1)
+        ?.let { nostrEventImageCandidates(listOf(it), null).firstOrNull() }
+
+/** Keeps at most one cover above the article and suppresses it when already placed in the body. */
+private fun nostrReaderImagePlacement(
+    explicitCover: String?,
     tagged: List<String>,
-    inlineUrls: Set<String>,
+    inline: Map<MarkdownInlineFfi, String>,
 ): NostrReaderImagePlacement {
-    val inline = inlineUrls.mapTo(linkedSetOf(), ::URI)
-    val cover = nostrEventImageCandidates(tagged, null).firstOrNull { URI(it) !in inline }
+    val inlineUrls = inline.values.mapTo(hashSetOf(), ::URI)
+    val cover =
+        if (explicitCover != null) {
+            explicitCover.takeUnless { URI(it) in inlineUrls }
+        } else {
+            nostrEventImageCandidates(tagged, null).firstOrNull { URI(it) !in inlineUrls }
+        }
     return NostrReaderImagePlacement(listOfNotNull(cover), inline)
 }

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_TABLE_COLUMNS
 import dev.ipf.whitenoise.android.ui.markdownInlinePlainText
 import dev.ipf.whitenoise.android.ui.shouldConfirmMarkdownLink
 import java.net.URI
+import java.util.IdentityHashMap
 import java.util.Locale
 
 /** UI destinations from native-parsed structure; discovery never qualifies or fetches a payload. */
@@ -33,8 +34,10 @@ internal fun nostrEventMediaCandidates(
 ): NostrEventMediaCandidates = NostrBodyImageCollector().collect(images, videos, document)
 
 /** Lists the bounded image destinations that the formatted body can render in place. */
-internal fun nostrEventInlineImageCandidates(document: MarkdownDocumentFfi?): Set<String> =
-    NostrBodyImageCollector(inlineOnly = true).collect(emptyList(), emptyList(), document).imageUrls.toSet()
+internal fun nostrEventInlineImageCandidates(document: MarkdownDocumentFfi?): Map<MarkdownInlineFfi, String> =
+    IdentityHashMap<MarkdownInlineFfi, String>().also { candidates ->
+        NostrBodyImageCollector(candidates).collect(emptyList(), emptyList(), document)
+    }
 
 /** Replaces an explicit image or a literal image URL while preserving authored link labels. */
 internal fun nostrInlineImageDestination(inline: MarkdownInlineFfi): String? {
@@ -72,9 +75,10 @@ internal fun nostrLinkedMediaKind(raw: String): NostrLinkedMediaKind? {
 }
 
 private class NostrBodyImageCollector(
-    private val inlineOnly: Boolean = false,
+    private val inlineImages: MutableMap<MarkdownInlineFfi, String>? = null,
 ) {
     private val urls = LinkedHashMap<String, NostrLinkedMediaKind>()
+    private val placedImages = mutableSetOf<URI>()
     private var remainingNodes = IMAGE_SCAN_NODE_BUDGET
 
     fun collect(
@@ -168,34 +172,51 @@ private class NostrBodyImageCollector(
     private fun inlines(
         values: List<MarkdownInlineFfi>,
         depth: Int,
+        insideLink: Boolean = false,
     ) {
         if (depth >= MARKDOWN_MAX_INLINE_DEPTH) return
         for (inline in values.take(MARKDOWN_MAX_CONTAINER_SIBLINGS)) {
             if (!visit()) return
+            if (placeInlineImage(inline, insideLink)) continue
             when (inline) {
                 // Only destinations MDK labels `Web` may become a media request.
                 is MarkdownInlineFfi.Image ->
-                    inline.webDestinationOrNull()?.let { add(it, kind = NostrLinkedMediaKind.Image) }
+                    addDiscoveredLink(inline, NostrLinkedMediaKind.Image)
                 is MarkdownInlineFfi.Link -> {
-                    linkedDestination(inline)
-                    inlines(inline.children, depth + 1)
+                    addDiscoveredLink(inline)
+                    inlines(inline.children, depth + 1, insideLink = true)
                 }
-                is MarkdownInlineFfi.Autolink -> linkedDestination(inline)
-                is MarkdownInlineFfi.Emph -> inlines(inline.children, depth + 1)
-                is MarkdownInlineFfi.Strong -> inlines(inline.children, depth + 1)
-                is MarkdownInlineFfi.Strikethrough -> inlines(inline.children, depth + 1)
+                is MarkdownInlineFfi.Autolink -> addDiscoveredLink(inline)
+                is MarkdownInlineFfi.Emph -> inlines(inline.children, depth + 1, insideLink)
+                is MarkdownInlineFfi.Strong -> inlines(inline.children, depth + 1, insideLink)
+                is MarkdownInlineFfi.Strikethrough -> inlines(inline.children, depth + 1, insideLink)
                 else -> Unit
             }
         }
     }
 
-    /** Inline placement excludes links whose authored labels remain in the text. */
-    private fun linkedDestination(inline: MarkdownInlineFfi) {
-        if (inlineOnly) {
-            nostrInlineImageDestination(inline)?.let { add(it, kind = NostrLinkedMediaKind.Image) }
-        } else {
-            inline.webDestinationOrNull()?.let { add(it) }
+    /** Places the first renderable occurrence, keeping URI-equivalent duplicates as ordinary links. */
+    private fun placeInlineImage(
+        inline: MarkdownInlineFfi,
+        insideLink: Boolean,
+    ): Boolean {
+        val images = inlineImages ?: return false
+        if (insideLink && inline !is MarkdownInlineFfi.Image) return false
+        val url = nostrInlineImageDestination(inline) ?: return false
+        if (url.length <= IMAGE_DESTINATION_MAX_CHARS && placedImages.add(URI(url))) {
+            images[inline] = url
+            add(url, kind = NostrLinkedMediaKind.Image)
         }
+        // The entire eligible node is rendered as one pane, so its label is not rendered as a second pane.
+        return true
+    }
+
+    /** Preview discovery can keep labelled links as separate media actions. */
+    private fun addDiscoveredLink(
+        inline: MarkdownInlineFfi,
+        kind: NostrLinkedMediaKind? = null,
+    ) {
+        if (inlineImages == null) inline.webDestinationOrNull()?.let { add(it, kind) }
     }
 }
 

@@ -10,6 +10,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 
 /** An opt-in image slot for the public post reader. Chat Markdown keeps its link-only rendering. */
 @Immutable
@@ -54,14 +56,46 @@ private fun splitInlineMedia(
                 inline is MarkdownInlineFfi.Strikethrough ->
                     splitInlineMedia(inline.children, resolve, depth + 1)
                         .withStyle(inline) { inline.copy(children = it) }
-                inline is MarkdownInlineFfi.Link ->
-                    listOf(InlineMediaPart(inline)) +
-                        splitInlineMedia(inline.children, resolve, depth + 1)
-                            .filter { it.url != null && it.inline is MarkdownInlineFfi.Image }
+                inline is MarkdownInlineFfi.Link -> splitLinkedImage(inline, resolve, depth + 1)
                 else -> listOf(InlineMediaPart(inline))
             }
         }
     }
+
+/** Preserves the linked label, including an alt-only label, around the image. */
+private fun splitLinkedImage(
+    link: MarkdownInlineFfi.Link,
+    resolve: (MarkdownInlineFfi) -> String?,
+    depth: Int,
+): List<InlineMediaPart> {
+    val imageOnly: (MarkdownInlineFfi) -> String? = { child ->
+        if (child is MarkdownInlineFfi.Image) resolve(child) else null
+    }
+    val parts = splitInlineMedia(link.children, imageOnly, depth)
+    val images = parts.filter { it.url != null }
+    val hasVisibleLabel = parts.any { it.url == null && it.inline.hasInlineMediaNeighborText() }
+    return when {
+        images.isEmpty() -> listOf(InlineMediaPart(link))
+        !hasVisibleLabel -> listOf(InlineMediaPart(link)) + images
+        else -> parts.withStyle(link, link::withVisibleLabel)
+    }
+}
+
+/** Carries the authored label's confirmation to each visible fragment of a link. */
+private fun MarkdownInlineFfi.Link.withVisibleLabel(label: List<MarkdownInlineFfi>): MarkdownInlineFfi.Link {
+    val external = verdict as? MarkdownLinkVerdictFfi.External
+    val needsOriginalConfirmation =
+        external != null &&
+            external.confirmationReasons.isEmpty() &&
+            shouldConfirmMarkdownLink(markdownInlinePlainText(children), external.url)
+    val fragmentVerdict =
+        if (external != null && needsOriginalConfirmation) {
+            external.copy(confirmationReasons = listOf(MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL))
+        } else {
+            verdict
+        }
+    return copy(children = label, verdict = fragmentVerdict)
+}
 
 /** Restores the outer style to each text run while leaving image panes outside the span. */
 private fun List<InlineMediaPart>.withStyle(

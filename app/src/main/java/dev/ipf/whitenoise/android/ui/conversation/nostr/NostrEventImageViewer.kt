@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
@@ -61,7 +63,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ImageViewerViewport
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
-import java.net.URI
 
 /** Keeps the image request across the article's event data screen, within one cache lifetime. */
 @Composable
@@ -74,14 +75,14 @@ internal fun rememberNostrReaderImageRequest(eventId: String): MutableState<Bool
 @Composable
 internal fun rememberNostrReaderImages(
     requested: MutableState<Boolean>,
-    inlineUrls: Set<URI>,
+    inlineImages: Map<MarkdownInlineFfi, String>,
     viewport: LayoutBoundsHolder,
 ): MarkdownInlineMedia {
     val clipboard = rememberClipboardCopier()
     val copyLabel = stringResource(R.string.copy)
-    return remember(inlineUrls, viewport, requested, clipboard, copyLabel) {
+    return remember(inlineImages, viewport, requested, clipboard, copyLabel) {
         MarkdownInlineMedia(
-            resolve = { inline -> nostrInlineImageDestination(inline)?.takeIf { URI(it) in inlineUrls } },
+            resolve = inlineImages::get,
             render = { url, alt ->
                 NostrEventImagePane(
                     url = url,
@@ -275,6 +276,13 @@ private fun NostrImageLayout(
                 )
             presentation.requested && !presentation.failed ->
                 CircularProgressIndicator(color = LocalContentColor.current)
+            presentation.failed && compact ->
+                NostrImageAction(
+                    label = stringResource(R.string.retry),
+                    minHeight = actionHeight,
+                    onClick = onAction,
+                    status = stringResource(R.string.nostr_event_image_failed),
+                )
             presentation.failed ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -300,7 +308,7 @@ private data class NostrImageHeight(
         constraints: Constraints,
     ): MeasureResult {
         val heightPx = constraints.constrainHeight(preferredHeight(constraints.maxWidth))
-        val maxHeight = if (presentation.failed) constraints.maxHeight else heightPx
+        val maxHeight = if (presentation.failed && !compact) constraints.maxHeight else heightPx
         val content = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = maxHeight))
         return layout(content.width, content.height) { content.placeRelative(0, 0) }
     }
@@ -310,7 +318,7 @@ private data class NostrImageHeight(
         width: Int,
     ): Int {
         val height = preferredHeight(width)
-        return if (presentation.failed) maxOf(height, measurable.minIntrinsicHeight(width)) else height
+        return if (presentation.failed && !compact) maxOf(height, measurable.minIntrinsicHeight(width)) else height
     }
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(
@@ -318,7 +326,7 @@ private data class NostrImageHeight(
         width: Int,
     ): Int {
         val height = preferredHeight(width)
-        return if (presentation.failed) maxOf(height, measurable.maxIntrinsicHeight(width)) else height
+        return if (presentation.failed && !compact) maxOf(height, measurable.maxIntrinsicHeight(width)) else height
     }
 
     /** Keeps one sizing rule across the actual pane and its quote or table allocation. */
@@ -340,11 +348,13 @@ private fun NostrImageAction(
     label: String,
     minHeight: Dp,
     onClick: () -> Unit,
+    status: String? = null,
 ) {
+    val statusModifier = if (status == null) Modifier else Modifier.semantics { stateDescription = status }
     TextButton(
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
-        modifier = Modifier.fillMaxWidth().heightIn(min = minHeight),
+        modifier = Modifier.fillMaxWidth().heightIn(min = minHeight).then(statusModifier),
     ) {
         Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

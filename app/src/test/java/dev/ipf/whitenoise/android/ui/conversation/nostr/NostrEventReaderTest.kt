@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -33,6 +34,8 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.nostr.NostrEvent
+import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdCell
 import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.mdImage
@@ -235,6 +238,66 @@ class NostrEventReaderTest {
         val leadBounds = composeRule.onNodeWithText(lead).fetchSemanticsNode().boundsInRoot
         assertTrue(coverBounds.bottom <= leadBounds.top)
         composeRule.onNodeWithText(links.last(), substring = true).assertIsDisplayed()
+    }
+
+    /** The signed cover takes precedence when an attachment appears earlier in the event tags. */
+    @Test
+    fun signedCoverWinsOverAnEarlierImageAttachment() {
+        val cover = "https://images.example/cover.png"
+        val attachment = "https://images.example/attachment.png"
+        val loads = CopyOnWriteArrayList<String>()
+        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
+            loads += url
+            byteArrayOf()
+        }
+        try {
+            renderScreen(
+                card =
+                    articleWithCover(
+                        cover,
+                        listOf("imeta", "url $attachment", "m image/png"),
+                    ),
+                document = mdDoc(mdParagraph("Start of article")),
+            )
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performClick()
+            composeRule.waitUntil(10_000) { loads.isNotEmpty() }
+            composeRule.runOnIdle { assertEquals(listOf(cover), loads.toList()) }
+        } finally {
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** A repeated authored cover remains a link after the first image pane. */
+    @Test
+    fun duplicateCoverLinkDoesNotProduceASecondPane() {
+        val cover = "https://images.example/cover.png"
+        val repeat = "https://IMAGES.example/cover.png"
+        renderScreen(
+            card = articleWithCover(cover),
+            document = mdDoc(mdParagraph(mdImage(cover)), mdParagraph(mdAutolink(repeat))),
+        )
+        composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(1)
+        composeRule.onNodeWithText(repeat).assertIsDisplayed()
+    }
+
+    /** A linked image stays between its two text segments, and tapping either segment still confirms. */
+    @Test
+    fun linkedImageKeepsItsPlaceAndConfirmationInsideQuotes() {
+        val destination = "https://images.example/destination"
+        val before = "Text before"
+        val after = "Text after"
+        val image = mdImage("https://images.example/quoted-link.png")
+        val link = mdLink(destination, listOf(mdText(before), image, mdText(after)))
+        val quote = MarkdownBlockFfi.BlockQuote(listOf(mdParagraph(link)), byteArrayOf(0))
+        renderScreen(card = articleCard(), document = mdDoc(quote))
+
+        val opening = composeRule.onNodeWithText(before)
+        val closing = composeRule.onNodeWithText(after)
+        val pane = composeRule.onNodeWithText(string(R.string.nostr_event_view_image))
+        assertTrue(opening.fetchSemanticsNode().boundsInRoot.bottom <= pane.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(pane.fetchSemanticsNode().boundsInRoot.bottom <= closing.fetchSemanticsNode().boundsInRoot.top)
+        closing.performTouchInput { click(Offset(10f, center.y)) }
+        composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
     }
 
     /** A quote reserves room for the image and the text below it while loading, failing, and displaying. */
@@ -586,6 +649,21 @@ class NostrEventReaderTest {
             summary = "The complete first paragraph is visible.",
             readerBody = "The complete reader body",
         )
+
+    /** Maps the original event tags exactly as a resolved article does. */
+    private fun articleWithCover(
+        cover: String,
+        vararg earlierTags: List<String>,
+    ): NostrEventCardModel =
+        NostrEvent(
+            id = "a".repeat(64),
+            pubkey = "b".repeat(64),
+            createdAt = 1,
+            kind = 30_023,
+            tags = earlierTags.toList() + listOf(listOf("image", cover)),
+            content = "The article",
+            sig = "0".repeat(128),
+        ).toCardModel()
 
     /** Uses kind 30023 to exercise the article-specific image placement. */
     private fun articleCard() = noteCard().copy(kind = NostrEventCardKind.Article, eventKind = 30_023)

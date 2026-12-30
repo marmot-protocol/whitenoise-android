@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -181,6 +182,52 @@ class NostrReferencePresentationCoverageTest {
         composeRule.waitForIdle()
         assertEquals("nostr:$NOTE", clipboardText())
         resolver.close()
+    }
+
+    /** Opening a resolved note keeps the card's playable body video even when image metadata fills the scan budget. */
+    @Test
+    fun cardAndReaderKeepBodyVideoWhenImageTagsFillTheMediaBudget() {
+        val clip = "https://cdn.example/body.mp4"
+        val tags = List(MAX_READER_IMAGES) { listOf("imeta", "url https://cdn.example/photo-$it.png", "m image/png") }
+        val card = EVENT.copy(tags = tags, content = clip).toCardModel()
+        val references = nostrEventReferences(document(paragraph(uri(NOTE))))
+        val resolver =
+            NostrEventCardResolver(
+                parentScope = scope,
+                readCached = { refs -> refs.map { NostrEventCardState.Loaded(card) } },
+                refresh = { error("Offline") },
+            )
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    NostrEventCards(
+                        references = references,
+                        resolver = resolver,
+                        authorDisplayName = { "Alex" },
+                        mentionDisplayName = { null },
+                        onNostrProfileTap = {},
+                        parseMarkdown = {
+                            document(paragraph(autolinkFixture(clip, MarkdownAutolinkKindFfi.URI, LINK_WEB)))
+                        },
+                        contentColor = Color.Black,
+                    )
+                }
+            }
+            val play = hasText(string(R.string.nostr_event_play_video))
+            val inCard = hasAnyAncestor(hasTestTag(NOSTR_EVENT_CARD_BOUNDS_TAG))
+            val inReader = hasAnyAncestor(hasTestTag(NOSTR_EVENT_READER_BODY_TAG))
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodes(play and inCard).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNode(play and inCard).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(string(R.string.nostr_event_expand)).performClick()
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodes(play and inReader).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNode(play and inReader).assertIsDisplayed()
+        } finally {
+            resolver.close()
+        }
     }
 
     /** A failed refresh leaves both copy actions using the cached relay hints. */

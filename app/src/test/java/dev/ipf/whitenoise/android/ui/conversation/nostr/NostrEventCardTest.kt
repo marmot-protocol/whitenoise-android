@@ -2,8 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -41,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -231,6 +235,44 @@ class NostrEventCardTest {
             composeRule.runOnIdle { assertEquals(0, downloads.get()) }
         } finally {
             AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** Failure retains a full-height touch target inside the production card's short-window clipping boundary. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h440dp-mdpi")
+    fun compactImageRetryStaysVisibleAndTappableAtDoubleTextSize() {
+        val downloads = AtomicInteger()
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            downloads.incrementAndGet()
+            byteArrayOf()
+        }
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                    WhiteNoiseTheme {
+                        val card =
+                            noteCard().copy(
+                                summary = "Short note",
+                                imageUrls = listOf("https://images.example/retry"),
+                            )
+                        TestCard(state = NostrEventCardState.Loaded(card))
+                    }
+                }
+            }
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performTouchInput { click() }
+            val retryLabel = string(R.string.retry)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+            val retry = composeRule.onNodeWithText(retryLabel).assertIsDisplayed().assertHeightIsAtLeast(96.dp)
+            val failure = string(R.string.nostr_event_image_failed)
+            retry.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, failure))
+            retry.performTouchInput { click() }
+            composeRule.waitUntil(10_000) { downloads.get() == 2 }
+        } finally {
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+            AvatarImageLoader.clear()
         }
     }
 
