@@ -16,9 +16,6 @@ private const val NOT_AN_AGENT_RECHECK_MILLIS = 2 * 60 * 1000L
 
 private const val MAX_REMEMBERED_SENDERS = 256
 
-/** Enough for everyone in large groups. */
-private const val MAX_CHECKED_SENDERS = 2048
-
 /**
  * Whether a chat member is an AI agent: it has sent an agent item (a session, turn or tool row) in that chat. The
  * answer comes from stored messages, never from a name, an emoji or the words of a reply. An agent stays one for
@@ -82,7 +79,7 @@ internal class AgentSenderClassifier(
                 checkedAt[key] = now
             }
             while (agents.size > MAX_REMEMBERED_SENDERS) agents.remove(agents.first())
-            while (checkedAt.size > MAX_CHECKED_SENDERS) checkedAt.remove(checkedAt.keys.first())
+            while (checkedAt.size > MAX_REMEMBERED_SENDERS) checkedAt.remove(checkedAt.keys.first())
         }
     }
 }

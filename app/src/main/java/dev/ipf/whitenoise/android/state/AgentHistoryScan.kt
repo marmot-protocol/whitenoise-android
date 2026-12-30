@@ -1,17 +1,20 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 
 /**
- * An open screen's look through what people already sent, for the agents this device does not know yet. Notifications
+ * The look through what people already sent, for the agents this device does not know yet. Notifications
  * settle for a sender's newest messages; this one goes back until the first item an agent sent or the start of the
  * chat, because an agent can have written many ordinary messages since.
  *
- * It remembers for as long as the screen lasts how far it got with everyone, so [look] may be cancelled and called
- * again with a new list at any time and goes on where it was, however many people there are. After that a changed chat
- * costs a look at its new messages, not at everyone in it. The notification routing is not told who is no agent: the
- * next message can come from one who has become an agent. [read] answers off the main thread.
+ * It remembers how far it got with everyone, so [look] may be cancelled and called again with a new list at any time
+ * and goes on where it was, however many people there are. [AgentHistoryScans] keeps it while the list is closed. After
+ * that a changed chat costs a look at its new messages, not at everyone in it. The notification routing is not told who
+ * is no agent: the next message can come from one who has become an agent. [read] answers off the main thread.
  */
 internal class AgentHistoryScan(
     private val read: suspend (TimelineMessageQueryFfi) -> TimelinePageFfi,
@@ -26,6 +29,17 @@ internal class AgentHistoryScan(
     /** Each chat as it was when the look at its people began, or when its new messages were last read. */
     private val seen = HashMap<String, ChatListItem>()
 
+    /** Everyone found so far. The badges remember only a limited number of agents, and nobody here is dropped. */
+    var agents by mutableStateOf(emptySet<String>())
+        private set
+
+    /** How many reads of the current look failed. */
+    private var failures = 0
+
+    /** Whether an agent can be missing because a read failed. The next [look] that reads everything clears it. */
+    var failed by mutableStateOf(false)
+        private set
+
     /**
      * Looks at [candidates] from [chats], one page at a time. Everyone's newest messages come first and then everyone's
      * next ones, so a person with a long history does not hold up an agent further down the list. A failed read ends
@@ -35,6 +49,7 @@ internal class AgentHistoryScan(
         chats: List<ChatListItem>,
         candidates: List<AgentCandidate>,
     ) {
+        failures = 0
         val current = chats.associateBy { it.group.groupIdHex }
         for ((group, people) in candidates.groupBy({ it.groupIdHex }, { it.accountIdHex })) {
             val chat = current[group] ?: continue
@@ -47,9 +62,13 @@ internal class AgentHistoryScan(
         while (open.isNotEmpty()) {
             open = open.filter { it.accountIdHex !in found && readNext(it, found) }
         }
+        failed = failures > 0
     }
 
-    /** Finds agents among [people] in what [group] received after [since], and returns whether all of it was read. */
+    /**
+     * Finds agents among [people] in what [group] received after [since], and returns whether all of it was read. An
+     * agent that has left again is looked at anew should it come back.
+     */
     private suspend fun readNews(
         group: String,
         since: ULong?,
@@ -60,8 +79,8 @@ internal class AgentHistoryScan(
             page.messages
                 .filter { it.provesAgent }
                 .mapTo(HashSet()) { it.sender.lowercase() }
-                .filter { it in people }
-                .forEach { settle(AgentCandidate(it, group), agent = true) }
+                .map { AgentCandidate(it, group) }
+                .forEach { if (it.accountIdHex in people) settle(it, agent = true) else settled -= it }
             val oldest = page.messages.firstOrNull()
             if (oldest == null || !page.hasMoreBefore || oldest.timelineAt < (since ?: 0uL)) return true
             page = page(group, sender = null, before = oldest.timelineAt to oldest.messageIdHex)
@@ -93,7 +112,9 @@ internal class AgentHistoryScan(
     ) {
         settled += candidate
         reached -= candidate
-        if (agent) onAgent(candidate)
+        if (!agent) return
+        agents += candidate.accountIdHex
+        onAgent(candidate)
     }
 
     /** The messages in [group] before the message [before], or its newest ones; null when they could not be read. */
@@ -104,7 +125,37 @@ internal class AgentHistoryScan(
     ): TimelinePageFfi? {
         val rows = if (before == null) AGENT_PROBE_ROWS else CONVERSATION_WINDOW_MAX_ROWS
         val query = TimelineMessageQueryFfi.page(group, null, before?.first, before?.second, null, null, rows)
-        return runCatchingCancellable { read(query.copy(sender = sender)) }.getOrNull()
+        return runCatchingCancellable { read(query.copy(sender = sender)) }
+            .onFailure {
+                failures++
+                failed = true
+            }.getOrNull()
+    }
+}
+
+/** Keeps the look of the last used account and runtime, so opening the list again does not read everything again. */
+internal class AgentHistoryScans {
+    private var owner: Pair<String, Int>? = null
+    private var scan: AgentHistoryScan? = null
+
+    /** The look of [accountRef] in this [runtime], which [create] starts when another one was kept. */
+    @Synchronized
+    fun of(
+        accountRef: String,
+        runtime: Int,
+        create: () -> AgentHistoryScan,
+    ): AgentHistoryScan =
+        scan?.takeIf { owner == accountRef to runtime } ?: create().also {
+            owner = accountRef to runtime
+            scan = it
+        }
+
+    /** Forgets the look of an account that [remove] accepts. */
+    @Synchronized
+    fun removeAccounts(remove: (String) -> Boolean) {
+        if (owner?.first?.let(remove) != true) return
+        owner = null
+        scan = null
     }
 }
 
@@ -112,8 +163,10 @@ internal class AgentHistoryScan(
  * The look through the stored messages of [accountRef]. Each page waits its turn behind searches and an opening
  * conversation, and leaves them the database in between.
  */
-internal fun WhiteNoiseAppState.agentHistoryScan(accountRef: String) =
-    AgentHistoryScan(
-        read = { query -> marmotIo { messageSearchNativeGate.read { timelineMessages(accountRef, query) } } },
-        onAgent = { rememberFoundAgent(accountRef, it) },
-    )
+internal fun WhiteNoiseAppState.agentHistoryScan(accountRef: String): AgentHistoryScan =
+    runtimeMirrors.agentHistoryScans.of(accountRef, runtimeGeneration) {
+        AgentHistoryScan(
+            read = { query -> marmotIo { messageSearchNativeGate.read { timelineMessages(accountRef, query) } } },
+            onAgent = { rememberFoundAgent(accountRef, it) },
+        )
+    }

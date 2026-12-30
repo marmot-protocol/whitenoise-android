@@ -15,7 +15,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AgentDirectoryEntry
+import dev.ipf.whitenoise.android.state.AgentHistoryScan
 import dev.ipf.whitenoise.android.state.AgentReads
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.TimelineAgentReadSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentCandidates
@@ -37,32 +40,43 @@ import kotlinx.coroutines.withContext
 /**
  * The agents in the active account's current chats while a screen shows them. It covers the account's complete chat
  * list and works off the main thread. Nothing of another account is returned. With [findMore] it also looks for agents
- * this device does not know yet.
+ * this device does not know yet. Those it found, and [agentIdHex] whose page is open, are in it even when the badges
+ * no longer remember them.
  */
 @Composable
 internal fun rememberAgentDirectory(
     appState: WhiteNoiseAppState,
     findMore: Boolean = false,
+    agentIdHex: String? = null,
 ): AgentDirectory {
     val accountRef = appState.activeAccountRef ?: return AgentDirectory()
-    return key(accountRef, appState.runtimeGeneration) { agentDirectoryOf(appState, accountRef, findMore) }
+    return key(accountRef, appState.runtimeGeneration) {
+        val scan = remember { appState.agentHistoryScan(accountRef) }
+        val badged = LocalKnownAgentAccounts.current
+        val found = scan.agents
+        val known = remember(badged, found, agentIdHex) { badged.with(found + setOfNotNull(agentIdHex)) }
+        agentDirectoryOf(appState, accountRef, known, scan.takeIf { findMore })
+    }
 }
 
-/** The [agents] found so far, null until the first look, and a [retry] while some chats could not be read. */
+/** The [agents] found so far, null until the first look, and a [retry] while some chats or messages were not read. */
 internal class AgentDirectory(
     val agents: List<AgentDirectoryEntry>? = null,
     val retry: (() -> Unit)? = null,
 )
 
-/** Reads members only for chats that have none loaded, then works the list out off the main thread. */
+/**
+ * Reads members only for chats that have none loaded, then works the list of [known] agents out off the main thread.
+ * With [scan] it looks for more of them.
+ */
 @Composable
 private fun agentDirectoryOf(
     appState: WhiteNoiseAppState,
     accountRef: String,
-    findMore: Boolean,
+    known: KnownAgentAccounts,
+    scan: AgentHistoryScan?,
 ): AgentDirectory {
     val viewer = appState.activeAccount?.accountIdHex
-    val known = LocalKnownAgentAccounts.current
     val mine = LocalMyAgents.current
     val holder = rememberProfileAccountWideGroups(appState, enabled = true)
     val accountWide = holder.current()
@@ -95,18 +109,37 @@ private fun agentDirectoryOf(
             if (chats == null) return@produceState
             value = withContext(Dispatchers.Default) { agentDirectory(chats, viewer, known, mine, complete) }
         }
-    val scan = remember { appState.agentHistoryScan(accountRef) }
-    LaunchedEffect(findMore, chats, viewer, known) {
-        if (!findMore || chats == null) return@LaunchedEffect
+    val lookAgain = scan?.let { lookForMoreAgents(viewer, it, chats, known) }
+    val chatsUnread = accountWide.readFailed || withoutMembers.any { it in accountWide.failedGroupIds }
+    val retry: () -> Unit = {
+        if (chatsUnread) {
+            if (accountWide.snapshot == null) attempt++
+            holder.readMembersLocally(withoutMembers, retry = true)
+        }
+        lookAgain?.invoke()
+    }
+    return AgentDirectory(agents, retry.takeIf { chatsUnread || lookAgain != null })
+}
+
+/**
+ * Looks with [scan] through the stored messages of [chats] for agents that are not [known] yet, once there are chats.
+ * Returns how to go on with that look while a part of the messages could not be read.
+ */
+@Composable
+private fun lookForMoreAgents(
+    viewer: String?,
+    scan: AgentHistoryScan,
+    chats: List<ChatListItem>?,
+    known: KnownAgentAccounts,
+): (() -> Unit)? {
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(chats, viewer, known, attempt) {
+        if (chats == null) return@LaunchedEffect
         val candidates = withContext(Dispatchers.Default) { agentCandidates(chats, viewer, known) }
         scan.look(chats, candidates)
     }
-    val incomplete = accountWide.readFailed || withoutMembers.any { it in accountWide.failedGroupIds }
-    val retry = {
-        if (accountWide.snapshot == null) attempt++
-        holder.readMembersLocally(withoutMembers, retry = true)
-    }
-    return AgentDirectory(agents, retry.takeIf { incomplete })
+    val again: () -> Unit = { attempt++ }
+    return again.takeIf { scan.failed }
 }
 
 /** Reads the chats again that could not be read, below the agents that were found. */

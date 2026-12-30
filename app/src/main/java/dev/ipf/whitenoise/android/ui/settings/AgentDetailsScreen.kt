@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -18,6 +19,7 @@ import dev.ipf.whitenoise.android.state.AgentReads
 import dev.ipf.whitenoise.android.state.AgentStanding
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.MyAgentMarkSwitch
@@ -28,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberPicturesOfPeopleIn
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.launch
 
 /** One agent for the account that was active when the page opened; another account closes it. */
 @Composable
@@ -43,13 +46,14 @@ internal fun AgentDetailsRoute(
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val directory = rememberAgentDirectory(appState)
+    val directory = rememberAgentDirectory(appState, agentIdHex = agentIdHex)
     val agent = directory.agents?.firstOrNull { it.accountIdHex == agentIdHex }
     val chats = agent?.chats.orEmpty()
     val reads = rememberAgentReads(appState)
     val rightsFailed = reads != null && chats.any { reads.standingFailed(agentIdHex, it.group.groupIdHex) }
     LaunchedEffect(reads, agent?.directChatIds, reads?.attempt) { if (agent != null) reads?.readOffline(agent) }
     val title = appState.chatMemberTitle(agentIdHex)
+    val scope = rememberCoroutineScope()
     WithPicturePermission(rememberPicturesOfPeopleIn(appState, chats)) {
         AgentDetailsContent(
             agentIdHex = agentIdHex,
@@ -58,7 +62,7 @@ internal fun AgentDetailsRoute(
             onRetry =
                 {
                     directory.retry?.invoke()
-                    reads?.retryFailed()
+                    scope.launch { reads?.retryFailed() }
                     Unit
                 }.takeIf { directory.retry != null || rightsFailed },
             identity = {
@@ -68,7 +72,7 @@ internal fun AgentDetailsRoute(
                     shortKey = appState.shortNpub(agentIdHex).takeIf { it.isNotBlank() && it != title },
                     offline = agent != null && reads?.isOffline(agent) == true,
                     pictureUrl = appState.contactAvatarSource(agentIdHex),
-                    onClick = { appState.presentProfile(appState.npubForDisplay(agentIdHex)) },
+                    onClick = { appState.presentAccountProfileAsync(agentIdHex) },
                     trusted = isMyAgent(agentIdHex) || agent?.trusted == true,
                 )
             },
@@ -146,7 +150,7 @@ private fun AgentChat(
     onClick: () -> Unit,
 ) {
     val group = chat.group.groupIdHex
-    LaunchedEffect(reads, agentIdHex, group, reads?.attempt) { reads?.readStanding(agentIdHex, group) }
+    LaunchedEffect(reads, agentIdHex, group) { reads?.readStanding(agentIdHex, group) }
     val avatar = rememberChatListGroupAvatar(appState, chat)
     // The chat's own permission withholds its picture once the user has left it.
     WithPicturePermission(avatar.permission) {

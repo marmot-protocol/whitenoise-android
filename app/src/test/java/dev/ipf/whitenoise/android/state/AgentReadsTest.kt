@@ -156,7 +156,7 @@ class AgentReadsTest {
             assertEquals("a finished read is kept", 2, source.standingReads.size)
         }
 
-    /** A failure is known until Retry, which asks the rows to read again, or until a read succeeds. */
+    /** A failure is known until Retry, which reads that chat again by itself, or until a read succeeds. */
     @Test
     fun aFailedReadIsKnownUntilItIsTriedAgain() =
         runTest {
@@ -169,14 +169,15 @@ class AgentReadsTest {
 
             val before = reads.attempt
             reads.retryFailed()
-            assertFalse(reads.standingFailed(AGENT, "a"))
             assertEquals(before + 1, reads.attempt)
-
-            reads.readStanding(AGENT, "a")
             assertTrue("it failed again", reads.standingFailed(AGENT, "a"))
+
             source.failing = false
-            reads.readStanding(AGENT, "a")
+            reads.retryFailed()
             assertFalse(reads.standingFailed(AGENT, "a"))
+            assertEquals(AgentStanding.Ask, reads.standing(AGENT, "a"))
+            reads.retryFailed()
+            assertEquals("nothing is left to read", 3, source.standingReads.size)
         }
 
     /** Leaving a row is not a failure. */

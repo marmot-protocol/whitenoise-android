@@ -54,6 +54,10 @@ internal class FakeAgentTimeline(
     /** Agents whose reads wait for their latch. */
     val heldSenders = ConcurrentHashMap<String, CountDownLatch>()
 
+    /** Encodes an account id as its public key; until it is set that fails. */
+    @Volatile
+    var publicKeyOf: ((String) -> String)? = null
+
     /** Reads refused by any of the failures above. */
     @Volatile
     var failures = 0
@@ -130,6 +134,7 @@ internal class FakeAgentTimeline(
                 "equals" -> proxy === args?.firstOrNull()
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "timelineMessages" -> read(args!![1] as TimelineMessageQueryFfi)
+                "npub" -> checkNotNull(publicKeyOf) { "no public keys" }(args!![0] as String)
                 else -> throw UnsupportedOperationException(name)
             }
         } as MarmotInterface

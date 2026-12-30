@@ -11,6 +11,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,9 +98,11 @@ class AgentHistoryScanTest {
             timeline.failingOlderPages = true
             look()
             assertTrue(found.isEmpty())
+            assertTrue(scan.failed)
             timeline.failingOlderPages = false
             look()
             assertEquals(listOf(AGENT), found)
+            assertFalse(scan.failed)
         }
 
     /** Someone who sends a first agent item after the look is found, at the cost of one page for the whole chat. */
@@ -144,10 +149,44 @@ class AgentHistoryScanTest {
             timeline.failing = true
             look(at = 300uL)
             assertTrue(found.isEmpty())
+            assertTrue(scan.failed)
             timeline.failing = false
             look(at = 300uL)
             assertEquals(listOf(AGENT), found)
+            assertFalse(scan.failed)
         }
+
+    /** An item sent before its author left the chat counts once the author is back. */
+    @Test
+    fun anAgentThatLeftIsFoundWhenItReturns() =
+        runTest {
+            val other = AgentCandidate(PERSON, CHAT)
+            look(at = 100uL, people = listOf(AGENT, other))
+            timeline.put(AgentHistoryRows().session("later", at = 300))
+            look(at = 300uL, people = listOf(other))
+            assertTrue(found.isEmpty())
+
+            look(at = 300uL, people = listOf(AGENT, other))
+            assertEquals(listOf(AGENT), found)
+        }
+
+    /** The look is kept for one account and runtime, and goes with the account. */
+    @Test
+    fun theLookBelongsToOneAccountAndRuntime() {
+        val scans = AgentHistoryScans()
+        val create = { AgentHistoryScan(read = timeline::read, onAgent = {}) }
+        val first = scans.of("alice", 1, create)
+        assertSame(first, scans.of("alice", 1, create))
+        scans.removeAccounts { it == "bob" }
+        assertSame(first, scans.of("alice", 1, create))
+
+        scans.removeAccounts { it == "alice" }
+        val second = scans.of("alice", 1, create)
+        assertNotSame(first, second)
+        val third = scans.of("alice", 2, create)
+        assertNotSame(second, third)
+        assertNotSame(third, scans.of("bob", 2, create))
+    }
 
     /** One look at [people] in the chat, whose newest message is at [at]. */
     private suspend fun look(

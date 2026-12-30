@@ -53,11 +53,4 @@ class AgentSenderNotificationClassTest {
         assertTrue(check(true, sender = "abcdef"))
         assertEquals(1, reads)
     }
-
-    /** A look at many people that starts over must get past those it already read. */
-    @Test
-    fun manyPeopleAreNotReadAgainWithinTheWindow() {
-        repeat(2) { repeat(1_000) { person -> check(false, sender = "person-$person") } }
-        assertEquals(1_000, reads)
-    }
 }

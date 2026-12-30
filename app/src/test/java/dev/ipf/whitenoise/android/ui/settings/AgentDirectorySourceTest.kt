@@ -5,6 +5,8 @@ import android.os.Looper
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
@@ -23,6 +26,7 @@ import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.KnownAgentAccountsStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
 import dev.ipf.whitenoise.android.state.myAgentsStore
@@ -49,6 +53,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -60,6 +65,9 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Where the agents in Settings come from: stored history, chats that could be read, and published pictures. */
 @RunWith(RobolectricTestRunner::class)
@@ -221,6 +229,69 @@ class AgentDirectorySourceTest {
         composeRule.waitUntil(WAIT_MS) { exists(RETRY) }
     }
 
+    /** An unknown agent whose messages could not be read is looked for again by Retry alone, without a new message. */
+    @Test
+    fun aFailedLookForAgentsOffersRetryAndGoesOn() {
+        val chat = "d1".repeat(32)
+        completeList = listOf(chat)
+        timeline.put(AgentHistoryRows().session("first", at = 100))
+        timeline.failingSenders += AGENT
+        openAgents(chat to listOf(AGENT))
+        composeRule.waitUntil(WAIT_MS) { exists(RETRY) }
+        composeRule.onNodeWithTag(row(AGENT)).assertDoesNotExist()
+
+        timeline.failingSenders -= AGENT
+        composeRule.onNodeWithTag(RETRY).performClick()
+        awaitRow(AGENT)
+        composeRule.waitUntil(WAIT_MS) { !exists(RETRY) }
+    }
+
+    /** Opening the list again reads only what arrived meanwhile, not the history of everyone once more. */
+    @Test
+    fun openingTheListAgainGoesOnWithTheLook() {
+        val chat = "d2".repeat(32)
+        completeList = listOf(chat)
+        timeline.put(AgentHistoryRows(PERSON).messages(count = 1, from = 200).single())
+        var open by mutableStateOf(true)
+        openAgents(chat to listOf(AGENT, PERSON)) { if (open) AgentList() }
+        composeRule.waitUntil(WAIT_MS) { probes().size == 2 }
+        settle()
+
+        composeRule.runOnIdle { open = false }
+        composeRule.waitForIdle()
+        timeline.put(AgentHistoryRows().session("first", at = 300))
+        composeRule.runOnIdle {
+            controller.applyChatListRow(presentedRow(chat).row.copy(activitySortAt = 300uL, updatedAt = 300uL))
+            open = true
+        }
+        awaitRow(AGENT)
+        settle()
+        val read = probes().mapNotNull { it.sender }.sorted()
+        assertEquals("everyone's own history is read once", listOf(AGENT, PERSON), read)
+    }
+
+    /** The badges remember a limited number of agents. The list has everyone it found. */
+    @Test
+    fun moreAgentsThanTheBadgesRememberAreAllListed() {
+        val agents = List(KnownAgentAccountsStore.MAX_ENTRIES_PER_ACCOUNT + 1) { "%064x".format(it + 1) }
+        agents.forEach { timeline.put(AgentHistoryRows(it).session("s$it", at = 100)) }
+        val listed = AtomicReference<List<String>>(emptyList())
+        openAgents("d3".repeat(32) to agents) {
+            val directory = rememberAgentDirectory(state, findMore = true)
+            SideEffect { listed.set(directory.agents.orEmpty().map { it.accountIdHex }) }
+        }
+        composeRule.waitUntil(MANY_AGENTS_WAIT_MS) { listed.get().size == agents.size }
+        assertEquals(agents.toSet(), listed.get().toSet())
+    }
+
+    /** The page of an agent the badges no longer remember still has its chats, as after a restart. */
+    @Test
+    fun theAgentsPageDoesNotNeedTheBadge() {
+        val chat = "d4".repeat(32)
+        openAgents(chat to listOf(AGENT)) { AgentPage() }
+        composeRule.waitUntil(WAIT_MS) { exists(chatRow(chat)) }
+    }
+
     /** The list asks for the picture the agent published. */
     @Test
     fun aPublishedPictureIsShownInTheList() {
@@ -253,6 +324,57 @@ class AgentDirectorySourceTest {
         composeRule.onNodeWithTag(RETRY).performClick()
         composeRule.waitUntil(WAIT_MS) { shows("Not reported") && !exists(RETRY) }
         assertFalse(shows("Unavailable"))
+    }
+
+    /** Retry at the end of a long page also reads the rights in the failed chats above it, which are off screen. */
+    @Test
+    fun retryReadsTheRightsInChatsThatAreOffScreen() {
+        val chats = List(MANY_CHATS) { "%02x".format(0x10 + it).repeat(32) }
+        chats.forEach { rosters[it] = roster(AGENT) }
+        completeList = chats
+        timeline.failingSenders += AGENT
+        openAgents(chats.first() to listOf(AGENT), setUp = { knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS) }) {
+            AgentPage()
+        }
+        composeRule.waitUntil(WAIT_MS) { shows("Unavailable") }
+        settle()
+        val top = chats.first { exists(chatRow(it)) }
+        composeRule.onNodeWithTag("agent_details.list").performScrollToNode(hasTestTag(RETRY))
+        settle()
+        assertFalse("the first chat is off screen", exists(chatRow(top)))
+
+        timeline.failingSenders -= AGENT
+        val before = timeline.queries.size
+        composeRule.onNodeWithTag(RETRY).performClick()
+        composeRule.waitUntil(WAIT_MS) { timeline.queries.drop(before).any { it.groupIdHex == top } }
+        composeRule.waitUntil(WAIT_MS) { !exists(RETRY) }
+        assertFalse(exists(chatRow(top)))
+    }
+
+    /** A tap before the agent's public key is known opens its profile once the key is there, never an empty one. */
+    @Test
+    fun anEarlyTapOpensTheProfileOnceItsKeyIsKnown() {
+        val arrival = CountDownLatch(1)
+        val chat = "d2".repeat(32)
+        openAgents(chat to listOf(PERSON), setUp = { knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS) }) {
+            LaunchedEffect(Unit) {
+                timeline.publicKeyOf = { id ->
+                    arrival.await(WAIT_MS, TimeUnit.MILLISECONDS)
+                    "npub1${id.take(8)}"
+                }
+            }
+            AgentDetailsRoute(state, PERSON, onOpenChat = {}, onBack = {})
+        }
+        composeRule.onNodeWithTag("agent_details.identity").performClick()
+        settle()
+        assertNull("nothing to show yet", state.pendingProfileNpub)
+
+        arrival.countDown()
+        composeRule.waitUntil(WAIT_MS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            state.pendingProfileNpub != null
+        }
+        assertEquals("npub1${PERSON.take(8)}", state.pendingProfileNpub)
     }
 
     /** While the complete list cannot be read, another direct chat may say that a stopped agent runs again. */
@@ -508,6 +630,9 @@ class AgentDirectorySourceTest {
     /** Whether a node with [tag] is on screen. */
     private fun exists(tag: String) = composeRule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
+    /** The tag of the row for [chat] on an agent's page. */
+    private fun chatRow(chat: String) = "agent_details.chat.$chat"
+
     /** The tag of [person]'s row. */
     private fun row(person: String) = "ai_agents.agent.$person"
 
@@ -519,8 +644,10 @@ class AgentDirectorySourceTest {
 
     private companion object {
         const val WAIT_MS = 10_000L
+        const val MANY_AGENTS_WAIT_MS = 60_000L
         const val SETTLE_MS = 500L
         const val MANY_PEOPLE = 45
+        const val MANY_CHATS = 20
 
         /** Longer than any test waits, so only the list itself can read a failed chat again. */
         const val RETRY_DELAY_MS = 3_600_000L

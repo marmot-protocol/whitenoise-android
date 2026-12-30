@@ -10,8 +10,10 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -73,7 +75,7 @@ internal class AgentReads(
     private val reports = mutableStateMapOf<Pair<String, String>, AgentLiveness?>()
     private var failedStandings by mutableStateOf(emptySet<Pair<String, String>>())
 
-    /** Changes when [retryFailed] asks the rows on screen to read again. */
+    /** Changes when [retryFailed] starts, so what a screen reads besides standings can start again too. */
     var attempt by mutableIntStateOf(0)
         private set
 
@@ -89,10 +91,14 @@ internal class AgentReads(
         groupIdHex: String,
     ): Boolean = agentIdHex to groupIdHex in failedStandings
 
-    /** Lets every failed read start again. Finished ones are kept. */
-    fun retryFailed() {
+    /** Reads every standing again that could not be read, whether or not its row is on screen. */
+    suspend fun retryFailed() {
+        val failed = failedStandings
         failedStandings = emptySet()
         attempt++
+        coroutineScope {
+            for ((agentIdHex, groupIdHex) in failed) launch { readStanding(agentIdHex, groupIdHex) }
+        }
     }
 
     /**

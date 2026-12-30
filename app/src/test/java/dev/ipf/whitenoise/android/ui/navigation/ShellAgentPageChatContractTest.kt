@@ -128,11 +128,41 @@ class ShellAgentPageChatContractTest {
     fun aChatOpenedFromTheChatListStaysOpenOnBack() {
         val openChat = { fixture: ReturnFixture, holder: MainShellStateHolder -> shell.openTarget(fixture, holder) }
         withAgentPage(EXPANDED_WIDTH, before = openChat) { chatRow, holder ->
-            Espresso.pressBack()
-            shell.awaitCondition { composed(hasTestTag(AGENT_ROW)) }
+            backLeavesTheAgentsPageAndKeepsTheChat(chatRow, holder)
+        }
+    }
+
+    /** Nor is a chat that a notification opened before Settings. */
+    @Test
+    fun aChatOpenedFromANotificationStaysOpenOnBack() {
+        val openChat = { fixture: ReturnFixture, holder: MainShellStateHolder ->
+            shell.openTarget(fixture, holder)
+            composeRule.runOnIdle {
+                val open = nextNotificationConversationOpenContext(holder.selectedChatOpenContext.value)
+                val route = holder.conversationRoute(checkNotNull(holder.selectedChat.value), open)
+                holder.dispatchShellNav(ShellNavEvent.CommitNotificationRoute(route))
+            }
             shell.settle()
-            assertFalse(composed(chatRow))
-            assertEquals(ConversationTimelineTestIds.GROUP_ID, holder.selectedChat.value?.id)
+        }
+        withAgentPage(EXPANDED_WIDTH, before = openChat) { chatRow, holder ->
+            backLeavesTheAgentsPageAndKeepsTheChat(chatRow, holder)
+        }
+    }
+
+    /** A chat opened from one agent's page is no step after another agent's page. */
+    @Test
+    fun aChatOfAnotherAgentStaysOpenOnBack() {
+        withAgentPage(EXPANDED_WIDTH) { chatRow, holder ->
+            composeRule.onNode(chatRow).performClick()
+            awaitConversation(holder)
+            composeRule.runOnIdle {
+                val pages = listOf(null to null, SettingsDetail.AiAgents to null, SettingsDetail.AgentDetails to OTHER)
+                val next = pages.map { (detail, arg) -> ShellRoute.Settings(detail, arg) }
+                holder.dispatchShellNav(settingsStackChange(next))
+            }
+            shell.awaitCondition { composed(chatRow) }
+            shell.settle()
+            backLeavesTheAgentsPageAndKeepsTheChat(chatRow, holder)
         }
     }
 
@@ -159,6 +189,18 @@ class ShellAgentPageChatContractTest {
             composeRule.onNodeWithTag("global.search.result.$key").assertIsDisplayed()
             assertFalse(composed(chatRow))
         }
+    }
+
+    /** Goes back once, from the agent's page to the list, with the chat still open beside it. */
+    private fun backLeavesTheAgentsPageAndKeepsTheChat(
+        chatRow: SemanticsMatcher,
+        holder: MainShellStateHolder,
+    ) {
+        Espresso.pressBack()
+        shell.awaitCondition { composed(hasTestTag(AGENT_ROW)) }
+        shell.settle()
+        assertFalse(composed(chatRow))
+        assertEquals(ConversationTimelineTestIds.GROUP_ID, holder.selectedChat.value?.id)
     }
 
     /** Goes back twice, from the chat beside the agent's page to that page alone and then to the list. */
@@ -201,7 +243,7 @@ class ShellAgentPageChatContractTest {
             ReturnFixture(
                 timelineScripts = scripts,
                 searchableMessages = listOf(page),
-                otherTargetMembers = listOf(AGENT),
+                otherTargetMembers = listOf(AGENT, OTHER),
             )
         val state = fixture.appState
         state.updateHeaderShortcutsForDevice(listOf(HeaderShortcut.Search))
@@ -210,7 +252,7 @@ class ShellAgentPageChatContractTest {
             .getDeclaredMethod("setPhase", AppPhase::class.java)
             .apply { isAccessible = true }
             .invoke(state, AppPhase.Ready)
-        state.knownAgentAccountsStore.remember(ConversationTimelineTestIds.ACCOUNT_REF, AGENT)
+        state.knownAgentAccountsStore.rememberAll(ConversationTimelineTestIds.ACCOUNT_REF, setOf(AGENT, OTHER))
         shell.withMountedShell(
             width = width,
             fixture = fixture,
@@ -243,6 +285,7 @@ class ShellAgentPageChatContractTest {
         val COMPACT_WIDTH = 660.dp
         val EXPANDED_WIDTH = 661.dp
         val AGENT = "b1".repeat(32)
+        val OTHER = "b2".repeat(32)
         val MESSAGE_ID = "cd".repeat(32)
         val AGENT_ROW = "ai_agents.agent.$AGENT"
         const val CONVERSATION_MESSAGE = "agent page contract only message"
