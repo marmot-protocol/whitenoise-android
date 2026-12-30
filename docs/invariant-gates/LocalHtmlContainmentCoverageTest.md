@@ -31,6 +31,6 @@ number.
 `ui/conversation/media/LocalHtmlView.kt`, `DocumentAttachmentViewer.kt`, `LocalHtmlResponses.kt`
 (`pictureResponse`), `LocalHtmlPolicy.kt` and `LocalHtmlImages.kt` (which pictures a page may show),
 `HtmlPictureDecoder.kt` (`ReencodedPicture`), `HtmlPictureDownload.kt` (named websites),
-`HtmlDocumentState.kt` (nothing fetched before the tap), `ui/conversation/media/MediaFileAccess.kt`
+`HtmlDocumentState.kt` (only allowed websites are fetched), `ui/conversation/media/MediaFileAccess.kt`
 (`readForTextReader`), `HtmlFileAccess.kt` (`readForHtmlReader`) and `media/VerifiedAttachment.kt`
 (`permitsInertReading` grants the read, `permitsPreview` refuses active text for every type)
