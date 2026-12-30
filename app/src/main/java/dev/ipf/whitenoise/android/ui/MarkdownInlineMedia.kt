@@ -156,10 +156,17 @@ internal fun MarkdownTextWithInlineMedia(
     }
 }
 
-/** Avoids leaving empty text rows when line breaks sit next to a standalone image. */
-private fun MarkdownInlineFfi.hasInlineMediaNeighborText(): Boolean =
-    when (this) {
+/** Finds visible text beside images without giving styled whitespace its own row. */
+private fun MarkdownInlineFfi.hasInlineMediaNeighborText(depth: Int = 0): Boolean {
+    if (markdownInlineDepthExceeded(depth)) return false
+    return when (this) {
         is MarkdownInlineFfi.Text -> content.isNotBlank()
+        is MarkdownInlineFfi.Emph -> children.any { it.hasInlineMediaNeighborText(depth + 1) }
+        is MarkdownInlineFfi.Strong -> children.any { it.hasInlineMediaNeighborText(depth + 1) }
+        is MarkdownInlineFfi.Strikethrough -> children.any { it.hasInlineMediaNeighborText(depth + 1) }
+        is MarkdownInlineFfi.Link ->
+            if (children.isEmpty()) dest.isNotBlank() else children.any { it.hasInlineMediaNeighborText(depth + 1) }
         MarkdownInlineFfi.SoftBreak, MarkdownInlineFfi.HardBreak -> false
         else -> true
     }
+}

@@ -18,13 +18,18 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
 import dev.ipf.whitenoise.android.ui.mdAutolink
+import dev.ipf.whitenoise.android.ui.mdBulletList
 import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
 import dev.ipf.whitenoise.android.ui.mdImage
 import dev.ipf.whitenoise.android.ui.mdLink
+import dev.ipf.whitenoise.android.ui.mdListItem
 import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdStrike
 import dev.ipf.whitenoise.android.ui.mdStrong
 import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +70,7 @@ class NostrArticleImagePlacementTest {
             actions[0].performClick()
             composeRule.waitUntil(10_000) { cover in loads }
         } finally {
+            AvatarImageLoader.clear()
             AvatarImageLoader.resetProfileImageFetcherForTests()
         }
     }
@@ -87,6 +93,72 @@ class NostrArticleImagePlacementTest {
         assertTrue(firstText.bottom <= firstImage.top && firstImage.bottom <= secondText.top)
         assertTrue(secondText.bottom <= secondImage.top)
         composeRule.onNodeWithText(url).assertIsDisplayed()
+    }
+
+    /** A space between pictures leaves no row, even inside a style or a labelled link. */
+    @Test
+    fun whitespaceBetweenArticleImagesDoesNotRenderATextRow() {
+        val first = mdImage("https://images.example/first.png")
+        val second = mdImage("https://images.example/second.png")
+        val styled = mdStrong(first, mdEmph(mdStrike(" ")), second)
+        val linked = mdLink("https://example.com/gallery", listOf(first, mdText(" "), second, mdText("Gallery")))
+        renderScreen(
+            articleWithCover("https://images.example/cover.png"),
+            mdDoc(mdParagraph(styled), mdParagraph(linked)),
+        )
+
+        val panes = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image))
+        panes.assertCountEquals(5)
+        listOf(1, 3).forEach { index ->
+            val firstBounds = panes[index].fetchSemanticsNode().boundsInRoot
+            val secondBounds = panes[index + 1].fetchSemanticsNode().boundsInRoot
+            assertEquals(firstBounds.bottom, secondBounds.top, 1f)
+        }
+        composeRule.onNodeWithText("Gallery").assertIsDisplayed()
+    }
+
+    /** Pictures stay inside list items in order, and a collapsed disclosure hides its picture. */
+    @Test
+    fun listAndDisclosureImagesStayWithTheirText() {
+        val list =
+            mdBulletList(
+                mdListItem(
+                    mdParagraph(
+                        mdText("List before"),
+                        mdImage("https://images.example/list.png"),
+                        mdText("List after"),
+                    ),
+                ),
+            )
+        val disclosure =
+            MarkdownBlockFfi.Details(
+                summary = listOf(mdText("More pictures")),
+                open = false,
+                body =
+                    listOf(
+                        mdParagraph(
+                            mdText("Details before"),
+                            mdImage("https://images.example/details.png"),
+                            mdText("Details after"),
+                        ),
+                    ),
+                blankLinesBefore = byteArrayOf(),
+            )
+        renderScreen(articleWithCover("https://images.example/cover.png"), mdDoc(list, disclosure))
+
+        val panes = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image))
+        panes.assertCountEquals(2)
+        val listImage = panes[1].fetchSemanticsNode().boundsInRoot
+        val listBefore = composeRule.onNodeWithText("List before").fetchSemanticsNode().boundsInRoot
+        val listAfter = composeRule.onNodeWithText("List after").fetchSemanticsNode().boundsInRoot
+        assertTrue(listBefore.bottom <= listImage.top && listImage.bottom <= listAfter.top)
+
+        composeRule.onNodeWithText("More pictures").performClick()
+        panes.assertCountEquals(3)
+        val detailsImage = panes[2].fetchSemanticsNode().boundsInRoot
+        val detailsBefore = composeRule.onNodeWithText("Details before").fetchSemanticsNode().boundsInRoot
+        val detailsAfter = composeRule.onNodeWithText("Details after").fetchSemanticsNode().boundsInRoot
+        assertTrue(detailsBefore.bottom <= detailsImage.top && detailsImage.bottom <= detailsAfter.top)
     }
 
     /** A paragraph link keeps its authored label and confirmation around the image. */

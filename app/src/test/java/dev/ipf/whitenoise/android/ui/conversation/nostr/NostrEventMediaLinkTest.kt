@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -83,40 +84,61 @@ class NostrEventMediaLinkTest {
     /** Checks that the note gallery excludes the selected video even when it uses image syntax. */
     @Test
     fun noteMarkdownImageWithVideoMetadataOpensThePlayer() {
-        assertTypedVideoImageOpensPlayer(kind = 1)
-    }
-
-    /** Keeps the article's video link out of both the cover slot and the inline image panes. */
-    @Test
-    fun articleMarkdownImageWithVideoMetadataOpensThePlayer() {
-        assertTypedVideoImageOpensPlayer(kind = 30_023)
-    }
-
-    /** Uses an extensionless typed video with a host-case alias to exercise URL identity. */
-    private fun assertTypedVideoImageOpensPlayer(kind: Int) {
-        val url = "https://cdn.example/opaque-video"
-        val bodyUrl = "https://CDN.example/opaque-video"
-        val label = "Clip"
-        val card =
-            NostrEvent(
-                id = "a".repeat(64),
-                pubkey = "b".repeat(64),
-                createdAt = 1,
-                kind = kind,
-                tags = listOf(listOf("imeta", "url $url", "m video/mp4"), listOf("image", bodyUrl)),
-                content = "![$label]($bodyUrl)",
-                sig = "c".repeat(128),
-            ).toCardModel()
         val opened = mutableListOf<String>()
-        render(mdImage(bodyUrl, label), opened, card)
+        render(mdImage(VIDEO_BODY_URL, VIDEO_LABEL), opened, typedVideoCard(kind = 1))
 
         composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.nostr_event_play_video)).assertIsDisplayed()
-        composeRule.onNodeWithText(label).performTouchInput { click(Offset(10f, center.y)) }
+        composeRule.onNodeWithText(VIDEO_LABEL).performTouchInput { click(Offset(10f, center.y)) }
         composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
         composeRule.onNodeWithText(string(R.string.link_confirm_open)).performClick()
-        composeRule.runOnIdle { assertEquals(listOf("video:$url"), opened) }
+        composeRule.runOnIdle { assertEquals(listOf("video:$VIDEO_URL"), opened) }
     }
+
+    /** Exercises the prepared dialog path so a selected video cannot become an article image pane. */
+    @Test
+    fun preparedArticleKeepsSelectedVideoOutOfCoverAndInlineImages() {
+        val card = typedVideoCard(kind = 30_023)
+        val document =
+            MarkdownDocumentFfi(
+                listOf(MarkdownBlockFfi.Paragraph(listOf(mdImage(VIDEO_BODY_URL, VIDEO_LABEL)))),
+                false,
+                byteArrayOf(),
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NostrEventReaderDialog(
+                    card = card,
+                    authoredReference = null,
+                    authorDisplayName = { "Alex" },
+                    mentionDisplayName = { null },
+                    onNostrProfileTap = {},
+                    parseMarkdown = { document },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(NOSTR_EVENT_READER_LOADING_TAG).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText(string(R.string.nostr_event_play_video)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertDoesNotExist()
+        composeRule.onNodeWithText(VIDEO_LABEL).performTouchInput { click(Offset(10f, center.y)) }
+        composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
+    }
+
+    /** Uses an extensionless typed video with a host-case alias to exercise URL identity. */
+    private fun typedVideoCard(kind: Int) =
+        NostrEvent(
+            id = "a".repeat(64),
+            pubkey = "b".repeat(64),
+            createdAt = 1,
+            kind = kind,
+            tags = listOf(listOf("imeta", "url $VIDEO_URL", "m video/mp4"), listOf("image", VIDEO_BODY_URL)),
+            content = "![$VIDEO_LABEL]($VIDEO_BODY_URL)",
+            sig = "c".repeat(128),
+        ).toCardModel()
 
     private fun string(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
@@ -157,5 +179,11 @@ class NostrEventMediaLinkTest {
                 )
             }
         }
+    }
+
+    private companion object {
+        const val VIDEO_URL = "https://cdn.example/opaque-video"
+        const val VIDEO_BODY_URL = "https://CDN.example/opaque-video"
+        const val VIDEO_LABEL = "Clip"
     }
 }

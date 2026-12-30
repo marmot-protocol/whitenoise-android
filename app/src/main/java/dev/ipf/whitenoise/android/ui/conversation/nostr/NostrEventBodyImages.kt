@@ -91,6 +91,7 @@ private class NostrBodyImageCollector(
     private var placedCover = false
     private var remainingNodes = IMAGE_SCAN_NODE_BUDGET
 
+    /** Collects tagged and body media in order while preserving their first classification. */
     fun collect(
         metadata: List<String>,
         videos: List<String>,
@@ -168,6 +169,7 @@ private class NostrBodyImageCollector(
         }
     }
 
+    /** Scans retained table cells in display order using the shared node budget. */
     private fun table(block: MarkdownBlockFfi.Table) {
         for (cell in block.header.take(MARKDOWN_MAX_TABLE_COLUMNS)) {
             if (!visit()) return
