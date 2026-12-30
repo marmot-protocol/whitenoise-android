@@ -14,7 +14,6 @@ import kotlin.concurrent.thread
 
 private const val PIPE_RETRY_MILLIS = 10L
 private const val REQUEST_POLL_MILLIS = 50L
-private const val NO_CHUNK_ID = -1L
 
 /** Twice the usual size of a Linux pipe, which is about four seconds of audio. */
 private const val PIPE_CAPACITY_BYTES = 128L * 1024
@@ -62,12 +61,13 @@ internal class ConversationDictationCallerAudioStream(
     val contextEdges: ConversationDictationContextEdges? = null,
     /** When true, streams live unsealed PCM directly as it is captured instead of waiting for short chunks. */
     val continuousStreaming: Boolean = false,
+    /** Decides alone whether this request or the queue has the audio. */
+    private val claim: ConversationDictationStreamClaim = ConversationDictationStreamClaim(),
 ) {
     private val writeEnd = pipe.writeEnd
     val providerEnd = pipe.providerEnd
 
     private val feeding = AtomicBoolean(false)
-    private val settled = AtomicBoolean(false)
     private val feedClosed = AtomicBoolean(false)
     private val fullyFed = AtomicBoolean(false)
     private val writtenBytes = AtomicLong(0L)
@@ -86,11 +86,6 @@ internal class ConversationDictationCallerAudioStream(
     private val cancelled = AtomicBoolean(false)
     private val captureFailureReported = AtomicBoolean(false)
     private val pipeFailureReported = AtomicBoolean(false)
-    private val chunk = AtomicReference<ConversationDictationAudioChunk?>(null)
-    private val request = AtomicReference<ConversationDictationAudioRequest?>(null)
-    private val claimLock = Any()
-    private var liveChunkId = NO_CHUNK_ID
-    private var liveFeedToken = NO_CHUNK_ID
 
     private data class FailureIdentity(
         val chunkId: Long,
@@ -152,26 +147,21 @@ internal class ConversationDictationCallerAudioStream(
 
     /** An accepted result covers the entire feed and settles its transcript-span provenance once. */
     fun acknowledge(transcript: String): ConversationDictationAudioSettlement? {
-        if (!fullyFed.get() || !settled.compareAndSet(false, true)) return null
-        val owned = request.getAndSet(null)
-        return if (owned == null) {
-            null
-        } else {
-            chunk.set(null)
-            val accepted = buffer.requests.acknowledge(owned, transcript)
-            if (accepted == null) buffer.retry(owned.chunk.chunkId)
-            capture.streamSettled(this)
-            accepted
-        }
+        if (!fullyFed.get()) return null
+        val held = claim.release() ?: return null
+        val accepted = held.request?.let { buffer.requests.acknowledge(it, transcript) }
+        if (accepted == null) held.request?.let { buffer.retry(it.chunk.chunkId) }
+        capture.streamSettled(this)
+        return accepted
     }
 
-    fun request(): ConversationDictationAudioRequest? = request.get()
+    fun request(): ConversationDictationAudioRequest? = claim.request
 
     /** A failed feeder retains only retry identity after relinquishing its PCM request. */
-    fun requestVersion(): String? = request.get()?.version ?: failureIdentity.get()?.version
+    fun requestVersion(): String? = claim.request?.version ?: failureIdentity.get()?.version
 
     /** Returns capture-side speech evidence for this generation's exact chunk, when claimed. */
-    fun containsSpeech(): Boolean? = chunk.get()?.hasSpeech
+    fun containsSpeech(): Boolean? = claim.request?.chunk?.hasSpeech
 
     /** True only after every byte of this generation's exact chunk was supplied successfully. */
     fun fullyFed(): Boolean = fullyFed.get()
@@ -180,10 +170,10 @@ internal class ConversationDictationCallerAudioStream(
     fun providerReads(): Boolean = writtenBytes.get() > PIPE_CAPACITY_BYTES
 
     /** Returns the stable identity of this generation's exact claimed chunk. */
-    fun chunkId(): Long? = chunk.get()?.chunkId ?: failureIdentity.get()?.chunkId
+    fun chunkId(): Long? = claim.request?.chunk?.chunkId ?: failureIdentity.get()?.chunkId
 
     /** Checks sealed final ownership without acknowledging or changing retained PCM. */
-    fun isFinalChunk(): Boolean = chunk.get()?.let { buffer.isFinalChunk(it.chunkId) } == true
+    fun isFinalChunk(): Boolean = claim.request?.let { buffer.isFinalChunk(it.chunk.chunkId) } == true
 
     /** Returns this generation’s chunk to the front of the queue without duplicating its byte accounting. */
     fun retry(): Boolean = settle(requeue = true)
@@ -193,17 +183,15 @@ internal class ConversationDictationCallerAudioStream(
 
     /** Requeues the rejected new input with its immediately preceding recognized PCM. */
     fun retryWithContext(): Boolean {
-        val owned = request.get()
+        val owned = claim.request
         val requireContiguous = contextEdges != null
         return if (owned == null ||
             !buffer.requests.canRetryWithContext(owned, requireContiguous) ||
-            !settled.compareAndSet(false, true)
+            claim.release() == null
         ) {
             false
         } else {
             val requeued = buffer.requests.retryWithContext(owned, requireContiguous)
-            request.set(null)
-            chunk.set(null)
             capture.streamSettled(this)
             requeued
         }
@@ -228,54 +216,34 @@ internal class ConversationDictationCallerAudioStream(
         if (!cancelled.get() && reported.compareAndSet(false, true)) onFailure(failure)
     }
 
-    /** Claims the next complete request and records it at once, so that a full heap cannot separate the two. */
+    /** Takes the next complete request out of the queue, or puts it back when this stream has ended meanwhile. */
     private fun claimRequest(): ConversationDictationAudioRequest? {
         if (!providerReady.get()) return null
-        return buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0)?.also {
-            request.set(it)
-            chunk.set(it.chunk)
-        }
+        val next = buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0) ?: return null
+        if (claim.take(next)) return next
+        buffer.retry(next.chunk.chunkId)
+        return null
     }
 
     private fun claimLiveFeed(): ConversationDictationLiveFeedHandle? {
         val handle = buffer.claimLiveFeed() ?: return null
-        val kept =
-            synchronized(claimLock) {
-                if (cancelled.get() || settled.get() || providerTerminal.get() != null) {
-                    false
-                } else {
-                    liveChunkId = handle.chunkId
-                    liveFeedToken = handle.feedToken
-                    true
-                }
-            }
-        if (!kept) buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = true)
-        return handle.takeIf { kept }
+        if (feedOpen() && claim.takeLive(handle)) return handle
+        buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = true)
+        return null
     }
 
     private fun promoteSealedLive(
         sealed: ConversationDictationAudioRequest,
         feedToken: Long,
     ): Boolean {
-        val promoted =
-            synchronized(claimLock) {
-                if (settled.get()) {
-                    false
-                } else {
-                    request.set(sealed)
-                    chunk.set(sealed.chunk)
-                    liveChunkId = NO_CHUNK_ID
-                    liveFeedToken = NO_CHUNK_ID
-                    true
-                }
-            }
+        val promoted = claim.take(sealed)
         if (promoted) buffer.adoptSealedLiveFeed(sealed.chunk.chunkId, feedToken)
         return promoted
     }
 
     private fun canClaimLiveFeed(): Boolean = providerReady.get() && continuousStreaming && contextEdges == null
 
-    /** Waits for audio. A complete request is then in [request], and a segment that still records is returned. */
+    /** Waits for audio. A complete request is then in [claim], and a segment that still records is returned. */
     private fun awaitNextFeed(): ConversationDictationLiveFeedHandle? {
         var liveHandle: ConversationDictationLiveFeedHandle? = null
         while (feedOpen() && liveHandle == null && claimRequest() == null) {
@@ -290,11 +258,11 @@ internal class ConversationDictationCallerAudioStream(
     private fun feed() {
         try {
             val liveHandle = awaitNextFeed()
-            val owned = request.get()
+            val owned = claim.request
             when {
                 liveHandle != null -> writeLiveFeed(liveHandle)
                 owned == null -> logUnclaimedProviderResult()
-                else -> writeClaimedChunk(owned)
+                else -> writeChunk(owned)
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -318,14 +286,6 @@ internal class ConversationDictationCallerAudioStream(
             conversationDictationDiagnostic(
                 "event=caller_audio_feed_ended reason=provider_result claimed=false",
             )
-        }
-    }
-
-    private fun writeClaimedChunk(owned: ConversationDictationAudioRequest) {
-        if (cancelled.get() || settled.get()) {
-            if (chunk.compareAndSet(owned.chunk, null)) buffer.retry(owned.chunk.chunkId)
-        } else {
-            writeChunk(owned)
         }
     }
 
@@ -468,13 +428,11 @@ internal class ConversationDictationCallerAudioStream(
         conversationDictationDiagnostic(
             "event=caller_audio_feed_failed type=$failureType action=requeue",
         )
-        val activeRequest = request.get()
-        val activeLiveId = synchronized(claimLock) { liveChunkId }
-        if (activeRequest != null) {
-            failureIdentity.set(FailureIdentity(activeRequest.chunk.chunkId, activeRequest.version))
-        } else if (activeLiveId != NO_CHUNK_ID) {
-            failureIdentity.set(FailureIdentity(activeLiveId, "$activeLiveId:live:0"))
-        }
+        val live = claim.live
+        val identity =
+            claim.request?.let { FailureIdentity(it.chunk.chunkId, it.version) }
+                ?: live?.let { FailureIdentity(it.chunkId, "${it.chunkId}:live:0") }
+        if (identity != null) failureIdentity.set(identity)
         settle(requeue = true) { reportBrokenFeed(failure) }
     }
 
@@ -547,13 +505,13 @@ internal class ConversationDictationCallerAudioStream(
 
     /** Lets a genuine empty result reach the final-tail policy while capture is sealing. */
     private fun retainSilentTerminalClaim(): Boolean {
-        val silentFinishingClaim = capture.isFinishing() && chunk.get()?.hasSpeech == false
-        val active = !cancelled.get() && !settled.get()
+        val silentFinishingClaim = capture.isFinishing() && containsSpeech() == false
+        val active = !cancelled.get() && !claim.released
         return providerTerminal.get() == ProviderTerminal.EmptyRecognition && silentFinishingClaim && active
     }
 
     /** True while no cancellation, settlement or provider terminal has ended this feed. */
-    private fun feedOpen() = !cancelled.get() && !settled.get() && providerTerminal.get() == null
+    private fun feedOpen() = !cancelled.get() && !claim.released && providerTerminal.get() == null
 
     /** Releases the active-stream lease exactly once, even before a chunk has been acquired. */
     private fun settle(
@@ -561,24 +519,15 @@ internal class ConversationDictationCallerAudioStream(
         coalesceFollowingAudio: Boolean = false,
         onSettled: () -> Unit = {},
     ): Boolean {
-        val owned: ConversationDictationAudioChunk?
-        val liveId: Long
-        val feedToken: Long
-        synchronized(claimLock) {
-            if (!settled.compareAndSet(false, true)) return false
-            owned = chunk.getAndSet(null)
-            liveId = liveChunkId
-            feedToken = liveFeedToken
-            liveChunkId = NO_CHUNK_ID
-            liveFeedToken = NO_CHUNK_ID
-            request.set(null)
-        }
+        val held = claim.release() ?: return false
+        val owned = held.request?.chunk
+        val live = held.live
         val changed =
             when {
                 owned != null && requeue && coalesceFollowingAudio -> buffer.retryWithFollowingAudio(owned.chunkId)
                 owned != null && requeue -> buffer.retry(owned.chunkId)
                 owned != null -> buffer.acknowledge(owned.chunkId)
-                liveId != NO_CHUNK_ID -> buffer.releaseLiveFeed(liveId, feedToken, requeue)
+                live != null -> buffer.releaseLiveFeed(live.chunkId, live.feedToken, requeue)
                 else -> false
             }
         capture.streamSettled(this)
