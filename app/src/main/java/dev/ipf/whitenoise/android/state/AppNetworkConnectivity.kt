@@ -62,17 +62,16 @@ internal class AppNetworkConnectivity(
         )
 
     /**
-     * Every [MediaAutoDownloadNetwork] the active connection currently matches.
-     * A single connection can match several at once (e.g. cellular that is both
-     * roaming and metered). An empty set (no/unknown connection) makes the
-     * decision conservatively fall to "do not auto-download".
+     * All [MediaAutoDownloadNetwork] conditions the active route matches, such as metered and roaming.
+     * An empty snapshot disables automatic downloads when connectivity is missing or unknown.
      *
-     * Reads the snapshot maintained by [registerActiveNetworkListener]: the
-     * gate runs during bubble composition, and querying ConnectivityManager
-     * inline (getSystemService/activeNetwork/getNetworkCapabilities) is three
-     * synchronous binder IPCs per call (#984).
+     * [registerActiveNetworkListener] maintains this snapshot so bubble composition avoids
+     * three synchronous ConnectivityManager calls per read (#984).
      */
     internal fun activeNetworkTypes(): Set<MediaAutoDownloadNetwork> = activeNetworkTypesSnapshot
+
+    /** Permission for the current uninterrupted run of validated unmetered connectivity. */
+    internal fun unmeteredAttachmentRoute(): UnmeteredAttachmentRoute? = defaultCapabilities.unmeteredAttachmentRoute
 
     /** Callback-maintained Battery Saver and metered Data Saver state; no binder IPC on the caller's thread. */
     internal fun isSystemSaverRestrictingAutomaticDownloads(): Boolean = systemSaverRestrictedSnapshot

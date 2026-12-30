@@ -82,6 +82,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
  * precedes acquisition, never a retained read.
  * The request's Cancel ticket is taken before the cache probes, so a Cancel made while they run also refuses
  * every native admission and shared owner the request would use.
+ * [allowNativeDemand] is checked at the engine boundary for scoped callers whose shared owner can outlive them.
  */
 @Suppress(
     "UnusedParameter",
@@ -102,6 +103,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     },
     onCacheMiss: suspend () -> Unit = {},
     requireVerification: Boolean = false,
+    allowNativeDemand: (() -> Boolean)? = null,
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
     val nativeBodyUnreadable = AtomicBoolean(false)
@@ -109,7 +111,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
     val bodyToken = AttachmentBodyFence.capture(request.accountRef)
     val ticket = attachmentUserActions.ticket()
-    promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
+    if (allowNativeDemand == null) promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
     return diagnostics.recordAttachmentFetchOutcome {
         resolveAttachmentPlaintext(
             loadMemory = {
@@ -147,6 +149,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     ticket = ticket,
                     automaticNetworkHold = automaticNetworkHold,
                     onCacheMiss = onCacheMiss,
+                    allowNativeDemand = allowNativeDemand,
                     redownloadUnreadableNative = nativeBodyUnreadable.get(),
                 )
             },
@@ -192,6 +195,7 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
     ticket: Long,
     automaticNetworkHold: () -> AutomaticAttachmentHold?,
     onCacheMiss: suspend () -> Unit,
+    allowNativeDemand: (() -> Boolean)?,
     redownloadUnreadableNative: Boolean = false,
 ): AttachmentPlaintext {
     val tappedDuringProbe = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
@@ -223,6 +227,7 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
             diagnostics = diagnostics,
             openNative = openNative,
             ticket = ticket,
+            allowNativeDemand = allowNativeDemand,
             redownloadUnreadableNative = redownloadUnreadableNative,
         )
     }
@@ -270,7 +275,7 @@ private fun WhiteNoiseAppState.promoteQueuedAttachmentAcquisition(
 ) {
     if (
         priority == AttachmentDownloadPriority.Interactive &&
-        demandIntent != AttachmentDemandIntent.Observe &&
+        demandIntent.isIndividualAction &&
         hasActiveAttachmentAcquisition(cacheKey)
     ) {
         downloads.promoteAdmittedAttachmentAcquisition(cacheKey) { attachmentUserActions.admissible(cacheKey, ticket) }
@@ -328,6 +333,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
     ticket: Long,
+    allowNativeDemand: (() -> Boolean)?,
     redownloadUnreadableNative: Boolean = false,
 ): AttachmentPlaintext {
     // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
@@ -337,10 +343,15 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     val acquiredNative = AtomicBoolean(false)
     var onOwnerFailed: () -> Unit = {}
     val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
-        val foreground = isForegroundAutomatic(asked, demandIntent)
-        val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
         val owner =
-            downloads.memoizedAttachmentAcquisition(cacheKey, request, asked, foreground, admissible) {
+            downloads.memoizedAttachmentAcquisition(
+                cacheKey,
+                request,
+                asked,
+                foreground = isForegroundAutomatic(asked, demandIntent),
+                admissible = { attachmentUserActions.admissible(cacheKey, ticket) },
+                skipWhenOwned = demandIntent == AttachmentDemandIntent.BatchJoin,
+            ) {
                 val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
                 val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
                 if (redownloadUnreadableNative || !hasNativeAttachment(qualifiedRequest)) {
@@ -352,6 +363,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
                         diagnostics,
                         ticket,
                         redownloadUnreadableNative = redownloadUnreadableNative,
+                        allowNativeDemand = allowNativeDemand,
                     ) {
                         downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
                     }
@@ -371,6 +383,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
             onOwnerFailed = markOwnerFailed
             acquireOrRecoverByTap(
                 tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
+                demandIntent = demandIntent,
             ) { recovering ->
                 if (recovering) acquiring = AttachmentDownloadPriority.Interactive
                 acquire(acquiring)
@@ -396,10 +409,9 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     demandIntent: AttachmentDemandIntent,
     ticket: Long,
 ) {
+    if (priority != AttachmentDownloadPriority.Interactive || !demandIntent.isIndividualAction) return
     val owner = downloads.inFlightAttachmentAcquisitions.owner(cacheKey)
-    val automaticOwner = downloads.inFlightAttachmentAcquisitions.isAutomatic(cacheKey)
-    val promotes = priority == AttachmentDownloadPriority.Interactive && demandIntent != AttachmentDemandIntent.Observe
-    if (!promotes || owner == null || !automaticOwner) return
+    if (owner == null || !downloads.inFlightAttachmentAcquisitions.isAutomatic(cacheKey)) return
     val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
     val admitted = downloads.promoteAdmittedAttachmentAcquisition(cacheKey, admissible)
     // A registered owner can still be waiting behind the bounded host gate. Promotion moves it to the front and marks

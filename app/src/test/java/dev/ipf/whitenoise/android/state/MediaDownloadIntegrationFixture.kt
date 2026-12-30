@@ -609,7 +609,10 @@ internal class MediaDownloadIntegrationFixture(
     ) {
         val existing = jobs[key]
         if (existing != null && !explicit) return
-        if (existing != null && !existing.result.isCancelled && existing.failure == null) return
+        if (existing != null && !existing.result.isCancelled && existing.failure == null) {
+            if (!existing.paused || existing.heldState != AttachmentTransferStateFfi.STORAGE_BLOCKED) return
+            existing.result.cancel()
+        }
         val target = args[2] as AttachmentLocalTargetFfi
         val index =
             target.messageIdHex

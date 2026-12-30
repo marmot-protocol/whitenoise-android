@@ -1772,6 +1772,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedLibraryViewer.kt",
+      "symbol": "SharedLibraryViewer",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-shared-viewer",
+          "selector": {
+            "text": "Fixture shared gallery.png"
+          },
+          "scope": "The shared gallery viewer presents the selected tile with locally seeded image bytes. Back clears its selection.",
+          "entry_assertion": {
+            "text": "Fixture shared gallery.png"
+          },
+          "opened_by": {
+            "text": "Open fixture gallery attachment"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt",
       "symbol": "TextAttachmentFilenameDialog",
       "bindings": [

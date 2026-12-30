@@ -1797,6 +1797,9 @@
     <string name="shared_media">Jaettu media</string>
     <string name="shared_media_tab_images">Kuvat</string>
     <string name="shared_media_tab_videos">Videot</string>
+    <string name="shared_video_download_all">Lataa kaikki</string>
+    <string name="shared_video_download_unmetered">Vaatii rajoittamattoman yhteyden</string>
+    <string name="shared_video_download_none">Ei ladattavia videoita</string>
     <string name="shared_media_tab_voice">Ääni</string>
     <string name="shared_media_empty_voice">Ei vielä ääniviestejä</string>
     <string name="shared_media_empty_files">Ei vielä tiedostoja</string>

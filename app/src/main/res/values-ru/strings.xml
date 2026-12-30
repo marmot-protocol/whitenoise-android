@@ -1679,6 +1679,9 @@
     <string name="shared_media">Общие медиафайлы</string>
     <string name="shared_media_tab_images">Изображения</string>
     <string name="shared_media_tab_videos">Видео</string>
+    <string name="shared_video_download_all">Скачать все</string>
+    <string name="shared_video_download_unmetered">Требуется безлимитное подключение</string>
+    <string name="shared_video_download_none">Нет видео для скачивания</string>
     <string name="shared_media_tab_voice">Голос</string>
     <string name="shared_media_empty_voice">Пока нет голосовых сообщений</string>
     <string name="shared_media_empty_files">Пока нет файлов</string>

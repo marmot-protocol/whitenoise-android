@@ -30,6 +30,7 @@ import kotlinx.coroutines.CompletableDeferred
 internal fun MaestroNativePresentation(fixture: MaestroPresentationFixture) {
     when {
         fixture.scenario.startsWith("extra-native-viewer-") -> MaestroNativeViewerPresentation(fixture)
+        fixture.scenario == "extra-native-shared-viewer" -> MaestroSharedLibraryViewerPresentation(fixture)
         fixture.scenario == "extra-native-library-menu" -> MaestroLibraryPresentation(fixture)
         fixture.scenario == "extra-native-agent-activity" -> MaestroAgentActivityPresentation(fixture)
         fixture.scenario == "extra-native-pending-invite-menu" -> PendingInviteMenuPresentation(fixture)
