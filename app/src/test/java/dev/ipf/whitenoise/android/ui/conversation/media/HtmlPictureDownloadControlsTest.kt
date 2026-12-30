@@ -64,6 +64,7 @@ class HtmlPictureDownloadControlsTest {
     private var current by mutableStateOf(true)
     private var locked by mutableStateOf(false)
     private var shown by mutableStateOf(true)
+    private var failing = false
     private val owner =
         object : LifecycleOwner {
             override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
@@ -219,6 +220,32 @@ class HtmlPictureDownloadControlsTest {
         awaitRequest()
     }
 
+    /** The notice above the bar and the line about a failed download do not push the button out either. */
+    @Test
+    @Config(qualifiers = "w400dp-h240dp-land")
+    fun theButtonStaysInViewBelowEveryNotice() {
+        RuntimeEnvironment.setFontScale(2f)
+        failing = true
+        show(
+            "pictures-from-the-garden-club.example",
+            before =
+                "<link rel=stylesheet href='https://a.example/s'>" +
+                    "<p style='background:url(data:image/png;base64,AAAA)'>x</p>",
+        )
+        val notice =
+            listOf(R.string.document_html_omitted_pictures, R.string.document_html_omitted_styles)
+                .joinToString(" ", transform = context::getString)
+        compose.onNodeWithText(notice).assertIsDisplayed()
+        compose.onNodeWithText(download).performTouchInput { click(center) }
+        val failure = context.getString(R.string.document_pictures_failed)
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            compose.onAllNodesWithText(failure, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val button = compose.onNodeWithText(download).assertIsDisplayed().assertIsEnabled()
+        assertEquals("nothing is cut off", button.getUnclippedBoundsInRoot(), button.getBoundsInRoot())
+    }
+
     /** Where the text [words] sits on the screen. */
     private fun boundsOf(words: String) =
         compose
@@ -263,10 +290,11 @@ class HtmlPictureDownloadControlsTest {
             requested.isNotEmpty()
         }
 
-    /** Shows the reader body with one linked picture from each of [websites]. */
+    /** Shows the reader body with one linked picture from each of [websites] after the HTML in [before]. */
     private fun show(
         vararg websites: String,
         dark: Boolean = true,
+        before: String = "",
     ) {
         val actions = TextAttachmentNativeActions(sourceIsCurrent = { current }, shareSource = null, saveSource = null)
         val state =
@@ -278,6 +306,7 @@ class HtmlPictureDownloadControlsTest {
                 sourcePicture = { "" },
                 fetch = { request ->
                     requested += request.url
+                    if (failing) return@HtmlDocumentState null
                     try {
                         awaitCancellation()
                     } catch (cancellation: CancellationException) {
@@ -286,7 +315,8 @@ class HtmlPictureDownloadControlsTest {
                     }
                 },
             )
-        val html = websites.withIndex().joinToString("") { (index, name) -> "<img src='https://$name/$index'>" }
+        val linked = websites.withIndex().joinToString("") { (index, name) -> "<img src='https://$name/$index'>" }
+        val html = before + linked
         val session = HtmlReaderSession(state)
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
