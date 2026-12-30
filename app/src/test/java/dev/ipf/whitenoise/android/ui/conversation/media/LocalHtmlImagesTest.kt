@@ -164,11 +164,11 @@ class LocalHtmlImagesTest {
     /** Links cannot nest, so the button stands in front and the sender's link keeps its place and words. */
     @Test fun aWaitingPictureInsideALinkLeavesTheLinkUsable() =
         runTest {
-            val doc = page("<a href='https://b.example/'><img src='https://a.example/x' alt=Roses> and more</a>")
+            val doc = page("<a href='https://b.example/'>See<img src='https://a.example/x' alt=Roses>now</a>")
             val body = Jsoup.parse(doc.withPictures(emptyMap(), setOf("w0"), emptySet(), labels).html).body()
             val (button, link) = body.select("a")
             assertEquals("Download, Roses", button.attr("aria-label"))
-            assertEquals("Roses and more", link.text())
+            assertEquals("See Roses now", link.text())
             assertEquals("https://b.example/", doc.destination(link.attr("href")))
         }
 

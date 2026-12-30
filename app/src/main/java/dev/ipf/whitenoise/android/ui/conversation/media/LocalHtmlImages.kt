@@ -150,13 +150,15 @@ internal fun LocalHtmlDocument.withPictures(
                     name in pictures -> Unit
                     name in waiting && name in tried -> image.becomeButton(HtmlPictureIcon.Retry, labels.retry, alt)
                     name in waiting -> image.becomeButton(HtmlPictureIcon.Download, labels.download, alt)
-                    // Spaces, so the words of two neighbours stay apart.
-                    else -> image.replaceWith(TextNode(" $alt "))
+                    else -> image.replaceWith(alone(alt))
                 }
             }
         }
     return copy(html = html, pictures = pictures.mapKeys { (name, _) -> "$origin/$name" })
 }
+
+/** The description [alt] as text. The spaces keep it apart from the words beside the picture. */
+private fun alone(alt: String) = TextNode(" $alt ")
 
 /** Puts a button in the place of this image. Links cannot nest, so inside one it goes in front and leaves the words. */
 private fun Element.becomeButton(
@@ -170,7 +172,7 @@ private fun Element.becomeButton(
     reservedSpace(attr("width"), attr("height"))?.let { button.attr("style", it) }
     if (link == null) return replaceWith(button)
     link.before(button)
-    replaceWith(TextNode(alt))
+    replaceWith(alone(alt))
 }
 
 /**
