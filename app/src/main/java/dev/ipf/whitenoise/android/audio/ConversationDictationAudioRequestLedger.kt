@@ -39,20 +39,23 @@ internal class ConversationDictationAudioRequestLedger(
     /** Registers a live-streamed segment once capture seals it into inFlight. */
     fun attachLiveChunk(chunk: ConversationDictationAudioChunk): ConversationDictationAudioRequest =
         synchronized(buffer) {
-            contextChunkId = null
-            ConversationDictationAudioRequest(chunk).also { activeRequest = it }
+            ConversationDictationAudioRequest(chunk).also {
+                contextChunkId = null
+                activeRequest = it
+            }
         }
 
     /** Claims one new chunk with its exact optional replay span once [followingBytes] of successor audio exist. */
     fun pollRequest(followingBytes: Int = 0): ConversationDictationAudioRequest? =
         synchronized(buffer) {
-            val chunk = buffer.poll(followingBytes) ?: return@synchronized null
+            val chunk = buffer.peekNext(followingBytes) ?: return@synchronized null
             val previous =
                 anchor?.takeIf {
                     contextChunkId == chunk.chunkId && (followingBytes == 0 || it.continuesAt(chunk.firstSample))
                 }
             if (previous == null) contextChunkId = null
             ConversationDictationAudioRequest(chunk, previous?.parts.orEmpty(), previous?.spanId).also {
+                buffer.claimNext(chunk)
                 activeRequest = it
             }
         }
