@@ -8,7 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.onboarding.setup.DirectoryDraft
 
-/** A submitted first-run choice seeds Retry. Keep unsent edits through recreation without restoring an older default. */
+/** Seed Retry from the pending tap and preserve unsent edits when Android recreates the screen. */
 @Composable
 internal fun rememberDirectoryDraft(
     appState: WhiteNoiseAppState,
