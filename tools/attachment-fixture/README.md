@@ -560,7 +560,9 @@ Require 20 consecutive idle seconds between closing and reopening so delayed set
 subscriptions can settle. Abort after a minute if the fixture stays busy. A failed budget check still writes the counts with `passed`
 set to false. Never use a failed report as a reference.
 
-The report counts HEAD and GET separately. A warm reopen must make neither request.
+The media server counts HEAD and GET separately. A warm reopen must make neither request to that server.
+The relay counts WebSocket payload bytes after the upgrade. It excludes the HTTP handshake,
+NIP-11 requests and frame headers. A passing run does not establish zero HTTP traffic across the app.
 The report records the installed APK digests and checks the embedded MDK revision
 against the pin. It separates HTTP ciphertext body bytes, application WebSocket payload
 bytes at the relay, and whole-UID Android counters. These overlap and must never be added.
@@ -569,4 +571,4 @@ the actual open and close. The host uses app-private files to avoid control traf
 
 Use `--require-uid` on a lane that accounts for the fixture route. A zero, unsupported,
 reset or mismatched cold counter cannot qualify this lane. On other lanes the report
-marks unavailable UID measurements explicitly. The warm HTTP and relay gates still apply.
+marks unavailable UID measurements explicitly. The warm media-server and relay payload checks still apply.

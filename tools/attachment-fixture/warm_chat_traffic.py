@@ -123,7 +123,7 @@ def provenance(shell):
             raise ValueError("bad installed APK digest")
         hashes[package] = value
     files = [Path(__file__).with_name(name) for name in
-             ("warm_chat_traffic.py", "fixture_server.py", "fixture_relay.py", "fixture_services.py")]
+             ("warm_chat_traffic.py", "fixture_server.py", "fixture_relay.py", "fixture_services.py", "invite_setup.py")]
     files.append(REPO / "app/src/androidTest/java/dev/ipf/whitenoise/android/media/WarmChatTrafficTest.kt")
     return {"apk_sha256": hashes, "mdk_sha": values["mdk-sha"], "artifact_sha256": values["artifact-sha256"],
             "fixture_sha256": {file.name: digest(file) for file in files},

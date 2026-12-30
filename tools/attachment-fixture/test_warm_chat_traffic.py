@@ -1,12 +1,13 @@
 """Evidence validation for host-controlled receiver traffic measurements."""
 
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from warm_chat_traffic import await_quiet, require_isolation, save_report, uid_delta, verify, window
+from warm_chat_traffic import await_quiet, provenance, require_isolation, save_report, uid_delta, verify, window
 
 
 def sample():
@@ -20,6 +21,13 @@ def sample():
 
 class WarmTrafficTest(unittest.TestCase):
     """The HTTP, WebSocket and UID layers must never substitute for each other."""
+
+    @patch("warm_chat_traffic.subprocess.check_output", return_value="fixture-revision")
+    def test_provenance_covers_the_invite_filter(self, _checkout):
+        """Changing the setup exclusion filter must invalidate the recorded fixture identity."""
+        shell = Mock(side_effect=["package:/data/a.apk", "a" * 64, "package:/data/b.apk", "b" * 64])
+        expected = hashlib.sha256(Path(__file__).with_name("invite_setup.py").read_bytes()).hexdigest()
+        self.assertEqual(expected, provenance(shell)["fixture_sha256"]["invite_setup.py"])
 
     @patch("warm_chat_traffic.time.sleep")
     def test_wait_for_quiet_is_bounded(self, sleep):
