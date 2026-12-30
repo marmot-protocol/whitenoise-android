@@ -288,9 +288,13 @@ open class ConversationDictationControllerHarness {
         /** How many times the controller stopped a cue it had started. */
         var listeningCueStops = 0
 
+        /** When listening began, by the newest cue request, which the cue's start deadline counts from. */
+        var listeningCueAtElapsedMillis: Long? = null
+
         /** Counts the cue request and hands back a stop that is counted too. */
-        override fun playListeningCue(): (() -> Unit)? {
+        override fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? {
             listeningCues += 1
+            listeningCueAtElapsedMillis = listeningAtElapsedMillis
             return { listeningCueStops += 1 }
         }
 

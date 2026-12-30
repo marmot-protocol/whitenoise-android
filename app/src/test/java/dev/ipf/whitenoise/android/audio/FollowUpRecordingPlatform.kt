@@ -29,7 +29,7 @@ internal class FollowUpRecordingPlatform(
     override fun followUpCaptureSupported() = true
 
     /** Counts the cue request and hands back a stop that does nothing. */
-    override fun playListeningCue(): (() -> Unit)? {
+    override fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? {
         listeningCues += 1
         return {}
     }

@@ -5,6 +5,7 @@ import android.app.AppOpsManager
 import android.app.Application
 import android.media.AudioManager
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -146,10 +147,10 @@ class ConversationDictationMicrophoneAccessTest {
         audio.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
 
         setMode(AppOpsManager.MODE_IGNORED)
-        val blocked = platform.playListeningCue()
+        val blocked = platform.playListeningCue(SystemClock.elapsedRealtime())
         blocked?.invoke()
         setMode(AppOpsManager.MODE_ALLOWED)
-        val open = platform.playListeningCue()
+        val open = platform.playListeningCue(SystemClock.elapsedRealtime())
         open?.invoke()
 
         assertNull(blocked)

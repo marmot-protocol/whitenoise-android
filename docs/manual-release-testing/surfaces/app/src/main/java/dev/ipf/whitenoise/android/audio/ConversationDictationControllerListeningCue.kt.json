@@ -22,7 +22,7 @@
       {
         "surface": "A request that only finishes recorded audio plays no start cue",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
-        "anchor": "playListeningCue(sessionId, microphoneOpened = !finishRequested)",
+        "anchor": "playListeningCue(sessionId, microphoneOpened = !finishRequested,",
         "test_ids": [
           "DIC-042"
         ]

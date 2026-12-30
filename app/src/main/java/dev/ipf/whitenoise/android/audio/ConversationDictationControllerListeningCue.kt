@@ -17,11 +17,13 @@ internal fun ConversationDictationController.enterListening(
             target = target,
             startedAtElapsedMillis = readyAtElapsedMillis,
         )
-    playListeningCue(sessionId, microphoneOpened = !finishRequested)
+    playListeningCue(sessionId, microphoneOpened = !finishRequested, listeningAtElapsedMillis = readyAtElapsedMillis)
 }
 
 /**
  * Plays the start cue once per dictation session, when its microphone has opened.
+ *
+ * [listeningAtElapsedMillis] is when the microphone opened. The cue's start deadline counts from it.
  *
  * A session keeps its id through every restart of the speech service, and a recording that waited keeps it when
  * its turn comes, so only the first call of a session can sound. The cue is stopped when that session gives the
@@ -35,11 +37,17 @@ internal fun ConversationDictationController.enterListening(
 internal fun ConversationDictationController.playListeningCue(
     sessionId: Long,
     microphoneOpened: Boolean = true,
+    listeningAtElapsedMillis: Long = elapsedRealtime(),
 ) {
     if (!microphone.claimListeningCue(sessionId)) return
     if (microphoneOpened) microphone.listening(sessionId)
     val held = startedByHold(sessionId)
-    val stop = if (microphoneOpened && !held) runCatching { platform.playListeningCue() }.getOrNull() else null
+    val stop =
+        if (microphoneOpened && !held) {
+            runCatching { platform.playListeningCue(listeningAtElapsedMillis) }.getOrNull()
+        } else {
+            null
+        }
     microphone.listeningCueStarted(stop)
     conversationDictationDiagnostic(
         "event=listening_cue played=${stop != null} microphone_opened=$microphoneOpened held=$held",

@@ -139,6 +139,46 @@ class AndroidMicrophoneStartCueTest {
         assertTrue("a cue past its bound never sounds", sounded.isEmpty())
     }
 
+    /**
+     * One deadline runs from the moment listening began through the platform's microphone-access check to the final
+     * start. A check that uses it up drops the cue: nothing sounds and the capture keeps every sample.
+     */
+    @Test
+    fun slowMicrophoneAccessCheckDropsTheCueAndSilencesNothing() {
+        val listeningAt = now
+
+        val stop =
+            startListeningCue(
+                listeningAtElapsedMillis = listeningAt,
+                access = {
+                    now += AndroidMicrophoneStartCue.START_BOUND_MILLIS + 1L
+                    ConversationDictationMicrophoneAccess.Granted
+                },
+                cue = cue,
+            )
+        while (queued.isNotEmpty()) queued.removeFirst().run()
+
+        assertTrue("a cue past the deadline from listening never sounds", sounded.isEmpty())
+        assertEquals("and capture keeps its samples", 0, silencedOfAReadEndingAt(now))
+        assertEquals(0, silencedOfAReadEndingAt(now + 200L))
+        stop?.invoke()
+    }
+
+    /** A microphone-access check within the deadline from listening leaves the cue to play. */
+    @Test
+    fun quickMicrophoneAccessCheckLetsTheCuePlay() {
+        val stop =
+            startListeningCue(
+                listeningAtElapsedMillis = now,
+                access = { ConversationDictationMicrophoneAccess.Granted },
+                cue = cue,
+            )
+        queued.removeFirst().run()
+
+        assertNotNull(stop)
+        assertEquals(1, sounded.size)
+    }
+
     /** A cue that starts exactly at the bound still plays. */
     @Test
     fun cueAtTheBoundStillPlays() {

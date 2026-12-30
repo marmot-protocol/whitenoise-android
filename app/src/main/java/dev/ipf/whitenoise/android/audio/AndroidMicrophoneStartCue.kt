@@ -171,12 +171,17 @@ internal class AndroidMicrophoneStartCue(
      *
      * Dictation that records for itself goes on capturing, so its samples are silenced from the moment the tone
      * is started until the cue is over. A cue that is dropped before that silences nothing.
+     *
+     * [startByMillis] is the last moment the tone may start. It is read before any check here, so slow checks drop
+     * the cue instead of extending its window. A caller that knows when listening began passes that deadline.
      */
-    fun start(): (() -> Unit)? {
-        // The bound counts from the request, so slow admission checks drop the cue instead of extending its window.
-        val startBy = elapsedRealtime() + START_BOUND_MILLIS
+    fun start(startByMillis: Long = elapsedRealtime() + START_BOUND_MILLIS): (() -> Unit)? {
+        if (elapsedRealtime() > startByMillis) {
+            logDropped()
+            return null
+        }
         if (!claim()) return null
-        val run = MicrophoneStartCueRun(startBy, elapsedRealtime) { window.open(elapsedRealtime()) }
+        val run = MicrophoneStartCueRun(startByMillis, elapsedRealtime) { window.open(elapsedRealtime()) }
         val queued =
             runCatching {
                 background.execute {
@@ -378,3 +383,21 @@ internal val AudioAttributes.isScreenReaderSpeech: Boolean
     get() =
         usage == AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY &&
             contentType != AudioAttributes.CONTENT_TYPE_SONIFICATION
+
+/**
+ * Starts [cue] for listening that began at [listeningAtElapsedMillis], if [access] grants the microphone.
+ *
+ * The cue's start deadline counts from that moment, so time spent on the access check, the cue's admission and
+ * the track's startup all come out of the same 250 ms, and a cue that cannot start inside it neither sounds nor
+ * silences the capture.
+ */
+internal fun startListeningCue(
+    listeningAtElapsedMillis: Long,
+    access: () -> ConversationDictationMicrophoneAccess,
+    cue: AndroidMicrophoneStartCue,
+): (() -> Unit)? {
+    // One deadline from listening readiness covers this check, the cue's admission and its final start.
+    val startBy = listeningAtElapsedMillis + AndroidMicrophoneStartCue.START_BOUND_MILLIS
+    if (access() != ConversationDictationMicrophoneAccess.Granted) return null
+    return cue.start(startBy)
+}

@@ -14,18 +14,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationListeningCueTest : ConversationDictationControllerHarness() {
-    /** Starting says nothing, and the change to listening plays the cue once. */
+    /**
+     * Starting says nothing, and the change to listening plays the cue once, with its deadline counted from the
+     * moment the speech service was ready rather than from when the platform gets to it.
+     */
     @Test
     fun cuePlaysOnceWhenListeningStarts() {
         val f = recordingFixture()
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
         assertTrue(f.controller.state is ConversationDictationState.Starting)
         assertEquals(0, f.platform.listeningCues)
+        f.scheduler.advanceBy(400L)
 
         f.platform.listener.onReady()
 
-        assertTrue(f.controller.state is ConversationDictationState.Listening)
+        val listening = f.controller.state as ConversationDictationState.Listening
         assertEquals(1, f.platform.listeningCues)
+        assertEquals(listening.startedAtElapsedMillis, f.platform.listeningCueAtElapsedMillis)
+        assertEquals(f.scheduler.now(), f.platform.listeningCueAtElapsedMillis)
     }
 
     /** Each recognized segment restarts the speech service, and its new ready signal plays no second cue. */
@@ -235,7 +241,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         val platform =
             object : FakePlatform() {
                 /** Fails as a phone without an audio output would. */
-                override fun playListeningCue(): (() -> Unit)? = error("no audio output")
+                override fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? = error("no audio output")
             }
         val f = recordingFixture(platform)
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
