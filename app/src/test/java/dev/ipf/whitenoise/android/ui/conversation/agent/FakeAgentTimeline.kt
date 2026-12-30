@@ -47,6 +47,10 @@ internal class FakeAgentTimeline(
     /** Agents whose every read fails. */
     val failingSenders: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Whether every read fails for a reason of the test's own, asked at each read. */
+    @Volatile
+    var failingWhen: () -> Boolean = { false }
+
     /** Agents whose reads wait for their latch. */
     val heldSenders = ConcurrentHashMap<String, CountDownLatch>()
 
@@ -155,7 +159,7 @@ internal class FakeAgentTimeline(
     /** Whether one of the failures above refuses [query]. */
     private fun fails(query: TimelineMessageQueryFfi): Boolean {
         val olderPageFails = failingOlderPages && query.beforeMessageId != null
-        return failing || olderPageFails || query.sender in failingSenders
+        return failing || failingWhen() || olderPageFails || query.sender in failingSenders
     }
 
     /** Whether [row] is from the asked sender and lands inside the asked time range. */

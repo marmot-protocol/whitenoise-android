@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.lastAfter
+import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isCurrentTurn
@@ -40,8 +42,9 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
 /**
  * Follows the [tapped] turn, or gives null without one. The row can be outside the loaded timeline, and an agent's
  * latest read names only one of its turns, so this turn is read from MDK whenever the agent's turns change. Until that
- * read, or when it fails, the turn counts as running if its latest known copy does; sending checks it once more. The
- * newest copy of this turn, like the agent's other turns, can be on the activity page alone, as [pageTurns].
+ * read, or when it fails, the turn counts as running if its latest known copy does and no later turn of its session is
+ * known; sending checks it once more. The newest copy of this turn, like the agent's other turns, can be on the
+ * activity page alone, as [pageTurns], or in the agent's latest read.
  */
 @Composable
 internal fun rememberAgentLineTurn(
@@ -67,11 +70,13 @@ internal fun rememberAgentLineTurn(
         }
     }
     val pageCopy = pageTurns.firstOrNull { it.rowId == tapped.rowId }
-    val item = listOfNotNull(read.item, row?.item, pageCopy, tapped).maxBy { it.version }
-    val running = read.running && item.state.isOpen && row?.source?.usable != false
+    val latestCopy = latest?.turn?.takeIf { it.rowId == tapped.rowId }
+    val item = listOfNotNull(read.item, row?.item, pageCopy, latestCopy, tapped).maxBy { it.version }
     val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
     val onPage = pageTurns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
-    val known = loaded.withPageTurns(onPage + listOfNotNull(latest?.turn))
+    val known = loaded.withRowsOf(onPage).withRowsOf(listOfNotNull(latest?.turn))
+    val replaced = known.withRowsOf(listOf(item)).lastAfter(item) { it.session == item.session } != null
+    val running = read.running && item.state.isOpen && !replaced && row?.source?.usable != false
     val worksOnAnother = known.openTurns().any { it.rowId != item.rowId }
     return AgentLineTurn(
         item = item,

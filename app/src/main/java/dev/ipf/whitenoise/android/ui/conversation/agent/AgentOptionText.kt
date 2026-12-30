@@ -27,14 +27,14 @@ internal data class AgentOptionText(
  */
 @Composable
 internal fun AgentSessionSetting.optionText(value: String): AgentOptionText {
-    val permission = permissionModeLabel(id, value).takeIf { optionLabels[value] == null }
+    val permission = permissionModeLabel(harness, id, value).takeIf { optionLabels[value] == null }
     val shown = if (permission != null) stringResource(permission) else displayOption(value)
     return AgentOptionText(shown, exactModelId(value) ?: exactPermission(value).takeIf { it != shown })
 }
 
 /** The wire value of a permission setting, or null for any other setting. */
 private fun AgentSessionSetting.exactPermission(value: String): String? =
-    AgentItemSanitizer.singleLine(value, MAX_AGENT_PATH_LENGTH).takeIf { id in permissionLabels }
+    AgentItemSanitizer.singleLine(value, MAX_AGENT_PATH_LENGTH).takeIf { id in permissionLabels(harness) }
 
 /** Lets TalkBack read the [exact] id after a [shown] name that stands for it; the visible text stays short. */
 internal fun Modifier.speakingExactValue(
@@ -44,12 +44,13 @@ internal fun Modifier.speakingExactValue(
 
 /**
  * Words for the permission values that Claude Code and Codex send without a label of their own. A value that is not
- * listed is shown as the agent sent it.
+ * listed, or that another harness sends, is shown as the agent sent it.
  */
 internal fun permissionModeLabel(
+    harness: String,
     settingId: String,
     value: String,
-): Int? = permissionLabels[settingId]?.get(value)
+): Int? = permissionLabels(harness)[settingId]?.get(value)
 
 private val claudePermissionLabels =
     mapOf(
@@ -76,10 +77,18 @@ private val codexSandboxLabels =
         "dangerFullAccess" to R.string.agent_sandbox_full_access,
     )
 
-/** The settings that hold a permission, each with the words for its known values. */
-private val permissionLabels =
+private val claudePermissionSettings = mapOf("permission_mode" to claudePermissionLabels)
+
+private val codexPermissionSettings =
     mapOf(
-        "permission_mode" to claudePermissionLabels,
         "approval_policy" to codexApprovalLabels,
         "sandbox" to codexSandboxLabels,
     )
+
+/** The settings of [harness] that hold a permission, each with the words for its known values. */
+private fun permissionLabels(harness: String): Map<String, Map<String, Int>> =
+    when (harness.trim().lowercase()) {
+        "claude", "claude-code" -> claudePermissionSettings
+        "codex" -> codexPermissionSettings
+        else -> emptyMap()
+    }

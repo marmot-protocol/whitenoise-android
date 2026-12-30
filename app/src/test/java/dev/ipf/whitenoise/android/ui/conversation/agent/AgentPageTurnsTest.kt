@@ -2,7 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import android.os.SystemClock
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MessageTagFfi
@@ -125,6 +128,95 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         native.failingSenders -= codex.sender
         detailsStop(codex).assertIsEnabled().performClick()
         assertStopped(next)
+    }
+
+    /**
+     * Claude works in two sessions, and the one not shown started its turn later, which the page alone holds. Agent
+     * details stop the turn of the session they show.
+     */
+    @Test
+    fun aLaterTurnOfAnotherSessionOnThePageLeavesDetailsStopAlone() {
+        val other = openOnTwoSessions()
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { stops(claude) == 1 }
+        composeRule.runOnIdle { putOnPage(other) }
+        settle()
+        detailsStop(claude).assertIsEnabled().performClick()
+        assertStopped(claudeTurn)
+    }
+
+    /** Details never say "Idle" beside a Stop, here for a turn that still runs in a session before the shown one. */
+    @Test
+    fun aTurnOfAnEarlierSessionReadsAsWorkingBesideItsStop() {
+        val elsewhere = claude.turn("o1", "old", 3)
+        native.records = listOf(claude.session("old", 0), elsewhere, claude.session("new", 5))
+        open()
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.rowId == elsewhere.messageIdHex
+        }
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { stops(claude) == 1 }
+        composeRule.onNodeWithText("Idle").assertDoesNotExist()
+    }
+
+    /** The agent menu stops that same turn. */
+    @Test
+    fun aLaterTurnOfAnotherSessionLeavesTheMenusStopAlone() {
+        val other = openOnTwoSessions()
+        composeRule.runOnIdle { putOnPage(other) }
+        settle()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        await { composeRule.onAllNodesWithContentDescription(stopText(claude)).fetchSemanticsNodes().isNotEmpty() }
+        menuStop(claude.sender).assertIsEnabled().performClick()
+        assertStopped(claudeTurn)
+    }
+
+    /** So does either one while a new row in the chat makes the agents' reads older than the loaded rows. */
+    @Test
+    fun aLaterLoadedTurnOfAnotherSessionLeavesStopAloneWhileReadsFail() {
+        val other = openOnTwoSessions()
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { stops(claude) == 1 }
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle { show(native.records + other) }
+        settle()
+        native.failingSenders -= claude.sender
+        detailsStop(claude).assertIsEnabled().performClick()
+        assertStopped(claudeTurn)
+    }
+
+    /**
+     * Codex's reads fail and its next turn reaches the page alone. Stop goes to that turn and leaves with it, since the
+     * turn that was read is no longer the session's latest.
+     */
+    @Test
+    fun aReplacedTurnKeepsNoStopOnceItsSuccessorEndsOnThePage() {
+        openDetails(codex.sender)
+        native.failingSenders += codex.sender
+        val next = codex.turn("x3", "x", 9)
+        composeRule.runOnIdle { putOnPage(next) }
+        settle()
+        assertEquals(1, stops(codex))
+        composeRule.runOnIdle { putOnPage(codex.turn("x3", "x", 9, version = 2).finished()) }
+        await { stops(codex) == 0 }
+        settle()
+        assertEquals(0, stops(codex))
+    }
+
+    /** Opens a chat where Claude has an older second session, and gives a later turn of that one, not yet sent. */
+    private fun openOnTwoSessions(): TimelineMessageRecordFfi {
+        native.records = listOf(claude.session("old", 0)) + native.records
+        open()
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.rowId == claudeTurn.messageIdHex
+        }
+        return claude.turn("o1", "old", 9)
     }
 
     /** Opens Codex's page with [loaded] as the chat's loaded messages, while none of Codex's reads work. */

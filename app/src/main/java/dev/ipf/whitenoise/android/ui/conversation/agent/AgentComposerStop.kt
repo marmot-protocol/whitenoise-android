@@ -6,7 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.agentTimelineOrder
+import dev.ipf.whitenoise.android.core.agent.lastAfter
+import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canSendAgentControl
@@ -29,13 +30,16 @@ internal fun composerStopTurns(
         .orEmpty()
 
 /**
- * Each agent's turns for Stop. An agent's [latest] turn read from MDK, in timeline order, replaces its window turns,
- * since a turn's row stays where its first event landed and the window may show older history. The window's copy of
- * the same row wins when its version is higher. A read made against the current window, listed by agent in [current],
- * is MDK's answer and replaces the agent's window turns. Only an open turn of its agent that the activity [page] alone
- * holds and that comes later still wins: the page can learn of a turn the window never shows. Any other read was kept
- * while the next one fails or has not yet run, so it gives way to a later turn of its agent on another row, in the
- * window or on the page. Later means later in [agentTimelineOrder].
+ * Each agent's turns for Stop. An agent's [latest] turn read from MDK stands for all its known turns, since a turn's
+ * row stays where its first event landed and the window may show older history. The newest known copy of that turn
+ * counts. A later turn of the same session replaces it, open or not.
+ *
+ * An agent in [own] shows the session its read turn belongs to. While that session has an open turn, no other session's
+ * turn takes its place, so Stop never means a session that is not shown. Otherwise the agent's later turns count too.
+ *
+ * A read made against the current window, listed by agent in [current], already knows the window's turns, so only turns
+ * the activity [page] alone holds can come after it, and of other sessions only the open ones. Any other read was kept
+ * while the next one fails or has not yet run. Later is told as in [withRowsOf].
  * Agents not yet read keep their window and page turns, placed first.
  */
 internal fun mergeAgentTurns(
@@ -43,35 +47,27 @@ internal fun mergeAgentTurns(
     latest: List<AgentItem>,
     current: Set<String> = emptySet(),
     page: List<AgentItem> = emptyList(),
+    own: Set<String> = emptySet(),
 ): List<AgentItem> {
-    val known = window.withPageTurns(page)
+    val known = window.withRowsOf(page)
     val loaded = window.mapTo(HashSet()) { it.rowId }
-    val openOnPageOnly = known.filter { it.rowId !in loaded && it.state.isOpen }
-    val fresh =
-        latest.filter { turn ->
-            val rivals = if (turn.agentPubkeyHex.lowercase() in current) openOnPageOnly else known
-            rivals.none { it.replaces(turn) }
+    val turns = known.groupBy { it.agentPubkeyHex.lowercase() }
+    val read =
+        latest.map { turn ->
+            val agent = turn.agentPubkeyHex.lowercase()
+            val all = turns[agent].orEmpty().withRowsOf(listOf(turn))
+            val isCurrent = agent in current
+            val newest = all.first { it.rowId == turn.rowId }
+            val rivals = all.filter { it.rowId == turn.rowId || !isCurrent || it.rowId !in loaded }
+            val inSession = rivals.lastAfter(newest) { it.session == turn.session } ?: newest
+            if (agent in own && inSession.state.isOpen) {
+                inSession
+            } else {
+                rivals.lastAfter(inSession) { it.state.isOpen || !isCurrent } ?: inSession
+            }
         }
-    val readAgents = fresh.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
-    val knownRows = known.associateBy { it.rowId }
-    val unread = known.filterNot { it.agentPubkeyHex.lowercase() in readAgents }
-    return unread + fresh.map { turn -> knownRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
-}
-
-/** Whether this is another turn of the agent of [read] that comes later in the chat. */
-private fun AgentItem.replaces(read: AgentItem): Boolean {
-    val sameAgent = agentPubkeyHex.equals(read.agentPubkeyHex, true)
-    return sameAgent && agentTimelineOrder.compare(this, read) > 0
-}
-
-/**
- * These loaded turns with those of the latest activity [page], in [agentTimelineOrder]. A turn in both counts once,
- * in its newest version.
- */
-internal fun List<AgentItem>.withPageTurns(page: List<AgentItem>): List<AgentItem> {
-    if (page.isEmpty()) return this
-    val newest = (this + page).groupBy { it.rowId }.values.map { copies -> copies.maxBy { it.version } }
-    return newest.sortedWith(agentTimelineOrder)
+    val readAgents = latest.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
+    return known.filterNot { it.agentPubkeyHex.lowercase() in readAgents } + read
 }
 
 /**
@@ -101,7 +97,8 @@ internal fun rememberWorkingAgentTurns(
                 val stamp = agentRowStamp(controller.agentTimeline.rows)
                 val current = reads.filterValues { it.stamp == stamp }.keys
                 val roster = controller.verifiedAgentRoster()
-                mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current, page)
+                val own = reads.filterValues { it.showsOwnTurn }.keys
+                mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current, page, own)
                     .filter { roster == null || it.agentPubkeyHex.lowercase() in roster }
                     .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }

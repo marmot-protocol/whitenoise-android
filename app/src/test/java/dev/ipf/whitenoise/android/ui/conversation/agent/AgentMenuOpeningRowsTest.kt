@@ -57,6 +57,23 @@ class AgentMenuOpeningRowsTest : AgentStopRoutesCase() {
             .assert(!hasContentDescription(", working.", substring = true))
     }
 
+    /** An agent idle in its shown session still works on a turn of another one, which its Stop means. */
+    @Test
+    fun theButtonSaysWorkingWhileAnotherSessionsTurnRuns() {
+        val elsewhere = claude.turn("o1", "old", 3)
+        native.records = listOf(claude.session("old", 0), elsewhere, session("c", MODEL, at = 5))
+        openOnly()
+        menuStop(claude.sender).assertExists()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionContains(", working.", substring = true)
+        val ended = claude.turn("o1", "old", 3, version = 2).finished()
+        update(native.records.map { if (it == elsewhere) ended else it })
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assert(!hasContentDescription(", working.", substring = true))
+    }
+
     /** A setting the agent no longer offers keeps its row without a use, and another session's extra one waits. */
     @Test
     fun aSessionWithOtherSettingsMovesNothing() {

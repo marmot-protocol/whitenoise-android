@@ -176,6 +176,48 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         assertEquals(listOf(newer.messageIdHex), working.filter { it.agentPubkeyHex == claude.sender }.map { it.rowId })
     }
 
+    /**
+     * The end of the tapped turn can be in the agent's latest read alone, when the turn's own read then fails. Its Stop
+     * goes all the same.
+     */
+    @Test
+    fun aTurnThatEndsInTheAgentsReadAloneLosesItsStop() {
+        native.records -= newer
+        open()
+        tap(older)
+        composeRule.runOnIdle { load(native.records - older) }
+        settle()
+        assertEquals(1, stops(claude))
+        val ended = {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.state
+                ?.isOpen == false
+        }
+        native.failingWhen = ended
+        native.put(claude.turn("c1", "c", at = 60, version = 2).finished())
+        await { ended() && stops(claude) == 0 }
+        settle()
+        assertEquals(0, stops(claude))
+    }
+
+    /**
+     * A turn that replaced the tapped one can be on the activity page alone, while the agent's reads fail. The tapped
+     * turn's Stop goes when that turn starts and does not come back when it ends.
+     */
+    @Test
+    fun aTurnReplacedOnThePageAloneLosesItsStop() {
+        open()
+        tap(older)
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle { putOnPage(claude.turn("c2", "c", at = 7_300)) }
+        await { stops(claude) == 0 }
+        composeRule.runOnIdle { putOnPage(claude.turn("c2", "c", at = 7_300, version = 2).finished()) }
+        settle()
+        assertEquals(0, stops(claude))
+    }
+
     private fun tap(turn: TimelineMessageRecordFfi) {
         await { activity.sessions?.read(claude.sender) != null }
         composeRule.onNodeWithTag(turn.messageIdHex).performClick()

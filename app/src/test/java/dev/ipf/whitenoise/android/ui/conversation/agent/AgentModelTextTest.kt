@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,6 +54,28 @@ class AgentModelTextTest {
         shown.value = entry("Codex", settings = listOf(model("gpt-5.2-codex")), knownModel = "GPT-5.2 Codex")
         composeRule.onNodeWithText("Ready").assertIsDisplayed()
         composeRule.onNodeWithText("GPT-5.2 Codex").assertIsDisplayed()
+    }
+
+    /** The app's words for a permission belong to its harness; any other's value shows as it was sent. */
+    @Test
+    fun permissionWordsBelongToTheirHarness() {
+        fun setting(
+            id: String,
+            value: String,
+            harness: String,
+        ) = AgentSessionSetting(id, "Permissions", value, harness = harness)
+        val shown = mutableMapOf<String, AgentOptionText>()
+        composeRule.setContent {
+            for (harness in listOf("claude-code", "claude", "codex", "other", "")) {
+                shown["$harness mode"] = setting("permission_mode", "acceptEdits", harness).optionText("acceptEdits")
+                shown["$harness sandbox"] = setting("sandbox", "readOnly", harness).optionText("readOnly")
+            }
+        }
+        composeRule.waitForIdle()
+        val asSent = shown.filterValues { it == AgentOptionText("acceptEdits") || it == AgentOptionText("readOnly") }
+        val explained = shown - asSent.keys
+        assertEquals(setOf("claude-code mode", "claude mode", "codex sandbox"), explained.keys)
+        assertEquals(listOf("acceptEdits", "acceptEdits", "readOnly"), explained.values.map { it.exact })
     }
 
     /** Shows the menu's agent list with [entries]. */

@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_REPLY_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.state.AgentRequestAdmission
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
@@ -72,8 +73,8 @@ class AgentComposerStopTest {
         val other = turn("t2", CLAUDE, AgentItemState.Running).copy(timelineAt = 9uL)
         val open = turn("t1", CODEX, AgentItemState.Running).copy(timelineAt = 5uL)
         val earlier = turn("t0", CODEX, AgentItemState.Running).copy(timelineAt = 1uL)
-        assertEquals(listOf(earlier, ended, other), listOf(ended, other).withPageTurns(listOf(open, earlier)))
-        assertEquals(listOf(other, ended), listOf(other, ended).withPageTurns(emptyList()))
+        assertEquals(listOf(earlier, ended, other), listOf(ended, other).withRowsOf(listOf(earlier, open)))
+        assertEquals(listOf(other, ended), listOf(other, ended).withRowsOf(emptyList()))
     }
 
     /** A Stop taken from a menu that has since closed or changed page sends nothing. */
@@ -208,7 +209,11 @@ class AgentComposerStopTest {
         fun stops(
             window: List<AgentItem>,
             onPage: AgentItem,
-        ) = composerStopTurns(mergeAgentTurns(window, listOf(read), current, listOf(read, onPage)), true)
+        ): List<AgentItem> {
+            val page = listOf(read, onPage).sortedBy { it.timelineAt }
+            return composerStopTurns(mergeAgentTurns(window, listOf(read), current, page), true)
+        }
+
         assertEquals(listOf(started), stops(listOf(read), started))
         assertEquals(listOf(started), stops(emptyList(), started))
         assertEquals("the read saw this row", emptyList<AgentItem>(), stops(listOf(read, started), started))
@@ -216,6 +221,34 @@ class AgentComposerStopTest {
         assertEquals(emptyList<AgentItem>(), stops(listOf(read), started.copy(state = AgentItemState.Done)))
         val other = turn("c", CLAUDE, AgentItemState.Running).copy(timelineAt = 7uL)
         assertEquals(listOf(other), stops(listOf(read), other))
+    }
+
+    /**
+     * While the shown session has an open turn, a later one of another session is not what Stop means, wherever it is
+     * known and however new the read is. A later turn of the shown session is, and leaves no Stop once it ended.
+     */
+    @Test
+    fun theShownSessionsOpenTurnGivesWayOnlyToItsOwnSuccessor() {
+        val read = turn("a", CODEX, AgentItemState.Running).copy(timelineAt = 5uL)
+        val elsewhere = turn("c", CODEX, AgentItemState.Running).copy(timelineAt = 9uL, session = "other")
+        val next = turn("b", CODEX, AgentItemState.Running).copy(timelineAt = 7uL)
+
+        fun stops(
+            window: List<AgentItem>,
+            page: List<AgentItem>,
+            current: Set<String>,
+            own: Set<String> = setOf(CODEX),
+        ) = composerStopTurns(mergeAgentTurns(window, listOf(read), current, page, own), true)
+        for (current in listOf(setOf(CODEX), emptySet())) {
+            assertEquals(listOf(read), stops(listOf(read), listOf(elsewhere), current))
+            assertEquals(listOf(next), stops(listOf(read), listOf(next, elsewhere), current))
+            val ended = next.copy(state = AgentItemState.Done)
+            assertEquals(emptyList<AgentItem>(), stops(listOf(read), listOf(ended), current))
+            assertEquals(listOf(elsewhere), stops(listOf(read), listOf(ended, elsewhere), current))
+            assertEquals(listOf(elsewhere), stops(listOf(read), listOf(elsewhere), current, own = emptySet()))
+        }
+        assertEquals(listOf(read), stops(listOf(read, elsewhere), emptyList(), current = emptySet()))
+        assertEquals(listOf(next), stops(listOf(read, next, elsewhere), emptyList(), current = emptySet()))
     }
 
     /** After an epoch change whose clock ran behind, the later epoch's turn is the agent's latest, wherever it is. */
@@ -237,13 +270,33 @@ class AgentComposerStopTest {
         assertLatest(first.copy(state = AgentItemState.Running), second.copy(state = AgentItemState.Done))
     }
 
+    /**
+     * An upgraded chat's turns from before the upgrade come first although their epochs are higher. No row says so, but
+     * the list they share with the running turn does, whether that is the loaded rows, the page or both.
+     */
+    @Test
+    fun aTurnFromBeforeTheChatsUpgradeStaysEarlier() {
+        val before = turn("b", CODEX, AgentItemState.Done).copy(timelineAt = 4uL, sourceEpoch = 40uL)
+        val after = turn("a", CODEX, AgentItemState.Running).copy(timelineAt = 9uL, sourceEpoch = 1uL)
+        val rows = listOf(before, after)
+        val none = emptyList<AgentItem>()
+        val places =
+            listOf(rows to none, none to rows, rows to rows, listOf(after) to rows, rows to listOf(before))
+        for ((window, page) in places) {
+            for (read in listOf(none, listOf(before), listOf(after))) {
+                val merged = mergeAgentTurns(window, read, page = page)
+                assertEquals("$window $page $read", listOf(after), composerStopTurns(merged, true))
+            }
+        }
+    }
+
     /** Rows whose epoch is not known come before those with one, and rows only this device has come after them. */
     @Test
     fun rowsWithoutAnEpochKeepMdksPlaces() {
         val unknown = turn("c", CODEX, AgentItemState.Done).copy(timelineAt = 9uL, fromGroupMessage = true)
         val known = turn("b", CODEX, AgentItemState.Done).copy(timelineAt = 5uL, sourceEpoch = 1uL)
         val local = turn("a", CODEX, AgentItemState.Running).copy(timelineAt = 1uL)
-        assertEquals(listOf(unknown, known, local), listOf(local).withPageTurns(listOf(known, unknown)))
+        assertEquals(listOf(unknown, known, local), listOf(local).withRowsOf(listOf(unknown, known)))
     }
 
     /** While reads fail, [later] is the only turn Stop can mean, with either one in the window, on the page or kept. */

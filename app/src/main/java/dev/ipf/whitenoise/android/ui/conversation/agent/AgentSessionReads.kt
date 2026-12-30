@@ -34,7 +34,14 @@ internal class AgentSelectorRead(
     val settlementRow: TimelineMessageRecordFfi? = null,
     val stamp: List<AgentRowVersion> = emptyList(),
     val serial: Long = 0L,
-)
+) {
+    /** Whether [turn] is one of the running [session] shown with it, not the latest of another session. */
+    val showsOwnTurn: Boolean
+        get() {
+            val name = session?.takeIf { it.state.isOpen }?.session?.takeIf(String::isNotBlank)
+            return name != null && name == turn?.session
+        }
+}
 
 /**
  * The open chat's last agent reads. They live with the chat's controller, so the reads made before the chat shows are

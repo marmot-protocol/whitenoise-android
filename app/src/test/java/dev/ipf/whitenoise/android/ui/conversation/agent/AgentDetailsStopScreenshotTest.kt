@@ -231,6 +231,7 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
 
     private companion object {
         const val TAG = "agent-details"
+        const val HARNESS = "claude-code"
         const val OPUS = "claude-opus-4-6"
         const val SONNET = "claude-sonnet-4-5-20250929"
         val EVERYONE = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
@@ -242,6 +243,7 @@ class AgentDetailsStopScreenshotTest : ShotsComposeV2Test() {
                     "Permission mode",
                     "acceptEdits",
                     listOf("default", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions", "futureMode"),
+                    harness = HARNESS,
                 ),
             )
     }

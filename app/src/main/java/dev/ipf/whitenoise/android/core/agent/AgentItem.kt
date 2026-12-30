@@ -302,6 +302,8 @@ data class AgentSessionSetting(
     val requiredOwner: String? = null,
     /** Optional human-readable labels keyed by wire option values (marmot-agents D-201). */
     val optionLabels: Map<String, String> = emptyMap(),
+    /** The harness of the session that has this setting, since two harnesses can mean different things by one value. */
+    val harness: String = "",
 ) {
     /** Model names are resolved over the whole list, so two ids of one list never look the same. */
     private val modelNames: Map<String, String> =

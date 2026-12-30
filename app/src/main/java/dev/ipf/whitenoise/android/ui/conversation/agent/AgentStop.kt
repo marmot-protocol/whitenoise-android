@@ -58,8 +58,8 @@ internal fun rememberAgentStop(
 }
 
 /**
- * Each entry with the Stop of its agent's open turn, if it has one. An agent whose session has not been read has no
- * status of its own, so its open turn says that it is working, as its Stop does.
+ * Each entry with the Stop of its agent's open turn, if it has one. A status is of the agent's shown session alone, so
+ * an agent idle there, or with no session read yet, is working while it has a Stop.
  */
 @Composable
 internal fun List<AgentSelectorEntry>.withStops(
@@ -70,7 +70,8 @@ internal fun List<AgentSelectorEntry>.withStops(
     return map { entry ->
         key(entry.pubkeyHex) {
             val stop = rememberAgentStop(turns, entry.pubkeyHex, controller, appState)
-            entry.copy(stop = stop, status = entry.status ?: AgentStatus.Working.takeIf { stop != null })
+            val works = stop != null && (entry.status == null || entry.status == AgentStatus.Idle)
+            entry.copy(stop = stop, status = if (works) AgentStatus.Working else entry.status)
         }
     }
 }

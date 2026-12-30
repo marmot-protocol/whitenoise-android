@@ -29,7 +29,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.SubagentBarState
-import dev.ipf.whitenoise.android.core.agent.agentTimelineOrder
+import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -84,7 +84,7 @@ internal fun rememberAgentWaitingItems(
         remember(waiting, sessions, loadedSessions, viewer, members, membersVerified) {
             sessions
                 ?.let { read ->
-                    agentWaitingForViewer(waiting, loadedSessions + read, viewer) { agent ->
+                    agentWaitingForViewer(waiting, loadedSessions, read, viewer) { agent ->
                         secretAnswersAllowed(membersVerified, members, agent)
                     }
                 }.orEmpty()
@@ -94,22 +94,22 @@ internal fun rememberAgentWaitingItems(
 }
 
 /**
- * The waiting [items] the viewer can answer from their cards: the agent's latest session in [sessions] lets
- * [viewerPubkeyHex] approve or answer, and a question takes an answer here, so neither one answered by chat message nor
- * a secret one where [secretAnswers] refuses its agent, matching [AgentQuestionCard]. MDK timeline order selects the
- * newest session, and its highest version supplies the rights. An agent without a session here has not stated rights,
- * so its items stay out.
+ * The waiting [items] the viewer can answer from their cards: the agent's latest session lets [viewerPubkeyHex] approve
+ * or answer, and a question takes an answer here, so neither one answered by chat message nor a secret one where
+ * [secretAnswers] refuses its agent, matching [AgentQuestionCard]. That session is the last in MDK's order of the
+ * [loadedSessions], oldest first, and the agent's one of [readSessions], in its newest version. An agent without a
+ * session here has not stated rights, so its items stay out.
  */
 internal fun agentWaitingForViewer(
     items: List<AgentItem>,
-    sessions: List<AgentItem>,
+    loadedSessions: List<AgentItem>,
+    readSessions: List<AgentItem>,
     viewerPubkeyHex: String?,
     secretAnswers: (agentPubkeyHex: String) -> Boolean,
 ): List<AgentItem> =
     agentWaitingItems(items).filter { item ->
-        val agentSessions = sessions.filter { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
-        val latestSessionId = agentSessions.maxWithOrNull(agentTimelineOrder)?.itemId
-        val session = agentSessions.filter { it.itemId == latestSessionId }.maxByOrNull { it.version }
+        fun List<AgentItem>.ofAgent() = filter { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
+        val session = loadedSessions.ofAgent().withRowsOf(readSessions.ofAgent()).lastOrNull()
         val rights = (session?.body as? AgentItemBody.Session ?: return@filter false).rights
         when (val body = item.body) {
             is AgentItemBody.Question ->
