@@ -43,6 +43,13 @@ internal class ConversationDictationMicrophoneLease(
     private var feltSessionId = 0L
 
     /**
+     * The newest session a hold on Dictate started, or the session that resumed its request. It was felt when the hold
+     * was recognized, and plays no start cue.
+     */
+    var heldSessionId = 0L
+        private set
+
+    /**
      * The newest request that a later session resumed: the session the request was made for, then the session that
      * carries it on. Observable, so a tap's vibration can follow its request to the session that listens for it.
      */
@@ -53,7 +60,7 @@ internal class ConversationDictationMicrophoneLease(
      * does once Microphone access is back.
      *
      * The request keeps the session it was first made for through every such recovery, and a start already felt for
-     * it, by a hold, counts as felt for the session that resumes it.
+     * it, by a hold, counts as felt for the session that resumes it, which is then a hold's session too.
      */
     fun resumed(
         failedSessionId: Long,
@@ -62,6 +69,12 @@ internal class ConversationDictationMicrophoneLease(
         val request = resumedRequest?.takeIf { it.second == failedSessionId }?.first ?: failedSessionId
         resumedRequest = request to resumedSessionId
         if (feltSessionId >= failedSessionId) feltSessionId = maxOf(feltSessionId, resumedSessionId)
+        if (heldSessionId == failedSessionId) heldSessionId = resumedSessionId
+    }
+
+    /** Records that a hold on Dictate started [sessionId], before it listens. An older session never replaces it. */
+    fun held(sessionId: Long) {
+        if (sessionId > heldSessionId) heldSessionId = sessionId
     }
 
     /** The session that now carries the request first made for [sessionId], that session itself if none resumed it. */

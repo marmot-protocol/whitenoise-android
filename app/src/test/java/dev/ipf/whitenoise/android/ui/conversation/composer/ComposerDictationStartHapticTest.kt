@@ -44,7 +44,7 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
 
     /**
      * A tap is not felt while the speech service is being checked, nor when the app has its microphone lease, and
-     * is felt once when the speech service reports that it listens.
+     * is felt once, with the start sound, when the speech service reports that it listens.
      */
     @Test
     fun tapIsFeltWhenDictationStartsToListen() {
@@ -68,6 +68,7 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
 
         assertTrue(f.controller.state is ConversationDictationState.Listening)
         assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
+        assertEquals("a tap plays the start sound", 1, platform.listeningCues)
     }
 
     /** A speech service that refuses after the app took its microphone lease never opened it, so nothing is felt. */
@@ -154,6 +155,28 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
     }
 
     /**
+     * A hold plays no start sound: its vibration already said the press took, and someone who speaks on it must not
+     * have their words silenced by the sound's mute stretch.
+     */
+    @Test
+    fun holdPlaysNoStartSound() {
+        val platform = LatePlatform()
+        val f = fixture(TextFieldValue(), platform = platform)
+        val dictate = dictateAction(f)
+
+        composeRule.runOnIdle {
+            dictate()
+            f.controller.holdFelt(f.controller.gestureSessionId, recordingHaptics)
+        }
+        composeRule.runOnIdle { platform.answer() }
+        composeRule.runOnIdle { platform.listener.onReady() }
+        composeRule.waitForIdle()
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
+        assertEquals("a hold plays no start sound", 0, platform.listeningCues)
+        assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
+    }
+
+    /**
      * A tap made while Microphone access is off is felt once when the dictation that resumes it, after access came
      * back, starts to listen. That dictation has a new session id, so the tap's wait follows it there.
      */
@@ -198,6 +221,7 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
 
         assertTrue(f.controller.state is ConversationDictationState.Listening)
         assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
+        assertEquals("the resumed hold plays no start sound either", 0, platform.listeningCues)
     }
 
     /** A platform with Android's Microphone access off and its unblock reminder available. */

@@ -4,7 +4,7 @@ package dev.ipf.whitenoise.android.audio
  * Moves a dictation from starting to listening, and says so with the start cue.
  *
  * The cue plays whoever opened the microphone, White Noise or the speech service. A request that only finishes
- * audio already recorded opens no microphone and gets none.
+ * audio already recorded opens no microphone and gets none, and neither does a dictation a hold started.
  */
 internal fun ConversationDictationController.enterListening(
     sessionId: Long,
@@ -27,6 +27,10 @@ internal fun ConversationDictationController.enterListening(
  * its turn comes, so only the first call of a session can sound. The cue is stopped when that session gives the
  * microphone back. A cue that cannot be played changes nothing else. The same moment is what a tap's vibration
  * waits for.
+ *
+ * A dictation that a hold started plays no cue. The hold was felt when it was recognized, often before the speech
+ * service is ready, so its person may already be speaking, and the cue's mute stretch would silence those words.
+ * Without a cue that stretch is never opened, and the session still counts as listening.
  */
 internal fun ConversationDictationController.playListeningCue(
     sessionId: Long,
@@ -34,7 +38,10 @@ internal fun ConversationDictationController.playListeningCue(
 ) {
     if (!microphone.claimListeningCue(sessionId)) return
     if (microphoneOpened) microphone.listening(sessionId)
-    val stop = if (microphoneOpened) runCatching { platform.playListeningCue() }.getOrNull() else null
+    val held = sessionId == microphone.heldSessionId
+    val stop = if (microphoneOpened && !held) runCatching { platform.playListeningCue() }.getOrNull() else null
     microphone.listeningCueStarted(stop)
-    conversationDictationDiagnostic("event=listening_cue played=${stop != null} microphone_opened=$microphoneOpened")
+    conversationDictationDiagnostic(
+        "event=listening_cue played=${stop != null} microphone_opened=$microphoneOpened held=$held",
+    )
 }
