@@ -84,6 +84,22 @@ class AgentReadsTest {
             assertEquals("a finished read is kept", 3, source.livenessReads)
         }
 
+    /** A direct chat that is not listed yet may say that the agent runs again, and another chat may grant a right. */
+    @Test
+    fun anIncompleteChatListLeavesNoClaim() =
+        runTest {
+            val stopped = FakeSource(reports = mapOf("dm" to AgentLiveness(true, 100, 900)))
+            val offline = AgentReads(stopped) { 200 }
+            val agent = agent("dm" to 2)
+            assertEquals(AgentSummary.Unknown, offline.summary(agent.copy(complete = false)))
+            assertFalse(offline.isOffline(agent.copy(complete = false)))
+            assertEquals(AgentSummary.Offline, offline.summary(agent))
+
+            val viewOnly = AgentReads(FakeSource(mapOf("dm" to AgentStanding.ViewOnly)))
+            assertEquals(AgentSummary.Unknown, viewOnly.summary(agent.copy(complete = false)))
+            assertEquals(AgentSummary.ViewOnly, viewOnly.summary(agent))
+        }
+
     /** Every direct chat has to be read for "Offline", and more than the limit are not read. */
     @Test
     fun aDirectChatBeyondTheLimitLeavesNoClaim() =

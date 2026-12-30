@@ -97,12 +97,12 @@ internal class AgentReads(
 
     /**
      * Whether [agent] last said that it is offline, in whichever direct chat it said so. It is false as long as nothing
-     * says so and while one of those chats is unread, because that one can hold a newer report.
+     * says so and while one of those chats is unread or may not be known yet, because that one can hold a newer report.
      */
     fun isOffline(agent: AgentDirectoryEntry): Boolean {
         val chats = agent.reportChats()
         val newest = chats.mapNotNull { reports[it] }.maxByOrNull { it.updatedAt }
-        return chats.all(reports::containsKey) && newest?.isOffline(nowSecs()) == true
+        return agent.complete && chats.all(reports::containsKey) && newest?.isOffline(nowSecs()) == true
     }
 
     /** Reads the standing in one chat once. */
@@ -151,7 +151,7 @@ internal class AgentReads(
                 if (standing == AgentStanding.AskAndApprove || standing == AgentStanding.Ask) return AgentSummary.CanAsk
                 standing
             }
-        val viewOnly = read.size == chats.size && read.all { it == AgentStanding.ViewOnly }
+        val viewOnly = agent.complete && read.size == chats.size && read.all { it == AgentStanding.ViewOnly }
         return if (viewOnly) AgentSummary.ViewOnly else AgentSummary.Unknown
     }
 

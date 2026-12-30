@@ -16,9 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.text.BidiFormatter
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
@@ -67,7 +70,7 @@ private fun agentSummary(
     agent: AgentDirectoryEntry,
 ): AgentSummary {
     var summary by remember(reads, agent.accountIdHex) { mutableStateOf(AgentSummary.Unknown) }
-    LaunchedEffect(reads, agent.accountIdHex, agent.chatIds) {
+    LaunchedEffect(reads, agent.accountIdHex, agent.chatIds, agent.complete) {
         if (reads != null) summary = reads.summary(agent)
     }
     return summary
@@ -164,9 +167,12 @@ private fun agentRowLine(
             AgentSummary.Offline -> R.string.agent_offline
             AgentSummary.CanAsk -> R.string.agent_can_reply
             AgentSummary.ViewOnly -> R.string.agent_view_only
-            AgentSummary.Unknown -> return count
+            AgentSummary.Unknown -> null
         }
-    return listOf(count, stringResource(state)).joinToString(" · ")
+    // A language that lacks one of the two shows it in English, which must not mix with a line that runs the other way.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val bidi = remember(rtl) { BidiFormatter.Builder(rtl).build() }
+    return listOfNotNull(count, state?.let { stringResource(it) }).joinToString(" · ") { bidi.unicodeWrap(it) }
 }
 
 /** [agents] before the rest of a settings list. */

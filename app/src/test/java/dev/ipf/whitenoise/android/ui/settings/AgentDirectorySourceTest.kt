@@ -5,6 +5,9 @@ import android.os.Looper
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -24,7 +27,9 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
 import dev.ipf.whitenoise.android.state.myAgentsStore
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.state.rememberAgentSender
 import dev.ipf.whitenoise.android.state.settingOwner
+import dev.ipf.whitenoise.android.state.stateBNotificationUpdate
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
@@ -34,10 +39,13 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentTranscriptHarness
 import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
+import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +80,10 @@ class AgentDirectorySourceTest {
     @Volatile
     private var completeList: List<String>? = emptyList()
 
+    /** Holds the complete chat list back until it completes, when set. */
+    @Volatile
+    private var listArrival: CompletableDeferred<Unit>? = null
+
     /** Agents other tests in this process came across must not be known here. */
     @Before
     fun forgetAgents() = AgentSenderRegistry.clearForTest()
@@ -101,6 +113,49 @@ class AgentDirectorySourceTest {
         composeRule.onNodeWithTag(row(PERSON)).assertDoesNotExist()
         assertEquals("each person is looked at once", listOf(AGENT, PERSON), probes().mapNotNull { it.sender }.sorted())
         assertTrue("looking for agents never pages back", probes().all { it.beforeMessageId == null })
+    }
+
+    /** On a fresh install an agent is found by its only item, however much it wrote since. */
+    @Test
+    fun anAgentThatWroteALotSinceItsOnlyItemIsFound() {
+        val chat = "c1".repeat(32)
+        timeline.put(AgentHistoryRows().session("first", at = 100))
+        AgentHistoryRows().messages(count = 60, from = 200).forEach(timeline::put)
+        openAgents(chat to listOf(AGENT))
+        awaitRow(AGENT)
+    }
+
+    /** A person whose whole history was read is found once its first item arrives, while the list is still open. */
+    @Test
+    fun aPersonThatBecomesAnAgentIsFoundWhileTheListIsOpen() {
+        val chat = "c1".repeat(32)
+        openListWithOneMessage(chat)
+        composeRule.onNodeWithTag(row(AGENT)).assertDoesNotExist()
+
+        timeline.put(AgentHistoryRows().session("first", at = 300))
+        composeRule.runOnIdle {
+            controller.applyChatListRow(presentedRow(chat).row.copy(activitySortAt = 300uL, updatedAt = 300uL))
+        }
+        awaitRow(AGENT)
+    }
+
+    /** The list tells nobody that a person is no agent, so the first item counts for the next notification. */
+    @Test
+    fun aLookThatFoundNothingDoesNotHoldBackTheNextNotification() {
+        // The process remembers senders, so this chat is in no other test.
+        val chat = "ce".repeat(32)
+        openListWithOneMessage(chat)
+        val message = stateBNotificationUpdate()
+        val reply =
+            message.copy(
+                accountRef = ACCOUNT,
+                groupIdHex = chat,
+                sender = message.sender.copy(accountIdHex = AGENT),
+            )
+
+        timeline.put(AgentHistoryRows().session("first", at = 300))
+        runBlocking { state.rememberAgentSender(reply) }
+        assertTrue("the reply goes to the channel for agents", AgentSenderRegistry.isAgent(reply))
     }
 
     /** An agent is found behind any number of people, without a new message and without opening the list again. */
@@ -200,6 +255,61 @@ class AgentDirectorySourceTest {
         assertFalse(shows("Unavailable"))
     }
 
+    /** While the complete list cannot be read, another direct chat may say that a stopped agent runs again. */
+    @Test
+    fun aFailedChatListLeavesTheStateOpenInTheList() {
+        completeList = null
+        openStoppedAgent { AgentList() }
+        composeRule.waitUntil(WAIT_MS) { exists(RETRY) }
+        awaitReportOf(LOADED_DIRECT_CHAT)
+        assertFalse(shows(OFFLINE))
+
+        completeList = listOf(LOADED_DIRECT_CHAT, DIRECT_CHAT)
+        composeRule.onNodeWithTag(RETRY).performClick()
+        awaitReportOf(DIRECT_CHAT)
+        assertFalse("the newer report counts", shows(OFFLINE))
+    }
+
+    /** The agent's own page waits for the same chats. */
+    @Test
+    fun aFailedChatListLeavesTheStateOpenOnThePage() {
+        completeList = null
+        openStoppedAgent { AgentPage() }
+        composeRule.waitUntil(WAIT_MS) { exists(RETRY) }
+        awaitReportOf(LOADED_DIRECT_CHAT)
+        assertFalse(shows(OFFLINE))
+    }
+
+    /** A chat list that is only late leaves the state open too, and afterwards the newer report counts. */
+    @Test
+    fun aLateChatListLeavesTheStateOpenInTheList() = aLateChatListLeavesTheStateOpen { AgentList() }
+
+    /** The agent's own page waits just as long. */
+    @Test
+    fun aLateChatListLeavesTheStateOpenOnThePage() = aLateChatListLeavesTheStateOpen { AgentPage() }
+
+    /** Without another direct chat the complete list settles that the agent is offline. */
+    @Test
+    fun aStoppedAgentIsOfflineOnceTheChatListIsComplete() {
+        completeList = listOf(LOADED_DIRECT_CHAT)
+        openStoppedAgent { AgentList() }
+        composeRule.waitUntil(WAIT_MS) { shows(OFFLINE) }
+    }
+
+    /** Shows [content] before and after the complete list arrives, which holds a newer report than the loaded chat. */
+    private fun aLateChatListLeavesTheStateOpen(content: @Composable () -> Unit) {
+        val arrival = CompletableDeferred<Unit>()
+        listArrival = arrival
+        completeList = listOf(LOADED_DIRECT_CHAT, DIRECT_CHAT)
+        openStoppedAgent(content)
+        awaitReportOf(LOADED_DIRECT_CHAT)
+        assertFalse(shows(OFFLINE))
+
+        arrival.complete(Unit)
+        awaitReportOf(DIRECT_CHAT)
+        assertFalse("the newer report counts", shows(OFFLINE))
+    }
+
     /** An accepted direct chat that the loaded part of the chat list does not hold still counts as trust. */
     @Test
     fun anAgentWithAnOlderDirectChatIsNotWarnedAboutInTheList() {
@@ -215,6 +325,21 @@ class AgentDirectorySourceTest {
     fun anAgentWithAnOlderDirectChatIsNotWarnedAboutOnItsPage() {
         openNamesakes { AgentDetailsRoute(state, AGENT, onOpenChat = {}, onBack = {}) }
         composeRule.waitUntil(WAIT_MS) { exists("agent_details.chat.$DIRECT_CHAT") }
+        composeRule.waitUntil(WAIT_MS) { warnings() == 0 }
+        settle()
+        assertEquals(0, warnings())
+    }
+
+    /** An agent's profile follows it as well, and still warns about the agent the user has no direct chat with. */
+    @Test
+    fun anAgentWithAnOlderDirectChatIsNotWarnedAboutInItsProfile() {
+        var person by mutableStateOf(COPY)
+        openNamesakes {
+            ProfileSheet(state, person, onOpenGroup = { _, _ -> }, onStartGroup = {}, onDismiss = {})
+        }
+        composeRule.waitUntil(WAIT_MS) { warnings() == 1 }
+
+        composeRule.runOnIdle { person = AGENT }
         composeRule.waitUntil(WAIT_MS) { warnings() == 0 }
         settle()
         assertEquals(0, warnings())
@@ -236,6 +361,7 @@ class AgentDirectorySourceTest {
                 knownAgentAccountsStore.rememberAll(ACCOUNT, all)
                 all.forEach {
                     profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(it, null, "Claude", null))
+                    profiles.nostrEntityAccountIds.put(it, it, rememberMisses = false)
                 }
                 myAgentsStore.setMine(checkNotNull(settingOwner()), PERSON, mine = true)
             },
@@ -253,10 +379,42 @@ class AgentDirectorySourceTest {
     /** Whether [text] is on screen. */
     private fun shows(text: String) = count(text) > 0
 
-    /** How many nodes say [text]. */
+    /** How many nodes say [text], alone or in a longer line. */
     private fun count(text: String): Int {
-        val nodes = composeRule.onAllNodesWithText(text, useUnmergedTree = true)
+        val nodes = composeRule.onAllNodesWithText(text, substring = true, useUnmergedTree = true)
         return nodes.fetchSemanticsNodes().size
+    }
+
+    /** Opens the list for [chat] with a person who sent one ordinary message, and waits until it was looked at. */
+    private fun openListWithOneMessage(chat: String) {
+        timeline.put(AgentHistoryRows().messages(count = 1, from = 200).single())
+        openAgents(chat to listOf(AGENT))
+        composeRule.waitUntil(WAIT_MS) { probes().size == 1 }
+        settle()
+    }
+
+    /**
+     * Shows [content] for a known agent that said in the loaded direct chat that it stopped, and later in the other
+     * direct chat that it runs.
+     */
+    private fun openStoppedAgent(content: @Composable () -> Unit) {
+        val now = (System.currentTimeMillis() / 1_000).toInt()
+        timeline.separateChats = true
+        timeline.put(AgentHistoryRows().notice("stopped", at = now - 60).copy(groupIdHex = LOADED_DIRECT_CHAT))
+        timeline.put(AgentHistoryRows().notice("running", at = now).copy(groupIdHex = DIRECT_CHAT))
+        rosters[DIRECT_CHAT] = roster(AGENT)
+        openAgents(
+            LOADED_DIRECT_CHAT to listOf(AGENT),
+            older = DIRECT_CHAT,
+            setUp = { knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS) },
+            content = content,
+        )
+    }
+
+    /** Waits until what the agent said in [chat] was looked up and shown. */
+    private fun awaitReportOf(chat: String) {
+        composeRule.waitUntil(WAIT_MS) { timeline.queries.any { it.groupIdHex == chat && it.sender == AGENT } }
+        settle()
     }
 
     /** Lets work outside the main thread that already started show its result. */
@@ -295,7 +453,10 @@ class AgentDirectorySourceTest {
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window") },
                 openChats = { _, _ -> error("no live feed") },
-                presentedChatList = { _, _ -> checkNotNull(completeList) { "read failed" }.map(::listedRow) },
+                presentedChatList = { _, _ ->
+                    listArrival?.await()
+                    checkNotNull(completeList) { "read failed" }.map(::listedRow)
+                },
             )
         controller =
             ChatsController(
@@ -316,7 +477,7 @@ class AgentDirectorySourceTest {
                     rosters.getValue(id)
                 },
             )
-        controller.applyChatListRow(presentedRow(loaded.first).row)
+        controller.applyChatListRow(listedRow(loaded.first).row)
         state.attachChatsController(controller)
         state.setUp()
         composeRule.setContent {
@@ -326,16 +487,20 @@ class AgentDirectorySourceTest {
         }
     }
 
-    /** A row of the complete list, where only [DIRECT_CHAT] is a direct chat. */
+    /** A row of the chat list, where only [DIRECT_CHAT] and [LOADED_DIRECT_CHAT] are direct chats. */
     private fun listedRow(id: String): PresentedChatRowFfi {
         val listed = presentedRow(id)
-        if (id != DIRECT_CHAT) return listed
+        if (id != DIRECT_CHAT && id != LOADED_DIRECT_CHAT) return listed
         return listed.copy(row = listed.row.copy(conversationKind = ChatConversationKindFfi.DIRECT))
     }
 
     /** Only the agents of the AI agents page. */
     @Composable
     private fun AgentList() = AgentsFirstList(rememberAgentsSection(state) {}, rememberLazyListState()) {}
+
+    /** Only the agent's own page. */
+    @Composable
+    private fun AgentPage() = AgentDetailsRoute(state, AGENT, onOpenChat = {}, onBack = {})
 
     /** Waits until the list shows [person]. */
     private fun awaitRow(person: String) = composeRule.waitUntil(WAIT_MS) { exists(row(person)) }
@@ -369,6 +534,8 @@ class AgentDirectorySourceTest {
         val COPY = "44".repeat(32)
         val AGENTS = setOf(AGENT, PERSON)
         val DIRECT_CHAT = "c9".repeat(32)
+        val LOADED_DIRECT_CHAT = "cd".repeat(32)
+        const val OFFLINE = "Offline"
 
         /** A picture the loader can decode. */
         val TINY_PNG: ByteArray =

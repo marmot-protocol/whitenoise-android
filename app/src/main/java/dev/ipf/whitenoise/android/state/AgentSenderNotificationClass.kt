@@ -3,19 +3,20 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 
 /** How many of a sender's newest messages in a chat are read to see whether it has sent an agent item. */
-private const val AGENT_PROBE_ROWS = 50u
+internal const val AGENT_PROBE_ROWS = 50u
 
 /** A sender that has not sent an agent item is checked again after this long, so a new agent is noticed. */
 private const val NOT_AN_AGENT_RECHECK_MILLIS = 2 * 60 * 1000L
 
 private const val MAX_REMEMBERED_SENDERS = 256
 
-/** Enough for everyone in large groups, so a look at all of them that starts over goes on where it was. */
+/** Enough for everyone in large groups. */
 private const val MAX_CHECKED_SENDERS = 2048
 
 /**
@@ -51,6 +52,13 @@ internal class AgentSenderClassifier(
         return found ?: false
     }
 
+    /** Remembers an agent found elsewhere, also over a recent answer that it was none. */
+    fun remember(
+        account: String,
+        group: String,
+        sender: String,
+    ) = record(account, group, sender, found = true, now = nowMillis())
+
     private fun keyOf(
         account: String,
         group: String,
@@ -79,6 +87,10 @@ internal class AgentSenderClassifier(
     }
 }
 
+/** Whether this message shows that its sender is an agent: it is an agent item that was not taken back. */
+internal val TimelineMessageRecordFfi.provesAgent: Boolean
+    get() = agentItem != null && !deleted && invalidationStatus == null
+
 /** True when [sender]'s newest stored messages in [group] include an agent item that is not deleted. */
 internal fun hasAgentItems(
     group: String,
@@ -89,7 +101,7 @@ internal fun hasAgentItems(
         TimelineMessageQueryFfi
             .page(group, null, null, null, null, null, AGENT_PROBE_ROWS)
             .copy(sender = sender),
-    ).messages.any { it.agentItem != null && !it.deleted && it.invalidationStatus == null }
+    ).messages.any { it.provesAgent }
 
 private val agentSenders = AgentSenderClassifier(onAgent = AgentSenderRegistry::remember)
 
@@ -112,22 +124,13 @@ internal suspend fun WhiteNoiseAppState.rememberAgentSender(update: Notification
     return update
 }
 
-/**
- * Remembers which [candidates] are agents, by what they already sent. This finds an agent whose messages came before
- * this device looked for any. It takes one small read for each candidate, one after another, and none for a person who
- * was just found or was looked at a moment ago. The caller cancels it when the account changes or the screen closes,
- * and may start over with a new list at any time.
- */
-internal suspend fun WhiteNoiseAppState.rememberStoredAgents(
+/** Keeps [agent], whom a look through stored messages found in that chat, for its badge and its notifications. */
+internal fun WhiteNoiseAppState.rememberFoundAgent(
     accountRef: String,
-    candidates: List<AgentCandidate>,
+    agent: AgentCandidate,
 ) {
-    val found = HashSet<String>()
-    for ((person, group) in candidates) {
-        if (person in found || !sentAgentItems(accountRef, group, person)) continue
-        found += person
-        rememberKnownAgent(accountRef, person)
-    }
+    agentSenders.remember(accountRef, agent.groupIdHex, agent.accountIdHex)
+    rememberKnownAgent(accountRef, agent.accountIdHex)
 }
 
 /** Whether [sender]'s newest stored messages in this chat hold an agent item; a failed read says no. */

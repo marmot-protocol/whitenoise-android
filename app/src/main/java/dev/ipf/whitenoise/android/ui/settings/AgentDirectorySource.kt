@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.TimelineAgentReadSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentCandidates
 import dev.ipf.whitenoise.android.state.agentDirectory
+import dev.ipf.whitenoise.android.state.agentHistoryScan
 import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
@@ -27,7 +28,6 @@ import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.missingRetainedForwardTargetMemberGroupIds
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.readRetainedPickerMembersLocally
-import dev.ipf.whitenoise.android.state.rememberStoredAgents
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalMyAgents
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
@@ -88,14 +88,18 @@ private fun agentDirectoryOf(
             else -> holder.readMembersLocally(withoutMembers)
         }
     }
+    // Until then a chat that is not listed yet can have a newer report than the listed ones.
+    val complete = accountWide.snapshot?.hasCurrentMembership == true && withoutMembers.isEmpty()
     val agents by
-        produceState<List<AgentDirectoryEntry>?>(null, chats, viewer, known, mine) {
-            if (chats != null) value = withContext(Dispatchers.Default) { agentDirectory(chats, viewer, known, mine) }
+        produceState<List<AgentDirectoryEntry>?>(null, chats, viewer, known, mine, complete) {
+            if (chats == null) return@produceState
+            value = withContext(Dispatchers.Default) { agentDirectory(chats, viewer, known, mine, complete) }
         }
+    val scan = remember { appState.agentHistoryScan(accountRef) }
     LaunchedEffect(findMore, chats, viewer, known) {
         if (!findMore || chats == null) return@LaunchedEffect
         val candidates = withContext(Dispatchers.Default) { agentCandidates(chats, viewer, known) }
-        appState.rememberStoredAgents(accountRef, candidates)
+        scan.look(chats, candidates)
     }
     val incomplete = accountWide.readFailed || withoutMembers.any { it in accountWide.failedGroupIds }
     val retry = {

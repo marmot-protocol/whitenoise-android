@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.AgentLiveness
 import dev.ipf.whitenoise.android.state.RuntimeEventStream
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.channels.Channel
@@ -42,6 +43,10 @@ internal class FakeAgentTimeline(
     /** Whether reads that page back from an earlier message fail, as when only a long search breaks. */
     @Volatile
     var failingOlderPages = false
+
+    /** Whether a read only answers with rows of the asked chat; otherwise all rows are in every chat. */
+    @Volatile
+    var separateChats = false
 
     /** Agents whose every read fails. */
     val failingSenders: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -132,7 +137,7 @@ internal class FakeAgentTimeline(
     /** Answers [query] with the rows on one side of its cursor, nearest the cursor first and never over its limit. */
     fun read(query: TimelineMessageQueryFfi): TimelinePageFfi {
         queries += query
-        heldSenders[query.sender]?.await(HOLD_SECONDS, TimeUnit.SECONDS)
+        query.sender?.let(heldSenders::get)?.await(HOLD_SECONDS, TimeUnit.SECONDS)
         if (fails(query)) {
             failures++
             error("native read failed")
@@ -154,11 +159,12 @@ internal class FakeAgentTimeline(
     /** Whether one of the failures above refuses [query]. */
     private fun fails(query: TimelineMessageQueryFfi): Boolean {
         val olderPageFails = failingOlderPages && query.beforeMessageId != null
-        return failing || olderPageFails || query.sender in failingSenders
+        return failing || olderPageFails || query.sender?.let { it in failingSenders } == true
     }
 
     /** Whether [row] is from the asked sender, holds the searched text and lands inside the asked time range. */
     private fun TimelineMessageQueryFfi.covers(row: TimelineMessageRecordFfi): Boolean {
+        if (separateChats && row.groupIdHex != groupIdHex) return false
         val from = since ?: ULong.MIN_VALUE
         val senderMatches = sender == null || row.sender.equals(sender, ignoreCase = true)
         val textMatches = search?.let { row.plaintext.contains(it, ignoreCase = true) } ?: true
@@ -245,6 +251,20 @@ internal class AgentHistoryRows(
     fun placeholder(at: Int): TimelineMessageRecordFfi {
         val row = session("placeholder", at).finished()
         return row.copy(agentItem = row.agentItem?.copy(session = null))
+    }
+
+    /** The notice by which the agent says at [at] that its connector is [status]. */
+    fun notice(
+        status: String,
+        at: Int,
+    ): TimelineMessageRecordFfi {
+        val row = placeholder(at)
+        val report = JSONObject().put("status", status).put("updated_at", at).put("heartbeat_secs", 900)
+        val body = JSONObject().put("kind", "status").put("liveness", report)
+        val fields = JSONObject().put("body", body).toString()
+        val item = row.agentItem?.copy(itemType = AgentLiveness.NOTICE_ITEM, fieldsJson = fields)
+        val text = status.replaceFirstChar(Char::uppercase)
+        return row.copy(messageIdHex = id("notice-$at"), plaintext = text, agentItem = item)
     }
 
     /** The usable row of turn [name] in session [session], which landed at [at]. */

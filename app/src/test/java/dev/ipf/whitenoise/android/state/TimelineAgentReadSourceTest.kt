@@ -59,7 +59,7 @@ class TimelineAgentReadSourceTest {
     /** The search also finds longer messages with the word, and enough of those push the notice off its first page. */
     @Test
     fun aNoticeBehindAFullPageOfNewerMatchesIsFound() {
-        timeline.records = listOf(stoppedNotice(at = 100)) + saying("The server stopped again", count = 250)
+        timeline.records = listOf(rows.notice("stopped", at = 100)) + saying("The server stopped again", count = 250)
         assertEquals(AgentLiveness(stopped = true, updatedAt = 100, heartbeatSecs = 900), liveness())
         assertEquals(2, timeline.olderPages())
     }
@@ -95,16 +95,6 @@ class TimelineAgentReadSourceTest {
         text: String,
         count: Int,
     ): List<TimelineMessageRecordFfi> = rows.messages(count, from = 1_000).map { it.copy(plaintext = text) }
-
-    /** The status notice of an agent that stopped at [at]. */
-    private fun stoppedNotice(at: Int): TimelineMessageRecordFfi {
-        val row = rows.placeholder(at)
-        val report = JSONObject().put("status", "stopped").put("updated_at", at).put("heartbeat_secs", 900)
-        val body = JSONObject().put("kind", "status").put("liveness", report)
-        val fields = JSONObject().put("body", body).toString()
-        val item = checkNotNull(row.agentItem).copy(itemType = AgentLiveness.NOTICE_ITEM, fieldsJson = fields)
-        return row.copy(plaintext = "Stopped", agentItem = item)
-    }
 
     /** This session row, stating that only [person] may ask and nobody may approve. */
     private fun TimelineMessageRecordFfi.mayPrompt(person: String): TimelineMessageRecordFfi {

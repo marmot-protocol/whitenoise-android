@@ -1629,7 +1629,8 @@ internal fun MainShell(
             }
             val currentMainRoute by rememberUpdatedState(mainRoute)
             val movableMainRoute = remember { movableContentOf { currentMainRoute() } }
-            TwoPaneChatFrame(splitFrame, { movableMainRoute() }, panes, shellStateHolder.paneStops) {
+            val listPane = @Composable { shellStateHolder.ListPaneBesideConversation(panes) { movableMainRoute() } }
+            TwoPaneChatFrame(splitFrame, listPane, panes, shellStateHolder.paneStops) {
                 ConversationRouteAnimatedContent(
                     transition = routeTransition,
                     routeForwardDirection = routeForwardDirection,
@@ -1680,14 +1681,11 @@ internal fun MainShell(
                                             commitNotificationReadThrough()
                                             // The global surface now owns this request. Returning to the origin
                                             // must not revive a broad request in the single-chat navigator.
-                                            content.surfaceState?.let { origin ->
-                                                origin.searchOpen.value = false
-                                                origin.searchState.value =
-                                                    dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
-                                                        .closeSearch(request)
-                                            }
+                                            content.surfaceState?.endConversationSearch(request)
                                             selectedChatListFolderId = null
                                             backOutOfConversation(content)
+                                            // The results show in Chats, also for a chat opened beside Settings.
+                                            shellNav(ShellNavEvent.ReturnToChats)
                                         }
                                     },
                                     playbackTransport = {
@@ -1778,7 +1776,7 @@ internal fun MainShell(
                                         shellNav(ShellNavEvent.ReturnToChats)
                                     },
                                     // Beside the chat list, system Back leaves the app as it does from the list.
-                                    systemBackClosesConversation = !panes.both,
+                                    systemBackClosesConversation = shellStateHolder.systemBackClosesConversation(panes),
                                 )
                             }
                         }

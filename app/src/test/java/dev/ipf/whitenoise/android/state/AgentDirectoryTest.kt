@@ -26,6 +26,20 @@ class AgentDirectoryTest {
         assertEquals(listOf("4"), agents.last().directChatIds)
     }
 
+    /** The chat list puts a pinned chat first however old it is. Here the newest chat leads, and so does its agent. */
+    @Test
+    fun aPinnedChatDoesNotComeBeforeANewerOne() {
+        val pinned = chat("1", ME, CODEX, HERMES).activeAt(100uL, pinned = true)
+        val newer = chat("2", ME, CODEX, HUMAN).activeAt(300uL)
+        val other = chat("3", ME, CLAUDE).activeAt(200uL)
+        val listed = listOf(pinned, newer, other)
+
+        val agents = agentDirectory(listed, ME, known, MyAgents.None)
+        assertEquals(listOf(CODEX, CLAUDE), agents.map { it.accountIdHex })
+        assertEquals(listOf("2", "1"), agents.first().chatIds)
+        assertEquals("newer people first", HUMAN, agentCandidates(listed, ME, known).first().accountIdHex)
+    }
+
     /** What this device remembers of an agent does not matter once it is in no chat anymore. */
     @Test
     fun anAgentThatLeftEveryChatIsNotListed() {
@@ -116,6 +130,12 @@ class AgentDirectoryTest {
         assertEquals(crowd.size + 1, candidates.size)
         assertEquals(AgentCandidate(HERMES, "2"), candidates.first())
     }
+
+    /** This chat with its newest message at [at]. */
+    private fun ChatListItem.activeAt(
+        at: ULong,
+        pinned: Boolean = false,
+    ) = copy(projection = projection?.copy(activitySortAt = at, pinned = pinned))
 
     /** A chat with the given members. */
     private fun chat(
