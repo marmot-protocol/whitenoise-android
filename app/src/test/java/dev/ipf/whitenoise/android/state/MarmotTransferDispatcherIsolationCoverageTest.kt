@@ -323,6 +323,11 @@ class MarmotTransferDispatcherIsolationCoverageTest {
     /** Negative self-tests proving the scanner catches direct, qualified, indirected, and reversed regressions. */
     @Test
     fun scannerCatchesDirectQualifiedIndirectedAndReversedViolations() {
+        for (method in listOf("catchUpAccounts", "catchUpAccountsWithId")) {
+            val bad = "marmotIo { $method() }"
+            val hits = MarmotTransferIsolationScanner.findForbiddenCalls("Wake.kt", bad)
+            assertEquals(listOf("Wake.kt:1 calls $method inside marmotIo"), hits)
+        }
         val directBad = "suspend fun f() = appState.marmotIo { downloadMedia(a, g, m, r) }"
         val qualifiedBad = "suspend fun f() = marmotIo { takeIf { ok() }?.downloadGroupBlossomImage(a, g) }"
         val indirectedBad =
