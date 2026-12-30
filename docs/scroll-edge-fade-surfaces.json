@@ -1413,6 +1413,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
+      },
+      "family": "onboarding",
+      "policy": "Scroll the relay choice, explanation and host lists within the dialog. Keep Save and Cancel outside the viewport.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "ONB-026"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsFrame.kt",
       "calls": {
         "fadingVerticalScroll": 1

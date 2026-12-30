@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.SignInContent
 import dev.ipf.whitenoise.android.ui.onboarding.SignInFieldState
 import dev.ipf.whitenoise.android.ui.onboarding.WelcomeScreen
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
+import dev.ipf.whitenoise.android.ui.onboarding.setup.DirectoryDraft
 
 /**
  * Hosts the Add Profile entry and secure Sign In. The caller retains [signingInState] while showing pairing.
@@ -35,6 +36,7 @@ internal fun AddAccountSheetContent(
     amberSignInStage: Int? = null,
     onBack: () -> Unit = {},
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
+    directory: DirectoryDraft? = null,
     signInBackDismisses: Boolean = false,
     signingInState: MutableState<Boolean> =
         remember {
@@ -55,6 +57,7 @@ internal fun AddAccountSheetContent(
     var signingIn by signingInState
     if (signingIn) {
         SignInContent(
+            directory = directory,
             identity = if (signInField == null) identity else "",
             busy = busy,
             errorRes = importErrorRes,
@@ -80,6 +83,7 @@ internal fun AddAccountSheetContent(
         )
     } else {
         WelcomeScreen(
+            directory = directory,
             busy = busy,
             creatingIdentity = inFlightAction == OnboardingAction.Creating,
             onSignIn = { if (!busy) signingIn = true },

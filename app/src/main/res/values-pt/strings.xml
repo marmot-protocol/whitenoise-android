@@ -2271,7 +2271,7 @@
     <string name="setup_action_edit_discovery_relays">Tentar outro relay de descoberta</string>
     <string name="setup_action_continue_anyway">Usar este dispositivo</string>
     <string name="setup_action_cancel_onboarding">Cancelar configuração</string>
-    <string name="setup_finding_missing">Nenhum registro publicado foi encontrado.</string>
+    <string name="setup_finding_missing">Nenhum registro foi encontrado nos relays consultados.</string>
     <string name="setup_finding_malformed">Não foi possível ler o registro publicado.</string>
     <string name="setup_finding_future_dated">O registro tem uma data e hora futuras.</string>
     <string name="setup_finding_invalid_relay">O endereço deste relay é inválido.</string>
@@ -3219,5 +3219,11 @@
     <string name="explanation_privacy_network_custom">Encaminha as conexões do aplicativo por um proxy SOCKS5 com endereço IP numérico e porta. O push continua usando o Google Play Services, e proxies autenticados bloqueiam mapas, busca de imagens, consultas de endereço, mídia pública e verificação de atualizações.</string>
     <string name="explanation_privacy_network_orbot">Abre o Orbot se estiver instalado, ou abre orbot.app no navegador para instalá-lo.</string>
     <string name="explanation_privacy_network_tor_dns">Pede ao proxy que resolva nomes de host pelo Tor para que consultas DNS não saiam diretamente do dispositivo.</string>
+    <string name="setup_directory">Relays de configuração</string>
+    <string name="setup_directory_limit">Apenas relays selecionados</string>
+    <string name="setup_directory_account">Relays da conta</string>
+    <string name="setup_directory_extra">Diretórios públicos adicionais</string>
+    <string name="setup_directory_retry">Recarregar relays</string>
+    <string name="setup_directory_explanation">Os diretórios adicionais ajudam a encontrar e publicar registros públicos. Com menos relays, algumas listas podem passar despercebidas. Suas listas podem indicar outros relays. Cancelar não apaga o que já foi publicado.</string>
 </resources>
 

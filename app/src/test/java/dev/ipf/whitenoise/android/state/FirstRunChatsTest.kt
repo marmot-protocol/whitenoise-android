@@ -220,6 +220,25 @@ class FirstRunChatsTest {
             assertNull(preferences.getString(FirstRunChats.PENDING_ACTION, null))
         }
 
+    /** The latest submitted choice follows the unfinished attempt and expires on activation. */
+    @Test
+    fun pendingRestrictionSurvivesRestartUntilChangedOrCompleted() =
+        runTest {
+            val first = FirstRunChats(preferences)
+            first.prepare(freshInstall = true) { "Cedar Wren" }
+            assertFalse(first.connect(restricted = true) { error("Offline") })
+            val retry = FirstRunChats(preferences)
+            retry.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertNull(retry.createdAccount)
+            assertTrue(retry.directoryRestricted)
+            assertFalse(retry.connect(restricted = false) { error("Offline") })
+            val changed = FirstRunChats(preferences)
+            changed.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertFalse(changed.directoryRestricted)
+            assertTrue(changed.connect(restricted = true) { changed.recordCreated(createdAccount, it) })
+            assertFalse(FirstRunChats(preferences).directoryRestricted)
+        }
+
     @Test
     fun aColdRetryKeepsTheContactThatStartedSetup() =
         runTest {

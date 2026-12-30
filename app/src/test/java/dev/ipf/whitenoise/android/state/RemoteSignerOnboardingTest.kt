@@ -232,7 +232,8 @@ class RemoteSignerOnboardingTest {
                 assertEquals(restricted, stagedOptions.get())
                 assertEquals(true, legacy.nip46LoginArguments?.last())
                 awaitControllerSettled(checkNotNull(staged.state.accountSetup.controller))
-                assertTrue(staged.calls.contains("setOnboardingDiscoveryRelays"))
+                assertTrue(staged.calls.contains("runOnboarding"))
+                assertFalse(staged.calls.contains("setOnboardingDiscoveryRelays"))
             } finally {
                 runWithMainLooperPumping { staged.state.accountSetup.close() }
                 runWithMainLooperPumping { legacy.state.accountSetup.close() }

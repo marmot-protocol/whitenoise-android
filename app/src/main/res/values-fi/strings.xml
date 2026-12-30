@@ -2396,7 +2396,7 @@
     <string name="setup_action_edit_discovery_relays">Kokeile toista hakurelettä</string>
     <string name="setup_action_continue_anyway">Ymmärrän, jatka</string>
     <string name="setup_action_cancel_onboarding">Peruuta käyttöönotto</string>
-    <string name="setup_finding_missing">Julkaistua tietuetta ei löytynyt.</string>
+    <string name="setup_finding_missing">Tarkistetuista releistä ei löytynyt tietuetta.</string>
     <string name="setup_finding_malformed">Julkaistua tietuetta ei voitu lukea.</string>
     <string name="setup_finding_future_dated">Tietueen aikaleima on tulevaisuudessa.</string>
     <string name="setup_finding_invalid_relay">Tämän releen osoite on virheellinen.</string>
@@ -3303,5 +3303,11 @@
     <string name="explanation_privacy_network_custom">Reitittää sovelluksen yhteydet numeerisen IP-osoitteen ja portin SOCKS5-välityspalvelimen kautta. Push käyttää yhä Google Play -palveluja, ja tunnistetietoja vaativat välityspalvelimet estävät kartat, kuvahaun, osoitehaut, julkisen median ja päivitystarkistukset.</string>
     <string name="explanation_privacy_network_orbot">Avaa Orbotin, jos se on asennettu, tai avaa orbot.app selaimessa sen asentamiseksi.</string>
     <string name="explanation_privacy_network_tor_dns">Pyytää välityspalvelinta selvittämään isäntänimet Torin kautta, jotta DNS-haut eivät lähde suoraan laitteelta.</string>
+    <string name="setup_directory">Käyttöönoton releet</string>
+    <string name="setup_directory_limit">Vain valitut releet</string>
+    <string name="setup_directory_account">Tilin releet</string>
+    <string name="setup_directory_extra">Muut julkiset hakemistot</string>
+    <string name="setup_directory_retry">Lataa releet uudelleen</string>
+    <string name="setup_directory_explanation">Muut hakemistot auttavat löytämään ja julkaisemaan julkisia tietoja. Jos releitä on vähemmän, osa listoista voi jäädä löytymättä. Listoissasi voi olla muitakin releitä. Peruuttaminen ei poista julkaistuja tietoja.</string>
 </resources>
 

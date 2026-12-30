@@ -3152,6 +3152,26 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+      "symbol": "DirectoryAction",
+      "bindings": [
+        {
+          "case": "onboarding",
+          "selector": {
+            "text": "Account relays"
+          },
+          "scope": "Open Setup relays before key import and check the restriction and account destinations without sending a request.",
+          "entry_assertion": {
+            "text": "Selected relays only"
+          },
+          "opened_by": {
+            "text": "Setup relays"
+          }
+        }
+      ],
+      "remaining": "Confirm the effective selection on retry, after restart and across accounts with the native runtime."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
       "symbol": "FirstRunChatsScreen",
       "bindings": [

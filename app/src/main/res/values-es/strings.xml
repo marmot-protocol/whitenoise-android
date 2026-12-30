@@ -2271,7 +2271,7 @@
     <string name="setup_action_edit_discovery_relays">Probar otro relé de descubrimiento</string>
     <string name="setup_action_continue_anyway">Usar este dispositivo</string>
     <string name="setup_action_cancel_onboarding">Cancelar configuración</string>
-    <string name="setup_finding_missing">No se encontró ningún registro publicado.</string>
+    <string name="setup_finding_missing">No se encontró el registro en los relés consultados.</string>
     <string name="setup_finding_malformed">No se pudo leer el registro publicado.</string>
     <string name="setup_finding_future_dated">El registro tiene una marca de tiempo futura.</string>
     <string name="setup_finding_invalid_relay">La dirección de este relé no es válida.</string>
@@ -3219,5 +3219,11 @@
     <string name="explanation_privacy_network_custom">Enruta las conexiones de la app a través de un proxy SOCKS5 con una dirección IP numérica y un puerto. Push sigue usando los Servicios de Google Play, y los proxies autenticados bloquean mapas, búsqueda de imágenes, búsqueda de direcciones, medios públicos y comprobación de actualizaciones.</string>
     <string name="explanation_privacy_network_orbot">Abre Orbot si está instalado, o abre orbot.app en tu navegador para instalarlo.</string>
     <string name="explanation_privacy_network_tor_dns">Pide al proxy que resuelva los nombres de host por Tor para que las consultas DNS no salgan directamente.</string>
+    <string name="setup_directory">Relés de configuración</string>
+    <string name="setup_directory_limit">Solo relés seleccionados</string>
+    <string name="setup_directory_account">Relés de la cuenta</string>
+    <string name="setup_directory_extra">Directorios públicos adicionales</string>
+    <string name="setup_directory_retry">Volver a cargar los relés</string>
+    <string name="setup_directory_explanation">Los directorios adicionales ayudan a buscar y publicar registros públicos. Con menos relés, algunas listas podrían pasar desapercibidas. Tus listas pueden indicar otros relés. Cancelar no borra lo ya publicado.</string>
 </resources>
 
