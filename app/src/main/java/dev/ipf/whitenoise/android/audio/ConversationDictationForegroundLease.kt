@@ -119,7 +119,8 @@ internal class ConversationDictationForegroundLease(
      * from an app that may already be in the background. False when no such lease waits, and nothing changes then.
      */
     fun handOverAfterCaptureClosed(captureGeneration: Long): Boolean {
-        if (!active || deferredReleaseCaptureGeneration != captureGeneration) return false
+        // A queued start has no live registration to hand over, and its timeout ended with the old session.
+        if (!ready || !active || deferredReleaseCaptureGeneration != captureGeneration) return false
         handedOverToken = deferredReleaseToken
         deferredReleaseCaptureGeneration = null
         deferredReleaseToken = null

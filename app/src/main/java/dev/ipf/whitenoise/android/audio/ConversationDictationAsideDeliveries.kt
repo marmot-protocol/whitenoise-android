@@ -118,9 +118,13 @@ internal fun ConversationDictationController.translationInvalidatedFor(sessionId
 internal val ConversationDictationController.returnedSendInSlot: Boolean
     get() = state is ConversationDictationState.Processing && state.sessionId == asideDeliveries.returnedSessionId
 
-/** Whether the foreground service only protects what the slot holds: a failure, or a send that came back to end. */
+/** The cancelled session no longer owns commands, but its recorder still needs the microphone registration. */
+internal val ConversationDictationController.closingRecorder: Boolean
+    get() = state is ConversationDictationState.Idle && foregroundLease.releaseDeferred
+
+/** Promotion only protects an existing recording, failure or send. It must not open another recognizer. */
 internal val ConversationDictationController.leaseOnlyProtects: Boolean
-    get() = state is ConversationDictationState.Failed || returnedSendInSlot
+    get() = state is ConversationDictationState.Failed || returnedSendInSlot || closingRecorder
 
 /**
  * The recording that takes the session slot next: the oldest whose chat has no send beside the slot, because that

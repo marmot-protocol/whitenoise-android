@@ -46,6 +46,9 @@ internal class DictationFollowUpFixture(
     /** Whether Android lets the foreground service start. */
     var serviceStarts = true
 
+    /** Simulates a queued service start whose Android callback has not arrived yet. */
+    var deferServiceReady = false
+
     /** How often the controller asked for the foreground service. */
     var serviceStartRequests = 0
 
@@ -89,7 +92,7 @@ internal class DictationFollowUpFixture(
             targetValidationScope = sendScope,
             startDurableSession = { _, ready ->
                 serviceStartRequests++
-                if (serviceStarts) ready()
+                if (serviceStarts && !deferServiceReady) ready()
                 serviceStarts
             },
             stopDurableSession = { serviceStops++ },

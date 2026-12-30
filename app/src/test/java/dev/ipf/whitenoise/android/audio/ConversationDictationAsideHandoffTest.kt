@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.content.pm.ServiceInfo
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,8 +10,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /**
  * What changes hands when a recording goes ahead of an older one, or a Send comes back to the session slot: the
@@ -35,6 +40,102 @@ class ConversationDictationAsideHandoffTest {
         assertTrue(controller.queueDictation("account", "bob", null))
         assertEquals(3L, controller.state.sessionId)
         assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
+    }
+
+    /** A registration accepted while Bob closes may be reused without starting Bob's cancelled recognizer. */
+    @Test
+    fun readyWhileClosingLetsTheQueuedRecordingTranscribe() {
+        val fixture = closingBeforePromotion()
+        val controller = fixture.controller
+        val starts = fixture.serviceStartRequests
+        controller.onDurableServiceReady(requireNotNull(controller.notificationSessionToken))
+        assertTrue(controller.foregroundLease.ready)
+        fixture.transcribeAfterClosure()
+        assertEquals(starts, fixture.serviceStartRequests)
+    }
+
+    /** A rejected promotion belongs to the closing recorder, never to the sealed recording waiting behind it. */
+    @Test
+    fun rejectionWhileClosingLetsTheQueuedRecordingRequestItsOwnService() {
+        val fixture = closingBeforePromotion()
+        val controller = fixture.controller
+        val starts = fixture.serviceStartRequests
+        controller.onDurableServiceStartFailed(requireNotNull(controller.notificationSessionToken))
+        fixture.transcribeAfterClosure()
+        assertEquals(starts + 1, fixture.serviceStartRequests)
+    }
+
+    /** Even if the cancelled start never answers, the next session gets a live promotion handshake. */
+    @Test
+    fun closureBeforeTheServiceAnswersDoesNotLeaveTheQueueWaiting() {
+        val fixture = closingBeforePromotion()
+        val controller = fixture.controller
+        val oldToken = requireNotNull(controller.notificationSessionToken)
+        fixture.transcribeAfterClosure()
+        controller.onDurableServiceStartFailed(oldToken)
+        assertEquals(listOf("first", "second"), fixture.sent)
+    }
+
+    /** Hold the platform reply to the request for Bob's open capture until cancellation. */
+    private fun closingBeforePromotion(): DictationFollowUpFixture {
+        val fixture = heldSendFixture()
+        fixture.deferServiceReady = true
+        fixture.bobRecordsAheadOfASealedRecording()
+        fixture.endSend("group")
+        fixture.platform.holdsSessionCaptureClosure = true
+        fixture.controller.cancel()
+        assertNull(fixture.controller.state.sessionId)
+        assertTrue(fixture.controller.foregroundLease.releaseDeferred)
+        assertFalse(fixture.controller.foregroundLease.ready)
+        fixture.deferServiceReady = false
+        return fixture
+    }
+
+    /** Require the actual recognizer to start before providing a transcript. */
+    private fun DictationFollowUpFixture.transcribeAfterClosure() {
+        val before = platform.recognizers
+        // The fixture does not run scheduled timeouts. Let Android finish unbinding the previous recognizer.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS))
+        platform.closeSessionCapture()
+        assertEquals(2L, controller.state.sessionId)
+        assertEquals(before + 1, platform.recognizers)
+        deliverSlot("second")
+        assertEquals(listOf("first", "second"), sent)
+    }
+
+    /** Bob's old notification must not be able to delete another chat's recording while his recorder closes. */
+    @Test
+    fun staleCancelDuringClosureCannotDiscardTheQueuedRecording() {
+        val fixture = heldSendFixture()
+        fixture.bobRecordsAheadOfASealedRecording()
+        fixture.endSend("group")
+        val controller = fixture.controller
+        val host =
+            object : ConversationDictationServiceHost {
+                override val conversationDictation = controller
+                override val notificationSendAllowed = true
+            }
+        val previous = ConversationDictationForegroundService.hostResolver
+        val lifecycle = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()
+        try {
+            ConversationDictationForegroundService.hostResolver = { host }
+            val service = lifecycle.get()
+            val adapter = service.foreground.dictation
+            val card = { buildConversationDictationNotification(service, controller, adapter::actionIntent) }
+            val cancel = shadowOf(card().actions.first().actionIntent).savedIntent
+            assertEquals(ConversationDictationForegroundService.ACTION_CANCEL, cancel.action)
+            fixture.platform.holdsSessionCaptureClosure = true
+            controller.cancel()
+            val closingActions = card().actions.orEmpty()
+            adapter.onStartCommand(cancel, 2)
+            assertTrue(controller.hasDurableSession)
+            assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
+            assertTrue(closingActions.isEmpty())
+            fixture.transcribeAfterClosure()
+        } finally {
+            ConversationDictationForegroundService.hostResolver = previous
+            lifecycle.destroy()
+        }
     }
 
     /** Send and Paste finish the recording that is open in the slot, not an older one that waits for its own chat. */
