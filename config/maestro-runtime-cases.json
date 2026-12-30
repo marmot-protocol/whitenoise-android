@@ -401,7 +401,7 @@
         "SET-016",
         "SET-097"
       ],
-      "assertions": "AI Agents shows the enabled Copy setup prompt button above Copy public key, copying the prompt shows its confirmation, and Works with lists the harness names; tapping a harness opens nothing. Back returns to Settings without installing anything or opening a browser.",
+      "assertions": "AI Agents shows the enabled Copy setup prompt button above Copy my public key, copying the prompt shows its confirmation, and Works with lists the harness names; tapping a harness opens nothing. Back returns to Settings without installing anything or opening a browser.",
       "postcondition": "none"
     },
     "groups-details-return": {
