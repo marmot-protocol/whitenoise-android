@@ -58,7 +58,7 @@ class MeteredImageAutoDownloadTest {
                 accounts = listOf(StateRecords.accountSummary(label = ACCOUNT, accountIdHex = "synthetic-account-id")),
             )
         controller = fixture.groupController()
-        activeNetworks(setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
+        activeNetworks(setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered))
     }
 
     @After
@@ -77,10 +77,9 @@ class MeteredImageAutoDownloadTest {
         composeRule.waitForIdle()
         assertEquals(0, fixture.calls.size)
 
-        // A capability update that adds Wi-Fi while the connection stays metered changes nothing:
-        // the most-restrictive rule still denies it.
+        // Adding a cellular route to a metered VPN must not bypass the hotspot restriction.
         composeRule.runOnIdle {
-            activeNetworks(setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered))
+            activeNetworks(MediaAutoDownloadNetwork.entries.toSet() - MediaAutoDownloadNetwork.Roaming)
             revision++
         }
         composeRule.waitForIdle()

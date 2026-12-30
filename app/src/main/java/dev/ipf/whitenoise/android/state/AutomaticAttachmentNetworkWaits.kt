@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.util.Log
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * How wide a WorkManager network constraint is, for the constraints automatic work uses: [NetworkType.CONNECTED]
@@ -254,7 +256,7 @@ internal class AutomaticAttachmentNetworkWaits(
         synchronized(constraintLock) {
             val target = type?.let { policyNetworkType?.invoke(request.accountRef, it) } ?: captured
             val priority = AttachmentDownloadPriority.Automatic
-            val work = AttachmentDownloadWorker.buildRequest(request, priority, workId, target)
+            val work = AttachmentDownloadWorker.buildRequest(request, priority, workId, networkType = target)
             val update = { manager.updateWork(work).get() }
             if (target == NetworkType.CONNECTED) {
                 // Any network needs no record, but the old one is dropped only once the spec really waits on any
@@ -272,6 +274,63 @@ internal class AutomaticAttachmentNetworkWaits(
             }
         }
     }
+
+    /**
+     * A saver or a hotspot can block an eligible WorkManager network. Use one delayed successor, not
+     * another exponential failure. APPEND preserves the unique owner and never replaces a tap.
+     * On process restart an already appended successor is reused.
+     */
+    fun deferRoute(
+        manager: WorkManager,
+        request: AttachmentTransferRequest,
+        type: MediaAutoDownloadType,
+        id: UUID,
+        network: NetworkType,
+    ): Boolean =
+        synchronized(constraintLock) {
+            val name = attachmentDownloadWorkName(request)
+            val live = manager.getWorkInfosForUniqueWork(name).get().filterNot { it.state.isFinished }
+            if (live.none { it.id == id && it.isLiveAutomatic(request.accountRef) }) return@synchronized false
+            if (live.any { it.id != id && ROUTE_WAIT_TAG in it.tags }) return@synchronized true
+            val target = policyNetworkType?.invoke(request.accountRef, type) ?: network
+            val wait = Wait(request, type, target, System.currentTimeMillis())
+            if (!update { it + (name to encode(wait)) }) return@synchronized false
+            val next =
+                AttachmentDownloadWorker.buildRequest(
+                    request,
+                    AttachmentDownloadPriority.Automatic,
+                    routeDelay = true,
+                    networkType = target,
+                )
+            manager.enqueueUniqueWork(name, ExistingWorkPolicy.APPEND, next).result.get()
+            // The successor is durable now. A failed immediate recheck must not also retry its parent.
+            runCatching {
+                if (policyAllows?.invoke(request.accountRef, type) == true) {
+                    manager.getWorkInfoById(next.id).get()?.let { widenInPlace(manager, request, it, target) }
+                }
+            }.onFailure { Log.w(TAG, "attachment_route_recheck_failed") }
+            true
+        }
+
+    /** Clear only a policy delay, never a system interruption backoff or a cancelled/explicit spec. */
+    fun rearmRoutes(
+        manager: WorkManager,
+        allowed: (String, MediaAutoDownloadType) -> Boolean,
+    ): Int =
+        synchronized(constraintLock) {
+            val delayed =
+                manager.getWorkInfosByTag(ROUTE_WAIT_TAG).get().filter {
+                    it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
+                }
+            if (delayed.isEmpty()) return@synchronized 0
+            val byTag = delayed.flatMap { info -> info.tags.map { it to info } }.toMap()
+            val waits = synchronized(this) { records.readAll() }.values.mapNotNull(::decode)
+            waits.count { (request, type) ->
+                val info = byTag[attachmentIdentityTag(request)] ?: return@count false
+                allowed(request.accountRef, type) &&
+                    widenInPlace(manager, request, info, info.constraints.requiredNetworkType)
+            }
+        }
 
     /** [settle]'s decision, run while the constraint lock is held. */
     @Suppress("LongParameterList") // The same facts as [settle], resolved under its lock.
@@ -322,6 +381,10 @@ internal class AutomaticAttachmentNetworkWaits(
         }
 
     companion object {
+        /** Recheck a handoff if the route changed just before its successor was registered. */
+        @Volatile
+        internal var policyAllows: ((String, MediaAutoDownloadType) -> Boolean)? = null
+
         private const val TAG = "DMAttachmentWorker"
         private const val SECURE_FILE = "whitenoise.attachment_network_waits.keystore"
         private const val KEY_ALIAS = "whitenoise.attachment_network_waits.aes_gcm.v1"
@@ -402,8 +465,38 @@ private fun widenInPlace(
     info: WorkInfo,
     target: NetworkType,
 ): Boolean {
-    val work = AttachmentDownloadWorker.buildRequest(request, AttachmentDownloadPriority.Automatic, info.id, target)
+    val work =
+        AttachmentDownloadWorker.buildRequest(
+            request,
+            AttachmentDownloadPriority.Automatic,
+            info.id,
+            networkType = target,
+        )
     return runCatching { manager.updateWork(work).get() != WorkManager.UpdateResult.NOT_APPLIED }
         .onFailure { Log.w("DMAttachmentWorker", "attachment_network_widening_failed") }
         .getOrDefault(false)
 }
+
+internal const val ROUTE_WAIT_TAG = "attachment_route_wait"
+internal const val ROUTE_RECHECK_MINUTES = 5L
+
+/** Preserve ordinary system backoff for real stops. System savers can also change without a network callback. */
+internal fun AttachmentDownloadWorker.deferAutomatic(
+    request: AttachmentTransferRequest,
+    deferred: AttachmentAutomaticPolicyDeferredException,
+    priority: AttachmentDownloadPriority,
+): Boolean =
+    runCatching {
+        val manager = WorkManager.getInstance(applicationContext)
+        val waits = AutomaticAttachmentNetworkWaits.get(applicationContext)
+        val type = deferred.type
+        val target = deferred.networkType
+        waits.narrow(manager, request, type, id, target)
+        val needsWake =
+            deferred.hold == AutomaticAttachmentHold.SystemSaver ||
+                (deferred.hold == AutomaticAttachmentHold.Network && target != NetworkType.UNMETERED)
+        needsWake &&
+            type != null &&
+            priority == AttachmentDownloadPriority.Automatic &&
+            waits.deferRoute(manager, request, type, id, target)
+    }.onFailure { Log.w("DMAttachmentWorker", "attachment_network_narrowing_failed") }.getOrDefault(false)

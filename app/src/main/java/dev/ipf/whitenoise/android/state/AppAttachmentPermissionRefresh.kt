@@ -51,6 +51,7 @@ internal class AppAttachmentPermissionRefresh(
     ): Job? {
         val accountRefs = appState.accounts.filterNot { it.signedOut }.map { it.label }
         AutomaticAttachmentNetworkWaits.policyNetworkType = ::liveAutomaticNetworkType
+        AutomaticAttachmentNetworkWaits.policyAllows = ::allowsRoute
         if (widenWaiting) widenWaitingAutomaticDownloads(accountRefs)
         val runtime: AppMarmotRuntime?
         val revision: Long
@@ -139,6 +140,7 @@ internal class AppAttachmentPermissionRefresh(
         var pending = accountRefs.toSet()
         var attempt = 0
         while (pending.isNotEmpty() && permissions.isCurrent(revision, runtime)) {
+            val attempted = pending
             pending =
                 permissions.update(revision, runtime, engine, pending.toList()) { account ->
                     // The editor commits off-main. Revoke first, then wait for queued
@@ -155,6 +157,8 @@ internal class AppAttachmentPermissionRefresh(
                     }
                 }
             if (!permissions.isCurrent(revision, runtime)) return
+            val applied = attempted - pending
+            if (applied.isNotEmpty()) rearmAllowedRoutes(applied)
             if (pending.isEmpty()) {
                 onApplied()
                 return
@@ -202,6 +206,23 @@ internal class AppAttachmentPermissionRefresh(
                     if (count > 0) Log.i(INCOMING_ATTACHMENT_TAG, "attachment_network_widened count=$count")
                 }.onFailure { Log.w(INCOMING_ATTACHMENT_TAG, "attachment_network_widening_failed") }
             }
+        }
+    }
+
+    /** Only an applied, live route may clear the delay of a previously held automatic download. */
+    private fun allowsRoute(
+        account: String,
+        type: MediaAutoDownloadType,
+    ): Boolean = appState.automaticAttachmentPolicy(account).hold(type) == null
+
+    /** A Wi-Fi to cellular handoff can change eligibility without changing the coarse WorkManager constraint. */
+    private fun rearmAllowedRoutes(accounts: Set<String>) {
+        appState.mutationsScope.launch(Dispatchers.IO) {
+            runCatchingCancellable {
+                AutomaticAttachmentNetworkWaits.get(appState.appContext).rearmRoutes(
+                    WorkManager.getInstance(appState.appContext),
+                ) { account, type -> account in accounts && allowsRoute(account, type) }
+            }.onFailure { Log.w(INCOMING_ATTACHMENT_TAG, "attachment_route_rearm_failed") }
         }
     }
 }

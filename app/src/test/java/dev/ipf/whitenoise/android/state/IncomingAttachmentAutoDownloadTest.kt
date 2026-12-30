@@ -75,10 +75,10 @@ class IncomingAttachmentAutoDownloadTest {
     @Test
     fun widerPolicyWidensWaitingWorkWithoutANewReceipt() =
         runBlocking {
-            persistMatrix(ACCOUNT_A, MediaAutoDownloadMatrix.DEFAULT)
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
             fixture(history = mixedHistory()).use { fixture ->
                 fixture.bootstrap()
-                val metered = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
+                val metered = setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
                 setNetwork(fixture.appState, metered)
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
                 val image = request(IMAGE_INDEX)
@@ -385,13 +385,14 @@ class IncomingAttachmentAutoDownloadTest {
             persistMatrix(ACCOUNT_A, MediaAutoDownloadMatrix.DEFAULT)
             fixture(history = mixedHistory() + mixedHistory(message = SECOND_MESSAGE)).use { fixture ->
                 fixture.bootstrap()
-                // The defaults allow nothing on metered mobile data, and enable documents on no network at all.
+                // Only video waits for Wi-Fi. Documents remain disabled.
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
                 val waiting = listOf(IMAGE_INDEX, VIDEO_INDEX, AUDIO_INDEX).map { request(it) }
                 waiting.forEach {
                     assertEquals(1, queued(it))
-                    assertEquals(NetworkType.UNMETERED, constraints(it).requiredNetworkType)
+                    val expected = if (it == request(VIDEO_INDEX)) NetworkType.UNMETERED else NetworkType.NOT_ROAMING
+                    assertEquals(expected, constraints(it).requiredNetworkType)
                 }
                 assertEquals(0, queued(request(FILE_INDEX)))
 

@@ -51,11 +51,13 @@ class AttachmentDownloadWorker : CoroutineWorker {
         this.performDownloadOverride = performDownloadOverride
     }
 
+    private var handedOff = false
+
     /** Resumes a durable download, promoting explicit work to a foreground service; ending it drops its wait. */
     override suspend fun doWork(): Result =
         runWork().also { result ->
             val request = AttachmentDownloadWorkData.decode(inputData)
-            if (request != null && result != Result.retry()) {
+            if (request != null && !handedOff && result != Result.retry()) {
                 runCatching { AutomaticAttachmentNetworkWaits.get(applicationContext).forget(request) }
             }
         }
@@ -149,8 +151,8 @@ class AttachmentDownloadWorker : CoroutineWorker {
                     "reason=${deferred.hold.reason} retry=$retry",
             )
             if (retry) {
-                narrowAutomaticNetwork(request, deferred.type, deferred.networkType)
-                Result.retry()
+                handedOff = deferAutomatic(request, deferred, priority)
+                if (handedOff) Result.success() else Result.retry()
             } else {
                 intentStore.resetTransientRetry(request)
                 // Work that ends here, for example for an account a loaded list no longer has, keeps no wait record,
@@ -215,24 +217,6 @@ class AttachmentDownloadWorker : CoroutineWorker {
     }
 
     /**
-     * Narrows this automatic work's network constraint for its next run, so a spec queued wider than the policy
-     * (before its account loaded, or before a settings change) next runs only on a network the policy allows. The
-     * registry applies the live policy under the lock it shares with every widening, falling back to the captured
-     * [networkType], so a settings change made meanwhile is never overwritten, and records the wait under [type].
-     */
-    private fun narrowAutomaticNetwork(
-        request: AttachmentTransferRequest,
-        type: MediaAutoDownloadType?,
-        networkType: NetworkType,
-    ) {
-        runCatching {
-            AutomaticAttachmentNetworkWaits
-                .get(applicationContext)
-                .narrow(WorkManager.getInstance(applicationContext), request, type, id, networkType)
-        }.onFailure { Log.w(TAG, "attachment_network_narrowing_failed") }
-    }
-
-    /**
      * Upgrades a spec persisted before the interruption backoff existed. It is updated in place by id, so it can
      * never recreate work that was cancelled meanwhile, and a running spec takes the change for its next run. The
      * first stop of the current run still follows the old behavior.
@@ -277,6 +261,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
             request: AttachmentTransferRequest,
             priority: AttachmentDownloadPriority,
             id: UUID? = null,
+            routeDelay: Boolean = false,
             networkType: NetworkType = NetworkType.CONNECTED,
         ): OneTimeWorkRequest {
             val ordinary = priority == AttachmentDownloadPriority.Automatic
@@ -297,6 +282,10 @@ class AttachmentDownloadWorker : CoroutineWorker {
                     if (ordinary) {
                         addTag(attachmentAutomaticAccountTag(request.accountRef))
                         setBackoffForSystemInterruptions()
+                    }
+                    if (routeDelay) {
+                        addTag(ROUTE_WAIT_TAG)
+                        setInitialDelay(ROUTE_RECHECK_MINUTES, TimeUnit.MINUTES)
                     }
                 }.build()
         }
