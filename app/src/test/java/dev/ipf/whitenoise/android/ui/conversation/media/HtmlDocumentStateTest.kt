@@ -331,6 +331,50 @@ class HtmlDocumentStateTest {
             assertEquals((listOf(0, 1, 2, 3) + listOf(4, 5, 1)).map { "https://a.example/$it" }, requested)
         }
 
+    /** One website that never answers takes one turn before the pictures of the others, wherever they stand. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun picturesOfAFailingWebsiteWaitForTheOthers() =
+        runTest {
+            val clock = { TimeUnit.MILLISECONDS.toNanos(testScheduler.currentTime) }
+            val state =
+                state(nanoTime = clock) { request ->
+                    if ("dead" in request.url) delay(20_000)
+                    picture.takeIf { "dead" !in request.url }
+                }
+            val dead = (0 until 5).joinToString("") { "<img src='https://dead.example/$it'>" }
+            state.open(dead + linked(2))
+            state.download()
+            val first = listOf("https://dead.example/0", "https://a.example/0", "https://a.example/1")
+            assertEquals(first, requested.take(3))
+            assertEquals(2, state.shown())
+            assertEquals(5, state.waiting.size)
+        }
+
+    /** A decoder that is busy or still starting costs no picture, and a damaged one is settled at once. */
+    @Test fun aBusyDecoderIsAskedAgain() =
+        runTest {
+            var refusals = 0
+            IsolatedMediaDecoder.installTestTransport(
+                object : MediaDecodeTransport by TestMediaDecodeTransport {
+                    override fun decode(
+                        bytes: ByteArray,
+                        edge: Int,
+                        oriented: Boolean,
+                        operation: Int,
+                    ) = if (refusals-- > 0) null else TestMediaDecodeTransport.decode(bytes, edge, oriented, operation)
+                },
+            )
+            val state = state { if (it.url.endsWith("/1")) byteArrayOf(1) else picture }
+            refusals = 1
+            state.open("<img src='$embedded'>" + linked(2))
+            assertEquals(1, state.shown())
+            refusals = 1
+            state.download()
+            assertEquals(2, state.shown())
+            assertTrue(state.waiting.isEmpty())
+        }
+
     /** A picture that was still being decoded when the time ran out is not taken for a damaged one. */
     @Test fun aPictureCutOffByTheTimeLimitStaysWaiting() =
         runTest {

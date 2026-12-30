@@ -114,7 +114,7 @@ class HtmlPictureDecoderTest {
         runTest {
             var calls = 0
             install { bytes, edge ->
-                if (calls++ == 0) throw OutOfMemoryError()
+                if (calls++ < 2) throw OutOfMemoryError()
                 TestMediaDecodeTransport.decode(bytes, edge, true, 0)
             }
             val decoder = HtmlPictureDecoder(2)

@@ -95,8 +95,9 @@ internal class HtmlDocumentState(
     /**
      * Downloads the waiting pictures one after another, for [DOWNLOAD_SECONDS] in all, and then shows together what
      * arrived. The rest keeps waiting for another download. A cancelled download shows nothing. Pictures that were
-     * tried most often go last, so that dead or slow addresses cannot keep the others from loading. Once the page has
-     * nothing left to spend, no later download can bring the rest.
+     * tried most often go last, and so do those of a website that just failed to send one, so that dead or slow
+     * addresses cannot keep the others from loading. Once the page has nothing left to spend, no later download can
+     * bring the rest.
      */
     suspend fun download() {
         val document = rebuilt ?: return
@@ -129,14 +130,18 @@ internal class HtmlDocumentState(
         val deadline = nanoTime() + TimeUnit.SECONDS.toNanos(DOWNLOAD_SECONDS)
         val millisLeft = { TimeUnit.NANOSECONDS.toMillis(deadline - nanoTime()) }
         val ranOut = { decoder.outOfTime || millisLeft() <= 0 }
-        for (picture in wanted.sortedBy { attempts[it.name] ?: 0 }) {
-            if (linkedSpent || ranOut() || !isCurrent()) break
+        val queue = wanted.sortedBy { attempts[it.name] ?: 0 }.toMutableList()
+        val failing = mutableSetOf<String>()
+        while (queue.isNotEmpty() && !linkedSpent && !ranOut() && isCurrent()) {
+            val picture = queue.firstOrNull { it.website !in failing } ?: queue.first()
+            queue -= picture
             attempts.merge(picture.name, 1, Int::plus)
             val limit = minOf(HTML_PICTURE_MAX_BYTES, HTML_LINKED_MAX_BYTES - linkedBytes)
             val request = HtmlPictureRequest(picture.url, limit, websites)
             val encoded = withTimeoutOrNull(millisLeft()) { fetchCounted(request) }
             currentCoroutineContext().ensureActive()
             val wantedStill = encoded?.takeIf { isCurrent() }
+            if (encoded == null && !request.tooLarge) failing += picture.website
             val decoded = wantedStill?.let { decoder.decode(it, MediaTrustDomain.Unique, millisLeft()) }
             when {
                 decoded != null -> batch.shown[picture.name] = decoded

@@ -91,7 +91,8 @@ internal class HtmlPictureDecoder(
 
     /**
      * The picture in [encoded], whatever its declared type, or null when it is damaged or past a limit. The caller may
-     * have only [millisLeft] to wait for it.
+     * have only [millisLeft] to wait for it. The isolated decoder also gives nothing while it is busy or starting, so
+     * it is asked twice. It refuses a damaged picture the second time without any work.
      */
     suspend fun decode(
         encoded: ByteArray,
@@ -100,16 +101,19 @@ internal class HtmlPictureDecoder(
     ): ReencodedPicture? {
         if (encoded.isEmpty() || encoded.size > HTML_PICTURE_MAX_BYTES) return null
         return timed(millisLeft) {
-            val pixels =
-                decodeOwnedMedia(
-                    decode = {
-                        MediaTrustScope.within(domain) { IsolatedMediaDecoder.decode(encoded, edge, oriented = true) }
-                    },
-                    discard = Bitmap::recycle,
-                )
-            pixels?.let(::encode)
+            (pixels(encoded, domain) ?: pixels(encoded, domain))?.let(::encode)
         }
     }
+
+    /** Asks the isolated decoder once. */
+    private suspend fun pixels(
+        encoded: ByteArray,
+        domain: MediaTrustDomain,
+    ): Bitmap? =
+        decodeOwnedMedia(
+            decode = { MediaTrustScope.within(domain) { IsolatedMediaDecoder.decode(encoded, edge, oriented = true) } },
+            discard = Bitmap::recycle,
+        )
 
     /** Encodes and releases [pixels]. Null when the result does not fit in what is left of the page's output. */
     private fun encode(pixels: Bitmap): ReencodedPicture? =
