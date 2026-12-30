@@ -9,7 +9,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
 /** The start cue sounds once per dictation, when its microphone starts to listen, and ends with that capture. */
 @RunWith(RobolectricTestRunner::class)
@@ -235,6 +234,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     fun failingCueLeavesTheDictationListening() {
         val platform =
             object : FakePlatform() {
+                /** Fails as a phone without an audio output would. */
                 override fun playListeningCue(): (() -> Unit)? = error("no audio output")
             }
         val f = recordingFixture(platform)
@@ -248,8 +248,8 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A recording that waits beside an earlier dictation is announced when its microphone opens. */
     @Test
     fun waitingRecordingPlaysItsCueWhenItsCaptureOpens() {
-        val platform = FollowUpPlatform()
-        val controller = followUpController(platform)
+        val platform = FollowUpRecordingPlatform()
+        val controller = controllerTranscribingADictation(platform, ACCOUNT, GROUP)
 
         assertTrue(controller.continueDictation())
 
@@ -261,8 +261,8 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A waiting recording whose microphone does not open is dropped without a sound. */
     @Test
     fun waitingRecordingThatCannotOpenPlaysNoCue() {
-        val platform = FollowUpPlatform(captureOpens = false)
-        val controller = followUpController(platform)
+        val platform = FollowUpRecordingPlatform(captureOpens = false)
+        val controller = controllerTranscribingADictation(platform, ACCOUNT, GROUP)
 
         controller.continueDictation()
 
@@ -278,8 +278,8 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     fun waitingRecordingWithTheMicrophoneBlockedOpensNoRecorder() {
         val granted = ConversationDictationMicrophoneAccess.Granted
         for (blocked in ConversationDictationMicrophoneAccess.entries - granted) {
-            val platform = FollowUpPlatform(access = blocked)
-            val controller = followUpController(platform)
+            val platform = FollowUpRecordingPlatform(access = { blocked })
+            val controller = controllerTranscribingADictation(platform, ACCOUNT, GROUP)
 
             controller.continueDictation()
 
@@ -294,8 +294,8 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A waiting recording keeps its session when it is promoted, so listening again plays nothing more. */
     @Test
     fun promotedRecordingDoesNotPlayASecondCue() {
-        val platform = FollowUpPlatform()
-        val controller = followUpController(platform)
+        val platform = FollowUpRecordingPlatform()
+        val controller = controllerTranscribingADictation(platform, ACCOUNT, GROUP)
         assertTrue(controller.continueDictation())
         val promoted = requireNotNull(controller.followUp.pending)
 
@@ -307,74 +307,4 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A fixture whose speech service takes the audio White Noise records. */
     private fun recordingFixture(platform: FakePlatform = FakePlatform()): Fixture =
         fixture(TextFieldValue(), platform = platform.apply { sessionCallerAudioOwnedOverride = true })
-
-    /** Builds a controller whose first dictation is being transcribed, so Dictate records beside it. */
-    private fun followUpController(platform: FollowUpPlatform): ConversationDictationController {
-        val target =
-            ConversationDictationTarget(ACCOUNT, GROUP, TextFieldValue(), 0L, ConversationDictationMode.InApp)
-        return ConversationDictationController(
-            platform = platform,
-            readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue(), 0L) },
-            writeDraft = { _, _, _, _ -> 0L },
-            providerDisclosureAccepted = { true },
-            markProviderDisclosureAccepted = {},
-            scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
-        ).apply {
-            nextSessionId = 1L
-            state = ConversationDictationState.Processing(1L, target)
-            finishRequested = true
-            foregroundMicrophoneRequired = false
-        }
-    }
-
-    /** A platform that records for itself, so a second recording can wait beside the first. */
-    private class FollowUpPlatform(
-        private val captureOpens: Boolean = true,
-        private val access: ConversationDictationMicrophoneAccess = ConversationDictationMicrophoneAccess.Granted,
-    ) : ConversationDictationPlatform {
-        var listeningCues = 0
-        var capturesBegun = 0
-
-        override fun hasRecordAudioPermission() = true
-
-        override fun microphoneAccess() = access
-
-        override fun recognitionAvailable() = true
-
-        override fun followUpCaptureSupported() = true
-
-        /** Counts the cue request and hands back a stop that does nothing. */
-        override fun playListeningCue(): (() -> Unit)? {
-            listeningCues += 1
-            return {}
-        }
-
-        override fun followUpCaptures() =
-            object : ConversationDictationFollowUpCaptures {
-                override fun beginFollowUp(sessionId: Long) = captureOpens.also { capturesBegun += 1 }
-
-                override fun finishFollowUp(
-                    sessionId: Long,
-                    onClosed: () -> Unit,
-                ): Boolean = true.also { onClosed() }
-
-                override fun discardFollowUp(
-                    sessionId: Long,
-                    onClosed: () -> Unit,
-                ): Boolean = true.also { onClosed() }
-
-                override fun adoptFollowUp(sessionId: Long) = true
-            }
-
-        override fun createSession(listener: ConversationDictationRecognitionListener): RecognitionSession =
-            object : RecognitionSession {
-                override fun start() = Unit
-
-                override fun stop() = Unit
-
-                override fun cancel() = Unit
-
-                override fun destroy() = Unit
-            }
-    }
 }

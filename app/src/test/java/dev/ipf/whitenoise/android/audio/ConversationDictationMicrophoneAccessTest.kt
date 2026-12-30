@@ -5,7 +5,6 @@ import android.app.AppOpsManager
 import android.app.Application
 import android.media.AudioManager
 import android.os.Process
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,7 +19,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAppOpsManager
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], shadows = [PrivacyGatedAppOps::class])
@@ -166,13 +164,13 @@ class ConversationDictationMicrophoneAccessTest {
     fun queuedTapOpensARecorderOnlyWhileTheMicrophoneIsAllowed() {
         context.getSystemService(AudioManager::class.java).isMicrophoneMute = false
         setMode(AppOpsManager.MODE_IGNORED)
-        val blocked = QueuedTapPlatform(platform)
-        val refused = transcribingController(blocked)
+        val blocked = FollowUpRecordingPlatform(access = platform::microphoneAccess)
+        val refused = controllerTranscribingADictation(blocked, "account", "group")
         refused.continueDictation()
 
         setMode(AppOpsManager.MODE_ALLOWED)
-        val open = QueuedTapPlatform(platform)
-        val accepted = transcribingController(open)
+        val open = FollowUpRecordingPlatform(access = platform::microphoneAccess)
+        val accepted = controllerTranscribingADictation(open, "account", "group")
         accepted.continueDictation()
 
         assertEquals("no recorder is opened on a blocked microphone", 0, blocked.capturesBegun)
@@ -187,75 +185,6 @@ class ConversationDictationMicrophoneAccessTest {
 
     private fun setMode(mode: Int) {
         shadowOf(appOps).setMode(AppOpsManager.OPSTR_RECORD_AUDIO, Process.myUid(), context.packageName, mode)
-    }
-
-    /** Builds a controller whose first dictation is being transcribed, so a Dictate tap records beside it. */
-    private fun transcribingController(platform: ConversationDictationPlatform): ConversationDictationController {
-        val target =
-            ConversationDictationTarget("account", "group", TextFieldValue(), 0L, ConversationDictationMode.InApp)
-        return ConversationDictationController(
-            platform = platform,
-            readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue(), 0L) },
-            writeDraft = { _, _, _, _ -> 0L },
-            providerDisclosureAccepted = { true },
-            markProviderDisclosureAccepted = {},
-            scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
-        ).apply {
-            nextSessionId = 1L
-            state = ConversationDictationState.Processing(1L, target)
-            finishRequested = true
-            foregroundMicrophoneRequired = false
-        }
-    }
-
-    /** Reads microphone access from the real [access] platform and counts the recorders and cues asked for. */
-    private class QueuedTapPlatform(
-        private val access: ConversationDictationPlatform,
-    ) : ConversationDictationPlatform {
-        var capturesBegun = 0
-        var listeningCues = 0
-
-        override fun hasRecordAudioPermission() = access.hasRecordAudioPermission()
-
-        override fun microphoneAccess() = access.microphoneAccess()
-
-        override fun recognitionAvailable() = true
-
-        override fun followUpCaptureSupported() = true
-
-        /** Counts the cue request and hands back a stop that does nothing. */
-        override fun playListeningCue(): (() -> Unit)? {
-            listeningCues += 1
-            return {}
-        }
-
-        override fun followUpCaptures() =
-            object : ConversationDictationFollowUpCaptures {
-                override fun beginFollowUp(sessionId: Long) = true.also { capturesBegun += 1 }
-
-                override fun finishFollowUp(
-                    sessionId: Long,
-                    onClosed: () -> Unit,
-                ): Boolean = true.also { onClosed() }
-
-                override fun discardFollowUp(
-                    sessionId: Long,
-                    onClosed: () -> Unit,
-                ): Boolean = true.also { onClosed() }
-
-                override fun adoptFollowUp(sessionId: Long) = true
-            }
-
-        override fun createSession(listener: ConversationDictationRecognitionListener): RecognitionSession =
-            object : RecognitionSession {
-                override fun start() = Unit
-
-                override fun stop() = Unit
-
-                override fun cancel() = Unit
-
-                override fun destroy() = Unit
-            }
     }
 }
 

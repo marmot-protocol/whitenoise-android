@@ -196,6 +196,7 @@ class MicrophoneStartCueTest {
         override val initialized = true
         override var recording = false
 
+        /** Records the call and starts recording. */
         override fun start() {
             recording = true
             calls += "start"
@@ -211,11 +212,13 @@ class MicrophoneStartCueTest {
             return target.size
         }
 
+        /** Records the call and stops recording. */
         override fun stop() {
             recording = false
             calls += "stop"
         }
 
+        /** Records the call. */
         override fun release() {
             calls += "release"
         }
