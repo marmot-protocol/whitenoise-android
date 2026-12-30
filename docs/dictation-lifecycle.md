@@ -233,14 +233,15 @@ most twice. Any accepted answer resets the count, and after those seven attempts
 third timeout, the recording ends visibly with all audio kept for Retry.
 
 White Noise retries a server error even before the first text, because a cold or
-restarting speech service may report one. A problem that only the user can solve ends the
-recording at once: a missing or replaced speech service, a language that the service does
-not support, or a missing speech model that the service names. Paste and Send stay
-available in the composer and in the notification during waits between attempts. Choosing
-either starts the next attempt at once. A speech service that is already reading the audio
-may report readiness late. In that case, the 30-second start limit does not end the
-request, and the 390-second answer limit applies. "Reading the audio" means the service
-has taken more than 128 KB (about four seconds) from the pipe, since the pipe itself holds
+restarting speech service may report one. A problem that only the user can solve ends
+the recording at once: a missing or replaced speech service, a language that the service
+does not support, or a missing speech model that the service names. Paste and Send stay
+available in the composer and in the notification during waits between attempts.
+Choosing either starts the next attempt at once. A speech service that is already
+reading the audio may report readiness late. In that case, the 30-second start limit
+does not end the request, and the 390-second answer limit applies. A late readiness
+report does not restart the 390-second limit. "Reading the audio" means the service has
+taken more than 128 KB (about four seconds) from the pipe, since the pipe itself holds
 the first part. The verified offline speech service receives audio only after it reports
 readiness, so the 30-second start limit always applies to that service.
 

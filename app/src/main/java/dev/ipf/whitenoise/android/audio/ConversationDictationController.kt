@@ -261,7 +261,7 @@ internal class ConversationDictationController internal constructor(
     var foregroundRefreshRevision by mutableLongStateOf(0L)
         private set
     internal val recognition = ConversationDictationRecognitionCoordinator()
-    internal val generation = ConversationDictationGenerationOwner(recognitionDeadlines::cancelGeneration)
+    internal val generation = ConversationDictationGenerationOwner(recognitionDeadlines)
     internal val restart = ConversationDictationRestartOwner()
     internal val followUp = ConversationDictationFollowUpOwner()
     internal val accumulatedTranscript: String get() = recognition.transcript

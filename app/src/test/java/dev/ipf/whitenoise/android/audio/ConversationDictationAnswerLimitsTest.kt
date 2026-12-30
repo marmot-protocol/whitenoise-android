@@ -82,6 +82,19 @@ class ConversationDictationAnswerLimitsTest : ConversationDictationControllerHar
         assertEquals((0 until 110).toList(), recording.draftSeconds())
     }
 
+    /** Readiness is no progress for a service that was already at work, so it does not get its time a second time. */
+    @Test
+    fun lateReadinessDoesNotRenewTheAnswerLimit() {
+        val service = SimulatedService(speed = 0.01, readyDelayMillis = 400_000L, readsBeforeReady = true)
+        val recording = ConversationDictationSimulatedRecording(this, service)
+        recording.start()
+        recording.record(415)
+        assertEquals(1, recording.recognizers)
+        recording.record(10)
+        assertEquals(2, recording.recognizers)
+        assertEquals(425, recording.recordedSeconds)
+    }
+
     /** The verified offline service gets audio only when it is ready, so a late one is asked again without loss. */
     @Test
     fun serviceThatWaitsForReadinessIsAskedAgainWhenItComesLate() {

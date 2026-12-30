@@ -78,14 +78,15 @@ internal fun ConversationDictationController.noteCallerAudioStarted(
 
 /**
  * Bounds a ready provider that never answers while recording goes on: it hears at most one live request, then needs
- * its time to decode it. After Paste or Send the drain limit covers this instead.
+ * its time to decode it. After Paste or Send the drain limit covers this instead. The limit runs from the first of
+ * hearing and readiness, because a late readiness brings no text.
  */
 internal fun ConversationDictationController.armLiveAnswerTimeout(
     sessionId: Long,
     target: ConversationDictationTarget,
     generationId: Long,
 ) {
-    if (finishRequested || !generation.callerAudioEndpointingActive) return
+    if (finishRequested || !generation.callerAudioEndpointingActive || recognitionDeadlines.awaitsAnswer) return
     armGenerationTimeout(
         sessionId,
         generationId,

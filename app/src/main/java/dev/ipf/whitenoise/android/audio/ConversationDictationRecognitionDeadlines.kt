@@ -31,7 +31,7 @@ internal class ConversationDictationRecognitionDeadlines {
         if (drainingSessionId == sessionId) return
         clearSession()
         drainingSessionId = sessionId
-        if (generationPhase == GenerationPhase.Processing) cancelGeneration()
+        if (awaitsAnswer) cancelGeneration()
         sessionTimeout = create()
     }
 
@@ -53,7 +53,15 @@ internal class ConversationDictationRecognitionDeadlines {
         generationTimeout = create()
     }
 
-    /** Readiness and generation retirement release only that provider's timer. */
+    /** Whether the provider already has to answer, which starts before a late readiness if it reads the audio. */
+    val awaitsAnswer: Boolean get() = generationPhase == GenerationPhase.Processing
+
+    /** Readiness ends the wait for the provider to start. It is no answer, so a running answer bound goes on. */
+    fun cancelStartup() {
+        if (!awaitsAnswer) cancelGeneration()
+    }
+
+    /** Generation retirement releases only that provider's timer. */
     fun cancelGeneration() {
         generationTimeout?.cancel()
         generationTimeout = null

@@ -102,7 +102,7 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
         assertTrue(controller.contains("recognitionDeadlines.armGeneration(sessionId, phase)"))
         assertTrue(controller.contains("recognitionDeadlines.beginCallerAudioDrain(sessionId)"))
         assertTrue(controller.contains("recognitionDeadlines.finishCallerAudioDrain(sessionId)"))
-        assertTrue(controller.contains("ConversationDictationGenerationOwner(recognitionDeadlines::cancelGeneration)"))
+        assertTrue(controller.contains("ConversationDictationGenerationOwner(recognitionDeadlines)"))
         assertFalse(controller.contains("sessionTimeoutHandle"))
         assertFalse(generation.contains("ConversationDictationTimeoutHandle"))
     }
