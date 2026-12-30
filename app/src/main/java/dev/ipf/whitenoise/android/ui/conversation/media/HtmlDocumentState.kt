@@ -155,8 +155,10 @@ internal class HtmlDocumentState(
     /** Pictures that are neither shown nor unusable afterwards can be asked for again. */
     private suspend fun fetchAll(wanted: List<LinkedHtmlPicture>): Batch {
         val batch = Batch(wanted.sortedBy { attempts[it.name] ?: 0 }.toMutableList())
-        val websites = wanted.mapTo(mutableSetOf()) { it.website }
-        val decoder = decoder(checkNotNull(rebuilt), pictures)
+        val document = checkNotNull(rebuilt)
+        // Every allowed website of the page, also when its own pictures are done, because a picture may move there.
+        val websites = document.linked.map { it.website }.filterTo(mutableSetOf()) { allowed.allows(account, it) }
+        val decoder = decoder(document, pictures)
         val deadline = nanoTime() + TimeUnit.SECONDS.toNanos(DOWNLOAD_SECONDS)
         val millisLeft = { TimeUnit.NANOSECONDS.toMillis(deadline - nanoTime()) }
         val ranOut = { decoder.outOfTime || millisLeft() <= 0 }

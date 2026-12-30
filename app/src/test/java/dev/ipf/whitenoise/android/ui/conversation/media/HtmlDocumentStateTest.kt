@@ -96,6 +96,30 @@ class HtmlDocumentStateTest {
             }
         }
 
+    /** A chart drawn with styles alone is something to see, however its bars are styled. */
+    @Test fun aChartWithoutTextIsShown() =
+        runTest {
+            val state = state()
+            val script = "<script>animate()</script>"
+            val charts =
+                listOf(
+                    "<div style='height:9px;background:red'></div>",
+                    "<style>.bar{height:9px;background:red}</style><div class=bar></div>",
+                    "<style>@media screen{#bar::after{content:'x'}}</style><div id=bar></div>",
+                    "<style>section > i{border-top:9px solid red}</style><section><i></i></section>",
+                    "<style>:first-child{background:red}</style><div></div>",
+                    "<style>.bar{i{color:red}background:red}</style><div class=bar></div>",
+                    "<hr>",
+                )
+            for (html in charts) {
+                state.reset()
+                state.open(html + script)
+                assertNull(html, state.error)
+            }
+            state.open("<style>body{background:red}.app{border:0;margin:0}</style><div id=root class=app></div>$script")
+            assertEquals(HtmlReaderError.Unavailable, state.error)
+        }
+
     /** Opening a file shows its own pictures and makes no request for the others. */
     @Test fun openingShowsEmbeddedPicturesAndRequestsNothing() =
         runTest {
@@ -228,6 +252,23 @@ class HtmlDocumentStateTest {
             state.allowAndDownload()
             assertEquals(2, state.shown())
             assertTrue(state.waiting.isEmpty())
+        }
+
+    /** A picture may move to any allowed website of its page, also to one whose own pictures already arrived. */
+    @Test fun aRetryMayMoveToAWebsiteThatIsDone() =
+        runTest {
+            val websites = mutableListOf<Set<String>>()
+            val state =
+                state { request ->
+                    websites += request.websites
+                    picture.takeUnless { "a.example" in request.url }
+                }
+            allowed.allow("account", listOf("a.example", "b.example", "elsewhere.example"))
+            state.open(linked(1) + "<img src='https://b.example/1'><img src='https://c.example/1'>")
+            state.download()
+            state.download()
+            assertEquals(3, requested.size)
+            assertEquals(setOf(setOf("a.example", "b.example")), websites.toSet())
         }
 
     /** An answer without a picture costs nothing, so one download reaches the picture behind it. */

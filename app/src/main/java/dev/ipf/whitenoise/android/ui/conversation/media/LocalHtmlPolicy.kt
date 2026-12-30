@@ -27,7 +27,7 @@ internal data class LocalHtmlDocument(
 ) {
     /** True when nothing of the page is left to see. */
     val blank: Boolean
-        get() = Jsoup.parse(html).body().run { !hasText() && selectFirst("img,svg") == null }
+        get() = Jsoup.parse(html).showsNothing()
 
     /** The address behind a link of the page, or [token] itself when it downloads one of the [linked] pictures. */
     fun destination(token: String): String? =
