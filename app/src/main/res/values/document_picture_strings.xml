@@ -16,11 +16,17 @@
         <item quantity="one">%1$d picture from %2$d websites</item>
         <item quantity="other">%1$d pictures from %2$d websites</item>
     </plurals>
+    <!-- Used when the website name is too long to show here. -->
+    <plurals name="document_pictures_from_one_site">
+        <item quantity="one">%1$d picture from one website</item>
+        <item quantity="other">%1$d pictures from one website</item>
+    </plurals>
     <string name="document_pictures_download">Download pictures</string>
     <string name="document_pictures_downloading">Downloading pictures</string>
     <string name="document_pictures_failed">Some pictures could not be downloaded.</string>
     <!-- Title above a list of websites, with the buttons Cancel and Download pictures. -->
     <string name="document_pictures_sites_title">Download pictures from these websites?</string>
+    <string name="document_pictures_site_title">Download pictures from this website?</string>
     <!-- Stands in for a picture's data in the file's source text. %1$s is a size such as 1.2 MB. -->
     <string name="document_source_picture">[picture, %1$s]</string>
 </resources>

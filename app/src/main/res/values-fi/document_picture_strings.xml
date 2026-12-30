@@ -12,9 +12,14 @@
         <item quantity="one">%1$d kuva %2$d sivustolta</item>
         <item quantity="other">%1$d kuvaa %2$d sivustolta</item>
     </plurals>
+    <plurals name="document_pictures_from_one_site">
+        <item quantity="one">%1$d kuva yhdeltä sivustolta</item>
+        <item quantity="other">%1$d kuvaa yhdeltä sivustolta</item>
+    </plurals>
     <string name="document_pictures_download">Lataa kuvat</string>
     <string name="document_pictures_downloading">Ladataan kuvia</string>
     <string name="document_pictures_failed">Osaa kuvista ei voitu ladata.</string>
     <string name="document_pictures_sites_title">Ladataanko kuvat näiltä sivustoilta?</string>
+    <string name="document_pictures_site_title">Ladataanko kuvat tältä sivustolta?</string>
     <string name="document_source_picture">[kuva, %1$s]</string>
 </resources>

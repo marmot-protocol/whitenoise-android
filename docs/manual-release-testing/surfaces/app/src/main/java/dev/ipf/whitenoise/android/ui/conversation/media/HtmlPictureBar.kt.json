@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "DownloadButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "fun DownloadButton(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
         "surface": "HtmlPictureBar",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
         "anchor": "fun HtmlPictureBar(",
@@ -15,6 +23,14 @@
         "surface": "HtmlPictureWebsites",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
         "anchor": "fun HtmlPictureWebsites(",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.plurals.document_pictures_from_one_site",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.plurals.document_pictures_from_one_site",
         "test_ids": [
           "MED-130"
         ]
@@ -63,6 +79,14 @@
         "surface": "R.string.document_pictures_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
         "anchor": "R.string.document_pictures_failed",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_site_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+        "anchor": "R.string.document_pictures_site_title",
         "test_ids": [
           "MED-130"
         ]

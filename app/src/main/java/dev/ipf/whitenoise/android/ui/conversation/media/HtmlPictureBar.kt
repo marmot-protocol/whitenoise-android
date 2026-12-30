@@ -1,17 +1,28 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -22,6 +33,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -29,11 +41,11 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
  * Offers the pictures that would have to come from websites. It sits above the page, where the sender's markup cannot
- * reach it, and names the one website or how many there are.
+ * reach it, and names the one website or how many there are. The viewer behind it is black in every theme, so none of
+ * its colours come from the theme.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -43,22 +55,31 @@ internal fun HtmlPictureBar(
 ) {
     if (state.waiting.isEmpty()) return
     val count = state.waiting.size
-    val websites = state.waiting.map { it.website }.distinct()
-    TextBesideButton(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    val websites = state.waitingWebsites()
+    val listed = needsWebsiteList(websites)
+    val style = MaterialTheme.typography.bodyMedium
+    val name = if (listed) "" else isolatedWebsite(websites.single())
+    TextBesideButton(
+        modifier = Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 12.dp, vertical = 8.dp),
+        unbroken = rememberTextMeasurer().measure(name, style, softWrap = false).size.width,
+    ) {
         Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(
-                if (websites.size == 1) {
-                    pluralStringResource(
-                        R.plurals.document_pictures_from_site,
-                        count,
-                        count,
-                        isolatedWebsite(websites.single()),
-                    )
-                } else {
-                    pluralStringResource(R.plurals.document_pictures_from_sites, count, count, websites.size)
+                when {
+                    websites.size > 1 ->
+                        pluralStringResource(R.plurals.document_pictures_from_sites, count, count, websites.size)
+                    listed ->
+                        pluralStringResource(R.plurals.document_pictures_from_one_site, count, count)
+                    else ->
+                        pluralStringResource(
+                            R.plurals.document_pictures_from_site,
+                            count,
+                            count,
+                            name,
+                        )
                 },
                 color = Color.White,
-                style = MaterialTheme.typography.bodyMedium.inWordingOrder(),
+                style = style.inWordingOrder(),
             )
             if (state.downloadFailed && !state.downloading) {
                 Text(
@@ -68,43 +89,85 @@ internal fun HtmlPictureBar(
                 )
             }
         }
-        FilledTonalButton(
+        DownloadButton(busy = state.downloading, onDownload)
+    }
+}
+
+/** The websites the waiting pictures come from. */
+internal fun HtmlDocumentState.waitingWebsites() = waiting.map { it.website }.distinct()
+
+/** True when the bar cannot name every website in full, so that a list has to do it before anything is requested. */
+internal fun needsWebsiteList(names: List<String>) = names.size > 1 || names.any { it.length > MAX_BAR_WEBSITE }
+
+/** White on black with a thin outline. A press or keyboard focus thickens the outline instead of filling the button. */
+@Composable
+@Suppress("FunctionNaming")
+private fun DownloadButton(
+    busy: Boolean,
+    onDownload: () -> Unit,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val focused by interactions.collectIsFocusedAsState()
+    CompositionLocalProvider(LocalRippleConfiguration provides null) {
+        OutlinedButton(
             onClick = onDownload,
-            enabled = !state.downloading,
-            border = amoledOutlineBorder(!state.downloading),
+            modifier = Modifier.heightIn(min = 36.dp),
+            enabled = !busy,
+            colors =
+                ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Black,
+                    contentColor = Color.White,
+                    disabledContainerColor = Color.Black,
+                    disabledContentColor = Color.White,
+                ),
+            border =
+                BorderStroke(
+                    if (pressed || focused) 2.dp else 1.dp,
+                    Color.White.copy(alpha = if (busy) BUSY_OUTLINE_ALPHA else 1f),
+                ),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            interactionSource = interactions,
         ) {
-            if (state.downloading) {
-                CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
+            if (busy) {
+                CircularProgressIndicator(
+                    Modifier.padding(end = 8.dp).size(18.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    trackColor = Color.Transparent,
+                )
             }
             Text(
                 stringResource(
-                    if (state.downloading) {
-                        R.string.document_pictures_downloading
-                    } else {
-                        R.string.document_pictures_download
-                    },
+                    if (busy) R.string.document_pictures_downloading else R.string.document_pictures_download,
                 ),
-                color = if (state.downloading) Color.White else Color.Unspecified,
             )
         }
     }
 }
 
+private const val BUSY_OUTLINE_ALPHA = 0.38f
+
+// Longer names would fill a short window at a large text size.
+private const val MAX_BAR_WEBSITE = 40
+
 /**
  * Puts the first child at the start and the second at the end of one row. The second goes below when the first would
- * have to break a word to fit beside it, so a website name can always be read in full.
+ * have to break a word to fit beside it, or would get less room than the width [unbroken], so a website name can always
+ * be read in full.
  */
 @Composable
 @Suppress("FunctionNaming")
 private fun TextBesideButton(
     modifier: Modifier,
+    unbroken: Int,
     content: @Composable () -> Unit,
 ) = Layout(content, modifier) { (words, action), constraints ->
     val loose = constraints.copy(minWidth = 0, minHeight = 0)
     val gap = 12.dp.roundToPx()
     val button = action.measure(loose)
     val room = constraints.maxWidth - button.width - gap
-    val beside = words.minIntrinsicWidth(constraints.maxHeight) <= room
+    val beside = maxOf(unbroken, words.minIntrinsicWidth(constraints.maxHeight)) <= room
     val text = words.measure(if (beside) loose.copy(maxWidth = room) else loose)
     val height = if (beside) maxOf(text.height, button.height) else text.height + button.height
     layout(constraints.maxWidth, height) {
@@ -127,7 +190,11 @@ internal fun HtmlPictureWebsites(
     WhiteNoiseAlertDialog(
         ownerKey = websites,
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.document_pictures_sites_title)) },
+        title = {
+            val single = websites.size == 1
+            val title = if (single) R.string.document_pictures_site_title else R.string.document_pictures_sites_title
+            Text(stringResource(title))
+        },
         text = {
             Column(
                 Modifier.heightIn(max = 240.dp).fadingVerticalScroll(),

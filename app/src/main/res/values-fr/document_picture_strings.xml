@@ -14,9 +14,15 @@
         <item quantity="many">%1$d images de %2$d sites web</item>
         <item quantity="other">%1$d images de %2$d sites web</item>
     </plurals>
+    <plurals name="document_pictures_from_one_site">
+        <item quantity="one">%1$d image d\'un site web</item>
+        <item quantity="many">%1$d images d\'un site web</item>
+        <item quantity="other">%1$d images d\'un site web</item>
+    </plurals>
     <string name="document_pictures_download">Télécharger les images</string>
     <string name="document_pictures_downloading">Téléchargement des images</string>
     <string name="document_pictures_failed">Certaines images n\'ont pas pu être téléchargées.</string>
     <string name="document_pictures_sites_title">Télécharger les images de ces sites web ?</string>
+    <string name="document_pictures_site_title">Télécharger les images de ce site web ?</string>
     <string name="document_source_picture">[image, %1$s]</string>
 </resources>

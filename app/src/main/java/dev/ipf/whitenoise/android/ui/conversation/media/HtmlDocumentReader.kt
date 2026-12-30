@@ -111,9 +111,9 @@ internal fun HtmlDocumentReader(
     }
 }
 
-/** Starts at once for one website, whose name is on the bar. Several are listed for the user to confirm first. */
+/** Starts at once for a website whose name is on the bar. Others are listed for the user to confirm first. */
 private fun HtmlReaderSession.requestPictures() {
-    if (state.waiting.distinctBy { it.website }.size > 1) namingWebsites = true else requests++
+    if (needsWebsiteList(state.waitingWebsites())) namingWebsites = true else requests++
 }
 
 /**
@@ -191,10 +191,7 @@ internal fun HtmlReaderDialogs(
     }
     if (session.namingWebsites) {
         HtmlPictureWebsites(
-            websites =
-                session.state.waiting
-                    .map { it.website }
-                    .distinct(),
+            websites = session.state.waitingWebsites(),
             onDismiss = { session.namingWebsites = false },
             onConfirm = {
                 session.namingWebsites = false

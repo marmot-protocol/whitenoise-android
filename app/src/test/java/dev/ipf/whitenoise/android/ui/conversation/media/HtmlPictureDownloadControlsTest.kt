@@ -1,18 +1,32 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
+import android.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -24,11 +38,13 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Collections
@@ -82,6 +98,79 @@ class HtmlPictureDownloadControlsTest {
         awaitRequest()
     }
 
+    /** A name too long for the bar is listed in full first, as several websites are. */
+    @Test fun aVeryLongWebsiteIsListedAndConfirmedFirst() {
+        val website = "a".repeat(60) + "." + "b".repeat(60) + ".example"
+        show(website)
+        compose.onNodeWithText(website, substring = true).assertDoesNotExist()
+        compose.onNodeWithText(download).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(website, substring = true).assertExists()
+        assertTrue(requested.isEmpty())
+        compose.onAllNodesWithText(download).onLast().performClick()
+        awaitRequest()
+    }
+
+    /** Upright and lying down, the largest text leaves the whole name and both buttons within reach. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun theLongestWebsiteFitsUpright() = assertLongestWebsiteFits()
+
+    /** See [theLongestWebsiteFitsUpright]. */
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun theLongestWebsiteFitsLyingDown() = assertLongestWebsiteFits()
+
+    /** Lists a name of the greatest length a website can have, from right to left. */
+    private fun assertLongestWebsiteFits() {
+        RuntimeEnvironment.setFontScale(2f)
+        val website = List(3) { "w".repeat(63) }.joinToString(".") + ".example"
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                WhiteNoiseTheme { HtmlPictureWebsites(listOf(website), {}, {}) }
+            }
+        }
+        for (button in listOf(R.string.cancel, R.string.document_pictures_download)) {
+            val node = compose.onNodeWithText(context.getString(button)).assertIsDisplayed()
+            assertEquals(node.getUnclippedBoundsInRoot(), node.getBoundsInRoot())
+        }
+        val list = compose.onNode(hasScrollAction())
+        val range = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        val name = compose.onNodeWithText(website, substring = true, useUnmergedTree = true)
+        val visible = list.fetchSemanticsNode().size.height
+        assertTrue("room for a line of the name", visible > 40)
+        assertTrue(range.maxValue() + visible >= name.fetchSemanticsNode().size.height)
+    }
+
+    /** The viewer is black in every theme, so the button is too, whether idle, pressed or busy. */
+    @Test fun theButtonIsBlackInTheLightTheme() = assertBlackButton(dark = false)
+
+    /** The dark theme's tonal colours stay out as well. */
+    @Test fun theButtonIsBlackInTheDarkTheme() = assertBlackButton(dark = true)
+
+    /** Looks at the button's fill between its outline and its text in each of its states. */
+    private fun assertBlackButton(dark: Boolean) {
+        show("a.example", dark = dark)
+        assertBlackFill("idle", download)
+        compose.onNodeWithText(download).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(500)
+        assertBlackFill("pressed", download)
+        compose.onNodeWithText(download).performTouchInput { up() }
+        awaitRequest()
+        assertBlackFill("busy", context.getString(R.string.document_pictures_downloading))
+    }
+
+    /** Every pixel of the button [words] in the space before its content is black, right behind a lighter outline. */
+    private fun assertBlackFill(
+        state: String,
+        words: String,
+    ) {
+        val image = compose.onNodeWithText(words).captureToImage().asAndroidBitmap()
+        val middle = image.height / 2
+        assertNotEquals("$state outline", Color.BLACK, image.getPixel(0, middle))
+        for (x in 3 until 12) assertEquals("$state at $x", Color.BLACK, image.getPixel(x, middle))
+    }
+
     /** A short website name leaves room for the button beside it. */
     @Test fun theButtonSharesTheRowWithAWebsiteThatFits() {
         show("a.example")
@@ -91,10 +180,22 @@ class HtmlPictureDownloadControlsTest {
     }
 
     /** A long website name keeps the whole width, so it is never cut off. */
-    @Test fun theButtonGoesBelowAWebsiteThatWouldNotFit() {
-        val website = "averylongwebsitenamewithoutabreak.example"
+    @Test fun theButtonGoesBelowAWebsiteThatWouldNotFit() = assertButtonBelow("averylongwebsitenamewithnobreak.example")
+
+    /** The dots of a name do not count as places to break it. */
+    @Test fun theButtonGoesBelowAWebsiteOfShortWords() = assertButtonBelow("pictures.garden.club.example")
+
+    /** Expects the button below the bar's words, which show [website] on one line. */
+    private fun assertButtonBelow(website: String) {
         show(website)
         assertTrue(boundsOf(download).top >= boundsOf(website).bottom)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose
+            .onNodeWithText(website, substring = true, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val words = layouts.single()
+        val start = words.layoutInput.text.indexOf(website)
+        assertEquals(words.getLineForOffset(start), words.getLineForOffset(start + website.length - 1))
     }
 
     /** Where the text [words] sits on the screen. */
@@ -142,7 +243,10 @@ class HtmlPictureDownloadControlsTest {
         }
 
     /** Shows the reader body with one linked picture from each of [websites]. */
-    private fun show(vararg websites: String) {
+    private fun show(
+        vararg websites: String,
+        dark: Boolean = true,
+    ) {
         val actions = TextAttachmentNativeActions(sourceIsCurrent = { current }, shareSource = null, saveSource = null)
         val state =
             HtmlDocumentState(
@@ -151,12 +255,12 @@ class HtmlPictureDownloadControlsTest {
                 labels = HtmlPictureLabels("Not included", "Not downloaded"),
                 isCurrent = actions::isCurrent,
                 sourcePicture = { "" },
-                fetch = { url, _, _ ->
-                    requested += url
+                fetch = { request ->
+                    requested += request.url
                     try {
                         awaitCancellation()
                     } catch (cancellation: CancellationException) {
-                        cancelled += url
+                        cancelled += request.url
                         throw cancellation
                     }
                 },
@@ -165,7 +269,7 @@ class HtmlPictureDownloadControlsTest {
         val session = HtmlReaderSession(state)
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                WhiteNoiseTheme {
+                WhiteNoiseTheme(darkTheme = dark) {
                     if (shown) {
                         Column {
                             HtmlDocumentReader(

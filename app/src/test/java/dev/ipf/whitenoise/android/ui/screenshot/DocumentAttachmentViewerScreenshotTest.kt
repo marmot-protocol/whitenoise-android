@@ -51,6 +51,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "w360dp-h780dp-mdpi")
@@ -121,6 +122,16 @@ class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
             dark = false,
         )
 
+    /** The light, dark and black themes draw the same bar. */
+    @Test fun htmlPicturesFromOneWebsiteLight() {
+        renderPictures("html_pictures_one_site_light", List(3) { "example.com" }, dark = false)
+    }
+
+    /** See [htmlPicturesFromOneWebsiteLight]. */
+    @Test fun htmlPicturesFromOneWebsiteAmoled() {
+        renderPictures("html_pictures_one_site_amoled", List(3) { "example.com" }, amoled = true)
+    }
+
     /** A failed download with the outlined black theme. */
     @Test fun htmlPicturesFailedAmoled() {
         renderPictures("html_pictures_failed_amoled", List(2) { "example.com" }, amoled = true, failed = true)
@@ -149,6 +160,19 @@ class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.waitForIdle()
         captureScreenRoboImage("src/test/snapshots/document_html_picture_websites.png")
+    }
+
+    /** A name too long for the bar, in the black theme, from right to left and with the largest text. */
+    @Test fun htmlPictureLongWebsiteLargeRtl() {
+        RuntimeEnvironment.setFontScale(2f)
+        val website = "pictures-of-the-community-garden.and-everything-that-grows-there.example.org"
+        composeRule.setContent {
+            ShotsScaledTheme(darkTheme = true, amoled = true, layoutDirection = LayoutDirection.Rtl) {
+                HtmlPictureWebsites(listOf(website), {}, {})
+            }
+        }
+        composeRule.waitForIdle()
+        captureScreenRoboImage("src/test/snapshots/document_html_picture_long_website_large_rtl.png")
     }
 
     /** The bar over a page that names one picture on each of [websites]. */
@@ -180,7 +204,7 @@ class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
         labels = HtmlPictureLabels("Picture not included", "Picture not downloaded"),
         isCurrent = { true },
         sourcePicture = { "" },
-        fetch = { _, _, _ -> fetch() },
+        fetch = { fetch() },
     ).also { state ->
         val html = websites.withIndex().joinToString("") { (index, site) -> "<img src='https://$site/$index'>" }
         runBlocking { state.open(HtmlReaderBytes.of(AttachmentPlaintext.Bytes(html.toByteArray()))) }
