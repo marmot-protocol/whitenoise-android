@@ -114,8 +114,7 @@ private fun rememberStartHapticFor(
         snapshotFlow {
             val awaitedSession = controller.microphone.carrying(awaited.value)
             controller.openedCaptureSessionFor(accountRef, groupIdHex).takeIf { it == awaitedSession }
-        }
-            .filterNotNull()
+        }.filterNotNull()
             .collect { session ->
                 awaited.value = null
                 if (controller.claimStartHaptic(session)) {
