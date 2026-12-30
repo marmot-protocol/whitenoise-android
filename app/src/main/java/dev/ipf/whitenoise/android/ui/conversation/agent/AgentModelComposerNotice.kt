@@ -120,7 +120,7 @@ internal fun rememberComposerAgentMentions(
 
 /**
  * The chat's agent reads for agents with a model selection. Each choice is checked against the first read that starts
- * after it was made, and against every read after that.
+ * after it was made, and against every read after that, even when a look into one of the agent's other sessions failed.
  */
 @Composable
 internal fun rememberComposerModelSessions(controller: ConversationController): Map<String, AgentSelectorRead> {
@@ -140,7 +140,7 @@ internal fun rememberComposerModelSessions(controller: ConversationController): 
             }
             val since = remember(change) { sessions.nextSerial }
             LaunchedEffect(change) { sessions.refresh() }
-            val read = sessions.read(change.target.agent)?.takeIf { it.serial >= since }
+            val read = sessions.read(change.target.agent)?.takeIf { it.began >= since }
             LaunchedEffect(change, read) { if (read != null) progress.observeSelectorSession(change, read) }
         }
     }

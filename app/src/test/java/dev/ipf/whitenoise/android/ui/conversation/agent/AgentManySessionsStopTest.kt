@@ -72,16 +72,50 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         assertStopped(earlier)
     }
 
-    /** The menu does too when that turn was never loaded and only the activity page of the details showed it. */
+    /** The menu does too when neither the loaded messages nor the activity page reach back to the running turn. */
     @Test
-    fun aTurnMetOnThePageKeepsItsStopInTheMenu() {
+    fun theMenuStopsARunningTurnThatOnlyTheReadFinds() {
         val earlier = openWithAnEarlierTurnRunning(loaded = false)
         settle()
+        assertEquals(listOf(earlier.messageIdHex), working.map { it.rowId })
+        stopInMenu()
+        assertStopped(earlier)
+    }
+
+    /** And so do the details. */
+    @Test
+    fun detailsStopARunningTurnThatOnlyTheReadFinds() {
+        val earlier = openWithAnEarlierTurnRunning(loaded = false)
+        native.offPage =
+            native.records
+                .take(2)
+                .map { it.messageIdHex }
+                .toSet()
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { stops(claude) == 1 }
+        settle()
+        stopInDetails()
+        assertStopped(earlier)
+    }
+
+    /**
+     * The look for a running turn further back fails, and with it only that look. The menu stops the turn once the
+     * activity page of the details showed it.
+     */
+    @Test
+    fun aTurnMetOnThePageKeepsItsStopInTheMenu() {
+        native.failingOlderPages = true
+        val since = claude.messages(300, from = 10)
+        native.offPage = since.map { it.messageIdHex }.toSet()
+        val earlier = openWithAnEarlierTurnRunning(loaded = false, since = since)
+        settle()
+        assertTrue("the look further back must have failed", native.failures > 0)
         assertEquals(emptyList<String>(), working.map { it.rowId })
         composeRule.runOnIdle { activity.show(claude.sender) }
         await { stops(claude) == 1 && working.any { it.rowId == earlier.messageIdHex } }
         closeDetails()
         settle()
+        native.failingOlderPages = false
         stopInMenu()
         assertStopped(earlier)
     }
@@ -299,11 +333,17 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         }
     }
 
-    /** Opens a chat where the shown session's turn ended after another session's began, and gives that running one. */
-    private fun openWithAnEarlierTurnRunning(loaded: Boolean = true): TimelineMessageRecordFfi {
+    /**
+     * Opens a chat where the shown session's turn ended after another session's began, with the messages [since] then,
+     * and gives that running one, which is among the loaded messages when [loaded].
+     */
+    private fun openWithAnEarlierTurnRunning(
+        loaded: Boolean = true,
+        since: List<TimelineMessageRecordFfi> = emptyList(),
+    ): TimelineMessageRecordFfi {
         val earlier = claude.turn("o1", "old", 3)
-        val ended = claude.turn("n1", "new", 8).finished()
-        native.records = listOf(claude.session("old", 0), earlier, claude.session("new", 5), ended)
+        val ended = claude.turn("n1", "new", 1_000).finished()
+        native.records = listOf(claude.session("old", 0), earlier) + since + claude.session("new", 999) + ended
         openOnTurn(ended, native.records.filter { loaded || it != earlier })
         return earlier
     }

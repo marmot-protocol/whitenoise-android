@@ -96,6 +96,33 @@ class AgentSessionReadsTest {
         assertEquals("the read is still due", last.serial, result.serial)
     }
 
+    /**
+     * A read whose look into a session failed asks for no other one when a turn of that session hides the one it found,
+     * since it is repeated anyway. The hidden turn is kept once, in its newest version, for the next read to look for.
+     */
+    @Test
+    fun aTurnHiddenAfterEachPartlyFailedReadIsKeptOnce() {
+        val serial = finish(turn("o", AgentItemState.Done).copy(session = "other")).serial
+        reads.learn(listOf(turn("b", AgentItemState.Done)))
+        repeat(3) { times ->
+            val found = running.copy(version = times + 1L)
+            val partial = AgentSelectorRead(null, found, 0uL, serial = serial, unread = setOf(running.session))
+            assertFalse(reads.finish(AGENT, partial.copy(began = reads.begin())))
+            assertEquals(listOf(found), reads.lost[AGENT])
+        }
+    }
+
+    /** A read that found a running turn, but could not look further back for others, tells about the one it found. */
+    @Test
+    fun aReadThatFailedFurtherBackKeepsTheTurnItFound() {
+        val serial = finish(ended).serial
+        val other = turn("o", AgentItemState.Running).copy(session = "other")
+        val partial = AgentSelectorRead(null, ended, 0uL, turns = listOf(other, ended), serial = serial)
+        assertFalse(reads.finish(AGENT, partial.copy(began = reads.begin())))
+        assertEquals(listOf(other), open())
+        assertEquals("the read is still due", serial, reads.latest.getValue(AGENT).serial)
+    }
+
     /** A row that leaves can have moved, so an open turn's asks for one read, which has the last word. */
     @Test
     fun anOpenTurnThatLeavesAsksForOneRead() {

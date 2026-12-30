@@ -302,17 +302,23 @@ class AgentStopTargetCoverageTest {
             assertEquals("s" to other.messageIdHex, next.session?.session to next.turn?.rowId)
         }
 
-    /** The settings show a session that has no turn yet with the turn before it, without reading the older history. */
+    /**
+     * The settings show a session that has no turn yet with the turn before it. The opening read looks no further back,
+     * and the next one only a few pages, for a turn that another session still works on.
+     */
     @Test
-    fun aNewSessionWithoutATurnReadsNoOlderPages() =
+    fun aNewSessionWithoutATurnReadsFewOlderPages() =
         withOpenChat {
             val ended = agent.turn("t0", "s0", 20_001).finished()
             timeline.records +=
                 listOf(agent.session("s0", 20_000).finished(), ended, agent.session("new", 20_002))
             val first = requireNotNull(controller.readAgentSession(agent.sender))
-            val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
-            assertEquals("new" to ended.messageIdHex, read.session?.session to read.turn?.rowId)
             assertEquals(0, timeline.olderPages())
+            repeat(2) {
+                val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
+                assertEquals("new" to ended.messageIdHex, read.session?.session to read.turn?.rowId)
+                assertEquals(AGENT_CHECK_PAGES, timeline.olderPages())
+            }
         }
 
     /**

@@ -143,10 +143,10 @@ internal class AgentRowLookup(
     /** Rows a new search did not meet where they are, so they are older than [oldest] and not the newest. */
     private val olderRows = HashMap<String, AgentRowPlace>()
 
-    /** Session rows read as finished or unnamed, until the change stream names them or a page holds them again. */
-    private val closedSessions = HashSet<String>()
+    /** Rows that looks for open ones read as closed, until the change stream names them or a page holds them again. */
+    private val closedRows = HashSet<String>()
 
-    /** How many pages were read back by looks for an open session nearby. */
+    /** How many pages were read back by looks for an open session or turn nearby. */
     private var nearbyPages = 0
 
     /** When the first message known to belong to each session and turn landed, by type and name. */
@@ -169,7 +169,7 @@ internal class AgentRowLookup(
         newest = null
         oldest = null
         reachedStart = false
-        closedSessions.clear()
+        closedRows.clear()
         nearbyPages = 0
     }
 
@@ -180,17 +180,21 @@ internal class AgentRowLookup(
         }
     }
 
-    /** The newest usable row of [itemType] met so far, in [session] when given. [openOnly] passes those read closed. */
+    /**
+     * The newest usable row of [itemType] met so far, in [session] when given. [openOnly] passes those read closed, and
+     * turns that a later one of their session replaced.
+     */
     private fun kept(
         itemType: String,
         session: String?,
         openOnly: Boolean = false,
-    ): AgentRowPlace? =
-        places.lastOrNull {
-            it.itemType == itemType &&
-                (session == null || it.session == session) &&
-                !(openOnly && it.messageIdHex in closedSessions)
-        }
+    ): AgentRowPlace? {
+        val rows = places.asReversed().asSequence().filter { it.itemType == itemType }
+        val matching = rows.filter { session == null || it.session == session }
+        if (!openOnly) return matching.firstOrNull()
+        val latest = if (itemType == AGENT_TURN_ITEM) matching.distinctBy { it.session } else matching
+        return latest.firstOrNull { it.messageIdHex !in closedRows }
+    }
 
     /** The usable session and turn rows among [messages] that this lookup has not met, nor knows to be older. */
     private fun unmet(messages: List<TimelineMessageRecordFfi>): List<AgentRowPlace> {
@@ -276,10 +280,10 @@ internal class AgentRowLookup(
         private var oldestChecked = !resumed
 
         /**
-         * The newest usable row of [itemType], in [session] when given, or null when the agent has none. [openOnly] is
-         * for session rows. It passes those that are closed or name no session. A search that finds no row reads back
-         * to the agent's first message, once for as long as the lookup is kept. With [nearby] it stops after
-         * [AGENT_CHECK_PAGES] older pages.
+         * The newest usable row of [itemType], in [session] when given, or null when the agent has none. [openOnly]
+         * passes session rows that are closed or name no session, and turns that have ended or were replaced in their
+         * session. A search that finds no row reads back to the agent's first message, once for as long as the lookup
+         * is kept. With [nearby] it stops after [AGENT_CHECK_PAGES] older pages.
          */
         fun newest(
             itemType: String,
@@ -352,8 +356,8 @@ internal class AgentRowLookup(
 
         /**
          * Returns the newest matching place's current row, reading older pages for it only when [pageBack] is set. With
-         * [openOnly] it passes closed session rows, which are not read again until the change stream names them. With
-         * [nearby] it reads back a bounded number of pages.
+         * [openOnly] it passes closed rows, which are not read again until the change stream names them. With [nearby]
+         * it reads back a bounded number of pages.
          */
         private fun search(
             itemType: String,
@@ -371,7 +375,7 @@ internal class AgentRowLookup(
                     row?.isUsableAgentItem(itemType) == false -> places -= place
                     // The row was removed, or MDK moved it, so nothing known about the order holds.
                     row?.place() != place -> startOver()
-                    openOnly && row.openSessionName == null -> closedSessions += place.messageIdHex
+                    openOnly && !row.isOpenWork() -> closedRows += place.messageIdHex
                     else -> found = row
                 }
             }
@@ -381,7 +385,7 @@ internal class AgentRowLookup(
         /** Reads the messages after the newest one seen, and starts over for a changed row that is not where it was. */
         private fun catchUp() {
             val named = synchronized(changed) { changed.toMap() }
-            closedSessions -= named.keys
+            closedRows -= named.keys
             if (newest == null) startOver() else readNewer()
             val missed = named.filterValues { it != olderRows[it.messageIdHex] && it !in places }
             if (missed.isNotEmpty()) {
@@ -449,7 +453,7 @@ internal class AgentRowLookup(
             val ids = usable.mapTo(HashSet()) { it.messageIdHex }
             usable.associateByTo(rows) { it.messageIdHex }
             olderRows -= ids
-            closedSessions -= ids
+            closedRows -= ids
             places.removeAll { it.messageIdHex in ids }
             return usable.map { it.place() }
         }
@@ -490,6 +494,22 @@ internal fun AgentRowLookup.Look.ownTurn(session: TimelineMessageRecordFfi): Tim
  */
 internal val TimelineMessageRecordFfi.openSessionName: String?
     get() = agentItem?.takeIf { it.isOpen }?.session?.takeIf(String::isNotBlank)
+
+/** Whether this is the row of a turn that has not ended, or of an open session that it names. */
+private fun TimelineMessageRecordFfi.isOpenWork(): Boolean {
+    val isTurn = agentItem?.itemType == AGENT_TURN_ITEM
+    return if (isTurn) agentItem?.isOpen == true else openSessionName != null
+}
+
+/**
+ * The newest turn that has not ended and is the last of its session, for an agent whose [shown] turn has ended while
+ * it may still work in another session. Null when [shown] is open or missing, or when the [AGENT_CHECK_PAGES] pages
+ * before the messages read so far hold no such turn.
+ */
+internal fun AgentRowLookup.Look.openTurnBehind(shown: TimelineMessageRecordFfi?): TimelineMessageRecordFfi? {
+    val ended = shown?.agentItem?.isOpen == false
+    return if (ended) newest(AGENT_TURN_ITEM, openOnly = true, nearby = true) else null
+}
 
 /**
  * Looks up [agent]'s rows in the open chat's history, on a thread that may block. A cancelled caller stops at the next

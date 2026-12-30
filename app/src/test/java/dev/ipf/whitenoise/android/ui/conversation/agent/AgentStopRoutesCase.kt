@@ -87,6 +87,9 @@ abstract class AgentStopRoutesCase {
     internal lateinit var activity: ConversationAgentActivity
     internal var working = emptyList<AgentItem>()
 
+    /** What a test shows in the chat besides the composer and Agent details. */
+    internal var alongside: @Composable () -> Unit = {}
+
     /** Closes the chat. */
     @After
     fun close() {
@@ -248,6 +251,7 @@ abstract class AgentStopRoutesCase {
         ProvideConversationAgentSessions(activity) {
             CompositionLocalProvider(*activity.transcriptLocals()) { Lines() }
             working = rememberWorkingAgentTurns(controller, state)
+            alongside()
             Box(Modifier.padding(top = 700.dp, start = 16.dp)) {
                 ComposerWithAgentFiles(controller, activity, hasPendingAttachments = false) { selector, _ ->
                     selector?.invoke(Modifier, true) { true }

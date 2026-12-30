@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.agentProjectionEvent
 import dev.ipf.whitenoise.android.ui.conversation.agent.finished
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -436,6 +437,37 @@ class AgentRowLookupTest {
         assertEquals("no page is read twice", 25, native.olderPages())
     }
 
+    /**
+     * The newest turn still running is found behind another session's ended turns, one of which never reported its end.
+     * Later looks read no ended turn again, until the change stream names it.
+     */
+    @Test
+    fun aRunningTurnIsFoundBehindAnotherSessionsEndedOnes() {
+        val running = rows.turn("a1", "a", 2)
+        val ended = List(300) { rows.turn("b$it", "b", 5 + it).finished() } + rows.turn("b300", "b", 400).finished()
+        native.records = listOf(running, rows.turn("lost", "b", 4)) + ended
+        assertEquals(running.messageIdHex, openTurn())
+        native.queries.clear()
+        assertEquals(running.messageIdHex, openTurn())
+        assertEquals("new messages, the newest turn and the running one", 3, native.queries.size)
+
+        put(running.finished())
+        assertNull("a replaced turn is not running", openTurn())
+        put(rows.turn("b300", "b", 400, version = 2))
+        assertEquals("a turn that runs again", ended.last().messageIdHex, openTurn())
+    }
+
+    /** That search stops after a fixed number of pages, and later ones read none. */
+    @Test
+    fun theSearchForARunningTurnIsBounded() {
+        val far = listOf(rows.turn("a1", "a", 1)) + rows.messages(5_000, from = 2)
+        native.records = far + rows.turn("b1", "b", 9_000).finished()
+        repeat(3) {
+            assertNull(openTurn())
+            assertEquals(AGENT_CHECK_PAGES, native.olderPages())
+        }
+    }
+
     /** An agent without an open session has its history read to the start once, however often it writes after that. */
     @Test
     fun aMissingOpenSessionIsLookedForOnce() {
@@ -564,6 +596,16 @@ class AgentRowLookupTest {
     private fun <T> look(block: AgentRowLookup.Look.() -> T): T {
         val lookup = history.lookup(GROUP_ID, rows.sender)
         return lookup.look(native::read, block)
+    }
+
+    /** The row of the turn still running behind the newest one, or of the newest one while it is open. */
+    private fun openTurn(): String? {
+        val turn =
+            look {
+                val newest = newest(AGENT_TURN_ITEM)
+                newest?.takeIf { it.agentItem?.isOpen == true } ?: openTurnBehind(newest)
+            }
+        return turn?.messageIdHex
     }
 
     /** The newest usable session row. */

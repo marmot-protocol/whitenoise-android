@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.currentSession
 import dev.ipf.whitenoise.android.state.isOpen
 import dev.ipf.whitenoise.android.state.lookUpAgent
 import dev.ipf.whitenoise.android.state.openSessionName
+import dev.ipf.whitenoise.android.state.openTurnBehind
 import dev.ipf.whitenoise.android.state.ownTurn
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.runningTurn
@@ -166,8 +167,12 @@ internal class AgentSessionReads {
     /** Turn rows seen to leave the chat, with the [nextSerial] of that moment, until they are met again. */
     private var gone = emptyMap<String, Long>()
 
-    /** Each agent's open turns that were seen to leave the chat since its last read, which tells whether they did. */
-    private var lost = emptyMap<String, List<AgentItem>>()
+    /**
+     * Each agent's open turns that left the chat or had another take their place since its last full read, which tells
+     * what became of them. Each row is here once, in its newest version.
+     */
+    var lost = emptyMap<String, List<AgentItem>>()
+        private set
 
     /** The open turns, in the version met, that [learn] has asked a read for. */
     private var asked = emptyMap<String, Long>()
@@ -247,7 +252,8 @@ internal class AgentSessionReads {
      * Publishes [agent]'s finished [read] on its own, or keeps the last good one when it failed and [read] is null.
      * What was met while it ran still counts. One with the last read's serial found the session but not every turn, so
      * those it missed stay as they are now, not as they were when it began. True when a turn met meanwhile hides one
-     * the read found running, so that only another read can tell which is the later one.
+     * the read found running, so that only another read can tell which is the later one. In a session the read could
+     * not look into, the retry that follows a failed read does that.
      */
     fun finish(
         agent: String,
@@ -262,7 +268,7 @@ internal class AgentSessionReads {
             val result =
                 when {
                     last == null -> read.learning(seen, left)
-                    read.unread.isEmpty() -> last.withSessionOf(read)
+                    read.unread.isEmpty() && read.began <= last.began -> last.withSessionOf(read)
                     else -> read.completedFrom(last).learning(seen, left)
                 }
             latest = latest + (key to result)
@@ -271,7 +277,8 @@ internal class AgentSessionReads {
                 lost = lost + (key to lost[key].orEmpty().filter { it.rowId in left })
             }
             displaced = read.displacedIn(result, left)
-            lost = lost + (key to lost[key].orEmpty() + displaced)
+            lose(mapOf(key to displaced))
+            displaced = displaced.filterNot { it.namedSession in read.unread }
         }
         if (key !in attempted) attempted = attempted + key
         return displaced.isNotEmpty()
@@ -296,7 +303,7 @@ internal class AgentSessionReads {
                     val turns = met[agent].orEmpty() + latest[agent]?.turns.orEmpty()
                     turns.filter { it.rowId in newlyGone && it.state.isOpen }.distinctBy { it.rowId }
                 }.filterValues { it.isNotEmpty() }
-        lost = lost + leaving.mapValues { (agent, turns) -> lost[agent].orEmpty() + turns }
+        lose(leaving)
         val turns = seen.groupBy { it.agentPubkeyHex.lowercase() }
         val known =
             (met.keys + turns.keys).associateWith { agent ->
@@ -306,7 +313,7 @@ internal class AgentSessionReads {
         if (known != met) met = known
         val learned = latest.mapValues { (agent, read) -> read.learning(met[agent].orEmpty(), newlyGone) }
         val displaced = latest.mapValues { (agent, read) -> read.displacedIn(learned.getValue(agent), newlyGone) }
-        lost = lost + displaced.mapValues { (agent, turns) -> lost[agent].orEmpty() + turns }
+        lose(displaced)
         if (learned != latest) latest = learned
         val unread =
             latest.flatMap { (agent, read) ->
@@ -314,6 +321,12 @@ internal class AgentSessionReads {
             }
         asked = asked + unread.associate { it.rowId to it.version }
         return unread.isNotEmpty() || leaving.isNotEmpty() || displaced.values.any { it.isNotEmpty() }
+    }
+
+    /** Adds each agent's [turns] to [lost]. A repeated read can lose the same turn again. */
+    private fun lose(turns: Map<String, List<AgentItem>>) {
+        val all = turns.mapValues { (agent, more) -> (lost[agent].orEmpty() + more).groupBy { it.rowId }.values }
+        lost = lost + all.mapValues { (_, rows) -> rows.map { copies -> copies.maxBy { it.version } } }
     }
 
     /** Drops the reads of [agents], lowercase keys of agents that left the chat, so a returning one starts afresh. */
@@ -368,10 +381,12 @@ internal suspend fun ConversationController.readAgentSession(agent: String): Age
 /**
  * Reads [agent]'s current session and its [shownTurn], looking through the whole chat when needed, as read [serial].
  * For the session's own turn it looks no further back than the session's row. It also looks up what each session with a
- * turn known to be open works on, since an agent can work in several.
+ * turn known to be open works on, since an agent can work in several. When the shown turn has ended, it also looks some
+ * pages back for one still open that nothing has shown yet.
  * Null when the session read fails. When only the turn read fails the result is [previous] with the new session, and
  * when the look into some of the sessions fails it has those [unread][AgentSelectorRead.unread]. Both keep the serial
- * of [previous], so callers that wait for this read keep waiting.
+ * of [previous], so the agent is read again. Only the second has its own [began][AgentSelectorRead.began], since its
+ * session and turn are both new.
  */
 internal suspend fun ConversationController.readAgentSessionAndTurn(
     agent: String,
@@ -383,10 +398,12 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
         val session = currentSession()
         runCatchingCancellable {
             val turn = shownTurn(session?.let { row -> ownTurn(row) }) { newest(AGENT_TURN_ITEM) }
-            val looks = known.openSessionsWith(turn).associateWith { runCatchingCancellable { runningTurn(it) } }
+            val behind = runCatchingCancellable { openTurnBehind(turn) }
+            val sessions = known.openSessionsWith(turn, behind.getOrNull())
+            val looks = sessions.associateWith { runCatchingCancellable { runningTurn(it) } }
             val unread = looks.filterValues { it.isFailure }.keys
             val running = looks.values.mapNotNull { it.getOrNull() }
-            val whole = if (unread.isEmpty()) serial else previous.serial
+            val whole = if (unread.isEmpty() && behind.isSuccess) serial else previous.serial
             selectorRead(session, turn, running, known, unread).copy(serial = whole, began = serial)
         }.getOrElse {
             previous.withSessionOf(selectorRead(session, turn = null))
@@ -394,11 +411,11 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
     }
 }
 
-/** The sessions of the open ones among these turns and [turn], each once, with null for turns that name none. */
-private fun List<AgentItem>.openSessionsWith(turn: TimelineMessageRecordFfi?): List<String?> {
+/** The sessions of the open ones among these turns and the [found] ones, each once, with null for turns without one. */
+private fun List<AgentItem>.openSessionsWith(vararg found: TimelineMessageRecordFfi?): List<String?> {
     val open = filter { it.state.isOpen }.map { it.namedSession }
-    val shown = listOfNotNull(turn?.agentItem?.takeIf { it.isOpen }).map { it.session?.takeIf(String::isNotBlank) }
-    return (open + shown).distinct()
+    val others = found.mapNotNull { row -> row?.agentItem?.takeIf { it.isOpen } }
+    return (open + others.map { it.session?.takeIf(String::isNotBlank) }).distinct()
 }
 
 /**
