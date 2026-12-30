@@ -316,6 +316,8 @@ class ConversationDictationAsideHandoffTest {
         assertNull(controller.state.sessionId)
         assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
         fixture.platform.closeSessionCapture()
+        fixture.scheduler.advanceBy(ConversationDictationController.CALLER_AUDIO_FAILURE_CLOSE_TIMEOUT_MILLIS)
+        assertEquals(0, fixture.platform.forcedCloseAttempts)
         assertEquals(2L, controller.state.sessionId)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, controller.foregroundServiceType)
         assertEquals(registration, controller.notificationSessionToken)
@@ -328,6 +330,33 @@ class ConversationDictationAsideHandoffTest {
         assertEquals(ConversationDictationComposerPhase.Ready, access.phase)
         assertEquals("carol", controller.state.target?.groupIdHex)
         assertTrue(controller.captureInProgress)
+    }
+
+    /** Cancellation retries one stalled close without admitting the waiting recording on the timer alone. */
+    @Test
+    fun stalledCancellationRetriesOnlyTheClosingRecorder() {
+        val fixture = heldSendFixture()
+        val controller = fixture.controller
+        fixture.bobRecordsAheadOfASealedRecording()
+        fixture.endSend("group")
+        fixture.platform.holdsSessionCaptureClosure = true
+        controller.cancel()
+
+        val deadline = ConversationDictationController.CALLER_AUDIO_FAILURE_CLOSE_TIMEOUT_MILLIS
+        fixture.scheduler.advanceBy(deadline - 1)
+        assertEquals(0, fixture.platform.forcedCloseAttempts)
+        fixture.scheduler.advanceBy(1)
+        assertEquals(1, fixture.platform.forcedCloseAttempts)
+        assertTrue(controller.foregroundLease.releaseDeferred)
+        assertNull(controller.state.sessionId)
+        assertEquals(listOf(2L), controller.followUp.queue.map { it.sessionId })
+
+        fixture.platform.closeSessionCapture()
+        assertFalse(controller.foregroundLease.releaseDeferred)
+        assertEquals(2L, controller.state.sessionId)
+        fixture.deliverSlot("second")
+        assertEquals(listOf("first", "second"), fixture.sent)
+        assertEquals(1, fixture.serviceStops)
     }
 
     /**

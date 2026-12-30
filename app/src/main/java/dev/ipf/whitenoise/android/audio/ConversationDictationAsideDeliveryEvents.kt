@@ -100,7 +100,7 @@ private val ConversationDictationController.nextInSlotWaits: Boolean
 
 /**
  * After [captureGeneration] closes, hands an active, ready service to the waiting dictation. Reuse avoids a
- * background start that Android may refuse. If startup was unconfirmed or rejected, the next recording requests
+ * background start that Android may refuse. If startup was unconfirmed or rejected, the next recording or Send requests
  * a new registration. Returns false if no dictation is waiting or the lease cannot transfer.
  */
 internal fun ConversationDictationController.keepLeaseForNextInSlot(captureGeneration: Long): Boolean =

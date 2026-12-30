@@ -92,7 +92,7 @@ lease. The microphone type is removed only after native recorder closure is
 acknowledged. Only then can a waiting recording or a Send running alongside
 it take the slot. It reuses the foreground service registration only if the
 service is active and has confirmed readiness. If the service never confirmed
-startup or rejected it, the next recording requests a new registration.
+startup or rejected it, the next recording or returning Send requests a new registration.
 
 A failed transcription retains its bounded volatile PCM and text
 under non-microphone `specialUse` protection for up to 30 minutes, showing
@@ -260,7 +260,10 @@ Native discard, normal finish and forced closure deliver callbacks on the main
 looper. A separate capture generation fences closure during the replacement
 window before its new logical target is published.
 Discard clears PCM immediately but retains the closing recorder's identity until
-native acknowledgment; stop and release run off the main looper. Transcript-only
+native acknowledgment. Stop and release run off the main looper. If a cancelled
+caller-audio recorder still holds the service after one second, the controller
+requests one more forced close for that capture generation. A timeout, exception
+or absent recorder cannot hand the slot to another recording. Transcript-only
 recovery uses the same closure watchdog, and a closure exception cannot count as
 acknowledgment.
 Disposal exceptions still release app audio ownership after recognizer teardown;

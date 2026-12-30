@@ -33,6 +33,7 @@ internal class DictationFollowUpFixture(
     membership: CompletableDeferred<ConversationDictationTargetValidation>? = null,
 ) {
     val platform = FakeFollowUpPlatform()
+    val scheduler = ConversationDictationControllerHarness.FakeTimeoutScheduler()
 
     /** What Send handed to the chat, translated without its composer. */
     val sent = mutableListOf<String>()
@@ -85,7 +86,7 @@ internal class DictationFollowUpFixture(
             writeDraft = { _, group, expected, value -> write(group, expected, value) },
             providerDisclosureAccepted = { true },
             markProviderDisclosureAccepted = {},
-            scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
+            scheduleTimeout = scheduler::schedule,
             targetAvailable = { _, group -> group !in removed },
             targetReplyAvailable = { _, _, _ -> replyShown },
             targetValidator = membership?.let { answer -> { _, _ -> answer.await() } },
@@ -202,6 +203,17 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
 
     /** Whether the recorder of a cancelled session stays open until the test calls [closeSessionCapture]. */
     var holdsSessionCaptureClosure = false
+
+    /** Number of attempts to interrupt a stuck recorder, independent of native closure. */
+    var forcedCloseAttempts = 0
+        private set
+
+    /** A forced stop can still block. Only [closeSessionCapture] acknowledges native release. */
+    override fun forceCallerAudioCaptureClosure(onClosed: () -> Unit): Boolean {
+        forcedCloseAttempts++
+        return discardCallerAudio(onClosed)
+    }
+
     private val sessionCaptureClosures = mutableListOf<() -> Unit>()
 
     /** Whether the next recorder for a waiting recording refuses to open. */
