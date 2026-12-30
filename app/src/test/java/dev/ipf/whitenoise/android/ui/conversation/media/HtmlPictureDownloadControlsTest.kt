@@ -117,11 +117,7 @@ class HtmlPictureDownloadControlsTest {
         failing = true
         show("a.example")
         startDownload()
-        compose.waitUntil(5_000) {
-            compose.waitForIdle()
-            compose.onAllNodesWithContentDescription(progress).fetchSemanticsNodes().isEmpty() &&
-                "Retry" in compose.runOnIdle { shadowOf(browser()).lastLoadDataWithBaseURL.data }
-        }
+        awaitRetry()
         tapPicture()
         compose.onNodeWithText(allow).assertDoesNotExist()
         compose.waitUntil(5_000) { requested.size == 2 }
@@ -134,6 +130,22 @@ class HtmlPictureDownloadControlsTest {
         awaitRequest()
         compose.onNodeWithText(allow).assertDoesNotExist()
         assertEquals(listOf("https://a.example/0"), requested.toList())
+    }
+
+    /** Another try for a picture of an allowed website asks nothing about the websites of other pictures. */
+    @Test fun retryingAnAllowedWebsiteDoesNotAskAboutOthers() {
+        failing = true
+        allowed.allow("account", listOf("a.example"))
+        show("a.example", "b.example")
+        awaitRetry()
+        tapPicture()
+        compose.onNodeWithText(allow).assertDoesNotExist()
+        compose.waitUntil(5_000) { requested.size == 2 }
+        assertEquals(List(2) { "https://a.example/0" }, requested.toList())
+        awaitRetry()
+        tapPicture("w1")
+        compose.onNodeWithText("b.example", substring = true).assertExists()
+        assertEquals("the other website still needs an answer", 2, requested.size)
     }
 
     /** An allowed website is not contacted while the app is locked. */
@@ -211,12 +223,20 @@ class HtmlPictureDownloadControlsTest {
         assertEquals("the download must not start again by itself", 1, requested.size)
     }
 
-    /** Taps a picture's button in the page, as the browser reports it. */
-    private fun tapPicture() {
+    /** Waits until a download has ended and left a button for another try. */
+    private fun awaitRetry() =
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription(progress).fetchSemanticsNodes().isEmpty() &&
+                "Retry" in compose.runOnIdle { shadowOf(browser()).lastLoadDataWithBaseURL.data }
+        }
+
+    /** Taps the button of the picture called [name] in the page, as the browser reports it. */
+    private fun tapPicture(name: String = "w0") {
         compose.runOnIdle {
             val tap =
                 object : WebResourceRequest {
-                    override fun getUrl() = Uri.parse(HTML_PICTURES_LINK)
+                    override fun getUrl() = Uri.parse(HTML_PICTURES_LINK + name)
 
                     override fun isForMainFrame() = true
 

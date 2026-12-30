@@ -111,12 +111,16 @@ internal fun HtmlDocumentReader(
     }
 }
 
-/** Asks before anything leaves the app: for a link its address, for pictures each website that was not allowed yet. */
+/**
+ * Asks before anything leaves the app: for a link its address, for a picture each website that was not allowed yet. A
+ * picture whose own website is allowed needs no answer about the others.
+ */
 private fun HtmlReaderSession.follow(link: String) {
-    if (link != HTML_PICTURES_LINK) {
+    if (!link.startsWith(HTML_PICTURES_LINK)) {
         pendingLink = link
-    } else if (!state.downloading && state.waiting.isNotEmpty()) {
-        if (state.websitesToAllow.isEmpty()) requests++ else namingWebsites = true
+    } else if (!state.downloading) {
+        val picture = state.waiting.find { link == HTML_PICTURES_LINK + it.name } ?: return
+        if (picture.website in state.websitesToAllow) namingWebsites = true else requests++
     }
 }
 

@@ -51,7 +51,7 @@ internal class LocalHtmlImages(
         to: Element,
     ) {
         val source = from.attr("src").trim()
-        if (!isLifted(source) && (from.attr("width").trim() in tiny || from.attr("height").trim() in tiny)) {
+        if (!isLifted(source) && (isTiny(from.attr("width")) || isTiny(from.attr("height")))) {
             return to.remove()
         }
         val name = if (isLifted(source)) embeddedName(source) else linkedName(source)
@@ -85,7 +85,14 @@ internal class LocalHtmlImages(
     private fun hasRoom() = embedded.size + linked.size < HTML_PAGE_MAX_PICTURES
 }
 
-private val tiny = setOf("0", "1")
+private val leadingNumber = Regex("([0-9]+(?:\\.[0-9]*)?)(%?)")
+
+/** True when a browser reads the width or height [edge] as less than two pixels. A share of the page may be small. */
+private fun isTiny(edge: String): Boolean {
+    val (number, percent) = leadingNumber.matchAt(edge.trim(), 0)?.destructured ?: return false
+    return number.toDouble() < if (percent.isEmpty()) 2.0 else Double.MIN_VALUE
+}
+
 private const val MAX_PICTURE_URL = 2048
 
 /** The canonical address and host of an HTTPS picture on a public website, or null when it may not be fetched. */
@@ -127,8 +134,8 @@ internal fun copyImageAttribute(
         else -> key in ignoredImageAttributes
     }
 
-/** The link on a picture that can be downloaded. Only this app writes it: a sender's links are all numbered. */
-internal const val HTML_PICTURES_LINK = "wn-document-link:pictures"
+/** Before the name of a picture, the link that downloads it. Only this app writes it: a sender's links are numbered. */
+internal const val HTML_PICTURES_LINK = "wn-document-link:pictures/"
 
 /**
  * The page the browser gets: an `<img>` stays only when its picture is in [pictures]. One that is [waiting] becomes a
@@ -148,8 +155,11 @@ internal fun LocalHtmlDocument.withPictures(
                 val alt = image.attr("alt").trim()
                 when {
                     name in pictures -> Unit
-                    name in waiting && name in tried -> image.becomeButton(HtmlPictureIcon.Retry, labels.retry, alt)
-                    name in waiting -> image.becomeButton(HtmlPictureIcon.Download, labels.download, alt)
+                    name in waiting -> {
+                        val again = name in tried
+                        val icon = if (again) HtmlPictureIcon.Retry else HtmlPictureIcon.Download
+                        image.becomeButton(name, icon, if (again) labels.retry else labels.download, alt)
+                    }
                     else -> image.replaceWith(alone(alt))
                 }
             }
@@ -160,14 +170,19 @@ internal fun LocalHtmlDocument.withPictures(
 /** The description [alt] as text. The spaces keep it apart from the words beside the picture. */
 private fun alone(alt: String) = TextNode(" $alt ")
 
-/** Puts a button in the place of this image. Links cannot nest, so inside one it goes in front and leaves the words. */
+/**
+ * Puts a button in the place of this image, called [name]. Links cannot nest, so inside one it goes in front and leaves
+ * the words.
+ */
 private fun Element.becomeButton(
+    name: String,
     icon: HtmlPictureIcon,
     label: String,
     alt: String,
 ) {
     val link = closest("a")
     val button = pictureBox(icon, label, if (link == null) alt else "")
+    button.attr("href", HTML_PICTURES_LINK + name)
     button.attr("aria-label", if (alt.isEmpty()) label else "$label, $alt")
     reservedSpace(attr("width"), attr("height"))?.let { button.attr("style", it) }
     if (link == null) return replaceWith(button)
@@ -201,7 +216,7 @@ private fun pictureBox(
     label: String,
     alt: String,
 ): Element {
-    val box = Element("a").addClass("wn-picture").attr("dir", "auto").attr("href", HTML_PICTURES_LINK)
+    val box = Element("a").addClass("wn-picture").attr("dir", "auto")
     val area = "0 ${icon.top} $ICON_EDGE $ICON_EDGE"
     val drawing = "<svg viewBox=\"$area\" role=\"img\"><path d=\"${icon.path}\"></path></svg>"
     box.append(drawing).selectFirst("svg")?.attr("aria-label", label)

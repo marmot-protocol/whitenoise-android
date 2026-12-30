@@ -19,10 +19,12 @@ a CSS `url()`. Only the isolated decoder's pixels, re-encoded by the app, become
 An address written anywhere else is ordinary text and goes through the sanitizer. In CSS, a `data:`
 address that is percent-encoded or in a plain string (as in `image-set()`) can stay in the page as
 style text. The WebView never decodes it, because the content policy has no `data:` in `img-src`. Picture
-responses carry only the reader's own fixed headers, never one from a download. No request occurs
-before the user taps a picture and confirms the listed websites, and then only to those websites and
-their subdomains. The picture's link has a fixed address that only the reader writes: every address
-of the sender's is dropped or replaced by a number.
+responses carry only the reader's own fixed headers, never one from a download. Requests go only to
+websites that this account allowed since the app started, and to their subdomains. Until the user
+taps a picture and allows its website, that website gets none. Afterwards, later files of the same
+account request pictures from it on opening, without a tap. A picture's link holds its number in an
+address that only the reader writes: every address of the sender's is dropped or replaced by a
+number.
 
 ## Owning primitive or boundary
 

@@ -29,9 +29,9 @@ internal data class LocalHtmlDocument(
     val blank: Boolean
         get() = Jsoup.parse(html).body().run { !hasText() && selectFirst("img,svg") == null }
 
-    /** The address behind a link of the page, or [HTML_PICTURES_LINK] itself. */
+    /** The address behind a link of the page, or [token] itself when it downloads one of the [linked] pictures. */
     fun destination(token: String): String? =
-        token.takeIf { it == HTML_PICTURES_LINK } ?: token
+        token.takeIf { linked.any { picture -> it == HTML_PICTURES_LINK + picture.name } } ?: token
             .removePrefix("wn-document-link:")
             .toIntOrNull()
             ?.takeIf { token == "wn-document-link:$it" }

@@ -116,7 +116,7 @@ class LocalHtmlImagesTest {
             assertEquals(setOf("src", "alt", "width", "height"), image.attributes().map { it.key }.toSet())
             assertFalse(doc.omitted)
             assertEquals(1, doc.linked.size)
-            val odd = page("<img src='https://a.example/x' width='1px;' onerror=x usemap='#a'>")
+            val odd = page("<img src='https://a.example/x' width='90px;' onerror=x usemap='#a'>")
             assertFalse(
                 Jsoup
                     .parse(odd.html)
@@ -145,7 +145,7 @@ class LocalHtmlImagesTest {
             val buttons = body.select(".wn-picture")
             assertEquals(listOf("Download, Lilies", "Retry"), buttons.map { it.attr("aria-label") })
             assertEquals(listOf("Lilies", ""), buttons.map { it.text() })
-            assertEquals(listOf(HTML_PICTURES_LINK, HTML_PICTURES_LINK), buttons.map { it.attr("href") })
+            assertEquals(listOf("w0", "w1").map { HTML_PICTURES_LINK + it }, buttons.map { it.attr("href") })
             assertEquals(setOf("$ORIGIN/0"), shown.pictures.keys)
         }
 
@@ -175,10 +175,13 @@ class LocalHtmlImagesTest {
     /** No sender can write the button's address, and only its exact address opens the download. */
     @Test fun onlyThisAppMakesDownloadButtons() =
         runTest {
-            val doc = page("<a href='$HTML_PICTURES_LINK'>x</a><a href='${HTML_PICTURES_LINK.uppercase()}'>y</a>")
+            val button = "${HTML_PICTURES_LINK}w0"
+            val links = "<a href='$button'>x</a><a href='${button.uppercase()}'>y</a>"
+            val doc = page("$links<img src='https://a.example/x'>")
             assertFalse(HTML_PICTURES_LINK in doc.html.lowercase())
-            assertEquals(HTML_PICTURES_LINK, doc.destination(HTML_PICTURES_LINK))
-            for (other in listOf("$HTML_PICTURES_LINK/", "wn-document-link:0", "wn-document-link:")) {
+            assertEquals(button, doc.destination(button))
+            val unknown = listOf("$button/", "${HTML_PICTURES_LINK}w1", HTML_PICTURES_LINK)
+            for (other in unknown + listOf("wn-document-link:0", "wn-document-link:")) {
                 assertNull(other, doc.destination(other))
             }
         }
@@ -186,11 +189,14 @@ class LocalHtmlImagesTest {
     /** A picture too small to see is there to report the reader, so it is neither shown nor offered. */
     @Test fun trackingPixelsAreDropped() =
         runTest {
-            for (size in listOf("width=1 height=1", "width=0", "height=' 1 '")) {
+            val exact = listOf("width=1 height=1", "width=0", "height=' 1 '")
+            for (size in exact + listOf("width=01", "height=1px", "width=1.5", "height=0%")) {
                 val doc = page("<p>x</p><img src='https://a.example/t' $size>")
                 assertTrue(size, doc.linked.isEmpty() && doc.sources().isEmpty())
             }
-            assertEquals(1, page("<img src='https://a.example/t' width=1%>").linked.size)
+            for (size in listOf("width=1%", "width=2", "width=10", "height=auto", "height=''")) {
+                assertEquals(size, 1, page("<img src='https://a.example/t' $size>").linked.size)
+            }
             assertEquals(1, page("<img src='$ORIGIN/0' width=1>", lifted = 1).embedded.size)
         }
 
