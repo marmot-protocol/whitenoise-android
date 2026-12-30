@@ -2206,7 +2206,7 @@
     <string name="setup_action_edit_discovery_relays">嘗試其他探索中繼站</string>
     <string name="setup_action_continue_anyway">使用此裝置</string>
     <string name="setup_action_cancel_onboarding">取消設定</string>
-    <string name="setup_finding_missing">在已檢查的中繼器上找不到記錄。</string>
+    <string name="setup_finding_missing">在已檢查的中繼站上找不到記錄。</string>
     <string name="setup_finding_malformed">無法讀取已發布的紀錄。</string>
     <string name="setup_finding_future_dated">紀錄的時間戳記位於未來。</string>
     <string name="setup_finding_invalid_relay">此中繼站位址無效。</string>
