@@ -9,17 +9,23 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdImage
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -29,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Base64
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -100,6 +107,61 @@ class NostrEventRawDataTest {
         composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.nostr_event_copy)).performClick()
         assertEquals(2, referenceCopies)
+    }
+
+    /** Returning to the same article preserves the user's request for later images. */
+    @Test
+    @Config(qualifiers = "en-w400dp-h650dp-mdpi")
+    fun eventDataRoundTripRetainsArticleImageRequest() {
+        val event =
+            NostrEvent(
+                NOTE_ID,
+                AUTHOR_KEY,
+                1_765_000_000L,
+                30_023,
+                listOf(listOf("d", "article")),
+                "Article",
+                NOTE_SIG,
+            )
+        val first = mdParagraph(mdImage("https://images.example/before-data.png", alt = "First photo"))
+        val last = mdParagraph(mdImage("https://images.example/after-data.png", alt = "Later photo"))
+        val filler = List(12) { mdParagraph("Context in between the photos. ".repeat(9)) }
+        val document = mdDoc(listOf(first) + filler + last)
+        val png =
+            Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            )
+        AvatarImageLoader.attachProfileImageFetcher { _, _ -> png }
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    NostrEventReaderScreen(
+                        card = event.toCardModel(),
+                        document = document,
+                        parsing = false,
+                        authorDisplayName = { "Alex" },
+                        mentionDisplayName = { null },
+                        onNostrProfileTap = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("First photo").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(NOSTR_EVENT_VIEW_DATA_TAG).performClick()
+            composeRule.onNodeWithText(string(R.string.nostr_event_data_title)).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
+            composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG).performScrollToIndex(filler.size + 2)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("Later photo").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("Later photo").assertIsDisplayed()
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
     }
 
     @Test

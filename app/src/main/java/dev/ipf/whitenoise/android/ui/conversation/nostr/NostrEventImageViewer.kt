@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
@@ -16,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,7 +30,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -35,6 +45,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
@@ -49,24 +61,32 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ImageViewerViewport
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
+import java.net.URI
 
-/** Shares one explicit image request among visible panes for this reader and cache lifetime. */
+/** Keeps the image request across the article's event data screen, within one cache lifetime. */
+@Composable
+internal fun rememberNostrReaderImageRequest(eventId: String): MutableState<Boolean> {
+    val lifetime = AvatarImageLoader.currentCacheLifetime()
+    return remember(eventId, lifetime) { mutableStateOf(false) }
+}
+
+/** Shares one explicit image request among visible article panes. */
 @Composable
 internal fun rememberNostrReaderImages(
-    eventId: String,
-    inlineUrls: Set<String>,
+    requested: MutableState<Boolean>,
+    inlineUrls: Set<URI>,
+    viewport: LayoutBoundsHolder,
 ): MarkdownInlineMedia {
-    val lifetime = AvatarImageLoader.currentCacheLifetime()
-    val requested = remember(eventId, lifetime) { mutableStateOf(false) }
     val clipboard = rememberClipboardCopier()
     val copyLabel = stringResource(R.string.copy)
-    return remember(inlineUrls, requested, clipboard, copyLabel) {
+    return remember(inlineUrls, viewport, requested, clipboard, copyLabel) {
         MarkdownInlineMedia(
-            resolve = { inline -> nostrInlineImageDestination(inline)?.takeIf { it in inlineUrls } },
+            resolve = { inline -> nostrInlineImageDestination(inline)?.takeIf { URI(it) in inlineUrls } },
             render = { url, alt ->
                 NostrEventImagePane(
                     url = url,
                     readerRequested = requested.value,
+                    readerViewport = viewport,
                     onRequestReaderImages = { requested.value = true },
                     altText = alt,
                     onCopy = { clipboard.copy(url, copyLabel) },
@@ -85,6 +105,7 @@ internal fun NostrEventImagePane(
     initiallyRequested: Boolean = false,
     onFullscreenDismiss: (() -> Unit)? = null,
     readerRequested: Boolean = false,
+    readerViewport: LayoutBoundsHolder? = null,
     onRequestReaderImages: (() -> Unit)? = null,
     altText: String? = null,
     onCopy: (() -> Unit)? = null,
@@ -94,29 +115,28 @@ internal fun NostrEventImagePane(
     val initialRequestLifetime = remember(url, initiallyRequested) { lifetime }
     val requestInitially = initiallyRequested && initialRequestLifetime == lifetime
     var explicitAttempts by remember(url, lifetime, initiallyRequested) { mutableIntStateOf(0) }
-    val attempt = explicitAttempts + if (requestInitially || readerRequested) 1 else 0
-    var image by remember(url, lifetime) { mutableStateOf(AvatarImageLoader.peekBanner(url, IMAGE_WIDTH_PX)) }
-    var failed by remember(url, lifetime) { mutableStateOf(false) }
+    val visible = remember { mutableStateOf(false) }
+    val presentation =
+        rememberNostrImagePresentation(
+            url,
+            loadImage,
+            requestInitially,
+            explicitAttempts,
+            readerRequested,
+            visible,
+        )
     var fullscreen by remember(url, lifetime, initiallyRequested) { mutableStateOf(requestInitially) }
-    LaunchedEffect(url, lifetime, attempt) {
-        if (attempt == 0 || image != null) return@LaunchedEffect
-        failed = false
-        image =
-            loadNostrEventImage(url, loadImage, requestInitially || explicitAttempts > 0) {
-                isActive && AvatarImageLoader.currentCacheLifetime() == lifetime
-            }
-        failed = image == null
-    }
     val viewDescription = stringResource(R.string.nostr_event_view_image)
     NostrImageLayout(
-        presentation = NostrImagePresentation(image, failed, attempt),
+        presentation = presentation,
         viewLabel = viewDescription,
         imageDescription = altText?.takeIf(String::isNotBlank) ?: viewDescription,
         compact = compact,
+        modifier = Modifier.trackNostrImageVisibility(readerViewport) { visible.value = it },
         onOpen = { fullscreen = true },
         onCopy = onCopy,
         onAction = {
-            if (attempt == 0 && onRequestReaderImages != null) {
+            if (!readerRequested && onRequestReaderImages != null) {
                 onRequestReaderImages()
             }
             explicitAttempts++
@@ -124,7 +144,7 @@ internal fun NostrEventImagePane(
     )
 
     if (fullscreen) {
-        image?.let { bitmap ->
+        presentation.image?.let { bitmap ->
             NostrFullscreenImage(bitmap = bitmap, onDismiss = {
                 fullscreen = false
                 onFullscreenDismiss?.invoke()
@@ -132,6 +152,44 @@ internal fun NostrEventImagePane(
         }
     }
 }
+
+/** Loads a requested pane and stops automatic work when its position leaves the viewport. */
+@Composable
+private fun rememberNostrImagePresentation(
+    url: String,
+    loadImage: (suspend (String, Int) -> ImageBitmap?)?,
+    requestInitially: Boolean,
+    explicitAttempts: Int,
+    readerRequested: Boolean,
+    visible: State<Boolean>,
+): NostrImagePresentation {
+    val lifetime = AvatarImageLoader.currentCacheLifetime()
+    val explicit = requestInitially || explicitAttempts > 0
+    val automatic = readerRequested && visible.value && !explicit
+    var image by remember(url, lifetime) { mutableStateOf(AvatarImageLoader.peekBanner(url, IMAGE_WIDTH_PX)) }
+    var failed by remember(url, lifetime) { mutableStateOf(false) }
+    LaunchedEffect(url, lifetime, requestInitially, explicitAttempts, automatic) {
+        if ((!explicit && !automatic) || image != null) return@LaunchedEffect
+        failed = false
+        image =
+            loadNostrEventImage(url, loadImage, explicit) {
+                isActive && visible.value && AvatarImageLoader.currentCacheLifetime() == lifetime
+            }
+        failed = image == null
+    }
+    return NostrImagePresentation(image, failed, explicit || readerRequested || image != null)
+}
+
+/** Uses the scrolling reader's bounds even when a sibling keeps this image's lazy item composed. */
+private fun Modifier.trackNostrImageVisibility(
+    viewport: LayoutBoundsHolder?,
+    onChanged: (Boolean) -> Unit,
+): Modifier =
+    if (viewport == null) {
+        this
+    } else {
+        onVisibilityChanged(minFractionVisible = 0.01f, viewportBounds = viewport, callback = onChanged)
+    }
 
 /** An explicit tap retries the image while other visible panes respect the loader's backoff. */
 private suspend fun loadNostrEventImage(
@@ -164,10 +222,8 @@ private suspend fun loadNostrEventImage(
 private data class NostrImagePresentation(
     val image: ImageBitmap?,
     val failed: Boolean,
-    val attempt: Int,
-) {
-    val requested: Boolean get() = attempt > 0 || image != null
-}
+    val requested: Boolean,
+)
 
 /** Keeps one visible state in the pane and makes the loaded bitmap itself the viewer action. */
 @Composable
@@ -176,6 +232,7 @@ private fun NostrImageLayout(
     viewLabel: String,
     imageDescription: String,
     compact: Boolean,
+    modifier: Modifier,
     onOpen: () -> Unit,
     onAction: () -> Unit,
     onCopy: (() -> Unit)?,
@@ -197,7 +254,7 @@ private fun NostrImageLayout(
             }
         }
     Box(
-        Modifier.fillMaxWidth().nostrImageHeight(presentation, actionHeight, compact).then(copyAction),
+        modifier.fillMaxWidth().then(NostrImageHeight(presentation, actionHeight, compact)).then(copyAction),
         contentAlignment = Alignment.Center,
     ) {
         val bitmap = presentation.image
@@ -225,44 +282,69 @@ private fun NostrImageLayout(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    NostrImageAction(stringResource(R.string.retry), onAction)
+                    NostrImageAction(stringResource(R.string.retry), actionHeight, onAction)
                 }
-            else -> NostrImageAction(viewLabel, onAction)
+            else -> NostrImageAction(viewLabel, actionHeight, onAction)
         }
     }
 }
 
-/** Uses the image's own aspect ratio without adding space above or below the pixels. */
-private fun Modifier.nostrImageHeight(
-    presentation: NostrImagePresentation,
-    actionHeight: Dp,
-    compact: Boolean,
-): Modifier =
-    layout { measurable, constraints ->
-        val bitmap = presentation.image
-        val width = constraints.maxWidth.toDp()
-        val height =
-            when {
-                !presentation.requested -> actionHeight
-                compact -> maxOf(actionHeight, 96.dp)
-                bitmap != null -> (width * (bitmap.height.toFloat() / bitmap.width)).coerceIn(48.dp, 240.dp)
-                else -> (width / DEFAULT_ARTICLE_IMAGE_ASPECT).coerceIn(actionHeight, maxOf(actionHeight, 240.dp))
-            }
-        val heightPx = constraints.constrainHeight(height.roundToPx())
-        val content = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
-        layout(content.width, content.height) { content.placeRelative(0, 0) }
+/** Uses the same image height in regular measurements and in quoted or tabular content. */
+private data class NostrImageHeight(
+    val presentation: NostrImagePresentation,
+    val actionHeight: Dp,
+    val compact: Boolean,
+) : LayoutModifier {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val heightPx = constraints.constrainHeight(preferredHeight(constraints.maxWidth))
+        val maxHeight = if (presentation.failed) constraints.maxHeight else heightPx
+        val content = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = maxHeight))
+        return layout(content.width, content.height) { content.placeRelative(0, 0) }
     }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int {
+        val height = preferredHeight(width)
+        return if (presentation.failed) maxOf(height, measurable.minIntrinsicHeight(width)) else height
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int {
+        val height = preferredHeight(width)
+        return if (presentation.failed) maxOf(height, measurable.maxIntrinsicHeight(width)) else height
+    }
+
+    /** Keeps one sizing rule across the actual pane and its quote or table allocation. */
+    private fun Density.preferredHeight(widthPx: Int): Int {
+        val bitmap = presentation.image
+        val width = widthPx.toDp()
+        return when {
+            !presentation.requested -> actionHeight
+            compact -> maxOf(actionHeight, 96.dp)
+            bitmap != null -> (width * (bitmap.height.toFloat() / bitmap.width)).coerceIn(48.dp, 240.dp)
+            else -> (width / DEFAULT_ARTICLE_IMAGE_ASPECT).coerceIn(actionHeight, maxOf(actionHeight, 240.dp))
+        }.roundToPx()
+    }
+}
 
 /** Shares the text action styling between initial display and retry. */
 @Composable
 private fun NostrImageAction(
     label: String,
+    minHeight: Dp,
     onClick: () -> Unit,
 ) {
     TextButton(
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = minHeight),
     ) {
         Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

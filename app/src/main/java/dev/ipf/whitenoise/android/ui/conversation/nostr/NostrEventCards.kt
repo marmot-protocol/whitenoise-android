@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -409,7 +411,10 @@ private fun LoadedEventHeader(
                 tint = contentColor.copy(alpha = 0.8f),
             )
         }
-        IconButton(onClick = open, modifier = openModifier.size(48.dp)) {
+        IconButton(
+            onClick = open,
+            modifier = openModifier.size(48.dp).semantics { hideFromAccessibility() },
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ic_open_in_new),
                 contentDescription = openDescription,

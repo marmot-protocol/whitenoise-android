@@ -60,6 +60,22 @@ class NostrEventMediaLinkTest {
         composeRule.runOnIdle { assertEquals(listOf("video:$url"), opened) }
     }
 
+    /** A note's misleading image label still requires confirmation. */
+    @Test
+    fun labelledNoteImageLinkOpensTheImageActionOnlyAfterConfirmation() {
+        val url = "https://cdn.example/photo.jpg"
+        val label = "another-image.example"
+        val opened = mutableListOf<String>()
+        val inline = linkFixture(url, null, listOf(MarkdownInlineFfi.Text(label)), MarkdownLinkDestinationKindFfi.WEB)
+        render(inline, opened)
+
+        composeRule.onNodeWithText(label).performTouchInput { click(Offset(10f, center.y)) }
+        composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
+        val confirm = ApplicationProvider.getApplicationContext<Context>().getString(R.string.link_confirm_open)
+        composeRule.onNodeWithText(confirm).performClick()
+        composeRule.runOnIdle { assertEquals(listOf("image:$url"), opened) }
+    }
+
     private fun render(
         inline: MarkdownInlineFfi,
         opened: MutableList<String>,

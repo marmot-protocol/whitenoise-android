@@ -5,7 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -18,13 +22,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.ui.mdCell
 import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.mdImage
 import dev.ipf.whitenoise.android.ui.mdLink
@@ -32,8 +41,11 @@ import dev.ipf.whitenoise.android.ui.mdMention
 import dev.ipf.whitenoise.android.ui.mdNostrUri
 import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdTable
 import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,6 +54,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -85,6 +98,7 @@ class NostrEventReaderTest {
         }
         try {
             renderScreen(
+                card = articleCard().copy(imageUrls = listOf(firstUrl)),
                 document =
                     mdDoc(
                         mdParagraph("Before the first photo"),
@@ -92,7 +106,6 @@ class NostrEventReaderTest {
                         mdParagraph("Between the photos"),
                         mdParagraph(mdImage(secondUrl, alt = "Second photo")),
                     ),
-                card = noteCard().copy(imageUrls = listOf(firstUrl)),
             )
             val viewLabel = string(R.string.nostr_event_view_image)
             val before = composeRule.onNodeWithText("Before the first photo")
@@ -111,6 +124,204 @@ class NostrEventReaderTest {
             composeRule.onNodeWithContentDescription("Second photo").assertIsDisplayed()
             composeRule.onNodeWithText(viewLabel).assertDoesNotExist()
             composeRule.runOnIdle { assertEquals(2, downloads.get()) }
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** A later pane can be composed in the same paragraph while still outside the viewport. */
+    @Test
+    @Config(qualifiers = "en-w400dp-h650dp-mdpi")
+    fun readerDefersComposedImagesUntilTheyEnterTheViewport() {
+        val firstUrl = "https://images.example/visible.png"
+        val laterUrl = "https://images.example/outside-viewport.png"
+        val requests = CopyOnWriteArrayList<String>()
+        val png =
+            java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            )
+        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
+            requests += url
+            png
+        }
+        val spacer =
+            List(42) { index ->
+                listOf(mdText("Separator line ${index + 1}"), MarkdownInlineFfi.HardBreak)
+            }.flatten()
+        try {
+            renderScreen(
+                card = articleCard(),
+                document =
+                    mdDoc(
+                        mdParagraph(
+                            listOf(mdImage(firstUrl, alt = "Visible photo")) + spacer +
+                                mdImage(laterUrl, alt = "Later photo"),
+                        ),
+                    ),
+            )
+            val actions = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image))
+            actions[0].assertIsDisplayed()
+            actions[1].assertExists().assertIsNotDisplayed()
+            assertTrue(requests.isEmpty())
+            actions[0].performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("Visible photo").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(listOf(firstUrl), requests.toList())
+
+            val reader = composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
+            repeat(4) { reader.performTouchInput { swipeUp() } }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("Later photo").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("Later photo").assertIsDisplayed()
+            assertEquals(listOf(firstUrl, laterUrl), requests.toList())
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** An authored URL label stays atomic across style runs even when it also appears in the event tags. */
+    @Test
+    fun formattedLiteralImageLinkReplacesItsTextAtTheAuthoredPosition() {
+        val url = "https://images.example/formatted.png"
+        val before = "Before the formatted image"
+        val after = "After the formatted image"
+        val formatted = mdLink(url, listOf(mdStrong("https://images.example/"), mdText("formatted.png")))
+        renderScreen(
+            card = articleCard().copy(imageUrls = listOf("https://IMAGES.example/formatted.png")),
+            document = mdDoc(mdParagraph(mdText(before), mdStrong(formatted), mdText(after))),
+        )
+        val imageAction = composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertIsDisplayed()
+        val imageBounds = imageAction.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            composeRule
+                .onNodeWithText(before)
+                .fetchSemanticsNode()
+                .boundsInRoot.bottom <= imageBounds.top,
+        )
+        assertTrue(
+            imageBounds.bottom <=
+                composeRule
+                    .onNodeWithText(after)
+                    .fetchSemanticsNode()
+                    .boundsInRoot.top,
+        )
+        composeRule.onNodeWithText(url).assertDoesNotExist()
+    }
+
+    /** The cover has one slot and the body retains all eight inline slots. */
+    @Test
+    @Config(qualifiers = "en-w400dp-h1400dp-mdpi")
+    fun articleKeepsOneCoverAndEightInlineImages() {
+        val links = List(MAX_READER_IMAGES + 1) { "https://images.example/budget-$it.png" }
+        val cover = "https://images.example/separate-cover.png"
+        val extraTag = "https://images.example/additional-tagged-image.png"
+        val lead = "The article starts here"
+        renderScreen(
+            card = articleCard().copy(imageUrls = listOf(cover, extraTag)),
+            document =
+                mdDoc(
+                    mdParagraph(lead),
+                    mdParagraph(links.flatMap { listOf(mdLink(it), mdText(" ")) }),
+                ),
+        )
+
+        val actions = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image))
+        actions.assertCountEquals(MAX_READER_IMAGES + 1)
+        val coverBounds = actions[0].fetchSemanticsNode().boundsInRoot
+        val leadBounds = composeRule.onNodeWithText(lead).fetchSemanticsNode().boundsInRoot
+        assertTrue(coverBounds.bottom <= leadBounds.top)
+        composeRule.onNodeWithText(links.last(), substring = true).assertIsDisplayed()
+    }
+
+    /** A quote reserves room for the image and the text below it while loading, failing, and displaying. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun quoteKeepsItsTextVisibleAcrossImageStates() {
+        val tail = "The quote continues on this line."
+        val photo = "Quoted photo"
+        val image = mdParagraph(mdImage("https://images.example/quoted.png", alt = photo))
+        val quote = MarkdownBlockFfi.BlockQuote(listOf(image, mdParagraph(tail)), byteArrayOf(0, 0))
+        val pending = CompletableDeferred<ByteArray>()
+        val loads = AtomicInteger()
+        val png =
+            java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            )
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            if (loads.incrementAndGet() == 1) pending.await() else png
+        }
+        try {
+            renderScreen(card = articleCard(), document = mdDoc(quote))
+            val text = composeRule.onNodeWithText(tail).assertIsDisplayed()
+            val textHeight = text.fetchSemanticsNode().boundsInRoot.height
+            assertTrue(textHeight > 0)
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performClick()
+            composeRule.waitUntil(10_000) { loads.get() == 1 }
+            assertEquals(
+                textHeight,
+                text
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot.height,
+            )
+
+            pending.complete(byteArrayOf())
+            val retryLabel = string(R.string.retry)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(
+                textHeight,
+                text
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot.height,
+            )
+            composeRule.onNodeWithText(retryLabel).performTouchInput { click() }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription(photo).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription(photo).assertIsDisplayed()
+            assertEquals(
+                textHeight,
+                text
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot.height,
+            )
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** A narrow Markdown cell grows so the image Retry action remains usable. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun tableImageFailureKeepsTheWholeRetryTarget() {
+        val loads = AtomicInteger()
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            loads.incrementAndGet()
+            byteArrayOf()
+        }
+        try {
+            val photo = mdImage("https://images.example/table.png", alt = "Table photograph")
+            val header = listOf(mdCell("Photograph"), mdCell("First column heading"), mdCell("Second column heading"))
+            val table = mdTable(header, listOf(listOf(mdCell(photo), mdCell("A"), mdCell("B"))))
+            renderScreen(card = articleCard(), document = mdDoc(table))
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performTouchInput { click() }
+            val retryLabel = string(R.string.retry)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+            val retry = composeRule.onNodeWithText(retryLabel).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            assertTrue(retry.fetchSemanticsNode().boundsInRoot.height >= 48f)
+            retry.performTouchInput { click() }
+            composeRule.waitUntil(10_000) { loads.get() == 2 }
         } finally {
             AvatarImageLoader.clear()
             AvatarImageLoader.resetProfileImageFetcherForTests()
@@ -375,6 +586,9 @@ class NostrEventReaderTest {
             summary = "The complete first paragraph is visible.",
             readerBody = "The complete reader body",
         )
+
+    /** Uses kind 30023 to exercise the article-specific image placement. */
+    private fun articleCard() = noteCard().copy(kind = NostrEventCardKind.Article, eventKind = 30_023)
 
     /** Builds a parsed body with ordinary text, an active web link, and an inert nested event reference. */
     private fun readerDocument() =

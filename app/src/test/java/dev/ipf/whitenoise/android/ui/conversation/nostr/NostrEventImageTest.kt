@@ -3,21 +3,28 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -187,6 +194,38 @@ class NostrEventImageTest {
         composeRule.onNodeWithText(string(R.string.retry)).performClick()
         composeRule.waitForIdle()
         assertEquals(requested, composeRule.onNodeWithTag("image-envelope").fetchSemanticsNode().boundsInRoot)
+        composeRule.runOnIdle { assertEquals(2, downloads) }
+    }
+
+    /** Both the failure message and the full Retry target fit at large text sizes. */
+    @Test
+    fun compactImageRetryStaysVisibleAndTappableAtDoubleTextSize() {
+        var downloads = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                WhiteNoiseTheme {
+                    Column(Modifier.width(240.dp).testTag("image-envelope")) {
+                        NostrEventImagePane(
+                            url = "https://images.example/large-text-retry",
+                            compact = true,
+                            loadImage = { _, _ ->
+                                downloads++
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performTouchInput { click() }
+        val message = composeRule.onNodeWithText(string(R.string.nostr_event_image_failed)).assertIsDisplayed()
+        val retry = composeRule.onNodeWithText(string(R.string.retry)).assertIsDisplayed().assertHeightIsAtLeast(96.dp)
+        val paneBounds = composeRule.onNodeWithTag("image-envelope").fetchSemanticsNode().boundsInRoot
+        val retryBounds = retry.fetchSemanticsNode().boundsInRoot
+        assertTrue(retryBounds.top >= message.fetchSemanticsNode().boundsInRoot.bottom)
+        assertTrue(retryBounds.bottom <= paneBounds.bottom)
+        assertTrue(retryBounds.height >= 96f)
+        retry.performTouchInput { click() }
         composeRule.runOnIdle { assertEquals(2, downloads) }
     }
 

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.URI
 
 /** One bounded reader block plus whether display-math typesetting was approved on its unsplit source. */
 internal data class NostrReaderBlockItem(
@@ -71,7 +72,7 @@ internal fun rememberNostrReaderPreparation(
                         textChunks = textChunks,
                         parsing = false,
                         media = nostrEventMediaCandidates(card.imageUrls, listOfNotNull(card.mediaUrl), document),
-                        inlineImageUrls = nostrReaderInlineImageUrls(document, blocks),
+                        inlineImageUrls = nostrReaderInlineImageUrls(card.kind, document, blocks),
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -87,8 +88,51 @@ internal fun rememberNostrReaderPreparation(
     return prepared
 }
 
-/** Keeps the existing body scan bound separate from the cover and video slots. */
+/** Only articles replace their body links. Notes keep their direct media actions. */
 internal fun nostrReaderInlineImageUrls(
+    kind: NostrEventCardKind,
     document: MarkdownDocumentFfi?,
     blocks: List<NostrReaderBlockItem>,
-): Set<String> = if (blocks.isEmpty()) emptySet() else nostrEventInlineImageCandidates(document)
+): Set<String> {
+    if (kind != NostrEventCardKind.Article || blocks.isEmpty()) return emptySet()
+    return nostrEventInlineImageCandidates(document)
+}
+
+internal data class NostrReaderImagePlacement(
+    val covers: List<String>,
+    val inline: Set<URI>,
+)
+
+/** Places article images after parsing and keeps the ordinary note gallery unchanged. */
+@Composable
+internal fun rememberNostrReaderImagePlacement(
+    card: NostrEventCardModel,
+    document: MarkdownDocumentFfi?,
+    blocks: List<NostrReaderBlockItem>,
+    preparation: NostrReaderPreparation?,
+    media: NostrEventMediaCandidates,
+    parsing: Boolean,
+): NostrReaderImagePlacement {
+    val inlineImageUrls =
+        preparation?.inlineImageUrls ?: remember(card.kind, document, blocks) {
+            nostrReaderInlineImageUrls(card.kind, document, blocks)
+        }
+    return remember(card.kind, card.imageUrls, inlineImageUrls, media.imageUrls, blocks.isEmpty(), parsing) {
+        when {
+            card.kind != NostrEventCardKind.Article -> NostrReaderImagePlacement(media.imageUrls, emptySet())
+            parsing -> NostrReaderImagePlacement(emptyList(), emptySet())
+            blocks.isEmpty() -> NostrReaderImagePlacement(media.imageUrls, emptySet())
+            else -> nostrReaderImagePlacement(card.imageUrls, inlineImageUrls)
+        }
+    }
+}
+
+/** Keeps the bounded inline images and at most one tagged cover that does not repeat a body image. */
+internal fun nostrReaderImagePlacement(
+    tagged: List<String>,
+    inlineUrls: Set<String>,
+): NostrReaderImagePlacement {
+    val inline = inlineUrls.mapTo(linkedSetOf(), ::URI)
+    val cover = nostrEventImageCandidates(tagged, null).firstOrNull { URI(it) !in inline }
+    return NostrReaderImagePlacement(listOfNotNull(cover), inline)
+}

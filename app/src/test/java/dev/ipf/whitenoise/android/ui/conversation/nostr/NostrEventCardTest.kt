@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -54,6 +57,7 @@ class NostrEventCardTest {
                 eventKind = 30_023,
                 title = "A public article",
                 summary = "An article preview",
+                readerBody = "The complete article",
             )
         val opened = mutableListOf<NostrEventCardModel?>()
         var copied = 0
@@ -66,6 +70,15 @@ class NostrEventCardTest {
                 )
             }
         }
+        val openLabel = string(R.string.nostr_event_read_article)
+        val cardAction =
+            SemanticsMatcher("card opens the article") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == openLabel
+            }
+        composeRule.onNode(cardAction).assertHasClickAction()
+        composeRule
+            .onNodeWithContentDescription(openLabel)
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
         composeRule.onNodeWithText("A public article", useUnmergedTree = true).performTouchInput { click() }
         composeRule.onNodeWithText("Alex", useUnmergedTree = true).performTouchInput { click() }
         composeRule.onNodeWithContentDescription(string(R.string.nostr_event_copy)).performTouchInput { click() }

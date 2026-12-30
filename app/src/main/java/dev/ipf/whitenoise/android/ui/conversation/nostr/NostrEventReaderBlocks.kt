@@ -84,7 +84,12 @@ private fun readerInlineFragments(
         is MarkdownInlineFfi.Emph -> children(inline.children).map { inline.copy(children = listOf(it)) }
         is MarkdownInlineFfi.Strong -> children(inline.children).map { inline.copy(children = listOf(it)) }
         is MarkdownInlineFfi.Strikethrough -> children(inline.children).map { inline.copy(children = listOf(it)) }
-        is MarkdownInlineFfi.Link -> children(inline.children).map { inline.copy(children = listOf(it)) }
+        is MarkdownInlineFfi.Link ->
+            if (nostrInlineImageDestination(inline) != null) {
+                listOf(inline)
+            } else {
+                children(inline.children).map { inline.copy(children = listOf(it)) }
+            }
         else -> listOf(inline)
     }
 }
