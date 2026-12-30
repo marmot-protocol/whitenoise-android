@@ -276,8 +276,8 @@ internal class AutomaticAttachmentNetworkWaits(
     }
 
     /**
-     * A hotspot can satisfy NOT_ROAMING indefinitely. Hand off to one delayed successor rather than
-     * adding another exponential failure. APPEND preserves the unique owner and never replaces a tap.
+     * A saver or a hotspot can block an eligible WorkManager network. Use one delayed successor, not
+     * another exponential failure. APPEND preserves the unique owner and never replaces a tap.
      * On process restart an already appended successor is reused.
      */
     fun deferRoute(
@@ -480,7 +480,7 @@ private fun widenInPlace(
 internal const val ROUTE_WAIT_TAG = "attachment_route_wait"
 internal const val ROUTE_RECHECK_MINUTES = 5L
 
-/** Preserve ordinary system backoff for real stops. Only an ambiguous network hold needs a fresh timer. */
+/** Preserve ordinary system backoff for real stops. System savers can also change without a network callback. */
 internal fun AttachmentDownloadWorker.deferAutomatic(
     request: AttachmentTransferRequest,
     deferred: AttachmentAutomaticPolicyDeferredException,
@@ -492,8 +492,10 @@ internal fun AttachmentDownloadWorker.deferAutomatic(
         val type = deferred.type
         val target = deferred.networkType
         waits.narrow(manager, request, type, id, target)
-        val routeHold = deferred.hold == AutomaticAttachmentHold.Network && target != NetworkType.UNMETERED
-        routeHold &&
+        val needsWake =
+            deferred.hold == AutomaticAttachmentHold.SystemSaver ||
+                (deferred.hold == AutomaticAttachmentHold.Network && target != NetworkType.UNMETERED)
+        needsWake &&
             type != null &&
             priority == AttachmentDownloadPriority.Automatic &&
             waits.deferRoute(manager, request, type, id, target)

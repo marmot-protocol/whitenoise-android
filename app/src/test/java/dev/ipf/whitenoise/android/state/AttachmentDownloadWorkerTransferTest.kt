@@ -207,30 +207,42 @@ class AttachmentDownloadWorkerTransferTest {
 
     /** A delayed hotspot receipt has a finite fallback and wakes immediately on the same coarse constraint. */
     @Test
-    fun meteredHotspotToCellularRearmsTheQueuedImage() =
-        runTest {
-            val manager = WorkManager.getInstance(appContext)
-            val waits = AutomaticAttachmentNetworkWaits.get(appContext)
-            val type = MediaAutoDownloadType.Image
-            val network = NetworkType.NOT_ROAMING
-            AutomaticAttachmentNetworkWaits.policyAllows = { _, _ -> false }
-            AttachmentDownloadWorker.enqueue(appContext, request, networkType = network, type = type)
-            val queued = queuedWork()
-            val held: PerformDurableAttachmentDownload = { _, _, _ ->
-                throw AttachmentAutomaticPolicyDeferredException(type, AutomaticAttachmentHold.Network, network)
-            }
-            assertEquals(Result.success(), worker(8, request, id = queued.id, download = held).doWork())
-            val pending = manager.getWorkInfosByTag(ROUTE_WAIT_TAG).get().single()
-            assertEquals(ROUTE_RECHECK_MINUTES * 60_000L, pending.initialDelayMillis)
-            assertEquals(0, waits.rearmRoutes(manager) { _, _ -> false })
-            assertEquals(1, waits.rearmRoutes(manager) { account, row -> account == request.accountRef && row == type })
-            val resumed = requireNotNull(manager.getWorkInfoById(pending.id).get())
-            assertEquals(network, resumed.constraints.requiredNetworkType)
-            assertEquals(0L, resumed.initialDelayMillis)
-            assertEquals(0, resumed.runAttemptCount)
-            assertFalse(ROUTE_WAIT_TAG in resumed.tags)
-            assertEquals(0, waits.rearmRoutes(manager) { _, _ -> true })
+    fun hotspotExitRearmsWork() = assertRearm(AutomaticAttachmentHold.Network, NetworkType.NOT_ROAMING)
+
+    /** Data Saver can end on the same metered cellular route after a long interruption backoff. */
+    @Test
+    fun dataSaverExitRearmsWork() = assertRearm(AutomaticAttachmentHold.SystemSaver, NetworkType.NOT_ROAMING)
+
+    /** Battery Saver can end while the device stays on the same unmetered Wi-Fi. */
+    @Test
+    fun batterySaverExitRearmsWork() = assertRearm(AutomaticAttachmentHold.SystemSaver, NetworkType.UNMETERED)
+
+    /** A policy wait hands off to a bounded successor whose delay clears on the first allowed refresh. */
+    private fun assertRearm(
+        hold: AutomaticAttachmentHold,
+        network: NetworkType,
+    ) = runTest {
+        val manager = WorkManager.getInstance(appContext)
+        val waits = AutomaticAttachmentNetworkWaits.get(appContext)
+        val type = MediaAutoDownloadType.Image
+        AutomaticAttachmentNetworkWaits.policyAllows = { _, _ -> false }
+        AttachmentDownloadWorker.enqueue(appContext, request, networkType = network, type = type)
+        val queued = queuedWork()
+        val held: PerformDurableAttachmentDownload = { _, _, _ ->
+            throw AttachmentAutomaticPolicyDeferredException(type, hold, network)
         }
+        assertEquals(Result.success(), worker(40, request, id = queued.id, download = held).doWork())
+        val pending = manager.getWorkInfosByTag(ROUTE_WAIT_TAG).get().single()
+        assertEquals(ROUTE_RECHECK_MINUTES * 60_000L, pending.initialDelayMillis)
+        assertEquals(0, waits.rearmRoutes(manager) { _, _ -> false })
+        assertEquals(1, waits.rearmRoutes(manager) { account, row -> account == request.accountRef && row == type })
+        val resumed = requireNotNull(manager.getWorkInfoById(pending.id).get())
+        assertEquals(network, resumed.constraints.requiredNetworkType)
+        assertEquals(0L, resumed.initialDelayMillis)
+        assertEquals(0, resumed.runAttemptCount)
+        assertFalse(ROUTE_WAIT_TAG in resumed.tags)
+        assertEquals(0, waits.rearmRoutes(manager) { _, _ -> true })
+    }
 
     /** A body that is not retained ends the run as failed without leaving a live entry. */
     @Test
