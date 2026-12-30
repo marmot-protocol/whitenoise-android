@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,6 +26,18 @@ class MicrophoneStartCueWaitTest {
         assertFalse(wait.over(nowMillis = PLAYING_AT + 749L, framesTaken = TONE_FRAMES, output = ::noTimestamp))
         assertTrue(wait.over(nowMillis = PLAYING_AT + 750L, framesTaken = TONE_FRAMES, output = ::noTimestamp))
         assertFalse("the whole tone was played", wait.cutOff)
+    }
+
+    /**
+     * A stopped tone is paused at once, but what the mixer already took still plays for the route's latency, so the
+     * capture stays silenced for that and the room's tail before the next capture may hear it.
+     */
+    @Test
+    fun stoppedToneStaysSilencedWhileWhatTheMixerTookStillPlays() {
+        val wait = wait(latencyMillis = 300L)
+
+        assertEquals(300L + AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS, wait.tailMillis(stopped = true))
+        assertEquals(AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS, wait.tailMillis(stopped = false))
     }
 
     /**

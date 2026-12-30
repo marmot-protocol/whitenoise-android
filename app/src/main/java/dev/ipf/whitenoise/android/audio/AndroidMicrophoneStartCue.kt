@@ -138,6 +138,17 @@ internal class MicrophoneStartCueWait(
                 AndroidMicrophoneStartCue.presented(output(sinceMixerDone), frames, sampleRateHz, routeLatencyMillis)
         }
     }
+
+    /**
+     * How long the capture stays silenced after the wait, for a tone that was [stopped] or that played out.
+     *
+     * A stop pauses the track at once, but what the mixer already took still plays for the route's latency, so a
+     * stopped tone is given that latency as well as the room's tail.
+     */
+    fun tailMillis(stopped: Boolean): Long {
+        val stillPlayingMillis = if (stopped) routeLatencyMillis else 0L
+        return AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS + stillPlayingMillis
+    }
 }
 
 /**
@@ -287,7 +298,8 @@ internal class AndroidMicrophoneStartCue(
          * The track is built first, and the tone starts only if [run] still allows it then. The wait follows what
          * the output reports as presented, so an output that plays late is waited for and the capture silenced
          * meanwhile stays silenced. [MicrophoneStartCueWait] bounds it, and a tone the mixer does not take in time
-         * is paused. A stopped run has cut the tone off already.
+         * is paused. A stopped run has cut the tone off already, and the capture stays silenced while what the
+         * mixer took of it still plays. This waits on the cue's own thread, so a stop still returns at once.
          */
         private fun playToTheEnd(
             samples: ShortArray,
@@ -323,7 +335,7 @@ internal class AndroidMicrophoneStartCue(
                     Thread.sleep(PLAYBACK_POLL_MILLIS)
                 }
                 val presentedAt = SystemClock.elapsedRealtime()
-                if (!run.stopped()) Thread.sleep(OUTPUT_TAIL_MILLIS)
+                Thread.sleep(wait.tailMillis(stopped = run.stopped()))
                 if (BuildConfig.DEBUG) {
                     val timing = "setup_ms=${playingAt - askedAt} presented_ms=${presentedAt - playingAt}"
                     val end = "cut_off=${wait.cutOff} stopped=${run.stopped()}"
