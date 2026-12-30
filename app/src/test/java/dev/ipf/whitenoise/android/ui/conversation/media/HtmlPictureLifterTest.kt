@@ -140,6 +140,8 @@ class HtmlPictureLifterTest {
             "<img alt=\"$address\" title='$address' aria-label = \"$address\">",
             "<a href='https://a.example' data-note=\"Use $address\">x</a>",
             "<a href=\"https://a.example/?u=data:image/png;base64,AAAA\">x</a>",
+            "<a href=\"https://a.example/?css=url(data:image/png;base64,AAAA)\">x</a>",
+            "<img src='https://a.example/a.png?css=url(data:image/png;base64,AAAA)'>",
             "<p style=\"background:url(https://a.example/?u=data:image/png;base64,AAAA)\">x</p>",
             "<textarea><img src=\"$address\"></textarea><title>url($address)</title>",
             "<script>const a = \"<img src='$address'>\"</script >$address",

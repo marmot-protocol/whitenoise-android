@@ -24,8 +24,9 @@ internal class HtmlAddressScanner {
     private var commented = false
     private var dashes = 0
 
-    // The value being read: whether it holds words, its quote or 0, and whether only spaces came so far.
+    // The value being read: whether it holds words or one plain address, its quote or 0, and whether only spaces came.
     private var words = false
+    private var plainAddress = false
     private var delimiter = 0
     private var blank = true
 
@@ -44,7 +45,7 @@ internal class HtmlAddressScanner {
         get() =
             when (state) {
                 State.EQUALS -> !words
-                State.VALUE -> !words && (blank || url.open)
+                State.VALUE -> !words && (blank || url.open && !plainAddress)
                 State.RAW -> tag == STYLE && url.open
                 else -> false
             }
@@ -141,6 +142,7 @@ internal class HtmlAddressScanner {
             byte == '>'.code -> endTag()
             byte == '='.code && name.isNotEmpty() -> {
                 words = name.contentEquals("alt") || name.contentEquals("title") || name.startsWith("aria-")
+                plainAddress = name.contentEquals("href") || name.contentEquals("src")
                 state = State.EQUALS
             }
             separates -> nameEnded = true
