@@ -464,7 +464,8 @@ internal fun ChatsController.preWarmNotificationAvatars(
             ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
             ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
-    if (!eligibility.peerBlocked) {
+    // A group’s last sender may have posted days ago. Warm their picture only for an incoming notification.
+    if (item.isDm() && !eligibility.peerBlocked) {
         item.latest
             ?.sender
             ?.trim()
