@@ -237,11 +237,14 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             )
         HeldAttachmentCancellationProbe.control(blobPort, "/__background-start")
         val started = System.nanoTime()
-        reportBoundary(ReceiptBoundary.BACKGROUND_SEND)
-        val sent = send(sender, group, attachments)
-        reportBoundary(ReceiptBoundary.BACKGROUND_SENT)
-        val album = measureReceiptUnderPressure(context) { project(receiver, group, sent) }
-        reportBoundary(ReceiptBoundary.BACKGROUND_PROJECTED)
+        val album =
+            measureReceiptUnderPressure(context, { projected: Projected -> projected.requests }) {
+                reportBoundary(ReceiptBoundary.BACKGROUND_SEND)
+                val sent = send(sender, group, attachments)
+                reportBoundary(ReceiptBoundary.BACKGROUND_SENT)
+                project(receiver, group, sent).also { reportBoundary(ReceiptBoundary.BACKGROUND_PROJECTED) }
+            }
+        // WorkManager may need idle exit. Receipt and durable enqueue must already have happened.
         awaitReady(receiver, group, album)
         reportBoundary(ReceiptBoundary.BACKGROUND_READY)
         val readyMillis = (System.nanoTime() - started) / 1_000_000

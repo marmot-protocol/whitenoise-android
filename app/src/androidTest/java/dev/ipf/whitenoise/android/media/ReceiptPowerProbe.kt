@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.media
 import android.content.Context
 import android.os.PowerManager
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.WorkManager
+import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
+import dev.ipf.whitenoise.android.state.attachmentDownloadWorkName
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 
@@ -12,6 +15,7 @@ import kotlinx.coroutines.withTimeout
  */
 internal suspend fun <T> measureReceiptUnderPressure(
     context: Context,
+    requests: (T) -> List<AttachmentTransferRequest>,
     receive: suspend () -> T,
 ): T {
     val mode = InstrumentationRegistry.getArguments().getString("fixtureReceiptPressure") ?: return receive()
@@ -21,13 +25,27 @@ internal suspend fun <T> measureReceiptUnderPressure(
 
     check(shell("getprop ro.kernel.qemu") == "1")
     val app = context.packageName
+
+    // Projection alone can win the race with the runtime listener. Wait for each work record
+    // while pressure is active, without requiring Android to execute the worker in deep idle.
+    suspend fun receiveAndQueue(): T {
+        val result = receive()
+        val manager = WorkManager.getInstance(context)
+        val names = requests(result).map(::attachmentDownloadWorkName)
+        check(names.isNotEmpty())
+        awaitWithin(BackgroundReceiptWait.NetworkWorkQueued, 30_000L) {
+            while (names.any { manager.getWorkInfosForUniqueWork(it).get().isEmpty() }) delay(50L)
+        }
+        return result
+    }
+
     return when (mode) {
         "restricted" -> {
             val previous = shell("am get-standby-bucket $app").toInt()
             try {
                 shell("am set-standby-bucket $app restricted")
                 check(shell("am get-standby-bucket $app") == "45")
-                receive()
+                receiveAndQueue().also { check(shell("am get-standby-bucket $app") == "45") }
             } finally {
                 shell("am set-standby-bucket $app $previous")
             }
@@ -38,7 +56,8 @@ internal suspend fun <T> measureReceiptUnderPressure(
             try {
                 shell("dumpsys deviceidle force-idle")
                 check(power.isDeviceIdleMode)
-                val received = receive()
+                val received = receiveAndQueue()
+                check(power.isDeviceIdleMode)
                 shell("dumpsys deviceidle step deep")
                 withTimeout(5_000L) {
                     while (power.isDeviceIdleMode) delay(50L)
