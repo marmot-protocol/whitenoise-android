@@ -267,7 +267,12 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
         awaitAcquisitionEnd(0)
         composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.RESUMED }
 
-        val tile = composeRule.onNodeWithTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0))
+        // Returning reads the history again, so the tiles are gone until that read ends.
+        val tileTag = videoAttachmentOpenTestTag(request(0).messageIdHex, 0)
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodesWithTag(tileTag).fetchSemanticsNodes().size == 1
+        }
+        val tile = composeRule.onNodeWithTag(tileTag)
         tile.assertContentDescriptionEquals(appString(R.string.media_tap_to_download))
         composeRule.runOnIdle { admitted.succeed(videoFixture("mp4-tagged.mp4")) }
         composeRule.waitUntil(WAIT_MS) {
