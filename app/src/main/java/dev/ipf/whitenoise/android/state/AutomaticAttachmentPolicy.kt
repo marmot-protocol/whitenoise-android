@@ -36,12 +36,11 @@ internal enum class AutomaticAttachmentHold(
     ;
 
     /**
-     * Whether durable work held back for this reason runs again later rather than finishing. A network hold
-     * has no run limit: an allowed network may come back after any delay, and nothing else re-queues the
-     * attachment, so finishing would lose the download. The worker's capped exponential backoff and its
-     * narrowed network constraint keep each wait cheap, and the user's pause, cancel, sign-out or a type turned
-     * off still end the work. An account list that has not loaded yet, as when it failed to load on a cold start,
-     * also waits: finishing would end the work for good before the account could be found.
+     * Saver and network holds can outlast any retry limit. For automatic work with a known type, a saver
+     * or a network constraint other than UNMETERED gets a successor with a fixed five-minute delay.
+     * A permission refresh clears that delay as soon as the route is allowed, even on the same network.
+     * Unmetered-only network waits rely on the WorkManager constraint and ordinary retry backoff.
+     * An unloaded account list also waits so a cold start cannot permanently drop the download.
      */
     val waits: Boolean
         get() = this == Network || this == SystemSaver || this == AccountsUnloaded
