@@ -25,12 +25,15 @@ private fun freeHeapBytes(): Long = with(Runtime.getRuntime()) { maxMemory() - (
 internal class ConversationDictationAudioMemory(
     private val sharedBytes: Int,
     private val freeHeap: () -> Long = ::freeHeapBytes,
-    /** Passes on the chunk that holds such a copy. A test makes it fail because this small object needs room too. */
-    val describe: (ConversationDictationAudioChunk) -> ConversationDictationAudioChunk = { it },
+    /** Runs with every small object that [describe] passes on. A test makes it fail as a full heap does. */
+    private val describing: () -> Unit = {},
     /** Room for a copy of recorded audio. A test makes it fail as a full heap does. */
     val allocate: (Int) -> ByteArray = { ByteArray(it) },
 ) {
     private var borrowedBytes = 0
+
+    /** Passes on a small object that recorded audio depends on, because the heap can refuse this one too. */
+    fun <T> describe(made: T): T = made.also { describing() }
 
     /**
      * Admits growth to [requestedBytes] or changes nothing when the shared part or the free heap is used up.

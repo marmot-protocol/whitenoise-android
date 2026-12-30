@@ -97,6 +97,14 @@ class ConversationDictationRefusedCopyTest {
             assertTrue(releaseLiveFeed(feed.chunkId, feed.feedToken, requeue = true))
         }
 
+    /** The service is about to receive the audio that is being recorded, and then a pause closes the chunk. */
+    @Test
+    fun aServiceThatStartsToReceiveTheRecording() =
+        assertEveryRefusalKeepsTheAudio(recorded = 6, prepare = { record(6) }) {
+            claimLiveFeed()?.let { assertTrue(releaseLiveFeed(it.chunkId, it.feedToken, requeue = true)) }
+            sealCurrentIfAtLeast(4)
+        }
+
     /** Repeats [action], each time with another of its objects refused, until nothing is refused. */
     private fun <T> assertEveryRefusalKeepsTheAudio(
         recorded: Int,
@@ -166,7 +174,7 @@ class ConversationDictationRefusedCopyTest {
         return ConversationDictationAudioMemory(
             sharedBytes = MAX_DICTATION_BUFFER_BYTES,
             freeHeap = { Long.MAX_VALUE },
-            describe = { chunk -> next { chunk } },
+            describing = { next {} },
         ) { size -> next { ByteArray(size) } }
     }
 }

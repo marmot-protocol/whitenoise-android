@@ -222,9 +222,11 @@ internal class ConversationDictationAudioChunkBuffer(
         }
         val chunkId = pendingLiveChunkId ?: (++nextChunkId).also { pendingLiveChunkId = it }
         val token = ++nextLiveFeedToken
-        liveFeedActive = true
+        // The claim counts only once everything it needs exists. A full heap would otherwise lock the audio away.
+        val handle = memory.describe(ConversationDictationLiveFeedHandle(chunkId, token, firstSample = nextSample))
         activeLiveFeedToken = token
-        return ConversationDictationLiveFeedHandle(chunkId = chunkId, feedToken = token, firstSample = nextSample)
+        liveFeedActive = true
+        return handle
     }
 
     /** Reads newly captured bytes for an owned live-feed claim, or returns its sealed final request and tail. */

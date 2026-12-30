@@ -228,8 +228,14 @@ internal class ConversationDictationCallerAudioStream(
         if (!cancelled.get() && reported.compareAndSet(false, true)) onFailure(failure)
     }
 
-    private fun pollReadyRequest(): ConversationDictationAudioRequest? =
-        if (providerReady.get()) buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0) else null
+    /** Claims the next complete request and records it at once, so that a full heap cannot separate the two. */
+    private fun claimRequest(): ConversationDictationAudioRequest? {
+        if (!providerReady.get()) return null
+        return buffer.requests.pollRequest(contextEdges?.trailingBytes ?: 0)?.also {
+            request.set(it)
+            chunk.set(it.chunk)
+        }
+    }
 
     private fun claimLiveFeed(): ConversationDictationLiveFeedHandle? {
         val handle = buffer.claimLiveFeed() ?: return null
@@ -269,26 +275,26 @@ internal class ConversationDictationCallerAudioStream(
 
     private fun canClaimLiveFeed(): Boolean = providerReady.get() && continuousStreaming && contextEdges == null
 
-    private fun awaitNextFeed(): Pair<ConversationDictationAudioRequest?, ConversationDictationLiveFeedHandle?> {
-        var owned: ConversationDictationAudioRequest? = null
+    /** Waits for audio. A complete request is then in [request], and a segment that still records is returned. */
+    private fun awaitNextFeed(): ConversationDictationLiveFeedHandle? {
         var liveHandle: ConversationDictationLiveFeedHandle? = null
-        while (feedOpen() && owned == null && liveHandle == null) {
-            owned = pollReadyRequest()
-            if (owned == null && canClaimLiveFeed()) liveHandle = claimLiveFeed()
-            if (owned == null && liveHandle == null && feedOpen()) buffer.waitForAudio(REQUEST_POLL_MILLIS)
+        while (feedOpen() && liveHandle == null && claimRequest() == null) {
+            if (canClaimLiveFeed()) liveHandle = claimLiveFeed()
+            if (liveHandle == null && feedOpen()) buffer.waitForAudio(REQUEST_POLL_MILLIS)
         }
-        return owned to liveHandle
+        return liveHandle
     }
 
     /** Claims one chunk or live segment, feeds its PCM, and requeues ownership on interruption or disconnect. */
     @Suppress("ReturnCount")
     private fun feed() {
         try {
-            val (owned, liveHandle) = awaitNextFeed()
+            val liveHandle = awaitNextFeed()
+            val owned = request.get()
             when {
                 liveHandle != null -> writeLiveFeed(liveHandle)
                 owned == null -> logUnclaimedProviderResult()
-                else -> adoptAndWriteChunk(owned)
+                else -> writeClaimedChunk(owned)
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -315,9 +321,7 @@ internal class ConversationDictationCallerAudioStream(
         }
     }
 
-    private fun adoptAndWriteChunk(owned: ConversationDictationAudioRequest) {
-        request.set(owned)
-        chunk.set(owned.chunk)
+    private fun writeClaimedChunk(owned: ConversationDictationAudioRequest) {
         if (cancelled.get() || settled.get()) {
             if (chunk.compareAndSet(owned.chunk, null)) buffer.retry(owned.chunk.chunkId)
         } else {
