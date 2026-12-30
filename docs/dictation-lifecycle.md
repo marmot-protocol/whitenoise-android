@@ -225,11 +225,12 @@ of one dictation still applies.
 
 While recording with White Noise's own microphone, capture continues when the speech service
 falls behind or hits a retryable failure (network, disconnect, busy, no answer in time, or
-unknown server error). Audio stays queued while the request is repeated after 0.5, 1, 2, 4, 8,
-15, and 30 seconds. A started request that does not answer ends after 390 seconds and counts as
-a timeout. After a timeout, the request is repeated at most twice. Any accepted answer resets
-the count, and after those seven attempts or the third timeout, the recording ends visibly with
-all audio kept for Retry.
+unknown server error). Audio stays queued while the request is repeated after 0.5, 1, 2,
+4, 8, 15, and 30 seconds. A started request that does not answer ends after 390 seconds
+and counts as a timeout. A speech service that stops reading its audio for 30 seconds
+during a recording also counts as a timeout. After a timeout, the request is repeated at
+most twice. Any accepted answer resets the count, and after those seven attempts or the
+third timeout, the recording ends visibly with all audio kept for Retry.
 
 White Noise retries a server error even before the first text, because a cold or
 restarting speech service may report one. A problem that only the user can solve ends the

@@ -43,6 +43,13 @@ internal enum class ConversationDictationCallerAudioFailure {
     BufferFull,
     CaptureFailed,
     PipeFailed,
+
+    /** The service is still there but has stopped reading its audio. */
+    PipeStalled,
+    ;
+
+    /** Whether one request lost its pipe while the recording itself is unharmed. */
+    val pipeOnly: Boolean get() = this == PipeFailed || this == PipeStalled
 }
 
 /** Narrow capture-device boundary that keeps lifecycle behavior directly testable off-device. */
@@ -296,7 +303,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     internal fun acknowledgeFailure(failure: ConversationDictationCallerAudioFailure): Boolean =
         when {
             discarded.get() -> false
-            failure == ConversationDictationCallerAudioFailure.PipeFailed -> true
+            failure.pipeOnly -> true
             pendingFailure == failure -> {
                 pendingFailure = null
                 true

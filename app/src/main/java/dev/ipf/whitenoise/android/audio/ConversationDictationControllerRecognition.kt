@@ -195,11 +195,7 @@ internal fun ConversationDictationController.startRecognition(
                 acknowledge: () -> Boolean,
             ) {
                 if (!owns(sessionId, generationId, callback = true) || !acknowledge()) return
-                if (failure == ConversationDictationCallerAudioFailure.CaptureFailed) {
-                    failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
-                } else {
-                    generation.session.reportCallerAudioFailure(failure, ::handleError)
-                }
+                reportCallerAudioFailure(sessionId, target, failure, ::handleError)
             }
 
             override fun onError(error: ConversationDictationFailure) = handleError(error, providerEnded = true)
@@ -305,16 +301,27 @@ internal fun ConversationDictationController.startRecognition(
 }
 
 /**
- * Reports a failure of White Noise's own audio path. When the pipe broke and the provider has named a cause meanwhile,
- * that cause is reported instead, because only it tells whether another request can help.
+ * Settles a failure of White Noise's own audio path. When the pipe broke and the provider has named a cause meanwhile,
+ * that cause is reported instead, because only it tells whether another request can help. A provider that stops reading
+ * beside a running recording is one that does not answer, not one that went away, so it uses up a timeout.
  */
-private fun ConversationDictationRecognitionSession?.reportCallerAudioFailure(
+private fun ConversationDictationController.reportCallerAudioFailure(
+    sessionId: Long,
+    target: ConversationDictationTarget,
     failure: ConversationDictationCallerAudioFailure,
     report: (error: ConversationDictationFailure, providerEnded: Boolean) -> Unit,
 ) {
+    if (failure == ConversationDictationCallerAudioFailure.CaptureFailed) {
+        failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
+        return
+    }
+    if (failure == ConversationDictationCallerAudioFailure.PipeStalled && !finishRequested) {
+        expireRecognition(sessionId, target)
+        return
+    }
     val causeTaken =
-        failure == ConversationDictationCallerAudioFailure.PipeFailed &&
-            this?.takeReportedFailure { cause ->
+        failure.pipeOnly &&
+            generation.session?.takeReportedFailure { cause ->
                 // An empty result names no cause, and the audio behind it was not heard completely.
                 val named = !cause.isEmptyRecognition
                 report(if (named) cause else failure.recognitionFailure, named)

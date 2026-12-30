@@ -220,7 +220,7 @@ internal class ConversationDictationCallerAudioStream(
     /** Delivers one typed capture failure to the generation that owns this stream. */
     fun reportFailure(failure: ConversationDictationCallerAudioFailure) {
         val reported =
-            if (failure == ConversationDictationCallerAudioFailure.PipeFailed) {
+            if (failure.pipeOnly) {
                 pipeFailureReported
             } else {
                 captureFailureReported
@@ -400,7 +400,7 @@ internal class ConversationDictationCallerAudioStream(
                 settle(requeue = true)
             } else {
                 failureIdentity.set(FailureIdentity(handle.chunkId, "${handle.chunkId}:$totalWritten:0"))
-                settle(requeue = true, onSettled = ::reportBrokenFeed)
+                settle(requeue = true) { reportBrokenFeed(ConversationDictationCallerAudioFailure.PipeFailed) }
             }
         } else {
             settle(requeue = true)
@@ -435,7 +435,7 @@ internal class ConversationDictationCallerAudioStream(
                     conversationDictationDiagnostic(
                         "event=caller_audio_write_stalled chunk=$chunkId bytes=${writtenBefore + offset}",
                     )
-                    reportFeedFailure("PipeStalled")
+                    reportFeedFailure("PipeStalled", ConversationDictationCallerAudioFailure.PipeStalled)
                     return null
                 }
                 Thread.sleep(PIPE_RETRY_MILLIS)
@@ -453,7 +453,10 @@ internal class ConversationDictationCallerAudioStream(
     }
 
     /** Requeues exact PCM before notifying the controller, even if settlement changed no buffer bytes. */
-    private fun reportFeedFailure(failureType: String) {
+    private fun reportFeedFailure(
+        failureType: String,
+        failure: ConversationDictationCallerAudioFailure = ConversationDictationCallerAudioFailure.PipeFailed,
+    ) {
         conversationDictationDiagnostic(
             "event=caller_audio_feed_failed type=$failureType action=requeue",
         )
@@ -464,14 +467,12 @@ internal class ConversationDictationCallerAudioStream(
         } else if (activeLiveId != NO_CHUNK_ID) {
             failureIdentity.set(FailureIdentity(activeLiveId, "$activeLiveId:live:0"))
         }
-        settle(requeue = true, onSettled = ::reportBrokenFeed)
+        settle(requeue = true) { reportBrokenFeed(failure) }
     }
 
     /** Stays silent after a provider failure: that error follows and would lose its cause behind this one. */
-    private fun reportBrokenFeed() {
-        if (providerTerminal.get() != ProviderTerminal.Failure) {
-            reportFailure(ConversationDictationCallerAudioFailure.PipeFailed)
-        }
+    private fun reportBrokenFeed(failure: ConversationDictationCallerAudioFailure) {
+        if (providerTerminal.get() != ProviderTerminal.Failure) reportFailure(failure)
     }
 
     /** True when the feed broke off after the provider had received part of the audio. */
@@ -531,7 +532,7 @@ internal class ConversationDictationCallerAudioStream(
             } else {
                 failureIdentity.set(FailureIdentity(owned.chunk.chunkId, owned.version))
                 // The result cannot cover a partial feed; the bounded pipe-failure retry replays this chunk.
-                settle(requeue = true, onSettled = ::reportBrokenFeed)
+                settle(requeue = true) { reportBrokenFeed(ConversationDictationCallerAudioFailure.PipeFailed) }
             }
         }
     }

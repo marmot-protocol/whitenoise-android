@@ -47,7 +47,9 @@ internal val ConversationDictationCallerAudioFailure.recognitionFailure: Convers
         when (this) {
             ConversationDictationCallerAudioFailure.BufferFull -> ConversationDictationFailure.AudioBufferFull
             ConversationDictationCallerAudioFailure.CaptureFailed -> ConversationDictationFailure.Unknown
-            ConversationDictationCallerAudioFailure.PipeFailed -> ConversationDictationFailure.ProviderDisconnected
+            ConversationDictationCallerAudioFailure.PipeFailed,
+            ConversationDictationCallerAudioFailure.PipeStalled,
+            -> ConversationDictationFailure.ProviderDisconnected
         }
 
 @Suppress("MaxLineLength")
