@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">打开你已屏蔽的人员列表。数字表示人数，你可以在该列表中取消屏蔽某人。</string>
     <string name="explanation_privacy_default_disappearing">为此个人资料新建的聊天和群组设置阅后即焚计时器。你仍可在每个对话中更改。</string>
     <string name="explanation_privacy_diagnostics_link">打开共享使用数据和诊断日志的选项，以及管理此设备上所存日志的选项。该值显示当前设置。</string>
-    <string name="explanation_privacy_data_media_type">打开自动下载此类媒体的网络选项。每条匹配的网络规则都必须允许下载，手动下载始终可用。</string>
+    <string name="explanation_privacy_data_media_type">选择自动下载所用的网络。漫游时使用单独的漫游设置。你随时可以手动下载。</string>
     <string name="explanation_privacy_data_reset">将所有媒体类型的自动下载规则恢复为默认值。仅在你更改过规则后可用。</string>
     <string name="explanation_privacy_data_queue_stop">先请你确认，然后清空此个人资料中排队的自动下载。已在进行的下载和手动下载会继续。</string>
     <string name="explanation_privacy_data_queue_restart">重新开启自动下载，使其再次遵循你的网络规则。</string>

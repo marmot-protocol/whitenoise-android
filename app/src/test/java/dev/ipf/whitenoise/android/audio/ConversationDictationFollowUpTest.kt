@@ -2,8 +2,6 @@ package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.PasteIntoDraft
-import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.SendOnFinish
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -15,7 +13,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
+
+/** The fixture every test here starts from. */
+private typealias Fixture = DictationFollowUpFixture
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -381,134 +381,90 @@ class ConversationDictationFollowUpTest {
         assertTrue(controller.captureInProgress)
     }
 
-    private class Fixture(
-        sendScope: CoroutineScope? = null,
-        sendsAfterSilence: Boolean = false,
-    ) {
-        val platform = FakePlatform()
+    /** A recording for another chat is transcribed and sent while the first chat's send is still being prepared. */
+    @Test
+    fun aRecordingForAnotherChatIsTranscribedWhileTheFirstSendIsHeld() {
+        val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined), holdsSends = true)
+        val controller = fixture.controller
+        controller.completion.intent.choose(ConversationDictationDeliveryMode.SendOnFinish)
+        assertTrue(controller.queueDictation("account", "bob", null))
+        controller.send()
+        fixture.platform.pendingAudio = false
 
-        /** What Send handed to the chat, translated without its composer. */
-        val sent = mutableListOf<String>()
-        val drafts = mutableMapOf<String, TextFieldValue>()
+        controller.validateAndDeliverTranscript(1L, fixture.target, "first")
 
-        /** Every draft the controller wrote, by chat, in order. */
-        val draftWrites = mutableListOf<Pair<String, String>>()
-        val removed = mutableSetOf<String>()
-        val lostReplies = mutableSetOf<String>()
-        val failedDraftReads = mutableSetOf<String>()
-        var draft: TextFieldValue
-            get() = drafts["group"] ?: TextFieldValue()
-            set(value) {
-                drafts["group"] = value
-            }
-        val target =
-            ConversationDictationTarget("account", "group", TextFieldValue(), 0L, ConversationDictationMode.InApp)
-        val controller =
-            ConversationDictationController(
-                platform = platform,
-                readDraft = { _, group ->
-                    check(!failedDraftReads.remove(group))
-                    ConversationDictationDraftSnapshot(drafts[group] ?: TextFieldValue(), 0L)
-                },
-                writeDraft = { _, group, _, value ->
-                    drafts[group] = value
-                    draftWrites += group to value.text
-                    0L
-                },
-                providerDisclosureAccepted = { true },
-                markProviderDisclosureAccepted = {},
-                scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
-                targetAvailable = { _, group -> group !in removed },
-                targetReplyAvailable = { _, _, reply -> reply !in lostReplies },
-                targetValidationScope = sendScope,
-                finishAfterSilenceMillis = { 3_000L.takeIf { sendsAfterSilence } },
-                silenceDeliveryMode = { if (sendsAfterSilence) SendOnFinish else PasteIntoDraft },
-                sendTranscriptIfOriginUnchanged = { request ->
-                    request.beginDispatch().also { if (it) sent += request.payload }
-                },
-                detachedTranslation = { _, choice ->
-                    ConversationDictationTranslation(choice, { 1L }) { source -> "${choice.target}: $source" }
-                },
-            ).apply {
-                nextSessionId = 1L
-                state = ConversationDictationState.Processing(1L, target)
-                finishRequested = true
-                foregroundMicrophoneRequired = false
-            }
+        assertEquals(listOf("group"), fixture.held.map { it.first.groupIdHex })
+        assertEquals("a recognizer for the second chat", 1, fixture.platform.recognizers)
+        val second = requireNotNull(controller.state.target)
+        assertEquals("bob", second.groupIdHex)
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(2L, second, "second")
+        fixture.endSend("bob")
+        assertEquals(listOf("second"), fixture.sent)
+
+        fixture.endSend("group")
+        assertEquals(listOf("second", "first"), fixture.sent)
+        assertEquals(ConversationDictationState.Idle, controller.state)
     }
 
-    private class FakePlatform : ConversationDictationPlatform {
-        var captures = 0
-        var recognizers = 0
-        val open = mutableSetOf<Long>()
-        val discarded = mutableListOf<Long>()
-        val adopted = mutableListOf<Long>()
-        val finished = mutableListOf<Long>()
-        val captureClosed = mutableMapOf<Long, () -> Unit>()
-        lateinit var discardedCaptureClosed: () -> Unit
+    /** A first send that ends as not confirmed does not hold the recording that waits for another chat. */
+    @Test
+    fun anUnconfirmedFirstSendDoesNotHoldTheRecordingOfAnotherChat() {
+        val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined), holdsSends = true)
+        val controller = fixture.controller
+        controller.completion.intent.choose(ConversationDictationDeliveryMode.SendOnFinish)
+        assertTrue(controller.queueDictation("account", "bob", null))
+        controller.send()
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(1L, fixture.target, "first")
 
-        override fun hasRecordAudioPermission() = true
+        fixture.endSend("group", HeldSendEnd.Unconfirmed)
 
-        override fun recognitionAvailable() = true
+        assertEquals("a recognizer for the second chat", 1, fixture.platform.recognizers)
+        val second = requireNotNull(controller.state.target)
+        assertEquals("bob", second.groupIdHex)
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(2L, second, "second")
+        fixture.endSend("bob")
+        assertEquals(listOf("first", "second"), fixture.sent)
 
-        override fun followUpCaptureSupported() = true
+        // With nothing left to transcribe, the first chat's notice takes the controls.
+        val unconfirmed = controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.DeliveryUnknown, unconfirmed.reason)
+        assertEquals("group", unconfirmed.target.groupIdHex)
+    }
 
-        override fun followUpCaptures() =
-            object : ConversationDictationFollowUpCaptures {
-                override fun beginFollowUp(sessionId: Long): Boolean {
-                    captures++
-                    open += sessionId
-                    return true
-                }
+    /** Two recordings for one chat arrive in the order they were spoken, also while another chat's goes ahead. */
+    @Test
+    fun twoRecordingsForOneChatArriveInOrderWhileAnotherChatGoesAhead() {
+        val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined), holdsSends = true)
+        val controller = fixture.controller
+        controller.completion.intent.choose(ConversationDictationDeliveryMode.SendOnFinish)
+        assertTrue(controller.continueDictation())
+        controller.send()
+        assertTrue(controller.queueDictation("account", "bob", null))
+        controller.send()
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(1L, fixture.target, "first")
 
-                /** Keeps the callback, so that a test decides when the recorder stops by itself. */
-                override fun onFollowUpClosed(
-                    sessionId: Long,
-                    onClosed: () -> Unit,
-                ) {
-                    captureClosed[sessionId] = onClosed
-                }
+        // The second chat does not wait for the first send, the first chat's second recording does.
+        assertEquals(listOf(3L), fixture.platform.adopted)
+        val other = requireNotNull(controller.state.target)
+        assertEquals("bob", other.groupIdHex)
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(3L, other, "third")
+        assertEquals(listOf(3L), fixture.platform.adopted)
 
-                override fun finishFollowUp(
-                    sessionId: Long,
-                    onClosed: () -> Unit,
-                ): Boolean {
-                    finished += sessionId
-                    onClosed()
-                    return sessionId in open
-                }
+        fixture.endSend("group")
+        assertEquals(listOf(3L, 2L), fixture.platform.adopted)
+        val later = requireNotNull(controller.state.target)
+        assertEquals("group", later.groupIdHex)
+        fixture.platform.pendingAudio = false
+        controller.validateAndDeliverTranscript(2L, later, "second")
+        fixture.endSend("group")
+        fixture.endSend("bob")
 
-                override fun discardFollowUp(
-                    sessionId: Long,
-                    onClosed: () -> Unit,
-                ): Boolean {
-                    if (!open.remove(sessionId)) return false
-                    discarded += sessionId
-                    discardedCaptureClosed = onClosed
-                    return true
-                }
-
-                override fun adoptFollowUp(sessionId: Long): Boolean {
-                    adopted += sessionId
-                    return open.remove(sessionId)
-                }
-            }
-
-        override fun callerAudioHasPending() = true
-
-        override fun createSession(listener: ConversationDictationRecognitionListener): RecognitionSession {
-            recognizers++
-            return object : RecognitionSession {
-                override fun usesCallerAudioCapture() = true
-
-                override fun start() = Unit
-
-                override fun stop() = Unit
-
-                override fun cancel() = Unit
-
-                override fun destroy() = Unit
-            }
-        }
+        assertEquals(listOf("first", "second", "third"), fixture.sent)
+        assertEquals(ConversationDictationState.Idle, controller.state)
     }
 }

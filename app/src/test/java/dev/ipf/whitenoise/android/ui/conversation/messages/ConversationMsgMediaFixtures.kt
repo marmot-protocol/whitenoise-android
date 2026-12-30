@@ -231,10 +231,10 @@ internal object ConversationMsgMediaFixtures {
         assertTrue(state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
     }
 
-    /** Moves from Wi-Fi to metered mobile data, where the default settings load images only after a tap. */
+    /** Moves from Wi-Fi to a metered hotspot, where the default settings load images only after a tap. */
     fun MediaDownloadIntegrationFixture.holdAutomaticImages() {
-        val mobileData = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
-        state.network.activeNetworkTypesSnapshot = mobileData
+        val hotspot = setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
+        state.network.activeNetworkTypesSnapshot = hotspot
         state.refreshNativeAttachmentPermissions()
         assertFalse(state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
     }

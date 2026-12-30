@@ -166,6 +166,20 @@ class DictationDiagnosticStoreTest {
         assertFalse(unexpected.fields.toString().contains("Ada"))
     }
 
+    /** A service handed to a returned Send and a tap on older controls stay readable in an export. */
+    @Test
+    fun serviceHandoverAndStaleControlsSurviveTheClosedSchema() {
+        val handover = requireNotNull(DictationDiagnosticSchema.parse("event=foreground_service_handed_over"))
+        assertEquals("foreground_service_handed_over", handover.fields["event"])
+        val stale =
+            requireNotNull(
+                DictationDiagnosticSchema.parse("event=completion_action accepted=false reason=stale_controls"),
+            )
+        assertEquals("stale_controls", stale.fields["reason"])
+        assertEquals(false, stale.fields["accepted"])
+        assertEquals(0L, stale.filteredFields)
+    }
+
     @Test
     fun finalTailAndFocusDecisionsSurviveTheClosedSchema() {
         mapOf(

@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
+import dev.ipf.whitenoise.android.state.warmVisibleChatListMedia
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.allowedGroupAvatarFallback
 import dev.ipf.whitenoise.android.ui.conversation.ConversationInvitePreview
@@ -190,25 +191,30 @@ class PendingInviteAvatarFetchGuardTest {
             }
         }
 
-    /** Accepted group chats with an available block mirror still pre-warm unblocked latest senders. */
+    /** A historical sender is not a reason to fetch a picture, even when the group icon needs warming. */
     @Test
-    fun preWarmNotificationAvatarsWarmsUnblockedLatestSender() =
-        runBlocking {
-            val state = warmedAppStateWithInviterProfile()
-            val controller = attachedChatList(state)
-            try {
-                state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()))
-                controller.preWarmNotificationAvatars(
-                    chatItem(false, "Team", null, memberCount = 3, latestSender = INVITER_HEX),
-                )
-                assertTrue(
-                    "expected unblocked sender avatar pre-warm; got $fetchedUrls",
-                    awaitUrl(INVITER_PICTURE_URL),
-                )
-            } finally {
-                controller.onCleared()
-            }
-        }
+    fun chatListWarmsGroupIconWithoutFetchingHistoricalSender() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val row = chatItem(false, "Team", GROUP_AVATAR_URL, memberCount = 3, latestSender = INVITER_HEX)
+        val controller = attachedChatList(state, row.group)
+        chatLists += controller
+        val retained =
+            AvatarAssetFfi(
+                target = "group:$GROUP_ID",
+                reference = "stored-icon",
+                availability = AvatarAvailabilityFfi.READY,
+                acquisition = AvatarAcquisitionStateFfi.IDLE,
+                contentRevision = 1uL,
+                byteCount = 64uL,
+            )
+        controller.warmVisibleChatListMedia(listOf(row.copy(selectedAvatarAsset = retained)), avatarWarmLimit = 1)
+        settleComposeEffects()
+        assertTrue(fetchedUrls.isEmpty())
+
+        controller.warmVisibleChatListMedia(listOf(row), avatarWarmLimit = 1)
+        settleComposeEffects()
+        assertEquals(listOf(GROUP_AVATAR_URL), fetchedUrls.toList())
+    }
 
     /** Deferred pre-warming rechecks live block state before fetching when a profile URL lands later. */
     @Test

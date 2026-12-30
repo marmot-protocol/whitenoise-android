@@ -3,9 +3,21 @@ package dev.ipf.whitenoise.android.audio
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Companion.MAX_QUEUED
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
 
-/** True while a follow-up exists beside a previous dictation that is still being transcribed. */
+/**
+ * The waiting recording that the controls show and that Cancel, Paste and Send act on: the newest one, as long as it
+ * was started after the dictation in the session slot. A recording that waits for an earlier message of its own chat
+ * can be older than the slot's dictation, which went ahead of it. The controls then belong to the slot's dictation.
+ */
+internal val ConversationDictationController.controlledFollowUp: ConversationDictationFollowUpOwner.Pending?
+    get() = followUp.pending?.takeIf { pending -> state.sessionId?.let { pending.sessionId > it } != false }
+
+/** True while a follow-up that owns the controls exists beside a dictation that is still being transcribed. */
 internal val ConversationDictationController.followUpAwaitingPrevious: Boolean
-    get() = followUp.pending != null && inActiveRecognitionState
+    get() = controlledFollowUp != null && inActiveRecognitionState
+
+/** Whether the follow-up that owns the controls still records, or null when the slot's dictation owns them. */
+internal val ConversationDictationController.followUpAcceptsCompletion: Boolean?
+    get() = controlledFollowUp?.let { it.phase == Phase.Capturing }
 
 /** The session a Dictate gesture started; a waiting recording keeps its id when it is promoted. */
 internal val ConversationDictationController.gestureSessionId: Long?
@@ -130,6 +142,8 @@ internal fun ConversationDictationController.armFollowUpCapture() {
         runCatching {
             platform.followUpCaptures()?.onFollowUpClosed(pending.sessionId) { sealEndedFollowUp(pending.sessionId) }
         }
+        // A dictation that only has its Send left does not make this recording wait for it.
+        stepAsideForWaitingRecording()
     } else {
         followUp.removeNewest()
         finishPlaybackInterruption(pending.sessionId)
@@ -174,6 +188,6 @@ internal fun ConversationDictationController.followUpTakesCompletion(
     automatic: Boolean,
 ): Boolean {
     if (mode == null || automatic || !followUpAwaitingPrevious) return false
-    if (followUp.acceptsCompletion == true) sealFollowUp(mode)
+    if (followUpAcceptsCompletion == true) sealFollowUp(mode)
     return true
 }

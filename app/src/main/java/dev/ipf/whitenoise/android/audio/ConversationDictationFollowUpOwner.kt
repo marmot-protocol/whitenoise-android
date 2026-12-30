@@ -45,13 +45,12 @@ internal class ConversationDictationFollowUpOwner {
     val discardClosing: Boolean
         get() = discardsClosing > 0
 
-    /** The newest recording: the one the controls show and Paste, Send and Cancel act on. */
+    /** The newest recording: the one the controls show and Paste, Send and Cancel act on while it owns them. */
     val pending: Pending?
         get() = queue.lastOrNull()
 
-    /** The next recording to promote, none while the queue is held. */
-    val head: Pending?
-        get() = queue.firstOrNull().takeUnless { held }
+    /** The next recording to promote: the oldest that is not [blocked], none while the queue is held. */
+    fun head(blocked: (Pending) -> Boolean): Pending? = queue.firstOrNull { !blocked(it) }.takeUnless { held }
 
     /** A queued Send whose conversation lost an earlier dictation must not send on its own. */
     var blockedSendSessionId: Long? = null
@@ -63,14 +62,11 @@ internal class ConversationDictationFollowUpOwner {
     val undelivered = mutableSetOf<ConversationDictationKey>()
 
     /** True while an older recording takes the controller back, so that no waiting recording takes it in between. */
-    private var held = false
+    var held = false
+        private set
 
     val capturing: Boolean
         get() = queue.any { it.phase == Phase.Capturing }
-
-    /** Null when no follow-up owns the completion commands. */
-    val acceptsCompletion: Boolean?
-        get() = pending?.let { it.phase == Phase.Capturing }
 
     /** The command that shows progress once the newest recording itself has been finished. */
     val processingMode: ConversationDictationDeliveryMode?

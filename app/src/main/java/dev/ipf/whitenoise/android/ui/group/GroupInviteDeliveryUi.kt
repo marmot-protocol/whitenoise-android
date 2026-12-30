@@ -34,8 +34,9 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
-import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
+import dev.ipf.whitenoise.android.state.cachedContactAvatarSource
+import dev.ipf.whitenoise.android.state.cachedRosterNameOrNull
+import dev.ipf.whitenoise.android.state.cachedRosterTitle
 import dev.ipf.whitenoise.android.state.canCancelPendingInvite
 import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
@@ -194,18 +195,20 @@ internal fun GroupPendingInviteRow(
     onCancel: (String) -> Unit,
 ) {
     val ref = invite.memberRef
-    val avatarUrl = appState.contactAvatarSource(ref)
+    val accountRef = controller.conversationAccountRef
+    val avatarUrl = appState.cachedContactAvatarSource(ref, accountRef)
     val allowRemoteAvatar = !controller.remotePictureBlockedFor(ref)
     if (invite.queued) {
         val status = invitationStatusLine(InviteDeliveryNote.Queued)
-        PendingGroupInviteRow(appState.displayName(ref), null, ref, avatarUrl, null, status, allowRemoteAvatar)
+        val title = appState.cachedRosterTitle(accountRef, ref)
+        PendingGroupInviteRow(title, null, ref, avatarUrl, null, status, allowRemoteAvatar)
         return
     }
-    val accountRef = controller.conversationAccountRef
     val label = controller.pendingInviteLabel(ref)
     val inviteNpub = label?.npub?.takeIf(String::isNotBlank) ?: appState.npubForDisplay(ref)
-    val authoredName = appState.authoredDisplayNameOrNull(ref)?.takeIf(String::isNotBlank)
-    val name = authoredName ?: label?.displayName?.takeIf(String::isNotBlank) ?: appState.displayName(ref)
+    val authoredName = appState.cachedRosterNameOrNull(accountRef, ref)?.takeIf(String::isNotBlank)
+    val name =
+        authoredName ?: label?.displayName?.takeIf(String::isNotBlank) ?: appState.cachedRosterTitle(accountRef, ref)
     val generatedPseudonym = appState.defaultPseudonymOrNull(ref).takeIf { authoredName == null }
     val normalized = name.trim().lowercase(Locale.ROOT)
     val nameCollides =
@@ -213,9 +216,9 @@ internal fun GroupPendingInviteRow(
             controller.pendingInviteMemberRefs.any { other ->
                 if (other.equals(ref, ignoreCase = true)) return@any false
                 val otherName =
-                    appState.contactDisplayNameCachedOrNull(accountRef, other)?.takeIf(String::isNotBlank)
+                    appState.cachedRosterNameOrNull(accountRef, other)?.takeIf(String::isNotBlank)
                         ?: controller.pendingInviteLabel(other)?.displayName?.takeIf(String::isNotBlank)
-                        ?: appState.profiles.cachedUnnamedTitle(other)
+                        ?: appState.cachedRosterTitle(accountRef, other)
                 otherName.trim().lowercase(Locale.ROOT) == normalized
             }
     val canCancel = controller.canCancelPendingInvite(ref)
