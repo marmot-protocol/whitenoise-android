@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -63,7 +64,11 @@ internal fun HtmlPictureBar(
         modifier = Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 12.dp, vertical = 8.dp),
         unbroken = rememberTextMeasurer().measure(name, style, softWrap = false).size.width,
     ) {
-        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        Column(
+            Modifier
+                .fadingVerticalScroll()
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        ) {
             Text(
                 when {
                     websites.size > 1 ->
@@ -154,7 +159,7 @@ private const val MAX_BAR_WEBSITE = 40
 /**
  * Puts the first child at the start and the second at the end of one row. The second goes below when the first would
  * have to break a word to fit beside it, or would get less room than the width [unbroken], so a website name can always
- * be read in full.
+ * be read in full. The first scrolls when the window is too low for both, so the second is always in view.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -168,7 +173,7 @@ private fun TextBesideButton(
     val button = action.measure(loose)
     val room = constraints.maxWidth - button.width - gap
     val beside = maxOf(unbroken, words.minIntrinsicWidth(constraints.maxHeight)) <= room
-    val text = words.measure(if (beside) loose.copy(maxWidth = room) else loose)
+    val text = words.measure(if (beside) loose.copy(maxWidth = room) else loose.offset(vertical = -button.height))
     val height = if (beside) maxOf(text.height, button.height) else text.height + button.height
     layout(constraints.maxWidth, height) {
         text.placeRelative(0, if (beside) (height - text.height) / 2 else 0)

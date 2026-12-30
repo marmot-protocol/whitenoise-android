@@ -15,9 +15,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -196,6 +198,25 @@ class HtmlPictureDownloadControlsTest {
         val words = layouts.single()
         val start = words.layoutInput.text.indexOf(website)
         assertEquals(words.getLineForOffset(start), words.getLineForOffset(start + website.length - 1))
+    }
+
+    /** Lying down at the largest text, the words give way to the button and scroll instead. */
+    @Test
+    @Config(qualifiers = "w400dp-h160dp-land")
+    fun theButtonStaysInViewInALowWindow() {
+        RuntimeEnvironment.setFontScale(2f)
+        show("pictures-from-the-garden-club.example")
+        val button = compose.onNodeWithText(download).assertIsDisplayed()
+        assertEquals("nothing is cut off", button.getUnclippedBoundsInRoot(), button.getBoundsInRoot())
+        assertTrue(boundsOf(download).top >= boundsOf("pictures-from").bottom)
+        val range =
+            compose
+                .onNode(hasScrollAction() and hasText("pictures-from", substring = true))
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue("the rest of the words can be scrolled to", range.maxValue() > 0f)
+        button.performTouchInput { click(center) }
+        awaitRequest()
     }
 
     /** Where the text [words] sits on the screen. */

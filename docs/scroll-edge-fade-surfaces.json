@@ -887,7 +887,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "fadingVerticalScroll": 2
       },
       "family": "conversation/media",
       "policy": "ordinary",
