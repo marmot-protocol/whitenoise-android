@@ -69,8 +69,8 @@ class ConversationDictationAudioMemoryTest {
         active.finish()
         assertTrue(active.hasPending)
 
-        // A refusal borrows nothing, so growth continues as soon as there is room again.
-        freeHeap += PCM_BYTES_PER_SECOND
+        // A refusal borrows nothing, so growth continues as soon as there is room again for the read and its copy.
+        freeHeap += 2 * PCM_BYTES_PER_SECOND
         assertTrue(waiting.append(second, second.size, hasSpeech = true))
     }
 
@@ -85,13 +85,34 @@ class ConversationDictationAudioMemoryTest {
                 sessionId = 1L,
                 chunkBytes = segment,
                 requestBytes = segment,
+                minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                retainAnchor = false,
                 memory = memory,
             )
-        assertEquals(118, buffer.fill(118))
+        assertEquals(117, buffer.fill(117))
 
         freeHeap = DICTATION_HEAP_RESERVE_BYTES + PCM_BYTES_PER_SECOND
         assertEquals("only the second that completes the segment is refused", 1, buffer.fill(2))
         freeHeap += segment
+        assertEquals(1, buffer.fill(1))
+    }
+
+    /** The ordinary mode can close a chunk at a pause after any read, so every read needs room for that copy too. */
+    @Test
+    fun readThatAPauseCanCloseNeedsRoomForItsCopy() {
+        var freeHeap = Long.MAX_VALUE
+        val buffer =
+            ConversationDictationAudioChunkBuffer(
+                sessionId = 1L,
+                chunkBytes = 10 * PCM_BYTES_PER_SECOND,
+                memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES, freeHeap = { freeHeap }),
+            )
+        assertEquals(95, buffer.fill(95))
+
+        // The open chunk holds five seconds, and a sixth makes the copy six seconds long.
+        freeHeap = DICTATION_HEAP_RESERVE_BYTES + 6 * PCM_BYTES_PER_SECOND
+        assertEquals(0, buffer.fill(1))
+        freeHeap += PCM_BYTES_PER_SECOND
         assertEquals(1, buffer.fill(1))
     }
 

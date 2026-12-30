@@ -113,7 +113,11 @@ internal class ConversationDictationAudioChunkBuffer(
         require(minimumTailBytes in 0..chunkBytes && minimumTailBytes % 2 == 0)
     }
 
-    /** Appends one complete PCM16 read, or rejects all of it when the bounded backlog is full. */
+    /**
+     * Appends one complete PCM16 read, or rejects all of it when the bounded backlog is full.
+     *
+     * Throws [OutOfMemoryError] when a full segment cannot be copied. The audio stored up to there then stays usable.
+     */
     @Synchronized
     fun append(
         source: ByteArray,
@@ -123,21 +127,28 @@ internal class ConversationDictationAudioChunkBuffer(
         require(length in 0..source.size)
         require(length % 2 == 0)
         val requested = bufferedBytes + length
-        // A read that completes a segment also copies it.
-        val copyBytes = if (currentSize + length >= rotationAt + rotationLookaheadBytes) rotationAt else 0
+        // A read that completes a segment also copies it. Without a lookahead a pause right after any read does so too.
+        val completesSegment = currentSize + length >= rotationAt + rotationLookaheadBytes
+        val mayCopy = completesSegment || rotationLookaheadBytes == 0
+        val copyBytes = if (mayCopy) minOf(currentSize + length, rotationAt) else 0
         val fits = !finished && requested <= maxBufferedBytes && memory.reserve(bufferedBytes, requested, copyBytes)
         if (!fits) return false
         var sourceOffset = 0
-        while (sourceOffset < length) {
-            val copied = minOf(length - sourceOffset, rotationAt + rotationLookaheadBytes - currentSize)
-            source.copyInto(current, currentSize, sourceOffset, sourceOffset + copied)
-            if (currentSize < rotationAt && hasSpeech) currentHasSpeech = true
-            currentSize += copied
-            sourceOffset += copied
-            if (hasSpeech) lastSpeechEnd = currentSize
-            if (currentSize == rotationAt + rotationLookaheadBytes) sealCurrent(rotationAt)
+        try {
+            while (sourceOffset < length) {
+                val copied = minOf(length - sourceOffset, rotationAt + rotationLookaheadBytes - currentSize)
+                source.copyInto(current, currentSize, sourceOffset, sourceOffset + copied)
+                if (currentSize < rotationAt && hasSpeech) currentHasSpeech = true
+                currentSize += copied
+                sourceOffset += copied
+                if (hasSpeech) lastSpeechEnd = currentSize
+                if (currentSize == rotationAt + rotationLookaheadBytes) sealCurrent(rotationAt)
+            }
+        } finally {
+            bufferedBytes += sourceOffset
+            // Only a failed copy stores less than was reserved.
+            memory.release(heldBytes = requested, remainingBytes = bufferedBytes)
         }
-        bufferedBytes += length
         notifyBuffer()
         return true
     }
@@ -161,7 +172,11 @@ internal class ConversationDictationAudioChunkBuffer(
         }
     }
 
-    /** Seals an utterance boundary once enough PCM exists to avoid rapid tiny provider requests. */
+    /**
+     * Seals an utterance boundary once enough PCM exists to avoid rapid tiny provider requests.
+     *
+     * Throws [OutOfMemoryError] when the copy has no memory; the audio then stays where it was recorded.
+     */
     @Synchronized
     fun sealCurrentIfAtLeast(minimumBytes: Int): Boolean {
         require(minimumBytes > 0 && minimumBytes % 2 == 0)
@@ -213,10 +228,11 @@ internal class ConversationDictationAudioChunkBuffer(
                 sealedLiveFeedToken == feedToken && it.chunk.chunkId == chunkId
             }
         if (sealed != null) {
-            sealedLiveRequest = null
             // Retain sealedLiveChunkId and sealedLiveFeedToken until the stream adopts ownership or settles.
             val pcm = sealed.chunk.pcm
-            val remaining = if (fromOffset < pcm.size) pcm.copyOfRange(fromOffset, pcm.size) else ByteArray(0)
+            val remaining = memory.allocate((pcm.size - fromOffset).coerceAtLeast(0))
+            if (remaining.isNotEmpty()) pcm.copyInto(remaining, startIndex = fromOffset)
+            sealedLiveRequest = null
             return ConversationDictationLiveFeedSlice.Sealed(sealed, remaining)
         }
         if (discarded || !liveFeedActive || activeLiveFeedToken != feedToken || pendingLiveChunkId != chunkId) {
@@ -225,7 +241,7 @@ internal class ConversationDictationAudioChunkBuffer(
         val available = minOf(currentSize, rotationAt)
         if (available > fromOffset) {
             return ConversationDictationLiveFeedSlice.Available(
-                pcm = current.copyOfRange(fromOffset, available),
+                pcm = current.copyInto(memory.allocate(available - fromOffset), 0, fromOffset, available),
                 nextOffset = available,
             )
         }
@@ -354,7 +370,8 @@ internal class ConversationDictationAudioChunkBuffer(
      *
      * Some providers classify a short speech-bearing chunk as no-speech. Retrying the identical
      * bytes can then block every later chunk. Coalescing preserves sample order and byte accounting
-     * while giving the provider more context, up to the normal maximum chunk size.
+     * while giving the provider more context, up to the normal maximum chunk size. A full heap ends the
+     * extension early, and the chunk goes back with what it has.
      */
     @Synchronized
     fun retryWithFollowingAudio(chunkId: Long): Boolean {
@@ -363,36 +380,44 @@ internal class ConversationDictationAudioChunkBuffer(
         requests.cancelContext(chunkId)
         // Keep recording into a live successor. Forcing it closed here can strand the
         // next microphone read in a separate request just as the user presses Send.
-        if (currentSize > 0 && !finished && rotationLookaheadBytes == 0) sealCurrent()
         var merged = original
-        while (merged.pcm.size < chunkBytes && queued.isNotEmpty()) {
-            val following = queued.first
-            val consumedBytes = retryPrefixBytes(chunkBytes - merged.pcm.size, following.pcm.size)
-            if (following.firstSample != merged.lastSampleExclusive || consumedBytes == 0) break
-            queued.removeFirst()
-            val combined = ByteArray(merged.pcm.size + consumedBytes)
-            merged.pcm.copyInto(combined)
-            following.pcm.copyInto(combined, destinationOffset = merged.pcm.size, endIndex = consumedBytes)
-            merged.pcm.fill(0)
-            merged =
-                merged.copy(
-                    lastSampleExclusive = merged.lastSampleExclusive + consumedBytes / 2L,
-                    hasSpeech = merged.hasSpeech || following.hasSpeech,
-                    pcm = combined,
-                )
-            if (consumedBytes < following.pcm.size) {
-                queued.addFirst(
-                    following.copy(
-                        firstSample = following.firstSample + consumedBytes / 2L,
-                        pcm = following.pcm.copyOfRange(consumedBytes, following.pcm.size),
-                    ),
-                )
+        try {
+            if (currentSize > 0 && !finished && rotationLookaheadBytes == 0) sealCurrent()
+            while (true) {
+                merged = mergeNextQueued(merged) ?: break
             }
-            following.pcm.fill(0)
+            merged = extendFromLiveAudio(merged)
+        } catch (_: OutOfMemoryError) {
+            conversationDictationDiagnostic("event=caller_audio_seal_failed bytes=${merged.pcm.size} action=retain")
         }
-        queued.addFirst(extendFromLiveAudio(merged))
+        queued.addFirst(merged)
         notifyBuffer()
         return true
+    }
+
+    /** Moves audio of the next queued chunk to the end of [chunk]. Returns null when none follows or fits. */
+    @Suppress("ReturnCount")
+    private fun mergeNextQueued(chunk: ConversationDictationAudioChunk): ConversationDictationAudioChunk? {
+        val following = queued.firstOrNull() ?: return null
+        val consumedBytes = retryPrefixBytes(chunkBytes - chunk.pcm.size, following.pcm.size)
+        if (following.firstSample != chunk.lastSampleExclusive || consumedBytes == 0) return null
+        // Nothing may change before both copies exist, or a full heap would lose the audio.
+        val combined = memory.allocate(chunk.pcm.size + consumedBytes)
+        val rest = memory.allocate(following.pcm.size - consumedBytes)
+        chunk.pcm.copyInto(combined)
+        following.pcm.copyInto(combined, destinationOffset = chunk.pcm.size, endIndex = consumedBytes)
+        following.pcm.copyInto(rest, startIndex = consumedBytes)
+        queued.removeFirst()
+        if (rest.isNotEmpty()) {
+            queued.addFirst(following.copy(firstSample = following.firstSample + consumedBytes / 2L, pcm = rest))
+        }
+        chunk.pcm.fill(0)
+        following.pcm.fill(0)
+        return chunk.copy(
+            lastSampleExclusive = chunk.lastSampleExclusive + consumedBytes / 2L,
+            hasSpeech = chunk.hasSpeech || following.hasSpeech,
+            pcm = combined,
+        )
     }
 
     /** Borrow only contiguous, unclaimed PCM and keep a decodable successor even if Send follows immediately. */
@@ -401,7 +426,7 @@ internal class ConversationDictationAudioChunkBuffer(
         val take = minOf(chunkBytes - chunk.pcm.size, available)
         if (take <= 0 || queued.isNotEmpty() || chunk.lastSampleExclusive != nextSample) return chunk
 
-        val pcm = chunk.pcm.copyOf(chunk.pcm.size + take)
+        val pcm = chunk.pcm.copyInto(memory.allocate(chunk.pcm.size + take))
         current.copyInto(pcm, destinationOffset = chunk.pcm.size, endIndex = take)
         chunk.pcm.fill(0)
         val hasSpeech = chunk.hasSpeech || currentHasSpeech

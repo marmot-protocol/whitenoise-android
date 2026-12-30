@@ -299,6 +299,9 @@ internal class ConversationDictationCallerAudioStream(
             reportFeedFailure(failure.javaClass.simpleName)
         } catch (_: RuntimeException) {
             reportFeedFailure("RuntimeException")
+        } catch (_: OutOfMemoryError) {
+            // A copy for the pipe can fail on a full heap. The audio itself is still in the buffer.
+            reportFeedFailure("OutOfMemoryError")
         } finally {
             closePipe()
         }

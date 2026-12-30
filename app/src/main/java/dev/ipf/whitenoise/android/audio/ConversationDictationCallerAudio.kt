@@ -358,6 +358,9 @@ internal class ConversationDictationCallerAudio internal constructor(
         } catch (_: RuntimeException) {
             progress.stopReason = "exception=RuntimeException"
             failure = unexpectedCaptureFailure()
+        } catch (_: OutOfMemoryError) {
+            // The buffer keeps every read it stored, so the recording ends as it does without room for more.
+            onBufferFull(mayHoldSpeech = true, progress)
         } finally {
             samples.fill(0)
             encoded.fill(0)
