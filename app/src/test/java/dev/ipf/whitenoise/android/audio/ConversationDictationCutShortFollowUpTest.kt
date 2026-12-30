@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.os.Looper
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -13,7 +14,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import java.io.ByteArrayOutputStream
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
 
 /**
  * A recording that waits behind another chat's dictation can end by itself. The recorder keeps that failure for the
@@ -28,6 +32,13 @@ class ConversationDictationCutShortFollowUpTest {
     private val sent = mutableListOf<String>()
     private var lostMicrophone = false
     private var session: StreamSession? = null
+
+    /** The recorder delivers its words at once and then waits for this before it goes on. */
+    private var recorderGoesOn = CountDownLatch(0)
+
+    /** The answer the first chat's send waits for: whether it is handed over. */
+    private val firstSend = CompletableDeferred<Boolean>()
+    private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private val owner = ConversationDictationCaptureOwner { newCapture().also { captures += it } }
     private val first = ConversationDictationTarget("a", "first", TextFieldValue(), 0L, ConversationDictationMode.InApp)
     private val controller =
@@ -40,10 +51,20 @@ class ConversationDictationCutShortFollowUpTest {
             },
             providerDisclosureAccepted = { true },
             markProviderDisclosureAccepted = {},
-            scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
+            scheduleTimeout = { delay, action ->
+                timers += delay to action
+                ConversationDictationTimeoutHandle {}
+            },
             targetValidationScope = CoroutineScope(Dispatchers.Unconfined),
             sendTranscriptIfOriginUnchanged = { request ->
-                request.beginDispatch().also { if (it) sent += request.payload }
+                if (request.groupIdHex == "first" && !firstSend.await()) {
+                    if (request.reserveDispatch()) request.onDispatchRejectedBeforeTransport()
+                    false
+                } else {
+                    val accepted = request.beginDispatch()
+                    if (accepted) sent += request.payload
+                    accepted.also { if (it) request.onPendingShown() }
+                }
             },
         ).apply {
             nextSessionId = 1L
@@ -55,6 +76,7 @@ class ConversationDictationCutShortFollowUpTest {
     /** Ends the threads of the recorder and the stream. */
     @After
     fun tearDown() {
+        recorderGoesOn.countDown()
         captures.forEach { it.discard {} }
     }
 
@@ -108,13 +130,68 @@ class ConversationDictationCutShortFollowUpTest {
         assertEquals("spoken", drafts["second"]?.text)
     }
 
+    /** Its turn comes early when the first chat's send steps aside. Its missing end still keeps it from being sent. */
+    @Test
+    fun aCutShortSendThatOvertakesAHeldSendWaitsForReview() {
+        controller.completion.intent.choose(ConversationDictationDeliveryMode.SendOnFinish)
+        queueRecordingThatEnds(lost = false, reported = false)
+        controller.send()
+
+        controller.validateAndDeliverTranscript(1L, first, "earlier")
+        assertEquals(listOf(1L), controller.asideDeliveries.all.map { it.sessionId })
+        answer("spoken")
+
+        assertTrue("$sent", sent.isEmpty())
+        assertEquals("spoken", drafts["second"]?.text)
+        firstSend.complete(true)
+        assertEquals(listOf("earlier"), sent)
+        assertEquals("spoken", drafts["second"]?.text)
+    }
+
+    /** A send beside the slot is refused while the live recording waits to ask a busy service again. */
+    @Test
+    fun aSendRefusedBesideARecordingThatWaitsForTheServiceCostsNeitherItsWords() {
+        controller.completion.intent.choose(ConversationDictationDeliveryMode.SendOnFinish)
+        recorderGoesOn = CountDownLatch(1)
+        assertTrue(controller.queueDictation("a", "second", null))
+        controller.validateAndDeliverTranscript(1L, first, "earlier")
+        awaitCondition("the second recording never got its request") {
+            shadowOf(Looper.getMainLooper()).idle()
+            session?.stream?.fullyFed() == true
+        }
+        timers.clear()
+        session?.listener?.onError(ConversationDictationFailure.RecognizerBusy)
+        val askAgain = timers.first { it.first == FIRST_RETRY_MILLIS }.second
+        val waiting = controller.state
+
+        firstSend.complete(false)
+
+        assertEquals("earlier", drafts["first"]?.text)
+        assertEquals("the recording goes on", waiting, controller.state)
+        assertTrue("its audio waits", owner.hasPending())
+        heard.reset()
+        session = null
+        ShadowSystemClock.advanceBy(Duration.ofMillis(FIRST_RETRY_MILLIS))
+        askAgain()
+        controller.paste()
+        recorderGoesOn.countDown()
+        awaitCondition { captures.last().closed }
+        answer("spoken")
+        assertEquals(RECORDED.toList(), heard.toByteArray().toList())
+        assertEquals("spoken", drafts["second"]?.text)
+        assertEquals("earlier", drafts["first"]?.text)
+    }
+
     /** Queues a recording that ends by itself. [reported] says whether the controller hears of it before its turn. */
     private fun queueRecordingThatEnds(
         lost: Boolean,
         reported: Boolean,
     ) {
         lostMicrophone = lost
+        // A recorder that ended before it was queued would tell the controller at once.
+        recorderGoesOn = CountDownLatch(1)
         assertTrue(controller.queueDictation("a", "second", null))
+        recorderGoesOn.countDown()
         awaitCondition { captures.last().closed }
         if (reported) shadowOf(Looper.getMainLooper()).idle()
         val phase =
@@ -138,7 +215,7 @@ class ConversationDictationCutShortFollowUpTest {
     /** Records [RECORDED] into a buffer that has no room for more. */
     private fun newCapture() =
         ConversationDictationCallerAudio(
-            device = EndingRecorder(lostMicrophone),
+            device = EndingRecorder(lostMicrophone, recorderGoesOn),
             buffer =
                 ConversationDictationAudioChunkBuffer(
                     sessionId = 2L,
@@ -151,9 +228,13 @@ class ConversationDictationCutShortFollowUpTest {
             },
         )
 
-    /** Delivers [RECORDED] and then fails, or goes on until the buffer is full. */
+    /**
+     * Delivers [RECORDED] and then fails, or goes on until the buffer is full. While [goesOn] is closed it holds the
+     * next read, which then brings only silence.
+     */
     private class EndingRecorder(
         private val fails: Boolean,
+        private val goesOn: CountDownLatch,
     ) : ConversationDictationAudioCaptureDevice {
         private var delivered = false
         override val initialized = true
@@ -165,6 +246,12 @@ class ConversationDictationCutShortFollowUpTest {
             target: ShortArray,
             waitForSamples: Boolean,
         ): Int {
+            if (!waitForSamples) return 0
+            if (delivered && goesOn.count > 0L) {
+                goesOn.await()
+                target.fill(0)
+                return target.size
+            }
             if (delivered && fails) return -1
             delivered = true
             target.fill(LOUD, 0, RECORDED.size / 2)
@@ -251,6 +338,9 @@ class ConversationDictationCutShortFollowUpTest {
 
     private companion object {
         const val LOUD: Short = 0x4000
+
+        /** The wait before a recording asks a failed service again for the first time. */
+        const val FIRST_RETRY_MILLIS = 500L
 
         /** The PCM of one read. */
         val RECORDED = byteArrayOf(0, 0x40, 0, 0x40)
