@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.audio
 import android.content.Context
 import android.os.Bundle
 import android.speech.SpeechRecognizer
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -76,6 +78,49 @@ class ConversationDictationStalledPipeErrorTest {
         }
     }
 
+    /** A service that gives up on audio it never read also closes the pipe. That adds no requests. */
+    @Test
+    fun noMatchCountsAsATimeoutWhenTheServiceClosesTheStalledPipe() {
+        for (errorFirst in listOf(true, false)) {
+            val take = Take(hangsUp = true)
+            take.assertGivesUp(AFTER_TIMEOUT, ConversationDictationFailure.TimedOut) {
+                take.stall(SpeechRecognizer.ERROR_NO_MATCH, errorFirst)
+            }
+        }
+    }
+
+    /** The close does not take requests away from a service that names its own fault either. */
+    @Test
+    fun aLostConnectionKeepsItsSevenRequestsWhenTheServiceClosesTheStalledPipe() {
+        val take = Take(hangsUp = true)
+        take.assertGivesUp(AFTER_DISCONNECT, ConversationDictationFailure.ProviderDisconnected) {
+            take.stall(SpeechRecognizer.ERROR_SERVER_DISCONNECTED, errorFirst = true)
+        }
+    }
+
+    /** Only the first terminal counts. An error after the result neither stops the recording nor adds requests. */
+    @Test
+    fun anErrorAfterTheResultOfAHalfReadRequestChangesNothing() {
+        for (late in listOf(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
+            val take = Take(taken = 2)
+            take.assertGivesUp(AFTER_TIMEOUT, ConversationDictationFailure.TimedOut) {
+                take.reportResult("half")
+                take.reportError(late)
+                take.goOn.release()
+            }
+        }
+    }
+
+    /** A second error does not replace the first one either. */
+    @Test
+    fun aSecondErrorDoesNotReplaceTheFirst() {
+        val take = Take()
+        take.assertGivesUp(AFTER_DISCONNECT, ConversationDictationFailure.ProviderDisconnected) {
+            take.reportError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+            take.stall(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, errorFirst = true)
+        }
+    }
+
     /** The time limit for an answer can pass before the pipe counts as stalled. */
     @Test
     fun noMatchBeforeTheAnswerLimitCountsAsATimeout() {
@@ -89,11 +134,13 @@ class ConversationDictationStalledPipeErrorTest {
 
     /**
      * One running recording with one phrase, which no request can read. Each request takes the first [taken] bytes. Its
-     * second refused write waits for the test, or with [betweenWrites] the pause after that write.
+     * second refused write waits for the test, or with [betweenWrites] the pause after that write. With [hangsUp] the
+     * service has closed its end by then.
      */
     private inner class Take(
         private val betweenWrites: Boolean = false,
         private val taken: Int = 0,
+        private val hangsUp: Boolean = false,
     ) {
         val scheduler = ConversationDictationControllerHarness.FakeTimeoutScheduler()
 
@@ -146,6 +193,7 @@ class ConversationDictationStalledPipeErrorTest {
                     waiting.release()
                     goOn.acquire()
                     passStallLimit()
+                    if (hangsUp) throw ErrnoException("write", OsConstants.EPIPE)
                 }
             }
             return 0
@@ -180,6 +228,12 @@ class ConversationDictationStalledPipeErrorTest {
 
         /** The speech service of the current request reports [code]. */
         fun reportError(code: Int) = recognizer().triggerOnError(code)
+
+        /** The speech service of the current request answers with [text]. */
+        fun reportResult(text: String) =
+            recognizer().triggerOnResults(
+                Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) },
+            )
 
         /** Every request ends by [end], one more follows each of [waits], and then the recording ends as [reason]. */
         fun assertGivesUp(

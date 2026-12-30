@@ -385,7 +385,8 @@ internal class ConversationDictationCallerAudioStream(
                 try {
                     pipeWriter.write(sink, pcm, offset, pcm.size - offset)
                 } catch (failure: ErrnoException) {
-                    if (failure.errno != OsConstants.EAGAIN) throw failure
+                    // A provider that did not read for so long is one that does not answer, even if it hangs up now.
+                    if (failure.errno != OsConstants.EAGAIN && !hasCome(stallEnds)) throw failure
                     0
                 }
             if (written > 0) {

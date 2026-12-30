@@ -30,7 +30,10 @@ internal class AndroidConversationDictationPlatformSession(
     private var needsSetup = false
     private val captureFinished = AtomicReference<(() -> Unit)?>(null)
 
-    /** The provider's first error, kept while its cause is looked up or caller audio closes. */
+    /** Whether the provider ended this request. Whatever it reports after that changes neither outcome nor cause. */
+    private var ended = false
+
+    /** The error that ended the request, kept while its cause is looked up or caller audio closes. */
     private var reportedFailure: OfflineSpeechExplanation? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -45,6 +48,7 @@ internal class AndroidConversationDictationPlatformSession(
                 /** Reports that the platform recognizer is ready for audio. */
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (!providerIsCurrent()) {
+                        if (!acceptTerminal()) return
                         needsSetup = true
                         deliverAfterCallerAudioCloses(ProviderTerminal.Failure) {
                             listener.onError(ConversationDictationFailure.ProviderUnavailable)
@@ -73,11 +77,12 @@ internal class AndroidConversationDictationPlatformSession(
 
                 /** Defers a terminal platform error until caller-owned audio has closed and its cause is known. */
                 override fun onError(error: Int) {
+                    if (!acceptTerminal()) return
                     val explanation =
                         offline?.explain(error)
                             ?: OfflineSpeechExplanation(error.toConversationDictationFailure()).apply { settle(null) }
-                    if (reportedFailure == null) reportedFailure = explanation
-                    needsSetup = needsSetup || error in languageErrors
+                    reportedFailure = explanation
+                    needsSetup = error in languageErrors
                     val empty = explanation.fallback.isEmptyRecognition
                     deliverAfterCallerAudioCloses(
                         if (empty) ProviderTerminal.EmptyRecognition else ProviderTerminal.Failure,
@@ -92,6 +97,7 @@ internal class AndroidConversationDictationPlatformSession(
 
                 /** Defers the final transcript until caller-owned audio has closed. */
                 override fun onResults(results: Bundle?) {
+                    if (!acceptTerminal()) return
                     val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     val empty = transcript.isNullOrBlank()
                     deliverAfterCallerAudioCloses(
@@ -175,6 +181,9 @@ internal class AndroidConversationDictationPlatformSession(
 
     /** Requests a final result when no capture acknowledgement is required. */
     override fun stop() = stop {}
+
+    /** Whether this is the first terminal of the request, which callers take before they publish anything about it. */
+    private fun acceptTerminal(): Boolean = !ended.also { ended = true }
 
     /** Delivers a terminal callback after caller audio closes, queued behind any PipeFailed already posted. */
     private fun deliverAfterCallerAudioCloses(
