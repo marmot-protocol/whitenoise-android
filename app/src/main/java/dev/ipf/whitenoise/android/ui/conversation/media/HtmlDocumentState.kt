@@ -124,36 +124,53 @@ internal class HtmlDocumentState(
         }
     }
 
-    private class Batch {
+    /** One download of pictures in the order of [queue], and what became of them. */
+    private class Batch(
+        private val queue: MutableList<LinkedHtmlPicture>,
+    ) {
         val shown = mutableMapOf<String, ReencodedPicture>()
         val unusable = mutableSetOf<String>()
+        val failing = mutableSetOf<String>()
+
+        /** Takes the next picture. Those of a [failing] website come after all others. */
+        fun next(): LinkedHtmlPicture? {
+            val picture = queue.firstOrNull { it.website !in failing } ?: queue.firstOrNull() ?: return null
+            queue -= picture
+            return picture
+        }
+
+        /** Keeps the [decoded] picture called [name], or notes that it is [spoilt] for good. */
+        fun settle(
+            name: String,
+            decoded: ReencodedPicture?,
+            spoilt: Boolean,
+        ) {
+            when {
+                decoded != null -> shown[name] = decoded
+                spoilt -> unusable += name
+            }
+        }
     }
 
     /** Pictures that are neither shown nor unusable afterwards can be asked for again. */
     private suspend fun fetchAll(wanted: List<LinkedHtmlPicture>): Batch {
-        val batch = Batch()
+        val batch = Batch(wanted.sortedBy { attempts[it.name] ?: 0 }.toMutableList())
         val websites = wanted.mapTo(mutableSetOf()) { it.website }
         val decoder = decoder(checkNotNull(rebuilt), pictures)
         val deadline = nanoTime() + TimeUnit.SECONDS.toNanos(DOWNLOAD_SECONDS)
         val millisLeft = { TimeUnit.NANOSECONDS.toMillis(deadline - nanoTime()) }
         val ranOut = { decoder.outOfTime || millisLeft() <= 0 }
-        val queue = wanted.sortedBy { attempts[it.name] ?: 0 }.toMutableList()
-        val failing = mutableSetOf<String>()
-        while (queue.isNotEmpty() && !linkedSpent && !ranOut() && isCurrent()) {
-            val picture = queue.firstOrNull { it.website !in failing } ?: queue.first()
-            queue -= picture
+        while (!linkedSpent && !ranOut() && isCurrent()) {
+            val picture = batch.next() ?: break
             attempts.merge(picture.name, 1, Int::plus)
             val limit = minOf(HTML_PICTURE_MAX_BYTES, HTML_LINKED_MAX_BYTES - linkedBytes)
             val request = HtmlPictureRequest(picture.url, limit, websites)
             val encoded = withTimeoutOrNull(millisLeft()) { fetchCounted(request) }
             currentCoroutineContext().ensureActive()
             val wantedStill = encoded?.takeIf { isCurrent() }
-            if (encoded == null && !request.tooLarge) failing += picture.website
+            if (encoded == null && !request.tooLarge) batch.failing += picture.website
             val decoded = wantedStill?.let { decoder.decode(it, MediaTrustDomain.Unique, millisLeft()) }
-            when {
-                decoded != null -> batch.shown[picture.name] = decoded
-                request.tooLarge || (encoded != null && !ranOut()) -> batch.unusable += picture.name
-            }
+            batch.settle(picture.name, decoded, request.tooLarge || (encoded != null && !ranOut()))
         }
         return batch
     }

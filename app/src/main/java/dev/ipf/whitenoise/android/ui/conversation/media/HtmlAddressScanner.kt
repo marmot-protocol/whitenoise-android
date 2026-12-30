@@ -141,7 +141,7 @@ internal class HtmlAddressScanner {
         when {
             byte == '>'.code -> endTag()
             byte == '='.code && name.isNotEmpty() -> {
-                words = name.contentEquals("alt") || name.contentEquals("title") || name.startsWith("aria-")
+                words = name.holdsWords()
                 plainAddress = name.contentEquals("href") || name.contentEquals("src")
                 state = State.EQUALS
             }
@@ -277,6 +277,9 @@ internal fun lowerAscii(byte: Int) = if (byte in 'A'.code..'Z'.code) byte + ('a'
 
 /** True for the spaces and line breaks of HTML, which a browser also removes from base64 data. */
 internal fun isHtmlSpace(byte: Int) = byte == ' '.code || byte in '\t'.code..'\r'.code && byte != VERTICAL_TAB
+
+/** True for the name of an attribute that holds words for people, never an address. */
+private fun CharSequence.holdsWords() = contentEquals("alt") || contentEquals("title") || startsWith("aria-")
 
 /** True for an ASCII letter. */
 private fun isLetter(byte: Int) = lowerAscii(byte) in 'a'.code..'z'.code

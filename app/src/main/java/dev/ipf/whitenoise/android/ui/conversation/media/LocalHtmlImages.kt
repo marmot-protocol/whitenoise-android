@@ -190,6 +190,9 @@ private fun reservedSpace(
 private const val MIN_RESERVED_WIDTH = 96
 private const val MIN_RESERVED_HEIGHT = 50
 
+/** The width and height of the area an icon is drawn in. */
+private const val ICON_EDGE = 960
+
 /** A download button with an [icon] and the description [alt] of the picture it stands for. */
 private fun pictureBox(
     icon: HtmlPictureIcon,
@@ -197,7 +200,8 @@ private fun pictureBox(
     alt: String,
 ): Element {
     val box = Element("a").addClass("wn-picture").attr("dir", "auto").attr("href", HTML_PICTURES_LINK)
-    val drawing = "<svg viewBox=\"0 ${icon.top} 960 960\" role=\"img\"><path d=\"${icon.path}\"></path></svg>"
+    val area = "0 ${icon.top} $ICON_EDGE $ICON_EDGE"
+    val drawing = "<svg viewBox=\"$area\" role=\"img\"><path d=\"${icon.path}\"></path></svg>"
     box.append(drawing).selectFirst("svg")?.attr("aria-label", label)
     if (alt.isNotEmpty()) box.appendElement("bdi").text(alt)
     return box
@@ -209,7 +213,7 @@ private enum class HtmlPictureIcon(
     val path: String,
 ) {
     Download(
-        -960,
+        -ICON_EDGE,
         "M480,-320L280,-520L336,-578L440,-474L440,-800L520,-800L520,-474L624,-578L680,-520L480,-320Z" +
             "M240,-160Q207,-160 183.5,-183.5Q160,-207 160,-240L160,-360L240,-360L240,-240L720,-240L720,-360" +
             "L800,-360L800,-240Q800,-207 776.5,-183.5Q753,-160 720,-160L240,-160Z",
