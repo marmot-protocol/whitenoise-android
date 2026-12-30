@@ -461,7 +461,8 @@ internal class AndroidConversationDictationPlatform(
         }
     }
 
-    override fun acknowledgeRetainedCallerAudioFailure() = callerAudio.acknowledgeRetainedFailure()
+    /** Accepts the failure of a recorder that ended by itself, so that its audio can be recognized. */
+    override fun acknowledgeRetainedCallerAudioFailure(): Boolean = callerAudio.acknowledgeRetainedFailure()
 
     /** Counts only the current recording. Parked and follow-up recordings wait for a turn of their own. */
     override fun callerAudioPendingMillis(): Long = callerAudio.pendingMillis()

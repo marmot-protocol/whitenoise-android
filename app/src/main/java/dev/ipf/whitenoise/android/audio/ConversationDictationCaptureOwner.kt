@@ -155,10 +155,8 @@ internal class ConversationDictationCaptureOwner(
 
     fun silenceMillis(): Long? = current?.silenceMillis()
 
-    /** Consumes only the current retained recorder's already-published terminal receipt. */
-    fun acknowledgeRetainedFailure() {
-        current?.acknowledgeRetainedFailure()
-    }
+    /** Consumes only the current retained recorder's already-published terminal receipt and tells if there was one. */
+    fun acknowledgeRetainedFailure(): Boolean = current?.acknowledgeRetainedFailure() == true
 
     fun finish(onClosed: () -> Unit): Boolean {
         val capture = current ?: closing ?: return false

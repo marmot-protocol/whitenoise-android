@@ -147,9 +147,11 @@ private fun ConversationDictationController.startPromotedFollowUp(
     DictationDiagnostics.activeSession = sessionId
     DictationDiagnostics.record("event=session_started session=$sessionId mode=FollowUp phase=${pending.phase.name}")
     state = ConversationDictationState.Starting(sessionId, target)
-    // Without its reply the message is not the one the person meant to send, so Send leaves its words for review.
-    if (replyLost) followUp.blockedSendSessionId = sessionId
-    if (pending.phase == Phase.Capturing) {
+    // A recorder that ended by itself reported that to nobody yet. The next request must recognize its audio, not fail.
+    val cutShort = runCatching(platform::acknowledgeRetainedCallerAudioFailure).getOrDefault(false)
+    // Without its reply or its end the message is not the one the person meant to send, so Send leaves it for review.
+    if (replyLost || cutShort) followUp.blockedSendSessionId = sessionId
+    if (pending.phase == Phase.Capturing && !cutShort) {
         // Still recording: from here this is an ordinary live session over the already open capture.
         foregroundMicrophoneRequired = true
         captureDeadlineElapsedMillis = elapsedRealtime() + MAX_SESSION_MILLIS

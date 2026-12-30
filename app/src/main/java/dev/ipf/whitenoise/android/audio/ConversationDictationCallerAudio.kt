@@ -304,10 +304,15 @@ internal class ConversationDictationCallerAudio internal constructor(
             else -> false
         }
 
-    /** An explicit sealed-audio Retry accepts an existing recorder failure, not a future one. */
+    /**
+     * Accepts the existing failure of an ended recorder, not a future one, so that its audio can be recognized.
+     * Returns true when there was one, which means that the recording ended before the user finished it.
+     */
     @Synchronized
-    internal fun acknowledgeRetainedFailure() {
-        if (finishing.get() && !recording.get()) pendingFailure = null
+    internal fun acknowledgeRetainedFailure(): Boolean {
+        val retained = pendingFailure != null && finishing.get() && !recording.get()
+        if (retained) pendingFailure = null
+        return retained
     }
 
     /** The feeder shares the capture's monotonic clock, including deterministic stall tests. */

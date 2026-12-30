@@ -386,7 +386,11 @@ open class ConversationDictationControllerHarness {
             }
         }
 
-        override fun acknowledgeRetainedCallerAudioFailure() = onRetainedCallerAudioRetry()
+        /** The fake recorder never ends by itself, so there is no failure to accept. */
+        override fun acknowledgeRetainedCallerAudioFailure(): Boolean {
+            onRetainedCallerAudioRetry()
+            return false
+        }
 
         /** Supplies capture activity independently of provider callbacks. */
         override fun callerAudioSilenceMillis(): Long? = capturedSilenceMillis

@@ -216,8 +216,10 @@ internal interface ConversationDictationPlatform {
     /** Detaches a closed recording while retaining its unresolved PCM for its original chat. */
     fun parkCallerAudio(): ConversationDictationParkedAudio? = null
 
-    /** Explicit Retry accepts an existing capture failure without hiding later faults or proving closure. */
-    fun acknowledgeRetainedCallerAudioFailure() = Unit
+    /**
+     * Accepts an existing capture failure without hiding later faults or proving closure. True when there was one.
+     */
+    fun acknowledgeRetainedCallerAudioFailure(): Boolean = false
 
     /** Capture-side quiet time, or null when the provider owns microphone capture. */
     fun callerAudioSilenceMillis(): Long? = null
