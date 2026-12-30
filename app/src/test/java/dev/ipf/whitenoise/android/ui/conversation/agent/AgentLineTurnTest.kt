@@ -1,8 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -111,13 +108,13 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         assertStopped(newer)
     }
 
-    /** With one turn open there is nothing to tell apart, so the status has no time. */
+    /** The time is there with one turn open too, since another one can run where the chat has not looked. */
     @Test
-    fun aSingleOpenTurnShowsNoTime() {
+    fun aSingleOpenTurnShowsItsTimeToo() {
         native.records -= newer
         open()
         tap(older)
-        composeRule.onNodeWithText(status("Working", older)).assertDoesNotExist()
+        composeRule.onNodeWithText(status("Working", older)).assertExists()
         detailsStop(claude).performClick()
         assertStopped(older)
     }
@@ -129,8 +126,7 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         open()
         tap(older)
         composeRule.onNodeWithText("Idle").assertDoesNotExist()
-        val inTheTranscript = hasTestTag(older.messageIdHex)
-        composeRule.onNode(hasText("Working") and !inTheTranscript and !hasAnyAncestor(inTheTranscript)).assertExists()
+        composeRule.onNodeWithText(status("Working", older)).assertExists()
         detailsStop(claude).performClick()
         assertStopped(older)
     }
@@ -216,6 +212,54 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.runOnIdle { putOnPage(claude.turn("c2", "c", at = 7_300, version = 2).finished()) }
         settle()
         assertEquals(0, stops(claude))
+    }
+
+    /** A turn seen to end on the page alone gets no Stop back once newer messages push its row off the page. */
+    @Test
+    fun aTurnSeenToEndKeepsNoStopOnceItsRowLeavesThePage() {
+        openWithTheTappedTurnUnreadable()
+        composeRule.runOnIdle { putOnPage(claude.turn("c1", "c", at = 60, version = 2).finished()) }
+        await { stops(claude) == 0 }
+        composeRule.runOnIdle { pushOffPage(older) }
+        settle()
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Finished", older)).assertExists()
+    }
+
+    /** Nor does one seen to end among the loaded messages alone, once the chat shows other messages. */
+    @Test
+    fun aTurnSeenToEndKeepsNoStopOnceItsRowIsNoLongerLoaded() {
+        openWithTheTappedTurnUnreadable()
+        composeRule.runOnIdle { load(native.records + claude.turn("c1", "c", at = 60, version = 2).finished() - older) }
+        await { stops(claude) == 0 }
+        composeRule.runOnIdle { load(native.records - older) }
+        settle()
+        assertEquals(0, stops(claude))
+    }
+
+    /** Nor does a turn that was seen to be replaced, once the later one has left the page. */
+    @Test
+    fun aReplacedTurnKeepsNoStopOnceItsSuccessorLeavesThePage() {
+        openWithTheTappedTurnUnreadable()
+        val next = claude.turn("c2", "c", at = 7_300)
+        composeRule.runOnIdle { putOnPage(next) }
+        await { stops(claude) == 0 }
+        composeRule.runOnIdle {
+            pushOffPage(older)
+            pushOffPage(newer)
+            pushOffPage(next)
+        }
+        settle()
+        assertEquals(0, stops(claude))
+    }
+
+    /** Opens the older turn's details with its row outside the loaded messages, and lets Claude's reads fail. */
+    private fun openWithTheTappedTurnUnreadable() {
+        open()
+        tap(older)
+        composeRule.runOnIdle { load(native.records - older) }
+        settle()
+        native.failingSenders += claude.sender
     }
 
     private fun tap(turn: TimelineMessageRecordFfi) {

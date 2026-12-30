@@ -44,11 +44,12 @@ internal fun rememberAgentOverviews(
     var attempt by remember(controller) { mutableIntStateOf(0) }
     val history = remember(controller, attempt) { ActivityHistoryWindow() }
     history.CollectWhileStarted { open(account) }
+    var turns by remember(controller) { mutableStateOf(emptyList<AgentItem>()) }
     val items by produceState<List<AgentItem>?>(null, history, controller) {
         val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
         history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { (inputs, deleted) ->
             val replacement = withContext(Dispatchers.Default) { pageItems.items(inputs.orEmpty(), deleted) }
-            if (inputs != null) value = replacement
+            if (inputs != null) value = replacement.also { turns = it.withSeenTurns(turns, deleted) }
         }
     }
     val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
@@ -66,7 +67,7 @@ internal fun rememberAgentOverviews(
         if (!senders.isNullOrEmpty()) appState.rememberKnownAgents(account, senders)
     }
     val sessions = rememberConversationAgentSessions(controller)
-    sessions.See(senders.orEmpty())
+    sessions.See(senders.orEmpty(), turns)
     // Reads kept from an earlier read leave with their agent.
     val current = senders?.mapTo(HashSet()) { it.lowercase() }
     val reads = current?.let { keys -> sessions.reads.filterKeys { it in keys } }
@@ -82,11 +83,23 @@ internal fun rememberAgentOverviews(
                 loaded.values.mapNotNull { it.turn },
             )
         }
-    val pageTurns = remember(allowedItems) { allowedItems.orEmpty().filter { it.body is AgentItemBody.Turn } }
-    return AgentOverviewLoad(overviews, history.disconnected, pageTurns) {
+    return AgentOverviewLoad(overviews, history.disconnected, turns) {
         attempt++
         sessions.refresh()
     }
+}
+
+/**
+ * This page's turns after those of [seen] that newer messages have pushed off it, oldest first, without any in
+ * [deletedMessageIds]. A turn seen to end or to be replaced so stays that way while the agent's reads fail.
+ */
+internal fun List<AgentItem>.withSeenTurns(
+    seen: List<AgentItem>,
+    deletedMessageIds: Set<String>,
+): List<AgentItem> {
+    val onPage = filter { it.body is AgentItemBody.Turn }
+    val rows = onPage.mapTo(HashSet()) { it.rowId }
+    return seen.takeWhile { it.rowId !in rows }.filterNot { it.rowId in deletedMessageIds } + onPage
 }
 
 /** Collects decoder fields for the page's usable agent rows, including thread rows. */

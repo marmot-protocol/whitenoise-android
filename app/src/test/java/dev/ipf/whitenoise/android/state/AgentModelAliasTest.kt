@@ -97,6 +97,15 @@ class AgentModelAliasTest {
         assertEquals("Sonnet 4.5" to null, chosen.namesBeside(null))
     }
 
+    /** Two ids that differ only by a space at the end are told apart in writing and in speech. */
+    @Test
+    fun aSpaceAtTheEndOfAnIdIsWrittenOut() {
+        val chosen = selection("local-model")
+        val withSpace = selection("local-model ")
+        assertEquals("local-model" to "local-model\\u0020", chosen.namesBeside(session("local-model ", 6L)))
+        assertEquals("local-model\\u0020" to "local-model", withSpace.namesBeside(session("local-model", 6L)))
+    }
+
     /** Taking the model of a replacement session keeps naming it by the id the person was offered. */
     @Test
     fun usingTheReplacementSessionsModelKeepsItsExactId() {

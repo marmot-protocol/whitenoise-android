@@ -142,6 +142,12 @@ abstract class AgentStopRoutesCase {
         pageUpdates.trySend(Unit)
     }
 
+    /** Pushes [row] off the open activity page, as newer messages do. It stays in the history. */
+    internal fun pushOffPage(row: TimelineMessageRecordFfi) {
+        native.offPage += row.messageIdHex
+        pageUpdates.trySend(Unit)
+    }
+
     /** Makes [rows] the chat's loaded messages alone. The others stay in its history and on the activity page. */
     internal fun load(rows: List<TimelineMessageRecordFfi>) {
         controller.timeline =
@@ -307,7 +313,10 @@ abstract class AgentStopRoutesCase {
                 }
             }
 
-            private fun FakeAgentTimeline.page() = TimelinePageFfi(records, hasMoreBefore = false, hasMoreAfter = false)
+            private fun FakeAgentTimeline.page(): TimelinePageFfi {
+                val rows = records.filterNot { it.messageIdHex in offPage }
+                return TimelinePageFfi(rows, hasMoreBefore = false, hasMoreAfter = false)
+            }
         }
     }
 

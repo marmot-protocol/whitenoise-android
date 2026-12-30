@@ -45,7 +45,7 @@ internal data class AgentOverviewPeople(
 internal data class AgentOverviewLoad(
     val overviews: List<AgentOverview>?,
     val disconnected: Boolean,
-    /** The turns on the chat's latest activity page, which can sit outside the loaded messages. */
+    /** The turns the chat's latest activity page has held, see [withSeenTurns]. They can be outside the loaded rows. */
     val pageTurns: List<AgentItem> = emptyList(),
     val onRetry: () -> Unit,
 )

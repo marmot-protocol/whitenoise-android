@@ -206,6 +206,83 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         assertEquals(0, stops(codex))
     }
 
+    /**
+     * Agent details show an idle session while the last read is of a turn that ended in an earlier one. Both start a
+     * turn while reads fail, the shown one first, and Stop goes to the shown session's.
+     */
+    @Test
+    fun theShownSessionsNewTurnIsStoppedAlthoughAnotherStartsLater() {
+        openAfterAnotherSessionsTurn()
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        assertEquals(0, stops(claude))
+
+        native.failingSenders += claude.sender
+        val shown = claude.turn("n1", "new", 8)
+        composeRule.runOnIdle {
+            putOnPage(shown)
+            putOnPage(claude.turn("o2", "old", 9))
+        }
+        await { stops(claude) == 1 }
+        settle()
+        native.failingSenders -= claude.sender
+        detailsStop(claude).assertIsEnabled().performClick()
+        assertStopped(shown)
+    }
+
+    /** The agent menu does the same when both turns are in the loaded messages. */
+    @Test
+    fun theMenuStopsTheShownSessionsNewTurnAlthoughAnotherStartsLater() {
+        openAfterAnotherSessionsTurn()
+        native.failingSenders += claude.sender
+        val shown = claude.turn("n1", "new", 8)
+        composeRule.runOnIdle { show(native.records + shown + claude.turn("o2", "old", 9)) }
+        settle()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        await { composeRule.onAllNodesWithContentDescription(stopText(claude)).fetchSemanticsNodes().isNotEmpty() }
+        native.failingSenders -= claude.sender
+        menuStop(claude.sender).assertIsEnabled().performClick()
+        assertStopped(shown)
+    }
+
+    /**
+     * While reads fail, another session starts a turn, and then the shown one starts and ends one. Stop goes to the
+     * turn that still runs.
+     */
+    @Test
+    fun anEndedTurnLeavesStopToTheOneRunningInAnotherSession() {
+        val other = openOnTwoSessions()
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { stops(claude) == 1 }
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle {
+            putOnPage(other)
+            putOnPage(claude.turn("c2", "c", 10).finished())
+        }
+        settle()
+        native.failingSenders -= claude.sender
+        detailsStop(claude).assertIsEnabled().performClick()
+        assertStopped(other)
+    }
+
+    /**
+     * The end of Codex's turn reaches the page alone while its reads fail. Its Stop stays away once newer messages push
+     * the row off the page, and in the composer after the details close.
+     */
+    @Test
+    fun aTurnSeenToEndStaysEndedOnceItsRowLeavesThePage() {
+        openDetails(codex.sender)
+        composeRule.runOnIdle { load(native.records - codexTurn) }
+        settle()
+        native.failingSenders += codex.sender
+        composeRule.runOnIdle { putOnPage(codex.turn("x1", "x", 4, version = 2).finished()) }
+        await { stops(codex) == 0 }
+        composeRule.runOnIdle { pushOffPage(codexTurn) }
+        settle()
+        assertEquals(0, stops(codex))
+        assertEquals(listOf(claudeTurn.messageIdHex), working.map { it.rowId })
+    }
+
     /** Opens a chat where Claude has an older second session, and gives a later turn of that one, not yet sent. */
     private fun openOnTwoSessions(): TimelineMessageRecordFfi {
         native.records = listOf(claude.session("old", 0)) + native.records
@@ -217,6 +294,19 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
                 ?.rowId == claudeTurn.messageIdHex
         }
         return claude.turn("o1", "old", 9)
+    }
+
+    /** Opens the chat once the agent was read: it shows one session, and its last turn ended in another. */
+    private fun openAfterAnotherSessionsTurn() {
+        val ended = claude.turn("o1", "old", 3).finished()
+        native.records = listOf(claude.session("old", 0), claude.session("new", 1), ended)
+        open()
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.turn
+                ?.rowId == ended.messageIdHex
+        }
     }
 
     /** Opens Codex's page with [loaded] as the chat's loaded messages, while none of Codex's reads work. */

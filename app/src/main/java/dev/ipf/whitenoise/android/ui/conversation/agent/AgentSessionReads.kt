@@ -35,12 +35,15 @@ internal class AgentSelectorRead(
     val stamp: List<AgentRowVersion> = emptyList(),
     val serial: Long = 0L,
 ) {
-    /** Whether [turn] is one of the running [session] shown with it, not the latest of another session. */
-    val showsOwnTurn: Boolean
-        get() {
-            val name = session?.takeIf { it.state.isOpen }?.session?.takeIf(String::isNotBlank)
-            return name != null && name == turn?.session
-        }
+    /** The name of the [session] the agent's surfaces show, or null without one. [turn] can be another session's. */
+    val shownSession: String? get() = session?.session?.takeIf(String::isNotBlank)
+
+    /** This read with a newer copy of its turn among [seen], or null when there is none. */
+    fun withNewerTurn(seen: List<AgentItem>): AgentSelectorRead? {
+        val known = turn ?: return null
+        val newer = seen.firstOrNull { it.rowId == known.rowId && it.version > known.version }
+        return newer?.let { AgentSelectorRead(session, it, activity, settlementRow, stamp, serial) }
+    }
 }
 
 /**
@@ -133,6 +136,15 @@ internal class AgentSessionReads {
         val key = agent.lowercase()
         if (read != null) latest = latest + (key to read)
         if (key !in attempted) attempted = attempted + key
+    }
+
+    /**
+     * Updates the turns of the last reads from [seen], turns met elsewhere. One seen to end stays ended once its row
+     * leaves the loaded rows or the page, also while the next read fails.
+     */
+    fun learn(seen: List<AgentItem>) {
+        val newer = latest.mapNotNull { (agent, read) -> read.withNewerTurn(seen)?.let { agent to it } }
+        if (newer.isNotEmpty()) latest = latest + newer
     }
 
     /** Drops the reads of [agents], lowercase keys of agents that left the chat, so a returning one starts afresh. */

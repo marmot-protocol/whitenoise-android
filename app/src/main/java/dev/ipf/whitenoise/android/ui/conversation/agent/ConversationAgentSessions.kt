@@ -18,6 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import kotlinx.coroutines.CompletableDeferred
@@ -75,6 +76,9 @@ internal class ConversationAgentSessions(
         if (new.isNotEmpty()) met = met + new
     }
 
+    /** Takes the newer copies of the read turns among [turns], such as those on an activity page. */
+    fun learn(turns: List<AgentItem>) = chatReads.learn(turns)
+
     /** Asks for a read of every agent, such as after the viewer changes a setting. */
     fun refresh() {
         requests.trySend(Unit)
@@ -95,7 +99,10 @@ internal class ConversationAgentSessions(
             launch { observeAgentSessionChanges(controller, account, group, requests, opened) }
             launch {
                 snapshotFlow { agentRowStamp(controller.agentTimeline.rows) }
-                    .collect { requests.trySend(Unit) }
+                    .collect {
+                        learn(controller.agentTimeline.rows.usableTurns())
+                        requests.trySend(Unit)
+                    }
             }
             launch {
                 var present = emptySet<String>()
@@ -189,10 +196,16 @@ internal fun rememberSeenAgents(controller: ConversationController): State<List<
     return rememberUpdatedState(seen)
 }
 
-/** Adds [found] to the chat's agents after this composition. */
+/** Adds [found] to the chat's agents after this composition, and what [turns] tell about their latest ones. */
 @Composable
-internal fun ConversationAgentSessions.See(found: Collection<String>) {
-    SideEffect { see(found) }
+internal fun ConversationAgentSessions.See(
+    found: Collection<String>,
+    turns: List<AgentItem> = emptyList(),
+) {
+    SideEffect {
+        see(found)
+        learn(turns)
+    }
 }
 
 /** One loaded agent row's identity and version, so a read can tell whether the loaded rows changed since it began. */

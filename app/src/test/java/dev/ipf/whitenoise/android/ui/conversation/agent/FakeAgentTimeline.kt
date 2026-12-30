@@ -44,6 +44,10 @@ internal class FakeAgentTimeline(
     @Volatile
     var failingOlderPages = false
 
+    /** Rows that newer messages have pushed off the activity page. */
+    @Volatile
+    var offPage = emptySet<String>()
+
     /** Agents whose every read fails. */
     val failingSenders: MutableSet<String> = ConcurrentHashMap.newKeySet()
 

@@ -237,18 +237,79 @@ class AgentComposerStopTest {
             window: List<AgentItem>,
             page: List<AgentItem>,
             current: Set<String>,
-            own: Set<String> = setOf(CODEX),
-        ) = composerStopTurns(mergeAgentTurns(window, listOf(read), current, page, own), true)
+            shown: Map<String, String> = mapOf(CODEX to checkNotNull(read.session)),
+        ) = composerStopTurns(mergeAgentTurns(window, listOf(read), current, page, shown), true)
         for (current in listOf(setOf(CODEX), emptySet())) {
             assertEquals(listOf(read), stops(listOf(read), listOf(elsewhere), current))
             assertEquals(listOf(next), stops(listOf(read), listOf(next, elsewhere), current))
             val ended = next.copy(state = AgentItemState.Done)
             assertEquals(emptyList<AgentItem>(), stops(listOf(read), listOf(ended), current))
             assertEquals(listOf(elsewhere), stops(listOf(read), listOf(ended, elsewhere), current))
-            assertEquals(listOf(elsewhere), stops(listOf(read), listOf(elsewhere), current, own = emptySet()))
+            assertEquals(listOf(elsewhere), stops(listOf(read), listOf(elsewhere), current, shown = emptyMap()))
         }
         assertEquals(listOf(read), stops(listOf(read, elsewhere), emptyList(), current = emptySet()))
         assertEquals(listOf(next), stops(listOf(read, next, elsewhere), emptyList(), current = emptySet()))
+    }
+
+    /**
+     * The last read is of an ended turn in another session than the shown one. Both start a turn since, and Stop means
+     * the shown session's, whichever is later and wherever they are known.
+     */
+    @Test
+    fun theShownSessionsNewTurnIsStoppedAlthoughTheReadIsOfAnother() {
+        val read = turn("a", CODEX, AgentItemState.Done).copy(timelineAt = 5uL, session = "other")
+        val here = turn("b", CODEX, AgentItemState.Running).copy(timelineAt = 6uL, session = "shown")
+        val elsewhere = turn("c", CODEX, AgentItemState.Running).copy(timelineAt = 7uL, session = "other")
+        val shown = mapOf(CODEX to "shown")
+        for (turns in listOf(listOf(here, elsewhere), listOf(elsewhere.copy(timelineAt = 6uL), here))) {
+            for (current in listOf(setOf(CODEX), emptySet())) {
+                val onPage = mergeAgentTurns(listOf(read), listOf(read), current, turns, shown)
+                assertEquals(listOf(here), composerStopTurns(onPage, true))
+            }
+            val loaded = mergeAgentTurns(listOf(read) + turns, listOf(read), shown = shown)
+            assertEquals(listOf(here), composerStopTurns(loaded, true))
+        }
+    }
+
+    /** A session that started and ended a turn since the last read does not hide the one another session works on. */
+    @Test
+    fun anEndedTurnDoesNotHideOneRunningInAnotherSession() {
+        val read = turn("a", CODEX, AgentItemState.Running).copy(timelineAt = 5uL)
+        val elsewhere = turn("b", CODEX, AgentItemState.Running).copy(timelineAt = 6uL, session = "other")
+        val ended = turn("c", CODEX, AgentItemState.Done).copy(timelineAt = 7uL)
+        val shown = mapOf(CODEX to checkNotNull(read.session))
+        val since = listOf(elsewhere, ended)
+        for (current in listOf(setOf(CODEX), emptySet())) {
+            val onPage = mergeAgentTurns(listOf(read), listOf(read), current, since, shown)
+            assertEquals(listOf(elsewhere), composerStopTurns(onPage, true))
+        }
+        val loaded = mergeAgentTurns(listOf(read) + since, listOf(read), shown = shown)
+        assertEquals(listOf(elsewhere), composerStopTurns(loaded, true))
+    }
+
+    /** An open turn from before the last read's stays without Stop, since its session went on without ending it. */
+    @Test
+    fun anOpenTurnFromBeforeTheReadIsNotStopped() {
+        val left = turn("a", CODEX, AgentItemState.Running).copy(timelineAt = 3uL, session = "other")
+        val read = turn("b", CODEX, AgentItemState.Done).copy(timelineAt = 5uL)
+        for (shown in listOf(emptyMap(), mapOf(CODEX to "other"))) {
+            val merged = mergeAgentTurns(listOf(left, read), listOf(read), shown = shown)
+            assertEquals(emptyList<AgentItem>(), composerStopTurns(merged, true))
+        }
+    }
+
+    /** Turns that newer messages pushed off the page are kept, unlike a deleted one or one gone from its middle. */
+    @Test
+    fun turnsPushedOffThePageAreKept() {
+        val (a, b, c) = listOf("a", "b", "c").map { turn(it, CODEX, AgentItemState.Done) }
+        val d = turn("d", CODEX, AgentItemState.Done)
+        val none = emptySet<String>()
+        assertEquals(listOf(a, b, c, d), listOf(c, d).withSeenTurns(listOf(a, b, c), none))
+        assertEquals(listOf(b, c, d), listOf(c, d).withSeenTurns(listOf(a, b, c), setOf("a")))
+        assertEquals(listOf(a, c), listOf(a, c).withSeenTurns(listOf(a, b, c), none))
+        assertEquals(listOf(a, b), emptyList<AgentItem>().withSeenTurns(listOf(a, b), none))
+        val ended = a.copy(version = 2)
+        assertEquals(listOf(ended, b), listOf(ended, b).withSeenTurns(listOf(a), none))
     }
 
     /** After an epoch change whose clock ran behind, the later epoch's turn is the agent's latest, wherever it is. */

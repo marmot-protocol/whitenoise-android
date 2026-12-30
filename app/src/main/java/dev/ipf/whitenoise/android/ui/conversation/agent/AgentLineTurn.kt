@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -27,7 +29,10 @@ internal data class AgentLineTurn(
     val item: AgentItem,
     val running: Boolean,
     val canStop: Boolean,
-    /** Whether the details name this turn by its start time, because the agent works on another one too. */
+    /**
+     * Whether the details name this turn by its start time, since the agent can work on another one that is not known
+     * here. A replaced turn that never reported its end has no words of its own.
+     */
     val showsTime: Boolean,
 )
 
@@ -43,8 +48,8 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
  * Follows the [tapped] turn, or gives null without one. The row can be outside the loaded timeline, and an agent's
  * latest read names only one of its turns, so this turn is read from MDK whenever the agent's turns change. Until that
  * read, or when it fails, the turn counts as running if its latest known copy does and no later turn of its session is
- * known; sending checks it once more. The newest copy of this turn, like the agent's other turns, can be on the
- * activity page alone, as [pageTurns], or in the agent's latest read.
+ * known; sending checks it once more. A turn seen to end stays ended, wherever its row goes. The newest copy of this
+ * turn, like the agent's other turns, can be on the activity page alone, as [pageTurns], or in the agent's latest read.
  */
 @Composable
 internal fun rememberAgentLineTurn(
@@ -71,18 +76,19 @@ internal fun rememberAgentLineTurn(
     }
     val pageCopy = pageTurns.firstOrNull { it.rowId == tapped.rowId }
     val latestCopy = latest?.turn?.takeIf { it.rowId == tapped.rowId }
-    val item = listOfNotNull(read.item, row?.item, pageCopy, latestCopy, tapped).maxBy { it.version }
+    val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
+    val item = listOfNotNull(read.item, row?.item, pageCopy, latestCopy, seen.value).maxBy { it.version }
+    if (item.version > seen.value.version) SideEffect { seen.value = item }
     val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
     val onPage = pageTurns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
     val known = loaded.withRowsOf(onPage).withRowsOf(listOfNotNull(latest?.turn))
     val replaced = known.withRowsOf(listOf(item)).lastAfter(item) { it.session == item.session } != null
     val running = read.running && item.state.isOpen && !replaced && row?.source?.usable != false
-    val worksOnAnother = known.openTurns().any { it.rowId != item.rowId }
     return AgentLineTurn(
         item = item,
         running = running,
         canStop = canSend && running && controller.allowedAgents(listOf(agent)).isNotEmpty(),
-        showsTime = worksOnAnother && (running || !item.state.isOpen),
+        showsTime = running || !item.state.isOpen,
     )
 }
 
@@ -110,12 +116,6 @@ private fun AgentLineTurn.withTime(words: String): String {
     val time = IdentityFormatter.clockTime(item.timelineAt, force24Hour = currentDateTimeDisplay().use24Hour)
     return listOf(words, time).filter(String::isNotEmpty).joinToString(" · ")
 }
-
-/** Each session's newest turn, if it is open. An older one there was replaced without saying it ended. */
-private fun List<AgentItem>.openTurns(): List<AgentItem> =
-    asReversed()
-        .distinctBy { it.session }
-        .filter { it.state.isOpen }
 
 /** One turn as MDK holds it; [item] is null once its row is gone or a newer turn replaced it in its session. */
 private class AgentTurnRead(
