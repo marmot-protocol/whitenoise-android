@@ -1,11 +1,16 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.MyAgents
 import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.collectTrustedContactIndex
 import dev.ipf.whitenoise.android.state.myAgentsStore
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentTranscriptHarness
 import kotlinx.coroutines.CompletableDeferred
@@ -15,6 +20,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -118,6 +125,30 @@ class MyAgentMarkAccountTest {
         composeRule.waitForIdle()
         assertTrue(stored().isEmpty())
         assertTrue(state.myAgentsStore.marked(REPLACEMENT).isEmpty())
+    }
+
+    /** A chat that opens before its account is active has that account's badges, and marks nothing until then. */
+    @Test
+    fun aChatOfAnotherAccountHasItsOwnMarks() {
+        var open by mutableStateOf(ACCOUNT)
+        var badges = MyAgents.None
+        var marks: MyAgentMarks? = null
+        state.myAgentsStore.setMine(checkNotNull(state.settingOwner()), AGENT, mine = true)
+        composeRule.setContent {
+            CompositionLocalProvider(*peopleRelationshipsFor(state)) {
+                CompositionLocalProvider(*conversationAgentMarks(state, open)) {
+                    badges = LocalMyAgents.current
+                    marks = LocalMyAgentMarks.current
+                }
+            }
+        }
+        composeRule.waitUntil(WAIT_MS) { badges.contains(AGENT) }
+        assertNotNull(marks)
+
+        composeRule.runOnIdle { open = "another" }
+        composeRule.waitForIdle()
+        assertFalse("The badge belongs to the active account", badges.contains(AGENT))
+        assertNull("So would a change", marks)
     }
 
     /** Publishes an account list in which the label belongs to another public key, and lets the screen hear of it. */

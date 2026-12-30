@@ -184,6 +184,40 @@ class ShellAgentPageChatContractTest {
         }
     }
 
+    /** Such a chat also goes back to the chat list when it fills a wide window, not to the agent's page. */
+    @Test
+    fun aChatOfTheChatListThatFillsAWideWindowReturnsToThatList() {
+        val openChat = { fixture: ReturnFixture, holder: MainShellStateHolder -> shell.openTarget(fixture, holder) }
+        withAgentPage(EXPANDED_WIDTH, before = openChat) { chatRow, holder ->
+            composeRule.runOnIdle { holder.paneStops.chosen = ChatPaneStop.ConversationOnly }
+            shell.settle()
+
+            Espresso.pressBack()
+            shell.awaitCondition { holder.selectedChat.value == null }
+            shell.settle()
+            assertFalse("the agent's page did not open the chat", composed(chatRow))
+            assertTrue(composed(hasTestTag("chats.list")))
+        }
+    }
+
+    /** Opened from another page of Settings, a chat is no step after the agent's page that opened it before. */
+    @Test
+    fun aChatOpenedFromAnotherPageForgetsTheAgent() {
+        withAgentPage(EXPANDED_WIDTH) { chatRow, holder ->
+            composeRule.onNode(chatRow).performClick()
+            awaitConversation(holder)
+            composeRule.runOnIdle {
+                holder.dispatchShellNav(settingsStackChange(listOf(ShellRoute.Settings(null, null))))
+                val chat = checkNotNull(holder.selectedChat.value)
+                holder.dispatchShellNav(holder.settingsConversationEvent(chat))
+            }
+            awaitConversation(holder)
+            shell.awaitCondition { !composed(chatRow) }
+            openAgentPage(chatRow, holder)
+            backLeavesTheAgentsPageAndKeepsTheChat(chatRow, holder)
+        }
+    }
+
     /** On a phone, a search in such a chat that goes on in all chats shows its results. */
     @Test
     fun onAPhoneASearchInOtherChatsShowsItsResults() = searchesOtherChats(COMPACT_WIDTH)
@@ -267,13 +301,21 @@ class ShellAgentPageChatContractTest {
         fixture: ReturnFixture,
         holder: MainShellStateHolder,
     ): SemanticsMatcher {
+        val chatRow = hasTestTag("agent_details.chat.${fixture.target.groupIdHex}")
+        openAgentPage(chatRow, holder)
+        return chatRow
+    }
+
+    /** Opens AI agents and taps the agent there, whose page shows [chatRow]. */
+    private fun openAgentPage(
+        chatRow: SemanticsMatcher,
+        holder: MainShellStateHolder,
+    ) {
         composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, SettingsDetail.AiAgents) }
         shell.awaitCondition { composed(hasTestTag(AGENT_ROW)) }
         composeRule.onNode(hasTestTag(AGENT_ROW)).performClick()
-        val chatRow = hasTestTag("agent_details.chat.${fixture.target.groupIdHex}")
         shell.awaitCondition { composed(chatRow) }
         shell.settle()
-        return chatRow
     }
 
     /** The shell with the known agents of [fixture]'s account. */

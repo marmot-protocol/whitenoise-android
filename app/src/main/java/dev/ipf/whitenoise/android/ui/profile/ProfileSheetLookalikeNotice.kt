@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.activeDirectMessagePeers
 import dev.ipf.whitenoise.android.state.isAcceptedDirectMessage
+import dev.ipf.whitenoise.android.state.isDmPeerKnownBlocked
 import dev.ipf.whitenoise.android.state.normalizedLowerHex
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorCard
@@ -97,7 +98,8 @@ internal fun ProfileSheetStatusBanners(
 
 /**
  * Whether the user accepted a direct chat with [peer] that the chat list has not loaded. The warning's own trust only
- * covers the loaded ones, and it stays until the complete list says otherwise.
+ * covers the loaded ones, and it stays until the complete list says otherwise. A block list that cannot be read takes
+ * no trust away, the same as for the agents in Settings.
  */
 @Composable
 private fun hasAcceptedChatBeyondWindow(
@@ -110,7 +112,7 @@ private fun hasAcceptedChatBeyondWindow(
     val groups = accountWide.current()
     val rosters = appState.profileGroupPickerRevision
     val blocks = appState.runtimeMirrors.blocks.revision
-    // Until its members are read, a direct chat may not name its peer, or is withheld while somebody is blocked.
+    // Until its members are read, a direct chat may not name its peer.
     val unread =
         remember(groups, rosters, person) {
             groups.snapshot
@@ -123,6 +125,7 @@ private fun hasAcceptedChatBeyondWindow(
         if (unread.isNotEmpty()) accountWide.readMembersLocally(unread)
     }
     return remember(groups, rosters, blocks, person) {
-        person in activeDirectMessagePeers(groups.items().orEmpty(), emptySet())
+        val chats = groups.snapshot?.items { appState.isDmPeerKnownBlocked(it, appState.activeAccountRef) }
+        person in activeDirectMessagePeers(chats.orEmpty(), emptySet())
     }
 }

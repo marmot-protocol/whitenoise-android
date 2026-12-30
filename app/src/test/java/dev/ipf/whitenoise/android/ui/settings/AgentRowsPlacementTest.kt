@@ -86,6 +86,32 @@ class AgentRowsPlacementTest {
     /** Back from an agent, that agent is at the top again even when another one is listed before it by then. */
     @Test
     fun theAgentLeftAtTheTopIsFoundAgainInAChangedList() {
+        val list = returnTo(place = 6, listOf(MANY.takeLast(2), MANY.takeLast(5), listOf(NEWCOMER) + MANY))
+        composeRule.onNodeWithText("Agent 5\n\n\n").assertIsDisplayed()
+        assertEquals(7 to 0, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
+    }
+
+    /** Back from the page of a setup row, that row is at the top again, whether there are more or fewer agents. */
+    @Test
+    fun theSetupRowLeftAtTheTopIsFoundAgainInAChangedList() {
+        val list = returnTo(place = 12, listOf(MANY.takeLast(2), listOf(NEWCOMER) + MANY))
+        composeRule.onNodeWithText("Setup 2\n\n\n").assertIsDisplayed()
+        assertEquals(13 to 0, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
+    }
+
+    /** The same when all agents are gone by then. */
+    @Test
+    fun theSetupRowLeftAtTheTopIsFoundAgainWithoutAgents() {
+        val list = returnTo(place = 12, emptyList())
+        composeRule.onNodeWithText("Setup 2\n\n\n").assertIsDisplayed()
+        assertEquals(2 to 0, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
+    }
+
+    /** Leaves the list of [MANY] at [place]. It comes back with no agents and then with each of [steps]. */
+    private fun returnTo(
+        place: Int,
+        steps: List<List<AgentDirectoryEntry>>,
+    ): LazyListState {
         var list = LazyListState()
         var shown by mutableStateOf(true)
         agents = numbered(MANY)
@@ -94,25 +120,23 @@ class AgentRowsPlacementTest {
             if (shown) {
                 saved.SaveableStateProvider("agents") {
                     list = rememberLazyListState()
-                    AgentsFirstList(agents, list) { items(3) { Text("Setup $it\n\n\n") } }
+                    AgentsFirstList(agents, list) { items(20) { Text("Setup $it\n\n\n") } }
                 }
             }
         }
-        composeRule.onNodeWithTag("settings.list").performScrollToIndex(6)
-        composeRule.onNodeWithText("Agent 5\n\n\n").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings.list").performScrollToIndex(place)
+        composeRule.runOnIdle { assertEquals(place, list.firstVisibleItemIndex) }
 
         shown = false
         composeRule.waitForIdle()
-        // It comes back with none of the agents, then with some of them, then with a new one above the others.
         agents = AgentRows()
         shown = true
         composeRule.waitForIdle()
-        listOf(MANY.takeLast(2), MANY.takeLast(5), listOf(NEWCOMER) + MANY).forEach {
+        steps.forEach {
             agents = numbered(it)
             composeRule.waitForIdle()
         }
-        composeRule.onNodeWithText("Agent 5\n\n\n").assertIsDisplayed()
-        assertEquals(7 to 0, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
+        return list
     }
 
     /** A search result stays in view when agents are added above it. */

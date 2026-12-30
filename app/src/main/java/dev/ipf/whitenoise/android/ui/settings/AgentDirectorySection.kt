@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -65,13 +66,18 @@ internal fun rememberAgentsSection(
     }
 }
 
-/** What the reads say about [agent]; they start with its row and stop when it leaves the screen. */
+/**
+ * What the reads say about [agent]. They start with its row and stop when it leaves the screen. What they said about
+ * other chats than it has now does not count.
+ */
 @Composable
 private fun agentSummary(
     reads: AgentReads?,
     agent: AgentDirectoryEntry,
 ): AgentSummary {
-    var summary by remember(reads, agent.accountIdHex) { mutableStateOf(AgentSummary.Unknown) }
+    // A set, because a new message only changes the order of the chats.
+    val chats = agent.chatIds.toSet()
+    var summary by remember(reads, agent.accountIdHex, chats, agent.complete) { mutableStateOf(AgentSummary.Unknown) }
     RepeatedAgentRead(listOf(reads, agent.accountIdHex, agent.chatIds, agent.complete)) {
         if (reads != null) summary = reads.summary(agent)
     }
@@ -198,9 +204,10 @@ internal fun AgentsFirstList(
 /**
  * Agents are worked out after the first frame. The list keeps its first row in place when rows are added before it,
  * which hides them, so it goes to where it opened: the top, or the saved place after a return or a rotation. The saved
- * place is the agent row at the top then, or the same position while that row is not among [rows]. The first agents can
- * be only some of them, so a saved place is taken again whenever [rows] changes. A list that the user moved or that
- * opened at a search result stays where it is.
+ * place is the agent row at the top then, or the same position while that row is not among [rows]. A row below the
+ * agents is found again however many of them there are by then. The first agents can be only some of them, so a saved
+ * place is taken again whenever [rows] changes. A list that the user moved or that opened at a search result stays
+ * where it is.
  */
 @Composable
 private fun RevealAgents(
@@ -211,18 +218,25 @@ private fun RevealAgents(
     val opened = remember(list) { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
     var moved by remember(list) { mutableStateOf(false) }
     // A restored row stays the saved one until the user moves, because it may not be back yet.
-    val saver = ListRow.saver { restored -> if (moved || restored.key == null) list.topRow() else restored }
+    val current by rememberUpdatedState(rows)
+    val saver = ListRow.saver { restored -> if (moved || restored.key == null) list.topRow(current) else restored }
     val left = rememberSaveable(saver = saver) { ListRow() }
     LaunchedEffect(list) {
         snapshotFlow { list.isScrollInProgress }.first { it }
         moved = true
     }
     val row = rows.indexOf(left.key)
-    val place = if (row >= 0) row to left.offset else opened
+    val place =
+        when {
+            row >= 0 -> row to left.offset
+            left.below != null -> rows.size + left.below to left.offset
+            else -> opened
+        }
     // The top stays in place once agents are there.
     val shown: Any = if (place == 0 to 0) rows.isNotEmpty() else rows
     DisposableEffect(shown) {
-        if (rows.isNotEmpty() && !openedAtResult && !moved) list.requestScrollToItem(place.first, place.second)
+        val known = rows.isNotEmpty() || left.below != null
+        if (known && !openedAtResult && !moved) list.requestScrollToItem(place.first, place.second)
         onDispose {}
     }
 }

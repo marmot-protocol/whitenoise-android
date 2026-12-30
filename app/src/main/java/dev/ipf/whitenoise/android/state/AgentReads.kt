@@ -104,12 +104,14 @@ internal class AgentReads(
     /**
      * Whether [agent] last said that it is offline, in whichever direct chat it said so. It is false as long as nothing
      * says so and while one of those chats is unread or may not be known yet, because that one can hold a newer report.
+     * With more than [MAX_CHATS_PER_AGENT] chats it is false too, because [readOffline] no longer reads them then.
      * A report is judged when it is read. Later the agent may have sent another one, so its age says nothing then.
      */
     fun isOffline(agent: AgentDirectoryEntry): Boolean {
         val chats = agent.reportChats()
         val newest = chats.mapNotNull { reports[it] }.maxByOrNull { it.updatedAt }
-        return agent.complete && chats.all(reports::containsKey) && newest?.offline == true
+        val current = chats.size <= MAX_CHATS_PER_AGENT && chats.all(reports::containsKey)
+        return agent.complete && current && newest?.offline == true
     }
 
     /** Reads the standing in one chat once. */
@@ -204,9 +206,9 @@ internal class TimelineAgentReadSource(
 
     /**
      * The notice is edited where it first stood, so it is searched by its text instead of paged back to. The search
-     * also finds longer messages with that word, so without a notice it goes on through at most [AGENT_CHECK_PAGES].
-     * The state is only known once the searches for both words are done, because the other may hold a newer notice, so
-     * a search that is left unfinished fails like any other read.
+     * also finds longer messages with that word. An agent can have several notices, and any of them may be the one it
+     * edited last, so the state is only known once the searches for both words are done. A search that is not done
+     * after [AGENT_CHECK_PAGES] fails like any other read.
      */
     override suspend fun liveness(
         agentIdHex: String,
@@ -222,12 +224,12 @@ internal class TimelineAgentReadSource(
                         .copy(sender = agentIdHex)
                 val page =
                     messageSearchNativeGate.read { appState.marmotIo { timelineMessages(accountRef, query) } }
-                val report = AgentLiveness.newest(page.messages)?.also(reports::add)
-                val oldest = page.messages.firstOrNull()?.takeIf { report == null && page.hasMoreBefore }
+                AgentLiveness.newest(page.messages)?.let(reports::add)
+                val oldest = page.messages.firstOrNull()?.takeIf { page.hasMoreBefore }
                 if (oldest == null) open -= text else open[text] = oldest
             }
         }
-        check(open.isEmpty()) { "A newer status notice may be further back" }
+        check(open.isEmpty()) { "A notice that was edited later may be further back" }
         return reports.maxByOrNull { it.updatedAt }
     }
 

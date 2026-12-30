@@ -7,13 +7,17 @@ package dev.ipf.whitenoise.android.state
  */
 internal fun ChatsController.agentDirectoryChats(accountWide: AccountWideForwardTargets?): List<ChatListItem> {
     val accountId = projectionAccountIdHex()
-    val loaded = currentProjectedItems().filter { isEligibleForwardTarget(it, accountId, isDmPeerKnownBlocked(it)) }
-    return mergeForwardTargets(sortChatListItems(loaded), accountWide?.items(dmPeerBlocked = ::isDmPeerKnownBlocked))
+    val blocked = { chat: ChatListItem -> appState.isDmPeerKnownBlocked(chat, boundAccountRef) }
+    val loaded = currentProjectedItems().filter { isEligibleForwardTarget(it, accountId, blocked(it)) }
+    return mergeForwardTargets(sortChatListItems(loaded), accountWide?.items(dmPeerBlocked = blocked))
 }
 
-/** Whether [item] is a direct chat with someone the bound account is known to block. */
-private fun ChatsController.isDmPeerKnownBlocked(item: ChatListItem): Boolean {
-    val blocks = appState.runtimeMirrors.blocks
-    val peer = item.otherMemberAccount?.takeIf { item.isDm() && blocks.accountRef == boundAccountRef }
+/** Whether [item] is a direct chat with someone [accountRef] is known to block. */
+internal fun WhiteNoiseAppState.isDmPeerKnownBlocked(
+    item: ChatListItem,
+    accountRef: String?,
+): Boolean {
+    val blocks = runtimeMirrors.blocks
+    val peer = item.otherMemberAccount?.takeIf { item.isDm() && blocks.accountRef == accountRef }
     return peer != null && blocks.isBlocked(peer)
 }

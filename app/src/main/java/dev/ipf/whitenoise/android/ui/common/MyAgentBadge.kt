@@ -38,7 +38,10 @@ import kotlinx.coroutines.withContext
 
 internal const val MY_AGENT_BADGE_TEST_TAG = "my-agent-badge"
 
-/** The agents the active account's user marked as their own. Only what is drawn may depend on it. */
+/**
+ * The agents the user marked as their own: those of the active account, or in an open conversation those of
+ * [its account][conversationAgentMarks]. Only what is drawn may depend on it.
+ */
 internal val LocalMyAgents = compositionLocalOf { MyAgents.None }
 
 /** Whether the user marked [accountId] as their own agent. */
@@ -56,11 +59,18 @@ internal fun agentBadgeDescription(accountId: String?): String =
         if (isMyAgent(accountId)) R.string.my_agent_badge_description else R.string.agent_account_badge_description,
     )
 
-/** Follows the active account's marks. They are read off the main thread and change as soon as the user marks one. */
+/**
+ * Follows the marks of [accountRef]. They are read off the main thread and change as soon as the user marks one.
+ * [known] is what they are taken for until the first read.
+ */
 @Composable
-internal fun rememberMyAgents(appState: WhiteNoiseAppState): MyAgents {
-    val owner = appState.settingOwner()
-    var snapshot by remember(owner) { mutableStateOf(MyAgents.None) }
+internal fun rememberMyAgents(
+    appState: WhiteNoiseAppState,
+    accountRef: String? = appState.activeAccountRef,
+    known: MyAgents = MyAgents.None,
+): MyAgents {
+    val owner = appState.settingOwner(accountRef)
+    var snapshot by remember(owner) { mutableStateOf(known) }
     LaunchedEffect(owner, appState) {
         val store = withContext(Dispatchers.IO) { appState.myAgentsStore }
         store.revision.collect {

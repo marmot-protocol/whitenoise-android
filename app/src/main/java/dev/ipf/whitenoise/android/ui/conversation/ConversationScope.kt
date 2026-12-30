@@ -12,12 +12,13 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
+import dev.ipf.whitenoise.android.ui.common.conversationAgentMarks
 
 /**
  * What an open conversation gives everything drawn inside it, including the group details and modals it opens: the
- * slot its own banners render in, MDK's history-import state for [groupIdHex] of [accountRef], and the permission its
- * pictures ask before a download that had to wait. [extra] carries whatever else the caller provides to the same
- * subtree.
+ * slot its own banners render in, MDK's history-import state for [groupIdHex] of [accountRef], the agents marked in
+ * that account, and the permission its pictures ask before a download that had to wait. [extra] carries whatever else
+ * the caller provides to the same subtree.
  */
 @Composable
 internal fun ConversationScope(
@@ -36,6 +37,7 @@ internal fun ConversationScope(
         LocalTopNoticeScope provides ConversationNoticeDestination(accountRef, groupIdHex),
         LocalPicturePermission provides pictures,
         LocalChatHistoryImport provides rememberChatHistoryImport(appState, accountRef, groupIdHex),
+        *conversationAgentMarks(appState, accountRef),
         *extra,
         content = content,
     )

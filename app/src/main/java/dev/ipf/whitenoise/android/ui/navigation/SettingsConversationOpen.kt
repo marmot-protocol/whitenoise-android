@@ -17,16 +17,19 @@ internal fun MainShellStateHolder.settingsConversationEvent(item: ChatListItem):
         val open = ConversationOpenContext(openedFromAgent = agentPage.arg)
         ShellNavEvent.OpenConversation(conversationRoute(item, open))
     } else {
-        ShellNavEvent.JumpToConversation(conversationRoute(item, selectedChatOpenContext.value))
+        // The chat open so far may come from an agent's page. This one does not.
+        val open = selectedChatOpenContext.value.copy(openedFromAgent = null)
+        ShellNavEvent.JumpToConversation(conversationRoute(item, open))
     }
 }
 
 /**
  * Where Back leads from the open conversation. In a window where the chat fills the screen it leads to the chat list,
- * except from the chats of an agent's page: that page is what the reader left, however wide the window is.
+ * except from a chat that the agent's page in front opened: that page is what the reader left, however wide the window
+ * is.
  */
 internal fun MainShellStateHolder.conversationCloseEvent(panes: ChatPanes): ShellNavEvent =
-    if (agentPageInFront != null) ShellNavEvent.CloseConversation else panes.closeEvent
+    if (agentPageOpenedChat) ShellNavEvent.CloseConversation else panes.closeEvent
 
 /**
  * Whether system Back closes the open conversation. Beside the chat list, or beside Settings opened from there, it acts

@@ -151,6 +151,18 @@ class AgentReadsTest {
             assertFalse(reads.readOffline(five))
         }
 
+    /** Reports that were read while the agent had fewer chats are no longer read, so they do not count either. */
+    @Test
+    fun earlierReportsBeyondTheLimitLeaveNoClaim() =
+        runTest {
+            val stopped = AgentLiveness(true, 100, 900)
+            val five = (0..AgentReads.MAX_CHATS_PER_AGENT).map { "$it" to 2 }.toTypedArray()
+            val reads = AgentReads(FakeSource(reports = five.associate { it.first to stopped })) { 200 }
+            assertTrue(reads.readOffline(agent(*five.drop(1).toTypedArray())))
+            assertTrue(reads.readOffline(agent(*five.dropLast(1).toTypedArray())))
+            assertFalse("no read would find that it runs again", reads.isOffline(agent(*five)))
+        }
+
     /** Reading stops at the first chat where the user may ask. */
     @Test
     fun theFirstChatWhereTheUserMayAskAnswersTheSummary() =

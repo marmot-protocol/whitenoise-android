@@ -144,6 +144,12 @@ class AgentDirectorySourceTest {
         val events = state.runtimeMirrors.groupSync.events
         runBlocking { state.startGroupSyncEvents(timeline.eventRuntime()) }
         try {
+            // The start of the events is a reason to look again, which must not be what finds the item.
+            composeRule.waitUntil(WAIT_MS) {
+                composeRule.waitForIdle()
+                probes().size >= 2
+            }
+            settle()
             timeline.put(AgentHistoryRows().session("late", at = 100).copy(groupIdHex = "da".repeat(32)), index = 0)
             awaitRow(AGENT)
         } finally {
@@ -532,6 +538,22 @@ class AgentDirectorySourceTest {
         composeRule.waitUntil(WAIT_MS) { shows(OFFLINE) }
     }
 
+    /** Another chat with the agent may hold a newer report, so the row makes no claim until that chat is read. */
+    @Test
+    fun anotherDirectChatTakesOfflineBackBeforeItIsRead() {
+        completeList = listOf(LOADED_DIRECT_CHAT)
+        openStoppedAgent { AgentList() }
+        composeRule.waitUntil(WAIT_MS) { shows(OFFLINE) }
+
+        val answer = CountDownLatch(1)
+        timeline.heldSenders[AGENT] = answer
+        composeRule.runOnIdle { controller.applyChatListRow(listedRow(DIRECT_CHAT).row) }
+        composeRule.waitUntil(WAIT_MS) { !shows(OFFLINE) }
+        answer.countDown()
+        awaitReportOf(DIRECT_CHAT)
+        assertFalse("the newer report counts", shows(OFFLINE))
+    }
+
     /** An open list notices that a stopped agent was started again. */
     @Test
     fun anAgentThatRunsAgainIsNoLongerOfflineInTheList() = anAgentThatRunsAgainIsNoLongerOffline { AgentList() }
@@ -601,11 +623,29 @@ class AgentDirectorySourceTest {
         assertEquals(0, warnings())
     }
 
+    /** An unreadable block list takes no trust away in the profile either, as the agent is listed all the same. */
+    @Test
+    fun anAgentWithAnOlderDirectChatIsNotWarnedAboutInItsProfileWithoutABlockList() {
+        var person by mutableStateOf(COPY)
+        openNamesakes(blocksReadable = false) {
+            ProfileSheet(state, person, onOpenGroup = { _, _ -> }, onStartGroup = {}, onDismiss = {})
+        }
+        composeRule.waitUntil(WAIT_MS) { !state.runtimeMirrors.blocks.available && warnings() == 1 }
+
+        composeRule.runOnIdle { person = AGENT }
+        composeRule.waitUntil(WAIT_MS) { warnings() == 0 }
+        settle()
+        assertEquals(0, warnings())
+    }
+
     /**
      * Shows [content] for three agents with one name. The user marked [PERSON]; [COPY] is only in a group with it, and
      * [AGENT] only in a direct chat that the complete list holds.
      */
-    private fun openNamesakes(content: @Composable () -> Unit) {
+    private fun openNamesakes(
+        blocksReadable: Boolean = true,
+        content: @Composable () -> Unit,
+    ) {
         val group = "c8".repeat(32)
         rosters[DIRECT_CHAT] = roster(AGENT)
         completeList = listOf(group, DIRECT_CHAT)
@@ -613,6 +653,7 @@ class AgentDirectorySourceTest {
             group to listOf(PERSON, COPY),
             older = DIRECT_CHAT,
             setUp = {
+                if (!blocksReadable) runtimeMirrors.blocks.bind(ACCOUNT) { error("read failed") }
                 val all = AGENTS + COPY
                 knownAgentAccountsStore.rememberAll(ACCOUNT, all)
                 all.forEach {

@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.NPUB_PREFIX
+import dev.ipf.whitenoise.android.state.MyAgents
 import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -54,6 +56,23 @@ internal val LocalMyAgentMarks = compositionLocalOf<MyAgentMarks?> { null }
 internal fun rememberMyAgentMarks(appState: WhiteNoiseAppState): MyAgentMarks? {
     val owner = appState.settingOwner()
     return remember(appState, owner) { owner?.let { AccountMyAgentMarks(appState, it) } }
+}
+
+/**
+ * The marks inside an open conversation of [accountRef]. A notification can open it before its account is active, and
+ * until then the badges of the account being left must not show in it, nor can an agent be marked.
+ */
+@Composable
+internal fun conversationAgentMarks(
+    appState: WhiteNoiseAppState,
+    accountRef: String,
+): Array<ProvidedValue<*>> {
+    val active = appState.settingOwner(accountRef) == appState.settingOwner()
+    val known = if (active) LocalMyAgents.current else MyAgents.None
+    return arrayOf(
+        LocalMyAgents provides rememberMyAgents(appState, accountRef, known),
+        LocalMyAgentMarks provides LocalMyAgentMarks.current.takeIf { active },
+    )
 }
 
 private class AccountMyAgentMarks(

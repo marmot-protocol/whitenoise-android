@@ -75,6 +75,17 @@ class TimelineAgentReadSourceTest {
         assertEquals(AgentLiveness(stopped = false, updatedAt = 200, heartbeatSecs = 900), liveness())
     }
 
+    /** The last report counts wherever its notice stands, also behind another one with the same word. */
+    @Test
+    fun aNoticeEditedLaterCountsBehindOneWithTheSameWord() {
+        val edited = rows.notice("running", at = 300).copy(timelineAt = 50uL)
+        val others =
+            listOf(rows.notice("running", at = 100), rows.notice("stopped", at = 200))
+                .map { it.copy(timelineAt = 5_000uL) }
+        timeline.records = listOf(edited) + saying("Still running", count = 250) + others
+        assertEquals(AgentLiveness(stopped = false, updatedAt = 300, heartbeatSecs = 900), liveness())
+    }
+
     /** While a newer notice may still be further back, the older one is not taken for the current state. */
     @Test
     fun anUnfinishedSearchLeavesTheStateUnknown() {
