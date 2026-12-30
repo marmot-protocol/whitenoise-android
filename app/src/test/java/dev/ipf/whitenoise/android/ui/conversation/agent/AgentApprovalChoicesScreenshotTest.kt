@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
@@ -23,6 +26,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.state.AppFontScale
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
@@ -73,7 +77,19 @@ class AgentApprovalChoicesScreenshotTest : ShotsComposeV2Test() {
     @Test
     @Config(qualifiers = "en-rUS-w900dp-h800dp-xhdpi")
     fun threeShortChoicesOnAWideCardStackWithALargeSystemFont() {
-        show(name = null, SHORT, width = 840.dp, systemFontScale = 2f)
+        show(name = null, SHORT, width = 840.dp) { 2f }
+        assertStacked(SHORT)
+    }
+
+    /** The app's largest font size is not enough alone, but is together with a larger system font. */
+    @Test
+    @Config(qualifiers = "en-rUS-w900dp-h800dp-xhdpi")
+    fun threeShortChoicesOnAWideCardStackWithBothFontSizesLarge() {
+        var system by mutableFloatStateOf(1f)
+        show(name = null, SHORT, width = 840.dp, appFontScale = AppFontScale.ExtraLarge.factor) { system }
+        assertEquals("one row", 1, SHORT.map { boundsOf(it).top }.toSet().size)
+        system = 1.2f
+        composeRule.waitForIdle()
         assertStacked(SHORT)
     }
 
@@ -114,16 +130,17 @@ class AgentApprovalChoicesScreenshotTest : ShotsComposeV2Test() {
         amoled: Boolean = false,
         rtlLarge: Boolean = false,
         width: Dp = 360.dp,
-        systemFontScale: Float = 1f,
+        appFontScale: Float = if (rtlLarge) 2f else 1f,
+        systemFontScale: () -> Float = { 1f },
     ) {
         composeRule.setContent {
             ShotsTheme(
                 darkTheme = amoled,
                 amoled = amoled,
-                fontScale = if (rtlLarge) 2f else 1f,
+                fontScale = appFontScale,
                 rtl = rtlLarge,
             ) {
-                val density = Density(LocalDensity.current.density, systemFontScale)
+                val density = Density(LocalDensity.current.density, systemFontScale())
                 CompositionLocalProvider(LocalDensity provides density) {
                     Surface {
                         Box(Modifier.width(width).padding(12.dp).testTag(TAG)) {

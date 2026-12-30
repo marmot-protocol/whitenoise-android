@@ -432,6 +432,8 @@ private fun AgentSelectorSingleAgentBody(
                     enabled = setting.enabled,
                     onClick = { onSetting(setting.setting) },
                     modifier = Modifier.keepingOpeningHeight(setting.setting.id),
+                    // An agent can report a longer model while the menu is open.
+                    valueLines = if (setting.setting.id == AGENT_MODEL_SETTING_ID) AGENT_VALUE_MAX_LINES else 1,
                 )
             }
         }

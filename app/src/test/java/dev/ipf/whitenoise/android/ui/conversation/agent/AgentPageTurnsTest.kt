@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -281,6 +282,40 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         settle()
         assertEquals(0, stops(codex))
         assertEquals(listOf(claudeTurn.messageIdHex), working.map { it.rowId })
+
+        closeDetailsAndOpenMenu()
+        menuStop(claude.sender).assertExists()
+        menuStop(codex.sender).assertDoesNotExist()
+    }
+
+    /**
+     * An ended turn of the same moment is loaded in the chat, and the running one is on the page alone. The ended one's
+     * row ID sorts later, but MDK has the running one last, so the agent menu still stops it.
+     */
+    @Test
+    fun anEndedTurnOfTheSameMomentHidesNoRunningOneInTheMenu() {
+        openDetails(codex.sender)
+        val ended = codex.turn("x9", "x", 4).finished()
+        composeRule.runOnIdle { loadUpTo(ended, later = codexTurn) }
+        await {
+            activity.sessions
+                ?.read(codex.sender)
+                ?.checked
+                ?.containsKey(ended.messageIdHex) == true
+        }
+        settle()
+        assertEquals(1, stops(codex))
+
+        closeDetailsAndOpenMenu()
+        menuStop(codex.sender).performClick()
+        assertStopped(codexTurn)
+    }
+
+    private fun closeDetailsAndOpenMenu() {
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        await { stops(claude) == 1 }
     }
 
     /** Opens a chat where Claude has an older second session, and gives a later turn of that one, not yet sent. */

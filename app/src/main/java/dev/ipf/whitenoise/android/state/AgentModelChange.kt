@@ -11,7 +11,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
-import dev.ipf.whitenoise.android.core.agent.exactAgentModelId
+import dev.ipf.whitenoise.android.core.agent.exactAgentModelIds
 import org.json.JSONObject
 
 internal enum class AgentModelChangeStatus {
@@ -90,7 +90,7 @@ internal fun AgentModelChange.namesBeside(current: AgentModelSession?): Pair<Str
     return if (model == null || agentModelMatches(value, model) || !looksAlike) {
         displayValue to label
     } else {
-        exactAgentModelId(value) to exactAgentModelId(model)
+        exactAgentModelIds(value, model)
     }
 }
 

@@ -147,6 +147,20 @@ abstract class AgentStopRoutesCase {
         pageUpdates.trySend(true)
     }
 
+    /**
+     * Puts [earlier] right before [later] in the history. The chat's loaded messages end with it and the open activity
+     * page starts with [later], so no list has both.
+     */
+    internal fun loadUpTo(
+        earlier: TimelineMessageRecordFfi,
+        later: TimelineMessageRecordFfi,
+    ) {
+        val (before, after) = native.records.partition { native.records.indexOf(it) < native.records.indexOf(later) }
+        native.records = before + earlier + after
+        pushOffPage(earlier)
+        load(before + earlier)
+    }
+
     /** Pushes [row] and all before it off the open activity page, as newer messages do. They stay in the history. */
     internal fun pushOffPage(row: TimelineMessageRecordFfi) {
         val ids = native.records.map { it.messageIdHex }

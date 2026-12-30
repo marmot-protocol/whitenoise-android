@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -302,6 +303,63 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         settle()
         assertEquals(0, stops(claude))
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    /**
+     * An ended turn of the same moment is loaded in the chat, and the running one is on the page alone. The ended one's
+     * row ID sorts later, but MDK has the running one last, so it keeps its Stop.
+     */
+    @Test
+    fun anEndedTurnOfTheSameMomentHidesNoRunningOne() {
+        open()
+        tap(older)
+        val ended = claude.turn("c9", "c", at = 60).finished()
+        composeRule.runOnIdle { loadUpTo(ended, later = older) }
+        await {
+            activity.sessions
+                ?.read(claude.sender)
+                ?.checked
+                ?.containsKey(ended.messageIdHex) == true
+        }
+        settle()
+        composeRule.onNodeWithText(status("Working", older)).assertExists()
+        detailsStop(claude).performClick()
+        assertStopped(older)
+    }
+
+    /** Codex cannot be read, so the details keep loading. They show the tapped agent alone, also once its turn ends. */
+    @Test
+    fun whileTheyLoadTheDetailsShowTheTappedAgentAlone() {
+        native.records += codexTurn
+        native.failingSenders += codex.sender
+        open()
+        await { working.any { it.agentPubkeyHex == codex.sender } }
+        tap(older)
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
+        assertEquals(0, stops(codex))
+
+        val ended = claude.turn("c1", "c", at = 60, version = 2).finished()
+        composeRule.runOnIdle { show(native.records.map { if (it == older) ended else it }) }
+        await { stops(claude) == 0 }
+        settle()
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
+        composeRule.onNodeWithText(status("Finished", older)).assertExists()
+        assertEquals(0, stops(codex))
+        assertEquals(0, stops(claude))
+    }
+
+    /** While a turn's first event is missing the time it started is unknown, so none is shown. */
+    @Test
+    fun aTurnWithoutItsFirstEventShowsNoTime() {
+        val late = older.copy(agentItemFirstEventMissing = true)
+        native.records = native.records.map { if (it == older) late else it }
+        open()
+        tap(late)
+        composeRule.onNode(hasTextExactly("Working")).assertExists()
+        composeRule.onNodeWithText(status("Working", older)).assertDoesNotExist()
+
+        composeRule.runOnIdle { show(native.records.map { if (it == late) older else it }) }
+        await { composeRule.onAllNodesWithText(status("Working", older)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** Opens the older turn's details with its row outside the loaded messages, and lets Claude's reads fail. */

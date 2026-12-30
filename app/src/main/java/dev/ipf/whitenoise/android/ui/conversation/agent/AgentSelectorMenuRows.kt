@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -50,6 +52,7 @@ import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import kotlin.math.ceil
 
 /**
  * Compact header for a single-agent page: avatar, name, optional install label, concise status (plus read-only model
@@ -227,7 +230,10 @@ private fun AgentSummaryMentionButton(
     }
 }
 
-/** One quick-setting or action row inside the composer agent popup. */
+/**
+ * One quick-setting or action row inside the composer agent popup. In large text it has room for [valueLines] lines of
+ * its value from the start. Otherwise a model's name fits on one line.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList")
@@ -240,8 +246,13 @@ internal fun AgentSelectorRow(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     leadingSlotSize: Dp = AgentRowIconSize,
+    valueLines: Int = 1,
 ) {
     val colors = MenuDefaults.selectableItemColors()
+    val valueStyle = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content)
+    // A line of text takes whole pixels.
+    val valueLine = with(LocalDensity.current) { ceil(valueStyle.lineHeight.toPx()).toDp() }
+    val valueRoom = if (valueLine > AgentRowIconSize) valueLine * valueLines else valueLine
     val valueOnly = enabled && onClick == null
     DropdownMenuItem(
         text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -256,14 +267,14 @@ internal fun AgentSelectorRow(
             }
         },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = valueRoom), verticalAlignment = Alignment.CenterVertically) {
                 value?.let {
                     Text(
                         it.shown,
-                        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                        style = valueStyle,
                         color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
                         textAlign = LocalLayoutDirection.current.trailingTextAlign,
-                        maxLines = 2,
+                        maxLines = AGENT_VALUE_MAX_LINES,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = AgentValueMaxWidth).speakingExactValue(it.shown, it.exact),
                     )
@@ -394,6 +405,9 @@ internal const val AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX = "composer.agent.menu.o
 internal val AgentHeaderAvatarSize = 32.dp
 internal val AgentRowIconSize = 24.dp
 private val AgentValueMaxWidth = 140.dp
+
+/** The lines a row's value can take. A longer value is cut. */
+internal const val AGENT_VALUE_MAX_LINES = 2
 
 private val LayoutDirection.trailingTextAlign: TextAlign
     get() = if (this == LayoutDirection.Rtl) TextAlign.Left else TextAlign.Right

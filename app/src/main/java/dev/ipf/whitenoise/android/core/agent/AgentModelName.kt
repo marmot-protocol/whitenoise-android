@@ -79,5 +79,19 @@ internal fun exactAgentModelId(model: String): String {
     return codes(model.takeWhile(Char::isWhitespace)) + name + codes(model.takeLastWhile(Char::isWhitespace))
 }
 
+/**
+ * [exactAgentModelId] of two different models, or what the picker shows for them when one spells out the codes that
+ * stand for the spaces of the other.
+ */
+internal fun exactAgentModelIds(
+    first: String,
+    second: String,
+): Pair<String, String> {
+    val exact = exactAgentModelId(first) to exactAgentModelId(second)
+    if (exact.first != exact.second) return exact
+    val shown = shownModelIds(listOf(first, second))
+    return shown.getValue(first) to shown.getValue(second)
+}
+
 /** Upper-cases the first letter only, so "mini" reads "Mini". */
 private fun String.capitalized(): String = replaceFirstChar(Char::uppercaseChar)

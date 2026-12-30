@@ -142,7 +142,7 @@ internal class ConversationAgentSessions(
                 ?: controller.readAgentSession(agent).also { chatReads.finish(agent, it) }
                 ?: return false
         val read = controller.readAgentSessionAndTurn(agent, known, serial)
-        chatReads.finish(agent, read)
+        if (chatReads.finish(agent, read)) refresh()
         return read?.serial == serial
     }
 }

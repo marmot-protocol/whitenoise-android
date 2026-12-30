@@ -77,12 +77,12 @@ internal fun rememberAgentLineTurn(
     val readTurns = latest?.let { it.turns + listOfNotNull(it.turn) }.orEmpty()
     val readCopies = readTurns.filter { it.rowId == tapped.rowId }
     val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
-    val item = (readCopies + listOfNotNull(read.item, row?.item, pageCopy, seen.value)).maxBy { it.version }
-    if (item.version > seen.value.version) SideEffect { seen.value = item }
+    val item = (readCopies + listOfNotNull(read.item, row?.item, pageCopy, seen.value)).maxWith(newestCopy)
+    if (newestCopy.compare(item, seen.value) > 0) SideEffect { seen.value = item }
     val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
     val onPage = page.turns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
     val known = (readTurns + item).fold(loaded.withRowsOf(onPage)) { all, turn -> all.withRowsOf(listOf(turn)) }
-    val replaced = known.lastAfter(item) { it.session == item.session } != null
+    val replaced = known.replaces(item, latest)
     // A row can also have moved to where the page does not reach. Its place in the chat or a later read tells.
     val gone = if (row != null) !row.source.usable else leftPage && !read.afterLeaving
     val over = replaced || gone || latest?.hasChecked(item) == true
@@ -95,8 +95,23 @@ internal fun rememberAgentLineTurn(
 }
 
 /**
- * What Agent details says about the turn it was opened for, such as "Working · 14:05". One that was replaced or removed
- * before it reported its end has just ended.
+ * Whether one of these turns replaced [item] in its session. When the agent's latest [read] found [item] to be the
+ * session's last turn, the turns it looked at did not, wherever they sort: MDK alone knows the order of one moment.
+ */
+private fun List<AgentItem>.replaces(
+    item: AgentItem,
+    read: AgentSelectorRead?,
+): Boolean {
+    val last = read?.turns.orEmpty().any { it.rowId == item.rowId }
+    return lastAfter(item) { it.session == item.session && !(last && read?.hasChecked(it) == true) } != null
+}
+
+/** Orders copies of one turn. Of those in one version, one that has the turn's first event is newer. */
+private val newestCopy = compareBy<AgentItem>({ it.version }, { !it.firstEventMissing })
+
+/**
+ * What Agent details says about the turn it was opened for, such as "Working · 14:05". One that was replaced or
+ * removed before it reported its end has just ended.
  */
 @Composable
 internal fun AgentLineTurn.statusText(): String =
@@ -115,9 +130,13 @@ private fun AgentLineTurn.timedStatus(state: AgentItemState): String {
     return named(status)
 }
 
-/** [words] about this turn with its start time, which tells it from the agent's other turns. */
+/**
+ * [words] about this turn with its start time, which tells it from the agent's other turns. The start is unknown, and
+ * left out, while the turn's first event is missing.
+ */
 @Composable
 internal fun AgentLineTurn.named(words: String): String {
+    if (item.firstEventMissing) return words
     val time = IdentityFormatter.clockTime(item.timelineAt, force24Hour = currentDateTimeDisplay().use24Hour)
     return listOf(words, time).filter(String::isNotEmpty).joinToString(" · ")
 }

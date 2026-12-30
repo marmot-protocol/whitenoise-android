@@ -39,7 +39,7 @@ internal fun AgentCompactChoiceLayout(
     }
 }
 
-/** Whether button text is about 1.5 times its normal size on screen, by the system's font size or the app's own. */
+/** Whether button text is about 1.5 times its normal size on screen, by Android's font size alone or with the app's. */
 @Composable
 internal fun agentButtonTextIsLarge(): Boolean {
     val size = MaterialTheme.typography.labelLarge.fontSize

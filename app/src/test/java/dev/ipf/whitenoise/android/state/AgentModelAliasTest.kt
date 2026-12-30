@@ -106,6 +106,19 @@ class AgentModelAliasTest {
         assertEquals("local-model\\u0020" to "local-model", withSpace.namesBeside(session("local-model", 6L)))
     }
 
+    /** An id that spells out the code of a space is told apart from the one that ends with that space. */
+    @Test
+    fun anIdSpellingOutASpaceIsToldApart() {
+        val spelled = "local-model\\u0020"
+        val withSpace = selection("local-model ").copy(displayValue = "Local")
+        val literal = selection(spelled).copy(displayValue = "Local")
+        assertEquals("local-model" to spelled, withSpace.namesBeside(session(spelled, 6L).copy(modelLabel = "Local")))
+        assertEquals(
+            spelled to "local-model",
+            literal.namesBeside(session("local-model ", 6L).copy(modelLabel = "Local")),
+        )
+    }
+
     /** Taking the model of a replacement session keeps naming it by the id the person was offered. */
     @Test
     fun usingTheReplacementSessionsModelKeepsItsExactId() {

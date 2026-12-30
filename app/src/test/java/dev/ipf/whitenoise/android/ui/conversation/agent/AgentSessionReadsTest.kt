@@ -51,6 +51,28 @@ class AgentSessionReadsTest {
         assertEquals("a later read found the row again", listOf(next), open())
     }
 
+    /**
+     * A turn that ends in the same moment and sorts after the running one hides it until a read has ordered them, so
+     * another read is asked for, whether it is met after a read or during one.
+     */
+    @Test
+    fun aHiddenRunningTurnIsReadAgain() {
+        finish(running)
+        val other = turn("b", AgentItemState.Done)
+        assertTrue(reads.learn(listOf(other)))
+        assertEquals(listOf(running.rowId, other.rowId), reads.turnsToCheck(AGENT, emptyList()).map { it.rowId })
+        val ordered = AgentSelectorRead(null, running, 0uL, checked = mapOf(other.rowId to 1L), serial = reads.begin())
+        assertFalse(reads.finish(AGENT, ordered))
+        assertEquals(listOf(running), open())
+        assertFalse(reads.learn(listOf(other)))
+
+        val during = AgentSelectorRead(null, running, 0uL, serial = reads.begin())
+        val third = turn("c", AgentItemState.Done)
+        reads.learn(listOf(third))
+        assertTrue(reads.finish(AGENT, during))
+        assertEquals(running, reads.turnsToCheck(AGENT, emptyList()).first())
+    }
+
     /** A read that could not look into one session tells about the others, and leaves that one as it was. */
     @Test
     fun aSessionThatCouldNotBeReadStaysAsItWas() {
@@ -86,6 +108,24 @@ class AgentSessionReadsTest {
         assertEquals(listOf(running), open())
         assertFalse(reads.learn(emptyList(), left = setOf(running.rowId)))
         assertEquals("the read found it after it had left", listOf(running), open())
+    }
+
+    /** A read that could not look into another session still keeps a turn it found after the row had left. */
+    @Test
+    fun aPartlyFailedReadKeepsATurnItFoundAfterItHadLeft() {
+        val serial = finish(running).serial
+        val read = AgentSelectorRead(null, running, 0uL, serial = serial, unread = setOf("other"))
+
+        fun partial(began: Long) = read.copy(began = began)
+        reads.learn(emptyList(), left = setOf(running.rowId))
+        reads.finish(AGENT, partial(reads.begin()))
+        assertEquals(listOf(running), open())
+
+        reads.learn(listOf(running))
+        val began = reads.begin()
+        reads.learn(emptyList(), left = setOf(running.rowId))
+        reads.finish(AGENT, partial(began))
+        assertEquals("it left while the read ran", emptyList<AgentItem>(), open())
     }
 
     /** An open turn no read has told about asks for one read. The turn's next version can ask again. */
