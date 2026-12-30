@@ -4,11 +4,10 @@ import dev.ipf.whitenoise.android.core.SafeHttpsBodyMeter
 import dev.ipf.whitenoise.android.core.SafeHttpsGet
 import dev.ipf.whitenoise.android.core.SafeHttpsGetDependencies
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import java.net.URL
 import java.util.Locale
-import kotlin.coroutines.resume
 
 /** The most the linked pictures of one page may download. */
 internal const val HTML_LINKED_MAX_BYTES = 32 * 1024 * 1024
@@ -43,32 +42,35 @@ internal fun isNamedWebsite(
 
 /**
  * Downloads one picture over the app's checked HTTPS path, with no cookies, referrer or account data. Every redirect is
- * held to the named websites again. Cancelling the caller closes the connection. Null on any failure.
+ * held to the named websites again. Cancelling the caller closes the connection and returns at once, even while the
+ * system still looks up a name, which nothing can stop. No request follows such a lookup. Null on any failure.
  */
 internal suspend fun fetchHtmlPicture(
     request: HtmlPictureRequest,
     dependencies: SafeHttpsGetDependencies = SafeHttpsGet.defaultDependencies,
 ): ByteArray? =
-    withContext(Dispatchers.IO) {
-        suspendCancellableCoroutine { continuation ->
+    suspendCancellableCoroutine { continuation ->
+        Dispatchers.IO.asExecutor().execute {
             val result =
-                SafeHttpsGet.get(
-                    url = request.url,
-                    maxBodyBytes = request.maxBytes,
-                    connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS,
-                    readTimeoutMillis = READ_TIMEOUT_MILLIS,
-                    requestHeaders = mapOf("Accept" to "image/*", "Cache-Control" to "no-store"),
-                    hostAllowed = { isNamedWebsite(it, request.websites) },
-                    registerCancellation = { cancelRequest ->
-                        continuation.invokeOnCancellation { cancelRequest() }
-                    },
-                    meter =
-                        SafeHttpsBodyMeter(
-                            onBytes = { request.transferred += it },
-                            onTooLarge = { request.tooLarge = true },
-                        ),
-                    dependencies = dependencies,
-                )
-            continuation.resume(result)
+                runCatching {
+                    SafeHttpsGet.get(
+                        url = request.url,
+                        maxBodyBytes = request.maxBytes,
+                        connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS,
+                        readTimeoutMillis = READ_TIMEOUT_MILLIS,
+                        requestHeaders = mapOf("Accept" to "image/*", "Cache-Control" to "no-store"),
+                        hostAllowed = { isNamedWebsite(it, request.websites) },
+                        registerCancellation = { cancelRequest ->
+                            continuation.invokeOnCancellation { cancelRequest() }
+                        },
+                        meter =
+                            SafeHttpsBodyMeter(
+                                onBytes = { request.transferred += it },
+                                onTooLarge = { request.tooLarge = true },
+                            ),
+                        dependencies = dependencies,
+                    )
+                }
+            continuation.resumeWith(result)
         }
     }

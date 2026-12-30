@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.whitenoise.android.core.SafeHttpsGet
 import dev.ipf.whitenoise.android.core.SafeHttpsGetDependencies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -134,10 +135,45 @@ class HtmlPictureDownloadTest {
                 job.cancel()
                 withTimeout(5_000) { job.join() }
             } finally {
-                // Lets the test end when nothing closed the connection.
-                reply.disconnect()
+                // Frees the thread when nothing closed the connection.
+                if (job.isActive) reply.disconnect()
             }
+            assertTrue("the connection is closed", reply.closed.await(5, TimeUnit.SECONDS))
             assertArrayEquals("a late result must not arrive", byteArrayOf(9), result)
+        }
+
+    /** Nothing can stop the system's search for a name. Cancelling does not wait for it, and no request follows it. */
+    @Test fun cancellingDoesNotWaitForANameLookup() =
+        runBlocking {
+            val reached = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val finished = CountDownLatch(1)
+            val slow =
+                SafeHttpsGetDependencies(
+                    resolve = {
+                        reached.countDown()
+                        release.await()
+                        // The answer is read next, and with it whether the request may go on.
+                        arrayOf(InetAddress.getByName("8.8.8.8")).also { finished.countDown() }
+                    },
+                    openPinnedConnection = { request ->
+                        SafeHttpsGet.openPinnedConnection(request) { parsed, _, _, _, _ ->
+                            requested += parsed.host
+                            null
+                        }
+                    },
+                )
+            val job = launch(Dispatchers.Default) { fetchHtmlPicture(request("https://a.example/x"), slow) }
+            try {
+                assertTrue(reached.await(5, TimeUnit.SECONDS))
+                job.cancel()
+                withTimeout(5_000) { job.join() }
+            } finally {
+                release.countDown()
+            }
+            assertTrue(finished.await(5, TimeUnit.SECONDS))
+            Thread.sleep(200)
+            assertTrue("no request may follow", requested.isEmpty())
         }
 
     private open class Reply(
@@ -166,7 +202,7 @@ class HtmlPictureDownloadTest {
         url: URL,
         private val reached: CountDownLatch,
     ) : Reply(url) {
-        private val closed = CountDownLatch(1)
+        val closed = CountDownLatch(1)
 
         override fun disconnect() = closed.countDown()
 
