@@ -36,8 +36,7 @@ internal fun ConversationDictationController.finalizeAccumulatedTranscript(
         else -> {
             recognitionDeadlines.finishCallerAudioDrain(sessionId)
             // The recorder ended by itself with no request open to tell, so the message can lack its last words.
-            val cutShort = runCatching(platform::acknowledgeRetainedCallerAudioFailure).getOrDefault(false)
-            if (cutShort) followUp.blockedSendSessionId = sessionId
+            takeEndedRecorder(sessionId)
             validateAndDeliverTranscript(sessionId, target, transcript)
         }
     }

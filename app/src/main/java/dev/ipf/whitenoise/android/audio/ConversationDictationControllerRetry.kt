@@ -76,7 +76,6 @@ internal fun ConversationDictationController.retainSupersededSendDraft(
 
 /** Retranscribes the sealed audio while preserving its original completion intent. */
 internal fun ConversationDictationController.retryRetainedCallerAudio(failed: ConversationDictationState.Failed) {
-    platform.acknowledgeRetainedCallerAudioFailure()
     state = ConversationDictationState.Starting(failed.sessionId, failed.target)
     armCallerAudioDrainTimeout(failed.sessionId, failed.target)
     recognition.resetFailure()

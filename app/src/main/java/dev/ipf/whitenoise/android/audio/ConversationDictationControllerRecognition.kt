@@ -19,6 +19,8 @@ internal fun ConversationDictationController.startRecognition(
         return
     }
     clearRecognitionGeneration(cancel = false)
+    // A finished recording only drains, so the end of its recorder is no failure of the request that starts here.
+    if (finishRequested) takeEndedRecorder(sessionId)
     if (!ensureDurableSession(sessionId, target)) return
     if (deferRecognitionUntilTeardownSettles(sessionId, target)) return
     if (!finishRequested && microphone.heldByOtherSession(sessionId)) {
@@ -311,7 +313,7 @@ private fun ConversationDictationController.reportCallerAudioFailure(
     failure: ConversationDictationCallerAudioFailure,
     report: (error: ConversationDictationFailure, providerEnded: Boolean) -> Unit,
 ) {
-    if (!failure.pipeOnly && finishCutShortFollowUp(sessionId)) return
+    if (!failure.pipeOnly && goOnWithoutRecorder(sessionId)) return
     if (failure == ConversationDictationCallerAudioFailure.CaptureFailed) {
         failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
         return

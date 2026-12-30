@@ -16,7 +16,11 @@ internal fun ConversationDictationController.deliverRetainedTranscript(
         )
         return
     }
-    if (mode == ConversationDictationDeliveryMode.SendOnFinish) completion.dispatch.resetBlockedNotice()
+    if (mode == ConversationDictationDeliveryMode.SendOnFinish) {
+        completion.dispatch.resetBlockedNotice()
+        // The person reviewed exactly this text, so the end of its recorder no longer holds it back.
+        followUp.blockedSendSessionId = null
+    }
     recoveryTimeoutHandle?.cancel()
     recoveryTimeoutHandle = null
     recoveryDeadlineElapsedMillis = null
@@ -77,7 +81,7 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     }
     if (foregroundLease.active && !foregroundLease.ready) {
         finishRequested = true
-        finalizeAccumulatedTranscript(requireNotNull(current.sessionId), requireNotNull(current.target))
+        finishBeforeServiceIsReady(requireNotNull(current.sessionId), requireNotNull(current.target))
         return
     }
     if (current is ConversationDictationState.Processing) {
@@ -159,6 +163,31 @@ private fun ConversationDictationController.stopActiveGenerationCapture(
             }
         }
     }.onFailure { failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown) }
+}
+
+/**
+ * Ends the recording while the foreground service still starts. Its readiness then starts the drain, and if it never
+ * comes, the audio stays for Retry.
+ */
+private fun ConversationDictationController.finishBeforeServiceIsReady(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    if (!callerAudioHasPendingOr(false)) {
+        finalizeAccumulatedTranscript(sessionId, target)
+        return
+    }
+    silenceTimeoutHandle?.cancel()
+    silenceTimeoutHandle = null
+    silenceDeadlineElapsedMillis = null
+    cancelPendingRestart()
+    state = ConversationDictationState.Starting(sessionId, target)
+    val captureGeneration = captureClosureGeneration
+    val closed: () -> Unit = {
+        acknowledgeCaptureClosed(sessionId, captureGeneration)
+        finishPlaybackInterruption(sessionId)
+    }
+    if (!runCatching { platform.finishCallerAudioCapture(closed) }.getOrDefault(false)) closed()
 }
 
 /** Seals a caller-owned partial chunk and starts one final provider generation to drain it. */

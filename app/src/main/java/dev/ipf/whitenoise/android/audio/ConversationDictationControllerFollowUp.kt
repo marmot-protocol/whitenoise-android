@@ -166,16 +166,6 @@ private fun ConversationDictationController.sealEndedFollowUp(sessionId: Long) {
     }
 }
 
-/**
- * Finishes the live promoted recording [sessionId] if its recorder ended by itself between two requests, where no
- * stream can report that. The next request would ask for the microphone again, and a refusal would cost the audio.
- */
-internal fun ConversationDictationController.finishRetainedCutShort(sessionId: Long): Boolean =
-    !finishRequested &&
-        followUp.promotedRecordingSessionId == sessionId &&
-        runCatching(platform::acknowledgeRetainedCallerAudioFailure).getOrDefault(false) &&
-        finishCutShortFollowUp(sessionId)
-
 /** Ends follow-up recording and keeps what was said; a recording that never opened is dropped. */
 internal fun ConversationDictationController.sealFollowUp(requested: ConversationDictationDeliveryMode? = null) {
     val pending = followUp.pending ?: return
@@ -193,18 +183,6 @@ internal fun ConversationDictationController.sealFollowUp(requested: Conversatio
             }
         }
     }
-}
-
-/**
- * Finishes a promoted recording whose recorder ended by itself, like one that ended while it still waited. The report
- * can come just after the promotion looked for it. Returns whether [sessionId] is such a recording.
- */
-internal fun ConversationDictationController.finishCutShortFollowUp(sessionId: Long): Boolean {
-    if (followUp.promotedRecordingSessionId != sessionId) return false
-    followUp.blockedSendSessionId = sessionId
-    conversationDictationDiagnostic("event=follow_up action=cut_short finishing=$finishRequested")
-    if (!finishRequested) stopWithDeliveryMode(ConversationDictationDeliveryMode.PasteIntoDraft, automatic = true)
-    return true
 }
 
 /** An explicit Paste or Send during the overlap belongs to the follow-up, never to the previous session. */
