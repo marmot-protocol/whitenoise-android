@@ -4,8 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** The ten-minute PCM bound of one recording and the shared bound of all of them. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class ConversationDictationAudioMemoryTest {
     private val second = ByteArray(PCM_BYTES_PER_SECOND) { 1 }
 
@@ -75,7 +80,13 @@ class ConversationDictationAudioMemoryTest {
         var freeHeap = Long.MAX_VALUE
         val segment = CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS * PCM_BYTES_PER_SECOND
         val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES, freeHeap = { freeHeap })
-        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = segment, memory = memory)
+        val buffer =
+            ConversationDictationAudioChunkBuffer(
+                sessionId = 1L,
+                chunkBytes = segment,
+                requestBytes = segment,
+                memory = memory,
+            )
         assertEquals(118, buffer.fill(118))
 
         freeHeap = DICTATION_HEAP_RESERVE_BYTES + PCM_BYTES_PER_SECOND
