@@ -32,6 +32,10 @@ class ConversationDictationCutShortFollowUpTest {
     private val drafts = mutableMapOf<String, TextFieldValue>()
     private val sent = mutableListOf<String>()
     private var lostMicrophone = false
+
+    /** Whether Android hands out the microphone, and how often it was given back. */
+    private var microphoneFree = true
+    private var releases = 0
     private var session: DictationStreamSession? = null
 
     /** The recorder delivers its words at once and then waits for this before it goes on. */
@@ -51,6 +55,8 @@ class ConversationDictationCutShortFollowUpTest {
                 0L
             },
             providerDisclosureAccepted = { true },
+            tryAcquireMicrophone = { microphoneFree },
+            releaseMicrophone = { releases += 1 },
             markProviderDisclosureAccepted = {},
             scheduleTimeout = { delay, action ->
                 timers += delay to action
@@ -152,6 +158,33 @@ class ConversationDictationCutShortFollowUpTest {
         assertEquals("spoken", drafts["second"]?.text)
         assertEquals(ConversationDictationState.Idle, controller.state)
         assertEquals(RECORDED.toList(), heard.toByteArray().toList())
+    }
+
+    /** The recording already ended, so another app that took the microphone meanwhile must not cost its audio. */
+    @Test
+    fun microphoneTakenAfterTheRecorderEndedBetweenTwoRequestsCostsNothing() {
+        promoteWhileRecording(lost = true)
+        awaitCondition("the recording never got its request") {
+            shadowOf(Looper.getMainLooper()).idle()
+            session?.stream?.fullyFed() == true
+        }
+        timers.clear()
+        session?.listener?.onError(ConversationDictationFailure.RecognizerBusy)
+        val releasedBefore = releases
+        endRecorder()
+        microphoneFree = false
+        heard.reset()
+        session = null
+        ShadowSystemClock.advanceBy(Duration.ofMillis(FIRST_RETRY_MILLIS))
+        timers.first { it.first == FIRST_RETRY_MILLIS }.second()
+
+        answer("spoken")
+
+        assertEquals("spoken", drafts["second"]?.text)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+        assertEquals(RECORDED.toList(), heard.toByteArray().toList())
+        assertEquals("the microphone is given back once", releasedBefore + 1, releases)
+        assertFalse(controller.ownsMicrophone)
     }
 
     /** A Send tapped after the loss does not know that the end of the message is missing. */

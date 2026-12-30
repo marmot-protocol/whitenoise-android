@@ -153,13 +153,14 @@ internal fun ConversationDictationController.armFollowUpCapture() {
 
 /**
  * A recorder that stopped by itself hears nothing more, so its recording must not look open until it is promoted.
- * Promotion can also come first; then only the microphone is left to release.
+ * Promotion can also come first. A recording that is live by then keeps the microphone until the next request learns
+ * that it ended: that request would otherwise ask for the microphone again, and a refusal would cost the audio.
  */
 private fun ConversationDictationController.sealEndedFollowUp(sessionId: Long) {
     val pending = followUp.pending
     if (pending?.sessionId == sessionId && pending.phase == Phase.Capturing) {
         sealFollowUp()
-    } else {
+    } else if (finishRequested || state.sessionId != sessionId) {
         finishPlaybackInterruption(sessionId)
     }
 }
