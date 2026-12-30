@@ -17,7 +17,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
         "anchor": "fun SharedContentEmptyState(",
         "test_ids": [
-          "GRP-018"
+          "GRP-018",
+          "INT-001"
         ]
       },
       {

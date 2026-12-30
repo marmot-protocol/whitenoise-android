@@ -1312,7 +1312,10 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Données mobiles</string>
     <string name="network_roaming">Itinérance</string>
-    <string name="network_metered">Réseau facturé à l’usage</string>
+    <string name="network_metered">Autres réseaux facturés au volume</string>
+    <string name="network_metered_excluding_wifi">Autres réseaux facturés au volume hors Wi-Fi</string>
+    <string name="download_unmetered_only">%1$s (sans limite uniquement)</string>
+    <string name="download_mobile_notice">Les photos et les fichiers audio se téléchargent désormais via les données mobiles. Modifiez ce choix dans Données et stockage.</string>
     <string name="data_usage_title">Données et stockage</string>
     <string name="download_automatic">Téléchargements automatiques</string>
     <string name="download_photos">Photos</string>
@@ -1322,7 +1325,7 @@
     <string name="download_never">Jamais</string>
     <string name="download_reset">Réinitialiser les paramètres de téléchargement</string>
     <string name="download_reset_help">Rétablit la valeur par défaut de chaque type de média.</string>
-    <string name="download_rules_help">Toute règle réseau correspondante doit l’autoriser. Les téléchargements manuels fonctionnent toujours.</string>
+    <string name="download_rules_help">Choisissez les réseaux pour les téléchargements automatiques. En itinérance, le réglage dédié s’applique. Le téléchargement manuel reste possible.</string>
     <string name="download_queue">File de téléchargement</string>
     <string name="download_stop">Arrêter les téléchargements automatiques</string>
     <string name="download_restart">Relancer les téléchargements automatiques</string>
@@ -1598,6 +1601,7 @@
     <string name="shared_media_tab_videos">Vidéos</string>
     <string name="shared_video_download_all">Tout télécharger</string>
     <string name="shared_video_download_unmetered">Connexion illimitée requise</string>
+    <string name="shared_video_download_none">Aucune vidéo à télécharger</string>
     <string name="shared_media_tab_voice">Vocal</string>
     <string name="shared_media_empty_voice">Aucun message vocal pour l\'instant</string>
     <string name="shared_media_empty_files">Aucun fichier pour l\'instant</string>

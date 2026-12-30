@@ -12,6 +12,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +37,12 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AttachmentAdmissionCancelledException
+import dev.ipf.whitenoise.android.state.AttachmentDemandIntent
 import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.NativeBatchTransferDeferredException
 import dev.ipf.whitenoise.android.state.NativeTransferOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentTransferSlotKey
@@ -52,6 +55,8 @@ import dev.ipf.whitenoise.android.state.runCatchingException
 import dev.ipf.whitenoise.android.state.scanNativeAttachmentHistory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /** Owns the current gallery's explicit batch, including clips the pager has not loaded into the visible grid. */
@@ -59,9 +64,14 @@ import kotlinx.coroutines.launch
 internal fun rememberSharedVideoDownloads(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    category: SharedContentCategory,
 ): SharedVideoDownloads {
     val scope = rememberCoroutineScope()
-    val downloads = remember(controller, appState, scope) { SharedVideoDownloads(controller, appState, scope) }
+    val downloads =
+        remember(controller, appState, category, scope) {
+            SharedVideoDownloads(controller, appState, scope)
+        }
+    DisposableEffect(downloads) { onDispose(downloads::stop) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { downloads.stop() }
     return downloads
 }
@@ -125,7 +135,7 @@ internal class SharedVideoDownloads(
     fun start() {
         if (running) return
         val account = controller.boundAccountRef?.takeIf { controller.ownsRetainedForegroundPresentation } ?: return
-        if (!canBatchOnCurrentNetwork()) {
+        if (!appState.network.hasUnmeteredInternet()) {
             appState.presentTransient(R.string.shared_video_download_unmetered)
             return
         }
@@ -134,12 +144,21 @@ internal class SharedVideoDownloads(
             scope.launch {
                 try {
                     val candidates = runCatchingException { history(account) }.getOrNull()
-                    if (candidates == null && controller.ownsRetainedForegroundPresentation) {
-                        appState.presentTransient(R.string.shared_content_page_failed)
+                    if (candidates == null) {
+                        if (controller.ownsRetainedForegroundPresentation) {
+                            appState.presentTransient(R.string.shared_content_page_failed)
+                        }
+                        return@launch
                     }
-                    for (candidate in candidates.orEmpty()) {
-                        if (!checkBatchOwnerAndNetwork()) break
-                        if (runCatchingException { eligible(candidate) }.getOrDefault(false)) acquire(candidate)
+                    var eligibleVideoFound = false
+                    for (candidate in candidates) {
+                        if (!checkBatchOwnerAndNetwork()) return@launch
+                        if (!runCatchingException { eligible(candidate) }.getOrDefault(false)) continue
+                        eligibleVideoFound = true
+                        acquire(candidate)
+                    }
+                    if (!eligibleVideoFound && checkBatchOwnerAndNetwork()) {
+                        appState.presentTransient(R.string.shared_video_download_none)
                     }
                 } finally {
                     active = null
@@ -183,7 +202,8 @@ internal class SharedVideoDownloads(
 
     /** Holds one gallery slot until the native body settles without preparing a playback copy. */
     private suspend fun acquire(video: VideoCandidate) {
-        if (!controller.ownsRetainedForegroundPresentation || !canBatchOnCurrentNetwork()) return
+        if (!controller.ownsRetainedForegroundPresentation || !appState.network.hasUnmeteredInternet()) return
+        val batchOwner = currentCoroutineContext().job
         active = video.request
         val slot = attachmentTransferSlotKey(video.request.messageIdHex, video.request.attachmentIndex)
         runCatchingException {
@@ -194,10 +214,24 @@ internal class SharedVideoDownloads(
                         video.request,
                         video.reference,
                         persistInteractiveIntent = false,
+                        demandIntent = AttachmentDemandIntent.BatchJoin,
                         readBudget = 0L,
+                        allowNativeDemand = {
+                            appState.hasInteractive(video.request) ||
+                                (
+                                    batchOwner.isActive &&
+                                        controller.ownsRetainedForegroundPresentation &&
+                                        appState.network.hasUnmeteredInternet()
+                                )
+                        },
                     ).close()
             } catch (_: AttachmentTransferCancelledByUserException) {
                 // Cancel on one tile does not cancel the gallery's other requests.
+            } catch (_: NativeBatchTransferDeferredException) {
+                // Retry backoff belongs to the engine. Let the next eligible video use the batch slot.
+            } catch (stopped: AttachmentAdmissionCancelledException) {
+                if (batchOwner.isActive) checkBatchOwnerAndNetwork()
+                throw stopped
             }
         }
         controller.attachmentTransfers.supersedeNativeOutcomeRead(slot)
@@ -207,17 +241,9 @@ internal class SharedVideoDownloads(
     /** Ends further batch admission when the owning chat or the unmetered connection is gone. */
     private fun checkBatchOwnerAndNetwork(): Boolean {
         if (!controller.ownsRetainedForegroundPresentation) return false
-        return canBatchOnCurrentNetwork().also { allowed ->
+        return appState.network.hasUnmeteredInternet().also { allowed ->
             if (!allowed) appState.presentTransient(R.string.shared_video_download_unmetered)
         }
-    }
-
-    /** Requires a known, unmetered, non-roaming connection. */
-    private fun canBatchOnCurrentNetwork(): Boolean {
-        val networks = appState.activeNetworkTypes()
-        val knownConnection = MediaAutoDownloadNetwork.WiFi in networks || MediaAutoDownloadNetwork.Mobile in networks
-        val metered = MediaAutoDownloadNetwork.Metered in networks || MediaAutoDownloadNetwork.Roaming in networks
-        return knownConnection && !metered
     }
 }
 

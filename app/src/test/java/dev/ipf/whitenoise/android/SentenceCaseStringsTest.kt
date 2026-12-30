@@ -43,6 +43,8 @@ class SentenceCaseStringsTest {
         assertEquals(emptyList<String>(), titleCaseWords("Edit folder"))
         assertEquals(emptyList<String>(), titleCaseWords("Invite to White Noise"))
         assertEquals(emptyList<String>(), titleCaseWords("Scan QR code"))
+        assertEquals(emptyList<String>(), titleCaseWords("Metered Wi-Fi"))
+        assertEquals(listOf("Settings"), titleCaseWords("Metered Wi-Fi Settings"))
         assertEquals(emptyList<String>(), titleCaseWords("Profile ready · Optional details available"))
         assertEquals(emptyList<String>(), titleCaseWords("Use default (Off)"))
         assertEquals(emptyList<String>(), titleCaseWords("This is a sentence. It Can Say Anything."))
@@ -84,6 +86,7 @@ class SentenceCaseStringsTest {
                 "TeX",
                 "Tor",
                 "White",
+                "Wi-Fi",
                 "Zapstore",
             )
 

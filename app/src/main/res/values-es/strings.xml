@@ -1312,7 +1312,10 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Datos móviles</string>
     <string name="network_roaming">Itinerancia</string>
-    <string name="network_metered">Red de uso medido</string>
+    <string name="network_metered">Otras redes de uso medido</string>
+    <string name="network_metered_excluding_wifi">Otras redes de uso medido excepto Wi-Fi</string>
+    <string name="download_unmetered_only">%1$s (solo sin límite)</string>
+    <string name="download_mobile_notice">Las fotos y el audio ahora se descargan con datos móviles. Puedes cambiarlo en Datos y almacenamiento.</string>
     <string name="data_usage_title">Datos y almacenamiento</string>
     <string name="download_automatic">Descargas automáticas</string>
     <string name="download_photos">Fotos</string>
@@ -1322,7 +1325,7 @@
     <string name="download_never">Nunca</string>
     <string name="download_reset">Restablecer ajustes de descarga</string>
     <string name="download_reset_help">Restaura el valor predeterminado de cada tipo de medio.</string>
-    <string name="download_rules_help">Toda regla de red coincidente debe permitirlo. Las descargas manuales siempre funcionan.</string>
+    <string name="download_rules_help">Elige dónde descargar automáticamente. En itinerancia se usa la opción de itinerancia. Siempre puedes descargar manualmente.</string>
     <string name="download_queue">Cola de descargas</string>
     <string name="download_stop">Detener descargas automáticas</string>
     <string name="download_restart">Reanudar descargas automáticas</string>
@@ -1586,6 +1589,7 @@
     <string name="shared_media_tab_videos">Vídeos</string>
     <string name="shared_video_download_all">Descargar todo</string>
     <string name="shared_video_download_unmetered">Se requiere una conexión no medida</string>
+    <string name="shared_video_download_none">No hay videos para descargar</string>
     <string name="shared_media_tab_voice">Voz</string>
     <string name="shared_media_empty_voice">Aún no hay mensajes de voz</string>
     <string name="shared_media_empty_files">Aún no hay archivos</string>

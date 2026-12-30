@@ -62,7 +62,7 @@ internal fun MediaTileGrid(
     tileContent: @Composable BoxScope.(SharedMediaTile) -> Unit,
 ) {
     if (sections.isEmpty()) {
-        EmptyPlaceholder(emptyLabel)
+        SharedContentEmptyState(emptyLabel)
         return
     }
     WhiteNoiseLazyVerticalGrid(

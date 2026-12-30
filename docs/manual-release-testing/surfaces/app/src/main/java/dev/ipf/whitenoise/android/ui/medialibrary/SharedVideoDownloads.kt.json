@@ -38,6 +38,14 @@
         ]
       },
       {
+        "surface": "string:shared_video_download_none",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
+        "anchor": "R.string.shared_video_download_none",
+        "test_ids": [
+          "MED-037"
+        ]
+      },
+      {
         "surface": "string:shared_video_download_unmetered",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
         "anchor": "R.string.shared_video_download_unmetered",

@@ -62,17 +62,16 @@ internal class AppNetworkConnectivity(
         )
 
     /**
-     * Every [MediaAutoDownloadNetwork] the active connection currently matches.
-     * A single connection can match several at once (e.g. cellular that is both
-     * roaming and metered). An empty set (no/unknown connection) makes the
-     * decision conservatively fall to "do not auto-download".
+     * All [MediaAutoDownloadNetwork] conditions the active route matches, such as metered and roaming.
+     * An empty snapshot disables automatic downloads when connectivity is missing or unknown.
      *
-     * Reads the snapshot maintained by [registerActiveNetworkListener]: the
-     * gate runs during bubble composition, and querying ConnectivityManager
-     * inline (getSystemService/activeNetwork/getNetworkCapabilities) is three
-     * synchronous binder IPCs per call (#984).
+     * [registerActiveNetworkListener] maintains this snapshot so bubble composition avoids
+     * three synchronous ConnectivityManager calls per read (#984).
      */
     internal fun activeNetworkTypes(): Set<MediaAutoDownloadNetwork> = activeNetworkTypesSnapshot
+
+    /** Whether the current default route offers unmetered, non-roaming internet for explicit bulk downloads. */
+    internal fun hasUnmeteredInternet(): Boolean = defaultCapabilities.capabilities.hasUnmeteredInternet
 
     /** Callback-maintained Battery Saver and metered Data Saver state; no binder IPC on the caller's thread. */
     internal fun isSystemSaverRestrictingAutomaticDownloads(): Boolean = systemSaverRestrictedSnapshot
@@ -362,6 +361,7 @@ internal class AppNetworkConnectivity(
         val filter =
             IntentFilter().apply {
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
                 addAction(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED)
                 addAction(Intent.ACTION_BATTERY_LOW)
                 addAction(Intent.ACTION_BATTERY_OKAY)
@@ -373,6 +373,10 @@ internal class AppNetworkConnectivity(
                     intent: Intent?,
                 ) {
                     when (intent?.action) {
+                        PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED ->
+                            if (context.getSystemService(PowerManager::class.java)?.isDeviceIdleMode == false) {
+                                host.onDeviceIdleExit()
+                            }
                         Intent.ACTION_BATTERY_LOW -> noteBatteryLow(true)
                         Intent.ACTION_BATTERY_OKAY -> noteBatteryLow(false)
                         else -> refreshSystemSaverFromLiveState()
@@ -412,10 +416,8 @@ internal class AppNetworkConnectivity(
     }
 
     /**
-     * Track validated physical upstreams independently from the app-default
-     * network. A VPN is allowed to remain the default network, but it cannot by
-     * itself prove that packets can leave the device: a stranded tunnel may
-     * keep stale INTERNET/VALIDATED capabilities after losing its upstream.
+     * Track physical upstreams separately. A default VPN can retain stale INTERNET/VALIDATED
+     * capabilities even when its last upstream disappears.
      *
      * VALIDATED is mutable, so it is inspected in capability callbacks instead
      * of being placed in the request. NOT_VPN selects the Wi-Fi/cellular/etc.

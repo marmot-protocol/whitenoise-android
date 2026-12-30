@@ -82,6 +82,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
  * precedes acquisition, never a retained read.
  * The request's Cancel ticket is taken before the cache probes, so a Cancel made while they run also refuses
  * every native admission and shared owner the request would use.
+ * [allowNativeDemand] is checked at the engine boundary for scoped callers whose shared owner can outlive them.
  */
 @Suppress(
     "UnusedParameter",
@@ -102,6 +103,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     },
     onCacheMiss: suspend () -> Unit = {},
     requireVerification: Boolean = false,
+    allowNativeDemand: (() -> Boolean)? = null,
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
     val nativeBodyUnreadable = AtomicBoolean(false)
@@ -109,7 +111,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
     val bodyToken = AttachmentBodyFence.capture(request.accountRef)
     val ticket = attachmentUserActions.ticket()
-    promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
+    if (allowNativeDemand == null) promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
     return diagnostics.recordAttachmentFetchOutcome {
         resolveAttachmentPlaintext(
             loadMemory = {
@@ -147,6 +149,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     ticket = ticket,
                     automaticNetworkHold = automaticNetworkHold,
                     onCacheMiss = onCacheMiss,
+                    allowNativeDemand = allowNativeDemand,
                     redownloadUnreadableNative = nativeBodyUnreadable.get(),
                 )
             },
@@ -192,6 +195,7 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
     ticket: Long,
     automaticNetworkHold: () -> AutomaticAttachmentHold?,
     onCacheMiss: suspend () -> Unit,
+    allowNativeDemand: (() -> Boolean)?,
     redownloadUnreadableNative: Boolean = false,
 ): AttachmentPlaintext {
     val tappedDuringProbe = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
@@ -223,6 +227,7 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
             diagnostics = diagnostics,
             openNative = openNative,
             ticket = ticket,
+            allowNativeDemand = allowNativeDemand,
             redownloadUnreadableNative = redownloadUnreadableNative,
         )
     }
@@ -328,6 +333,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
     ticket: Long,
+    allowNativeDemand: (() -> Boolean)?,
     redownloadUnreadableNative: Boolean = false,
 ): AttachmentPlaintext {
     // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
@@ -352,6 +358,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
                         diagnostics,
                         ticket,
                         redownloadUnreadableNative = redownloadUnreadableNative,
+                        allowNativeDemand = allowNativeDemand,
                     ) {
                         downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
                     }
@@ -373,7 +380,13 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
                 tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
             ) { recovering ->
                 if (recovering) acquiring = AttachmentDownloadPriority.Interactive
-                acquire(acquiring)
+                try {
+                    acquire(acquiring)
+                } catch (deferred: NativeBatchTransferDeferredException) {
+                    // A non-batch reader that joined the same owner can keep observing the native transfer.
+                    if (demandIntent == AttachmentDemandIntent.BatchJoin) throw deferred
+                    acquire(acquiring)
+                }
             }
         }
     return materializeAttachmentAcquisition(

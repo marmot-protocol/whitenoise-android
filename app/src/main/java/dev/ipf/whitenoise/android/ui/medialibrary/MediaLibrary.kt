@@ -361,6 +361,7 @@ internal fun MediaLibraryRoute(
             paging = if (isLinks) null else state,
             onLoadMore = if (isLinks) ({}) else ({ scope.launch { pager?.loadMore() } }),
             showVisualFilters = !isLinks && nativeTiles.offersVisualFilters(history),
+            hasVideos = nativeTiles.videos.isNotEmpty() || AttachmentCategoryFfi.VIDEO in history.orEmpty(),
             resolvePhotos = if (isLinks) null else pager?.selectedPhotoResolver { controller.boundAccountIdHex },
             resolveFile = if (isLinks) null else pager?.libraryFileResolver { controller.boundAccountIdHex },
         )
@@ -382,13 +383,14 @@ private fun MediaLibraryContent(
     onLoadMore: () -> Unit = {},
     resolvePhotos: SelectedPhotoResolver? = null,
     resolveFile: LibraryFileResolver? = null,
-    showVisualFilters: Boolean = true,
+    showVisualFilters: Boolean,
+    hasVideos: Boolean,
 ) {
     var chosenFilter by rememberSaveable { mutableStateOf(SharedVisualFilter.All) }
     val filter = if (showVisualFilters) chosenFilter else SharedVisualFilter.All
     val photoShare = rememberSharedPhotoShare(tiles, controller, appState, resolvePhotos)
-    val videoDownloads = rememberSharedVideoDownloads(controller, appState)
-    val videosOnly = filter == SharedVisualFilter.Videos || !showVisualFilters && tiles.videos.isNotEmpty()
+    val videoDownloads = rememberSharedVideoDownloads(controller, appState, category)
+    val videosOnly = filter == SharedVisualFilter.Videos || !showVisualFilters
     // Owned above the loading state, so loading another page does not cancel a file share.
     val fileShares = rememberLibraryFileShares(controller, appState, resolveFile)
     var pendingDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
@@ -427,17 +429,22 @@ private fun MediaLibraryContent(
         category = category,
         filter = filter,
         onFilter = {
+            if (it != SharedVisualFilter.Videos) videoDownloads.stop()
             photoShare.exit()
             chosenFilter = it
             pendingDay = null
         },
-        onBack = photoShare.backOr(onBack),
+        onBack =
+            photoShare.backOr {
+                videoDownloads.stop()
+                onBack()
+            },
         loading = tiles.isLoading,
         paging = paging,
         onLoadMore = onLoadMore,
         selectionBar = photoShare.selectionBar(tiles.isLoading),
         filterRowAction = { MediaDateJumpAction(sections, gridState, !rangeLoading) { pendingDay = it } },
-        mediaAction = { if (videosOnly && tiles.videos.isNotEmpty()) SharedVideoDownloadAction(videoDownloads) },
+        mediaAction = { if (videosOnly && hasVideos) SharedVideoDownloadAction(videoDownloads) },
         showFilters = showVisualFilters,
     ) {
         val selectedEmpty =
@@ -485,13 +492,6 @@ private fun MediaLibraryContent(
             }
         }
     }
-}
-
-/** Empty state of a library tab. */
-@Suppress("FunctionNaming")
-@Composable
-internal fun EmptyPlaceholder(label: String) {
-    SharedContentEmptyState(label)
 }
 
 /** Files tab of the library; [shares] belong to the library, so a reload of this tab does not cancel them. */

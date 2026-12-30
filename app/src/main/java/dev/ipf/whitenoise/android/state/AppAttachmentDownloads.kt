@@ -82,6 +82,7 @@ internal class AppAttachmentDownloads(
     // unbounded burst from swamping the Blossom / FFI stack, and bounded
     // retries keep transient queued-behind failures from sticking tiles in
     // `failed` before the user has a chance to see the media.
+    internal val receiptDownloads = ReceiptAttachmentDownloads(mutationsScope)
     internal val attachmentDownloadGate = AttachmentDownloadGate()
     internal val inFlightAttachmentAcquisitions = InFlightAttachmentAcquisitions(mutationsScope, attachmentDownloadGate)
 
@@ -91,6 +92,7 @@ internal class AppAttachmentDownloads(
      * does not stop a Save, while Sign out and Sign Out & Wipe have stopped the account's Saves by now.
      */
     internal fun cancelAll() {
+        receiptDownloads.cancelAll()
         synchronized(inFlightDownloadsLock) {
             inFlightDownloads.values.forEach { it.cancel() }
             inFlightDownloads.clear()

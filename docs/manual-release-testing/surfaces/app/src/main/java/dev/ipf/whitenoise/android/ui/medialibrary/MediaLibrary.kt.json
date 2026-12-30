@@ -12,14 +12,6 @@
         ]
       },
       {
-        "surface": "EmptyPlaceholder",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
-        "anchor": "fun EmptyPlaceholder(",
-        "test_ids": [
-          "INT-001"
-        ]
-      },
-      {
         "surface": "FileLibraryRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "fun FileLibraryRow(",

@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">Avaa luettelon estämistäsi henkilöistä. Luku kertoo, montako heitä on, ja voit poistaa eston luettelosta.</string>
     <string name="explanation_privacy_default_disappearing">Määrittää katoavien viestien ajastimen uusille keskusteluille ja ryhmille, jotka tämä profiili aloittaa. Voit silti muuttaa sitä jokaisessa keskustelussa.</string>
     <string name="explanation_privacy_diagnostics_link">Avaa vaihtoehdot käyttötietojen ja diagnostiikkalokien jakamiselle sekä tälle laitteelle tallennettujen lokien hallinnalle. Arvo näyttää nykyisen asetuksen.</string>
-    <string name="explanation_privacy_data_media_type">Avaa verkkovaihtoehdot tämäntyyppisen median automaattiselle lataukselle. Jokaisen sopivan verkkosäännön on sallittava lataus, ja manuaaliset lataukset toimivat aina.</string>
+    <string name="explanation_privacy_data_media_type">Valitse automaattisen latauksen verkot. Verkkovierailulla käytetään sen omaa asetusta. Voit aina ladata käsin.</string>
     <string name="explanation_privacy_data_reset">Palauttaa automaattisen latauksen oletussäännöt kaikille mediatyypeille. Se on käytettävissä vain, kun olet muuttanut niitä.</string>
     <string name="explanation_privacy_data_queue_stop">Pyytää vahvistuksen ja tyhjentää sitten tämän profiilin jonossa olevat automaattiset lataukset. Jo käynnissä olevat ja manuaaliset lataukset jatkuvat.</string>
     <string name="explanation_privacy_data_queue_restart">Ottaa automaattiset lataukset taas käyttöön, jotta ne noudattavat jälleen verkkosääntöjäsi.</string>

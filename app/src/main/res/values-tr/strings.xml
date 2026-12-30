@@ -1310,7 +1310,10 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">Mobil veri</string>
     <string name="network_roaming">Dolaşım</string>
-    <string name="network_metered">Ölçülen ağ</string>
+    <string name="network_metered">Diğer tarifeli ağlar</string>
+    <string name="network_metered_excluding_wifi">Wi-Fi hariç diğer tarifeli ağlar</string>
+    <string name="download_unmetered_only">%1$s (yalnızca tarifesiz)</string>
+    <string name="download_mobile_notice">Fotoğraflar ve sesler artık mobil veriyle indiriliyor. Veri ve depolama bölümünden değiştirebilirsiniz.</string>
     <string name="data_usage_title">Veri ve depolama</string>
     <string name="download_automatic">Otomatik indirmeler</string>
     <string name="download_photos">Fotoğraflar</string>
@@ -1320,7 +1323,7 @@
     <string name="download_never">Asla</string>
     <string name="download_reset">İndirme ayarlarını sıfırla</string>
     <string name="download_reset_help">Her medya türü için varsayılanı geri yükler.</string>
-    <string name="download_rules_help">Eşleşen her ağ kuralı buna izin vermelidir. Elle indirmeler her zaman çalışır.</string>
+    <string name="download_rules_help">Otomatik indirme için ağları seçin. Dolaşımdayken dolaşım ayarı geçerlidir. Her zaman elle indirebilirsiniz.</string>
     <string name="download_queue">İndirme kuyruğu</string>
     <string name="download_stop">Otomatik indirmeleri durdur</string>
     <string name="download_restart">Otomatik indirmeleri yeniden başlat</string>
@@ -1582,6 +1585,7 @@
     <string name="shared_media_tab_videos">Videolar</string>
     <string name="shared_video_download_all">Tümünü indir</string>
     <string name="shared_video_download_unmetered">Tarifesiz bağlantı gerekli</string>
+    <string name="shared_video_download_none">İndirilecek video yok</string>
     <string name="shared_media_tab_voice">Ses</string>
     <string name="shared_media_empty_voice">Henüz sesli mesaj yok</string>
     <string name="shared_media_empty_files">Henüz dosya yok</string>

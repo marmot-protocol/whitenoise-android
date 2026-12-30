@@ -31,6 +31,7 @@ internal fun isDeliberateRetryTransferState(state: AttachmentTransferStateFfi) =
 /** Host action intent; observing or joining native work never authorizes a retry-budget reset. */
 internal enum class AttachmentDemandIntent {
     Join,
+    BatchJoin,
     Observe,
     Retry,
 }
@@ -83,21 +84,39 @@ internal suspend fun MarmotInterface.requestNativeDemand(
     target: AttachmentLocalTargetFfi,
     automatic: Boolean,
     intent: AttachmentDemandIntent,
+    beforeExplicitDemand: () -> Unit = {},
 ): NativeTransferOutcome? =
     if (automatic) {
         requestAutomaticAttachment(request.accountRef, request.groupIdHex, target).status.let {
             NativeTransferOutcome(it.state, it.policyBlockReason)
         }
     } else {
-        requestNativeInteractiveAttachmentOutcome(request.accountRef, request.groupIdHex, target, intent)
+        requestNativeInteractiveAttachmentOutcome(
+            request.accountRef,
+            request.groupIdHex,
+            target,
+            intent,
+            beforeExplicitDemand,
+        )
     }
 
-/** Reads native admission outcome after idempotent demand, preserving any typed policy-block reason. */
+/** Rechecks a scoped owner at explicit native admission, unless a tap has taken over the work. */
+internal fun ensureExplicitAttachmentAdmission(
+    allowNativeDemand: (() -> Boolean)?,
+    escalated: () -> Boolean,
+) {
+    if (allowNativeDemand?.invoke() == false && !escalated()) {
+        throw AttachmentAdmissionCancelledException()
+    }
+}
+
+/** Reads native admission outcome after idempotent demand and the final [beforeExplicitDemand] check. */
 internal suspend fun MarmotInterface.requestNativeInteractiveAttachmentOutcome(
     accountRef: String,
     groupIdHex: String,
     target: AttachmentLocalTargetFfi,
     demandIntent: AttachmentDemandIntent,
+    beforeExplicitDemand: () -> Unit = {},
 ): NativeTransferOutcome? {
     val snapshot = attachmentTransferSnapshot(accountRef, groupIdHex, listOf(target)).items.single()
     var admittedOutcome: NativeTransferOutcome? = null
@@ -106,12 +125,14 @@ internal suspend fun MarmotInterface.requestNativeInteractiveAttachmentOutcome(
             current = snapshot.state,
             demandIntent = demandIntent,
             requestExplicit = {
+                beforeExplicitDemand()
                 requestExplicitAttachment(accountRef, groupIdHex, target)
                 nativeDemandAdmissionOutcome(accountRef, groupIdHex, target)
                     .also { admittedOutcome = it }
                     .state
             },
             retryTerminal = {
+                beforeExplicitDemand()
                 downloadAttachmentAgain(accountRef, groupIdHex, target)
                     ?: throw IOException("native attachment demand was rejected")
                 nativeDemandAdmissionOutcome(accountRef, groupIdHex, target)

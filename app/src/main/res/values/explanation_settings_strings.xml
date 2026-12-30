@@ -27,5 +27,5 @@
     <string name="explanation_diagnostics_usage">Shares feature use and app performance for all profiles on this device, with a temporary session ID and a resettable installation ID. It never includes account or group IDs.</string>
     <string name="explanation_diagnostics_logs">Shares sanitized technical logs about groups from all profiles on this device with White Noise, separate from usage sharing. Turning it off stops new recording and uploads.</string>
     <string name="explanation_gestures_pull_unread">Pulling down on the chat list shows only unread chats. Show all brings the full list back.</string>
-    <string name="explanation_data_usage_download_switch">Allows automatic downloads on this kind of network. Every matching network rule must allow it, and manual downloads always work.</string>
+    <string name="explanation_data_usage_download_switch">Roaming and metered Wi-Fi have separate settings. You can always download manually.</string>
 </resources>

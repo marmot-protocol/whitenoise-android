@@ -27,6 +27,25 @@ def report(configuration="productionPlayReleaseRuntimeClasspath", scope="project
 class DependencyInventoryTest(unittest.TestCase):
     """Ensure incomplete evidence cannot become a shipping or delta claim."""
 
+    def test_ci_export_is_compact_without_changing_comparison_inputs(self):
+        """Keep whitespace out of the size-limited baseline without dropping observations."""
+        reports = [report(), report("classpath", "plugin", ":"), report("devPlayDebugRuntimeClasspath")]
+        expected = inventory.selected_inventory(reports, SOURCE)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for index, item in enumerate(reports):
+                (root / f"{index}.json").write_text(json.dumps(item))
+            output = root / "inventory" / "selected.json"
+            inventory.export_selected(root, SOURCE, output)
+            encoded = output.read_text()
+
+        self.assertEqual(encoded, json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n")
+        exported = json.loads(encoded)
+        self.assertEqual(inventory.observations(exported), inventory.observations(expected))
+        delta = inventory.compare(expected, exported, SOURCE, SOURCE)
+        for key in ("added", "removed", "changed_artifacts", "changed_edges"):
+            self.assertEqual(delta[key], [])
+
     def test_separates_distributions_from_tests_plugins_and_nonrelease_runtime(self):
         """Only exact app production release runtime configurations qualify."""
         reports = [report(), report("productionZapstoreReleaseRuntimeClasspath"),

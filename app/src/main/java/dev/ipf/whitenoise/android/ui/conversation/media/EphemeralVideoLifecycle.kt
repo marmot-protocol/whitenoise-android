@@ -488,12 +488,13 @@ internal fun rememberVideoTileTransfer(
     val hasLocal =
         availability.hasLocalFile || availability.cachedPlaintextOnEntry || availability.retainedPlaintextOnEntry
     videoPermissionRecoveryEffect(binding, state, intentState, policyAllowsMaterialization, hasLocal, cancelledByReader)
+    val confirmedGalleryVideo = binding.gridTile && !binding.materializeAutomatically && binding.epoch != 0uL
     return rememberTileTransfer(
         controller = binding.controller,
         messageIdHex = binding.messageIdHex,
         attachmentIndex = binding.attachmentIndex,
         reference = binding.reference,
-        mine = binding.mine,
+        mine = binding.mine && !confirmedGalleryVideo,
         suppressed = cancelledByReader,
         observeNative = startDownload || binding.batchDownloading,
         failedLocally = state.failed && !availability.hasLocalFile && !state.loading,
@@ -502,5 +503,6 @@ internal fun rememberVideoTileTransfer(
         policyBlockReason = state.policyBlockReason,
         interactiveActive = intentState.value.readerRequested || binding.batchDownloading,
         showIdleFailure = !binding.materializeAutomatically,
+        showIdleStorageBlock = confirmedGalleryVideo,
     )
 }

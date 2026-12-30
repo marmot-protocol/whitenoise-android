@@ -6,9 +6,9 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.net.NetworkCapabilities
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -17,7 +17,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isHeading
@@ -31,6 +30,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
@@ -45,6 +48,7 @@ import dev.ipf.whitenoise.android.media.Thumbhash
 import dev.ipf.whitenoise.android.media.videoFixture
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.AttachmentDownloadGate
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
@@ -52,6 +56,9 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.defaultNetworkCapabilitiesFor
+import dev.ipf.whitenoise.android.state.networkTypesFor
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.videoAttachmentOpenTestTag
@@ -61,18 +68,30 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaF
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
 import dev.ipf.whitenoise.android.ui.screenshot.setThemedContent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Runs the production shared Videos destination with local metadata and controllable native transfers. */
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     private val fixture = MediaDownloadIntegrationFixture()
     private val mounted = mutableStateOf(true)
+    private val category = mutableStateOf(SharedContentCategory.Media)
+    private val galleryLifecycle =
+        object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
 
     /** Disposes gallery observers before closing the native fixture. */
     @After
@@ -85,7 +104,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     /** Shows a cached poster, a sender's preview, and a clip with no preview in the same gallery. */
     @Test
     fun downloadControlsOverMixedPreviewsAmoled() {
-        openMixedVideos(ShotsLook.Amoled, "amoled")
+        openMixedVideos(ShotsLook.Amoled)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_video_gallery_amoled.png")
         assertCompactHeader()
     }
@@ -93,7 +112,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     /** Ensures the action and all tile controls fit with two-times text in right-to-left layout. */
     @Test
     fun downloadControlsOverMixedPreviewsLargeRtl() {
-        openMixedVideos(ShotsLook.LargeRtl, "large-rtl")
+        openMixedVideos(ShotsLook.LargeRtl)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_video_gallery_light_large_rtl.png")
         assertCompactHeader()
     }
@@ -103,11 +122,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     @Config(qualifiers = "tr-rTR-w360dp-h780dp-mdpi")
     fun downloadControlFitsLongTitle() {
         assertEquals("Tümünü indir", appString(R.string.shared_video_download_all))
-        openMixedVideos(ShotsLook.Amoled, "turkish")
-        val output = File("build/outputs/issue-6580/shared-video-gallery-proposed-turkish.png")
-        output.parentFile.mkdirs()
-        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        output.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        openMixedVideos(ShotsLook.Amoled)
         assertCompactHeader()
     }
 
@@ -159,8 +174,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     fun downloadAllWaitsForAnUnmeteredConnection() {
         fixture.historyEntries = listOf(entry(0, "Clip.mp4"))
         openGallery(ShotsLook.Amoled, videosOnly = true)
-        fixture.state.network.activeNetworkTypesSnapshot =
-            setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
+        setDefaultNetwork(NetworkCapabilities.TRANSPORT_WIFI, unmetered = false)
         batchButton().performClick()
         composeRule.runOnIdle {
             assertEquals(0, fixture.explicitDemands.get())
@@ -171,11 +185,168 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
         awaitDemand(0)
     }
 
+    /** One tap reaches a video in native page two even when page one has no video. */
+    @Test
+    fun downloadAllAppearsBeforeAnyVideoLoadsIntoTheGrid() {
+        val rows = listOf(historyEntry(50), entry(11, "Older.mp4"))
+        fixture.historyEntries = rows
+        usePagedHistory(GroupAttachmentFixture(rows, size = 1))
+        openGallery(ShotsLook.Amoled, waitForVideoTile = false)
+        composeRule.onNodeWithTag("shared.filter.Videos").performClick()
+        composeRule.onNodeWithTag("shared.history.more").assertIsDisplayed()
+        offscreenTile().assertDoesNotExist()
+        assertEquals(0, fixture.explicitDemands.get())
+        batchButton().performClick()
+        awaitDemand(11)
+        assertEquals(1, fixture.explicitDemands.get())
+        offscreenTile().assertDoesNotExist()
+    }
+
+    /** A video in retry backoff leaves the native job alive and frees the batch to download the next video. */
+    @Test
+    fun downloadAllAdvancesPastRetryBackoff() = assertBatchAdvancesPast(AttachmentTransferStateFfi.RETRY_SCHEDULED)
+
+    /** A paused native download also frees the next batch slot without a cancellation. */
+    @Test
+    fun downloadAllAdvancesPastPausedTransfer() = assertBatchAdvancesPast(AttachmentTransferStateFfi.PAUSED)
+
+    /** When none of the known videos can start, a tap gives feedback without downloading anything. */
+    @Test
+    fun downloadAllReportsNoEligibleVideos() {
+        fixture.historyEntries = listOf(entry(0, "Removed.mp4"))
+        fixture.setNativePhase(0, AttachmentTransferStateFfi.REMOVED)
+        openGallery(ShotsLook.Amoled, videosOnly = true, waitForVideoTile = false)
+        batchButton().performClick()
+        composeRule.waitUntil(WAIT_MS) {
+            fixture.state.transientNotice?.title == AppText.Resource(R.string.shared_video_download_none)
+        }
+        batchButton().assertIsEnabled()
+        assertEquals(0, fixture.explicitDemands.get())
+    }
+
+    /** Selecting Images lets the current clip finish while leaving the second clip cold. */
+    @Test
+    fun downloadAllStopsAfterSelectingImages() =
+        assertBatchStopsAfterStartedTransfer(
+            stop = {
+                composeRule.onNodeWithTag("shared.filter.Images").performClick()
+                batchButton().assertDoesNotExist()
+            },
+            resume = { composeRule.onNodeWithTag("shared.filter.Videos").performClick() },
+        )
+
+    /** Backgrounding during the first transfer leaves the next clip cold after resume. */
+    @Test
+    fun downloadAllStopsWhenBackgroundedDuringFirstTransfer() =
+        assertBatchStopsAfterStartedTransfer(
+            stop = { composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.CREATED } },
+            resume = { composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.RESUMED } },
+        )
+
+    /** A metered handover during the first transfer blocks later bulk work without undoing that transfer. */
+    @Test
+    fun downloadAllStopsWhenMeteredDuringFirstTransfer() =
+        assertBatchStopsAfterStartedTransfer(
+            stop = { setDefaultNetwork(NetworkCapabilities.TRANSPORT_WIFI, unmetered = false) },
+            resume = {
+                awaitAppCondition {
+                    fixture.state.transientNotice?.title == AppText.Resource(R.string.shared_video_download_unmetered)
+                }
+                setDefaultNetwork(NetworkCapabilities.TRANSPORT_WIFI, unmetered = true)
+            },
+        )
+
+    /** A storage-blocked clip keeps the reason and an explicit retry after the batch advances. */
+    @Test
+    fun downloadAllPreservesStorageRetryAfterAdvance() {
+        fixture.historyEntries = twoVideoHistory()
+        openGallery(ShotsLook.Amoled, videosOnly = true)
+        batchButton().performClick()
+        awaitDemand(0)
+        composeRule.runOnIdle { fixture.calls.single().pause(AttachmentTransferStateFfi.STORAGE_BLOCKED) }
+        awaitDemand(1)
+        composeRule.runOnIdle { fixture.calls.last().succeed(videoFixture("mp4-tagged.mp4")) }
+        awaitAcquisitionEnd(1)
+        retryAndCompleteFirstClip(appString(R.string.media_storage_blocked))
+    }
+
+    /** A queued bulk clip never starts after the reader presses Back. */
+    @Test
+    fun downloadAllDropsQueuedWorkAfterBack() =
+        assertQueuedBatchDoesNotStart {
+            composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        }
+
+    /** A queued bulk clip never starts after the gallery moves to the background. */
+    @Test
+    fun downloadAllDropsQueuedWorkAfterOnStop() =
+        assertQueuedBatchDoesNotStart {
+            composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.CREATED }
+        }
+
+    /** A queued bulk clip rechecks the route before making its first native request. */
+    @Test
+    fun downloadAllDropsQueuedWorkAfterMeteredHandover() =
+        assertQueuedBatchDoesNotStart {
+            setDefaultNetwork(NetworkCapabilities.TRANSPORT_WIFI, unmetered = false)
+        }
+
+    /** A clip in flight can finish after a tab change, while the next clip remains cold. */
+    @Test
+    fun downloadAllStopsSubmittingWhenDocumentsOpens() {
+        fixture.historyEntries = listOf(entry(0, "First.mp4"), entry(1, "Second.mp4"))
+        openGallery(ShotsLook.Amoled, videosOnly = true, otherCategories = setOf(AttachmentCategoryFfi.FILE))
+        batchButton().performClick()
+        awaitDemand(0)
+        composeRule.onNodeWithTag("shared.category.Documents").performClick()
+        batchButton().assertDoesNotExist()
+        composeRule.runOnIdle { fixture.calls.single().succeed(videoFixture("mp4-tagged.mp4")) }
+        awaitAcquisitionEnd(0)
+        composeRule.onNodeWithTag("shared.category.Media").performClick()
+        batchButton().assertIsEnabled()
+        assertEquals(1, fixture.explicitDemands.get())
+        assertEquals(0, fixture.automaticDemands.get())
+        assertTrue(downloads().isNotEmpty())
+    }
+
+    /** A confirmed same-account clip can show a terminal native phase and Retry once. */
+    @Test
+    fun downloadAllFailureCanRetryAConfirmedOwnVideo() {
+        openGallery(ShotsLook.Amoled, videosOnly = true) { controller ->
+            val linkedClip = entry(0, "Linked clip.mp4").copy(sender = checkNotNull(controller.boundAccountIdHex))
+            fixture.historyEntries = listOf(linkedClip, entry(1, "Second.mp4"))
+        }
+        batchButton().performClick()
+        awaitDemand(0)
+        composeRule.runOnIdle { fixture.calls.single().fail(IOException("fixture transfer failed")) }
+        awaitDemand(1)
+        composeRule.runOnIdle { fixture.calls.last().succeed(videoFixture("mp4-tagged.mp4")) }
+        awaitAcquisitionEnd(0)
+        retryAndCompleteFirstClip(appString(R.string.media_tap_to_retry))
+    }
+
+    /** An absent route is blocked, but unmetered Ethernet admits a bulk clip without needing Wi-Fi or mobile. */
+    @Test
+    fun downloadAllAcceptsUnmeteredEthernetAfterNoNetwork() {
+        fixture.historyEntries = listOf(entry(0, "Clip.mp4"))
+        openGallery(ShotsLook.Amoled, videosOnly = true)
+        fixture.state.network.noteActiveNetworkSnapshot(isOnline = false)
+        batchButton().performClick()
+        composeRule.runOnIdle {
+            assertEquals(0, fixture.explicitDemands.get())
+            assertEquals(
+                AppText.Resource(R.string.shared_video_download_unmetered),
+                fixture.state.transientNotice?.title,
+            )
+        }
+        setDefaultNetwork(NetworkCapabilities.TRANSPORT_ETHERNET, unmetered = true)
+        assertEquals(emptySet<MediaAutoDownloadNetwork>(), fixture.state.activeNetworkTypes())
+        batchButton().performClick()
+        awaitDemand(0)
+    }
+
     /** Opens the same three clips in All and Videos and compares the body before and after the action appears. */
-    private fun openMixedVideos(
-        look: ShotsLook,
-        suffix: String,
-    ) {
+    private fun openMixedVideos(look: ShotsLook) {
         val poster = artwork(Color.rgb(174, 138, 104), Color.rgb(67, 94, 65))
         val senderPreview = artwork(Color.rgb(132, 170, 192), Color.rgb(52, 69, 97))
         val thumbhash = Thumbhash.encodeFromBitmap(senderPreview)
@@ -193,7 +364,6 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("shared.filter.Videos").performClick()
         composeRule.waitUntil(WAIT_MS) { downloads().size == 2 }
         assertEquals("The bulk action must use the existing header height", allLayout, galleryLayout())
-        println("gallery-layout $suffix first-row-y=${allLayout.third} filter-y=${allLayout.first}")
         assertEquals(0, fixture.explicitDemands.get())
         assertEquals(0, fixture.automaticDemands.get())
         assertEquals(0, fixture.nativeAssetReads.get())
@@ -252,32 +422,42 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     private fun openGallery(
         look: ShotsLook,
         videosOnly: Boolean = false,
+        waitForVideoTile: Boolean = true,
+        otherCategories: Set<AttachmentCategoryFfi> = emptySet(),
         prepareController: (ConversationController) -> Unit = {},
     ) {
         fixture.allowsQuietEvents = true
         fixture.verifyVideo()
         fixture.enableAutomaticImages()
+        setDefaultNetwork(NetworkCapabilities.TRANSPORT_WIFI, unmetered = true)
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, false)
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.WiFi, true)
         fixture.state.refreshNativeAttachmentPermissions()
         val controller = fixture.groupController()
-        composeRule.runOnIdle { prepareController(controller) }
+        composeRule.runOnIdle {
+            galleryLifecycle.lifecycle.currentState = Lifecycle.State.RESUMED
+            prepareController(controller)
+        }
         val history =
             buildSet {
                 add(AttachmentCategoryFfi.VIDEO)
                 if (!videosOnly) add(AttachmentCategoryFfi.IMAGE)
+                addAll(otherCategories)
             }
         composeRule.setThemedContent(look) {
             if (mounted.value) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
+                CompositionLocalProvider(
+                    LocalSystemAnimationsEnabled provides false,
+                    LocalLifecycleOwner provides galleryLifecycle,
+                ) {
                     SharedContentDestination(
                         tiles = emptySharedMediaTiles(),
                         history = history,
                         controller = controller,
                         appState = fixture.state,
-                        selectedCategory = SharedContentCategory.Media,
-                        onSelectCategory = {},
-                        onBack = {},
+                        selectedCategory = category.value,
+                        onSelectCategory = { category.value = it },
+                        onBack = { mounted.value = false },
                         onJumpToMessage = {},
                     )
                 }
@@ -286,7 +466,124 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
         composeRule.waitUntil(WAIT_MS) {
             composeRule.onAllNodesWithTag("shared.media.grid").fetchSemanticsNodes().size == 1
         }
-        composeRule.waitUntil(WAIT_MS) { downloads().isNotEmpty() }
+        if (waitForVideoTile) composeRule.waitUntil(WAIT_MS) { downloads().isNotEmpty() }
+    }
+
+    /** Supplies real Android capability facts without overriding the bulk policy being tested. */
+    private fun setDefaultNetwork(
+        transport: Int,
+        unmetered: Boolean,
+    ) {
+        val capabilities = ShadowNetworkCapabilities.newInstance()
+        val shadow = shadowOf(capabilities)
+        shadow.addTransportType(transport)
+        shadow.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadow.addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        shadow.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+        if (unmetered) shadow.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        fixture.state.network.noteActiveNetworkSnapshot(
+            isOnline = true,
+            networkTypes = networkTypesFor(capabilities),
+            defaultCapabilities = defaultNetworkCapabilitiesFor(capabilities),
+        )
+    }
+
+    /** Proves the first native call stays pending while a second becomes eligible for admission. */
+    private fun assertBatchAdvancesPast(state: AttachmentTransferStateFfi) {
+        fixture.historyEntries = twoVideoHistory()
+        openGallery(ShotsLook.Amoled, videosOnly = true)
+        batchButton().performClick()
+        awaitDemand(0)
+        val first = fixture.calls.single()
+        composeRule.runOnIdle { first.pause(state) }
+        awaitDemand(1)
+        composeRule.runOnIdle { fixture.calls.last().succeed(videoFixture("mp4-tagged.mp4")) }
+        awaitAcquisitionEnd(1)
+        composeRule.waitUntil(WAIT_MS) {
+            batchButton().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Disabled) == null
+        }
+        assertTrue(first.paused)
+        assertTrue(!first.result.isCompleted)
+        assertEquals(2, fixture.explicitDemands.get())
+        assertEquals(0, fixture.retryDemands.get())
+    }
+
+    /** Invalidates the batch during native work and waits for that work to settle after returning. */
+    private fun assertBatchStopsAfterStartedTransfer(
+        stop: () -> Unit,
+        resume: () -> Unit,
+    ) {
+        fixture.historyEntries = twoVideoHistory()
+        openGallery(ShotsLook.Amoled)
+        composeRule.onNodeWithTag("shared.filter.Videos").performClick()
+        batchButton().performClick()
+        awaitDemand(0)
+        stop()
+        composeRule.runOnIdle { fixture.calls.single().succeed(videoFixture("mp4-tagged.mp4")) }
+        awaitAcquisitionEnd(0)
+        resume()
+        composeRule.waitUntil(WAIT_MS) {
+            batchButton().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Disabled) == null
+        }
+        assertEquals(1, fixture.explicitDemands.get())
+        assertEquals(0, fixture.automaticDemands.get())
+    }
+
+    private fun twoVideoHistory() = listOf(entry(0, "First.mp4"), entry(1, "Second.mp4"))
+
+    /** Holds every normal transfer permit until one queued video loses its admission. */
+    private fun assertQueuedBatchDoesNotStart(invalidate: () -> Unit) {
+        fixture.historyEntries = listOf(entry(0, "Queued.mp4"))
+        openGallery(ShotsLook.Amoled, videosOnly = true)
+        val gate = fixture.state.downloads.attachmentDownloadGate
+        val held = AtomicInteger()
+        val release = CompletableDeferred<Unit>()
+        val holders =
+            List(AttachmentDownloadGate.DEFAULT_PARALLELISM) {
+                CoroutineScope(Dispatchers.Default).launch {
+                    gate.withPermit {
+                        held.incrementAndGet()
+                        release.await()
+                    }
+                }
+            }
+        try {
+            composeRule.waitUntil(WAIT_MS) { held.get() == holders.size }
+            batchButton().performClick()
+            composeRule.waitUntil(WAIT_MS) { gate.isQueuedForTest(request(0).cacheKey()) }
+            invalidate()
+            release.complete(Unit)
+            awaitAcquisitionEnd(0)
+            assertEquals(0, fixture.explicitDemands.get())
+            assertEquals(0, fixture.automaticDemands.get())
+        } finally {
+            release.complete(Unit)
+        }
+    }
+
+    /** Keeps the replacement body pending until the tile joins it for in-place playback. */
+    private fun retryAndCompleteFirstClip(label: String) {
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().size == 1
+        }
+        composeRule.runOnIdle { fixture.markConversationVisible() }
+        assertEquals(2, fixture.explicitDemands.get())
+        assertEquals(0, fixture.retryDemands.get())
+        composeRule.onNodeWithContentDescription(label).performClick()
+        awaitAppCondition { fixture.explicitDemands.get() >= 3 && fixture.calls.size >= 3 }
+        assertEquals(3, fixture.explicitDemands.get())
+        assertEquals(1, fixture.retryDemands.get())
+        val expectedBodies = listOf(0, 1, 0).map { reference(it).ciphertextSha256 }
+        assertEquals(expectedBodies, fixture.calls.map { it.reference.ciphertextSha256 })
+        composeRule.runOnIdle { fixture.calls.last().succeed(videoFixture("mp4-tagged.mp4")) }
+        awaitAcquisitionEnd(0)
+        composeRule.onNodeWithTag("shared.media.grid").assertIsDisplayed()
+    }
+
+    /** Waits for the app-owned acquisition, not just the gallery's cancelled coroutine. */
+    private fun awaitAcquisitionEnd(index: Int) {
+        val key = request(index).cacheKey()
+        awaitAppCondition { !fixture.state.hasActiveAttachmentAcquisition(key) }
     }
 
     /** Exposes history pages to the production scanner without asking the grid to load them. */
@@ -317,15 +614,17 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     /** Pumps Android Main while waiting for the fixture to admit the specified body. */
     private fun awaitDemand(index: Int) {
         val expectedBody = reference(index).ciphertextSha256
-        composeRule.waitUntil(WAIT_MS) {
-            // The app-owned acquisition runs on Android Main, outside the Compose test clock.
-            composeRule.runOnIdle {
-                fixture.calls
-                    .lastOrNull()
-                    ?.reference
-                    ?.ciphertextSha256 == expectedBody
-            }
+        awaitAppCondition {
+            fixture.calls
+                .lastOrNull()
+                ?.reference
+                ?.ciphertextSha256 == expectedBody
         }
+    }
+
+    /** Pumps the app's Android Main work, which runs outside the Compose test clock. */
+    private fun awaitAppCondition(condition: () -> Boolean) {
+        composeRule.waitUntil(WAIT_MS) { composeRule.runOnIdle(condition) }
     }
 
     /** Finds the late page's tile without scrolling or loading another page. */

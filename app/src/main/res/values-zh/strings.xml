@@ -1280,7 +1280,10 @@
     <string name="network_wifi">Wi-Fi</string>
     <string name="network_mobile">移动数据</string>
     <string name="network_roaming">漫游</string>
-    <string name="network_metered">按流量计费网络</string>
+    <string name="network_metered">其他按流量计费的网络</string>
+    <string name="network_metered_excluding_wifi">其他按流量计费的网络（不含 Wi-Fi）</string>
+    <string name="download_unmetered_only">%1$s（仅限不按流量计费的网络）</string>
+    <string name="download_mobile_notice">照片和音频现在会通过移动数据下载。可在“数据和存储”中更改。</string>
     <string name="data_usage_title">数据与存储</string>
     <string name="download_automatic">自动下载</string>
     <string name="download_photos">照片</string>
@@ -1290,7 +1293,7 @@
     <string name="download_never">从不</string>
     <string name="download_reset">重置下载设置</string>
     <string name="download_reset_help">恢复每种媒体类型的默认设置。</string>
-    <string name="download_rules_help">所有匹配的网络规则都必须允许。手动下载始终可用。</string>
+    <string name="download_rules_help">选择自动下载所用的网络。漫游时使用单独的漫游设置。你随时可以手动下载。</string>
     <string name="download_queue">下载队列</string>
     <string name="download_stop">停止自动下载</string>
     <string name="download_restart">重新开始自动下载</string>
@@ -1557,6 +1560,7 @@
     <string name="shared_media_tab_videos">视频</string>
     <string name="shared_video_download_all">全部下载</string>
     <string name="shared_video_download_unmetered">需要不按流量计费的网络</string>
+    <string name="shared_video_download_none">没有可下载的视频</string>
     <string name="shared_media_tab_voice">语音</string>
     <string name="shared_media_empty_voice">暂无语音消息</string>
     <string name="shared_media_empty_files">暂无文件</string>

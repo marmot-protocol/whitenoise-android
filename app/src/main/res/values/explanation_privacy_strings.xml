@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">Opens the list of people you have blocked. The number shows how many there are, and you can unblock someone from that list.</string>
     <string name="explanation_privacy_default_disappearing">Sets the disappearing-message timer for new chats and groups this profile starts. You can still change it in each conversation.</string>
     <string name="explanation_privacy_diagnostics_link">Opens the options for sharing usage data and diagnostic logs, and for managing the logs stored on this device. The value shows the current setting.</string>
-    <string name="explanation_privacy_data_media_type">Opens the network choices for automatically downloading this type of media. Every matching network rule must allow a download, and manual downloads always work.</string>
+    <string name="explanation_privacy_data_media_type">Roaming and metered Wi-Fi have separate settings. You can always download manually.</string>
     <string name="explanation_privacy_data_reset">Restores the default automatic download rules for every media type. It is available only after you have changed them.</string>
     <string name="explanation_privacy_data_queue_stop">Asks you to confirm, then clears the queued automatic downloads for this profile. Downloads already running and manual downloads continue.</string>
     <string name="explanation_privacy_data_queue_restart">Turns automatic downloads back on so they follow your network rules again.</string>
