@@ -4,7 +4,6 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,14 +21,7 @@ class AgentDirectoryTest {
         assertEquals(listOf(HERMES, CLAUDE, CODEX), agents.map { it.accountIdHex })
         assertEquals(listOf(true, false, false), agents.map { it.mine })
         assertEquals(listOf("2", "4"), agents.last().chatIds)
-        assertEquals(
-            "4",
-            agents
-                .last()
-                .directChat
-                ?.group
-                ?.groupIdHex,
-        )
+        assertEquals(listOf("4"), agents.last().directChatIds)
     }
 
     /** What this device remembers of an agent does not matter once it is in no chat anymore. */
@@ -65,7 +57,7 @@ class AgentDirectoryTest {
         val group = chat("1", ME, CODEX, HUMAN)
         val agent = agentDirectory(listOf(group, group), ME, known, MyAgents.None).single()
         assertEquals(1, agent.chats.size)
-        assertNull(agent.directChat)
+        assertTrue(agent.directChatIds.isEmpty())
     }
 
     /** A group that only the user and the agent are left in holds no report of whether the agent runs. */
@@ -76,8 +68,7 @@ class AgentDirectoryTest {
         val group = pair.copy(projection = projection)
         val direct = chat("2", ME, CODEX)
         val agents = agentDirectory(listOf(group, direct), ME, known, MyAgents.None)
-        assertEquals(direct, agents.single().directChat)
-        assertNull(agentDirectory(listOf(group), ME, known, MyAgents.None).single().directChat)
+        assertEquals(listOf("2"), agents.single().directChatIds)
     }
 
     /** People who may be agents are looked up in the smallest chat first, and never the user or a known agent. */

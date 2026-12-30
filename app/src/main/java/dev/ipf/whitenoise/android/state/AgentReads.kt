@@ -66,7 +66,7 @@ internal class AgentReads(
 ) {
     private val gate = Semaphore(MAX_PARALLEL_READS)
     private val standings = mutableStateMapOf<Pair<String, String>, AgentStanding>()
-    private val offline = mutableStateMapOf<Pair<String, String>, Boolean>()
+    private val reports = mutableStateMapOf<Pair<String, String>, AgentLiveness?>()
 
     /** The standing read so far, or null before that and when the read failed. */
     fun standing(
@@ -74,10 +74,14 @@ internal class AgentReads(
         groupIdHex: String,
     ): AgentStanding? = standings[agentIdHex to groupIdHex]
 
-    /** Whether [agent] last said that it is offline; false as long as nothing says so. */
+    /**
+     * Whether [agent] last said that it is offline, in whichever direct chat it said so. It is false as long as nothing
+     * says so and while one of those chats is unread, because that one can hold a newer report.
+     */
     fun isOffline(agent: AgentDirectoryEntry): Boolean {
-        val chat = agent.directChat ?: return false
-        return offline[agent.accountIdHex to chat.group.groupIdHex] == true
+        val chats = agent.reportChats()
+        val newest = chats.mapNotNull { reports[it] }.maxByOrNull { it.updatedAt }
+        return chats.all(reports::containsKey) && newest?.isOffline(nowSecs()) == true
     }
 
     /** Reads the standing in one chat once. */
@@ -92,26 +96,26 @@ internal class AgentReads(
                 ?.also { standings[key] = it }
     }
 
-    /** Reads once whether [agent] reports itself offline in the chat it shares with the user alone. */
+    /** Reads once in each direct chat what [agent] reports there, and returns whether it is offline. */
     suspend fun readOffline(agent: AgentDirectoryEntry): Boolean {
-        val group = agent.directChat?.group?.groupIdHex ?: return false
-        val key = agent.accountIdHex to group
-        return offline[key]
-            ?: runCatchingCancellable { gate.withPermit { source.liveness(agent.accountIdHex, group) } }
-                .map { it?.isOffline(nowSecs()) == true }
-                .onSuccess { offline[key] = it }
-                .getOrDefault(false)
+        for (key in agent.reportChats().filterNot(reports::containsKey)) {
+            runCatchingCancellable { gate.withPermit { source.liveness(key.first, key.second) } }
+                .onSuccess { reports[key] = it }
+        }
+        return isOffline(agent)
     }
 
+    /** The newest direct chats of an agent. A pair usually has one, and more than a few are not worth the reads. */
+    private fun AgentDirectoryEntry.reportChats() = directChatIds.take(MAX_CHATS_PER_AGENT).map { accountIdHex to it }
+
     /**
-     * What to say about [agent] in a list. It reads the chat with the user alone first, then at most
+     * What to say about [agent] in a list. It reads the direct chats first, then at most
      * [MAX_CHATS_PER_AGENT] in all, and stops at the first chat where the user may ask. "View only" needs every chat of
      * the agent to say so.
      */
     suspend fun summary(agent: AgentDirectoryEntry): AgentSummary {
         if (readOffline(agent)) return AgentSummary.Offline
-        val direct = agent.directChat?.group?.groupIdHex
-        val chats = (listOfNotNull(direct) + agent.chatIds).distinct()
+        val chats = (agent.directChatIds + agent.chatIds).distinct()
         val read =
             chats.take(MAX_CHATS_PER_AGENT).map { group ->
                 val standing = readStanding(agent.accountIdHex, group)

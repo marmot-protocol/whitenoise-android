@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,15 +32,18 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 
 /** Where the agents in Settings come from: stored history, chats that could be read, and published pictures. */
 @RunWith(RobolectricTestRunner::class)
@@ -50,6 +54,9 @@ class AgentDirectorySourceTest {
     private val timeline = FakeAgentTimeline()
     private val rosters = HashMap<String, List<AppGroupMemberRecordFfi>>()
     private val fetchedUrls = CopyOnWriteArrayList<String>()
+
+    /** Chats whose next read of their members fails. */
+    private val failingRosters = CopyOnWriteArraySet<String>()
     private lateinit var state: WhiteNoiseAppState
     private lateinit var controller: ChatsController
 
@@ -110,6 +117,29 @@ class AgentDirectorySourceTest {
         awaitRow(PERSON)
         composeRule.waitUntil(WAIT_MS) { !exists(RETRY) }
         composeRule.onNodeWithTag(row(AGENT)).assertExists()
+    }
+
+    /** A chat whose first read of its members failed is read again when the list opens, before the next slow retry. */
+    @Test
+    fun aLoadedChatIsReadAgainWhileTheListFails() {
+        val loaded = "c6".repeat(32)
+        completeList = null
+        failingRosters += loaded
+        openAgents(
+            loaded to listOf(AGENT),
+            setUp = {
+                knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS)
+                controller.requestMemberSnapshots(listOf(loaded))
+                composeRule.waitUntil(WAIT_MS) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    loaded !in failingRosters && !controller.memberFetches.isInFlight(loaded)
+                }
+                assertFalse("the first read failed", controller.hasMemberSnapshot(loaded))
+            },
+        )
+
+        awaitRow(AGENT)
+        composeRule.waitUntil(WAIT_MS) { exists(RETRY) }
     }
 
     /** The list asks for the picture the agent published. */
@@ -174,7 +204,11 @@ class AgentDirectorySourceTest {
                         emptyList(),
                         emptyList(),
                     ),
-                memberSnapshotLoader = { _, id -> rosters.getValue(id) },
+                memberSnapshotRetryDelay = { RETRY_DELAY_MS },
+                memberSnapshotLoader = { _, id ->
+                    check(!failingRosters.remove(id)) { "read failed" }
+                    rosters.getValue(id)
+                },
             )
         controller.applyChatListRow(presentedRow(loaded.first).row)
         state.attachChatsController(controller)
@@ -207,6 +241,9 @@ class AgentDirectorySourceTest {
 
     private companion object {
         const val WAIT_MS = 10_000L
+
+        /** Longer than any test waits, so only the list itself can read a failed chat again. */
+        const val RETRY_DELAY_MS = 3_600_000L
         const val ACCOUNT = "alice"
         const val RETRY = "agents.retry"
         const val PICTURE = "https://profiles.example/claude.png"

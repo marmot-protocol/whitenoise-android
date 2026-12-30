@@ -47,7 +47,7 @@ internal fun AgentDetailsRoute(
     val agent = directory.agents?.firstOrNull { it.accountIdHex == agentIdHex }
     val chats = agent?.chats.orEmpty()
     val reads = rememberAgentReads(appState)
-    LaunchedEffect(reads, agent?.directChat?.group?.groupIdHex) { if (agent != null) reads?.readOffline(agent) }
+    LaunchedEffect(reads, agent?.directChatIds) { if (agent != null) reads?.readOffline(agent) }
     val title = appState.chatMemberTitle(agentIdHex)
     WithPicturePermission(rememberPicturesOfPeopleIn(appState, chats)) {
         AgentDetailsContent(

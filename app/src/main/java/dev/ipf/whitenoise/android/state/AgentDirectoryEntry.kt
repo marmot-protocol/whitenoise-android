@@ -9,8 +9,8 @@ internal data class AgentDirectoryEntry(
     val mine: Boolean,
     val chats: List<ChatListItem>,
 ) {
-    /** The newest direct chat with this agent, where it reports whether it is running. A named pair is a group. */
-    val directChat: ChatListItem? get() = chats.firstOrNull { it.isDm() }
+    /** The direct chats, newest first, where the agent reports whether it is running. A named pair is a group. */
+    val directChatIds: List<String> get() = chats.filter { it.isDm() }.map { it.group.groupIdHex }
 
     val chatIds: List<String> get() = chats.map { it.group.groupIdHex }
 }

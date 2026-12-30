@@ -57,6 +57,33 @@ class AgentReadsTest {
             assertEquals(0, source.livenessReads)
         }
 
+    /** Two direct chats can exist with one agent. The newest report counts, whichever chat it is in. */
+    @Test
+    fun theNewestReportOfAllDirectChatsCounts() =
+        runTest {
+            val stopped = AgentLiveness(true, 100, 900)
+            val agent = agent("new" to 2, "old" to 2)
+
+            val silent = FakeSource(reports = mapOf("old" to stopped))
+            assertEquals(AgentSummary.Offline, AgentReads(silent) { 200 }.summary(agent))
+
+            val running = FakeSource(reports = mapOf("new" to AgentLiveness(false, 150, 900), "old" to stopped))
+            assertFalse(AgentReads(running) { 200 }.readOffline(agent))
+        }
+
+    /** The chat that was not read may say that the agent runs again. */
+    @Test
+    fun anUnreadDirectChatLeavesNoClaim() =
+        runTest {
+            val source = FakeSource(reports = mapOf("old" to AgentLiveness(true, 100, 900))).apply { unread = "new" }
+            val reads = AgentReads(source) { 200 }
+            val agent = agent("new" to 2, "old" to 2)
+            assertFalse(reads.readOffline(agent))
+            source.unread = null
+            assertTrue(reads.readOffline(agent))
+            assertEquals("a finished read is kept", 3, source.livenessReads)
+        }
+
     /** Reading stops at the first chat where the user may ask. */
     @Test
     fun theFirstChatWhereTheUserMayAskAnswersTheSummary() =
@@ -119,11 +146,13 @@ class AgentReadsTest {
     private class FakeSource(
         private val standings: Map<String, AgentStanding> = emptyMap(),
         private val liveness: AgentLiveness? = null,
+        private val reports: Map<String, AgentLiveness> = emptyMap(),
     ) : AgentReadSource {
         val standingReads = mutableListOf<String>()
         var livenessReads = 0
         var running = 0
         var failing = false
+        var unread: String? = null
         var hold: CompletableDeferred<Unit>? = null
 
         /** Records the read, then answers from the prepared standings. */
@@ -146,7 +175,11 @@ class AgentReadsTest {
         override suspend fun liveness(
             agentIdHex: String,
             groupIdHex: String,
-        ): AgentLiveness? = liveness.also { livenessReads++ }
+        ): AgentLiveness? {
+            livenessReads++
+            check(groupIdHex != unread)
+            return reports[groupIdHex] ?: liveness
+        }
     }
 
     /** An agent in chats named and sized by [chats]. */

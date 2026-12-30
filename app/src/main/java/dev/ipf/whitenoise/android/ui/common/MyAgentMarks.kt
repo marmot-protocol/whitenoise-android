@@ -64,13 +64,20 @@ private class AccountMyAgentMarks(
         return key.takeIf { it.startsWith(NPUB_PREFIX) }
     }
 
-    /** Runs outside the screen, so leaving right after the tap does not lose it. */
+    /**
+     * Runs outside the screen, so leaving right after the tap does not lose it. Removing an account holds the same lock
+     * until its marks are gone, so a change that waited for that finds the account gone and cannot bring a mark back.
+     */
     override fun set(
         accountIdHex: String,
         mine: Boolean,
     ) = appState.launchMutation {
         val saved =
-            withContext(Dispatchers.IO) { !current || appState.myAgentsStore.setMine(accountRef, accountIdHex, mine) }
+            appState.withAccountLifetime {
+                withContext(Dispatchers.IO) {
+                    !current || appState.myAgentsStore.setMine(accountRef, accountIdHex, mine)
+                }
+            }
         if (!saved && current) {
             appState.presentTransient(R.string.scoped_setting_save_failed, kind = TransientNoticeKind.Information)
         }
