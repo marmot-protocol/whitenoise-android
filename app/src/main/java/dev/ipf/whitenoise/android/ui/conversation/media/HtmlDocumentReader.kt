@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -48,6 +49,7 @@ internal fun rememberHtmlReaderSession(
     actions: TextAttachmentNativeActions,
 ): HtmlReaderSession {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val labels =
         HtmlPictureLabels(
             notIncluded = stringResource(R.string.document_picture_missing),
@@ -60,7 +62,7 @@ internal fun rememberHtmlReaderSession(
                 file = source,
                 labels = labels,
                 isCurrent = actions::isCurrent,
-                sourcePicture = { context.getString(R.string.document_source_picture, formatFileSize(context, it)) },
+                sourcePicture = { resources.getString(R.string.document_source_picture, formatFileSize(context, it)) },
             ),
         )
     }
