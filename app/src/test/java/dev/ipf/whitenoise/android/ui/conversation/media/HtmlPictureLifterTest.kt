@@ -151,6 +151,36 @@ class HtmlPictureLifterTest {
         }
     }
 
+    /** A tag that ends in a space or `/` changes nothing about the next one, so its styles and scripts are known. */
+    @Test fun aTagIsReadInFullAfterAnyOther() {
+        val large = "A".repeat(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 4)
+        for (before in listOf("<meta charset='utf-8' />", "<br/>", "<br />", "<body class=a >", "</div >", "</p/>")) {
+            val style = lift("$before<style>p{background:url(data:image/png;base64,$large)}</style>")
+            assertEquals("$before<style>p{background:url($ORIGIN/0)}</style>", style.text.decodeToString())
+            val script = "$before<script>for(var i=0;i<n;i++){load(\"/x?id=\"+i)}</script>"
+            val lifted = lift("$script<img src='data:image/png;base64,$large'>")
+            assertEquals("$script<img src='$ORIGIN/0'>", lifted.text.decodeToString())
+        }
+    }
+
+    /** In a drawing an element may end in `/`, and a title may hold markup. Elsewhere a browser allows neither. */
+    @Test fun emptyElementsOfADrawingHideNothing() {
+        val address = "data:image/png;base64,AAAA"
+        for (before in listOf(
+            "<svg><title/></svg>",
+            "<svg viewBox='0 0 1 1' ><style /><script/></svg>",
+            "<math><svg/><title/></math>",
+            "<svg><svg></svg><title/></svg>",
+            "<svg><title>x</title></svg>",
+            "<svg><title a=b/>",
+        )) {
+            assertEquals("$before<img src='$ORIGIN/0'>", lift("$before<img src='$address'>").text.decodeToString())
+        }
+        for (before in listOf("<title/>", "<svg/><title/>", "<svg></svg><title/>", "</svg><title/>")) {
+            assertEquals("$before<img src='$address'>", lift("$before<img src='$address'>").text.decodeToString())
+        }
+    }
+
     /** Pictures are found however their tag is written, and with whatever stands before it. */
     @Test fun picturesAreFoundWhereverAnAddressMayStand() {
         val address = "data:image/png;base64,AAAA"

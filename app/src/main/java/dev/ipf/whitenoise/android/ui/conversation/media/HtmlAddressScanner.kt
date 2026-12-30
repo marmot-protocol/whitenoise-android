@@ -16,6 +16,10 @@ internal class HtmlAddressScanner {
     private var tag = ""
     private var closing = false
 
+    // Whether the last byte was the `/` that makes an element empty, which only drawings and formulas have.
+    private var slash = false
+    private var drawings = 0
+
     // Markup in a comment is followed too, because the page's author may have switched it off that way.
     private var commented = false
     private var dashes = 0
@@ -96,6 +100,7 @@ internal class HtmlAddressScanner {
         when {
             isLetter(byte) -> {
                 state = State.TAG
+                nameEnded = false
                 name.append(lowerAscii(byte).toChar())
             }
             byte == '<'.code -> {
@@ -145,6 +150,7 @@ internal class HtmlAddressScanner {
                 if (name.length < MAX_NAME) name.append(lowerAscii(byte).toChar())
             }
         }
+        slash = byte == '/'.code
     }
 
     /** Waits for the value after an `=`. */
@@ -176,7 +182,9 @@ internal class HtmlAddressScanner {
 
     /** Goes on with text after a tag, or with the content of an element that holds no markup. */
     private fun endTag() {
-        state = if (!closing && tag in rawTags) State.RAW else State.TEXT
+        val raw = if (drawings > 0) !slash && tag in rawDrawingTags else tag in rawTags
+        state = if (raw && !closing) State.RAW else State.TEXT
+        if (tag in drawingTags && !slash) drawings = if (closing) maxOf(drawings - 1, 0) else drawings + 1
         rawEnd = "</$tag"
         rawMatched = 0
         url.reset()
@@ -202,7 +210,9 @@ internal class HtmlAddressScanner {
         const val COMMENT = "--"
         const val STYLE = "style"
         const val MAX_NAME = 16
-        val rawTags = setOf(STYLE, "script", "title", "textarea", "xmp", "iframe", "noembed", "noframes")
+        val drawingTags = setOf("svg", "math")
+        val rawDrawingTags = setOf(STYLE, "script")
+        val rawTags = rawDrawingTags + setOf("title", "textarea", "xmp", "iframe", "noembed", "noframes")
     }
 }
 
