@@ -19,7 +19,7 @@ internal fun cacheAppliedGroupMembers(
     members: List<AppGroupMemberRecordFfi>,
 ) {
     appState.cacheGroupMemberSnapshot(account, groupIdHex, members)
-    appState.requestProfiles(members.map { it.memberIdHex })
+    appState.requestRosterProfiles(account, members.map { it.memberIdHex })
 }
 
 /** Invalidates authoritative roster state while retaining display-only continuity; false when nothing was held. */

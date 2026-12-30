@@ -5,10 +5,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.requestRosterProfiles
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -30,6 +34,7 @@ internal fun rememberManagementPendingInvites(inputs: GroupDetailsOverviewInputs
             controller = inputs.sheets.controller,
             inviteDeliveries = inputs.members.inviteDeliveries,
         )
+    if (pending.isNotEmpty()) RosterProfileEffect(inputs.sheets.controller, emptyList(), pending)
     val (waiting, local) = pending.partition { it.queued }
     return local.asReversed() + waiting
 }
@@ -92,3 +97,18 @@ internal fun LazyListScope.groupManagementPendingInvites(
 /** The lazy key of this person's row, unique because [groupPendingInvites] lists nobody twice. */
 private val GroupPendingInvite.managementKey: String
     get() = "$PENDING_ROW_KEY_PREFIX$queued:$memberRef"
+
+/** Load members and pending invitees together, including when the bound account becomes active again. */
+@Composable
+internal fun RosterProfileEffect(
+    controller: ConversationController,
+    members: List<AppGroupMemberRecordFfi>,
+    pending: List<GroupPendingInvite>,
+) {
+    val appState = controller.appState
+    val account = controller.conversationAccountRef
+    val epoch = appState.profilePresentationEpochForCompose
+    LaunchedEffect(appState, account, appState.activeAccountRef, epoch, members, pending) {
+        appState.requestRosterProfiles(account, members.map { it.memberIdHex } + pending.map { it.memberRef })
+    }
+}
