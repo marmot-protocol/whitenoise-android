@@ -383,7 +383,7 @@ private fun ConversationDictationPrimaryAction(
             if (facts.chatGone) {
                 ConversationDictationUnsavedTextAction(state.retainedTranscript.orEmpty())
             } else if (state.reason != ConversationDictationFailure.DeliveryUnknown) {
-                ConversationDictationFailureAction(state, controller)
+                ConversationDictationFailureAction(state, controller, facts.owner)
             }
         else ->
             Box(Modifier.size(ComposerShortcutTarget), contentAlignment = Alignment.Center) {
@@ -410,7 +410,8 @@ private fun ConversationDictationDismissAction(
 ) {
     val onClick: () -> Unit =
         when (state) {
-            is ConversationDictationState.Failed -> controller::dismissFailure
+            is ConversationDictationState.Failed ->
+                ({ controller.runShownCommand(facts.owner, controller::dismissFailure) })
             else -> ({ controller.runShownCommand(facts.owner, controller::cancel) })
         }
     val label =
@@ -486,6 +487,8 @@ private fun ConversationDictationLeadingActions(
             previousPending = facts.previousPending,
             resize = !facts.keepsLeadingSlot,
         )
-        ConversationDictationContinueSlot(facts.continueAvailable) { controller.continueDictation() }
+        ConversationDictationContinueSlot(facts.continueAvailable) {
+            controller.runShownCommand(facts.owner) { controller.continueDictation() }
+        }
     }
 }

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.content.pm.ServiceInfo
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,6 +186,61 @@ class ConversationDictationAsideHandoffTest {
         assertEquals(1, fixture.serviceStops)
         assertFalse(controller.hasDurableSession)
         assertEquals(listOf("first"), fixture.sent)
+    }
+
+    /**
+     * Chat "bob"'s recording is cancelled after the first Send arrived, so the recording that waited for chat "group"
+     * takes the slot while bob's recorder is still closing. That recorder's late closure still ends its service, and a
+     * Dictate after the queue is done starts instead of being refused as a closing microphone.
+     */
+    @Test
+    fun aRecorderThatClosesAfterTheRecordingBehindItTookTheSlotLetsALaterDictateStart() {
+        val fixture = heldSendFixture()
+        val controller = fixture.controller
+        fixture.bobRecordsAheadOfASealedRecording()
+        fixture.endSend("group")
+        assertEquals(listOf("first"), fixture.sent)
+        fixture.platform.holdsSessionCaptureClosure = true
+
+        controller.cancel()
+
+        assertEquals(2L, controller.state.sessionId)
+        fixture.deliverSlot("second")
+        assertEquals(listOf("first", "second"), fixture.sent)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+        fixture.platform.closeSessionCapture()
+        assertFalse(controller.hasDurableSession)
+        val access = controller.requestFreshComposerStart("account", "carol", TextFieldValue(), null)
+        assertEquals(ConversationDictationComposerPhase.Ready, access.phase)
+        assertEquals("carol", controller.state.target?.groupIdHex)
+        assertTrue(controller.captureInProgress)
+    }
+
+    /**
+     * A recorder that closes while the recording that went ahead of it is still transcribed leaves its service to that
+     * recording instead of stopping it, and a Dictate after that recording starts.
+     */
+    @Test
+    fun aRecorderThatClosesWhileTheRecordingBehindItIsTranscribedLeavesItTheService() {
+        val fixture = heldSendFixture()
+        val controller = fixture.controller
+        fixture.bobRecordsAheadOfASealedRecording()
+        fixture.endSend("group")
+        fixture.platform.holdsSessionCaptureClosure = true
+        controller.cancel()
+        val registration = controller.notificationSessionToken
+
+        fixture.platform.closeSessionCapture()
+
+        assertEquals(2L, controller.state.sessionId)
+        assertTrue(controller.hasDurableSession)
+        assertEquals(registration, controller.notificationSessionToken)
+        assertEquals(0, fixture.serviceStops)
+        fixture.deliverSlot("second")
+        assertEquals(1, fixture.serviceStops)
+        val access = controller.requestFreshComposerStart("account", "carol", TextFieldValue(), null)
+        assertEquals(ConversationDictationComposerPhase.Ready, access.phase)
+        assertEquals("carol", controller.state.target?.groupIdHex)
     }
 
     /**
