@@ -55,6 +55,9 @@ internal class ConversationDictationFollowUpOwner {
     /** A queued Send whose conversation lost an earlier dictation must not send on its own. */
     var blockedSendSessionId: Long? = null
 
+    /** The recording that got its turn while its recorder was still open. */
+    var promotedRecordingSessionId: Long? = null
+
     /** The conversation of the dictation currently ahead of the queue. */
     var drainingKey: ConversationDictationKey? = null
 

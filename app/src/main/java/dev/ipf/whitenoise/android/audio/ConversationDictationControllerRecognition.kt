@@ -311,6 +311,7 @@ private fun ConversationDictationController.reportCallerAudioFailure(
     failure: ConversationDictationCallerAudioFailure,
     report: (error: ConversationDictationFailure, providerEnded: Boolean) -> Unit,
 ) {
+    if (!failure.pipeOnly && finishCutShortFollowUp(sessionId)) return
     if (failure == ConversationDictationCallerAudioFailure.CaptureFailed) {
         failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
         return

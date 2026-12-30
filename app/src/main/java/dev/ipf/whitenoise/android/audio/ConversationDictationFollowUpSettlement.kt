@@ -148,6 +148,7 @@ private fun ConversationDictationController.startPromotedFollowUp(
     if (target.replyChangedSince || cutShort) followUp.blockedSendSessionId = sessionId
     if (pending.phase == Phase.Capturing && !cutShort) {
         // Still recording: from here this is an ordinary live session over the already open capture.
+        followUp.promotedRecordingSessionId = sessionId
         foregroundMicrophoneRequired = true
         captureDeadlineElapsedMillis = elapsedRealtime() + MAX_SESSION_MILLIS
         armSessionTimeout(sessionId, MAX_SESSION_MILLIS, "capture") {
@@ -171,6 +172,18 @@ private fun ConversationDictationController.startPromotedFollowUp(
         finishTiming.tap(elapsedRealtime())
     }
     startRecognition(sessionId, target)
+}
+
+/**
+ * Finishes a promoted recording whose recorder ended by itself, like one that ended while it still waited. The report
+ * can come just after the promotion looked for it. Returns whether [sessionId] is such a recording.
+ */
+internal fun ConversationDictationController.finishCutShortFollowUp(sessionId: Long): Boolean {
+    if (followUp.promotedRecordingSessionId != sessionId) return false
+    followUp.blockedSendSessionId = sessionId
+    conversationDictationDiagnostic("event=follow_up action=cut_short finishing=$finishRequested")
+    if (!finishRequested) stopWithDeliveryMode(ConversationDictationDeliveryMode.PasteIntoDraft, automatic = true)
+    return true
 }
 
 /** A Send queued behind a dictation that did not deliver keeps its text for review instead of sending. */

@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -111,6 +112,61 @@ class ConversationDictationCutShortFollowUpTest {
         assertEquals(RECORDED.toList(), heard.toByteArray().toList())
     }
 
+    /** The recorder is still open when the recording gets its turn, and loses the microphone before the answer. */
+    @Test
+    fun microphoneLostJustAfterItsTurnStillDrains() = assertDrainsAfterItsTurn(lost = true)
+
+    /** The buffer fills up just after the recording got its turn. */
+    @Test
+    fun bufferFullJustAfterItsTurnStillDrains() = assertDrainsAfterItsTurn(lost = false)
+
+    private fun assertDrainsAfterItsTurn(lost: Boolean) {
+        promoteWhileRecording(lost)
+        endRecorder()
+
+        answer("spoken")
+
+        assertEquals("spoken", drafts["second"]?.text)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+        assertEquals(RECORDED.toList(), heard.toByteArray().toList())
+    }
+
+    /** No request is open when the microphone is lost, so the next one brings the news. */
+    @Test
+    fun microphoneLostBetweenTwoRequestsStillDrains() {
+        promoteWhileRecording(lost = true)
+        awaitCondition("the recording never got its request") {
+            shadowOf(Looper.getMainLooper()).idle()
+            session?.stream?.fullyFed() == true
+        }
+        timers.clear()
+        session?.listener?.onError(ConversationDictationFailure.RecognizerBusy)
+        endRecorder()
+        heard.reset()
+        session = null
+        ShadowSystemClock.advanceBy(Duration.ofMillis(FIRST_RETRY_MILLIS))
+        timers.first { it.first == FIRST_RETRY_MILLIS }.second()
+
+        answer("spoken")
+
+        assertEquals("spoken", drafts["second"]?.text)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+        assertEquals(RECORDED.toList(), heard.toByteArray().toList())
+    }
+
+    /** A Send tapped after the loss does not know that the end of the message is missing. */
+    @Test
+    fun sendAfterAMicrophoneLostJustAfterItsTurnWaitsForReview() {
+        promoteWhileRecording(lost = true)
+        endRecorder()
+        controller.send()
+
+        answer("spoken")
+
+        assertTrue("$sent", sent.isEmpty())
+        assertEquals("spoken", drafts["second"]?.text)
+    }
+
     /** Send meant the whole message. Without its end it waits in the draft, where the person can finish or send it. */
     @Test
     fun sendOfARecordingThatEndedByItselfWaitsForReview() {
@@ -199,6 +255,22 @@ class ConversationDictationCutShortFollowUpTest {
                 .single()
                 .phase
         assertEquals(reported, phase == ConversationDictationFollowUpOwner.Phase.Sealed)
+    }
+
+    /** Gives a queued recording its turn while its recorder is still open. */
+    private fun promoteWhileRecording(lost: Boolean) {
+        lostMicrophone = lost
+        recorderGoesOn = CountDownLatch(1)
+        assertTrue(controller.queueDictation("a", "second", null))
+        controller.complete(first)
+        assertFalse("still recording", controller.finishRequested || captures.last().closed)
+    }
+
+    /** The recorder ends by itself, and the controller hears of it. */
+    private fun endRecorder() {
+        recorderGoesOn.countDown()
+        awaitCondition { captures.last().closed }
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     /** Lets the service answer once it has received the whole request. */
