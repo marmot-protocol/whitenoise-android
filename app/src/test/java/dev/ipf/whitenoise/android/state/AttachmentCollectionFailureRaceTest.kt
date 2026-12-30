@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.net.Uri
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
 import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
@@ -394,6 +395,44 @@ class AttachmentCollectionFailureRaceTest {
             assertEquals(listOf("note-1.txt", "note-2.txt"), server.uploads)
             assertEquals(listOf(CAPTION, null), server.publishes)
             assertEquals(1, server.mostInFlight.get())
+        }
+
+    /** Resume must not copy a rejected contact's generated name or phone number onto another document. */
+    @Test
+    fun resumedDocumentKeepsOnlyTheMentionWhenTheContactIsDiscarded() =
+        withRaceServer { fixture ->
+            val mention = "@npub1agent"
+            val state = fixture.state
+            val contact = File(state.appContext.cacheDir, "contact.vcf")
+            contact.writeText("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Example\r\nTEL:+12025550123\r\nEND:VCARD\r\n")
+            val card = PendingAttachment(contact.readBytes(), "text/vcard", contact.name)
+            val server = fixture.server
+            server.rejects += setOf("note-1.txt", contact.name)
+            fixture.sendAddressedFiles(fixture.filesOnDisk(1) + (Uri.fromFile(contact) to card), mention)
+            awaitUntil("both files failed") { fixture.operation?.failedChunks?.size == 2 }
+            val failed = requireNotNull(fixture.operation)
+            val token = requireNotNull(failed.chunks.last().clientToken)
+            val retained = fixture.controller.retainedMediaUploads.get(collectionChunkKey(token))
+            assertTrue(requireNotNull(retained?.caption).contains("Ada Example"))
+            state.switchMediaSessionForTest("other-account")
+            state.switchMediaSessionForTest(fixture.account)
+            awaitUntil("paused after switching accounts") { fixture.operation?.paused == true }
+            server.rejects -= "note-1.txt"
+            val reopened = server.openController(state)
+            try {
+                reopened.retryMembers()
+                val sender = ConversationMediaSender(state, reopened, state.appContext, fileBackedLimits = { null }) {}
+                sender.resumeCollection(requireNotNull(fixture.operation).id) { CollectionTokenStatus.NOT_ACCEPTED }
+                awaitUntil("only the vCard failed") {
+                    fixture.operation?.published == 1 && fixture.operation?.failedChunks?.size == 1
+                }
+                reopened.discardFailedSend(requireNotNull(fixture.failedMessage(1)))
+                awaitUntil("the collection to finish") { fixture.operation == null }
+                assertEquals(listOf("note-1.txt"), server.uploads)
+                assertEquals(listOf<String?>(mention), server.publishes)
+            } finally {
+                reopened.onCleared()
+            }
         }
 
     /** Recreate the app and controller from disk without the failed upload or its in-memory caption. */

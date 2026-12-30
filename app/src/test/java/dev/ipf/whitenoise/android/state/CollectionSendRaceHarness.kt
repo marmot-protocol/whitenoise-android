@@ -4,6 +4,8 @@ package dev.ipf.whitenoise.android.state
 
 import android.net.Uri
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
+import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.collectionChunkKey
 import kotlinx.coroutines.Dispatchers
@@ -139,6 +141,31 @@ internal fun TestScope.awaitWithinTheMoment(
         Thread.sleep(1L)
     }
     fail("timed out waiting for $description")
+}
+
+/** Start at the runner with an already resolved agent so these tests need no native profile lookup. */
+internal fun RaceFixture.sendAddressedFiles(
+    files: List<Pair<Uri, PendingAttachment>>,
+    mention: String,
+) {
+    val id = "addressed-documents"
+    val planned = files.indices.map { PlannedCollectionItem("d$it", CollectionItemKind.DOCUMENT, 64L) }
+    val now = registry.now()
+    val operation =
+        AttachmentCollectionOperation(
+            id = id,
+            accountRef = account,
+            groupIdHex = group,
+            items = planned.zip(files) { item, file -> CollectionItem(item.id, file.first.toString(), item.kind) },
+            chunks = planAttachmentChunks(id, planned),
+            createdAtMs = now,
+            updatedAtMs = now,
+            followUpAgentMentions = listOf(mention.removePrefix("@")),
+        )
+    check(registry.start(operation))
+    val epoch = state.mediaUploadSessionEpoch()
+    val run = CollectionRun(id, account, group, epoch, mention, preparedDocuments = files.toMap())
+    state.launchMutation { AttachmentCollectionSender { sender }.drive(run, null) }
 }
 
 /** Plain text files on disk, which a resumed send can read again from their URIs. */

@@ -101,6 +101,9 @@ internal class RetainedMediaUpload(
     var draftUploadRevision: MessageDraftRevisionFfi? = null
     var draftSendClearToken: DraftSendClearToken? = null
 
+    /** Original collection text for a live handover. [caption] can include contact details specific to this file. */
+    var collectionCaption: String? = null
+
     // Private copies of this send's stored draft files, by draft id, taken once an upload from the draft failed.
     private var draftCopies: Map<String, StagedUploadSource> = emptyMap()
     private var stagedSourcesReleased = false

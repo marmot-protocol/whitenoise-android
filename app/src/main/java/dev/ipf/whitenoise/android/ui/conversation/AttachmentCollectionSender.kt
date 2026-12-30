@@ -79,17 +79,18 @@ internal class CollectionRun(
 }
 
 /**
- * Marks a queued send as a collection chunk. The caption chunk also carries [captionOwner], the composer text
- * captured at Send, so its admission can record which draft save a restart may clear the caption from.
+ * The caption chunk keeps only the original text and draft ownership from [captionRun] for a live Resume.
+ * A formatted file caption belongs to that file alone, even if its upload fails.
  */
 private fun markCollectionChunk(
     controller: ConversationController,
     queued: ConversationController.QueuedAttachmentSend,
-    captionOwner: DraftSendClearToken?,
+    captionRun: CollectionRun?,
 ) {
     val retained = controller.retainedMediaUploads.get(queued.key) ?: return
     retained.draftHandling = RetainedDraftHandling.COLLECTION_CHUNK
-    if (captionOwner != null) retained.draftSendClearToken = captionOwner
+    retained.collectionCaption = captionRun?.caption
+    captionRun?.draftClear?.let { retained.draftSendClearToken = it }
 }
 
 /** One chunk's attachments in send order, and the items that could not be prepared or did not fit. */
@@ -262,7 +263,7 @@ internal class AttachmentCollectionSender(
             }
             return
         }
-        markCollectionChunk(current.controller, queued, run.draftClear.takeIf { chunk.carriesCaption })
+        markCollectionChunk(current.controller, queued, run.takeIf { chunk.carriesCaption })
         val recorded = registry.recordChunkToken(run.operationId, chunk.id, queued.tempId)
         // A cancel, pause or discard that landed while the send was being seeded leaves the chunk without this
         // token, so the send is withdrawn before any upload, as is one whose token the journal could not hold.
@@ -479,7 +480,7 @@ internal suspend fun ConversationMediaSender.driveResumedCollection(
             operation.accountRef,
             operation.groupIdHex,
             sessionEpoch,
-            caption = retained?.caption,
+            caption = retained?.collectionCaption,
             draftClear = retained?.draftSendClearToken,
             pickScope = operation.id,
             keepPdfMetadata = keepPdfMetadata,
