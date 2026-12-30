@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.ui.test.hasTextExactly
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -305,6 +306,69 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
+    /** A turn that expires while nothing else happens has ended too, though MDK still holds its row. */
+    @Test
+    fun aTurnThatExpiresInAQuietChatLosesItsStop() {
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        val expiring = older.copy(retentionExpiresAt = expiry.toULong())
+        native.records = native.records.map { if (it == older) expiring else it }
+        open()
+        tap(expiring)
+        composeRule.runOnIdle { load(native.records - expiring) }
+        settle()
+        assertEquals(1, stops(claude))
+
+        waitPast(expiry)
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    /** A turn the chat saw invalidated stays ended once its row is not loaded, though the page still lists it. */
+    @Test
+    fun anInvalidatedTurnGetsNoStopBackFromThePage() {
+        openWithTheTappedTurnUnreadable()
+        val others = native.records - older
+        composeRule.runOnIdle { load(listOf(older.copy(invalidationStatus = "LosingBranch")) + others) }
+        await { stops(claude) == 0 }
+        composeRule.runOnIdle { load(others) }
+        settle()
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    /** The details say how the turn ended, also when the next one of its session began before they could read it. */
+    @Test
+    fun aTurnThatFinishedBeforeTheNextBeganShowsHowItEnded() {
+        open()
+        tap(older)
+        composeRule.runOnIdle { load(native.records - older) }
+        settle()
+        val finished = claude.turn("c1", "c", at = 60, version = 2).finished()
+        native.records = native.records.map { if (it == older) finished else it } + claude.turn("c2", "c", at = 7_300)
+        composeRule.runOnIdle { activity.sessions?.refresh() }
+        await { stops(claude) == 0 }
+        await { composeRule.onAllNodesWithText(status("Finished", older)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** A turn opened from an older activity page can be of an agent that neither the chat nor the latest page shows. */
+    @Test
+    fun aTurnFromAnOlderPageShowsItsOwnAgent() {
+        native.records += codexTurn
+        native.offPage = native.records.filter { it.sender == codex.sender }.mapTo(HashSet()) { it.messageIdHex }
+        native.failingSenders += claude.sender
+        open(loaded = native.records.filter { it.sender == claude.sender })
+        val turn = checkNotNull(controller.agentTimeline.itemFor(codexTurn))
+        composeRule.runOnIdle { activity.show(codex.sender, turn) }
+        await { stops(codex) == 1 }
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
+        composeRule.onNodeWithText("Agents in this chat").assertExists()
+
+        recoverReads(claude)
+        await { composeRule.onAllNodesWithTag(AGENT_OVERVIEWS_LOADING_TAG).fetchSemanticsNodes().isEmpty() }
+        chip(codex.sender).assertExists()
+        composeRule.onNodeWithText(status("Working", codexTurn)).assertExists()
+    }
+
     /**
      * An ended turn of the same moment is loaded in the chat, and the running one is on the page alone. The ended one's
      * row ID sorts later, but MDK has the running one last, so it keeps its Stop.
@@ -389,4 +453,8 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         word: String,
         turn: TimelineMessageRecordFfi,
     ) = "$word · ${IdentityFormatter.clockTime(turn.timelineAt, force24Hour = false)}"
+
+    private companion object {
+        const val EXPIRY_SECONDS = 6L
+    }
 }

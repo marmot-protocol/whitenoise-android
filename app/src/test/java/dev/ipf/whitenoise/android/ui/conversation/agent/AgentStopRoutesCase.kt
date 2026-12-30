@@ -284,6 +284,12 @@ abstract class AgentStopRoutesCase {
         assertEquals(turns.map { listOf(it.sender, it.messageIdHex) }, named)
     }
 
+    /** Waits until [seconds] of the unix clock have passed. */
+    internal fun waitPast(seconds: Long) {
+        val left = (seconds + 1) * 1_000 - System.currentTimeMillis()
+        Thread.sleep(left.coerceAtLeast(0))
+    }
+
     /** Gives a request that should not exist time to leave. */
     internal fun settle() {
         var steps = 0

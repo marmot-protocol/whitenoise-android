@@ -18,9 +18,12 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.lastAfter
 import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
+import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isCurrentTurn
+import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 
 /**
  * The turn whose "Working" line opened Agent details. The agent's Stop there belongs to this turn alone: once it has
@@ -67,14 +70,14 @@ internal fun rememberAgentLineTurn(
         }
     }
     val row = rows.firstOrNull { it.source.messageId == tapped.rowId }
-    val leftPage = tapped.rowId in page.gone
+    val left = rememberLeftChat(tapped.rowId, row, page)
     val read by key(tapped.rowId) {
-        produceState(AgentTurnRead(tapped, running = true), latest, row?.source, leftPage) {
-            controller.readTurn(tapped, leftPage)?.let { value = it }
+        produceState(AgentTurnRead(tapped, running = true), latest, row?.source, left) {
+            controller.readTurn(tapped, left)?.let { value = it }
         }
     }
     val pageCopy = page.turns.firstOrNull { it.rowId == tapped.rowId }
-    val readTurns = latest?.let { it.turns + listOfNotNull(it.turn) }.orEmpty()
+    val readTurns = latest.allTurns()
     val readCopies = readTurns.filter { it.rowId == tapped.rowId }
     val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
     val item = (readCopies + listOfNotNull(read.item, row?.item, pageCopy, seen.value)).maxWith(newestCopy)
@@ -83,8 +86,9 @@ internal fun rememberAgentLineTurn(
     val onPage = page.turns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
     val known = (readTurns + item).fold(loaded.withRowsOf(onPage)) { all, turn -> all.withRowsOf(listOf(turn)) }
     val replaced = known.replaces(item, latest)
+    val now = rememberForwardEligibilityNowSeconds(remember(item.expiresAt) { listOfNotNull(item.expiresAt) })
     // A row can also have moved to where the page does not reach. Its place in the chat or a later read tells.
-    val gone = if (row != null) !row.source.usable else leftPage && !read.afterLeaving
+    val gone = if (row != null) left else item.isExpired(now) || (left && !read.afterLeaving)
     val over = replaced || gone || latest?.hasChecked(item) == true
     val running = read.running && item.state.isOpen && !over
     return AgentLineTurn(
@@ -92,6 +96,24 @@ internal fun rememberAgentLineTurn(
         running = running,
         canStop = canSend && running && controller.allowedAgents(listOf(agent)).isNotEmpty(),
     )
+}
+
+/** Every turn this read of the agent found, the shown one last. */
+private fun AgentSelectorRead?.allTurns(): List<AgentItem> = this?.let { it.turns + listOfNotNull(it.turn) }.orEmpty()
+
+/**
+ * Whether the turn [rowId] has left the chat: its loaded [row] tells, and once that is out of the loaded messages the
+ * last it told, or the activity [page].
+ */
+@Composable
+private fun rememberLeftChat(
+    rowId: String,
+    row: AgentTimelineRow?,
+    page: AgentPageTurns,
+): Boolean {
+    val unusable = remember(rowId) { mutableStateOf(false) }
+    if (row != null && unusable.value == row.source.usable) SideEffect { unusable.value = !row.source.usable }
+    return if (row != null) !row.source.usable else unusable.value || rowId in page.gone
 }
 
 /**
@@ -142,8 +164,8 @@ internal fun AgentLineTurn.named(words: String): String {
 }
 
 /**
- * One turn as MDK holds it; [item] is null once its row is gone or a newer turn replaced it in its session. The read
- * began [afterLeaving] when the activity page had already lost the row.
+ * One turn as MDK holds it, also once a newer one replaced it in its session; [item] is null once its row is gone.
+ * The read began [afterLeaving] when the row had already left the chat.
  */
 private class AgentTurnRead(
     val item: AgentItem?,
@@ -158,7 +180,9 @@ private suspend fun ConversationController.readTurn(
 ): AgentTurnRead? =
     lookUpAgentRows(shown.agentPubkeyHex) {
         val running = isCurrentTurn(shown)
-        val row = newest(AGENT_TURN_ITEM, shown.session?.takeIf(String::isNotBlank))
-        val item = row?.takeIf { it.messageIdHex == shown.rowId }?.let(agentTimeline::itemFor)
+        val last = newest(AGENT_TURN_ITEM, shown.session?.takeIf(String::isNotBlank))
+        // The turn can have ended before a newer one of its session began, which tells how it ended.
+        val row = last?.takeIf { it.messageIdHex == shown.rowId } ?: readAgain(shown.rowId, shown.timelineAt)
+        val item = row?.takeIf { it.isUsableAgentItem(AGENT_TURN_ITEM) }?.let(agentTimeline::itemFor)
         AgentTurnRead(item, running, afterLeaving)
     }

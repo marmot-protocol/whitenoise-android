@@ -132,6 +132,20 @@ class AgentStopTargetCoverageTest {
             assertEquals("one search after the replacement left", 2 * older, timeline.olderPages())
         }
 
+    /** MDK can hold a turn for a while after it expired. Its Stop is refused, though its row still reads as open. */
+    @Test
+    fun stopIsRefusedForAnExpiredTurn() =
+        withOpenChat {
+            val now = (System.currentTimeMillis() / 1_000).toULong()
+            val others = timeline.records - turn
+            val expired = turn.copy(retentionExpiresAt = now - 1uL)
+            timeline.records = listOf(expired) + others
+            assertNull("an expired turn", stop("expired", expired))
+            val lasting = turn.copy(retentionExpiresAt = now + 600uL)
+            timeline.records = listOf(lasting) + others
+            assertEquals("accepted", stop("lasting", lasting))
+        }
+
     /** New session and settings act on the current session item whatever its state; own actions need it open. */
     @Test
     fun newSessionAndSettingsAreAcceptedForTheCurrentSessionWhateverItsState() =

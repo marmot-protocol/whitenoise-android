@@ -186,6 +186,23 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         assertEquals(emptyList<String>(), working.map { it.rowId })
     }
 
+    /** An open turn of a closed session does not end the search for a running one further back. */
+    @Test
+    fun aRunningTurnBehindOneOfAClosedSessionHasItsStop() {
+        val ended = claude.turn("n1", "new", 306).finished()
+        showBehindClosedSession(listOf(claude.session("new", 305), ended), sessionRow = true)
+        await { stops(claude) == 1 }
+        assertEquals(listOf("r1"), working.map { it.turn })
+    }
+
+    /** Nor does it when it is the newest turn itself, here with a running one whose session row is missing. */
+    @Test
+    fun aRunningTurnBehindANewestOneOfAClosedSessionHasItsStop() {
+        showBehindClosedSession(emptyList(), sessionRow = false)
+        await { stops(claude) == 1 }
+        assertEquals(listOf("r1"), working.map { it.turn })
+    }
+
     /** A running turn that only the page knows keeps its Stop when newer messages push it off, not when it is gone. */
     @Test
     fun aTurnRemovedFromThePageLosesItsStop() {
@@ -258,9 +275,58 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         settle()
         assertEquals("an unexpired turn keeps its Stop", 1, stops(codex))
 
-        Thread.sleep(((expiry + 1) * 1_000 - System.currentTimeMillis()).coerceAtLeast(0))
+        waitPast(expiry)
         composeRule.runOnIdle { putOnPage(claude.turn("c9", "c", 9).finished()) }
         await { stops(codex) == 0 }
+    }
+
+    /** MDK can hold an expired turn for up to an hour. Its Stop goes when it expires, with nothing else happening. */
+    @Test
+    fun aTurnThatExpiresInAQuietChatLosesItsStop() {
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        val expiring = codexTurn.copy(retentionExpiresAt = expiry.toULong())
+        native.records = native.records.map { if (it == codexTurn) expiring else it }
+        open(loaded = native.records.filter { it.sender == claude.sender })
+        composeRule.runOnIdle { activity.show(codex.sender) }
+        await { stops(codex) == 1 }
+        closeDetails()
+        assertEquals(setOf(claudeTurn.messageIdHex, codexTurn.messageIdHex), working.mapTo(HashSet()) { it.rowId })
+
+        waitPast(expiry)
+        await { working.map { it.rowId } == listOf(claudeTurn.messageIdHex) }
+        settle()
+        assertEquals(listOf(claudeTurn.messageIdHex), working.map { it.rowId })
+    }
+
+    /** A turn the chat still shows after it expired, as it does an unread one, keeps its Stop. */
+    @Test
+    fun anExpiredTurnTheChatStillShowsCanBeStopped() {
+        val expired = codexTurn.copy(retentionExpiresAt = 5uL)
+        native.records = native.records.map { if (it == codexTurn) expired else it }
+        openDetails(codex.sender)
+        detailsStop(codex).assertIsEnabled().performClick()
+        assertStopped(expired)
+    }
+
+    /** A page that lost its stream still lists a turn the chat has seen invalidated. Its Stop does not come back. */
+    @Test
+    fun aStalePageDoesNotBringBackAnInvalidatedTurnsStop() {
+        openCodexFromThePage()
+        breakPage()
+        settle()
+        val others = native.records - codexTurn
+        composeRule.runOnIdle { load(others + codexTurn.copy(invalidationStatus = "LosingBranch")) }
+        await { stops(codex) == 0 }
+        settle()
+        assertEquals("while its row is loaded", 0, stops(codex))
+        composeRule.runOnIdle { load(others) }
+        settle()
+        assertEquals("once its row is not loaded", 0, stops(codex))
+        assertEquals(listOf(claudeTurn.messageIdHex), working.map { it.rowId })
+        // The page tells its turns again whenever the agents in the chat change.
+        leave(claude)
+        assertEquals("once another agent has left", 0, stops(codex))
+        assertEquals(emptyList<String>(), working.map { it.rowId })
     }
 
     /** A turn the last read found running has no Stop once the page shows it gone, while the next read fails. */
@@ -346,6 +412,22 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         native.records = listOf(claude.session("old", 0), earlier) + since + claude.session("new", 999) + ended
         openOnTurn(ended, native.records.filter { loaded || it != earlier })
         return earlier
+    }
+
+    /**
+     * Opens Claude's details in a chat whose loaded messages are a turn left open by a closed session and then [newer].
+     * Far behind them and before the activity page runs turn "r1", with the row of its session when [sessionRow].
+     */
+    private fun showBehindClosedSession(
+        newer: List<TimelineMessageRecordFfi>,
+        sessionRow: Boolean,
+    ) {
+        val row = listOf(claude.session("live", 0)).filter { sessionRow }
+        val recent = listOf(claude.session("old", 302).finished(), claude.turn("o1", "old", 303)) + newer
+        native.records = row + claude.turn("r1", "live", 1) + claude.messages(300, from = 2) + recent
+        native.offPage = native.records.filter { it !in recent }.mapTo(HashSet()) { it.messageIdHex }
+        openOnTurn(recent.last(), recent)
+        composeRule.runOnIdle { activity.show(claude.sender) }
     }
 
     /** Opens the chat with [rows] loaded, once Claude was read with [turn] as the one to show. */

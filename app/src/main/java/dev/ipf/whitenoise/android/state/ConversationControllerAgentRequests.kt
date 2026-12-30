@@ -96,6 +96,7 @@ internal suspend fun ConversationController.sendAgentRequest(
                     }
                     outstanding ?: run {
                         if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
+                            check(!hasDisappeared(item))
                             check(appState.lookUpAgent(this, account, groupId, target.agent) { isCurrentTurn(item) })
                         }
                         admitAgentRequest(account, groupId, target, event, token)
@@ -184,6 +185,14 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
             request is AgentRequest.Set ||
             (item?.isOpen == true && !item.session.isNullOrBlank())
     return currentSession?.messageIdHex == target.rowId && takesRequest
+}
+
+private const val MILLIS_PER_SECOND = 1_000L
+
+/** Whether [item] has expired. A loaded row counts until the transcript hides it, which can wait for the reader. */
+private fun ConversationController.hasDisappeared(item: AgentItem): Boolean {
+    val now = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong()
+    return item.isExpired(now) && agentTimeline.rows.none { it.source.usable && it.source.messageId == item.rowId }
 }
 
 /** Checks the exact session and turn the Stop action showed after the admission history has been read. */

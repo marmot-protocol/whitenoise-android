@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
+import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 
 /**
  * Every turn Stop can interrupt, most recent first, or none when the viewer cannot send controls. Each agent counts
@@ -35,19 +36,22 @@ internal fun composerStopTurns(
  * The turn Stop means for each agent that works on one, oldest first, from the [window]'s turns, those [met] anywhere
  * in the chat and each agent's latest read in [reads], both by lowercase key. Of the open [latestTurns] it is the one
  * of the session the agent's details name, so that Stop never means another session while that one works, else the
- * last.
+ * last. One that disappeared by [nowSeconds] has none, unless the window still shows it.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
     reads: Map<String, AgentSelectorRead>,
     met: Map<String, List<AgentItem>> = emptyMap(),
+    nowSeconds: ULong = 0uL,
 ): List<AgentItem> {
+    val loaded = window.mapTo(HashSet()) { it.rowId }
     val known = met.values.fold(window) { rows, turns -> rows.withRowsOf(turns) }
     val turns = known.groupBy { it.agentPubkeyHex.lowercase() }
     val stops =
         (turns.keys + reads.keys).mapNotNull { agent ->
             val read = reads[agent]
-            val open = turns[agent].orEmpty().latestTurns(read).filter { it.state.isOpen }
+            val latest = turns[agent].orEmpty().latestTurns(read).filter { it.state.isOpen }
+            val open = latest.filter { it.rowId in loaded || !it.isExpired(nowSeconds) }
             val shown = read?.shownSession?.let { name -> open.firstOrNull { it.session == name } }
             shown ?: open.lastOrNull()
         }
@@ -83,14 +87,22 @@ internal fun rememberWorkingAgentTurns(
     val account = controller.conversationAccountRef
     val blocks = appState.runtimeMirrors.blocks
     val sessions = rememberConversationAgentSessions(controller)
+    val deadlines =
+        remember(sessions) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                val turns = sessions.reads.values.flatMap { it.turns } + sessions.metTurns.values.flatten()
+                turns.mapNotNull { it.expiresAt }.distinct().sorted()
+            }
+        }.value
+    val now = rememberForwardEligibilityNowSeconds(deadlines)
     // Derived from the timeline so an ordinary message does not recompose the composer.
     val merged =
-        remember(controller, sessions) {
+        remember(controller, sessions, now) {
             derivedStateOf(structuralEqualityPolicy()) {
                 val windowTurns = controller.agentTimeline.rows.usableTurns()
                 val roster = controller.verifiedAgentRoster()
                 // Turns kept from an earlier read leave with their agent.
-                mergeAgentTurns(windowTurns, sessions.reads, sessions.metTurns)
+                mergeAgentTurns(windowTurns, sessions.reads, sessions.metTurns, now)
                     .filter { roster == null || it.agentPubkeyHex.lowercase() in roster }
                     .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }

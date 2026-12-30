@@ -50,6 +50,9 @@ internal class ConversationAgentSessions(
     private var met by mutableStateOf(emptyList<String>())
     private val requests = Channel<Unit>(Channel.CONFLATED)
 
+    /** The turns last taken from an activity page. */
+    private var pageTurns = emptySet<AgentItem>()
+
     /** Agents with at least one finished read, successful or not, keyed by lowercase key. */
     val attempted: Set<String> get() = chatReads.attempted
 
@@ -88,6 +91,16 @@ internal class ConversationAgentSessions(
         gone: Set<String>,
     ) {
         if (chatReads.learn(turns, gone)) refresh()
+    }
+
+    /**
+     * Takes what an activity [page] tells that it did not tell before. A page that lost its stream keeps its last copy
+     * of a turn, which must not bring back one the chat has since seen to leave.
+     */
+    fun learn(page: AgentPageTurns) {
+        val turns = page.turns.filterNot { it in pageTurns }
+        pageTurns = page.turns.toSet()
+        learn(turns, page.gone)
     }
 
     /** Asks for a read of every agent, such as after the viewer changes a setting. */
@@ -208,15 +221,18 @@ internal fun rememberSeenAgents(controller: ConversationController): State<List<
     return rememberUpdatedState(seen)
 }
 
-/** Adds [found] to the chat's agents after this composition, and what the activity [page] tells about their turns. */
+/**
+ * Adds [found] to the chat's agents after this composition, and what the activity [page] tells about their turns, for
+ * a surface that shows one.
+ */
 @Composable
 internal fun ConversationAgentSessions.See(
     found: Collection<String>,
-    page: AgentPageTurns = AgentPageTurns(),
+    page: AgentPageTurns? = null,
 ) {
     SideEffect {
         see(found)
-        learn(page.turns, page.gone)
+        page?.let(::learn)
     }
 }
 

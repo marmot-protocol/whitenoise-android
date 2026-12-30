@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
 import org.json.JSONObject
 
 private const val CHAT_MESSAGE_KIND = 9uL
@@ -48,6 +49,7 @@ internal object AgentItemReader {
         val timelineAt: ULong,
         val sourceEpoch: ULong?,
         val fromGroupMessage: Boolean,
+        val expiresAt: ULong?,
     )
 
     /** Captures the fields needed to compare a retained row with a new presentation. */
@@ -67,6 +69,7 @@ internal object AgentItemReader {
             projected.timelineAt,
             projected.sourceEpoch,
             fromGroupMessage = projected.sourceMessageIdHex != null,
+            expiresAt = retentionDeadlineForSearch(projected),
         )
     }
 
@@ -110,6 +113,7 @@ internal object AgentItemReader {
             timelineAt = input.timelineAt,
             sourceEpoch = input.sourceEpoch,
             fromGroupMessage = input.fromGroupMessage,
+            expiresAt = input.expiresAt,
         )
     }
 

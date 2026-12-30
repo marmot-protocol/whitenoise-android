@@ -39,7 +39,12 @@ data class AgentItem(
     val sourceEpoch: ULong? = null,
     /** Whether this row came from a group message, rather than only from this device. */
     val fromGroupMessage: Boolean = false,
-)
+    /** The unix second at which this row disappears, or null when it stays. MDK can still hold it for a while after. */
+    val expiresAt: ULong? = null,
+) {
+    /** Whether this row has disappeared by [nowSeconds]. */
+    fun isExpired(nowSeconds: ULong): Boolean = expiresAt?.let { it <= nowSeconds } == true
+}
 
 /** An item's state, as MDK reports it. */
 enum class AgentItemState {

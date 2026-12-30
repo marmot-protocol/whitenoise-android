@@ -468,6 +468,32 @@ class AgentRowLookupTest {
         }
     }
 
+    /** A turn that a closed session left open is passed for the running one behind it. */
+    @Test
+    fun anOpenTurnOfAClosedSessionIsPassed() {
+        val running = rows.turn("a1", "a", 2)
+        native.records = listOf(rows.session("a", 1), running) + rows.messages(300, from = 3) + leftOpen()
+        assertEquals(running.messageIdHex, openTurn())
+    }
+
+    /** The search goes no further back for having passed one. */
+    @Test
+    fun theSearchPastAClosedSessionsTurnIsBounded() {
+        native.records = listOf(rows.turn("a1", "a", 1)) + rows.messages(5_000, from = 2) + leftOpen()
+        repeat(3) {
+            assertNull(openTurn())
+            assertEquals(AGENT_CHECK_PAGES, native.olderPages())
+        }
+    }
+
+    /** An open turn of a closed session, and after it an ended turn of another. */
+    private fun leftOpen() =
+        listOf(
+            rows.session("old", 9_000).finished(),
+            rows.turn("o1", "old", 9_001),
+            rows.turn("b1", "b", 9_002).finished(),
+        )
+
     /** An agent without an open session has its history read to the start once, however often it writes after that. */
     @Test
     fun aMissingOpenSessionIsLookedForOnce() {

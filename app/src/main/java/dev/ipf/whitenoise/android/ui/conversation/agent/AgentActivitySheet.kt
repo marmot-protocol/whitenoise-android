@@ -260,7 +260,9 @@ internal class ConversationAgentActivity(
         ObserveAgentTurnSettlements(controller, requestProgress, known)
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
-            val load = rememberAgentOverviews(appState, controller, knownAgents)
+            // A turn tapped on an older activity page can be of an agent nothing else has shown yet.
+            val listed = seenAgents(knownAgents, listOfNotNull(selectedAgent.value))
+            val load = rememberAgentOverviews(appState, controller, listed)
             val overviews = load.overviews
             val sheetReadOnly = readOnly || controller.group.pendingConfirmation
             val turns = known.takeUnless { sheetReadOnly }.orEmpty()
@@ -272,7 +274,7 @@ internal class ConversationAgentActivity(
             val showLog = taskId != null || logOpen.value || nothingToShow
             val shownAgents =
                 overviews?.let { shownOverviewAgents(it, working, selection) }
-                    ?: controller.allowedAgents(knownAgents)
+                    ?: controller.allowedAgents(listed)
             val canSend = controller.canSendAgentControl && !sheetReadOnly
             val lineTurn = rememberAgentLineTurn(selectedTurn.value, controller, canSend, load.page)
             ObserveAgentTurnSettlements(controller, requestProgress, turns + listOfNotNull(lineTurn?.item), known)
