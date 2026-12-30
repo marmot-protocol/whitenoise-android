@@ -53,6 +53,41 @@ class AutomaticAttachmentPolicyTest {
         assertEquals(emptySet<MediaAutoDownloadType>(), wifi.copy(networks = emptySet()).allowedNow())
     }
 
+    /** Data Saver temporarily holds the same media that ordinary cellular service admits. */
+    @Test
+    fun cellularReceiptsCanRunWithoutUnmeteredInternet() {
+        val mobile = policy().copy(networks = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
+        val held = mobile.copy(systemSaverRestricted = true)
+        val expected = setOf(MediaAutoDownloadType.Image, MediaAutoDownloadType.Audio)
+        assertEquals(expected, mobile.allowedNow())
+        assertTrue(held.allowedNow().isEmpty())
+        expected.forEach { type ->
+            assertEquals(NetworkType.NOT_ROAMING, mobile.networkType(type))
+            assertEquals(AutomaticAttachmentHold.SystemSaver, held.hold(type))
+            assertEquals(null, held.copy(systemSaverRestricted = false).hold(type))
+        }
+    }
+
+    /** A held hotspot receipt can resume on mobile even when no process is alive to widen it. */
+    @Test
+    fun hotspotWaitEndsWhenCellularBecomesAvailable() {
+        val metered = MediaAutoDownloadNetwork.Metered
+        val hotspot = policy().copy(networks = setOf(MediaAutoDownloadNetwork.WiFi, metered))
+        val cellular = hotspot.copy(networks = setOf(MediaAutoDownloadNetwork.Mobile, metered))
+        val image = MediaAutoDownloadType.Image
+        assertEquals(AutomaticAttachmentHold.Network, hotspot.hold(image))
+        assertEquals(NetworkType.NOT_ROAMING, hotspot.networkType(image))
+        assertNull(cellular.hold(image))
+        assertEquals(NetworkType.NOT_ROAMING, cellular.networkType(image))
+    }
+
+    /** A migrated account that only opted into free roaming need not wake on a paid network. */
+    @Test
+    fun limitedRoamingWaitsForAnUnmeteredRoute() {
+        val matrix = MediaAutoDownloadMatrix.fromPreference("image:mobile_unmetered,image:roaming_unmetered")
+        assertEquals(NetworkType.UNMETERED, policy().copy(matrix = matrix).networkType(MediaAutoDownloadType.Image))
+    }
+
     /** A receipt queues every type enabled anywhere, every type for an unloaded account, and nothing when held. */
     @Test
     fun receiptTypesFollowTheAccountAndEveryNetworkRow() {

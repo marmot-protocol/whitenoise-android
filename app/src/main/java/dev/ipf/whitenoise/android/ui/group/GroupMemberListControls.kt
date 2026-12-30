@@ -102,11 +102,6 @@ internal fun rememberGroupMemberRosterLists(
     val activeAccountIdHex = inputs.sheets.addMember.activeAccountIdHex
     val query = GroupMemberQuery(inputs.queryState.value.trim(), inputs.resolution.hex)
     val presentedMembers = controller.presentedMembers
-    LaunchedEffect(presentedMembers, controller.pendingInviteMemberRefs) {
-        appState.requestProfiles(
-            presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs,
-        )
-    }
     val locale = LocalConfiguration.current.locales[0]
     val memberNames =
         remember(presentedMembers, appState.profileRevisionForCompose, locale) {
