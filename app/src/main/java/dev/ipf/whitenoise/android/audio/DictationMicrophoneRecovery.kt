@@ -79,7 +79,11 @@ internal fun ConversationDictationController.resumeMicrophoneSettingsRecovery():
                 !microphoneRecoveryAllowed() || !microphoneHostReady() -> true
                 else -> {
                     clearMicrophoneRecovery()
+                    val newestBefore = nextSessionId
                     retry()
+                    // The retry gets a new session id, and a tap made while the microphone was blocked still waits
+                    // to be felt when its dictation listens, so the new session is recorded as resuming the request.
+                    if (nextSessionId > newestBefore) microphone.resumed(pending.failure.sessionId, nextSessionId)
                     true
                 }
             }

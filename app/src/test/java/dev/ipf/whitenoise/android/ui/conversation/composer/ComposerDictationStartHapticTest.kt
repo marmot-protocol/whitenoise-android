@@ -154,6 +154,81 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
     }
 
     /**
+     * A tap made while Microphone access is off is felt once when the dictation that resumes it, after access came
+     * back, starts to listen. That dictation has a new session id, so the tap's wait follows it there.
+     */
+    @Test
+    fun tapResumedAfterMicrophoneAccessReturnsIsFeltOnceWhenItListens() {
+        val platform = blockedMicrophonePlatform()
+        val f = fixture(TextFieldValue(), platform = platform)
+        val dictate = dictateAction(f)
+
+        val failed = tapWhileTheMicrophoneIsBlocked(dictate, platform, f)
+        composeRule.runOnIdle { restoreMicrophoneAccess(platform) }
+        composeRule.runOnIdle { platform.answer() }
+        composeRule.waitForIdle()
+        assertTrue("the recovery started a new session", f.controller.gestureSessionId!! > failed)
+        assertEquals("nothing is felt before it listens", emptyList<HapticFeedbackType>(), haptics)
+
+        composeRule.runOnIdle { platform.listener.onReady() }
+        composeRule.waitForIdle()
+
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
+        assertEquals("the resumed dictation is felt once", listOf(HapticFeedbackType.LongPress), haptics)
+    }
+
+    /** A hold made while Microphone access is off was felt when it was recognized, and its resumed dictation is not. */
+    @Test
+    fun holdResumedAfterMicrophoneAccessReturnsIsNotFeltAgain() {
+        val platform = blockedMicrophonePlatform()
+        val f = fixture(TextFieldValue(), platform = platform)
+        val dictate = dictateAction(f)
+
+        composeRule.runOnIdle {
+            dictate()
+            f.controller.holdFelt(f.controller.gestureSessionId, recordingHaptics)
+        }
+        composeRule.runOnIdle { platform.answer() }
+        composeRule.waitForIdle()
+        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        composeRule.runOnIdle { restoreMicrophoneAccess(platform) }
+        composeRule.runOnIdle { platform.answer() }
+        composeRule.runOnIdle { platform.listener.onReady() }
+        composeRule.waitForIdle()
+
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
+        assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
+    }
+
+    /** A platform with Android's Microphone access off and its unblock reminder available. */
+    private fun blockedMicrophonePlatform(): LatePlatform =
+        LatePlatform().apply {
+            nativeUnblockSupported = true
+            microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted
+        }
+
+    /** Taps Dictate on a blocked microphone and returns the id of the session that failed for it, unfelt. */
+    private fun tapWhileTheMicrophoneIsBlocked(
+        dictate: () -> Unit,
+        platform: LatePlatform,
+        f: Fixture,
+    ): Long {
+        composeRule.runOnIdle { dictate() }
+        composeRule.runOnIdle { platform.answer() }
+        composeRule.waitForIdle()
+        val failed = f.controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.MicrophoneMuted, failed.reason)
+        assertEquals("the blocked start is not felt", emptyList<HapticFeedbackType>(), haptics)
+        return failed.sessionId
+    }
+
+    /** Turns Microphone access on again and lets Android's unblock callback resume the failed request. */
+    private fun restoreMicrophoneAccess(platform: LatePlatform) {
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        requireNotNull(platform.nativeChanged).invoke()
+    }
+
+    /**
      * A press whose waiting recording is dropped is not felt for the recording before it. Continue started that
      * recording, so nobody felt its start, and it is the session in front once it is being transcribed. A press
      * whose own recording starts is felt.

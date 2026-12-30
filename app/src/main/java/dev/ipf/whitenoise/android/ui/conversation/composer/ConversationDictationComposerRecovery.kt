@@ -99,6 +99,8 @@ internal fun rememberComposerDictationAction(
  *
  * A session a hold already made felt, and one that never comes to listen, give no vibration. A session that was
  * dropped never comes to listen, and its id is never given to another, so nothing else can be felt in its place.
+ * When Microphone access comes back and a recovery resumes the press's request in a new session, the wait follows
+ * the request there.
  */
 @Composable
 private fun rememberStartHapticFor(
@@ -109,7 +111,10 @@ private fun rememberStartHapticFor(
     val haptics = rememberUpdatedState(LocalHapticFeedback.current)
     val awaited = remember(controller, accountRef, groupIdHex) { mutableStateOf<Long?>(null) }
     LaunchedEffect(awaited) {
-        snapshotFlow { controller.openedCaptureSessionFor(accountRef, groupIdHex).takeIf { it == awaited.value } }
+        snapshotFlow {
+            val awaitedSession = controller.microphone.carrying(awaited.value)
+            controller.openedCaptureSessionFor(accountRef, groupIdHex).takeIf { it == awaitedSession }
+        }
             .filterNotNull()
             .collect { session ->
                 awaited.value = null

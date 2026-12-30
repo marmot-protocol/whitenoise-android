@@ -43,6 +43,31 @@ internal class ConversationDictationMicrophoneLease(
     private var feltSessionId = 0L
 
     /**
+     * The newest request that a later session resumed: the session the request was made for, then the session that
+     * carries it on. Observable, so a tap's vibration can follow its request to the session that listens for it.
+     */
+    private var resumedRequest by mutableStateOf<Pair<Long, Long>?>(null)
+
+    /**
+     * Records that [resumedSessionId] carries on the request [failedSessionId] was made for, as an automatic recovery
+     * does once Microphone access is back.
+     *
+     * The request keeps the session it was first made for through every such recovery, and a start already felt for
+     * it, by a hold, counts as felt for the session that resumes it.
+     */
+    fun resumed(
+        failedSessionId: Long,
+        resumedSessionId: Long,
+    ) {
+        val request = resumedRequest?.takeIf { it.second == failedSessionId }?.first ?: failedSessionId
+        resumedRequest = request to resumedSessionId
+        if (feltSessionId >= failedSessionId) feltSessionId = maxOf(feltSessionId, resumedSessionId)
+    }
+
+    /** The session that now carries the request first made for [sessionId], that session itself if none resumed it. */
+    fun carrying(sessionId: Long?): Long? = resumedRequest?.takeIf { it.first == sessionId }?.second ?: sessionId
+
+    /**
      * Claims the one start cue of [sessionId], false when it or a later session already had one.
      *
      * Session ids only grow, so a session that re-enters listening after a speech service restart, or after a later
