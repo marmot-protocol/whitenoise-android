@@ -7,10 +7,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.LocalAllowDisplayMathTypesetting
+import dev.ipf.whitenoise.android.ui.LocalMarkdownTextDirection
 import dev.ipf.whitenoise.android.ui.LocalReceivedEmoji
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
@@ -37,6 +39,7 @@ internal fun NostrEventReaderBlock(
     CompositionLocalProvider(
         LocalReceivedEmoji provides ReceivedEmoji.None,
         LocalAllowDisplayMathTypesetting provides allowDisplayMathTypesetting,
+        LocalMarkdownTextDirection provides TextDirection.Content,
     ) {
         MarkdownMessageBody(
             document = document,

@@ -8,6 +8,8 @@ import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_BLOCK_DEPTH
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_INLINE_DEPTH
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_TABLE_COLUMNS
+import dev.ipf.whitenoise.android.ui.markdownInlinePlainText
+import dev.ipf.whitenoise.android.ui.shouldConfirmMarkdownLink
 import java.net.URI
 import java.util.Locale
 
@@ -30,6 +32,26 @@ internal fun nostrEventMediaCandidates(
     document: MarkdownDocumentFfi?,
 ): NostrEventMediaCandidates = NostrBodyImageCollector().collect(images, videos, document)
 
+/** Lists the bounded image destinations that the formatted body can render in place. */
+internal fun nostrEventInlineImageCandidates(document: MarkdownDocumentFfi?): Set<String> =
+    NostrBodyImageCollector(inlineOnly = true).collect(emptyList(), emptyList(), document).imageUrls.toSet()
+
+/** Replaces an explicit image or a literal image URL while preserving authored link labels. */
+internal fun nostrInlineImageDestination(inline: MarkdownInlineFfi): String? {
+    val url = inline.webDestinationOrNull()?.let(::safeNostrMediaUrl) ?: return null
+    return when (inline) {
+        is MarkdownInlineFfi.Image -> url
+        is MarkdownInlineFfi.Autolink -> url.takeIf { nostrLinkedMediaKind(it) == NostrLinkedMediaKind.Image }
+        is MarkdownInlineFfi.Link ->
+            url.takeIf {
+                markdownInlinePlainText(inline.children) == url &&
+                    !shouldConfirmMarkdownLink(url, url) &&
+                    nostrLinkedMediaKind(url) == NostrLinkedMediaKind.Image
+            }
+        else -> null
+    }
+}
+
 /** A display hint for an explicit action, never payload qualification or acquisition. */
 internal fun nostrLinkedMediaKind(raw: String): NostrLinkedMediaKind? {
     if (raw.length > IMAGE_DESTINATION_MAX_CHARS) return null
@@ -49,7 +71,9 @@ internal fun nostrLinkedMediaKind(raw: String): NostrLinkedMediaKind? {
     }
 }
 
-private class NostrBodyImageCollector {
+private class NostrBodyImageCollector(
+    private val inlineOnly: Boolean = false,
+) {
     private val urls = LinkedHashMap<String, NostrLinkedMediaKind>()
     private var remainingNodes = IMAGE_SCAN_NODE_BUDGET
 
@@ -140,6 +164,7 @@ private class NostrBodyImageCollector {
         }
     }
 
+    /** Visits only the retained inline subtree within the same depth and node budget as blocks. */
     private fun inlines(
         values: List<MarkdownInlineFfi>,
         depth: Int,
@@ -152,15 +177,24 @@ private class NostrBodyImageCollector {
                 is MarkdownInlineFfi.Image ->
                     inline.webDestinationOrNull()?.let { add(it, kind = NostrLinkedMediaKind.Image) }
                 is MarkdownInlineFfi.Link -> {
-                    inline.webDestinationOrNull()?.let { add(it) }
+                    linkedDestination(inline)
                     inlines(inline.children, depth + 1)
                 }
-                is MarkdownInlineFfi.Autolink -> inline.webDestinationOrNull()?.let { add(it) }
+                is MarkdownInlineFfi.Autolink -> linkedDestination(inline)
                 is MarkdownInlineFfi.Emph -> inlines(inline.children, depth + 1)
                 is MarkdownInlineFfi.Strong -> inlines(inline.children, depth + 1)
                 is MarkdownInlineFfi.Strikethrough -> inlines(inline.children, depth + 1)
                 else -> Unit
             }
+        }
+    }
+
+    /** Inline placement excludes links whose authored labels remain in the text. */
+    private fun linkedDestination(inline: MarkdownInlineFfi) {
+        if (inlineOnly) {
+            nostrInlineImageDestination(inline)?.let { add(it, kind = NostrLinkedMediaKind.Image) }
+        } else {
+            inline.webDestinationOrNull()?.let { add(it) }
         }
     }
 }

@@ -208,6 +208,7 @@ class NostrEventImageTest {
         composeRule.runOnIdle { assertEquals(1, downloads) }
     }
 
+    /** A successful retry leaves one tap target and reuses the loaded bitmap fullscreen. */
     @Test
     fun failedImageCanRetryAndOpenFullscreenWithoutAnotherDownload() {
         val downloads = AtomicInteger()
@@ -229,7 +230,8 @@ class NostrEventImageTest {
         }
         composeRule.runOnIdle { assertEquals(2, downloads.get()) }
         composeRule.onNodeWithText(failureLabel).assertDoesNotExist()
-        composeRule.onNodeWithText(viewLabel).performClick()
+        composeRule.onNodeWithText(viewLabel).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(viewLabel).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.close)).assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(2, downloads.get()) }
     }

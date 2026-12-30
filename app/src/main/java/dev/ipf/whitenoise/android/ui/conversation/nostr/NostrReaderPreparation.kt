@@ -46,6 +46,7 @@ internal data class NostrReaderPreparation(
     val textChunks: List<String> = emptyList(),
     val parsing: Boolean = true,
     val media: NostrEventMediaCandidates? = null,
+    val inlineImageUrls: Set<String> = emptySet(),
 )
 
 /** Prepares the complete body off the main thread and discards cancelled reader work. */
@@ -70,6 +71,7 @@ internal fun rememberNostrReaderPreparation(
                         textChunks = textChunks,
                         parsing = false,
                         media = nostrEventMediaCandidates(card.imageUrls, listOfNotNull(card.mediaUrl), document),
+                        inlineImageUrls = nostrReaderInlineImageUrls(document, blocks),
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -84,3 +86,9 @@ internal fun rememberNostrReaderPreparation(
     }
     return prepared
 }
+
+/** Keeps the existing body scan bound separate from the cover and video slots. */
+internal fun nostrReaderInlineImageUrls(
+    document: MarkdownDocumentFfi?,
+    blocks: List<NostrReaderBlockItem>,
+): Set<String> = if (blocks.isEmpty()) emptySet() else nostrEventInlineImageCandidates(document)

@@ -8,11 +8,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
@@ -62,6 +65,54 @@ class NostrEventReaderTest {
             composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertIsDisplayed()
             composeRule.runOnIdle { assertEquals(0, downloads.get()) }
         } finally {
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** One explicit request enables later lazy items, with no duplicate pane for the tagged image. */
+    @Test
+    fun oneTapLoadsImagesAtTheirAuthoredPositions() {
+        val downloads = AtomicInteger()
+        val png =
+            java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            )
+        val firstUrl = "https://images.example/first.png"
+        val secondUrl = "https://images.example/second.png"
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            downloads.incrementAndGet()
+            png
+        }
+        try {
+            renderScreen(
+                document =
+                    mdDoc(
+                        mdParagraph("Before the first photo"),
+                        mdParagraph(mdImage(firstUrl, alt = "First photo")),
+                        mdParagraph("Between the photos"),
+                        mdParagraph(mdImage(secondUrl, alt = "Second photo")),
+                    ),
+                card = noteCard().copy(imageUrls = listOf(firstUrl)),
+            )
+            val viewLabel = string(R.string.nostr_event_view_image)
+            val before = composeRule.onNodeWithText("Before the first photo")
+            val between = composeRule.onNodeWithText("Between the photos")
+            val first = composeRule.onAllNodesWithText(viewLabel)[0]
+            assertTrue(before.fetchSemanticsNode().boundsInRoot.bottom <= first.fetchSemanticsNode().boundsInRoot.top)
+            assertTrue(first.fetchSemanticsNode().boundsInRoot.bottom <= between.fetchSemanticsNode().boundsInRoot.top)
+            composeRule.runOnIdle { assertEquals(0, downloads.get()) }
+
+            first.performClick()
+            val reader = composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
+            reader.performScrollToIndex(4)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("Second photo").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("Second photo").assertIsDisplayed()
+            composeRule.onNodeWithText(viewLabel).assertDoesNotExist()
+            composeRule.runOnIdle { assertEquals(2, downloads.get()) }
+        } finally {
+            AvatarImageLoader.clear()
             AvatarImageLoader.resetProfileImageFetcherForTests()
         }
     }

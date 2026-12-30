@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,8 @@ import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.LocalMarkdownInlineMedia
+import dev.ipf.whitenoise.android.ui.MarkdownInlineMedia
 import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -250,6 +253,17 @@ private fun NostrEventReaderBody(
         preparation?.media ?: remember(card.imageUrls, card.mediaUrl, document) {
             nostrEventMediaCandidates(card.imageUrls, listOfNotNull(card.mediaUrl), document)
         }
+    val inlineImageUrls =
+        preparation?.inlineImageUrls ?: remember(document, blocks) { nostrReaderInlineImageUrls(document, blocks) }
+    val coverUrls =
+        remember(card.imageUrls, inlineImageUrls, blocks.isEmpty(), media.imageUrls) {
+            if (blocks.isEmpty()) {
+                media.imageUrls
+            } else {
+                nostrEventImageCandidates(card.imageUrls, null).filterNot { it in inlineImageUrls }
+            }
+        }
+    val inlineMedia = rememberNostrReaderImages(card.eventIdHex, inlineImageUrls)
     val onMediaLink: (String) -> Boolean =
         remember(media, onViewImage, onPlayVideo) {
             { raw -> activateNostrMediaLink(raw, media, onViewImage, onPlayVideo) }
@@ -272,7 +286,9 @@ private fun NostrEventReaderBody(
                 parsing = parsing,
                 blocks = blocks,
                 textChunks = textChunks,
-                imageUrls = media.imageUrls,
+                coverUrls = coverUrls,
+                inlineMedia = inlineMedia,
+                hasInlineImages = inlineImageUrls.isNotEmpty(),
                 onMediaLink = onMediaLink,
                 mentionDisplayName = mentionDisplayName,
                 onNostrProfileTap = onNostrProfileTap,
@@ -281,31 +297,36 @@ private fun NostrEventReaderBody(
     }
 }
 
+/** Places event-tagged covers before the article and delegates body image placement to Markdown. */
 @Suppress("LongParameterList")
 private fun LazyListScope.nostrEventReaderStandardItems(
     card: NostrEventCardModel,
     parsing: Boolean,
     blocks: List<NostrReaderBlockItem>,
     textChunks: List<String>,
-    imageUrls: List<String>,
+    coverUrls: List<String>,
+    inlineMedia: MarkdownInlineMedia,
+    hasInlineImages: Boolean,
     onMediaLink: (String) -> Boolean,
     mentionDisplayName: (String) -> String?,
     onNostrProfileTap: (String) -> Unit,
 ) {
-    itemsIndexed(imageUrls, key = { _, url -> "image:$url" }) { _, url ->
-        NostrEventImagePane(url = url)
+    itemsIndexed(coverUrls, key = { _, url -> "image:$url" }) { _, url ->
+        inlineMedia.render(url, null)
     }
     if (parsing) {
         item("parsing") { CircularProgressIndicator(Modifier.testTag(NOSTR_EVENT_READER_LOADING_TAG)) }
     } else if (blocks.isNotEmpty()) {
         itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, item ->
-            NostrEventReaderBlock(
-                block = item.block,
-                onWebLinkActivated = onMediaLink,
-                mentionDisplayName = mentionDisplayName,
-                onNostrProfileTap = onNostrProfileTap,
-                allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
-            )
+            CompositionLocalProvider(LocalMarkdownInlineMedia provides inlineMedia.takeIf { hasInlineImages }) {
+                NostrEventReaderBlock(
+                    block = item.block,
+                    onWebLinkActivated = onMediaLink,
+                    mentionDisplayName = mentionDisplayName,
+                    onNostrProfileTap = onNostrProfileTap,
+                    allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
+                )
+            }
         }
     } else {
         itemsIndexed(textChunks) { _, chunk ->

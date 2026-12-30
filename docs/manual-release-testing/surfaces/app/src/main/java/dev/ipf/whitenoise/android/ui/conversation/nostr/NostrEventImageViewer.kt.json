@@ -13,15 +13,6 @@
         ]
       },
       {
-        "surface": "NostrImageViewport",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventImageViewer.kt",
-        "anchor": "fun NostrImageViewport(",
-        "test_ids": [
-          "RDR-004",
-          "RDR-005"
-        ]
-      },
-      {
         "surface": "NostrImageAction",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventImageViewer.kt",
         "anchor": "fun NostrImageAction(",
@@ -75,6 +66,14 @@
         "surface": "R.string.nostr_event_type_image",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventImageViewer.kt",
         "anchor": "R.string.nostr_event_type_image",
+        "test_ids": [
+          "RDR-004"
+        ]
+      },
+      {
+        "surface": "R.string.copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventImageViewer.kt",
+        "anchor": "R.string.copy",
         "test_ids": [
           "RDR-004"
         ]

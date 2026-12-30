@@ -347,7 +347,7 @@ internal fun MarkdownBodyText(
     MarkdownTimestampText(
         text = text,
         modifier = modifier.then(accessibilityModifier).then(highlightModifier).then(positionedModifier),
-        style = style,
+        style = style.withMarkdownTextDirection(LocalMarkdownTextDirection.current),
         textAlign = textAlign,
         onTextLayout = { measuredLayout ->
             val changed = textLayoutGeometryChanged(tracker.layoutResult, measuredLayout)
@@ -636,12 +636,8 @@ private fun MarkdownBlockView(
         is MarkdownBlockFfi.Paragraph -> {
             val details = remember(block) { markdownDetailsSection(block.inlines) }
             if (details == null) {
-                MarkdownBodyText(
-                    leafId = path,
-                    text = rememberMarkdownInlineText(block.inlines, ctx),
-                    style = MaterialTheme.typography.bodyLarge,
-                    onTextLayout = onTextLayout,
-                )
+                val style = MaterialTheme.typography.bodyLarge
+                MarkdownBlockText(block.inlines, ctx, path, style, onTextLayout = onTextLayout)
             } else {
                 // A collapsible has no stable trailing text line, so the
                 // inline-footer callback stays unset like other non-text blocks.
@@ -649,10 +645,11 @@ private fun MarkdownBlockView(
             }
         }
         is MarkdownBlockFfi.Heading ->
-            MarkdownBodyText(
-                leafId = path,
-                text = rememberMarkdownInlineText(block.inlines, ctx),
-                style = markdownHeadingTextStyle(block.level.toInt(), MaterialTheme.typography),
+            MarkdownBlockText(
+                block.inlines,
+                ctx,
+                path,
+                markdownHeadingTextStyle(block.level.toInt(), MaterialTheme.typography),
                 onTextLayout = onTextLayout,
             )
         MarkdownBlockFfi.ThematicBreak ->
@@ -676,6 +673,25 @@ private fun MarkdownBlockView(
     }
 }
 
+/** Keeps text layout and link coordinates on each text run around optional reader media. */
+@Composable
+private fun MarkdownBlockText(
+    inlines: List<MarkdownInlineFfi>,
+    ctx: MarkdownBodyContext,
+    path: String,
+    style: TextStyle,
+    textAlign: TextAlign? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+) = MarkdownTextWithInlineMedia(inlines) { text, part ->
+    MarkdownBodyText(
+        leafId = if (part == null) path else "$path/part$part",
+        text = rememberMarkdownInlineText(text, ctx),
+        style = style,
+        textAlign = textAlign,
+        onTextLayout = onTextLayout.takeIf { part == null },
+    )
+}
+
 /** Renders typed disclosure metadata through the existing scaffold with stable speech paths. */
 @Suppress("FunctionNaming")
 @Composable
@@ -686,14 +702,22 @@ private fun MarkdownNativeDetailsView(
     path: String,
     collapseBudget: MarkdownCollapseBudget? = null,
 ) {
-    val summary = rememberMarkdownInlineText(block.summary, ctx)
     MarkdownDetailsScaffold(
         ctx = ctx,
         path = path,
         summary = null,
         initiallyExpanded = block.open,
-        summaryInlineText = summary.takeIf { it.isNotEmpty() },
-        summaryLeafId = "$path/summary",
+        renderSummary = { fallback, style ->
+            MarkdownTextWithInlineMedia(block.summary) { inlines, part ->
+                val summary = rememberMarkdownInlineText(inlines, ctx)
+                val leaf = if (part == null) "$path/summary" else "$path/summary/part$part"
+                MarkdownBodyText(
+                    leafId = leaf,
+                    text = summary.takeIf { it.isNotEmpty() } ?: AnnotatedString(fallback),
+                    style = style,
+                )
+            }
+        },
         activeLeafPrefixes = listOf("$path/d"),
     ) {
         MarkdownBlockList(
@@ -805,12 +829,9 @@ private fun MarkdownDetailsView(
     path: String,
 ) {
     MarkdownDetailsScaffold(ctx = ctx, path = path, summary = section.summary, activeLeafPrefixes = listOf(path)) {
-        MarkdownBodyText(
-            leafId = path,
-            text = rememberMarkdownInlineText(section.content, ctx),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = DETAILS_CONTENT_INDENT, top = 2.dp),
-        )
+        Box(Modifier.padding(start = DETAILS_CONTENT_INDENT, top = 2.dp)) {
+            MarkdownBlockText(section.content, ctx, path, MaterialTheme.typography.bodyLarge)
+        }
     }
 }
 
@@ -990,9 +1011,10 @@ private fun MarkdownTableRowCells(
     rowIndex: Int?,
 ) {
     row.cells.forEachIndexed { index, cell ->
-        MarkdownBodyText(
-            leafId = if (rowIndex == null) "$path/h$index" else "$path/r$rowIndex/c$index",
-            text = rememberMarkdownInlineText(cell.inlines, ctx),
+        MarkdownBlockText(
+            inlines = cell.inlines,
+            ctx = ctx,
+            path = if (rowIndex == null) "$path/h$index" else "$path/r$rowIndex/c$index",
             style =
                 MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = if (rowIndex == null) FontWeight.SemiBold else FontWeight.Normal,
@@ -1483,32 +1505,6 @@ private fun AnnotatedString.Builder.addMarkdownLinkRange(
         is LinkAnnotation.Clickable -> addLink(annotation, start, end)
     }
 }
-
-/** Flattened visible text of an inline run, for label-vs-destination checks. */
-@Suppress("CyclomaticComplexMethod") // Keep every native inline variant explicit in this projection.
-internal fun markdownInlinePlainText(inlines: List<MarkdownInlineFfi>): String =
-    buildString {
-        /** Flattens nested labels and image alt text without introducing their link destinations. */
-        fun walk(nodes: List<MarkdownInlineFfi>) {
-            nodes.forEach { inline ->
-                when (inline) {
-                    is MarkdownInlineFfi.Text -> append(inline.content)
-                    is MarkdownInlineFfi.Code -> append(inline.content)
-                    is MarkdownInlineFfi.Math -> append(inline.content)
-                    is MarkdownInlineFfi.Timestamp -> append(inline.localLabel())
-                    is MarkdownInlineFfi.Autolink -> append(inline.url)
-                    is MarkdownInlineFfi.Emph -> walk(inline.children)
-                    is MarkdownInlineFfi.Strong -> walk(inline.children)
-                    is MarkdownInlineFfi.Strikethrough -> walk(inline.children)
-                    is MarkdownInlineFfi.Link -> walk(inline.children)
-                    is MarkdownInlineFfi.Image -> walk(inline.alt)
-                    MarkdownInlineFfi.SoftBreak, MarkdownInlineFfi.HardBreak -> append(' ')
-                    is MarkdownInlineFfi.NostrMention, is MarkdownInlineFfi.NostrUri -> Unit
-                }
-            }
-        }
-        walk(inlines)
-    }
 
 /**
  * [markdownDocumentToPreviewAnnotatedString] with preview code-chip styling and live profile hydration.

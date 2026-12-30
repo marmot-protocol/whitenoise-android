@@ -45,6 +45,34 @@ class NostrEventCardTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Exercises the displayed tap targets and the independent copy control. */
+    @Test
+    fun articleTitleAndBylineOpenTheReaderWithoutStealingCopy() {
+        val card =
+            noteCard().copy(
+                kind = NostrEventCardKind.Article,
+                eventKind = 30_023,
+                title = "A public article",
+                summary = "An article preview",
+            )
+        val opened = mutableListOf<NostrEventCardModel?>()
+        var copied = 0
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                TestCard(
+                    state = NostrEventCardState.Loaded(card),
+                    onOpen = { opened += it },
+                    onCopy = { copied++ },
+                )
+            }
+        }
+        composeRule.onNodeWithText("A public article", useUnmergedTree = true).performTouchInput { click() }
+        composeRule.onNodeWithText("Alex", useUnmergedTree = true).performTouchInput { click() }
+        composeRule.onNodeWithContentDescription(string(R.string.nostr_event_copy)).performTouchInput { click() }
+        assertEquals(listOf(card, card), opened)
+        assertEquals(1, copied)
+    }
+
     @Test
     fun bodyOnlyImageOffersAnExplicitCardActionWithoutFetching() {
         val downloads =

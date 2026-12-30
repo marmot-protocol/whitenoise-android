@@ -3,14 +3,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
@@ -30,62 +27,100 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.ui.MarkdownInlineMedia
+import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.media.ImageViewerViewport
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
+
+/** Shares one explicit image request among visible panes for this reader and cache lifetime. */
+@Composable
+internal fun rememberNostrReaderImages(
+    eventId: String,
+    inlineUrls: Set<String>,
+): MarkdownInlineMedia {
+    val lifetime = AvatarImageLoader.currentCacheLifetime()
+    val requested = remember(eventId, lifetime) { mutableStateOf(false) }
+    val clipboard = rememberClipboardCopier()
+    val copyLabel = stringResource(R.string.copy)
+    return remember(inlineUrls, requested, clipboard, copyLabel) {
+        MarkdownInlineMedia(
+            resolve = { inline -> nostrInlineImageDestination(inline)?.takeIf { it in inlineUrls } },
+            render = { url, alt ->
+                NostrEventImagePane(
+                    url = url,
+                    readerRequested = requested.value,
+                    onRequestReaderImages = { requested.value = true },
+                    altText = alt,
+                    onCopy = { clipboard.copy(url, copyLabel) },
+                )
+            },
+        )
+    }
+}
 
 /** Uses the bounded public-image fetch path, only after an explicit tap. */
 @Composable
 internal fun NostrEventImagePane(
     url: String,
-    // A Nostr event's image is chosen by its author and host, never by a member, so it decodes single-use.
-    loadImage: suspend (String, Int) -> ImageBitmap? = { url, width ->
-        AvatarImageLoader.retryBanner(url, width, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
-    },
+    loadImage: (suspend (String, Int) -> ImageBitmap?)? = null,
     compact: Boolean = false,
     initiallyRequested: Boolean = false,
     onFullscreenDismiss: (() -> Unit)? = null,
+    readerRequested: Boolean = false,
+    onRequestReaderImages: (() -> Unit)? = null,
+    altText: String? = null,
+    onCopy: (() -> Unit)? = null,
 ) {
     val lifetime = AvatarImageLoader.currentCacheLifetime()
     // A link tap belongs to its original runtime; cache invalidation must not replay that consent.
     val initialRequestLifetime = remember(url, initiallyRequested) { lifetime }
     val requestInitially = initiallyRequested && initialRequestLifetime == lifetime
-    var attempt by remember(url, lifetime, initiallyRequested) { mutableIntStateOf(if (requestInitially) 1 else 0) }
+    var explicitAttempts by remember(url, lifetime, initiallyRequested) { mutableIntStateOf(0) }
+    val attempt = explicitAttempts + if (requestInitially || readerRequested) 1 else 0
     var image by remember(url, lifetime) { mutableStateOf(AvatarImageLoader.peekBanner(url, IMAGE_WIDTH_PX)) }
-    var loading by remember(url, lifetime) { mutableStateOf(false) }
     var failed by remember(url, lifetime) { mutableStateOf(false) }
     var fullscreen by remember(url, lifetime, initiallyRequested) { mutableStateOf(requestInitially) }
     LaunchedEffect(url, lifetime, attempt) {
-        val selectedCachedImage = requestInitially && attempt == 1 && image != null
-        if (attempt == 0 || selectedCachedImage) return@LaunchedEffect
-        loading = true
+        if (attempt == 0 || image != null) return@LaunchedEffect
         failed = false
         image =
-            try {
-                safeNostrMediaUrl(url)?.let { safeUrl -> loadImage(safeUrl, IMAGE_WIDTH_PX) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
+            loadNostrEventImage(url, loadImage, requestInitially || explicitAttempts > 0) {
+                isActive && AvatarImageLoader.currentCacheLifetime() == lifetime
             }
         failed = image == null
-        loading = false
     }
     val viewDescription = stringResource(R.string.nostr_event_view_image)
     NostrImageLayout(
-        presentation = NostrImagePresentation(image, loading, failed, attempt),
-        description = viewDescription,
+        presentation = NostrImagePresentation(image, failed, attempt),
+        viewLabel = viewDescription,
+        imageDescription = altText?.takeIf(String::isNotBlank) ?: viewDescription,
         compact = compact,
         onOpen = { fullscreen = true },
-        onAction = { if (image == null) attempt++ else fullscreen = true },
+        onCopy = onCopy,
+        onAction = {
+            if (attempt == 0 && onRequestReaderImages != null) {
+                onRequestReaderImages()
+            }
+            explicitAttempts++
+        },
     )
 
     if (fullscreen) {
@@ -98,106 +133,138 @@ internal fun NostrEventImagePane(
     }
 }
 
+/** An explicit tap retries the image while other visible panes respect the loader's backoff. */
+private suspend fun loadNostrEventImage(
+    url: String,
+    loadImage: (suspend (String, Int) -> ImageBitmap?)?,
+    explicit: Boolean,
+    allowRemoteFetch: () -> Boolean,
+): ImageBitmap? {
+    val safeUrl = safeNostrMediaUrl(url) ?: return null
+    return try {
+        when {
+            loadImage != null -> loadImage(safeUrl, IMAGE_WIDTH_PX)
+            explicit -> AvatarImageLoader.retryBanner(safeUrl, IMAGE_WIDTH_PX, MediaTrustDomain.Unique)
+            else ->
+                AvatarImageLoader.loadBanner(
+                    safeUrl,
+                    IMAGE_WIDTH_PX,
+                    MediaTrustDomain.Unique,
+                    publicUrl = true,
+                    allowRemoteFetch = allowRemoteFetch,
+                )
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private data class NostrImagePresentation(
     val image: ImageBitmap?,
-    val loading: Boolean,
     val failed: Boolean,
     val attempt: Int,
 ) {
     val requested: Boolean get() = attempt > 0 || image != null
 }
 
+/** Keeps one visible state in the pane and makes the loaded bitmap itself the viewer action. */
 @Composable
 private fun NostrImageLayout(
     presentation: NostrImagePresentation,
-    description: String,
+    viewLabel: String,
+    imageDescription: String,
     compact: Boolean,
     onOpen: () -> Unit,
     onAction: () -> Unit,
+    onCopy: (() -> Unit)?,
 ) {
-    if (!presentation.requested) {
-        NostrImageAction(
-            presentation = presentation,
-            description = description,
-            modifier = Modifier.fillMaxWidth().height(48.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
-            onClick = onAction,
-        )
-    } else if (compact) {
-        Row(Modifier.fillMaxWidth().height(96.dp), verticalAlignment = Alignment.CenterVertically) {
-            NostrImageViewport(
-                presentation = presentation,
-                description = description,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            ) { onOpen() }
-            NostrImageAction(
-                presentation = presentation,
-                description = description,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                onClick = onAction,
-            )
+    val actionHeight = 48.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val copyLabel = stringResource(R.string.copy)
+    val copyAction =
+        if (onCopy == null || presentation.image != null) {
+            Modifier
+        } else {
+            Modifier.semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(copyLabel) {
+                            onCopy()
+                            true
+                        },
+                    )
+            }
         }
-    } else {
-        Column(Modifier.fillMaxWidth()) {
-            NostrImageViewport(
-                presentation = presentation,
-                description = description,
-                modifier = Modifier.fillMaxWidth().height(240.dp),
-            ) { onOpen() }
-            NostrImageAction(
-                presentation = presentation,
-                description = description,
-                modifier = Modifier.fillMaxWidth().height(48.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
-                onClick = onAction,
-            )
+    Box(
+        Modifier.fillMaxWidth().nostrImageHeight(presentation, actionHeight, compact).then(copyAction),
+        contentAlignment = Alignment.Center,
+    ) {
+        val bitmap = presentation.image
+        when {
+            bitmap != null ->
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = imageDescription,
+                    contentScale = ContentScale.Fit,
+                    modifier =
+                        Modifier.fillMaxSize().combinedClickable(
+                            onClickLabel = viewLabel,
+                            role = Role.Button,
+                            onLongClickLabel = copyLabel.takeIf { onCopy != null },
+                            onLongClick = onCopy,
+                            onClick = onOpen,
+                        ),
+                )
+            presentation.requested && !presentation.failed ->
+                CircularProgressIndicator(color = LocalContentColor.current)
+            presentation.failed ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        stringResource(R.string.nostr_event_image_failed),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    NostrImageAction(stringResource(R.string.retry), onAction)
+                }
+            else -> NostrImageAction(viewLabel, onAction)
         }
     }
 }
 
-@Composable
-private fun NostrImageViewport(
+/** Uses the image's own aspect ratio without adding space above or below the pixels. */
+private fun Modifier.nostrImageHeight(
     presentation: NostrImagePresentation,
-    description: String,
-    modifier: Modifier,
-    onOpen: () -> Unit,
-) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        presentation.image?.let { bitmap ->
-            Image(
-                bitmap = bitmap,
-                contentDescription = description,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().clickable(onClickLabel = description, onClick = onOpen),
-            )
-        }
-        if (presentation.loading) CircularProgressIndicator(color = LocalContentColor.current)
-        if (presentation.failed) {
-            Text(stringResource(R.string.nostr_event_image_failed), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+    actionHeight: Dp,
+    compact: Boolean,
+): Modifier =
+    layout { measurable, constraints ->
+        val bitmap = presentation.image
+        val width = constraints.maxWidth.toDp()
+        val height =
+            when {
+                !presentation.requested -> actionHeight
+                compact -> maxOf(actionHeight, 96.dp)
+                bitmap != null -> (width * (bitmap.height.toFloat() / bitmap.width)).coerceIn(48.dp, 240.dp)
+                else -> (width / DEFAULT_ARTICLE_IMAGE_ASPECT).coerceIn(actionHeight, maxOf(actionHeight, 240.dp))
+            }
+        val heightPx = constraints.constrainHeight(height.roundToPx())
+        val content = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+        layout(content.width, content.height) { content.placeRelative(0, 0) }
     }
-}
 
+/** Shares the text action styling between initial display and retry. */
 @Composable
 private fun NostrImageAction(
-    presentation: NostrImagePresentation,
-    description: String,
-    modifier: Modifier,
+    label: String,
     onClick: () -> Unit,
 ) {
     TextButton(
-        enabled = !presentation.loading,
         onClick = onClick,
-        colors =
-            ButtonDefaults.textButtonColors(
-                contentColor = LocalContentColor.current,
-                disabledContentColor = LocalContentColor.current.copy(alpha = NOSTR_IMAGE_DISABLED_ACTION_ALPHA),
-            ),
-        modifier = modifier,
+        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            if (presentation.failed) stringResource(R.string.retry) else description,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -255,5 +322,4 @@ private fun NostrFullscreenImage(
 }
 
 private const val IMAGE_WIDTH_PX = 1440
-
-private const val NOSTR_IMAGE_DISABLED_ACTION_ALPHA = 0.38f
+private const val DEFAULT_ARTICLE_IMAGE_ASPECT = 16f / 9f
