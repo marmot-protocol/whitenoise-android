@@ -97,6 +97,7 @@ private fun readerKeepsLinkedImageTogether(
     inlineTextSize(link, depth) <= READER_TEXT_BUDGET &&
         link.children.any { readerHasImage(it, depth + 1) }
 
+/** Finds image syntax under styled text while staying within the renderer's inline depth. */
 private fun readerHasImage(
     inline: MarkdownInlineFfi,
     depth: Int,

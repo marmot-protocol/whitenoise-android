@@ -262,6 +262,7 @@ class NostrEventReaderTest {
             composeRule.waitUntil(10_000) { loads.isNotEmpty() }
             composeRule.runOnIdle { assertEquals(listOf(cover), loads.toList()) }
         } finally {
+            AvatarImageLoader.clear()
             AvatarImageLoader.resetProfileImageFetcherForTests()
         }
     }

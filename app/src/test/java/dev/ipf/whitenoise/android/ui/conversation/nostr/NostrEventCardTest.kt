@@ -243,6 +243,7 @@ class NostrEventCardTest {
     @Config(qualifiers = "en-w360dp-h440dp-mdpi")
     fun compactImageRetryStaysVisibleAndTappableAtDoubleTextSize() = assertCompactImageRetry(fontScale = 2f)
 
+    /** Keeps the visible failure reason beside a usable Retry button at standard font scale. */
     @Test
     @Config(qualifiers = "en-w360dp-h440dp-mdpi")
     fun compactImageFailureExplainsWhyRetryIsAvailable() = assertCompactImageRetry(fontScale = 1f)

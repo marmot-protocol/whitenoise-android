@@ -18,7 +18,8 @@ import java.util.Locale
 internal fun nostrEventImageCandidates(
     metadata: List<String>,
     document: MarkdownDocumentFfi?,
-): List<String> = nostrEventMediaCandidates(metadata, emptyList(), document).imageUrls
+    excludedVideo: URI? = null,
+): List<String> = nostrEventMediaCandidates(metadata, emptyList(), document, excludedVideo).imageUrls
 
 internal enum class NostrLinkedMediaKind { Image, Video }
 
@@ -27,19 +28,23 @@ internal data class NostrEventMediaCandidates(
     val videoUrls: List<String>,
 )
 
+/** Discovers bounded media actions, omitting a video the reader already offers separately. */
 internal fun nostrEventMediaCandidates(
     images: List<String>,
     videos: List<String>,
     document: MarkdownDocumentFfi?,
-): NostrEventMediaCandidates = NostrBodyImageCollector().collect(images, videos, document)
+    excludedVideo: URI? = null,
+): NostrEventMediaCandidates = NostrBodyImageCollector(excludedVideo = excludedVideo).collect(images, videos, document)
 
 /** Lists the bounded image occurrences that the formatted body can render in place. */
 internal fun nostrEventInlineImageCandidates(
     document: MarkdownDocumentFfi?,
     cover: String?,
+    excludedVideo: URI?,
 ): Map<MarkdownInlineFfi, String> =
     IdentityHashMap<MarkdownInlineFfi, String>().also { candidates ->
-        NostrBodyImageCollector(candidates, cover?.let(::URI)).collect(emptyList(), emptyList(), document)
+        NostrBodyImageCollector(candidates, cover?.let(::URI), excludedVideo)
+            .collect(emptyList(), emptyList(), document)
     }
 
 /** Replaces an explicit image or a literal image URL while preserving authored link labels. */
@@ -80,6 +85,7 @@ internal fun nostrLinkedMediaKind(raw: String): NostrLinkedMediaKind? {
 private class NostrBodyImageCollector(
     private val inlineImages: MutableMap<MarkdownInlineFfi, String>? = null,
     private val cover: URI? = null,
+    private val excludedVideo: URI? = null,
 ) {
     private val urls = LinkedHashMap<String, NostrLinkedMediaKind>()
     private var placedCover = false
@@ -99,6 +105,7 @@ private class NostrBodyImageCollector(
         )
     }
 
+    /** Admits validated media in discovery order and preserves the first classification for a URL. */
     private fun add(
         raw: String,
         kind: NostrLinkedMediaKind? = null,
@@ -108,10 +115,12 @@ private class NostrBodyImageCollector(
         // CDN URLs; the short locator bound applies to additional body discovery.
         if (urls.size >= MAX_READER_IMAGES || (!metadata && raw.length > IMAGE_DESTINATION_MAX_CHARS)) return
         val safe = safeNostrMediaUrl(raw) ?: return
+        if (excludedVideo != null && URI(safe) == excludedVideo) return
         val resolved = kind ?: nostrLinkedMediaKind(safe)
         if (resolved != null) urls.putIfAbsent(safe, resolved)
     }
 
+    /** Bounds both the traversal work and the number of retained media entries. */
     private fun available(): Boolean = remainingNodes > 0 && (inlineImages?.size ?: urls.size) < MAX_READER_IMAGES
 
     private fun visit(): Boolean {
@@ -208,7 +217,9 @@ private class NostrBodyImageCollector(
         if (insideLink && inline !is MarkdownInlineFfi.Image) return false
         val url = nostrInlineImageDestination(inline) ?: return false
         if (url.length > IMAGE_DESTINATION_MAX_CHARS) return true
-        val isCover = cover != null && URI(url) == cover
+        val destination = URI(url)
+        if (destination == excludedVideo) return true
+        val isCover = destination == cover
         if (isCover && placedCover) return true
         placedCover = placedCover || isCover
         images[inline] = url

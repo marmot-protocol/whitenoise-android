@@ -191,6 +191,27 @@ class NostrReferencePresentationCoverageTest {
         val clip = "https://cdn.example/body.mp4"
         val tags = List(MAX_READER_IMAGES) { listOf("imeta", "url https://cdn.example/photo-$it.png", "m image/png") }
         val card = EVENT.copy(tags = tags, content = clip).toCardModel()
+        assertCardAndReaderKeepVideoAndImages(card, document(paragraph(webAutolink(clip))))
+    }
+
+    /** Places the video link first so it would otherwise consume a slot in the reader scan. */
+    @Test
+    @Config(qualifiers = "en-w400dp-h1400dp-mdpi")
+    fun cardAndReaderKeepEightBodyImagesAlongsideTheSelectedVideo() {
+        val images = List(MAX_READER_IMAGES) { "https://cdn.example/photo-$it.png" }
+        val urls = listOf("https://cdn.example/body.mp4") + images
+        val card = EVENT.copy(tags = emptyList(), content = urls.joinToString("\n\n")).toCardModel()
+        val body = document(*urls.map { paragraph(webAutolink(it)) }.toTypedArray())
+        assertCardAndReaderKeepVideoAndImages(card, body)
+    }
+
+    private fun webAutolink(url: String) = autolinkFixture(url, MarkdownAutolinkKindFfi.URI, LINK_WEB)
+
+    /** Checks the playable preview and reader, including the image actions after expansion. */
+    private fun assertCardAndReaderKeepVideoAndImages(
+        card: NostrEventCardModel,
+        body: MarkdownDocumentFfi,
+    ) {
         val references = nostrEventReferences(document(paragraph(uri(NOTE))))
         val resolver =
             NostrEventCardResolver(
@@ -207,9 +228,7 @@ class NostrReferencePresentationCoverageTest {
                         authorDisplayName = { "Alex" },
                         mentionDisplayName = { null },
                         onNostrProfileTap = {},
-                        parseMarkdown = {
-                            document(paragraph(autolinkFixture(clip, MarkdownAutolinkKindFfi.URI, LINK_WEB)))
-                        },
+                        parseMarkdown = { body },
                         contentColor = Color.Black,
                     )
                 }
