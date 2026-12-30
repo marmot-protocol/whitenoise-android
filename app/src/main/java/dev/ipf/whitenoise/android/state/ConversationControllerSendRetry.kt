@@ -92,7 +92,8 @@ private fun ConversationController.sendsAnotherChunk(
 /**
  * Skips the chunk whose message [token] was withdrawn while the chunk still named it, which is what a discard by the
  * person does, and tells whether it skipped one. The skip happens in the same step as the withdrawal and its journal
- * write is queued at once, so neither the runner nor a restart resumes a discarded file. That holds for a failed or
+ * write is queued at once, so the runner never resumes a discarded file, and a restart does not either once that
+ * write succeeds — a failed write leaves the file eligible after a restart, see below. That holds for a failed or
  * waiting message and for one still uploading: a restart that found the file uploading would send it again.
  * A collection that withdraws its own message clears the chunk's token first and is left alone, and so is a send
  * being cancelled, whose runner settles the chunk as cancelled.
