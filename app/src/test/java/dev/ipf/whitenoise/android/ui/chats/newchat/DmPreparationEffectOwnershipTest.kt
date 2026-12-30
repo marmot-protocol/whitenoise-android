@@ -12,8 +12,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MemberKeyPackagePrewarmSummaryFfi
+import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.TestNip19
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
@@ -158,16 +160,17 @@ class DmPreparationEffectOwnershipTest {
         }
     }
 
-    /** A temporary edit fences queued IO, and restoring the same query lets the original effect dispatch once. */
+    /** A temporary edit emits no bridge outcome, and the original effect records one success after restoration. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun restoredQueryDispatchesTheOriginalPrewarmOnce() =
-        withRecipientPicker { native, io, _ ->
+        withRecipientPicker(recordTimings = true) { native, io, _ ->
             val search = composeRule.onNodeWithTag("new_message.searchField")
             composeRule.mainClock.autoAdvance = false
             search.performTextReplacement("replacement query")
             composeRule.runOnUiThread { io.runCurrent() }
             assertTrue("Transient query dispatched native prewarm", native.references.isEmpty())
+            assertTrue("Transient query emitted a native prewarm outcome", native.prewarmOutcomes.isEmpty())
 
             search.performTextReplacement(TARGET_NPUB)
             composeRule.mainClock.autoAdvance = true
@@ -179,6 +182,13 @@ class DmPreparationEffectOwnershipTest {
                 native.references,
             )
             assertEquals(listOf("start"), preparationOutcomes("prewarm"))
+            assertTrue("Pending native prewarm emitted an outcome", native.prewarmOutcomes.isEmpty())
+            native.release.complete(Unit)
+            composeRule.runOnIdle { io.runCurrent() }
+            composeRule.runOnIdle {
+                assertEquals(1, native.completed)
+                assertEquals(listOf(HostPerformanceOutcomeFfi.SUCCESS), native.prewarmOutcomes)
+            }
         }
 
     /** Back invalidates ownership before composition leaves, so an already running prewarm reports cancellation. */
@@ -212,11 +222,13 @@ class DmPreparationEffectOwnershipTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun withRecipientPicker(
         onBack: () -> Unit = {},
+        recordTimings: Boolean = false,
         exercise: (RecipientPrewarmNative, TestCoroutineScheduler, () -> Unit) -> Unit,
     ) {
         val native = RecipientPrewarmNative()
         val io = StandardTestDispatcher()
         val state = recipientPrewarmAppState(native, io)
+        if (recordTimings) state.diagnostics.observations.reset(allow = true)
         val mounted = mutableStateOf(true)
         val unmount = { composeRule.runOnIdle { mounted.value = false } }
         ShadowLog.clear()
@@ -315,12 +327,23 @@ class DmPreparationEffectOwnershipTest {
 
     private class RecipientPrewarmNative {
         val references = mutableListOf<String>()
+        val prewarmOutcomes = mutableListOf<HostPerformanceOutcomeFfi>()
         val release = CompletableDeferred<Unit>()
         var completed = 0
             private set
 
         val engine: MarmotInterface =
             object : MarmotInterface by unavailable() {
+                /** Records only the bridge timing for a native recipient prewarm. */
+                override fun recordHostTiming(
+                    name: String,
+                    durationMs: ULong,
+                    outcome: HostPerformanceOutcomeFfi,
+                ): ProductRecordResultFfi {
+                    if (name == "app_group_member_key_package_prewarm") prewarmOutcomes += outcome
+                    return ProductRecordResultFfi.IGNORED_DISABLED
+                }
+
                 override suspend fun prewarmGroupMemberKeyPackages(
                     accountRef: String,
                     memberRefs: List<String>,
@@ -340,7 +363,10 @@ class DmPreparationEffectOwnershipTest {
                 MarmotInterface::class.java.classLoader,
                 arrayOf(MarmotInterface::class.java),
             ) { _, method, _ ->
-                error("Unexpected native call in recipient prewarm fixture: ${method.name}")
+                when (method.name) {
+                    "recordProductEvent" -> ProductRecordResultFfi.IGNORED_DISABLED
+                    else -> error("Unexpected native call in recipient prewarm fixture: ${method.name}")
+                }
             } as MarmotInterface
     }
 

@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.MarmotTraceSection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.marmotIo
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -202,9 +203,13 @@ internal suspend fun WhiteNoiseAppState.prewarmNewMessageRecipient(
     while (true) {
         try {
             session.currentValue {
-                marmotIo(MarmotTraceSection.PREWARM_KEY_PACKAGES) {
-                    session.ensureCurrent()
-                    if (!queryMatches()) throw RecipientQueryChangedBeforeDispatch()
+                marmotIo(
+                    MarmotTraceSection.PREWARM_KEY_PACKAGES,
+                    beforeTrace = {
+                        session.ensureCurrent()
+                        if (!queryMatches()) throw RecipientQueryChangedBeforeDispatch()
+                    },
+                ) {
                     prewarmGroupMemberKeyPackages(accountRef, listOf(targetReference))
                 }
             }
