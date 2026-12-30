@@ -8,6 +8,12 @@ internal fun ConversationDictationController.retryRefusal(failed: ConversationDi
         else -> null
     }
 
+/** The failure that Retry acts on. Speech for the edit of a deleted message is first pointed at the chat's draft. */
+internal fun ConversationDictationController.failureToRetry(): ConversationDictationState.Failed? {
+    (state as? ConversationDictationState.Failed)?.let { leaveDeletedEdit(it.target) }
+    return state as? ConversationDictationState.Failed
+}
+
 /** Revalidates retained text without upgrading an automatic completion to an explicit Send. */
 internal fun ConversationDictationController.retryRetainedTranscript(
     failed: ConversationDictationState.Failed,

@@ -28,7 +28,7 @@ internal fun ConversationDictationController.readOriginDraft(
 internal fun ConversationDictationController.readTargetDraft(target: ConversationDictationTarget) =
     readOriginDraft(target.accountRef, target.groupIdHex, target.editingMessageId)
 
-/** Writes text into the target's draft or open edit unless it changed since [expectedRevision]. */
+/** Writes the target's draft or open edit unless that changed since [expectedRevision] or edits a deleted message. */
 internal fun ConversationDictationController.writeTargetDraft(
     target: ConversationDictationTarget,
     expectedRevision: Long,
@@ -39,7 +39,7 @@ internal fun ConversationDictationController.writeTargetDraft(
             ?: return writeDraft(target.accountRef, target.groupIdHex, expectedRevision, value)
     val editor =
         openEditor(target.accountRef, target.groupIdHex, messageId)
-            ?.takeIf { it.contentGeneration == expectedRevision }
+            ?.takeIf { it.contentGeneration == expectedRevision && !editedMessageDeleted(target) }
     editor?.updateValue(value)
     return editor?.contentGeneration
 }
@@ -73,6 +73,22 @@ internal val ConversationDictationController.sendOffered: Boolean
 /** Whether the target's edit is still open, or null while its conversation is unmounted. */
 internal fun ConversationDictationController.messageEditOpen(target: ConversationDictationTarget): Boolean? =
     mountedEdits(target.accountRef, target.groupIdHex)?.let { it.messageId == target.editingMessageId }
+
+/** Whether [target] edits a message that its open chat knows was deleted, although the editor can still show it. */
+internal fun ConversationDictationController.editedMessageDeleted(target: ConversationDictationTarget): Boolean {
+    val messageId = target.editingMessageId ?: return false
+    return mountedEdits(target.accountRef, target.groupIdHex)?.isMessageDeleted(messageId) == true
+}
+
+/**
+ * Text for a deleted message can never be saved, so its speech waits for Retry into the chat's draft, as when the edit
+ * ends. Returns whether [target] was such an edit. A recording that still runs is only asked once it has finished.
+ */
+internal fun ConversationDictationController.leaveDeletedEdit(target: ConversationDictationTarget): Boolean {
+    val messageId = target.editingMessageId?.takeIf { editedMessageDeleted(target) } ?: return false
+    endMessageEditDictation(target.accountRef, target.groupIdHex, messageId, endedByUser = false)
+    return true
+}
 
 /**
  * Cancelling, saving or leaving an edit drops its text. Speech that the person had already finished, or that they never

@@ -44,9 +44,11 @@ internal fun ConversationDictationController.keepEndedEditSpeech(edit: Conversat
         (state as? ConversationDictationState.Failed)
             ?.retainedTranscript
             .orEmpty()
-            .ifBlank { accumulatedTranscript.trim() }
-    // Words that already stood in the edit were saved or dropped with it. Retry still writes the whole recording.
-    val unsaved = if (completion.draftRecovery.hasSavedTranscript(sessionId, edit, words)) "" else words
+            .ifBlank { accumulatedTranscript.trim().ifBlank { completion.transcript.trim() } }
+    // Words that already stood in the edit were saved or dropped with it, unless its message was deleted and the edit
+    // can do neither. Retry still writes the whole recording.
+    val settled = !editedMessageDeleted(edit) && completion.draftRecovery.hasSavedTranscript(sessionId, edit, words)
+    val unsaved = if (settled) "" else words
     val failure = retainedAudioFailure ?: ConversationDictationFailure.Unknown
     completion.intent.reset()
     completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)

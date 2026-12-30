@@ -1836,7 +1836,7 @@ class ConversationController(
     }
 
     fun acknowledgeTimelineRemovals(messageIds: Set<String>) {
-        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageIds
+        pendingTimelineRemovedMessageIds -= messageIds - setOfNotNull(editingMessageId) // Dictation asks for it.
     }
 
     internal val pendingEditAdmissions = mutableSetOf<String>()

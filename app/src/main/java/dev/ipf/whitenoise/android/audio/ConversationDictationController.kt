@@ -739,7 +739,7 @@ internal class ConversationDictationController internal constructor(
     /** Recreates a failed session against the origin's current authoritative draft. */
     fun retry() {
         expireRetainedRecoveryIfDue()
-        val failed = state as? ConversationDictationState.Failed
+        val failed = failureToRetry()
         if (failed == null) {
             conversationDictationDiagnostic("event=retry accepted=false reason=not_failed")
             return

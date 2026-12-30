@@ -500,11 +500,18 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
                 appState.dictation.initializedController()?.keepQueuedWordsInDraft(account, group.groupIdHex)
             }
         },
+        isMessageDeleted = ::editedMessageDeleted,
     ) { messageId ->
         appState.dictation
             .initializedController()
             ?.endMessageEditDictation(boundAccountRef, group.groupIdHex, messageId)
     }
+
+/**
+ * Whether the edited message [id] is known to be deleted or expired. A row that merely left the loaded window is not.
+ * The chat keeps the removal of an edited message pending for as long as the edit is open.
+ */
+private fun ConversationController.editedMessageDeleted(id: String) = lostReplyTarget(id) || isRetainedRowGone(id)
 
 /** Closes the edit with its conversation. Nobody chose to drop what was dictated for it, so that speech is kept. */
 internal fun ConversationController.leaveMessageEdit() {
