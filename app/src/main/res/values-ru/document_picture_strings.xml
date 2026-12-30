@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="document_picture_missing">Изображение не включено</string>
     <string name="document_picture_download">Скачать изображение</string>
-    <string name="document_pictures_download">Скачать</string>
+    <string name="document_pictures_allow">Разрешить</string>
     <string name="document_pictures_downloading">Скачивание изображений</string>
-    <string name="document_pictures_title">Скачать изображения?</string>
+    <string name="document_pictures_website">Разрешить изображения с этого сайта?</string>
+    <string name="document_pictures_websites">Разрешить изображения с этих сайтов?</string>
     <string name="document_source_picture">[изображение, %1$s]</string>
 </resources>

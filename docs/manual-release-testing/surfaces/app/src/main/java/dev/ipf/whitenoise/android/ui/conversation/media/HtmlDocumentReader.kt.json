@@ -45,14 +45,6 @@
         ]
       },
       {
-        "surface": "R.string.document_picture_missing",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
-        "anchor": "R.string.document_picture_missing",
-        "test_ids": [
-          "MED-130"
-        ]
-      },
-      {
         "surface": "R.string.document_source_picture",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
         "anchor": "R.string.document_source_picture",

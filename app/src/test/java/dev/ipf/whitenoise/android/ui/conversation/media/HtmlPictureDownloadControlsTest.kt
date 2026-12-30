@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Collections
 
-/** The real reader body: a request is made only after the websites were confirmed, and ends once it may not go on. */
+/** The real reader body: a request is made only after the websites were allowed, and ends once it may not go on. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -65,11 +65,12 @@ class HtmlPictureDownloadControlsTest {
     private var locked by mutableStateOf(false)
     private var shown by mutableStateOf(true)
     private var failing = false
+    private val allowed = AllowedPictureWebsites()
     private val owner =
         object : LifecycleOwner {
             override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
         }
-    private val download = context.getString(R.string.document_pictures_download)
+    private val allow = context.getString(R.string.document_pictures_allow)
     private val progress = context.getString(R.string.document_pictures_downloading)
     private var root: View? = null
 
@@ -84,7 +85,7 @@ class HtmlPictureDownloadControlsTest {
         awaitNoDialog()
         assertTrue("reading the list is not consent", requested.isEmpty())
         tapPicture()
-        compose.onNodeWithText(download).performClick()
+        compose.onNodeWithText(allow).performClick()
         awaitRequest()
         assertEquals(listOf("https://a.example/0"), requested.toList())
     }
@@ -95,7 +96,7 @@ class HtmlPictureDownloadControlsTest {
         tapPicture()
         compose.onNodeWithText("a.example", substring = true).assertExists()
         assertTrue(requested.isEmpty())
-        compose.onNodeWithText(download).performClick()
+        compose.onNodeWithText(allow).performClick()
         awaitRequest()
     }
 
@@ -107,7 +108,7 @@ class HtmlPictureDownloadControlsTest {
         compose.onNodeWithContentDescription(progress).assertIsDisplayed()
         assertArrayEquals(top, compose.runOnIdle { IntArray(2).also { browser().getLocationInWindow(it) } })
         tapPicture()
-        compose.onNodeWithText(download).assertDoesNotExist()
+        compose.onNodeWithText(allow).assertDoesNotExist()
         assertEquals(1, requested.size)
     }
 
@@ -121,8 +122,26 @@ class HtmlPictureDownloadControlsTest {
             compose.onAllNodesWithContentDescription(progress).fetchSemanticsNodes().isEmpty() &&
                 "Retry" in compose.runOnIdle { shadowOf(browser()).lastLoadDataWithBaseURL.data }
         }
-        startDownload()
+        tapPicture()
+        compose.onNodeWithText(allow).assertDoesNotExist()
         compose.waitUntil(5_000) { requested.size == 2 }
+    }
+
+    /** A website that was allowed before is asked for its pictures on opening, and the others wait for an answer. */
+    @Test fun allowedWebsitesLoadOnOpening() {
+        allowed.allow("account", listOf("a.example"))
+        show("a.example", "b.example")
+        awaitRequest()
+        compose.onNodeWithText(allow).assertDoesNotExist()
+        assertEquals(listOf("https://a.example/0"), requested.toList())
+    }
+
+    /** An allowed website is not contacted while the app is locked. */
+    @Test fun allowedWebsitesStayUntouchedWhileLocked() {
+        allowed.allow("account", listOf("a.example"))
+        locked = true
+        show("a.example")
+        assertTrue(requested.isEmpty())
     }
 
     /** Nothing but the page is on the screen, whatever was left out of it. */
@@ -151,7 +170,7 @@ class HtmlPictureDownloadControlsTest {
                 WhiteNoiseTheme { HtmlPictureWebsites(listOf(website), {}, {}) }
             }
         }
-        for (button in listOf(R.string.cancel, R.string.document_pictures_download)) {
+        for (button in listOf(R.string.cancel, R.string.document_pictures_allow)) {
             val node = compose.onNodeWithText(context.getString(button)).assertIsDisplayed()
             assertEquals(node.getUnclippedBoundsInRoot(), node.getBoundsInRoot())
         }
@@ -218,7 +237,7 @@ class HtmlPictureDownloadControlsTest {
     private fun startDownload() {
         val before = requested.size
         tapPicture()
-        compose.onNodeWithText(download).performClick()
+        compose.onNodeWithText(allow).performClick()
         awaitNoDialog()
         compose.waitUntil(5_000) {
             compose.waitForIdle()
@@ -230,7 +249,7 @@ class HtmlPictureDownloadControlsTest {
     private fun awaitNoDialog() =
         compose.waitUntil(5_000) {
             compose.waitForIdle()
-            compose.onAllNodesWithText(download).fetchSemanticsNodes().isEmpty()
+            compose.onAllNodesWithText(allow).fetchSemanticsNodes().isEmpty()
         }
 
     /** The reader's browser. */
@@ -259,9 +278,10 @@ class HtmlPictureDownloadControlsTest {
             HtmlDocumentState(
                 account = "account",
                 file = "file",
-                labels = HtmlPictureLabels("Missing", "Download", "Retry"),
+                labels = HtmlPictureLabels("Download", "Retry"),
                 isCurrent = actions::isCurrent,
                 sourcePicture = { "" },
+                allowed = allowed,
                 fetch = { request ->
                     requested += request.url
                     if (failing) return@HtmlDocumentState null

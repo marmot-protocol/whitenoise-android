@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="document_picture_missing">Imagem não incluída</string>
     <string name="document_picture_download">Baixar imagem</string>
-    <string name="document_pictures_download">Baixar</string>
+    <string name="document_pictures_allow">Permitir</string>
     <string name="document_pictures_downloading">Baixando imagens</string>
-    <string name="document_pictures_title">Baixar imagens?</string>
+    <string name="document_pictures_website">Permitir imagens deste site?</string>
+    <string name="document_pictures_websites">Permitir imagens destes sites?</string>
     <string name="document_source_picture">[imagem, %1$s]</string>
 </resources>

@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LocalHtmlImagesTest {
-    private val labels = HtmlPictureLabels("Missing", "Download", "Retry")
+    private val labels = HtmlPictureLabels("Download", "Retry")
 
     /** The page rebuilt from [html]. */
     private suspend fun page(
@@ -128,7 +128,7 @@ class LocalHtmlImagesTest {
         }
 
     /** The browser gets a picture only under an address this app answers. A website picture becomes the button. */
-    @Test fun missingPicturesBecomeButtonsOrIcons() =
+    @Test fun missingPicturesBecomeButtonsOrTheirDescription() =
         runTest {
             val doc =
                 page(
@@ -141,13 +141,24 @@ class LocalHtmlImagesTest {
             val shown = doc.withPictures(mapOf("0" to picture), setOf("w0", "w1"), setOf("w1"), labels)
             val body = Jsoup.parse(shown.html).body()
             assertEquals(listOf("$ORIGIN/0"), body.select("img").map { it.attr("src") })
-            assertEquals("a decoration leaves nothing", 3, body.select(".wn-picture").size)
-            assertEquals("<b>Tulips", body.select("span.wn-picture").single().text())
-            val buttons = body.select("a.wn-picture")
+            assertEquals("only the sender's words stand for it", "<b>Tulips", body.selectFirst("p")!!.ownText())
+            val buttons = body.select(".wn-picture")
             assertEquals(listOf("Download, Lilies", "Retry"), buttons.map { it.attr("aria-label") })
             assertEquals(listOf("Lilies", ""), buttons.map { it.text() })
             assertEquals(listOf(HTML_PICTURES_LINK, HTML_PICTURES_LINK), buttons.map { it.attr("href") })
             assertEquals(setOf("$ORIGIN/0"), shown.pictures.keys)
+        }
+
+    /** A button holds the space of its picture only when both edges are known and it fits inside them. */
+    @Test fun aButtonReservesTheSizeTheSenderGave() =
+        runTest {
+            val sizes = listOf("width=600 height=300", "width=600", "width=100% height=300", "width=40 height=40")
+            val doc = page(sizes.withIndex().joinToString("") { (i, size) -> "<img src='https://a.example/$i' $size>" })
+            val waiting = doc.linked.map { it.name }.toSet()
+            val body = Jsoup.parse(doc.withPictures(emptyMap(), waiting, emptySet(), labels).html).body()
+            val styles = body.select(".wn-picture").map { it.attr("style") }
+            assertTrue(styles.first(), styles.first().startsWith("width:600px;aspect-ratio:600/300;"))
+            assertEquals(listOf("", "", ""), styles.drop(1))
         }
 
     /** Links cannot nest, so the button stands in front and the sender's link keeps its place and words. */

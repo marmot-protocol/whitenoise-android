@@ -114,8 +114,8 @@ internal object LocalHtmlPolicy {
             "td,th{border:1px solid #888;padding:4px}pre{white-space:pre-wrap}blockquote{margin-inline:16px}" +
             "img,svg{max-width:100%}img{height:auto}" +
             ".wn-picture{display:inline-flex;align-items:center;gap:8px;max-width:100%;box-sizing:border-box;" +
-            "color:inherit;text-decoration:none}a.wn-picture{border:1px solid #888;border-radius:8px;padding:12px}" +
-            "span.wn-picture{opacity:.7}.wn-picture svg{flex:none;width:24px;height:24px;fill:currentColor}</style>"
+            "color:inherit;text-decoration:none;border:1px solid #888;border-radius:8px;padding:12px}" +
+            ".wn-picture svg{flex:none;width:24px;height:24px;fill:currentColor}</style>"
 
     private enum class Context { HTML, SVG, SVG_TEXT }
 

@@ -28,9 +28,9 @@
         ]
       },
       {
-        "surface": "R.string.document_pictures_download",
+        "surface": "R.string.document_pictures_allow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
-        "anchor": "R.string.document_pictures_download",
+        "anchor": "R.string.document_pictures_allow",
         "test_ids": [
           "MED-130"
         ]
@@ -44,9 +44,17 @@
         ]
       },
       {
-        "surface": "R.string.document_pictures_title",
+        "surface": "R.string.document_pictures_website",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
-        "anchor": "R.string.document_pictures_title",
+        "anchor": "R.string.document_pictures_website",
+        "test_ids": [
+          "MED-130"
+        ]
+      },
+      {
+        "surface": "R.string.document_pictures_websites",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+        "anchor": "R.string.document_pictures_websites",
         "test_ids": [
           "MED-130"
         ]

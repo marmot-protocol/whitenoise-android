@@ -40,6 +40,7 @@ class HtmlDocumentStateTest {
     private val picture = testPicture()
     private val embedded = "data:image/png;base64," + Base64.getEncoder().encodeToString(picture)
     private val requested = mutableListOf<String>()
+    private val allowed = AllowedPictureWebsites()
     private var current = true
 
     /** Puts the shared test decoder back. */
@@ -48,13 +49,15 @@ class HtmlDocumentStateTest {
     /** A reader state that records every requested address and answers it with [fetch]. */
     private fun state(
         nanoTime: () -> Long = System::nanoTime,
+        account: String = "account",
         fetch: HtmlPictureFetch = { picture },
     ) = HtmlDocumentState(
-        account = "account",
+        account = account,
         file = "file",
-        labels = HtmlPictureLabels("Missing", "Download", "Retry"),
+        labels = HtmlPictureLabels("Download", "Retry"),
         isCurrent = { current },
         sourcePicture = { "[picture $it]" },
+        allowed = allowed,
         fetch = { request ->
             requested += request.url
             fetch(request)?.also { request.transferred = it.size }
@@ -65,6 +68,12 @@ class HtmlDocumentStateTest {
     /** Opens [html] as a file held in memory. */
     private suspend fun HtmlDocumentState.open(html: String) {
         open(HtmlReaderBytes.of(AttachmentPlaintext.Bytes(html.toByteArray())))
+    }
+
+    /** Answers yes for every website of the page and downloads. */
+    private suspend fun HtmlDocumentState.allowAndDownload() {
+        allowWebsites()
+        download()
     }
 
     /** The number of pictures the page can show. */
@@ -144,19 +153,18 @@ class HtmlDocumentStateTest {
         }
 
     /** A wrong character near the start does not turn the rest of a large picture into text. */
-    @Test fun aLargePictureWithAWrongCharacterBecomesABox() =
+    @Test fun aLargePictureWithAWrongCharacterLeavesItsDescription() =
         runTest {
             val state = state()
             val rest = "A".repeat(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1)
             state.open("<h1>Notes</h1><img alt=damaged src=\"data:image/png;base64,AA!$rest\"><img src='$embedded'>")
             assertNull(state.error)
             assertEquals(1, state.shown())
-            val html = checkNotNull(state.page).html
-            assertTrue("<bdi>damaged</bdi>" in html && "Notes" in html)
+            assertEquals("Notes damaged", Jsoup.parse(checkNotNull(state.page).html).body().text())
         }
 
     /** Damaged and unsupported pictures cost only themselves. */
-    @Test fun badPicturesBecomeBoxesAndThePageStillOpens() =
+    @Test fun badPicturesLeaveTheirDescriptionsAndThePageStillOpens() =
         runTest {
             val state = state()
             state.open(
@@ -167,8 +175,8 @@ class HtmlDocumentStateTest {
             val page = checkNotNull(state.page)
             assertNull(state.error)
             assertEquals(1, page.pictures.size)
-            for (alt in listOf("damaged", "broken", "large")) assertTrue(alt, "<bdi>$alt</bdi>" in page.html)
-            assertTrue("Notes" in page.html)
+            assertEquals("Notes damaged broken large", Jsoup.parse(page.html).body().text())
+            assertFalse(HTML_PICTURES_LINK in page.html)
         }
 
     /** One tap fetches each waiting picture once and shows them together. */
@@ -177,13 +185,33 @@ class HtmlDocumentStateTest {
             val asked = mutableListOf<Set<String>>()
             val state = state { request -> picture.also { asked += request.websites } }
             state.open(linked(2) + "<img src='https://b.example/x'>")
-            state.download()
+            state.allowAndDownload()
             assertEquals(3, state.shown())
             assertTrue(state.waiting.isEmpty())
             assertFalse(state.downloading)
             assertEquals(List(3) { setOf("a.example", "b.example") }, asked)
-            state.download()
+            state.allowAndDownload()
             assertEquals("nothing is left to ask for", 3, requested.size)
+        }
+
+    /** One answer holds for later files of the same account, for exactly the websites it named. */
+    @Test fun anAllowedWebsiteIsNotAskedAboutAgain() =
+        runTest {
+            val first = state()
+            first.open(linked(1))
+            first.download()
+            assertTrue("no request without an answer", requested.isEmpty())
+            first.allowAndDownload()
+            val later = state()
+            later.open(linked(2) + "<img src='https://x.a.example/y'><img src='https://b.example/z'>")
+            assertEquals(listOf("x.a.example", "b.example"), later.websitesToAllow)
+            requested.clear()
+            later.download()
+            assertEquals(listOf("https://a.example/0", "https://a.example/1"), requested)
+            assertEquals(listOf("x.a.example", "b.example"), later.waiting.map { it.website })
+            val other = state(account = "other")
+            other.open(linked(1))
+            assertFalse("another account decides for itself", other.canDownload)
         }
 
     /** A failure leaves the picture waiting, so the button stays. */
@@ -192,12 +220,12 @@ class HtmlDocumentStateTest {
             var broken = true
             val state = state { request -> picture.takeUnless { broken && request.url.endsWith("/0") } }
             state.open(linked(2))
-            state.download()
+            state.allowAndDownload()
             assertEquals(1, state.shown())
             assertEquals(listOf("https://a.example/0"), state.waiting.map { it.url })
             assertTrue("the box offers another try", "\"Retry\"" in checkNotNull(state.page).html)
             broken = false
-            state.download()
+            state.allowAndDownload()
             assertEquals(2, state.shown())
             assertTrue(state.waiting.isEmpty())
         }
@@ -207,7 +235,7 @@ class HtmlDocumentStateTest {
         runTest {
             val state = state { request -> picture.takeIf { request.url.endsWith("/8") } }
             state.open(linked(9))
-            state.download()
+            state.allowAndDownload()
             assertEquals(9, requested.size)
             assertEquals(1, state.shown())
         }
@@ -220,7 +248,7 @@ class HtmlDocumentStateTest {
             installSlowDecoder { now += TimeUnit.SECONDS.toNanos(16) }
             val state = state(nanoTime = { now }) { picture.copyOf(20) }
             state.open(linked(3))
-            repeat(6) { state.download() }
+            repeat(6) { state.allowAndDownload() }
             assertEquals(List(2) { listOf(0, 1, 2) }.flatten().map { "https://a.example/$it" }, requested)
         }
 
@@ -241,13 +269,13 @@ class HtmlDocumentStateTest {
                     null
                 }
             state.open(linked(1))
-            state.download()
+            state.allowAndDownload()
             cancelling = true
-            val download = launch { state.download() }
+            val download = launch { state.allowAndDownload() }
             reached.await()
             download.cancelAndJoin()
             cancelling = false
-            repeat(4) { state.download() }
+            repeat(4) { state.allowAndDownload() }
             assertEquals(List(4) { HTML_PICTURE_MAX_BYTES } + 4 + 1, limits)
             assertTrue(limits.sumOf { it - 1 } <= HTML_LINKED_MAX_BYTES)
         }
@@ -257,11 +285,11 @@ class HtmlDocumentStateTest {
         runTest {
             val limits = mutableListOf<Int>()
             val state = state { request -> ByteArray(request.maxBytes).also { limits += request.maxBytes } }
-            state.open(linked(6))
-            state.download()
+            state.open("<p>x</p>" + linked(6))
+            state.allowAndDownload()
             assertEquals(List(4) { HTML_PICTURE_MAX_BYTES }, limits)
             assertTrue("nothing more may be asked for", state.waiting.isEmpty())
-            assertTrue("Missing" in checkNotNull(state.page).html)
+            assertFalse(HTML_PICTURES_LINK in checkNotNull(state.page).html)
         }
 
     /** Asking again for a picture that is too large cannot help. */
@@ -269,9 +297,25 @@ class HtmlDocumentStateTest {
         runTest {
             val state = state { request -> null.also { request.tooLarge = true } }
             state.open("<img src='https://a.example/0' alt=Roses>")
-            state.download()
+            state.allowAndDownload()
             assertTrue(state.waiting.isEmpty())
-            assertTrue("Missing" in checkNotNull(state.page).html)
+            val html = checkNotNull(state.page).html
+            assertTrue("Roses" in html)
+            assertFalse(HTML_PICTURES_LINK in html)
+            assertNull(state.error)
+        }
+
+    /** Pictures that cannot be shown leave nothing of their own, so a page of nothing else opens as an error. */
+    @Test fun aPageOfOnlyUnusablePicturesIsAnError() =
+        runTest {
+            val state = state { request -> null.also { request.tooLarge = true } }
+            state.open(linked(1))
+            assertNull(state.error)
+            state.allowAndDownload()
+            assertEquals(HtmlReaderError.Unavailable, state.error)
+            state.reset()
+            state.open("<img src='data:image/png;base64,AAAA'>")
+            assertEquals(HtmlReaderError.Unavailable, state.error)
         }
 
     /** A download that does not fit in memory costs one picture, which can be tried again. */
@@ -279,7 +323,7 @@ class HtmlDocumentStateTest {
         runTest {
             val state = state { request -> if (request.url.endsWith("/0")) throw OutOfMemoryError() else picture }
             state.open(linked(2))
-            state.download()
+            state.allowAndDownload()
             assertEquals(1, state.shown())
             assertEquals(listOf("https://a.example/0"), state.waiting.map { it.url })
             assertNull(state.error)
@@ -301,7 +345,6 @@ class HtmlDocumentStateTest {
             state.open("<img src='$embedded'>".repeat(6))
             assertEquals(2, state.shown())
             assertEquals("each picture that is read takes the time twice", 4, clockReads)
-            assertTrue("Missing" in checkNotNull(state.page).html)
         }
 
     /** Once the time for decoding is used up nothing more is requested, and the next tap goes on from there. */
@@ -312,7 +355,7 @@ class HtmlDocumentStateTest {
             val state = state(nanoTime = { now })
             state.open(linked(5))
             for ((requests, shown) in listOf(2 to 2, 4 to 4, 5 to 5)) {
-                state.download()
+                state.allowAndDownload()
                 assertEquals(requests, requested.size)
                 assertEquals(shown, state.shown())
                 assertEquals(5 - shown, state.waiting.size)
@@ -332,13 +375,13 @@ class HtmlDocumentStateTest {
                     picture.takeIf { request.url.endsWith("/0") }
                 }
             state.open(linked(6))
-            state.download()
+            state.allowAndDownload()
             assertEquals(60_000, testScheduler.currentTime)
             assertEquals((0..3).map { "https://a.example/$it" }, requested)
             assertEquals(1, state.shown())
             assertEquals(5, state.waiting.size)
             assertFalse(state.downloading)
-            state.download()
+            state.allowAndDownload()
             assertEquals((listOf(0, 1, 2, 3) + listOf(4, 5, 1)).map { "https://a.example/$it" }, requested)
         }
 
@@ -355,7 +398,7 @@ class HtmlDocumentStateTest {
                 }
             val dead = (0 until 5).joinToString("") { "<img src='https://dead.example/$it'>" }
             state.open(dead + linked(2))
-            state.download()
+            state.allowAndDownload()
             val first = listOf("https://dead.example/0", "https://a.example/0", "https://a.example/1")
             assertEquals(first, requested.take(3))
             assertEquals(2, state.shown())
@@ -381,7 +424,7 @@ class HtmlDocumentStateTest {
             state.open("<img src='$embedded'>" + linked(2))
             assertEquals(1, state.shown())
             refusals = 1
-            state.download()
+            state.allowAndDownload()
             assertEquals(2, state.shown())
             assertTrue(state.waiting.isEmpty())
         }
@@ -397,7 +440,7 @@ class HtmlDocumentStateTest {
                     byteArrayOf(1)
                 }
             state.open(linked(2))
-            state.download()
+            state.allowAndDownload()
             assertEquals("the time limit covers decoding", 1, requested.size)
             assertEquals(2, state.waiting.size)
         }
@@ -432,7 +475,7 @@ class HtmlDocumentStateTest {
                 }
             state.open(linked(3))
             val before = state.page
-            val download = launch { state.download() }
+            val download = launch { state.allowAndDownload() }
             started.await()
             download.cancelAndJoin()
             assertEquals(2, requested.size)
@@ -448,7 +491,7 @@ class HtmlDocumentStateTest {
             val state = state { picture.also { release.await() } }
             state.open(linked(2))
             val before = state.page
-            val download = async { state.download() }
+            val download = async { state.allowAndDownload() }
             while (requested.isEmpty()) kotlinx.coroutines.yield()
             current = false
             release.complete(Unit)
@@ -484,7 +527,7 @@ class HtmlDocumentStateTest {
             val html = "<img src='$embedded'><img src='$embedded'>" + linked(1)
             val state = state()
             state.open(html)
-            state.download()
+            state.allowAndDownload()
             state.open(html)
             assertEquals(5, domains.size)
             assertTrue(domains[0] is MediaTrustDomain.DocumentSession)

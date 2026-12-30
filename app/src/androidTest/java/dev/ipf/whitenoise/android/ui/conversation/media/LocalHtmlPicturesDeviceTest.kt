@@ -44,7 +44,7 @@ class LocalHtmlPicturesDeviceTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val confirm =
-        InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.document_pictures_download)
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.document_pictures_allow)
 
     /** Every accepted format goes through the received-file viewer and the real isolated decoder, and is painted. */
     @Test
@@ -94,6 +94,20 @@ class LocalHtmlPicturesDeviceTest {
         rule.waitUntil("a new page near $offset", WAIT_MILLIS) {
             onBrowser { it != null && it !== first && abs(it.scrollY - offset) < 50 } == true
         }
+    }
+
+    /** A picture whose size the sender gave takes exactly the space its button held. */
+    @Test
+    fun aPictureOfKnownSizeMovesNothing() {
+        val filler = "<p>" + "Tomatoes and beans. ".repeat(2_000) + "</p>"
+        open("<body style='margin:0'><img src='https://a.example/x' width=400 height=100>$filler") { pictureBytes }
+        rule.waitUntil(WAIT_MILLIS) { onBrowser { it?.canScrollVertically(1) } == true }
+        Thread.sleep(SETTLE_MILLIS)
+        val height = onBrowser { it?.contentHeight }
+        tapPicture()
+        rule.onNodeWithText(confirm).performClick()
+        awaitPainted(Color.MAGENTA)
+        assertEquals(height, onBrowser { it?.contentHeight })
     }
 
     /** Taps the picture's button, which stands in the top corner of the page, until the websites are listed. */
@@ -225,9 +239,10 @@ class LocalHtmlPicturesDeviceTest {
             HtmlDocumentState(
                 account = "account",
                 file = "file",
-                labels = HtmlPictureLabels("Picture not included", "Download picture", "Retry"),
+                labels = HtmlPictureLabels("Download picture", "Retry"),
                 isCurrent = actions::isCurrent,
                 sourcePicture = { "" },
+                allowed = AllowedPictureWebsites(),
                 fetch = fetch,
             )
         val session = HtmlReaderSession(state)

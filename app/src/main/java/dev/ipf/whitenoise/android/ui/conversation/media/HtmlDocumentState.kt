@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * One opened HTML file: its source text, the page shown for it and the pictures on websites the user may ask for.
- * Nothing is requested before [download], and nothing is published or requested once [isCurrent] is false.
+ * Only a website in [allowed] is ever asked for a picture, and nothing is published or requested once [isCurrent] is
+ * false.
  */
 internal class HtmlDocumentState(
     private val account: String,
@@ -24,6 +25,7 @@ internal class HtmlDocumentState(
     private val labels: HtmlPictureLabels,
     private val isCurrent: () -> Boolean,
     private val sourcePicture: (Long) -> String,
+    private val allowed: AllowedPictureWebsites = AllowedPictureWebsites.ofThisProcess,
     private val fetch: HtmlPictureFetch = { fetchHtmlPicture(it) },
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
@@ -39,6 +41,12 @@ internal class HtmlDocumentState(
         private set
     var downloading by mutableStateOf(false)
         private set
+
+    /** The websites of waiting pictures that the user has not allowed yet. */
+    val websitesToAllow get() = waiting.map { it.website }.distinct().filterNot { allowed.allows(account, it) }
+
+    /** True when a download can start without another question. */
+    val canDownload get() = waiting.any { allowed.allows(account, it.website) }
 
     private var rebuilt: LocalHtmlDocument? = null
     private var pictures = emptyMap<String, ReencodedPicture>()
@@ -89,19 +97,22 @@ internal class HtmlDocumentState(
         }.onFailure { fail(HtmlReaderError.Unavailable) }
     }
 
+    /** Allows the websites of all waiting pictures, for this file and later ones of the same account. */
+    fun allowWebsites() = allowed.allow(account, websitesToAllow)
+
     /**
-     * Downloads the waiting pictures one after another, for [DOWNLOAD_SECONDS] in all, and then shows together what
-     * arrived. The rest keeps waiting for another download. A cancelled download shows nothing. Pictures that were
-     * tried most often go last, and so do those of a website that just failed to send one, so that dead or slow
-     * addresses cannot keep the others from loading. Once the page has nothing left to spend, no later download can
-     * bring the rest.
+     * Downloads the waiting pictures of allowed websites one after another, for [DOWNLOAD_SECONDS] in all, and then
+     * shows together what arrived. The rest keeps waiting for another download. A cancelled download shows nothing.
+     * Pictures that were tried most often go last, and so do those of a website that just failed to send one, so that
+     * dead or slow addresses cannot keep the others from loading. Once the page has nothing left to spend, no later
+     * download can bring the rest.
      */
     suspend fun download() {
         val document = rebuilt ?: return
-        if (downloading || waiting.isEmpty()) return
+        if (downloading || !canDownload) return
         downloading = true
         try {
-            val batch = fetchAll(waiting)
+            val batch = fetchAll(waiting.filter { allowed.allows(account, it.website) })
             currentCoroutineContext().ensureActive()
             if (!isCurrent()) return
             runCatchingCancellable {
@@ -190,7 +201,10 @@ internal class HtmlDocumentState(
         nanoTime = nanoTime,
     )
 
-    /** Rebuilds the page with [shown] pictures, unless the file is no longer the current one. */
+    /**
+     * Rebuilds the page with [shown] pictures, unless the file is no longer the current one. A page of nothing but
+     * pictures that cannot be shown ends in the error state, not as an empty screen.
+     */
     private suspend fun show(
         document: LocalHtmlDocument,
         shown: Map<String, ReencodedPicture>,
@@ -198,11 +212,13 @@ internal class HtmlDocumentState(
     ) {
         val names = stillWaiting.mapTo(mutableSetOf()) { it.name }
         val ready = withContext(Dispatchers.Default) { document.withPictures(shown, names, attempts.keys, labels) }
+        val emptied = withContext(Dispatchers.Default) { ready.blank && !document.blank }
         if (!isCurrent()) return
         rebuilt = document
         pictures = shown
         waiting = stillWaiting
         page = ready
+        if (emptied) fail(HtmlReaderError.Unavailable)
     }
 
     private companion object {

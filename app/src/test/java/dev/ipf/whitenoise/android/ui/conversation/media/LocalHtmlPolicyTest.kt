@@ -104,7 +104,7 @@ class LocalHtmlPolicyTest {
         ).split(' ').toSet()
     private val forbiddenAttribute = Regex("(?i)on.*|.*:.*|src|srcset|srcdoc|background|action|poster|data|ping")
 
-    private val labels = HtmlPictureLabels("Missing", "Download", "Retry")
+    private val labels = HtmlPictureLabels("Download", "Retry")
 
     /** What the browser gets before any picture is ready: every picture is still a button or an icon. */
     private suspend fun shownPage(source: String): LocalHtmlDocument {

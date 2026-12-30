@@ -21,9 +21,8 @@ internal data class LinkedHtmlPicture(
     val website: String,
 )
 
-/** What a screen reader says for the icon that stands in for a picture. */
+/** What a screen reader says for the button that stands in for a picture. */
 internal class HtmlPictureLabels(
-    val missing: String,
     val download: String,
     val retry: String,
 )
@@ -133,9 +132,8 @@ internal const val HTML_PICTURES_LINK = "wn-document-link:pictures"
 
 /**
  * The page the browser gets: an `<img>` stays only when its picture is in [pictures]. One that is [waiting] becomes a
- * button with its description, which offers another try when it is in [tried]. Any other one leaves an icon with its
- * description, or nothing when the sender marked it as decoration. Pictures are named as in
- * [LocalHtmlDocument.embedded] and [LinkedHtmlPicture.name].
+ * button with its description, which offers another try when it is in [tried]. Any other one leaves only the sender's
+ * description of it. Pictures are named as in [LocalHtmlDocument.embedded] and [LinkedHtmlPicture.name].
  */
 internal fun LocalHtmlDocument.withPictures(
     pictures: Map<String, ReencodedPicture>,
@@ -152,8 +150,8 @@ internal fun LocalHtmlDocument.withPictures(
                     name in pictures -> Unit
                     name in waiting && name in tried -> image.becomeButton(HtmlPictureIcon.Retry, labels.retry, alt)
                     name in waiting -> image.becomeButton(HtmlPictureIcon.Download, labels.download, alt)
-                    alt.isEmpty() && image.hasAttr("alt") -> image.remove()
-                    else -> image.replaceWith(pictureBox("span", HtmlPictureIcon.Picture, labels.missing, alt))
+                    // Spaces, so the words of two neighbours stay apart.
+                    else -> image.replaceWith(TextNode(" $alt "))
                 }
             }
         }
@@ -167,28 +165,45 @@ private fun Element.becomeButton(
     alt: String,
 ) {
     val link = closest("a")
-    val button = pictureBox("a", icon, label, if (link == null) alt else "").attr("href", HTML_PICTURES_LINK)
+    val button = pictureBox(icon, label, if (link == null) alt else "")
     button.attr("aria-label", if (alt.isEmpty()) label else "$label, $alt")
+    reservedSpace(attr("width"), attr("height"))?.let { button.attr("style", it) }
     if (link == null) return replaceWith(button)
     link.before(button)
     replaceWith(TextNode(alt))
 }
 
-/** An [icon] with the description [alt] of the picture it stands for. */
+/**
+ * Styles a button to fill the space its picture will take, so nothing on the page moves when that arrives. Null when
+ * the sender did not give both edges in pixels, or gave a picture smaller than a button.
+ */
+private fun reservedSpace(
+    width: String,
+    height: String,
+): String? {
+    val across = width.toIntOrNull()?.takeIf { it >= MIN_RESERVED_WIDTH } ?: return null
+    val down = height.toIntOrNull()?.takeIf { it >= MIN_RESERVED_HEIGHT } ?: return null
+    // Without a baseline of its own, the button stands on the line exactly like a picture.
+    return "width:${across}px;aspect-ratio:$across/$down;justify-content:center;contain:layout"
+}
+
+private const val MIN_RESERVED_WIDTH = 96
+private const val MIN_RESERVED_HEIGHT = 50
+
+/** A download button with an [icon] and the description [alt] of the picture it stands for. */
 private fun pictureBox(
-    tag: String,
     icon: HtmlPictureIcon,
     label: String,
     alt: String,
 ): Element {
-    val box = Element(tag).addClass("wn-picture").attr("dir", "auto")
+    val box = Element("a").addClass("wn-picture").attr("dir", "auto").attr("href", HTML_PICTURES_LINK)
     val drawing = "<svg viewBox=\"0 ${icon.top} 960 960\" role=\"img\"><path d=\"${icon.path}\"></path></svg>"
     box.append(drawing).selectFirst("svg")?.attr("aria-label", label)
     if (alt.isNotEmpty()) box.appendElement("bdi").text(alt)
     return box
 }
 
-/** The app's own ic_download, ic_refresh and ic_image. [top] is the upper edge of the area a path is drawn in. */
+/** The app's own ic_download and ic_refresh. [top] is the upper edge of the area a path is drawn in. */
 private enum class HtmlPictureIcon(
     val top: Int,
     val path: String,
@@ -208,13 +223,5 @@ private enum class HtmlPictureIcon(
             "Q240,380 240,480Q240,580 310,650Q380,720 480,720Q548,720 604.5,685.5Q661,651 692,593" +
             "Q700,579 714.5,573.5Q729,568 744,573Q760,578 767,594Q774,610 766,624Q725,704 649,752" +
             "Q573,800 480,800Z",
-    ),
-    Picture(
-        0,
-        "M200,840Q167,840 143.5,816.5Q120,793 120,760L120,200Q120,167 143.5,143.5Q167,120 200,120L760,120" +
-            "Q793,120 816.5,143.5Q840,167 840,200L840,760Q840,793 816.5,816.5Q793,840 760,840L200,840Z" +
-            "M200,760L760,760L760,200L200,200L200,760ZM280,680L680,680Q692,680 698,669Q704,658 696,648" +
-            "L586,501Q580,493 570,493Q560,493 554,501L450,640L376,541Q370,533 360,533Q350,533 344,541L264,648" +
-            "Q256,658 262,669Q268,680 280,680Z",
     ),
 }

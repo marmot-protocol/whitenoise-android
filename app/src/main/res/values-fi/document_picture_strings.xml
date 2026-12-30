@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="document_picture_missing">Kuva ei ole mukana</string>
     <string name="document_picture_download">Lataa kuva</string>
-    <string name="document_pictures_download">Lataa</string>
+    <string name="document_pictures_allow">Salli</string>
     <string name="document_pictures_downloading">Ladataan kuvia</string>
-    <string name="document_pictures_title">Ladataanko kuvat?</string>
+    <string name="document_pictures_website">Sallitaanko kuvat tältä sivustolta?</string>
+    <string name="document_pictures_websites">Sallitaanko kuvat näiltä sivustoilta?</string>
     <string name="document_source_picture">[kuva, %1$s]</string>
 </resources>

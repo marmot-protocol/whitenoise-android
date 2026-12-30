@@ -95,8 +95,8 @@ class LocalHtmlContainmentCoverageTest {
         assertFalse("data: in img-src", sources.any { "data:" in it })
     }
 
-    /** Only the button's handler asks for linked pictures, and only the checked HTTPS path carries the request. */
-    @Test fun linkedPicturesAreRequestedOnlyByTheButton() {
+    /** Only an allowed website is asked for its pictures, and only the checked HTTPS path carries the request. */
+    @Test fun linkedPicturesAreRequestedOnlyFromAllowedWebsites() {
         val callers = appMainKotlinFiles().filter { "fetchHtmlPicture(" in it.readText() }
         assertEquals(setOf("HtmlPictureDownload.kt", "HtmlDocumentState.kt"), callers.map { it.name }.toSet())
         val state = mediaSource("HtmlDocumentState.kt")
@@ -105,10 +105,17 @@ class LocalHtmlContainmentCoverageTest {
         assertEquals("one definition and one call", 2, state.split("fetchCounted(").size - 1)
         assertTrue("fetchCounted(request)" in state.functionBody("fetchAll"))
         assertEquals("one definition and one call", 2, state.split("fetchAll(").size - 1)
-        assertTrue("fetchAll(waiting)" in state.functionBody("download"))
+        val onlyAllowed = "fetchAll(waiting.filter { allowed.allows(account, it.website) })"
+        assertTrue(onlyAllowed in state.functionBody("download"))
         val reader = mediaSource("HtmlDocumentReader.kt")
         assertEquals(1, reader.split("state.download()").size - 1)
         assertTrue("if (session.requests == 0) return@LaunchedEffect" in reader.functionBody("HtmlPictureDownloads"))
+        // Only the confirmation in the dialog allows a website.
+        val allowing = appMainKotlinFiles().filter { ".allowWebsites()" in it.readText() }
+        assertEquals(listOf("HtmlDocumentReader.kt"), allowing.map { it.name })
+        assertEquals(1, reader.split(".allowWebsites()").size - 1)
+        val confirmation = reader.functionBody("HtmlReaderDialogs").substringAfter("HtmlPictureWebsites(")
+        assertTrue(".allowWebsites()" in confirmation.substringAfter("onConfirm = {"))
         val download = mediaSource("HtmlPictureDownload.kt")
         assertTrue("SafeHttpsGet.get(" in download)
         assertTrue("hostAllowed = { isNamedWebsite(it, request.websites) }" in download)

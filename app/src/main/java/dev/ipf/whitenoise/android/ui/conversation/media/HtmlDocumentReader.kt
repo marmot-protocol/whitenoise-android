@@ -49,7 +49,6 @@ internal fun rememberHtmlReaderSession(
     val resources = LocalResources.current
     val labels =
         HtmlPictureLabels(
-            missing = stringResource(R.string.document_picture_missing),
             download = stringResource(R.string.document_picture_download),
             retry = stringResource(R.string.retry),
         )
@@ -84,6 +83,7 @@ internal fun HtmlDocumentReader(
     LaunchedEffect(session, generation) {
         state.reset()
         runCatchingCancellable { withHtmlBytes(state::open) }.onFailure { state.fail(htmlReaderError(it)) }
+        if (state.canDownload) session.requests++
     }
     HtmlPictureDownloads(session, actions, locked)
     val error = state.error
@@ -106,17 +106,17 @@ internal fun HtmlDocumentReader(
                     onLink = { if (actions.isCurrent()) session.follow(it) },
                     onUnavailable = { state.fail(HtmlReaderError.Unavailable) },
                 )
-                if (state.downloading) HtmlPictureProgress(Modifier.align(Alignment.TopCenter))
+                if (state.downloading) HtmlPictureProgress(Modifier.align(Alignment.Center))
             }
     }
 }
 
-/** Asks before anything leaves the app: for a link its address, for a picture the websites of all that are waiting. */
+/** Asks before anything leaves the app: for a link its address, for pictures each website that was not allowed yet. */
 private fun HtmlReaderSession.follow(link: String) {
     if (link != HTML_PICTURES_LINK) {
         pendingLink = link
     } else if (!state.downloading && state.waiting.isNotEmpty()) {
-        namingWebsites = true
+        if (state.websitesToAllow.isEmpty()) requests++ else namingWebsites = true
     }
 }
 
@@ -172,10 +172,11 @@ internal fun HtmlReaderDialogs(
     }
     if (session.namingWebsites) {
         HtmlPictureWebsites(
-            websites = session.state.waitingWebsites(),
+            websites = session.state.websitesToAllow,
             onDismiss = { session.namingWebsites = false },
             onConfirm = {
                 session.namingWebsites = false
+                session.state.allowWebsites()
                 session.requests++
             },
         )

@@ -79,12 +79,14 @@ class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
             DocumentViewerError(R.string.document_pdf_unavailable, {}, {})
         }
 
-    /** The page keeps the whole reader while pictures arrive under a thin line. */
+    /** The page keeps the whole reader while pictures arrive under the spinner of a loading chat photo. */
     @Test fun htmlPicturesDownloading() {
         composeRule.mainClock.autoAdvance = false
-        render("html_pictures_downloading", DocumentAttachmentKind.Html, amoled = true) {
-            Box(Modifier.fillMaxSize()) { HtmlPictureProgress(Modifier.align(Alignment.TopCenter)) }
+        render(null, DocumentAttachmentKind.Html, amoled = true) {
+            Box(Modifier.fillMaxSize()) { HtmlPictureProgress(Modifier.align(Alignment.Center)) }
         }
+        composeRule.mainClock.advanceTimeBy(600)
+        captureScreenRoboImage("src/test/snapshots/document_html_pictures_downloading.png")
     }
 
     /** The list of websites to confirm. */
