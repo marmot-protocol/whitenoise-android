@@ -419,7 +419,7 @@ internal class ConversationDictationCallerAudioStream(
         writtenBefore: Int,
     ): Int? {
         var offset = 0
-        var stalledAt: Long? = null
+        var stallEnds: Long? = null
         while (feedOpen() && offset < pcm.size) {
             val written =
                 try {
@@ -431,22 +431,26 @@ internal class ConversationDictationCallerAudioStream(
             if (written > 0) {
                 offset += written
                 writtenBytes.addAndGet(written.toLong())
-                stalledAt = null
+                stallEnds = null
             } else {
-                val now = capture.elapsedRealtimeMillis()
-                val since = stalledAt ?: now.also { stalledAt = it }
-                if (now - since >= PIPE_STALL_TIMEOUT_MILLIS) {
-                    conversationDictationDiagnostic(
-                        "event=caller_audio_write_stalled chunk=$chunkId bytes=${writtenBefore + offset}",
-                    )
-                    reportFeedFailure("PipeStalled", ConversationDictationCallerAudioFailure.PipeStalled)
-                    return null
-                }
+                if (stallEnds == null) stallEnds = capture.elapsedRealtimeMillis() + PIPE_STALL_TIMEOUT_MILLIS
+                if (hasCome(stallEnds)) break
                 Thread.sleep(PIPE_RETRY_MILLIS)
             }
         }
-        return offset
+        // An error that the provider reports during that pause also ends the loop, but the pipe is stalled too.
+        val stalled = hasCome(stallEnds) && !cancelled.get() && !retainSilentTerminalClaim()
+        if (stalled) {
+            conversationDictationDiagnostic(
+                "event=caller_audio_write_stalled chunk=$chunkId bytes=${writtenBefore + offset}",
+            )
+            reportFeedFailure("PipeStalled", ConversationDictationCallerAudioFailure.PipeStalled)
+        }
+        return offset.takeUnless { stalled }
     }
+
+    /** Whether [deadline] was set, which a first refused write does, and has come. */
+    private fun hasCome(deadline: Long?) = deadline != null && capture.elapsedRealtimeMillis() >= deadline
 
     private fun handleWriteErrno(failure: ErrnoException) {
         // A provider may close its read descriptor as it reports the empty terminal.

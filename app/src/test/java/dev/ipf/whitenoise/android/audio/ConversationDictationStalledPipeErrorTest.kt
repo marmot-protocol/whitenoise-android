@@ -17,6 +17,7 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The speech service reports an error at the moment its time runs out, while it still has not read all the audio of a
@@ -53,6 +54,28 @@ class ConversationDictationStalledPipeErrorTest {
         }
     }
 
+    /** The error can also come while the app waits to try the write again, with or without any audio taken before. */
+    @Test
+    fun anErrorBetweenTwoWritesToAStalledPipeKeepsItsRequests() {
+        val timeout = AFTER_TIMEOUT to ConversationDictationFailure.TimedOut
+        val disconnect = AFTER_DISCONNECT to ConversationDictationFailure.ProviderDisconnected
+        val errors =
+            mapOf(
+                SpeechRecognizer.ERROR_NO_MATCH to timeout,
+                SpeechRecognizer.ERROR_SERVER_DISCONNECTED to disconnect,
+            )
+        for ((code, expected) in errors) {
+            for (taken in listOf(0, 2)) {
+                val take = Take(betweenWrites = true, taken = taken)
+                take.assertGivesUp(expected.first, expected.second) {
+                    take.reportError(code)
+                    take.passStallLimit()
+                    take.goOn.release()
+                }
+            }
+        }
+    }
+
     /** The time limit for an answer can pass before the pipe counts as stalled. */
     @Test
     fun noMatchBeforeTheAnswerLimitCountsAsATimeout() {
@@ -64,8 +87,14 @@ class ConversationDictationStalledPipeErrorTest {
         }
     }
 
-    /** One running recording with one phrase, which no request can read. */
-    private inner class Take {
+    /**
+     * One running recording with one phrase, which no request can read. Each request takes the first [taken] bytes. Its
+     * second refused write waits for the test, or with [betweenWrites] the pause after that write.
+     */
+    private inner class Take(
+        private val betweenWrites: Boolean = false,
+        private val taken: Int = 0,
+    ) {
         val scheduler = ConversationDictationControllerHarness.FakeTimeoutScheduler()
 
         /** Lets the write go on that the service keeps waiting. */
@@ -75,6 +104,9 @@ class ConversationDictationStalledPipeErrorTest {
         private val waiting = Semaphore(0)
         private val stalls = AtomicInteger(0)
         private val writes = AtomicInteger(0)
+
+        /** The thread that made the refused write whose time is read next. */
+        private val pausing = AtomicReference<Thread?>()
         private val recorder = DictationPhraseRecorder()
         private val phrase = DictationPhraseRecorder.PHRASE.size
         private val buffer = ConversationDictationAudioChunkBuffer(2L, phrase, maxBufferedBytes = phrase * 8)
@@ -83,7 +115,7 @@ class ConversationDictationStalledPipeErrorTest {
                 device = recorder,
                 buffer = buffer,
                 pipeWriter = { _, _, _, _ -> refuse() },
-                elapsedRealtime = clock::get,
+                elapsedRealtime = ::now,
             )
         private val owner = ConversationDictationCaptureOwner { capture }
         private val controller =
@@ -103,15 +135,34 @@ class ConversationDictationStalledPipeErrorTest {
             recorder.say()
         }
 
-        /** Takes no audio. The second write of each request waits, and then the time of the pipe is up. */
+        /** Takes the first bytes and refuses the rest. The second refusal of each request waits. */
         private fun refuse(): Int {
-            if (writes.incrementAndGet() % 2 == 0) {
-                waiting.release()
-                goOn.acquire()
-                clock.addAndGet(CALLER_AUDIO_START_TIMEOUT_MILLIS)
+            val write = writes.incrementAndGet() % (if (taken > 0) 3 else 2)
+            when {
+                write == 1 && taken > 0 -> return taken
+                write != 0 -> Unit
+                betweenWrites -> pausing.set(Thread.currentThread())
+                else -> {
+                    waiting.release()
+                    goOn.acquire()
+                    passStallLimit()
+                }
             }
             return 0
         }
+
+        /** The time, which the pause after a refused write reads before the limit passes. */
+        private fun now(): Long {
+            val time = clock.get()
+            if (pausing.compareAndSet(Thread.currentThread(), null)) {
+                waiting.release()
+                goOn.acquire()
+            }
+            return time
+        }
+
+        /** The time of the pipe is up. */
+        fun passStallLimit() = clock.addAndGet(CALLER_AUDIO_START_TIMEOUT_MILLIS)
 
         /** The service reports [code] just before or just after its pipe counts as stalled. */
         fun stall(
