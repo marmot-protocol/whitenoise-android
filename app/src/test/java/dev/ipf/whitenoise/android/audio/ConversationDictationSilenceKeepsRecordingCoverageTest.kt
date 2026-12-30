@@ -118,16 +118,16 @@ class ConversationDictationSilenceKeepsRecordingCoverageTest : ConversationDicta
 
     /**
      * After the provider noticed the pause, it may need longer than the usual 20 seconds for a minute of audio
-     * while the microphone keeps recording. The dictation waits, but not without an end.
+     * while the microphone keeps recording. The dictation keeps the limit that began when the provider was ready.
      */
     @Test
     fun aProviderWorkingThroughAPauseGetsTheLongLimitWhileRecording() {
         val f = recording(ConversationDictationAudioChunkBuffer(1L), QUIET, seconds = CHUNK_SECONDS)
         f.platform.listener.onEndOfSpeech()
 
-        f.scheduler.advanceBy(60_000L)
+        f.scheduler.advanceBy(380_000L)
         assertTrue(f.controller.state is ConversationDictationState.Processing)
-        f.scheduler.advanceBy(31_000L)
+        f.scheduler.advanceBy(11_000L)
 
         assertFalse(f.controller.state is ConversationDictationState.Processing)
     }

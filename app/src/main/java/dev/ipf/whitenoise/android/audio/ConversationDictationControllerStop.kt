@@ -129,7 +129,7 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
 
 /**
  * Moves the session to processing and arms the processing deadline for this generation. While the microphone keeps
- * recording, a provider may still be working through a minute of audio, so its limit then grows with that audio.
+ * recording, the end of speech is no answer either, so the limit for an answer runs on or starts here if none ran.
  */
 internal fun ConversationDictationController.enterGenerationProcessing(
     sessionId: Long,
@@ -137,11 +137,14 @@ internal fun ConversationDictationController.enterGenerationProcessing(
     generationId: Long,
 ) {
     state = ConversationDictationState.Processing(sessionId, target)
-    val recordsMeanwhile = !finishRequested && generation.callerAudioEndpointingActive
+    if (!finishRequested && generation.callerAudioEndpointingActive) {
+        armLiveAnswerTimeout(sessionId, target, generationId)
+        return
+    }
     armGenerationTimeout(
         sessionId,
         generationId,
-        if (recordsMeanwhile) currentAnswerLimitMillis() else PROCESSING_TIMEOUT_MILLIS,
+        PROCESSING_TIMEOUT_MILLIS,
         ConversationDictationRecognitionDeadlines.GenerationPhase.Processing,
     ) {
         expireRecognition(sessionId, target)

@@ -65,6 +65,24 @@ class ConversationDictationAnswerLimitsTest : ConversationDictationControllerHar
         assertEquals((0 until 494).toList(), recording.draftSeconds())
     }
 
+    /** The end of speech is no answer. A ready service gets neither more nor less time while recording goes on. */
+    @Test
+    fun endOfSpeechWithoutAResultKeepsTheAnswerLimit() {
+        for (secondsBefore in listOf(5, 200)) {
+            val service = SimulatedService(speed = 1.0)
+            val recording = ConversationDictationSimulatedRecording(this, service)
+            recording.start()
+            recording.record(5)
+            service.hangs = true
+            recording.record(secondsBefore)
+            recording.endOfSpeech()
+            recording.record(380 - secondsBefore)
+            assertEquals("after $secondsBefore s", 1, recording.recognizers)
+            recording.record(15)
+            assertEquals("after $secondsBefore s", 2, recording.recognizers)
+        }
+    }
+
     /**
      * Readiness may come late, or only with the text, while the service already works on the audio. This holds for a
      * service that gets its audio at once, which the verified offline one does not.

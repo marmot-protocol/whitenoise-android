@@ -44,11 +44,10 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
                 f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
                 platform.listener.onReady()
                 if (alreadyProcessing) platform.listener.onEndOfSpeech()
-                // The provider ended its own turn while the microphone stays open, so it may take as long as a drain.
-                val processingSchedules = if (alreadyProcessing) 1 else 0
-                assertEquals(processingSchedules, f.scheduler.scheduledTaskCount(90_000L))
+                // The drain limit starts with Send. The end of speech alone keeps the limit of the open recording.
+                assertEquals(0, f.scheduler.scheduledTaskCount(90_000L))
                 f.controller.send()
-                assertEquals(processingSchedules + 1, f.scheduler.scheduledTaskCount(90_000L))
+                assertEquals(1, f.scheduler.scheduledTaskCount(90_000L))
                 assertEquals(1, f.scheduler.liveTaskCount(90_000L))
                 assertEquals(0, f.scheduler.scheduledTaskCount(20_000L))
                 f.controller.onAppBackgrounded()
@@ -63,7 +62,7 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
                 platform.listener.onReady()
                 platform.listener.onEndOfSpeech()
                 // The recognized chunk renewed the drain, which still is the only limit that runs.
-                assertEquals(processingSchedules + 2, f.scheduler.scheduledTaskCount(90_000L))
+                assertEquals(2, f.scheduler.scheduledTaskCount(90_000L))
                 assertEquals(1, f.scheduler.liveTaskCount(90_000L))
                 assertEquals(0, f.scheduler.scheduledTaskCount(20_000L))
                 f.scheduler.advanceBy(30_000L)

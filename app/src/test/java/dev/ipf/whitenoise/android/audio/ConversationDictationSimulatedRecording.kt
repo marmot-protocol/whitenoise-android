@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import org.junit.Assert.assertArrayEquals
+import java.io.ByteArrayOutputStream
 
 private const val STEP_MILLIS = 1_000L
 private const val STEP_BYTES = PCM_BYTES_PER_SECOND
@@ -100,7 +102,7 @@ internal class ConversationDictationSimulatedRecording(
     /** Adds one second of audio, or ends the recorder as the real one does when the buffer refuses it. */
     private fun capture() {
         if (full) return
-        val pcm = ByteArray(STEP_BYTES) { AUDIBLE }
+        val pcm = secondOfPcm(recordedSeconds)
         if (buffer.append(pcm, pcm.size, hasSpeech = true)) {
             recordedSeconds += 1
             mostBufferedBytes = maxOf(mostBufferedBytes, buffer.bufferedBytes)
@@ -110,6 +112,9 @@ internal class ConversationDictationSimulatedRecording(
             active?.listener?.onCallerAudioFailure(ConversationDictationCallerAudioFailure.BufferFull) { true }
         }
     }
+
+    /** The service reports that speech ended, and still owes its text. */
+    fun endOfSpeech() = checkNotNull(active).listener.onEndOfSpeech()
 
     /** Moves virtual time by one second; the service acts before the controller's timers of that second. */
     fun step() {
@@ -219,14 +224,15 @@ internal class ConversationDictationSimulatedRecording(
             return true
         }
 
-        /** Writes the number of each second in the segment, taken from the sample positions and not from a counter. */
+        /** Writes the number of each second in the segment by its position, if its audio still is that second. */
         private fun answer() {
             val chunk = checkNotNull(request).chunk
+            val seconds = (chunk.firstSample until chunk.lastSampleExclusive step SAMPLES_PER_STEP.toLong())
+            val numbers = seconds.map { (it / SAMPLES_PER_STEP).toInt() }
+            val recorded = ByteArrayOutputStream().apply { numbers.forEach { write(secondOfPcm(it)) } }
+            assertArrayEquals(recorded.toByteArray(), chunk.pcm)
             listener.onEndOfSpeech()
-            listener.onResult(
-                (chunk.firstSample until chunk.lastSampleExclusive step SAMPLES_PER_STEP.toLong())
-                    .joinToString(" ") { (it / SAMPLES_PER_STEP).toString() },
-            )
+            listener.onResult(numbers.joinToString(" "))
         }
 
         /** Returns unanswered audio to the buffer. Without this, a cancelled request would lose its segment. */
@@ -277,7 +283,10 @@ internal class ConversationDictationSimulatedRecording(
     }
 
     private companion object {
-        const val AUDIBLE: Byte = 32
+        /** One second of audible PCM that differs from the seconds around it. */
+        fun secondOfPcm(second: Int) = ByteArray(STEP_BYTES) { (AUDIBLE + second % 64).toByte() }
+
+        const val AUDIBLE = 32
         const val PIPE_SECONDS = 4
     }
 }
