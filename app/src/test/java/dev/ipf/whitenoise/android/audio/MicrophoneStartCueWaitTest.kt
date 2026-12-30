@@ -36,8 +36,9 @@ class MicrophoneStartCueWaitTest {
     fun stoppedToneStaysSilencedWhileWhatTheMixerTookStillPlays() {
         val wait = wait(latencyMillis = 300L)
 
-        assertEquals(300L + AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS, wait.tailMillis(stopped = true))
-        assertEquals(AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS, wait.tailMillis(stopped = false))
+        val tail = AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS
+        assertEquals(300L + tail, wait.tailMillis(stopped = true, nowMillis = PLAYING_AT))
+        assertEquals(tail, wait.tailMillis(stopped = false, nowMillis = PLAYING_AT))
     }
 
     /**
@@ -56,6 +57,27 @@ class MicrophoneStartCueWaitTest {
         assertFalse(wait.over(nowMillis = PLAYING_AT + 799L, framesTaken = TONE_FRAMES, output = ::noTimestamp))
         assertTrue(wait.over(nowMillis = PLAYING_AT + 800L, framesTaken = TONE_FRAMES, output = ::noTimestamp))
         assertTrue(wait.cutOff)
+    }
+
+    /** A second recording keeps speech immediately after the original output deadline and the input allowance. */
+    @Test
+    fun stoppingDuringPresentationDoesNotMaskTheNextRecording() {
+        val wait = wait(latencyMillis = 300L)
+        val window = MicrophoneStartCueWindow()
+        window.open(PLAYING_AT)
+        val mixedAt = PLAYING_AT + 80L
+        val stoppedAt = mixedAt + 250L
+        assertFalse(wait.over(mixedAt, TONE_FRAMES, ::noTimestamp))
+        assertFalse(wait.over(stoppedAt, TONE_FRAMES, ::noTimestamp))
+        window.close(stoppedAt + wait.tailMillis(stopped = true, nowMillis = stoppedAt))
+
+        val speechAt =
+            mixedAt + 300L + AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS +
+                MicrophoneStartCueWindow.INPUT_DELAY_ALLOWANCE_MILLIS
+        val samples = ShortArray(32) { 42 }
+        assertEquals(16, window.silence(samples, samples.size, speechAt + 1L, 16_000))
+        assertEquals(0, samples[15].toInt())
+        assertEquals(42, samples[16].toInt())
     }
 
     /** An output whose timestamps never reach the tone's end is waited for up to the presentation limit only. */

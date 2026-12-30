@@ -142,12 +142,17 @@ internal class MicrophoneStartCueWait(
     /**
      * How long the capture stays silenced after the wait, for a tone that was [stopped] or that played out.
      *
-     * A stop pauses the track at once, but what the mixer already took still plays for the route's latency, so a
-     * stopped tone is given that latency as well as the room's tail.
+     * A stop before the mixer finishes leaves a full route delay. Once the last frame has reached the mixer,
+     * count only the remaining delay at [nowMillis], even if the track was paused during presentation.
      */
-    fun tailMillis(stopped: Boolean): Long {
-        val stillPlayingMillis = if (stopped) routeLatencyMillis else 0L
-        return AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS + stillPlayingMillis
+    fun tailMillis(
+        stopped: Boolean,
+        nowMillis: Long,
+    ): Long {
+        val tail = AndroidMicrophoneStartCue.OUTPUT_TAIL_MILLIS
+        if (!stopped) return tail
+        val elapsed = nowMillis - (mixerDoneAtMillis ?: nowMillis)
+        return tail + (routeLatencyMillis - elapsed).coerceAtLeast(0L)
     }
 }
 
@@ -327,15 +332,16 @@ internal class AndroidMicrophoneStartCue(
                 val routeLatency = fallbackPresentationLatencyMs(runCatching { track.routedDevice?.type }.getOrNull())
                 val wait = MicrophoneStartCueWait(playingAt, samples.size, track.sampleRate, routeLatency)
                 var cutOff = false
+                var over = false
                 while (!run.stopped()) {
-                    val over = wait.over(SystemClock.elapsedRealtime(), track.playbackHeadPosition) { track.output(it) }
+                    over = wait.over(SystemClock.elapsedRealtime(), track.playbackHeadPosition) { track.output(it) }
                     // The mixer ran out of time. Nothing more of the tone may start once its wait is over.
                     if (wait.cutOff && !cutOff) cutOff = runCatching { track.pause() }.isSuccess
                     if (over) break
                     Thread.sleep(PLAYBACK_POLL_MILLIS)
                 }
                 val presentedAt = SystemClock.elapsedRealtime()
-                Thread.sleep(wait.tailMillis(stopped = run.stopped()))
+                Thread.sleep(wait.tailMillis(stopped = !over, nowMillis = presentedAt))
                 if (BuildConfig.DEBUG) {
                     val timing = "setup_ms=${playingAt - askedAt} presented_ms=${presentedAt - playingAt}"
                     val end = "cut_off=${wait.cutOff} stopped=${run.stopped()}"
