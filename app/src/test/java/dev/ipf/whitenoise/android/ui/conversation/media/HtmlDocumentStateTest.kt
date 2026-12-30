@@ -109,6 +109,9 @@ class HtmlDocumentStateTest {
                     "<style>section > i{border-top:9px solid red}</style><section><i></i></section>",
                     "<style>:first-child{background:red}</style><div></div>",
                     "<style>.bar{i{color:red}background:red}</style><div class=bar></div>",
+                    "<style>body::before{content:'';height:9px;background:red}</style>",
+                    "<style>:root{background:linear-gradient(red,blue)}</style>",
+                    "<style>@keyframes a{from{width:0}to{background:red}}i{animation:a 1s}</style><i></i>",
                     "<hr>",
                 )
             for (html in charts) {

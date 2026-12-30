@@ -79,7 +79,7 @@ internal object LocalHtmlPolicy {
             "markerUnits refX refY orient vector-effect shape-rendering paint-order",
         ).flatMap { it.split(' ') }.associateBy { it.lowercase() }
 
-    // Attributes with no effect once rebuilt; dropping them is not worth an omitted-content notice.
+    // Attributes with no effect once rebuilt; dropping them does not count as omitted content.
     private val ignoredAttributes = words("xmlns xmlns:xlink version target rel title")
     private val ignoredHeadTags = words("meta title")
 

@@ -89,10 +89,11 @@ internal class HtmlDocumentState(
         runCatchingCancellable {
             val document =
                 withContext(Dispatchers.Default) {
-                    LocalHtmlPolicy.sanitize(text, lifted.origin, lifted.pictures.size)
+                    LocalHtmlPolicy.sanitize(text, lifted.origin, lifted.pictures.size).also {
+                        // A page made by its scripts alone would open as an empty screen.
+                        require(!it.omitted || !it.blank) { "HTML shows nothing" }
+                    }
                 }
-            // A page made by its scripts alone would open as an empty screen.
-            require(!document.omitted || !document.blank) { "HTML shows nothing" }
             show(document, decodeEmbedded(document, lifted, bytes), document.linked)
         }.onFailure { fail(HtmlReaderError.Unavailable) }
     }

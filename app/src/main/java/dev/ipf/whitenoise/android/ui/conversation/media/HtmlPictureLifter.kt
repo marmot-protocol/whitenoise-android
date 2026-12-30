@@ -99,7 +99,7 @@ private class HtmlPictureLifter(
     /** Accepts one byte. */
     override fun write(b: Int) = accept(b and BYTE)
 
-    /** Accepts one chunk, refusing it before any copy when it would pass the file limit. */
+    /** Accepts one chunk, refusing the file at the byte that passes its limit. */
     override fun write(
         b: ByteArray,
         off: Int,
