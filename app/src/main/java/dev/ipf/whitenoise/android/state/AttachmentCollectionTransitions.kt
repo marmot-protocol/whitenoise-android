@@ -154,7 +154,9 @@ internal fun AttachmentCollectionOperation.resumedWithout(
                 chunk.copy(id = collectionChunkId(id, generation, kept), itemIds = kept, clientToken = null)
             }
         }
-    val captionOwner = replanned.firstOrNull { !it.state.isSettled }?.id.takeIf { captionPending }
+    // A live message still owns the caption until the runner withdraws it under the commit lock.
+    val carrier = replanned.firstOrNull { it.carriesCaption && !it.state.isSettled && it.clientToken != null }
+    val captionOwner = carrier?.id ?: replanned.firstOrNull { !it.state.isSettled }?.id.takeIf { captionPending }
     return trimmed.copy(
         chunks =
             replanned.map { chunk ->

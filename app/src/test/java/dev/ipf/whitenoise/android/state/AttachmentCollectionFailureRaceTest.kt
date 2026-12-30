@@ -6,12 +6,14 @@ import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.collectionChunkKey
+import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.conversation.retryCollectionChunk
 import dev.ipf.whitenoise.android.ui.conversation.retryFailedCollectionChunks
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -371,20 +373,52 @@ class AttachmentCollectionFailureRaceTest {
             assertEquals(0, paused.published)
             assertTrue(paused.items.all { it.storedDraft != null })
             assertTrue(paused.chunks.any { it.clientToken != null })
-            server.rejects.clear()
+            server.rejects -= "note-1.txt"
             val reopened = server.openController(state)
             try {
                 reopened.retryMembers()
                 val sender = ConversationMediaSender(state, reopened, state.appContext, fileBackedLimits = { null }) {}
                 sender.resumeCollection(paused.id) { CollectionTokenStatus.NOT_ACCEPTED }
-                awaitUntil("both documents published") { server.publishes.size == 2 }
-                assertEquals(listOf("note-1.txt", "note-2.txt"), server.uploads.sorted())
-                assertEquals(listOf(CAPTION), server.publishes.filterNotNull())
-                assertEquals(1, server.mostInFlight.get())
+                awaitUntil("only the second document still failed") {
+                    fixture.operation?.published == 1 && fixture.operation?.failedChunks?.size == 1
+                }
+                assertEquals(listOf("note-1.txt"), server.uploads)
+                assertEquals(listOf<String?>(CAPTION), server.publishes)
+                state.switchMediaSessionForTest("other-account")
+                awaitUntil("the runner to pause before restart") { fixture.operation?.paused == true }
+                awaitAttachmentCollectionJournal()
             } finally {
                 reopened.onCleared()
             }
+            resumeFromJournal(server, paused)
+            assertEquals(listOf("note-1.txt", "note-2.txt"), server.uploads)
+            assertEquals(listOf(CAPTION, null), server.publishes)
+            assertEquals(1, server.mostInFlight.get())
         }
+
+    /** Recreate the app and controller from disk without the failed upload or its in-memory caption. */
+    private suspend fun TestScope.resumeFromJournal(
+        server: RaceServer,
+        operation: AttachmentCollectionOperation,
+    ) {
+        server.rejects.clear()
+        val state = mediaSendReconciliationAppState()
+        val controller = server.openController(state)
+        try {
+            controller.retryMembers()
+            state.restoreCollectionOperations(operation.accountRef, operation.groupIdHex, readable = { true }) {
+                CollectionTokenStatus.NOT_ACCEPTED
+            }
+            val restored = requireNotNull(state.attachmentCollections.operations.value[operation.id])
+            assertEquals(CollectionChunkState.ACCEPTED, restored.chunks.first().state)
+            assertEquals(listOf(true, false), restored.chunks.map { it.carriesCaption })
+            val sender = ConversationMediaSender(state, controller, state.appContext, fileBackedLimits = { null }) {}
+            sender.resumeCollection(operation.id) { CollectionTokenStatus.NOT_ACCEPTED }
+            awaitUntil("the second document to publish after restart") { server.publishes.size == 2 }
+        } finally {
+            finishMediaFixture(controller, state)
+        }
+    }
 
     /** A tap while Resume owns reconciliation cannot invalidate its snapshot and strand the paused operation. */
     @Test

@@ -470,13 +470,17 @@ internal suspend fun ConversationMediaSender.driveResumedCollection(
     original: ConversationMediaSender,
     keepPdfMetadata: Set<Uri>,
 ) {
+    // Recover only the live send's caption and draft ownership. The journal never stores caption text.
+    val carrier = operation.chunks.firstOrNull { it.carriesCaption && !it.state.isSettled }
+    val retained = carrier?.clientToken?.let { controller.retainedMediaUploads.get(collectionChunkKey(it)) }
     val run =
         CollectionRun(
             operation.id,
             operation.accountRef,
             operation.groupIdHex,
             sessionEpoch,
-            caption = null,
+            caption = retained?.caption,
+            draftClear = retained?.draftSendClearToken,
             pickScope = operation.id,
             keepPdfMetadata = keepPdfMetadata,
         )
