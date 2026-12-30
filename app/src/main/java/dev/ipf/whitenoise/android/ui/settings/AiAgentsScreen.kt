@@ -108,7 +108,7 @@ internal fun AiAgentsContent(
         Unit
     }
     val list = rememberLazyListState()
-    PendingAgentPromptEffect(prompt, list, agents.count, takePendingPrompt, onLeave, onPromptAction)
+    PendingAgentPromptEffect(prompt, list, agents.keys.size, takePendingPrompt, onLeave, onPromptAction)
     SettingsScaffold(title = stringResource(R.string.ai_agents), onBack = onBack) {
         AgentsFirstList(agents, list) {
             if (npub == null) {

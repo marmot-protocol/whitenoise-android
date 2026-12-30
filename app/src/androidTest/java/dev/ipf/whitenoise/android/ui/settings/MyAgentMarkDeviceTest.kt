@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -32,6 +33,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupRecords
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
+import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
 import dev.ipf.whitenoise.android.state.myAgentsStore
@@ -103,7 +105,7 @@ class MyAgentMarkDeviceTest {
     @After
     fun forgetTheAgent() {
         rule.runOnUiThread {
-            state.myAgentsStore.setMine(ACCOUNT, AGENT, mine = false)
+            state.myAgentsStore.setMine(SettingOwner(ACCOUNT, OWN), AGENT, mine = false)
             state.knownAgentAccountsStore.clearAccount(ACCOUNT)
             state.attachChatsController(null)
             chats.onCleared()
@@ -125,8 +127,11 @@ class MyAgentMarkDeviceTest {
         rule.waitUntil(WAIT_MILLIS) {
             rule.onAllNodes(hasTestTag(MY_AGENT_CONFIRM_TEST_TAG) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithTag(MY_AGENT_KEY_TEST_TAG, useUnmergedTree = true).assertIsDisplayed()
-        assertEquals(emptySet<String>(), state.myAgentsStore.marked(ACCOUNT))
+        rule
+            .onNodeWithTag(MY_AGENT_KEY_TEST_TAG, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals(AGENT_NPUB)
+        assertEquals(emptySet<String>(), state.myAgentsStore.marked(SettingOwner(ACCOUNT, OWN)))
         rule.onNodeWithTag(MY_AGENT_CONFIRM_TEST_TAG).performClick()
         awaitMarks(setOf(AGENT))
         rule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).assertIsOn()
@@ -182,7 +187,7 @@ class MyAgentMarkDeviceTest {
 
     /** Marks are written off the main thread, so the stored ones follow the tap. */
     private fun awaitMarks(expected: Set<String>) {
-        rule.waitUntil(WAIT_MILLIS) { state.myAgentsStore.marked(ACCOUNT) == expected }
+        rule.waitUntil(WAIT_MILLIS) { state.myAgentsStore.marked(SettingOwner(ACCOUNT, OWN)) == expected }
         rule.waitForIdle()
     }
 

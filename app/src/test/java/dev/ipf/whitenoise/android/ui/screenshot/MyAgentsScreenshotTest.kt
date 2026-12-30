@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.AgentDirectoryEntry
 import dev.ipf.whitenoise.android.state.AgentStanding
@@ -18,6 +19,7 @@ import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.MyAgents
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.myAgentsStore
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
@@ -82,7 +84,7 @@ class MyAgentsScreenshotTest : ShotsComposeV2Test() {
         listOf(MINE, COPY).forEach { agent ->
             state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(agent, null, "Claude", null))
         }
-        state.myAgentsStore.setMine(ACCOUNT_REF, MINE, mine = true)
+        state.myAgentsStore.setMine(checkNotNull(state.settingOwner()), MINE, mine = true)
         composeRule.setScaledContent(look) {
             Agents(state) {
                 AiAgentsContent(
@@ -203,12 +205,17 @@ class MyAgentsScreenshotTest : ShotsComposeV2Test() {
                 ListedAgent(entry(COPY, mine = false, chats = 1), "Claude", AgentSummary.Unknown),
             )
 
-        /** A listed agent with the given number of chats. */
+        /** A listed agent with the given number of groups. A direct chat would already make it trusted. */
         fun entry(
             id: String,
             mine: Boolean,
             chats: Int,
-        ) = AgentDirectoryEntry(id, mine, List(chats) { chat("$id-$it", "Chat $it") })
+        ) = AgentDirectoryEntry(id, mine, List(chats) { chat("$id-$it", "Chat $it").asGroup() })
+
+        fun ChatListItem.asGroup(): ChatListItem {
+            val group = projection?.copy(conversationKind = ChatConversationKindFfi.GROUP)
+            return copy(projection = group)
+        }
 
         fun chat(
             id: String,

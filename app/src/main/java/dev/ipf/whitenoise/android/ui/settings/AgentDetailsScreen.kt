@@ -47,14 +47,20 @@ internal fun AgentDetailsRoute(
     val agent = directory.agents?.firstOrNull { it.accountIdHex == agentIdHex }
     val chats = agent?.chats.orEmpty()
     val reads = rememberAgentReads(appState)
-    LaunchedEffect(reads, agent?.directChatIds) { if (agent != null) reads?.readOffline(agent) }
+    val rightsFailed = reads != null && chats.any { reads.standingFailed(agentIdHex, it.group.groupIdHex) }
+    LaunchedEffect(reads, agent?.directChatIds, reads?.attempt) { if (agent != null) reads?.readOffline(agent) }
     val title = appState.chatMemberTitle(agentIdHex)
     WithPicturePermission(rememberPicturesOfPeopleIn(appState, chats)) {
         AgentDetailsContent(
             agentIdHex = agentIdHex,
             chats = chats,
             onBack = onBack,
-            onRetry = directory.retry,
+            onRetry =
+                {
+                    directory.retry?.invoke()
+                    reads?.retryFailed()
+                    Unit
+                }.takeIf { directory.retry != null || rightsFailed },
             identity = {
                 AgentIdentityRow(
                     agentIdHex = agentIdHex,
@@ -63,6 +69,7 @@ internal fun AgentDetailsRoute(
                     offline = agent != null && reads?.isOffline(agent) == true,
                     pictureUrl = appState.contactAvatarSource(agentIdHex),
                     onClick = { appState.presentProfile(appState.npubForDisplay(agentIdHex)) },
+                    trusted = isMyAgent(agentIdHex) || agent?.trusted == true,
                 )
             },
         ) { chat, index ->
@@ -71,7 +78,7 @@ internal fun AgentDetailsRoute(
     }
 }
 
-/** The agent, the user's mark, and the chats both are in, with [onRetry] while some of them could not be read. */
+/** The agent, the user's mark, and the chats both are in, with [onRetry] while a read about them has failed. */
 @Composable
 internal fun AgentDetailsContent(
     agentIdHex: String,
@@ -110,6 +117,7 @@ internal fun AgentIdentityRow(
     offline: Boolean,
     pictureUrl: String?,
     onClick: () -> Unit,
+    trusted: Boolean = isMyAgent(agentIdHex),
 ) {
     PersonRow(
         title = title,
@@ -121,7 +129,7 @@ internal fun AgentIdentityRow(
         officialAccount = agentIdHex,
         agentAccount = agentIdHex,
         onClick = onClick,
-        secondaryContent = agentLookalikeWarning(agentIdHex, isMyAgent(agentIdHex)),
+        secondaryContent = agentLookalikeWarning(agentIdHex, trusted),
         modifier = Modifier.testTag("agent_details.identity"),
     )
 }
@@ -138,7 +146,7 @@ private fun AgentChat(
     onClick: () -> Unit,
 ) {
     val group = chat.group.groupIdHex
-    LaunchedEffect(reads, agentIdHex, group) { reads?.readStanding(agentIdHex, group) }
+    LaunchedEffect(reads, agentIdHex, group, reads?.attempt) { reads?.readStanding(agentIdHex, group) }
     val avatar = rememberChatListGroupAvatar(appState, chat)
     // The chat's own permission withholds its picture once the user has left it.
     WithPicturePermission(avatar.permission) {
@@ -153,9 +161,24 @@ private fun AgentChat(
             index = index,
             count = count,
             onClick = onClick,
-            secondaryContent = agentSecondLine(reads?.standing(agentIdHex, group)?.let { agentStandingLabel(it) }),
+            secondaryContent = agentSecondLine(reads?.let { agentChatLine(it, agentIdHex, group) }),
             modifier = Modifier.testTag("agent_details.chat.$group"),
         )
+    }
+}
+
+/** What is known about one chat: its standing, that reading it failed, or nothing yet. */
+@Composable
+private fun agentChatLine(
+    reads: AgentReads,
+    agentIdHex: String,
+    groupIdHex: String,
+): String? {
+    val standing = reads.standing(agentIdHex, groupIdHex)
+    return when {
+        standing != null -> agentStandingLabel(standing)
+        reads.standingFailed(agentIdHex, groupIdHex) -> stringResource(R.string.media_unavailable_short)
+        else -> null
     }
 }
 

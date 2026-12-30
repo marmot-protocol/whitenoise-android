@@ -1375,7 +1375,7 @@ internal fun MainShell(
                 exitingConversationContent = content
                 selectedChatJustCreated = false
                 selectedChatOpenedAsDmHint = false
-                shellNav(panes.closeEvent)
+                shellNav(shellStateHolder.conversationCloseEvent(panes))
             }
 
             // A pane that slides over the other brings its chat along, so the chat must not animate inside it too.

@@ -2,8 +2,10 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,6 +73,25 @@ class AgentDirectoryTest {
         assertEquals(listOf("2"), agents.single().directChatIds)
     }
 
+    /** A mark or an accepted direct chat makes an agent trusted. A group and a direct chat that ended do not. */
+    @Test
+    fun aMarkOrAnAcceptedDirectChatIsTrust() {
+        val direct = chat("1", ME, CODEX)
+        // A chat the user is leaving is not listed at all, so this one ended without the user leaving it.
+        val broken = checkNotNull(direct.projection).copy(lifecycleState = GroupLifecycleStateFfi.UNRECOVERABLE)
+        val ended = direct.copy(projection = broken)
+
+        fun trusted(
+            chat: ChatListItem,
+            mine: MyAgents = MyAgents.None,
+        ) = agentDirectory(listOf(chat), ME, known, mine).single().trusted
+
+        assertTrue(trusted(direct))
+        assertFalse(trusted(ended))
+        assertFalse(trusted(chat("2", ME, CODEX, HUMAN)))
+        assertTrue(trusted(ended, MyAgents(setOf(CODEX))))
+    }
+
     /** People who may be agents are looked up in the smallest chat first, and never the user or a known agent. */
     @Test
     fun candidatesAreTheUnknownPeopleOfReadChats() {
@@ -87,12 +108,12 @@ class AgentDirectoryTest {
         assertTrue(agentCandidates(chats, null, known).isEmpty())
     }
 
-    /** A crowd costs no more reads than the limit, and the small chats are still among them. */
+    /** Small chats come before a crowd, and nobody in the crowd is left out. */
     @Test
-    fun candidatesAreLimited() {
+    fun aCrowdIsLookedAtAfterTheSmallChats() {
         val crowd = Array(200) { it.toString(16).padStart(64, '0') }
         val candidates = agentCandidates(listOf(chat("1", ME, *crowd), chat("2", ME, HERMES)), ME, known)
-        assertEquals(MAX_AGENT_CANDIDATES, candidates.size)
+        assertEquals(crowd.size + 1, candidates.size)
         assertEquals(AgentCandidate(HERMES, "2"), candidates.first())
     }
 

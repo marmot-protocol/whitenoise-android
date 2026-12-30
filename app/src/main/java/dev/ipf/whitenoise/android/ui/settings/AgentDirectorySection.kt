@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -79,14 +80,17 @@ internal fun agentRows(
     row: @Composable (AgentDirectoryEntry, Int) -> Unit,
 ): AgentRows {
     if (agents.isEmpty() && retry == null) return AgentRows()
-    return AgentRows(count = agents.size + if (retry == null) 1 else 2) {
-        item(key = "agents.title") { SettingsSection(stringResource(R.string.agent_list_title)) }
+    val title = "agents.title"
+    val people = agents.map { "agents.${it.accountIdHex}" }
+    val again = listOfNotNull("agents.retry".takeIf { retry != null })
+    return AgentRows(keys = listOf(title) + people + again) {
+        item(key = title) { SettingsSection(stringResource(R.string.agent_list_title)) }
         agents.forEachIndexed { index, agent ->
-            item(key = "agents.${agent.accountIdHex}") {
+            item(key = people[index]) {
                 ConnectedItem(connected = index < agents.lastIndex) { row(agent, index) }
             }
         }
-        if (retry != null) item(key = "agents.retry") { AgentsRetryButton(retry) }
+        if (retry != null) item(key = again.single()) { AgentsRetryButton(retry) }
     }
 }
 
@@ -116,7 +120,7 @@ internal fun AgentListRow(
         secondaryContent =
             agentSecondLine(
                 agentRowLine(agent.chats.size, summary),
-                agentLookalikeWarning(agent.accountIdHex, agent.mine),
+                agentLookalikeWarning(agent.accountIdHex, agent.trusted),
             ),
         modifier = Modifier.testTag("ai_agents.agent.${agent.accountIdHex}"),
     )
@@ -138,13 +142,13 @@ internal fun agentSecondLine(
     }
 }
 
-/** The usual lookalike warning. A key the user marked is one they checked, so it is never warned about. */
+/** The usual lookalike warning, never for an agent the user already [trusts][AgentDirectoryEntry.trusted]. */
 @Composable
 internal fun agentLookalikeWarning(
     accountIdHex: String,
-    mine: Boolean,
+    trusted: Boolean,
 ): (@Composable () -> Unit)? {
-    val candidate = LookalikeCandidate(accountIdHex, emptyList()).takeUnless { mine }
+    val candidate = LookalikeCandidate(accountIdHex, emptyList()).takeUnless { trusted }
     return lookalikeSecondaryContent(candidate, existing = null)
 }
 
@@ -172,7 +176,7 @@ internal fun AgentsFirstList(
     list: LazyListState,
     content: LazyListScope.() -> Unit,
 ) {
-    RevealAgents(list, hasAgents = agents.count > 0)
+    RevealAgents(list, agents.keys)
     SettingsList(state = list) {
         agents.items(this)
         content()
@@ -181,23 +185,32 @@ internal fun AgentsFirstList(
 
 /**
  * Agents are worked out after the first frame. The list keeps its first row in place when rows are added before it,
- * which hides them, so it goes to where it opened: the top, or the saved place after a return or a rotation. A list
- * that the user moved or that opened at a search result stays where it is.
+ * which hides them, so it goes to where it opened: the top, or the saved place after a return or a rotation. The saved
+ * place is the agent row at the top then, or the same position while that row is not among [rows]. The first agents can
+ * be only some of them, so a saved place is taken again whenever [rows] changes. A list that the user moved or that
+ * opened at a search result stays where it is.
  */
 @Composable
 private fun RevealAgents(
     list: LazyListState,
-    hasAgents: Boolean,
+    rows: List<String>,
 ) {
     val openedAtResult = LocalSettingsSearchTarget.current?.itemKey != null
     val opened = remember(list) { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
     var moved by remember(list) { mutableStateOf(false) }
+    // A restored row stays the saved one until the user moves, because it may not be back yet.
+    val saver = ListRow.saver { restored -> if (moved || restored.key == null) list.topRow() else restored }
+    val left = rememberSaveable(saver = saver) { ListRow() }
     LaunchedEffect(list) {
         snapshotFlow { list.isScrollInProgress }.first { it }
         moved = true
     }
-    DisposableEffect(hasAgents) {
-        if (hasAgents && !openedAtResult && !moved) list.requestScrollToItem(opened.first, opened.second)
+    val row = rows.indexOf(left.key)
+    val place = if (row >= 0) row to left.offset else opened
+    // The top stays in place once agents are there.
+    val shown: Any = if (place == 0 to 0) rows.isNotEmpty() else rows
+    DisposableEffect(shown) {
+        if (rows.isNotEmpty() && !openedAtResult && !moved) list.requestScrollToItem(place.first, place.second)
         onDispose {}
     }
 }

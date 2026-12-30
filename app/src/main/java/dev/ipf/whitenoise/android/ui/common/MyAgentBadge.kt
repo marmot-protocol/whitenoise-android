@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.MyAgents
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.myAgentsStore
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.Dispatchers
@@ -58,13 +59,12 @@ internal fun agentBadgeDescription(accountId: String?): String =
 /** Follows the active account's marks. They are read off the main thread and change as soon as the user marks one. */
 @Composable
 internal fun rememberMyAgents(appState: WhiteNoiseAppState): MyAgents {
-    val accountRef = appState.activeAccountRef
-    val ownAccountIdHex = appState.activeAccount?.accountIdHex
-    var snapshot by remember(accountRef) { mutableStateOf(MyAgents.None) }
-    LaunchedEffect(accountRef, ownAccountIdHex, appState) {
+    val owner = appState.settingOwner()
+    var snapshot by remember(owner) { mutableStateOf(MyAgents.None) }
+    LaunchedEffect(owner, appState) {
         val store = withContext(Dispatchers.IO) { appState.myAgentsStore }
         store.revision.collect {
-            snapshot = withContext(Dispatchers.IO) { store.snapshot(accountRef, ownAccountIdHex) }
+            snapshot = withContext(Dispatchers.IO) { store.snapshot(owner) }
         }
     }
     return snapshot

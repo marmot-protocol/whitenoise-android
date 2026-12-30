@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -66,6 +67,28 @@ class ShellAgentPageChatContractTest {
             composeRule.onNode(chatRow).performClick()
             awaitConversation(holder)
             assertTrue(composed(chatRow and hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))))
+        }
+    }
+
+    /** The same steps lead back when the agent's page filled a wide window and the chat then took its place. */
+    @Test
+    fun aChatThatFillsAWideWindowReturnsToTheAgent() {
+        withAgentPage(EXPANDED_WIDTH) { chatRow, holder ->
+            composeRule.runOnIdle { holder.paneStops.chosen = ChatPaneStop.ListOnly }
+            shell.settle()
+            composeRule.onNode(chatRow).performClick()
+            awaitConversation(holder)
+            composeRule.runOnIdle { assertEquals(ChatPaneStop.ConversationOnly, holder.paneStops.chosen) }
+
+            Espresso.pressBack()
+            shell.awaitCondition { holder.selectedChat.value == null }
+            shell.settle()
+            assertTrue("Back returns to the agent's page", composed(chatRow))
+
+            Espresso.pressBack()
+            shell.awaitCondition { composed(hasTestTag(AGENT_ROW)) }
+            shell.settle()
+            assertFalse(composed(chatRow))
         }
     }
 

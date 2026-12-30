@@ -15,6 +15,9 @@ private const val NOT_AN_AGENT_RECHECK_MILLIS = 2 * 60 * 1000L
 
 private const val MAX_REMEMBERED_SENDERS = 256
 
+/** Enough for everyone in large groups, so a look at all of them that starts over goes on where it was. */
+private const val MAX_CHECKED_SENDERS = 2048
+
 /**
  * Whether a chat member is an AI agent: it has sent an agent item (a session, turn or tool row) in that chat. The
  * answer comes from stored messages, never from a name, an emoji or the words of a reply. An agent stays one for
@@ -71,7 +74,7 @@ internal class AgentSenderClassifier(
                 checkedAt[key] = now
             }
             while (agents.size > MAX_REMEMBERED_SENDERS) agents.remove(agents.first())
-            while (checkedAt.size > MAX_REMEMBERED_SENDERS) checkedAt.remove(checkedAt.keys.first())
+            while (checkedAt.size > MAX_CHECKED_SENDERS) checkedAt.remove(checkedAt.keys.first())
         }
     }
 }
@@ -112,7 +115,8 @@ internal suspend fun WhiteNoiseAppState.rememberAgentSender(update: Notification
 /**
  * Remembers which [candidates] are agents, by what they already sent. This finds an agent whose messages came before
  * this device looked for any. It takes one small read for each candidate, one after another, and none for a person who
- * was just found or was looked at a moment ago. The caller cancels it when the account changes.
+ * was just found or was looked at a moment ago. The caller cancels it when the account changes or the screen closes,
+ * and may start over with a new list at any time.
  */
 internal suspend fun WhiteNoiseAppState.rememberStoredAgents(
     accountRef: String,

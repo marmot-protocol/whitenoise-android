@@ -8,9 +8,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
@@ -19,8 +22,13 @@ import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
+import dev.ipf.whitenoise.android.state.myAgentsStore
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.state.settingOwner
+import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.common.rememberKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures
@@ -95,6 +103,22 @@ class AgentDirectorySourceTest {
         assertTrue("looking for agents never pages back", probes().all { it.beforeMessageId == null })
     }
 
+    /** An agent is found behind any number of people, without a new message and without opening the list again. */
+    @Test
+    fun anAgentBehindManyPeopleIsFound() {
+        val people = List(MANY_PEOPLE) { "%064x".format(it + 1) }
+        val smaller = "c7".repeat(32)
+        val larger = "cb".repeat(32)
+        rosters[larger] = roster(*people.toTypedArray(), AGENT)
+        completeList = listOf(smaller, larger)
+        timeline.put(AgentHistoryRows().session("first", at = 100))
+        openAgents(smaller to people, older = larger)
+
+        awaitRow(AGENT)
+        val before = probes().mapNotNull { it.sender }.takeWhile { it != AGENT }
+        assertEquals("everyone in the smaller chat is looked at first", people.toSet(), before.toSet())
+    }
+
     /** The loaded chats do not wait for the complete list. While that one cannot be read, Retry is offered. */
     @Test
     fun aFailedListKeepsTheAgentsOfLoadedChatsAndOffersRetry() {
@@ -159,6 +183,88 @@ class AgentDirectorySourceTest {
         composeRule.waitUntil(WAIT_MS) { PICTURE in fetchedUrls }
     }
 
+    /** A chat whose rights could not be read says so, and the page's Retry reads them again. */
+    @Test
+    fun aFailedReadOfRightsIsShownAndTriedAgain() {
+        val chat = "ca".repeat(32)
+        completeList = listOf(chat)
+        timeline.failingSenders += AGENT
+        openAgents(chat to listOf(AGENT), setUp = { knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS) }) {
+            AgentDetailsRoute(state, AGENT, onOpenChat = {}, onBack = {})
+        }
+        composeRule.waitUntil(WAIT_MS) { shows("Unavailable") && exists(RETRY) }
+
+        timeline.failingSenders -= AGENT
+        composeRule.onNodeWithTag(RETRY).performClick()
+        composeRule.waitUntil(WAIT_MS) { shows("Not reported") && !exists(RETRY) }
+        assertFalse(shows("Unavailable"))
+    }
+
+    /** An accepted direct chat that the loaded part of the chat list does not hold still counts as trust. */
+    @Test
+    fun anAgentWithAnOlderDirectChatIsNotWarnedAboutInTheList() {
+        openNamesakes { AgentList() }
+        awaitRow(AGENT)
+        composeRule.waitUntil(WAIT_MS) { warnings() > 0 }
+        settle()
+        assertEquals("only the agent without a direct chat is warned about", 1, warnings())
+    }
+
+    /** The agent's own page follows the same rule. */
+    @Test
+    fun anAgentWithAnOlderDirectChatIsNotWarnedAboutOnItsPage() {
+        openNamesakes { AgentDetailsRoute(state, AGENT, onOpenChat = {}, onBack = {}) }
+        composeRule.waitUntil(WAIT_MS) { exists("agent_details.chat.$DIRECT_CHAT") }
+        composeRule.waitUntil(WAIT_MS) { warnings() == 0 }
+        settle()
+        assertEquals(0, warnings())
+    }
+
+    /**
+     * Shows [content] for three agents with one name. The user marked [PERSON]; [COPY] is only in a group with it, and
+     * [AGENT] only in a direct chat that the complete list holds.
+     */
+    private fun openNamesakes(content: @Composable () -> Unit) {
+        val group = "c8".repeat(32)
+        rosters[DIRECT_CHAT] = roster(AGENT)
+        completeList = listOf(group, DIRECT_CHAT)
+        openAgents(
+            group to listOf(PERSON, COPY),
+            older = DIRECT_CHAT,
+            setUp = {
+                val all = AGENTS + COPY
+                knownAgentAccountsStore.rememberAll(ACCOUNT, all)
+                all.forEach {
+                    profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(it, null, "Claude", null))
+                }
+                myAgentsStore.setMine(checkNotNull(settingOwner()), PERSON, mine = true)
+            },
+        ) {
+            val nobody = FollowedPeople.of(emptyList(), AgentRecordingFixtures.VIEWER_ID, ACCOUNT)
+            CompositionLocalProvider(LocalFollowedPeople provides nobody) {
+                ProvideLookalikeRows(state, content = content)
+            }
+        }
+    }
+
+    /** How many rows carry the lookalike warning. */
+    private fun warnings(): Int = count("Similar name")
+
+    /** Whether [text] is on screen. */
+    private fun shows(text: String) = count(text) > 0
+
+    /** How many nodes say [text]. */
+    private fun count(text: String): Int {
+        val nodes = composeRule.onAllNodesWithText(text, useUnmergedTree = true)
+        return nodes.fetchSemanticsNodes().size
+    }
+
+    /** Lets work outside the main thread that already started show its result. */
+    private fun settle() {
+        Thread.sleep(SETTLE_MS)
+        composeRule.waitForIdle()
+    }
+
     /** The reads that look for agents; the row of a found one reads its rights with larger pages. */
     private fun probes() = timeline.queries.filter { it.limit == 50u }
 
@@ -189,7 +295,7 @@ class AgentDirectorySourceTest {
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window") },
                 openChats = { _, _ -> error("no live feed") },
-                presentedChatList = { _, _ -> checkNotNull(completeList) { "read failed" }.map(::presentedRow) },
+                presentedChatList = { _, _ -> checkNotNull(completeList) { "read failed" }.map(::listedRow) },
             )
         controller =
             ChatsController(
@@ -220,6 +326,13 @@ class AgentDirectorySourceTest {
         }
     }
 
+    /** A row of the complete list, where only [DIRECT_CHAT] is a direct chat. */
+    private fun listedRow(id: String): PresentedChatRowFfi {
+        val listed = presentedRow(id)
+        if (id != DIRECT_CHAT) return listed
+        return listed.copy(row = listed.row.copy(conversationKind = ChatConversationKindFfi.DIRECT))
+    }
+
     /** Only the agents of the AI agents page. */
     @Composable
     private fun AgentList() = AgentsFirstList(rememberAgentsSection(state) {}, rememberLazyListState()) {}
@@ -241,6 +354,8 @@ class AgentDirectorySourceTest {
 
     private companion object {
         const val WAIT_MS = 10_000L
+        const val SETTLE_MS = 500L
+        const val MANY_PEOPLE = 45
 
         /** Longer than any test waits, so only the list itself can read a failed chat again. */
         const val RETRY_DELAY_MS = 3_600_000L
@@ -248,8 +363,12 @@ class AgentDirectorySourceTest {
         const val RETRY = "agents.retry"
         const val PICTURE = "https://profiles.example/claude.png"
         val AGENT = AgentRecordingFixtures.AGENT_ID
-        val PERSON = "33".repeat(32)
+
+        /** Not a person the harness names, because that name would replace the one a test gives. */
+        val PERSON = "55".repeat(32)
+        val COPY = "44".repeat(32)
         val AGENTS = setOf(AGENT, PERSON)
+        val DIRECT_CHAT = "c9".repeat(32)
 
         /** A picture the loader can decode. */
         val TINY_PNG: ByteArray =

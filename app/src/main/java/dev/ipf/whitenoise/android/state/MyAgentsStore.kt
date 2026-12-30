@@ -21,7 +21,8 @@ internal data class MyAgents(
 }
 
 /**
- * The user's private "Your agent" marks, per account and keyed by public key.
+ * The user's private "Your agent" marks, per account and keyed by public key. An account is its label together with its
+ * own key, so another account that later gets the same label never inherits them.
  *
  * A mark is only ever the user's own choice: nothing an agent sends, no name and no picture may write here. It stays on
  * this device, is never published and grants the agent nothing. No mark is ever evicted, because each one is a choice.
@@ -30,23 +31,20 @@ internal class MyAgentsStore(
     private val preferences: SharedPreferences,
 ) {
     private val lock = Any()
-    private val byAccount = HashMap<String, Set<String>>()
+    private val byAccount = HashMap<SettingOwner, Set<String>>()
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision
 
-    /** The public keys [accountRef] marked, or none without an account. */
-    fun marked(accountRef: String?): Set<String> {
-        val account = normalizedTrimmed(accountRef) ?: return emptySet()
+    /** The public keys [owner] marked, or none without an account. */
+    fun marked(owner: SettingOwner?): Set<String> {
+        val account = owner?.let(ScopedPreferenceKey::normalizedOwner) ?: return emptySet()
         return synchronized(lock) { loadLocked(account) }
     }
 
-    /** The marks of [accountRef] for drawing, without the user's own key. */
-    fun snapshot(
-        accountRef: String?,
-        ownAccountIdHex: String? = null,
-    ): MyAgents {
-        val own = normalizedLowerHex(ownAccountIdHex)
-        val ids = marked(accountRef).filterNotTo(LinkedHashSet()) { it == own }
+    /** The marks of [owner] for drawing, without the user's own key. */
+    fun snapshot(owner: SettingOwner?): MyAgents {
+        val own = normalizedLowerHex(owner?.accountIdHex)
+        val ids = marked(owner).filterNotTo(LinkedHashSet()) { it == own }
         return if (ids.isEmpty()) MyAgents.None else MyAgents(ids)
     }
 
@@ -56,11 +54,11 @@ internal class MyAgentsStore(
      * restart, and a removed one would be back. This writes to disk, so it is not for the main thread.
      */
     fun setMine(
-        accountRef: String,
+        owner: SettingOwner,
         agentIdHex: String,
         mine: Boolean,
     ): Boolean {
-        val account = normalizedTrimmed(accountRef)
+        val account = ScopedPreferenceKey.normalizedOwner(owner)
         val agent = normalizedLowerHex(agentIdHex)?.takeIf(PUBLIC_KEY_HEX::matches)
         if (account == null || agent == null) return false
         return synchronized(lock) {
@@ -73,10 +71,11 @@ internal class MyAgentsStore(
     /** Drops every mark of the accounts [match] names, stored or only loaded. Throws when the disk still has them. */
     fun removeAccounts(match: AccountResidueMatch) {
         synchronized(lock) {
-            byAccount.keys.removeAll(match::trimmedLabel)
+            byAccount.keys.removeAll { match.owner(it.label, it.accountIdHex) }
             val keys =
                 preferences.all.keys.filter { key ->
-                    lengthPrefixedAccount(key, KEY_PREFIX)?.let(match::trimmedLabel) == true
+                    lengthPrefixedAccount(key, KEY_PREFIX)
+                        ?.let { label -> match.owner(label, key.substringAfterLast(':')) } == true
                 }
             // Without keys this still writes a removal that an earlier try could not save.
             val saved = preferences.edit().apply { keys.forEach(::remove) }.commit()
@@ -87,7 +86,7 @@ internal class MyAgentsStore(
 
     /** Publishes [next] once it is on disk, or puts [current] back. The caller holds the lock. */
     private fun persistLocked(
-        account: String,
+        account: SettingOwner,
         current: Set<String>,
         next: Set<String>,
     ): Boolean {
@@ -104,7 +103,7 @@ internal class MyAgentsStore(
 
     /** Stores [agents] as the marks of [account], or nothing at all without any. */
     private fun SharedPreferences.Editor.putMarks(
-        account: String,
+        account: SettingOwner,
         agents: Set<String>,
     ): SharedPreferences.Editor =
         if (agents.isEmpty()) {
@@ -114,7 +113,7 @@ internal class MyAgentsStore(
         }
 
     /** Reads the marks once and drops damaged entries. The caller holds the lock. */
-    private fun loadLocked(account: String): Set<String> =
+    private fun loadLocked(account: SettingOwner): Set<String> =
         byAccount.getOrPut(account) {
             readPrefSafe(null) { preferences.getString(preferenceKey(account), null) }
                 .orEmpty()
@@ -136,7 +135,10 @@ internal class MyAgentsStore(
         }
 
         /** The length prefix keeps an account from matching another one that starts the same. */
-        private fun preferenceKey(account: String): String = "$KEY_PREFIX${account.length}:$account:"
+        private fun preferenceKey(account: SettingOwner): String {
+            val label = account.label
+            return "$KEY_PREFIX${label.length}:$label:${account.accountIdHex}"
+        }
     }
 }
 

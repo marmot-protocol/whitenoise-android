@@ -19,10 +19,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.NPUB_PREFIX
+import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.myAgentsStore
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.ui.settings.FullPublicKey
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -44,19 +46,22 @@ internal interface MyAgentMarks {
 /** The active account's marks, or null where nothing can be marked. */
 internal val LocalMyAgentMarks = compositionLocalOf<MyAgentMarks?> { null }
 
-/** Marks for the active account. After an account switch the earlier ones change nothing anymore. */
+/**
+ * Marks for the active account. After an account switch the earlier ones change nothing anymore, and neither do they
+ * once another account has taken over the same label.
+ */
 @Composable
 internal fun rememberMyAgentMarks(appState: WhiteNoiseAppState): MyAgentMarks? {
-    val accountRef = appState.activeAccountRef
-    return remember(appState, accountRef) { accountRef?.let { AccountMyAgentMarks(appState, it) } }
+    val owner = appState.settingOwner()
+    return remember(appState, owner) { owner?.let { AccountMyAgentMarks(appState, it) } }
 }
 
 private class AccountMyAgentMarks(
     private val appState: WhiteNoiseAppState,
-    private val accountRef: String,
+    private val owner: SettingOwner,
 ) : MyAgentMarks {
     private val current: Boolean
-        get() = appState.activeAccountRef == accountRef && !appState.signOutInProgress && !appState.wipeInProgress
+        get() = appState.settingOwner() == owner && !appState.signOutInProgress && !appState.wipeInProgress
 
     /** Never returns the hex fallback, which the user could not compare. */
     override suspend fun publicKey(accountIdHex: String): String? {
@@ -75,7 +80,7 @@ private class AccountMyAgentMarks(
         val saved =
             appState.withAccountLifetime {
                 withContext(Dispatchers.IO) {
-                    !current || appState.myAgentsStore.setMine(accountRef, accountIdHex, mine)
+                    !current || appState.myAgentsStore.setMine(owner, accountIdHex, mine)
                 }
             }
         if (!saved && current) {

@@ -38,6 +38,16 @@ class TimelineAgentReadSourceTest {
         assertEquals(AgentStanding.Ask, standing())
     }
 
+    /** An open session may be further back than this reads, so the finished row after it grants nothing. */
+    @Test
+    fun aFinishedRowDoesNotSpeakForAnOpenSessionFarBehindIt() {
+        timeline.put(rows.session("open", at = 100).mayPrompt("33".repeat(32)))
+        rows.messages(count = 5_000, from = 1_000).forEach { timeline.records += it }
+        timeline.put(rows.placeholder(at = 10_000).mayPrompt(AgentRecordingFixtures.VIEWER_ID))
+        assertEquals(AgentStanding.NotReported, standing())
+        assertTrue("${timeline.olderPages()}", timeline.olderPages() <= AGENT_CHECK_PAGES)
+    }
+
     /** A chat without any session row is not read to its start, because the list asks for many chats at once. */
     @Test
     fun aLongHistoryWithoutASessionIsNotReadToItsStart() {

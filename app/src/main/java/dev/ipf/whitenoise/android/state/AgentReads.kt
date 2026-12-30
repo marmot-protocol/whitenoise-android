@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
@@ -18,7 +22,7 @@ internal enum class AgentStanding {
     Approve,
     ViewOnly,
 
-    /** The agent has no session nearby in the chat, or its session states no rights. */
+    /** No session that settles it was found nearby in the chat, or the agent's session states no rights. */
     NotReported,
 }
 
@@ -67,12 +71,29 @@ internal class AgentReads(
     private val gate = Semaphore(MAX_PARALLEL_READS)
     private val standings = mutableStateMapOf<Pair<String, String>, AgentStanding>()
     private val reports = mutableStateMapOf<Pair<String, String>, AgentLiveness?>()
+    private var failedStandings by mutableStateOf(emptySet<Pair<String, String>>())
+
+    /** Changes when [retryFailed] asks the rows on screen to read again. */
+    var attempt by mutableIntStateOf(0)
+        private set
 
     /** The standing read so far, or null before that and when the read failed. */
     fun standing(
         agentIdHex: String,
         groupIdHex: String,
     ): AgentStanding? = standings[agentIdHex to groupIdHex]
+
+    /** Whether the last read of the standing in one chat failed. */
+    fun standingFailed(
+        agentIdHex: String,
+        groupIdHex: String,
+    ): Boolean = agentIdHex to groupIdHex in failedStandings
+
+    /** Lets every failed read start again. Finished ones are kept. */
+    fun retryFailed() {
+        failedStandings = emptySet()
+        attempt++
+    }
 
     /**
      * Whether [agent] last said that it is offline, in whichever direct chat it said so. It is false as long as nothing
@@ -92,21 +113,29 @@ internal class AgentReads(
         val key = agentIdHex to groupIdHex
         return standings[key]
             ?: runCatchingCancellable { gate.withPermit { source.standing(agentIdHex, groupIdHex) } }
+                .onSuccess {
+                    standings[key] = it
+                    failedStandings -= key
+                }.onFailure { failedStandings += key }
                 .getOrNull()
-                ?.also { standings[key] = it }
     }
 
-    /** Reads once in each direct chat what [agent] reports there, and returns whether it is offline. */
+    /**
+     * Reads once in each direct chat what [agent] reports there, and returns whether it is offline. A pair usually has
+     * one such chat. More than [MAX_CHATS_PER_AGENT] are not worth the reads, and reading some of them proves nothing.
+     */
     suspend fun readOffline(agent: AgentDirectoryEntry): Boolean {
-        for (key in agent.reportChats().filterNot(reports::containsKey)) {
+        val chats = agent.reportChats()
+        if (chats.size > MAX_CHATS_PER_AGENT) return false
+        for (key in chats.filterNot(reports::containsKey)) {
             runCatchingCancellable { gate.withPermit { source.liveness(key.first, key.second) } }
                 .onSuccess { reports[key] = it }
         }
         return isOffline(agent)
     }
 
-    /** The newest direct chats of an agent. A pair usually has one, and more than a few are not worth the reads. */
-    private fun AgentDirectoryEntry.reportChats() = directChatIds.take(MAX_CHATS_PER_AGENT).map { accountIdHex to it }
+    /** Every direct chat of an agent, where it can report its state. */
+    private fun AgentDirectoryEntry.reportChats() = directChatIds.map { accountIdHex to it }
 
     /**
      * What to say about [agent] in a list. It reads the direct chats first, then at most
@@ -187,10 +216,13 @@ internal class TimelineAgentReadSource(
 
     /**
      * The same choice as [currentSession], which can also be a row from before the agent named a session. That one can
-     * read a whole history, and this one is asked for many chats, so it looks nearby for the unnamed row too.
+     * read a whole history, and this one is asked for many chats, so a chat without any session row nearby is left at
+     * that. A finished row counts only when the whole history is known, because an open session further back may have
+     * other rights.
      */
     private fun AgentRowLookup.Look.nearbySession(): TimelineMessageRecordFfi? =
-        newest(AGENT_SESSION_ITEM, openOnly = true, nearby = true) ?: newest(AGENT_SESSION_ITEM, nearby = true)
+        newest(AGENT_SESSION_ITEM, openOnly = true, nearby = true)
+            ?: if (complete) newest(AGENT_SESSION_ITEM, nearby = true) else null
 
     private companion object {
         const val NOTICE_SEARCH_ROWS = 100u

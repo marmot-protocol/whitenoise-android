@@ -84,6 +84,21 @@ class AgentReadsTest {
             assertEquals("a finished read is kept", 3, source.livenessReads)
         }
 
+    /** Every direct chat has to be read for "Offline", and more than the limit are not read. */
+    @Test
+    fun aDirectChatBeyondTheLimitLeavesNoClaim() =
+        runTest {
+            val stopped = AgentLiveness(true, 100, 900)
+            val four = (1..AgentReads.MAX_CHATS_PER_AGENT).map { "$it" to 2 }.toTypedArray()
+            val reports = four.associate { it.first to stopped } + ("last" to AgentLiveness(false, 150, 900))
+
+            val reads = AgentReads(FakeSource(reports = reports)) { 200 }
+            assertTrue("four read chats settle it", reads.readOffline(agent(*four)))
+            val five = agent(*four, "last" to 2)
+            assertFalse("the fifth chat was not read", reads.isOffline(five))
+            assertFalse(reads.readOffline(five))
+        }
+
     /** Reading stops at the first chat where the user may ask. */
     @Test
     fun theFirstChatWhereTheUserMayAskAnswersTheSummary() =
@@ -123,6 +138,41 @@ class AgentReadsTest {
             assertEquals(AgentStanding.Ask, reads.readStanding(AGENT, "a"))
             reads.readStanding(AGENT, "a")
             assertEquals("a finished read is kept", 2, source.standingReads.size)
+        }
+
+    /** A failure is known until Retry, which asks the rows to read again, or until a read succeeds. */
+    @Test
+    fun aFailedReadIsKnownUntilItIsTriedAgain() =
+        runTest {
+            val source = FakeSource(mapOf("a" to AgentStanding.Ask)).apply { failing = true }
+            val reads = AgentReads(source)
+            assertFalse("not read yet", reads.standingFailed(AGENT, "a"))
+            reads.readStanding(AGENT, "a")
+            assertTrue(reads.standingFailed(AGENT, "a"))
+            assertFalse("another chat", reads.standingFailed(AGENT, "b"))
+
+            val before = reads.attempt
+            reads.retryFailed()
+            assertFalse(reads.standingFailed(AGENT, "a"))
+            assertEquals(before + 1, reads.attempt)
+
+            reads.readStanding(AGENT, "a")
+            assertTrue("it failed again", reads.standingFailed(AGENT, "a"))
+            source.failing = false
+            reads.readStanding(AGENT, "a")
+            assertFalse(reads.standingFailed(AGENT, "a"))
+        }
+
+    /** Leaving a row is not a failure. */
+    @Test
+    fun aCancelledReadIsNotAFailure() =
+        runTest {
+            val reads = AgentReads(FakeSource().apply { hold = CompletableDeferred() })
+            val row = launch { reads.readStanding(AGENT, "a") }
+            runCurrent()
+            row.cancel()
+            runCurrent()
+            assertFalse(reads.standingFailed(AGENT, "a"))
         }
 
     /** Many rows at once stay at the limit, and a row that leaves gives its place back. */

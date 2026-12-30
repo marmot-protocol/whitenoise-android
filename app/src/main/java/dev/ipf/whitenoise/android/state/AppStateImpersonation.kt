@@ -96,7 +96,7 @@ internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
         nicknames = contactPictureStore.records.allNicknames(accountRef),
         activeDmPeers = activeDmPeers,
         followedAccountIds = followedAccountIds,
-        markedAgentIds = myAgentsStore.marked(accountRef),
+        markedAgentIds = myAgentsStore.marked(settingOwner(accountRef)),
         profileLookup = { peerHex ->
             context.ensureActive()
             cachedPeerProfile(profiles.cachedUserProfile(peerHex), peerHex)

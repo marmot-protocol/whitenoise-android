@@ -12,6 +12,12 @@ internal data class AgentDirectoryEntry(
     /** The direct chats, newest first, where the agent reports whether it is running. A named pair is a group. */
     val directChatIds: List<String> get() = chats.filter { it.isDm() }.map { it.group.groupIdHex }
 
+    /**
+     * Whether the user knows this key: they marked it, or accepted a direct chat with it. [chats] are all chats, while
+     * the lookalike check of other rows only sees the loaded part of the chat list.
+     */
+    val trusted: Boolean get() = mine || chats.any { it.isAcceptedDirectMessage() }
+
     val chatIds: List<String> get() = chats.map { it.group.groupIdHex }
 }
 
@@ -47,8 +53,8 @@ internal data class AgentCandidate(
 
 /**
  * The people in [chats] who are not yet [known] as agents, for a look at what they sent. The smallest chats lead,
- * because that is where agents usually are, then the newest. At most [MAX_AGENT_CANDIDATES] are returned, so opening
- * the list stays cheap however many people the user shares chats with.
+ * because that is where agents usually are, then the newest. Nobody is left out, so an agent behind many people is
+ * found as well.
  */
 internal fun agentCandidates(
     chats: List<ChatListItem>,
@@ -63,7 +69,6 @@ internal fun agentCandidates(
         .asSequence()
         .flatMap { (group, others) -> others.asSequence().map { AgentCandidate(it, group) } }
         .filterNot { known.contains(it.accountIdHex) }
-        .take(MAX_AGENT_CANDIDATES)
         .toList()
 }
 
@@ -73,5 +78,3 @@ private fun ChatListItem.membersWith(viewer: String): List<String> {
     val joined = !group.pendingConfirmation && !removedFromGroup(viewer) && viewer in members
     return if (joined) members.filter { it != viewer } else emptyList()
 }
-
-internal const val MAX_AGENT_CANDIDATES = 40

@@ -275,6 +275,9 @@ internal class AgentRowLookup(
         private var resumed = newest != null
         private var oldestChecked = !resumed
 
+        /** Whether the agent's messages have been read back to the first one. */
+        val complete: Boolean get() = reachedStart
+
         /**
          * The newest usable row of [itemType], in [session] when given, or null when the agent has none. [openOnly] is
          * for session rows. It passes those that are closed or name no session. A search that finds no row reads back
