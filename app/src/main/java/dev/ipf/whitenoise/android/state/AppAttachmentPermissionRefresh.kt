@@ -161,6 +161,7 @@ internal class AppAttachmentPermissionRefresh(
             if (applied.isNotEmpty()) rearmAllowedRoutes(applied)
             if (pending.isEmpty()) {
                 onApplied()
+                appState.resumeWaitingReceipts(accountRefs)
                 return
             }
             attempt += 1

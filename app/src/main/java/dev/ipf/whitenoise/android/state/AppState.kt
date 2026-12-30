@@ -2459,7 +2459,7 @@ class WhiteNoiseAppState private constructor(
                 downloadAttachmentPlaintextSource(
                     request = resolved,
                     reference = match.reference,
-                    priority = priority,
+                    priority = checkedDownloadPriority(priority, resolved),
                     demandIntent = AttachmentDemandIntent.Observe,
                 ).use { }
             }
