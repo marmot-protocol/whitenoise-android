@@ -68,7 +68,10 @@ internal fun AccountDirectoryAction(
                         }
                     }
                 },
-                onSave = { scope.launch { update(it) } },
+                onSave = {
+                    scope.launch { update(it) }
+                    true
+                },
             )
         }
     }

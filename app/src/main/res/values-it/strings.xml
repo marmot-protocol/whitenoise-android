@@ -3219,8 +3219,8 @@
     <string name="setup_directory">Relay di configurazione</string>
     <string name="setup_directory_limit">Solo relay selezionati</string>
     <string name="setup_directory_account">Relay dell’account</string>
-    <string name="setup_directory_extra">Elenchi pubblici aggiuntivi</string>
+    <string name="setup_directory_extra">Directory pubbliche aggiuntive</string>
     <string name="setup_directory_retry">Ricarica i relay</string>
-    <string name="setup_directory_explanation">Gli elenchi aggiuntivi aiutano a trovare e pubblicare dati pubblici. Con meno relay alcune liste potrebbero non essere rilevate. Le tue liste possono indicare altri relay. Annullare non rimuove i dati già pubblicati.</string>
+    <string name="setup_directory_explanation">Le directory aggiuntive aiutano a trovare e pubblicare dati pubblici. Con meno relay alcune liste potrebbero non essere rilevate. Le tue liste possono indicare altri relay. Annullare non rimuove i dati già pubblicati.</string>
 </resources>
 

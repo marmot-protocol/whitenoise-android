@@ -46,6 +46,28 @@ class AccountSetupAutomaticRetryCoverageTest {
             controller.close()
         }
 
+    /** A retry can start after the last enabled frame but before Save reaches the controller. */
+    @Test fun directorySaveWhileRetryingStaysAvailable() =
+        runTest {
+            val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot()).apply { savedSelectedRelaysOnly = true }
+            val restored = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+            val controller = connectivityController(client, restored)
+            controller.reconnect()
+            runCurrent()
+            val release = CompletableDeferred<Unit>()
+            client.hold = release
+            restored.tryEmit(1L)
+            runCurrent()
+            assertTrue(controller.state.value.busy)
+            assertFalse(controller.reconnect(change = false))
+            release.complete(Unit)
+            runCurrent()
+            assertTrue(controller.reconnect(change = false))
+            runCurrent()
+            assertEquals(false, controller.state.value.selectedRelaysOnly)
+            controller.close()
+        }
+
     /** A change waiting to publish, or a proposal under review, waits for the user. */
     @Test fun regainedConnectionLeavesPendingDecisionsToTheUser() =
         runTest {

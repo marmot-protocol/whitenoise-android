@@ -77,6 +77,26 @@ class SetupDirectoryTest : ShotsComposeTest() {
         assertEquals(listOf(true), saves)
     }
 
+    /** If retry won the race with the tap, keep the draft and allow an explicit second save. */
+    @Test fun declinedSaveKeepsDraft() {
+        var attempts = 0
+        composeRule.setContent {
+            ShotsTheme {
+                DirectoryAction(false, true, { destinations }) { it && ++attempts > 1 }
+            }
+        }
+        composeRule.onNodeWithTag("setup-directory").performClick()
+        val toggle = composeRule.onNodeWithText("Selected relays only")
+        toggle.performClick()
+        val save = composeRule.onNodeWithText("Save")
+        save.performClick()
+        toggle.assertIsOn()
+        save.performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, attempts)
+        save.assertDoesNotExist()
+    }
+
     /** Failed previews cannot commit a change. Cancelling discards the draft, including after Retry. */
     @Test fun retryCancelAndSave() {
         var attempts = 0

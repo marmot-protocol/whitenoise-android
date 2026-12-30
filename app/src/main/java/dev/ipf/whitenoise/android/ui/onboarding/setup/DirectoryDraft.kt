@@ -55,7 +55,10 @@ internal class DirectoryDraft(
     @Composable
     @Suppress("FunctionNaming")
     fun Action(enabled: Boolean) {
-        DirectoryAction(restricted, enabled, { app.marmotIo { directoryPreview(null) } }) { choice.value = it }
+        DirectoryAction(restricted, enabled, { app.marmotIo { directoryPreview(null) } }) {
+            choice.value = it
+            true
+        }
     }
 }
 
@@ -101,7 +104,7 @@ internal fun DirectoryAction(
     restricted: Boolean,
     enabled: Boolean,
     load: suspend () -> List<AccountSetupDestinationFfi>,
-    onSave: (Boolean) -> Unit,
+    onSave: (Boolean) -> Boolean,
 ) {
     var open by remember(restricted) { mutableStateOf(false) }
     TextButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.testTag("setup-directory")) {
@@ -128,10 +131,7 @@ internal fun DirectoryAction(
             TextButton(
                 enabled = result?.isSuccess == true && limit != restricted && enabled,
                 onClick = {
-                    close {
-                        open = false
-                        onSave(limit)
-                    }
+                    if (acceptsInput && onSave(limit)) close { open = false }
                 },
             ) { Text(stringResource(R.string.save)) }
         },

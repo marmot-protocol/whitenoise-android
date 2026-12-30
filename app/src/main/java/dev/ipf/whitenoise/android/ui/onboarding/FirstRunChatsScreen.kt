@@ -139,7 +139,7 @@ internal fun FirstRunChatsScreen(
     when (page) {
         FirstRunPage.Chats ->
             FirstRunChatsContent(
-                directory = directory,
+                directory = directory.takeUnless { appState.profileSignUp.firstRunCreationPending },
                 nickname = nickname,
                 connecting = setup.connecting,
                 failed = setup.failed && !setup.connecting,

@@ -35,6 +35,9 @@ internal class AppProfileSignUp(
     private val firstRunIdentityQualification = IdentityPolicyQualification()
     private val profileIdentityCoordinator = SignUpIdentityCoordinator()
 
+    /** Only offer creation choices while the next first-run attempt can still use them. */
+    val firstRunCreationPending: Boolean get() = firstRunIdentityQualification.awaitingAcceptance
+
     private data class CreatingRuntime(
         val native: dev.ipf.marmotkit.MarmotInterface,
         val epoch: Int,
