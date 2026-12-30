@@ -2260,7 +2260,7 @@
     <string name="setup_action_edit_discovery_relays">Başka bir keşif rölesi dene</string>
     <string name="setup_action_continue_anyway">Bu cihazı kullan</string>
     <string name="setup_action_cancel_onboarding">Kurulumu iptal et</string>
-    <string name="setup_finding_missing">Kontrol edilen aktarıcılarda kayıt bulunamadı.</string>
+    <string name="setup_finding_missing">Kontrol edilen rölelerde kayıt bulunamadı.</string>
     <string name="setup_finding_malformed">Yayınlanan kayıt okunamadı.</string>
     <string name="setup_finding_future_dated">Kaydın zaman damgası gelecekteki bir tarihi gösteriyor.</string>
     <string name="setup_finding_invalid_relay">Bu röle adresi geçersiz.</string>
@@ -3208,11 +3208,11 @@
     <string name="explanation_privacy_network_custom">Uygulama bağlantılarını sayısal IP adresi ve bağlantı noktasına sahip bir SOCKS5 proxy üzerinden yönlendirir. Push, Google Play Hizmetleri’ni kullanmaya devam eder; kimlik doğrulamalı proxy’ler haritaları, görsel aramayı, adres sorgularını, herkese açık medyayı ve güncelleme denetimlerini engeller.</string>
     <string name="explanation_privacy_network_orbot">Kuruluysa Orbot’u açar, değilse kurmak için tarayıcıda orbot.app sayfasını açar.</string>
     <string name="explanation_privacy_network_tor_dns">DNS sorgularının cihazdan doğrudan çıkmaması için alan adlarını Tor üzerinden çözer.</string>
-    <string name="setup_directory">Kurulum aktarıcıları</string>
-    <string name="setup_directory_limit">Yalnızca seçilen aktarıcılar</string>
-    <string name="setup_directory_account">Hesap aktarıcıları</string>
+    <string name="setup_directory">Kurulum röleleri</string>
+    <string name="setup_directory_limit">Yalnızca seçilen röleler</string>
+    <string name="setup_directory_account">Hesap röleleri</string>
     <string name="setup_directory_extra">Ek herkese açık dizinler</string>
-    <string name="setup_directory_retry">Aktarıcıları yeniden yükle</string>
-    <string name="setup_directory_explanation">Ek dizinler herkese açık kayıtları bulmaya ve yayımlamaya yardımcı olur. Daha az aktarıcı kullanırsanız bazı listeler bulunamayabilir. Listeleriniz başka aktarıcılar içerebilir. İptal etmek önceki yayınları silmez.</string>
+    <string name="setup_directory_retry">Röleleri yeniden yükle</string>
+    <string name="setup_directory_explanation">Ek dizinler herkese açık kayıtları bulmaya ve yayımlamaya yardımcı olur. Daha az röle kullanırsanız bazı listeler bulunamayabilir. Listeleriniz başka röleler içerebilir. İptal etmek önceki yayınları silmez.</string>
 </resources>
 

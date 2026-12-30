@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.refreshAccountRelayLists
@@ -43,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.navigation.ShellSectionMotion
 import dev.ipf.whitenoise.android.ui.onboarding.rememberDirectoryDraft
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -73,6 +75,8 @@ class RelaysScreenRefreshTest {
 
     /** MDK's saved selected-relays-only choice for the account; null makes the read fail. */
     private var savedSelectedRelaysOnly: Boolean? = false
+    private var failDirectoryRead = false
+    private var attemptedAccount: String? = null
     private val publishing = app.getString(R.string.relay_list_publishing)
     private val noFetch: () -> AccountRelayListsFfi = { error("Opening the relay pages does not fetch from relays") }
 
@@ -118,6 +122,80 @@ class RelaysScreenRefreshTest {
         awaitCondition { savedSelectedRelaysOnly == false }
         compose.onNodeWithText(app.getString(R.string.setup_directory)).assertIsEnabled()
         assertTrue(fetches.isEmpty())
+    }
+
+    /** A failed read after a successful save should offer Retry without reporting a failed write. */
+    @Test fun readBackFailureKeepsSavedRestriction() {
+        val state = relayAppState(native({ relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)) }, noFetch))
+        compose.setContent {
+            WhiteNoiseTheme(darkTheme = false) { AccountDirectoryAction(state, ACCOUNT_REF, true) }
+        }
+        awaitTag("setup-directory")
+        compose.onNodeWithTag("setup-directory").performClick()
+        compose.onNode(isToggleable()).assertIsOff().performClick()
+        failDirectoryRead = true
+        compose.onNodeWithText(app.getString(R.string.save)).performClick()
+        awaitCondition { savedSelectedRelaysOnly == true }
+        compose.onNodeWithText(app.getString(R.string.setup_directory_retry)).assertIsEnabled()
+        assertNull(state.toast)
+    }
+
+    /** Leaving settings while the account is busy must not cancel a confirmed restriction. */
+    @Test fun savingRestrictionOutlivesRelaySettings() = closeDuringDirectorySave(failWrite = false)
+
+    /** The setter checks that a waiting save still addresses the original account after a switch. */
+    @Test fun queuedRestrictionStaysWithItsAccount() = closeDuringDirectorySave(failWrite = false, switch = true)
+
+    /** If the native setter fails after navigation, show the existing account-level error. */
+    @Test fun failedRestrictionAfterLeavingSettingsIsVisible() = closeDuringDirectorySave(failWrite = true)
+
+    /** Wait for an actual failed setter call before checking that the next account receives no error. */
+    @Test fun failedRestrictionStaysWithItsAccount() = closeDuringDirectorySave(failWrite = true, switch = true)
+
+    /** A sign-out invalidates the queued write without reporting a native failure. */
+    @Test fun signingOutStopsQueuedRestriction() = closeDuringDirectorySave(failWrite = false, signOut = true)
+
+    /** Hold the account lock before Save and release it only after the settings action leaves composition. */
+    private fun closeDuringDirectorySave(
+        failWrite: Boolean,
+        switch: Boolean = false,
+        signOut: Boolean = false,
+    ) {
+        val state = relayAppState(native({ relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)) }, noFetch), switch)
+        val visible = mutableStateOf(true)
+        compose.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                if (visible.value) AccountDirectoryAction(state, ACCOUNT_REF, true)
+            }
+        }
+        awaitTag("setup-directory")
+        compose.onNodeWithTag("setup-directory").performClick()
+        compose.onNode(isToggleable()).assertIsOff().performClick()
+        val release = CompletableDeferred<Unit>()
+        // Enter the uncontended account lock inline on Main.immediate and drain it after Save.
+        compose.runOnIdle {
+            state.launchMutation { state.withAccountLifetime { release.await() } }
+        }
+        try {
+            if (failWrite) savedSelectedRelaysOnly = null
+            compose.onNodeWithText(app.getString(R.string.save)).performClick()
+            compose.runOnIdle {
+                visible.value = false
+                if (switch) state.switchMediaSessionForTest(OTHER)
+                if (signOut) state.signOutInProgress = true
+            }
+            compose.waitForIdle()
+        } finally {
+            release.complete(Unit)
+        }
+        val drained = CompletableDeferred<Unit>()
+        state.launchMutation { state.withAccountLifetime { drained.complete(Unit) } }
+        awaitCondition { drained.isCompleted }
+        compose.waitForIdle()
+        assertEquals(if (signOut) null else ACCOUNT_REF, attemptedAccount)
+        assertEquals(if (failWrite) null else !signOut, savedSelectedRelaysOnly)
+        val error = AppText.Resource(R.string.toast_relay_update_failed)
+        assertEquals(if (failWrite && !switch) error else null, state.toast?.title)
     }
 
     /** The list row of the relay at [url]. */
@@ -405,16 +483,22 @@ class RelaysScreenRefreshTest {
     }
 
     /** A signed-in account whose MarmotKit calls go to [native]. */
-    private fun relayAppState(native: MarmotInterface) =
-        WhiteNoiseAppState(
-            context = app,
-            draftStore = DraftStore.forContext(app),
-            accountIdHexResolver = { ACCOUNT_ID },
-            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
-            activeAccountRef = ACCOUNT_REF,
-            initialMarmotRuntime = AppMarmotRuntime("relays-refresh-test", native),
-            marmotIoDispatcher = Dispatchers.Unconfined,
-        )
+    private fun relayAppState(
+        native: MarmotInterface,
+        secondAccount: Boolean = false,
+    ) = WhiteNoiseAppState(
+        context = app,
+        draftStore = DraftStore.forContext(app),
+        accountIdHexResolver = { ACCOUNT_ID },
+        accounts =
+            buildList {
+                add(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID))
+                if (secondAccount) add(UiOtherFixtures.account(OTHER, "b2".repeat(32)))
+            },
+        activeAccountRef = ACCOUNT_REF,
+        initialMarmotRuntime = AppMarmotRuntime("relays-refresh-test", native),
+        marmotIoDispatcher = Dispatchers.Unconfined,
+    )
 
     /**
      * A MarmotKit fake whose cache answers [cached], which refuses plaintext relays, and whose
@@ -432,10 +516,15 @@ class RelaysScreenRefreshTest {
             val args = arguments.orEmpty()
             when (method.name) {
                 "accountRelayLists" -> cached()
-                "accountSelectedRelaysOnly" -> checkNotNull(savedSelectedRelaysOnly) { "unreadable choice" }
+                "accountSelectedRelaysOnly" -> {
+                    check(!failDirectoryRead)
+                    checkNotNull(savedSelectedRelaysOnly) { "unreadable choice" }
+                }
                 "accountSetupDestinations" -> listOf(AccountSetupDestinationFfi(POST, true, true, false))
                 "setAccountSelectedRelaysOnly" -> {
-                    check(args[0] == ACCOUNT_REF)
+                    attemptedAccount = args[0] as String
+                    check(attemptedAccount == ACCOUNT_REF)
+                    checkNotNull(savedSelectedRelaysOnly) { "cannot write preference" }
                     savedSelectedRelaysOnly = args[1] as Boolean
                 }
                 "accountNip65Relays" -> cached().nip65.relays
@@ -481,6 +570,7 @@ class RelaysScreenRefreshTest {
 
     private companion object {
         val relaysStack = listOf(ShellRoute.Settings(null), ShellRoute.Settings(SettingsDetail.Relays))
+        const val OTHER = "other-relays-account"
         const val ACCOUNT_REF = "relays-account"
         val ACCOUNT_ID = "a1".repeat(32)
         const val POST = "wss://post.example.com"
