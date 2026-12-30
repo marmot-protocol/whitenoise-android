@@ -171,6 +171,49 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         }
     }
 
+    /**
+     * A reply chosen on the user's own message while that was being sent names it by its send token. The message then
+     * gets its event ID and is deleted under that ID while a photo is prepared.
+     */
+    @Test
+    fun replyChosenByItsSendTokenIsNotSentAfterThatMessageIsDeleted() {
+        val token = "send-token"
+        val row = hydratedRecord(CONFIRMED_REPLY_MESSAGE_ID, 10uL, "mine").copy(clientToken = token)
+        val removal =
+            TimelineMessageChangeFfi.Remove(CONFIRMED_REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.entries.first())
+        val deletions =
+            mapOf<String, (ConversationController) -> Unit>(
+                "row removed" to { it.applyTimelineChanges(listOf(removal)) },
+                "row marked" to { it.upsertProjectedRecord(row.copy(deleted = true)) },
+            )
+        for ((name, delete) in deletions) {
+            runBlocking {
+                val fixture = fixture()
+                val controller = fixture.conversationController
+                fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+                controller.upsertProjectedRecord(row)
+                controller.publishTimelineFromIndexes()
+                controller.replyingTo = timelineAppMessage(token)
+                var claimed: Boolean? = null
+                controller.stagedAttachmentSender =
+                    StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { _, handover, onResult ->
+                        delete(controller)
+                        controller.publishTimelineFromIndexes()
+                        claimed = handover.claim()
+                        onResult(claimed == true)
+                    }
+                val request = dictationRequest(fixture.appState, "typed").copy(replyToMessageIdHex = token)
+
+                assertFalse(name, fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+                assertEquals(name, false, claimed)
+                assertEquals(0, fixture.calls.send.get())
+                assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+                assertEquals(token, controller.replyingTo?.messageIdHex)
+            }
+        }
+    }
+
     /** A chat that opens after Send began can already know that the replied-to message is gone. */
     @Test
     fun replyThatAReopenedChatKnowsAsDeletedIsNotSent() =

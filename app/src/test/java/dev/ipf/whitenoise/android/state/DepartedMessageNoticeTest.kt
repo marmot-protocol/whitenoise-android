@@ -44,23 +44,93 @@ class DepartedMessageNoticeTest {
             }
         }
 
-    /** The screen processes a removal at once, but the open reply still has to know of it when Send is tapped. */
+    /** A page that agrees with too few loaded rows to extend them replaces them, and proves the same rows gone. */
     @Test
-    fun aProcessedRemovalStaysKnownWhileItsReplyIsOpen() =
+    fun aReplacedWindowNamesTheRowsBeyondItsFinalEdges() {
+        val inner = listOf(rows[1], rows[3])
+        assertGoneAfterReplacement(TimelinePageFfi(inner, hasMoreBefore = false, hasMoreAfter = true), 0, 2)
+        assertGoneAfterReplacement(TimelinePageFfi(rows - rows[1] - rows[3], true, hasMoreAfter = false), 1, 3)
+        assertGoneAfterReplacement(TimelinePageFfi(rows - rows[1], hasMoreBefore = true, hasMoreAfter = true), 1)
+    }
+
+    /** A page that is the whole history proves every missing row gone, also when it is empty or shares no row. */
+    @Test
+    fun aReplacementWithTheWholeHistoryNamesEveryMissingRow() {
+        val other = hydratedRecord(hexId(9), 90uL, "other")
+        assertGoneAfterReplacement(TimelinePageFfi(emptyList(), false, hasMoreAfter = false), 0, 1, 2, 3)
+        assertGoneAfterReplacement(TimelinePageFfi(listOf(other), false, hasMoreAfter = false), 0, 1, 2, 3)
+    }
+
+    /** Another part of the history, or rows in another order, say nothing about the rows that they lack. */
+    @Test
+    fun aReplacementElsewhereNamesNoRow() {
+        val other = hydratedRecord(hexId(9), 90uL, "other")
+        assertGoneAfterReplacement(TimelinePageFfi(listOf(other), hasMoreBefore = true, hasMoreAfter = true))
+        assertGoneAfterReplacement(TimelinePageFfi(listOf(other), hasMoreBefore = false, hasMoreAfter = true))
+        assertGoneAfterReplacement(TimelinePageFfi(listOf(rows[3], rows[1]), hasMoreBefore = true, hasMoreAfter = true))
+    }
+
+    /** The screen processes the notice at once, while an open reply or edit can ask about the message much later. */
+    @Test
+    fun aProcessedRemovalStaysKnownWithoutHoldingUpTheTimeline() =
         runBlocking {
             withSeededController(rows) { controller ->
                 val target = rows[1].messageIdHex
                 controller.replyingTo = timelineAppMessage(target)
-                controller.pendingTimelineRemovedMessageIds = setOf(target, rows[2].messageIdHex)
+                controller.removeDepartedRows(setOf(target))
 
                 controller.acknowledgeTimelineRemovals(controller.pendingTimelineRemovedMessageIds)
 
-                assertTrue(controller.lostReplyTarget(target))
-                controller.replyingTo = null
-                controller.acknowledgeTimelineRemovals(controller.pendingTimelineRemovedMessageIds)
                 assertEquals(emptySet<String>(), controller.pendingTimelineRemovedMessageIds)
+                assertTrue(controller.lostReplyTarget(target))
             }
         }
+
+    /** A message that a later page holds again is not deleted. */
+    @Test
+    fun aMessageThatComesBackIsNoLongerDeleted() =
+        runBlocking {
+            withSeededController(rows) { controller ->
+                val target = rows[1].messageIdHex
+                controller.removeDepartedRows(setOf(target))
+                controller.acknowledgeTimelineRemovals(controller.pendingTimelineRemovedMessageIds)
+
+                controller.applyTimelinePage(TimelinePageFfi(rows, false, false), false, updatePagination = true)
+
+                assertFalse(controller.lostReplyTarget(target))
+            }
+        }
+
+    /** A deleted message still has a row, but the loaded window can leave that row behind. */
+    @Test
+    fun aDeletedMessageStaysKnownAfterItsRowLeavesTheWindow() =
+        runBlocking {
+            val deleted = rows.map { if (it == rows[1]) it.copy(deleted = true) else it }
+            val elsewhere = TimelinePageFfi(listOf(hydratedRecord(hexId(9), 90uL, "other")), true, true)
+            withSeededController(deleted) { controller ->
+                controller.applyTimelinePage(elsewhere, replaceWindow = true, updatePagination = true)
+
+                assertTrue(controller.lostReplyTarget(rows[1].messageIdHex))
+                assertFalse(controller.lostReplyTarget(rows[2].messageIdHex))
+            }
+        }
+
+    /** Replaces the loaded rows with [page] and expects exactly the rows at [gone] to count as deleted. */
+    private fun assertGoneAfterReplacement(
+        page: TimelinePageFfi,
+        vararg gone: Int,
+    ) = runBlocking {
+        withSeededController(rows) { controller ->
+            controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true)
+
+            assertEquals(page.messages.map { it.messageIdHex }, controller.timeline.map { it.record.messageIdHex })
+            assertEquals(gone.toList(), rows.indices.filter { controller.lostReplyTarget(rows[it].messageIdHex) })
+            assertEquals(
+                gone.toList(),
+                rows.indices.filter { controller.unsavedEdits.isMessageDeleted(rows[it].messageIdHex) },
+            )
+        }
+    }
 
     /** Applies a page with [kept] and expects an edit of, and a reply to, [gone] to be refused. */
     private fun assertDeletedBy(

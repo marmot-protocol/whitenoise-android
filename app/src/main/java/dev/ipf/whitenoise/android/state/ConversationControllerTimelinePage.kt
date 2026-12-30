@@ -334,7 +334,7 @@ internal fun ConversationController.applyTimelineChanges(changes: List<TimelineM
                 }
             }
             is TimelineMessageChangeFfi.Remove -> {
-                pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds + change.messageIdHex
+                noteMessagesGone(setOf(change.messageIdHex))
                 removeProjectedRecord(change.messageIdHex)
                 messageById.remove(change.messageIdHex)
                 reactionTargets.add(change.messageIdHex)
@@ -526,12 +526,14 @@ internal fun ConversationController.putTimelineRecord(
 
 /** Removes [messageIdHex] from [ConversationController.timelineRecords] and its derived indexes. */
 internal fun ConversationController.removeTimelineRecord(messageIdHex: String) {
+    if (timelineRecords[messageIdHex]?.deleted == true) window.goneMessageIds += messageIdHex
     timelineRecordIndex.remove(messageIdHex)
     timelineItemsById.onRecordRemoved(messageIdHex)
 }
 
 /** Clears [ConversationController.timelineRecords] and its derived indexes together. */
 internal fun ConversationController.clearTimelineRecords() {
+    timelineRecords.values.filter { it.deleted }.mapTo(window.goneMessageIds) { it.messageIdHex }
     timelineRecordIndex.clear()
     timelineItemsById.onRecordsCleared()
 }

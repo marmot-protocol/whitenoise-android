@@ -91,7 +91,7 @@ internal fun PreparedWindowApply.planCommit(
     pendingProjectionIds: Set<String>,
     liveIndexMutationRevision: Long? = null,
 ): WindowApplyCommitPlan {
-    // Only rows the page proved gone depart (see `departedRetainedIds`), and only while a concurrent
+    // Only rows the page proved gone depart (see `rowsProvedGone`), and only while a concurrent
     // writer has not already removed them; rows the window merely slid past are retained.
     val departedIds =
         if (this.departedIds.isEmpty()) emptySet() else this.departedIds.filterTo(HashSet()) { it in liveRecords }
@@ -237,12 +237,7 @@ internal fun prepareWindowApply(
         } else {
             authoritativeOrder.filter { (id, ordinal) -> heldOrder[id] != ordinal }
         }
-    val departedIds =
-        if (mode == WindowApplyMode.EXTEND) {
-            departedRetainedIds(page, heldOrder, authoritativeOrder, snapshot.pendingProjectionIds)
-        } else {
-            replacedRowsGone(page, heldOrder, snapshot.pendingProjectionIds)
-        }
+    val departedIds = rowsProvedGone(page, heldOrder, snapshot.pendingProjectionIds)
     val carriedTokens =
         if (mode == WindowApplyMode.EXTEND) {
             heldBefore.markdownTokensFor(page.messages.mapTo(linkedSetOf()) { it.messageIdHex })
@@ -359,13 +354,6 @@ private object WindowApplyPreparationSupport {
         }
 }
 
-/** A page that holds [messageId] again retires its pending removal, without copying the set for every other row. */
-internal fun ConversationController.retirePendingTimelineRemoval(messageId: String) {
-    if (messageId in pendingTimelineRemovedMessageIds) {
-        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageId
-    }
-}
-
 /**
  * Re-stamps the display order of rows this page kept.
  *
@@ -424,21 +412,3 @@ internal fun shiftedOrder(
     } else {
         (index.toLong() + shift).coerceAtLeast(0L).toULong()
     }
-
-/**
- * Held rows that a replacing page proves gone: a held row between two rows that the page still carries, as its window
- * has no gaps. Shared rows in another order prove nothing, because then a row was moved.
- */
-internal fun replacedRowsGone(
-    page: TimelinePageFfi,
-    heldOrder: Map<String, ULong>,
-    pendingProjectionIds: Set<String>,
-): Set<String> {
-    val shared = page.messages.mapNotNull { heldOrder[it.messageIdHex] }
-    if (shared.size < 2 || shared.zipWithNext().any { (before, after) -> before >= after }) return emptySet()
-    val pageIds = page.messages.mapTo(HashSet(page.messages.size)) { it.messageIdHex }
-    return heldOrder
-        .filter { (id, ordinal) ->
-            id !in pageIds && id !in pendingProjectionIds && ordinal in shared.first()..shared.last()
-        }.keys
-}

@@ -40,9 +40,7 @@ private fun ConversationController.prepareForProjection(
     messageId: String,
     localSend: Boolean,
 ) {
-    if (messageId in pendingTimelineRemovedMessageIds) {
-        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageId
-    }
+    retirePendingTimelineRemoval(messageId)
     if (localSend) appState.retentionWakes.invalidate()
 }
 

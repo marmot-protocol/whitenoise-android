@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
  * them needed a whole-list swap, and a new arrival while reading rebuilt the transcript. The app
  * now keeps every row it has shown as long as the window stays contiguous with them, up to
  * [MAX_RETAINED_TIMELINE_ROWS], evicts from whichever end is farthest from the rows the latest
- * window covers, and drops only the rows a window proves gone (see [departedRetainedIds]).
+ * window covers, and drops only the rows a window proves gone (see [rowsProvedGone]).
  */
 internal const val MAX_RETAINED_TIMELINE_ROWS = 600
 
@@ -149,34 +149,31 @@ internal fun ConversationController.pruneRetainedTimelineRows(prepared: Prepared
 }
 
 /**
- * Held rows an extending page proves gone: any held row beyond an edge the page marks final, since
- * MDK's window is contiguous and nothing can lie past a final edge. Rows beyond an edge with more
- * history behind it were merely slid past and stay retained, as does a row the exact send bridge
- * still owns ([pendingProjectionIds]), whatever the page says. A held row ordered inside the span of
- * [pageOrder] that the page no longer carries would also be gone, but a removal inside the span
- * moves the rows after it, so `windowOrderShift` already turns such a page into a replacement; the
- * interior branch here only guarantees an EXTEND never keeps a row inside its span that the page lacks.
+ * Held rows that [page] proves gone, whether it extends or replaces the held window. MDK's window has no gaps, so a
+ * held row between two rows that the page still carries is gone, and so is one beyond an edge that the page marks
+ * final. A page that is the whole history proves this for every row it lacks, even when it shares none or is empty.
+ * Rows beyond an edge with more history were merely slid past. Shared rows in another order prove nothing, because
+ * then a row was moved. A row that the exact send bridge still owns ([pendingProjectionIds]) stays, whatever the page
+ * says.
  */
-internal fun departedRetainedIds(
+internal fun rowsProvedGone(
     page: TimelinePageFfi,
     heldOrder: Map<String, ULong>,
-    pageOrder: Map<String, ULong>,
     pendingProjectionIds: Set<String> = emptySet(),
 ): Set<String> {
-    if (pageOrder.isEmpty()) return emptySet()
-    val low = pageOrder.values.min()
-    val high = pageOrder.values.max()
     val pageIds = page.messages.mapTo(HashSet(page.messages.size)) { it.messageIdHex }
-    return heldOrder
-        .filter { (id, ordinal) ->
-            id !in pageIds &&
-                id !in pendingProjectionIds &&
-                when {
-                    ordinal < low -> !page.hasMoreBefore
-                    ordinal > high -> !page.hasMoreAfter
-                    else -> true
-                }
-        }.keys
+    val missing = heldOrder.filterKeys { it !in pageIds && it !in pendingProjectionIds }
+    val shared = page.messages.mapNotNull { heldOrder[it.messageIdHex] }
+    val ordered = shared.isNotEmpty() && shared.zipWithNext().all { (before, after) -> before < after }
+    return when {
+        !page.hasMoreBefore && !page.hasMoreAfter -> missing.keys
+        !ordered -> emptySet()
+        else ->
+            missing
+                .filterValues { ordinal ->
+                    (ordinal > shared.first() || !page.hasMoreBefore) && (ordinal < shared.last() || !page.hasMoreAfter)
+                }.keys
+    }
 }
 
 /** Whether rows held from before an extending page stay, which they do unless the page starts the history. */
@@ -242,7 +239,7 @@ internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingH
             // A window still being prepared stays valid so its new rows still land, but it must drop the rows just
             // confirmed missing instead of reinserting them or retiring their removal notice.
             window.pagePosition.noteMissingRows(timelineWindowGeneration.capture(), goneIds)
-            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds + goneIds
+            noteMessagesGone(goneIds)
             goneIds.forEach { id ->
                 removeProjectedRecord(id)
                 messageById.remove(id)

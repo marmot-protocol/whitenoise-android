@@ -85,6 +85,9 @@ internal class ConversationWindowState {
     /** The saved group name this window was opened after, until its first frame. */
     var savedNameAtOpen: SavedGroupName? = null
 
+    /** Messages known to be deleted or removed whose rows are no longer held. Main thread only. */
+    val goneMessageIds = HashSet<String>()
+
     val endedLeave = EndedLeaveWindow()
     val pagePosition = ConversationPagePosition()
     val pageMessageIds: List<String> get() = pagePosition.messageIds

@@ -282,7 +282,11 @@ internal class AppConversationDictation(
     internal suspend fun sendDictationTranscriptIfOriginUnchanged(admitted: ConversationDictationSendRequest): Boolean {
         val opened = host.newestMatchingController(admitted.accountRef, admitted.groupIdHex)
         warmAgentTargetNpub(opened)
-        val request = admitted.copy(beginDispatch = { !replyLost(admitted, opened) && admitted.beginDispatch() })
+        val reply = admitted.replyToMessageIdHex
+        // The event ID is fixed here, as the row that maps a send token to it can be gone when the send publishes.
+        val replyNames = setOfNotNull(reply, reply?.let { opened?.confirmedReplyTarget(it) })
+        val claim = { !replyLost(admitted, opened, replyNames) && admitted.beginDispatch() }
+        val request = admitted.copy(beginDispatch = claim)
         if (!canBeginDictationDispatch(request)) return false
         return if (OutgoingSecretDetector.detect(request.payload) != null) {
             // Dictation cannot show the composer's confirmation dialog; refuse before transport
@@ -358,9 +362,10 @@ internal class AppConversationDictation(
     private fun replyLost(
         request: ConversationDictationSendRequest,
         opened: ConversationController?,
+        replyNames: Set<String>,
     ): Boolean =
         listOfNotNull(opened, host.newestMatchingController(request.accountRef, request.groupIdHex))
-            .any { it.lostReplyTarget(request.replyToMessageIdHex) }
+            .any { replyNames.any(it::lostReplyTarget) }
 
     /** Sends through the mounted composer: with its staged attachments when it holds any, else as plain text. */
     private suspend fun sendDictationThroughMountedController(
@@ -520,7 +525,6 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
 
 /**
  * Whether the edited message [id] is known to be deleted or expired. A row that merely left the loaded window is not.
- * The chat keeps the removal of an edited message pending for as long as the edit is open.
  */
 private fun ConversationController.editedMessageDeleted(id: String) = lostReplyTarget(id) || isRetainedRowGone(id)
 
