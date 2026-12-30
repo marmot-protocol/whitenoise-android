@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerFollowUp.kt",
         "anchor": "access == ConversationDictationMicrophoneAccess.Granted &&",
         "test_ids": [
-          "DIC-037"
+          "DIC-042"
         ]
       }
     ]

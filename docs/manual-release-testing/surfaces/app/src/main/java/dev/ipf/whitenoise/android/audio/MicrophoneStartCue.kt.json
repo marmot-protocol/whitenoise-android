@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/MicrophoneStartCue.kt",
         "anchor": "fun pcm16(): ShortArray",
         "test_ids": [
-          "DIC-037"
+          "DIC-042"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/MicrophoneStartCue.kt",
         "anchor": "internal fun ConversationDictationAudioCaptureDevice.silentDuringStartCue(",
         "test_ids": [
-          "DIC-037"
+          "DIC-042"
         ]
       }
     ]
