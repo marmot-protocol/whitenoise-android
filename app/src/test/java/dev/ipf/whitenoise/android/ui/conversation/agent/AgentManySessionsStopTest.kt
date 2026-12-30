@@ -149,8 +149,7 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         assertEquals(1, stops(codex))
         val looking = CountDownLatch(1)
         val release = CountDownLatch(1)
-        native.failingWhen = {
-            val query = native.queries.last()
+        native.failingWhen = { query ->
             val turn = query.sender == codex.sender && query.since == codexTurn.timelineAt
             if (turn) {
                 looking.countDown()

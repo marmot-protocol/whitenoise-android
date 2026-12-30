@@ -192,7 +192,7 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
                 ?.state
                 ?.isOpen == false
         }
-        native.failingWhen = ended
+        native.failingWhen = { ended() }
         native.put(claude.turn("c1", "c", at = 60, version = 2).finished())
         await { ended() && stops(claude) == 0 }
         settle()
