@@ -171,6 +171,33 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         }
     }
 
+    /** A chat that opens after Send began can already know that the replied-to message is gone. */
+    @Test
+    fun replyThatAReopenedChatKnowsAsDeletedIsNotSent() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            val appState = fixture.appState
+            val controller = fixture.conversationController
+            val removal =
+                TimelineMessageChangeFfi.Remove(CONFIRMED_REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.entries.first())
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            controller.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+            var rejected = 0
+            val request =
+                dictationRequest(appState, "typed").copy(
+                    replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
+                    onDispatchRejectedBeforeTransport = { rejected += 1 },
+                )
+            controller.applyTimelineChanges(listOf(removal))
+            fixture.calls.onSelectedDraftRead = { appState.attachConversationController(controller) }
+
+            assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+            assertEquals(0, fixture.calls.send.get())
+            assertEquals(1, rejected)
+            assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
     /** A replied-to message that is only outside the loaded part of the chat is not lost. */
     @Test
     fun mountedReplyToAMessageOutsideTheWindowIsSent() =

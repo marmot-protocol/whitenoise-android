@@ -76,6 +76,28 @@ class ConversationDictationChangedReplyTest {
         }
     }
 
+    /** The other reply, or an edit, was open when the chat closed, which is the last time that anyone can tell. */
+    @Test
+    fun aRecordingWhoseReplyChangedBeforeTheChatClosedReachesTheDraft() {
+        for (reply in listOf("waiting", null)) {
+            for (edited in listOf(null, "edited")) {
+                val take = Take(Finish.Send)
+                take.queue(reply)
+                take.recorder.say()
+                take.recorder.awaitHeard()
+                take.controller.sealFollowUp(SendOnFinish)
+                take.sayTheLastWord()
+                take.close(shownReply = if (edited == null) "other" else null, edited = edited)
+
+                take.promote()
+                take.answer("one")
+                take.answer("two")
+
+                take.assertDrafted("reply=$reply edited=$edited", "one two", phrases = 2)
+            }
+        }
+    }
+
     /** The foreground service or the microphone may not be there for a recording that is already going on. */
     @Test
     fun aRecordingThatGoesOnSurvivesAStartThatIsRefused() {
@@ -146,6 +168,7 @@ class ConversationDictationChangedReplyTest {
 
         /** The reply that the second chat's composer shows. */
         var openReply: String? = null
+        private var chatOpen = true
         var serviceStarts = true
         var holdsService = false
         lateinit var serviceReady: () -> Unit
@@ -157,7 +180,7 @@ class ConversationDictationChangedReplyTest {
                     drafts[group] = value
                     0L
                 },
-                targetReplyAvailable = { _, _, reply -> reply == openReply },
+                targetReplyAvailable = { _, _, reply -> (reply == openReply).takeIf { chatOpen } },
                 providerDisclosureAccepted = { true },
                 markProviderDisclosureAccepted = {},
                 elapsedRealtime = scheduler::now,
@@ -188,6 +211,15 @@ class ConversationDictationChangedReplyTest {
         fun queue(reply: String?) {
             openReply = reply
             assertTrue(controller.queueDictation("a", "second", reply))
+        }
+
+        /** Leaves the chat while its composer shows [shownReply] or edits the message [edited]. */
+        fun close(
+            shownReply: String?,
+            edited: String?,
+        ) {
+            controller.noteMountedOriginDetaching("a", "second", shownReply, edited)
+            chatOpen = false
         }
 
         /** Gives the recording its turn. */

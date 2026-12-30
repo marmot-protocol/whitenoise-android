@@ -275,11 +275,14 @@ internal class AppConversationDictation(
     /**
      * Runs on the process mutationsScope's main dispatcher, as do composer mode changes.
      * The draft is reserved with origin resolution. Mounted admission rechecks the route after native reads.
-     * Each transport claims [ConversationDictationSendRequest.beginDispatch] itself, right before it publishes.
+     * Each transport claims [ConversationDictationSendRequest.beginDispatch] itself, right before it publishes, and
+     * that claim asks once more for the reply target, because preparing a message takes time.
      * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
      */
-    internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {
-        warmAgentTargetNpub(host.newestMatchingController(request.accountRef, request.groupIdHex))
+    internal suspend fun sendDictationTranscriptIfOriginUnchanged(admitted: ConversationDictationSendRequest): Boolean {
+        val opened = host.newestMatchingController(admitted.accountRef, admitted.groupIdHex)
+        warmAgentTargetNpub(opened)
+        val request = admitted.copy(beginDispatch = { !replyLost(admitted, opened) && admitted.beginDispatch() })
         if (!canBeginDictationDispatch(request)) return false
         return if (OutgoingSecretDetector.detect(request.payload) != null) {
             // Dictation cannot show the composer's confirmation dialog; refuse before transport
@@ -349,18 +352,21 @@ internal class AppConversationDictation(
     }
 
     /**
-     * Sends through the mounted composer: with its staged attachments when it holds any, else as plain text.
-     * Preparing either takes time, so the reply target is checked again in the frame that publishes the message.
+     * Whether the replied-to message is known to be deleted when the message is about to be published. The chat can be
+     * opened, closed or replaced after Send began, so both the [opened] one and the one that is open now are asked.
      */
+    private fun replyLost(
+        request: ConversationDictationSendRequest,
+        opened: ConversationController?,
+    ): Boolean =
+        listOfNotNull(opened, host.newestMatchingController(request.accountRef, request.groupIdHex))
+            .any { it.lostReplyTarget(request.replyToMessageIdHex) }
+
+    /** Sends through the mounted composer: with its staged attachments when it holds any, else as plain text. */
     private suspend fun sendDictationThroughMountedController(
         controller: ConversationController,
-        admitted: ConversationDictationSendRequest,
+        request: ConversationDictationSendRequest,
     ): Boolean {
-        val replyId = admitted.replyToMessageIdHex
-        val request =
-            admitted.copy(
-                beginDispatch = { !controller.lostReplyTarget(replyId) && admitted.beginDispatch() },
-            )
         controller.stagedAttachmentSender
             ?.takeIf(StagedAttachmentSender::hasStagedAttachments)
             ?.let { staged -> return sendDictationWithStagedAttachments(staged, request) }
