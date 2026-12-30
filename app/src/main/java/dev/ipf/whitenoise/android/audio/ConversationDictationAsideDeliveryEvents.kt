@@ -90,15 +90,28 @@ internal fun ConversationDictationController.blockSend(
 }
 
 /**
- * A send that came back while the recorder before it was still closing runs under that recorder's foreground service.
- * When the recorder of [closedSessionId] is closed, the send keeps the service instead of the service being stopped
- * and asked for again, which Android can refuse once the app is in the background. The service then narrows itself to
- * the type a Send needs, because the microphone is no longer required. False when no such send has the slot.
+ * Whether a recording or a send beside the slot waits to take the free slot. While a recorder is still closing nothing
+ * takes it, so this is what waited for that recorder.
  */
-internal fun ConversationDictationController.keepLeaseForReturnedSend(
-    closedSessionId: Long,
-    captureGeneration: Long,
-): Boolean =
-    returnedSendInSlot &&
-        state.sessionId != closedSessionId &&
-        foregroundLease.handOverAfterCaptureClosed(captureGeneration)
+private val ConversationDictationController.nextInSlotWaits: Boolean
+    get() =
+        state is ConversationDictationState.Idle &&
+            (followUp.queue.isNotEmpty() || asideDeliveries.all.isNotEmpty())
+
+/**
+ * Keeps the foreground service of the recorder of [captureGeneration], which has just closed, for the dictation that
+ * waited to take the slot, instead of stopping it and asking for it again, which Android can refuse once the app is in
+ * the background. The service narrows itself to the type the next dictation needs. False when none waits.
+ */
+internal fun ConversationDictationController.keepLeaseForNextInSlot(captureGeneration: Long): Boolean =
+    nextInSlotWaits && foregroundLease.handOverAfterCaptureClosed(captureGeneration)
+
+/**
+ * Lets the recording or send that waited for a closing recorder take the slot once it is closed. If none of them can
+ * take it after all, the service that was kept for them ends.
+ */
+internal fun ConversationDictationController.takeSlotAfterCaptureClosed() {
+    if (state !is ConversationDictationState.Idle || foregroundLease.releaseDeferred) return
+    promoteFollowUp(previousDelivered = true)
+    if (state is ConversationDictationState.Idle && foregroundLease.handedOver) releaseDurableSessionLease()
+}

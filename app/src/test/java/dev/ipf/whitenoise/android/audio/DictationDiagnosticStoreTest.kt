@@ -180,6 +180,30 @@ class DictationDiagnosticStoreTest {
         assertEquals(0L, stale.filteredFields)
     }
 
+    /** Every step of a recording that waits, steps aside or comes back is kept whole in an export. */
+    @Test
+    fun followUpStepsSurviveTheClosedSchema() {
+        listOf(
+            "event=follow_up action=requested accepted=true follow_up_session=3 queued=1 same_conversation=false",
+            "event=follow_up action=requested accepted=false",
+            "event=follow_up action=capture started=true",
+            "event=follow_up action=sealed chosen=SendOnFinish",
+            "event=follow_up action=discarded queued=0",
+            "event=follow_up action=discarded reason=edit_ended count=1 queued=0",
+            "event=follow_up action=discarded reason=promotion",
+            "event=follow_up action=discarded reason=target_removed count=1 queued=0",
+            "event=send_outcome outcome=retained reason=follow_up_previous_undelivered",
+            "event=follow_up action=stepped_aside for_session=3",
+            "event=follow_up action=returned returned_session=2 ended=true",
+            "event=follow_up action=aside_ended aside_session=2",
+            "event=session_finished outcome=completed aside_session=2",
+        ).forEach { event ->
+            val parsed = requireNotNull(DictationDiagnosticSchema.parse(event), { event })
+            assertEquals(event, 0L, parsed.filteredFields)
+            assertEquals(event, event.split(' ').size, parsed.fields.size)
+        }
+    }
+
     @Test
     fun finalTailAndFocusDecisionsSurviveTheClosedSchema() {
         mapOf(

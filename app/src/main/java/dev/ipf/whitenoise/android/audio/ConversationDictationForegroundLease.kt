@@ -45,6 +45,9 @@ internal class ConversationDictationForegroundLease(
     /** Token of a lease that a closed recorder left to the send that had come back to the session slot. */
     private var handedOverToken: String? = null
 
+    /** Whether a closed recorder left this lease to the dictation that waited to take the slot. */
+    val handedOver: Boolean get() = handedOverToken != null
+
     /** The token the service was promoted with, for as long as the lease outlives the session it was promoted for. */
     val heldToken: String? get() = deferredReleaseToken ?: handedOverToken
 
@@ -111,9 +114,9 @@ internal class ConversationDictationForegroundLease(
     }
 
     /**
-     * Leaves a lease deferred for [captureGeneration] to the dictation that has the session slot now, instead of
-     * releasing it. The service keeps running under the token it was promoted with, so nothing has to be started from
-     * an app that may already be in the background. False when no such lease waits, and nothing changes then.
+     * Leaves a lease deferred for [captureGeneration] to the dictation that waited to take the session slot, instead
+     * of releasing it. The service keeps running under the token it was promoted with, so nothing has to be started
+     * from an app that may already be in the background. False when no such lease waits, and nothing changes then.
      */
     fun handOverAfterCaptureClosed(captureGeneration: Long): Boolean {
         if (!active || deferredReleaseCaptureGeneration != captureGeneration) return false

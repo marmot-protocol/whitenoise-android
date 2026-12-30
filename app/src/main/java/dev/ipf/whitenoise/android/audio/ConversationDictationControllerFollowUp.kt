@@ -49,12 +49,16 @@ internal val ConversationDictationController.canContinueDictation: Boolean
 internal val ConversationDictationController.supportsFollowUpCapture: Boolean
     get() = runCatching(platform::followUpCaptureSupported).getOrDefault(false)
 
-/** Whether a recording for this conversation may wait behind the dictations already in progress. */
+/**
+ * Whether a recording for this conversation may wait behind the dictations already in progress. Not for a chat whose
+ * dictated message is still on its way beside the slot, as no Dictate starts for it then.
+ */
 internal fun ConversationDictationController.canQueueDictation(
     accountRef: String,
     groupIdHex: String,
 ): Boolean =
     followUp.queue.size < MAX_QUEUED &&
+        !sendBesideSlotFor(accountRef, groupIdHex) &&
         followUp.queue.all { it.phase == Phase.Sealed } &&
         !followUp.discardClosing &&
         !foregroundMicrophoneRequired &&
@@ -174,4 +178,17 @@ internal fun ConversationDictationController.followUpTakesCompletion(
     if (mode == null || automatic || !followUpAwaitingPrevious) return false
     if (followUpAcceptsCompletion == true) sealFollowUp(mode)
     return true
+}
+
+/**
+ * Applies how the dictation that just left the slot ended to the recordings that wait behind it: those for a chat
+ * that was removed are discarded, and after a Send that did not arrive a later Send for that chat keeps its words.
+ */
+internal fun ConversationDictationController.settleFinishedForFollowUps(previousDelivered: Boolean) {
+    val finished = followUp.drainingKey
+    if (draftTargetRemoved) {
+        draftTargetRemoved = false
+        discardFollowUps("target_removed") { it.key == finished }
+    }
+    if (finished != null && !previousDelivered) followUp.undelivered += finished
 }
