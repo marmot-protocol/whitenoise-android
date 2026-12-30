@@ -86,6 +86,9 @@ internal class FakeAgentTimeline(
     /** How many streams of changes are open. */
     val openStreams: Int get() = streams.size
 
+    /** Ends every open stream, as when the connection to the events breaks. */
+    fun endStreams() = streams.forEach { it.destroy() }
+
     /** Opens a stream of the changes made with [put] and [remove]. */
     fun openEvents(): RuntimeEventStream = EventStream().also { streams += it }
 

@@ -55,7 +55,7 @@ internal interface AgentReadSource {
         groupIdHex: String,
     ): AgentStanding
 
-    /** The agent's last status notice in this chat, or null when there is none. */
+    /** The agent's last status notice in this chat, or null when there is none. Fails while a newer one may exist. */
     suspend fun liveness(
         agentIdHex: String,
         groupIdHex: String,
@@ -205,7 +205,8 @@ internal class TimelineAgentReadSource(
     /**
      * The notice is edited where it first stood, so it is searched by its text instead of paged back to. The search
      * also finds longer messages with that word, so without a notice it goes on through at most [AGENT_CHECK_PAGES].
-     * The state is only known once the searches for both words are done, because the other may hold a newer notice.
+     * The state is only known once the searches for both words are done, because the other may hold a newer notice, so
+     * a search that is left unfinished fails like any other read.
      */
     override suspend fun liveness(
         agentIdHex: String,
@@ -226,7 +227,8 @@ internal class TimelineAgentReadSource(
                 if (oldest == null) open -= text else open[text] = oldest
             }
         }
-        return reports.maxByOrNull { it.updatedAt }.takeIf { open.isEmpty() }
+        check(open.isEmpty()) { "A newer status notice may be further back" }
+        return reports.maxByOrNull { it.updatedAt }
     }
 
     /**

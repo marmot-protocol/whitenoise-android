@@ -167,6 +167,24 @@ class AgentHistoryScanTest {
             assertEquals(before + 1, timeline.queries.size)
         }
 
+    /** An item that came in behind read messages while events were missed is found, though the chat looks the same. */
+    @Test
+    fun anItemMissedDuringAGapIsFoundInAnUnchangedChat() =
+        runTest {
+            timeline.records = AgentHistoryRows().messages(count = 1, from = 200)
+            look()
+            timeline.put(ITEM, index = 0)
+            look()
+            assertTrue("nothing says that the chat has to be read again", found.isEmpty())
+
+            scan.missedEvents()
+            look()
+            assertEquals(listOf(AGENT), found)
+            val reads = timeline.queries.size
+            look()
+            assertEquals("one gap is made up for once", reads, timeline.queries.size)
+        }
+
     /** Everything new in a busy chat is looked at, back to what the last look knew and no further. */
     @Test
     fun aFirstItemUnderManyNewerMessagesIsFound() =

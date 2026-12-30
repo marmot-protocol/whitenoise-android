@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -40,6 +41,13 @@ internal class AgentHistoryScan(
     var agents by mutableStateOf(emptySet<String>())
         private set
 
+    /** How often events were missed. The next [look] after that reads everyone again. */
+    var gaps by mutableIntStateOf(0)
+        private set
+
+    /** The [gaps] that the look has made up for. */
+    private var coveredGaps = 0
+
     /** How many reads of the current look failed. */
     private var failures = 0
 
@@ -58,6 +66,7 @@ internal class AgentHistoryScan(
     ) {
         failures = 0
         restarted.clear()
+        startOverAfterGap()
         val current = chats.associateBy { it.group.groupIdHex }
         for ((group, people) in candidates.groupBy({ it.groupIdHex }, { it.accountIdHex })) {
             val chat = current[group] ?: continue
@@ -73,11 +82,27 @@ internal class AgentHistoryScan(
         failed = failures > 0
     }
 
+    /** Says that items may have come in without being [noticed], also behind what was read. May run on any thread. */
+    @Synchronized
+    fun missedEvents() {
+        gaps++
+    }
+
     /** Lists [agent], who sent an item, wherever that item sits in the history. May run on any thread. */
     @Synchronized
     fun noticed(agent: AgentCandidate) {
         agents += agent.accountIdHex
         onAgent(agent)
+    }
+
+    /** Forgets how far everyone was read when events were missed since. Whoever was found stays. */
+    private fun startOverAfterGap() {
+        val missed = gaps
+        if (missed == coveredGaps) return
+        coveredGaps = missed
+        reached.clear()
+        settled.clear()
+        seen.clear()
     }
 
     /**
@@ -175,6 +200,12 @@ internal class AgentHistoryScans {
         agent: AgentCandidate,
     ) {
         if (owner?.first == accountRef) scan?.noticed(agent)
+    }
+
+    /** Has the kept look read everyone again, because events were missed. */
+    @Synchronized
+    fun missedEvents() {
+        scan?.missedEvents()
     }
 
     /** Forgets the look of an account that [remove] accepts. */

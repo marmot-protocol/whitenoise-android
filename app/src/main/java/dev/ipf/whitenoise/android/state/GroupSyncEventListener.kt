@@ -96,5 +96,6 @@ internal suspend fun WhiteNoiseAppState.startGroupSyncEvents(runtime: MarmotInte
             noteAgentItems(event)
         },
     ) {
-        runtime.subscribeEvents().asRuntimeEventStream()
+        // Nothing repeats what came in before this stream was open.
+        runtime.subscribeEvents().asRuntimeEventStream().also { runtimeMirrors.agentHistoryScans.missedEvents() }
     }

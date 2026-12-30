@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -175,7 +176,9 @@ private fun agentRowLine(
     // A language that lacks one of the two shows it in English, which must not mix with a line that runs the other way.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val bidi = remember(rtl) { BidiFormatter.Builder(rtl).build() }
-    return listOfNotNull(count, state?.let { stringResource(it) }).joinToString(" · ") { bidi.unicodeWrap(it) }
+    // Large text rarely fits on one line. Each part then has its own, so neither breaks inside the other.
+    val separator = if (LocalDensity.current.fontScale >= STACKED_ROW_FONT_SCALE) "\n" else " · "
+    return listOfNotNull(count, state?.let { stringResource(it) }).joinToString(separator) { bidi.unicodeWrap(it) }
 }
 
 /** [agents] before the rest of a settings list. */
@@ -238,3 +241,5 @@ private fun ConnectedItem(
         },
     ) { content() }
 }
+
+private const val STACKED_ROW_FONT_SCALE = 1.5f

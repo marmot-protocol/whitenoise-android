@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.AgentStanding
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
+import dev.ipf.whitenoise.android.state.rememberKnownAgent
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.MyAgentMarkSwitch
@@ -75,7 +76,11 @@ internal fun AgentDetailsRoute(
                     shortKey = appState.shortNpub(agentIdHex).takeIf { it.isNotBlank() && it != title },
                     offline = agent != null && reads?.isOffline(agent) == true,
                     pictureUrl = appState.contactAvatarSource(agentIdHex),
-                    onClick = { appState.presentAccountProfileAsync(agentIdHex) },
+                    onClick = {
+                        // The badges may have forgotten this agent, and its profile only knows theirs.
+                        appState.rememberKnownAgent(accountRef, agentIdHex)
+                        appState.presentAccountProfileAsync(agentIdHex)
+                    },
                     trusted = isMyAgent(agentIdHex) || agent?.trusted == true,
                 )
             },

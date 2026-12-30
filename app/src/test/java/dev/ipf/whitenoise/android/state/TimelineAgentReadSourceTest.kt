@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentTranscriptHarness
@@ -9,7 +11,8 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,15 +79,51 @@ class TimelineAgentReadSourceTest {
     @Test
     fun anUnfinishedSearchLeavesTheStateUnknown() {
         timeline.records = listOf(rows.notice("stopped", at = 100)) + saying("Still running", count = 5_000)
-        assertNull(liveness())
+        assertThrows(IllegalStateException::class.java) { liveness() }
+    }
+
+    /** What another direct chat said counts for nothing while the search in this one is unfinished. */
+    @Test
+    fun anUnfinishedSearchInOneDirectChatWithholdsOffline() {
+        val searched = source()
+        val source =
+            object : AgentReadSource by searched {
+                override suspend fun liveness(
+                    agentIdHex: String,
+                    groupIdHex: String,
+                ): AgentLiveness? =
+                    if (groupIdHex == "other") {
+                        AgentLiveness(stopped = true, updatedAt = 100, heartbeatSecs = 900)
+                    } else {
+                        searched.liveness(agentIdHex, groupIdHex)
+                    }
+            }
+        val chats = listOf("other", AgentRecordingFixtures.GROUP_ID).map(::directChat)
+        val agent = AgentDirectoryEntry(AgentRecordingFixtures.AGENT_ID, mine = false, chats)
+        assertTrue("no notice in this chat", runBlocking { AgentReads(source, nowSecs = { 200 }).readOffline(agent) })
+
+        timeline.records = listOf(rows.notice("running", at = 150)) + saying("Still running", count = 5_000)
+        assertFalse("a newer notice", runBlocking { AgentReads(source, nowSecs = { 200 }).readOffline(agent) })
     }
 
     /** An agent that never reported its state does not cost a read of everything it wrote. */
     @Test
     fun theSearchForANoticeIsBounded() {
         timeline.records = saying("Still running", count = 5_000)
-        assertNull(liveness())
+        assertThrows(IllegalStateException::class.java) { liveness() }
         assertTrue("${timeline.olderPages()}", timeline.olderPages() < AGENT_CHECK_PAGES)
+    }
+
+    private fun directChat(id: String): ChatListItem {
+        val members = List(2) { AppGroupMemberRecordFfi("$it".repeat(64), null, it == 0) }
+        return ChatListItem(
+            group = UiOtherFixtures.groupRecord(id, "nostr-$id"),
+            latest = null,
+            otherMemberAccount = null,
+            memberCount = members.size,
+            memberSnapshot = GroupMemberSnapshot(members),
+            projection = UiOtherFixtures.chatListRow(id, "Chat $id"),
+        )
     }
 
     /** What the source reports for the viewer in the agent's chat. */

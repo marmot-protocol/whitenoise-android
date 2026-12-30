@@ -18,8 +18,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
@@ -65,6 +68,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
@@ -145,6 +149,65 @@ class AgentDirectorySourceTest {
         } finally {
             runBlocking { events.close() }
         }
+    }
+
+    /** An item that arrives while the events are interrupted is found once they are back, in an unchanged chat too. */
+    @Test
+    fun anItemThatArrivesWhileEventsAreInterruptedIsFound() {
+        val chat = "dc".repeat(32)
+        openListWithOneMessage(chat)
+        val events = state.runtimeMirrors.groupSync.events
+        runBlocking { state.startGroupSyncEvents(timeline.eventRuntime()) }
+        try {
+            composeRule.waitUntil(WAIT_MS) {
+                composeRule.waitForIdle()
+                probes().size >= 2
+            }
+            settle()
+            timeline.endStreams()
+            timeline.put(AgentHistoryRows().session("missed", at = 100).copy(groupIdHex = chat), index = 0)
+            assertEquals("nobody heard of the item", 0, timeline.openStreams)
+            awaitRow(AGENT)
+        } finally {
+            runBlocking { events.close() }
+        }
+    }
+
+    /** Agents only in a direct chat are listed while the block list cannot be read, however old the chat is. */
+    @Test
+    fun agentsInDirectChatsAreListedWithoutABlockList() {
+        rosters[DIRECT_CHAT] = roster(PERSON)
+        completeList = listOf(LOADED_DIRECT_CHAT, DIRECT_CHAT)
+        openAgents(
+            LOADED_DIRECT_CHAT to listOf(AGENT),
+            older = DIRECT_CHAT,
+            setUp = {
+                knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS)
+                runtimeMirrors.blocks.bind(ACCOUNT) { error("read failed") }
+            },
+        )
+        composeRule.waitUntil(WAIT_MS) { !state.runtimeMirrors.blocks.available }
+        awaitRow(AGENT)
+        awaitRow(PERSON)
+    }
+
+    /** A direct chat with an agent the user blocked does not list that agent. */
+    @Test
+    fun aBlockedAgentIsNotListedForItsDirectChat() {
+        rosters[DIRECT_CHAT] = roster(PERSON)
+        completeList = listOf(LOADED_DIRECT_CHAT, DIRECT_CHAT)
+        val blocked = BlockedUserFfi(AGENT, isPrivate = false, createdAtMs = 1L)
+        openAgents(
+            LOADED_DIRECT_CHAT to listOf(AGENT),
+            older = DIRECT_CHAT,
+            setUp = {
+                knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS)
+                runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, listOf(blocked)))
+            },
+        )
+        awaitRow(PERSON)
+        settle()
+        composeRule.onNodeWithTag(row(AGENT)).assertDoesNotExist()
     }
 
     /** The look holds chats of its account, so it goes with the account's other memory when the account ends. */
@@ -409,6 +472,23 @@ class AgentDirectorySourceTest {
             state.pendingProfileNpub != null
         }
         assertEquals("npub1${PERSON.take(8)}", state.pendingProfileNpub)
+    }
+
+    /** The profile that opens from an agent's page shows the badge, also when the badges had forgotten the agent. */
+    @Test
+    fun theProfileOfAnAgentTheBadgesForgotShowsItsBadge() {
+        var profile by mutableStateOf(false)
+        openAgents("dd".repeat(32) to listOf(AGENT)) {
+            if (profile) {
+                ProfileSheet(state, AGENT, onOpenGroup = { _, _ -> }, onStartGroup = {}, onDismiss = {})
+            } else {
+                AgentPage()
+            }
+        }
+        composeRule.onNodeWithTag("agent_details.identity").performClick()
+        composeRule.runOnIdle { profile = true }
+        val badge = RuntimeEnvironment.getApplication().getString(R.string.agent_account_badge_label)
+        composeRule.waitUntil(WAIT_MS) { !exists("agent_details.identity") && shows(badge) }
     }
 
     /** While the complete list cannot be read, another direct chat may say that a stopped agent runs again. */

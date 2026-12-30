@@ -26,11 +26,10 @@ import dev.ipf.whitenoise.android.state.TimelineAgentReadSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentCandidates
 import dev.ipf.whitenoise.android.state.agentDirectory
+import dev.ipf.whitenoise.android.state.agentDirectoryChats
 import dev.ipf.whitenoise.android.state.agentHistoryScan
-import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
-import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.missingRetainedForwardTargetMemberGroupIds
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.readRetainedPickerMembersLocally
@@ -90,7 +89,7 @@ private fun agentDirectoryOf(
     val controller = appState.groupPresentationChatsController?.takeIf { it.accountRef == accountRef }
     val chats =
         remember(controller, chatsRevision, rosterRevision, accountWide, blocks) {
-            controller?.let { mergeForwardTargets(appState.forwardTargets(), accountWide.items()) }
+            controller?.agentDirectoryChats(accountWide.snapshot)
         }
     val withoutMembers =
         remember(controller, chatsRevision, rosterRevision, accountWide) {
@@ -137,7 +136,7 @@ private fun lookForMoreAgents(
     known: KnownAgentAccounts,
 ): (() -> Unit)? {
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(chats, viewer, known, attempt) {
+    LaunchedEffect(chats, viewer, known, attempt, scan.gaps) {
         if (chats == null) return@LaunchedEffect
         val candidates = withContext(Dispatchers.Default) { agentCandidates(chats, viewer, known) }
         scan.look(chats, candidates)
