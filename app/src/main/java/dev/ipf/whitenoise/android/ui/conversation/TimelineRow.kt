@@ -87,6 +87,7 @@ internal fun TimelineRow(
     modifier: Modifier = Modifier,
     senderGapMeasurements: ConversationSenderGapMeasurements? = null,
     tailEntrance: ConversationTailEntrance? = null,
+    acceptsSecondaryClick: () -> Boolean = { true },
 ) = traceConversationUiSection(ConversationUiTrace.ROW) {
     val reactionMotion = rememberTimelineReactionMotion(item, controller, appState, composerGate, selectionMode)
     ReactionMotionRow(reactionMotion, modifier, reactionViewport) {
@@ -234,10 +235,7 @@ internal fun TimelineRow(
                     sameSenderAsOlderBubble,
                     sameSenderAsNewerBubble(),
                 )
-            DismissMessageActionMenuOnDispose(
-                messageId = item.presentationId,
-                isOpen = isActionMenuOpen,
-            ) {
+            DismissMessageActionMenuOnDispose(messageId = item.presentationId, isOpen = isActionMenuOpen) {
                 onActionMenuOpenChange(false)
             }
             key(controller.boundAccountRef, controller.group.groupIdHex, item.presentationId) {
@@ -265,6 +263,7 @@ internal fun TimelineRow(
                     quickReactionEmojis = quickReactionEmojis,
                     recentEmojis = recentEmojis,
                     onEmojiUsed = onEmojiUsed,
+                    acceptsSecondaryClick = acceptsSecondaryClick,
                     isActionMenuOpen = isActionMenuOpen,
                     onActionMenuOpenChange = onActionMenuOpenChange,
                     onForwardMenuHandoff = onForwardMenuHandoff,

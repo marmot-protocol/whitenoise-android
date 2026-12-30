@@ -5,14 +5,20 @@ internal fun ConversationDictationController.acknowledgeCaptureClosed(
     sessionId: Long,
     captureGeneration: Long,
 ) {
-    if (captureGeneration != captureClosureGeneration) return
+    if (captureGeneration != captureClosureGeneration) {
+        settleSupersededCaptureClosure(captureGeneration)
+        return
+    }
     val releasesTerminalLease = foregroundLease.deferredReleaseCaptureGeneration == captureGeneration
     if (state.sessionId != sessionId && !releasesTerminalLease) return
     finishTiming.captureClosed(elapsedRealtime())
     foregroundMicrophoneRequired = false
     captureClosureTimeoutHandle?.cancel()
     captureClosureTimeoutHandle = null
-    foregroundLease.releaseAfterCaptureClosed(captureGeneration)
+    // A send that came back while this recorder closed takes its service over, everything else gives it up.
+    if (!keepLeaseForReturnedSend(sessionId, captureGeneration)) {
+        foregroundLease.releaseAfterCaptureClosed(captureGeneration)
+    }
     val failed = state as? ConversationDictationState.Failed
     val recoveryPresented =
         failed?.let { pendingForegroundRecoverySessionId == sessionId || it.draftSuperseded } == true
@@ -23,6 +29,19 @@ internal fun ConversationDictationController.acknowledgeCaptureClosed(
     releaseExpiredRecoveryProtection()
     reattachForegroundRecoveryAfterClosure()
     armFollowUpCapture()
+}
+
+/**
+ * A recorder whose dictation left the slot before it closed reports its closure under an older capture generation,
+ * because a recording that waited has taken the slot since. It acknowledges nothing of the dictation in the slot, but
+ * the service that waited for it waits no longer: the dictation in the slot keeps it, or it stops. Without this the
+ * wait stays set, and every later Dictate is refused as a microphone that is still closing.
+ */
+internal fun ConversationDictationController.settleSupersededCaptureClosure(captureGeneration: Long) {
+    if (foregroundLease.deferredReleaseCaptureGeneration != captureGeneration) return
+    val slotRuns = state !is ConversationDictationState.Idle
+    if (slotRuns && foregroundLease.handOverAfterCaptureClosed(captureGeneration)) return
+    foregroundLease.releaseAfterCaptureClosed(captureGeneration)
 }
 
 /** Retries only the captured deferred draft; competing edits remain intact. */

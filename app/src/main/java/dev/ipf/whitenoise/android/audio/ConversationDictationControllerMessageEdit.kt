@@ -68,7 +68,7 @@ internal fun ConversationDictationController.publishDraftRevision(target: Conver
 
 /** Send publishes a message, which an edit never does; Cancel, Paste and Send belong to a waiting recording first. */
 internal val ConversationDictationController.sendOffered: Boolean
-    get() = (followUp.pending?.target ?: state.target)?.editingMessageId == null
+    get() = (controlledFollowUp?.target ?: state.target)?.editingMessageId == null
 
 /** Whether the target's edit is still open, or null while its conversation is unmounted. */
 internal fun ConversationDictationController.messageEditOpen(target: ConversationDictationTarget): Boolean? =

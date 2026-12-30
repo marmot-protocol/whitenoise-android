@@ -172,6 +172,9 @@ internal class DeviceManagement(
         signIns.refresh()
     }
 
+    /** Whether [event] can affect either controller; pure and safe to run on the IO event reader thread. */
+    fun matchesEvent(event: MarmotEventFfi): Boolean = devices.matchesEvent(event) || signIns.matchesEvent(event)
+
     /** Passes one MDK event to both. */
     suspend fun onEvent(event: MarmotEventFfi) {
         devices.onEvent(event)
@@ -235,7 +238,10 @@ internal fun rememberDeviceManagement(appState: WhiteNoiseAppState): DeviceManag
     }
     LaunchedEffect(management, lifecycle) {
         val owner = management ?: return@LaunchedEffect
-        appState.followEventsWhileStarted(lifecycle) { nextEvent ->
+        appState.followEventsWhileStarted(
+            lifecycle,
+            matches = owner::matchesEvent,
+        ) { nextEvent ->
             owner.refresh()
             while (nextEvent != null) owner.onEvent(nextEvent() ?: break)
         }

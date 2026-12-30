@@ -185,16 +185,9 @@ private fun PublicJpegLinkedPreviews(
     senderPubkeyHex: String?,
 ) {
     val choices by appState.publicJpegPreviewPreferences.state.collectAsStateWithLifecycle()
-    val networkTypes by appState.publicJpegPreviewNetworkTypes.collectAsStateWithLifecycle()
-    val connectivity by appState.connectivitySignals.collectAsStateWithLifecycle()
+    val saverRestricted by appState.network.systemSaverRestrictedFlow.collectAsStateWithLifecycle()
     val automaticDownloadsPaused = publicJpegAutomaticDownloadsPaused(appState, controller, senderPubkeyHex)
-    val policy =
-        listOf(
-            networkTypes,
-            connectivity.hasValidatedInternet,
-            appState.mediaAutoDownloadMatrix,
-            automaticDownloadsPaused,
-        )
+    val policy = previewPolicy(appState, automaticDownloadsPaused)
     val accountId = appState.accounts.firstOrNull { it.label == accountRef && !it.signedOut }?.accountIdHex
     val enabled = accountId != null && choices[accountId] == true
     val generation = appState.runtimeGeneration
@@ -210,9 +203,10 @@ private fun PublicJpegLinkedPreviews(
             }
         mutableStateOf(initial)
     }
-    val canStartEffect = enabled && !automaticDownloadsPaused && urls.isNotEmpty()
-    LaunchedEffect(accountRef, messageId, senderPubkeyHex, urls, enabled, generation, accountId, lifecycle, policy) {
-        if (!canStartEffect || accountRef == null) return@LaunchedEffect
+    // Stop new loads during a saver hold without evicting images already displayed in this row.
+    val canLoad = enabled && !automaticDownloadsPaused && !saverRestricted && urls.isNotEmpty()
+    LaunchedEffect(accountRef, messageId, senderPubkeyHex, urls, canLoad, generation, accountId, lifecycle, policy) {
+        if (!canLoad || accountRef == null) return@LaunchedEffect
         val sender = senderPubkeyHex?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val jobContext = currentCoroutineContext()
@@ -247,6 +241,17 @@ private fun PublicJpegLinkedPreviews(
         }
     }
     images.forEach { bitmap -> PublicJpegPreviewImage(remember(bitmap) { bitmap.asImageBitmap() }) }
+}
+
+/** Inputs that can invalidate even a cached preview when consent or network policy changes. */
+@Composable
+private fun previewPolicy(
+    appState: WhiteNoiseAppState,
+    paused: Boolean,
+): List<Any> {
+    val networks by appState.publicJpegPreviewNetworkTypes.collectAsStateWithLifecycle()
+    val connectivity by appState.connectivitySignals.collectAsStateWithLifecycle()
+    return listOf(networks, connectivity.hasValidatedInternet, appState.mediaAutoDownloadMatrix, paused)
 }
 
 @Composable

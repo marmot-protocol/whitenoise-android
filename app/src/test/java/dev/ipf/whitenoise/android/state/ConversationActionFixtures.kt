@@ -96,6 +96,7 @@ internal object ConversationActionFixtures {
         native: MarmotInterface,
         activeAccountRef: String = PREVIOUS_REF,
         marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
+        marmotTransferDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotTransfer,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
         draftStore = DraftStore(NoOpDraftPersistence),
@@ -108,6 +109,7 @@ internal object ConversationActionFixtures {
         activeAccountRef = activeAccountRef,
         initialMarmotRuntime = AppMarmotRuntime("test", native),
         marmotIoDispatcher = marmotIoDispatcher,
+        marmotTransferDispatcher = marmotTransferDispatcher,
     )
 
     /** The bound account as the group's only local member. */

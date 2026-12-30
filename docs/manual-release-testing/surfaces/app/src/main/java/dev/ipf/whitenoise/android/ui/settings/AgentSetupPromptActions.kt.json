@@ -1,0 +1,68 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentSetupIntro",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt",
+        "anchor": "fun AgentSetupIntro(",
+        "test_ids": [
+          "SET-016",
+          "ONB-034"
+        ]
+      },
+      {
+        "surface": "AgentSetupPromptActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt",
+        "anchor": "fun AgentSetupPromptActions(",
+        "test_ids": [
+          "SET-016",
+          "SET-017",
+          "ONB-034"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:ai_agents_setup_intro",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt",
+        "anchor": "R.string.ai_agents_setup_intro",
+        "test_ids": [
+          "SET-016",
+          "SET-017"
+        ]
+      },
+      {
+        "surface": "string:ai_agents_copy_setup_prompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt",
+        "anchor": "R.string.ai_agents_copy_setup_prompt",
+        "test_ids": [
+          "SET-016",
+          "SET-017"
+        ]
+      },
+      {
+        "surface": "string:ai_agents_setup_requirement",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt",
+        "anchor": "R.string.ai_agents_setup_requirement",
+        "test_ids": [
+          "SET-016",
+          "ONB-034"
+        ]
+      },
+      {
+        "surface": "string:ai_agents_share_setup_prompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt",
+        "anchor": "R.string.ai_agents_share_setup_prompt",
+        "test_ids": [
+          "SET-016",
+          "SET-017",
+          "ONB-034"
+        ]
+      }
+    ],
+    "source_coverage": []
+  },
+  "discovery_exceptions": []
+}

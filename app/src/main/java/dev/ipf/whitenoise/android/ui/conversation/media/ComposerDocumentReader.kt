@@ -111,6 +111,7 @@ internal fun ComposerDocumentReader(
             source = selection.uri.toString(),
             actions = actions,
             loadBytes = loadBytes,
+            retryLoad = { reload -> reload() },
             withPdfFile = { use ->
                 check(actions.isCurrent())
                 withComposerPdfFile(context, selection.prepared) { file ->
@@ -128,6 +129,7 @@ internal fun ComposerDocumentReader(
             appState = appState,
             speechContext = null,
             loadBytes = loadBytes,
+            retryLoad = { reload -> reload() },
             onOpenExternal = null,
             onDismiss = onDismiss,
         )

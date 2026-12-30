@@ -220,6 +220,15 @@
         "test_ids": [
           "ONB-032"
         ]
+      },
+      {
+        "surface": "Connect your agent action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_connect_agent",
+        "test_ids": [
+          "ONB-032",
+          "ONB-034"
+        ]
       }
     ]
   },

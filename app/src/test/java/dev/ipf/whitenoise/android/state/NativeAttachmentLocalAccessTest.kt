@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.toByteArrayWithin
 import kotlinx.coroutines.CancellationException
@@ -174,6 +175,49 @@ class NativeAttachmentLocalAccessTest {
             root.deleteRecursively()
         }
 
+    /** A file that is not retained still frees what a crashed copy left, before its download can need the space. */
+    @Test
+    fun `orphaned leases are removed when the asset is not retained`() =
+        runTest {
+            val root = temporaryRoot()
+            val directory = File(root, "native_attachment_leases").apply { mkdirs() }
+            val orphan = File(directory, "lease-orphan.tmp").apply { writeText("left by a crashed copy") }
+            try {
+                val access =
+                    NativeAttachmentLocalAccess(
+                        cacheRoot = root,
+                        queryAssets = { listOf(localAssetFixture("missing", 0u).copy(reference = null)) },
+                        readAsset = { _, _, _ -> error("nothing is retained") },
+                    )
+
+                assertNull(access.open(listOf(target()), maxBytes = BUDGET_BYTES).single())
+
+                assertFalse("the crashed copy still uses storage", orphan.exists())
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+
+    /** A disk too full for the lease directory still answers that a file is missing, so its download can start. */
+    @Test
+    fun `missing asset is a miss when the lease directory cannot be created`() =
+        runTest {
+            val root = temporaryRoot()
+            val blocked = File(root, "not-a-directory").apply { writeText("") }
+            try {
+                val access =
+                    NativeAttachmentLocalAccess(
+                        cacheRoot = blocked,
+                        queryAssets = { listOf(localAssetFixture("missing", 0u).copy(reference = null)) },
+                        readAsset = { _, _, _ -> error("nothing is retained") },
+                    )
+
+                assertNull(access.open(listOf(target())).single())
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+
     /** Cancellation at a 1 MiB read boundary removes the incomplete lease before it can be opened. */
     @Test
     fun `cancelled bounded read deletes partial lease`() =
@@ -231,6 +275,29 @@ class NativeAttachmentLocalAccessTest {
                     source.copyTo(ByteArrayOutputStream())
                 }
                 source.close()
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+
+    /** A disk too full for the lease directory cannot turn a too-large answer into a storage failure. */
+    @Test
+    fun `asset over the budget is refused when the lease directory cannot be created`() =
+        runTest {
+            val root = temporaryRoot()
+            val blocked = File(root, "not-a-directory").apply { writeText("") }
+            try {
+                val access =
+                    NativeAttachmentLocalAccess(
+                        cacheRoot = blocked,
+                        queryAssets = { listOf(localAssetFixture("opaque", BUDGET_BYTES.toULong() + 1u)) },
+                        readAsset = { _, _, _ -> error("the body must not be read") },
+                    )
+
+                val source = access.open(listOf(target()), maxBytes = BUDGET_BYTES).single()
+
+                assertTrue("expected a too-large answer, got $source", source is AttachmentPlaintext.Oversized)
+                assertThrows(IllegalStateException::class.java) { runBlocking { access.open(listOf(target())) } }
             } finally {
                 root.deleteRecursively()
             }

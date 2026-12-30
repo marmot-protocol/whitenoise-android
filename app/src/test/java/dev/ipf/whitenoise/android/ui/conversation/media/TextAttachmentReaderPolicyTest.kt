@@ -338,7 +338,7 @@ class TextAttachmentReaderPolicyTest {
             assertNull((failure as AttachmentTooLargeToPresentException).declaredBytes)
             assertTrue(
                 "streamed ${source.copied} bytes past the reader limit",
-                source.copied <= TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1L + CHUNK_BYTES,
+                source.copied <= TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + CHUNK_BYTES,
             )
             assertEquals(
                 TextAttachmentReaderState.Unavailable(TextAttachmentUnavailableReason.TooLarge),
@@ -347,15 +347,17 @@ class TextAttachmentReaderPolicyTest {
         }
 
     @Test
-    fun aFileJustOverThePreviewLimitDecodesAsTooLarge() =
+    fun aFileOneByteOverThePreviewLimitIsTooLarge() =
         runTest {
             val bytes = ByteArray(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1) { 'a'.code.toByte() }
 
-            val read = readForTextReader(AttachmentPlaintext.Bytes(bytes))
-            val state = loadTextAttachmentPreview(CANDIDATE, read) { error("plain text is not parsed") }
+            val failure = runCatching { readForTextReader(AttachmentPlaintext.Bytes(bytes)) }.exceptionOrNull()
 
-            assertEquals(bytes.size, read.size)
-            assertEquals(TextAttachmentReaderState.Unavailable(TextAttachmentUnavailableReason.TooLarge), state)
+            assertTrue("expected a too-large failure, got $failure", failure is AttachmentTooLargeToPresentException)
+            assertEquals(
+                TextAttachmentReaderState.Unavailable(TextAttachmentUnavailableReason.TooLarge),
+                textAttachmentLoadFailureState(checkNotNull(failure)),
+            )
         }
 
     @Test
@@ -391,6 +393,5 @@ class TextAttachmentReaderPolicyTest {
 
     private companion object {
         const val CHUNK_BYTES = 64 * 1024
-        val CANDIDATE = TextAttachmentCandidate("notes.txt", "text/plain", TextAttachmentFormat.PlainText)
     }
 }

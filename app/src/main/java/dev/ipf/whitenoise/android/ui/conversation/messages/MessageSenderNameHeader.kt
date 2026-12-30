@@ -5,6 +5,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +28,8 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.offset
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
@@ -36,6 +40,42 @@ internal const val MESSAGE_SENDER_HEADER_TEST_TAG = "message-sender-header"
 
 /** Tags the inline sender photo slot, which is placed only when it leaves the name's height unchanged. */
 internal const val SENDER_INLINE_PHOTO_TEST_TAG = "message-sender-inline-photo"
+
+/** Supplies the same profile action and group sender identity whether the header sits inside or above the bubble. */
+@Suppress("LongParameterList")
+internal fun messageBubbleSenderLabel(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    sender: String,
+    bubbleContentColor: Color,
+    mine: Boolean,
+    rowMerged: Boolean,
+    showSenderName: Boolean,
+    clickableEnabled: Boolean,
+    onLongClick: () -> Unit,
+): @Composable (insideBubble: Boolean) -> Unit =
+    { insideBubble ->
+        if (showSenderName) {
+            MessageSenderNameHeader(
+                displayName = appState.displayName(sender),
+                senderAccountIdHex = sender,
+                insideBubble = insideBubble,
+                bubbleContentColor = bubbleContentColor,
+                rowMerged = rowMerged,
+                clickableEnabled = clickableEnabled,
+                onClick = { appState.openSenderProfile(controller, sender) },
+                onLongClick = onLongClick,
+                leadingPhoto = wideBubbleSenderPhoto(controller, appState, sender, mine),
+            )
+        }
+    }
+
+/** Keeps the text bubble's usual content gap when the sender header sits outside the frame. */
+@Composable
+internal fun SenderHeaderAboveTextBubble(senderNameLabel: @Composable (insideBubble: Boolean) -> Unit) {
+    senderNameLabel(false)
+    Spacer(Modifier.height(BubbleContentGap))
+}
 
 /**
  * Group message sender-name header: shows the sender's display name and, when the sender is a known AI agent,

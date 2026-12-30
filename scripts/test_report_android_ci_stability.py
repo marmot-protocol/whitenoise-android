@@ -1,7 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from scripts.report_android_ci_stability import FULL_TEST_JOBS, outcome, report
+from scripts.report_android_ci_stability import CORE_TEST_JOBS, FULL_TEST_JOBS, outcome, report
+from scripts.require_green_android_ci import unit_shards_for_count
 
 
 def first_attempt(run_id, conclusion):
@@ -48,3 +49,42 @@ class AndroidCiStabilityTest(unittest.TestCase):
         lines = []
         report([{'id': 2, 'run_attempt': 1}], baseline, out=lines.append)
         self.assertIn('| success | 45.0 min | -2.0 min | 0 |', lines[3])
+
+    @patch('scripts.report_android_ci_stability.attempt_jobs')
+    def test_historical_four_shard_runs_are_distinguishable_from_six_shard_and_incomplete_runs(self, jobs):
+        """Four-shard historical runs report explicitly, while missing shards in a six-shard run stay incomplete."""
+        four_shard_names = CORE_TEST_JOBS | unit_shards_for_count(4)
+        jobs.return_value = [{'name': name, 'conclusion': 'success'} for name in sorted(four_shard_names)]
+        self.assertEqual('success (4 shards)', outcome(first_attempt(11, 'success')))
+
+        # A six-shard run missing shard 5 (Play) or with shard 4 skipped must not be mistaken for a 4-shard pass.
+        missing_shard_five = [
+            {'name': name, 'conclusion': 'success'}
+            for name in sorted(FULL_TEST_JOBS)
+            if name != 'Unit tests and screenshots (Play, shard 5)'
+        ]
+        jobs.return_value = missing_shard_five
+        self.assertEqual('incomplete matrix', outcome(first_attempt(12, 'success')))
+
+        jobs.return_value = [
+            *[{'name': name, 'conclusion': 'success'} for name in sorted(four_shard_names)],
+            {'name': 'Unit tests and screenshots (Zapstore, shard 4)', 'conclusion': 'skipped'},
+        ]
+        self.assertEqual('incomplete matrix', outcome(first_attempt(13, 'success')))
+
+    @patch('scripts.report_android_ci_stability.attempt_jobs')
+    @patch('scripts.report_android_ci_stability.scheduled_attempt')
+    def test_delta_compares_six_shard_run_against_historical_four_shard_baseline(self, fetch, jobs):
+        """A six-shard full pass compares wall time against a historical four-shard baseline while labeling the baseline."""
+        fetch.return_value = first_attempt(20, 'success')
+        four_shard_jobs = [
+            {'name': name, 'conclusion': 'success'} for name in sorted(CORE_TEST_JOBS | unit_shards_for_count(4))
+        ]
+        six_shard_jobs = [{'name': name, 'conclusion': 'success'} for name in sorted(FULL_TEST_JOBS)]
+        jobs.side_effect = [four_shard_jobs, six_shard_jobs]
+        baseline = {**first_attempt(10, 'success'), 'updated_at': '2026-12-14T01:55:00Z'}
+        lines = []
+        report([{'id': 20, 'run_attempt': 1}], baseline, out=lines.append)
+        self.assertIn('55.0 min (success (4 shards))', lines[0])
+        self.assertIn('| success | 45.0 min | -10.0 min | 0 |', lines[3])
+        self.assertEqual('\nConsecutive first-attempt full passes: 1.', lines[-1])

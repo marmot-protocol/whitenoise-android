@@ -622,10 +622,17 @@
           "declaration": "\"review_agent_key\"",
           "represented_by": "AiAgents.review_agent_key"
         }
-      ],
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt": {
+      "controls": [],
       "non_row_controls": [
         {
           "anchor": "testTag(\"ai_agents.copy_setup_prompt\")",
+          "represented_by": "AiAgents.setup_prompt"
+        },
+        {
+          "anchor": "testTag(\"ai_agents.share_setup_prompt\")",
           "represented_by": "AiAgents.setup_prompt"
         }
       ]

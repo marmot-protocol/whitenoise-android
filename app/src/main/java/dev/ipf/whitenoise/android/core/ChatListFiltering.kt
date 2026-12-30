@@ -25,6 +25,7 @@ internal const val GROUP_ID_SEARCH_MIN_LENGTH = 8
 internal fun looksLikeGroupIdNeedle(ciNeedle: String): Boolean =
     ciNeedle.length >= GROUP_ID_SEARCH_MIN_LENGTH && ciNeedle.all { it in '0'..'9' || it in 'a'..'f' }
 
+/** The trimmed, case-folded form of a group ID, so two spellings of one ID name the same chat. */
 internal fun canonicalChatListGroupId(groupIdHex: String): String = localeInvariantFold(groupIdHex.trim())
 
 internal data class ChatListSearchCandidate<T>(
@@ -34,7 +35,17 @@ internal data class ChatListSearchCandidate<T>(
     val displayTitle: String,
     val previewText: String,
     val description: String,
-)
+) {
+    // Folded once per candidate, on the first query that compares it, and reused by every later query. Two queries of
+    // the account-wide search can overlap on background threads, so either may publish the same folded text.
+    val foldedGroupId: String by lazy(LazyThreadSafetyMode.PUBLICATION) { canonicalChatListGroupId(groupIdHex) }
+    val foldedNostrGroupId: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        canonicalChatListGroupId(nostrGroupIdHex)
+    }
+    val foldedTitle: String by lazy(LazyThreadSafetyMode.PUBLICATION) { localeInvariantFold(displayTitle) }
+    val foldedPreview: String by lazy(LazyThreadSafetyMode.PUBLICATION) { localeInvariantFold(previewText) }
+    val foldedDescription: String by lazy(LazyThreadSafetyMode.PUBLICATION) { localeInvariantFold(description) }
+}
 
 /**
  * The chat rows a search shows: identifier, title and metadata matches in that order. Matching messages are not
@@ -63,20 +74,18 @@ private val ChatListSynchronousSearchMatch.priority: Int
             ChatListSynchronousSearchMatch.NONE -> 0
         }
 
+/** How this chat matches the folded [ciNeedle] by its own text: a copied group ID first, then title, then the rest. */
 @Suppress("ReturnCount") // Ordered guard clauses avoid computing lower-priority matches after a hit.
 private fun <T> ChatListSearchCandidate<T>.synchronousMatch(ciNeedle: String): ChatListSynchronousSearchMatch {
     if (
         looksLikeGroupIdNeedle(ciNeedle) &&
-        (
-            canonicalChatListGroupId(groupIdHex).contains(ciNeedle) ||
-                canonicalChatListGroupId(nostrGroupIdHex).contains(ciNeedle)
-        )
+        (foldedGroupId.contains(ciNeedle) || foldedNostrGroupId.contains(ciNeedle))
     ) {
         return ChatListSynchronousSearchMatch.IDENTIFIER
     }
-    if (localeInvariantFold(displayTitle).contains(ciNeedle)) return ChatListSynchronousSearchMatch.TITLE
-    if (localeInvariantFold(previewText).contains(ciNeedle)) return ChatListSynchronousSearchMatch.METADATA
-    if (localeInvariantFold(description).contains(ciNeedle)) return ChatListSynchronousSearchMatch.METADATA
+    if (foldedTitle.contains(ciNeedle)) return ChatListSynchronousSearchMatch.TITLE
+    if (foldedPreview.contains(ciNeedle)) return ChatListSynchronousSearchMatch.METADATA
+    if (foldedDescription.contains(ciNeedle)) return ChatListSynchronousSearchMatch.METADATA
     return ChatListSynchronousSearchMatch.NONE
 }
 
@@ -96,7 +105,7 @@ internal fun <T> projectChatListSearchCandidates(
     val classifiedById = linkedMapOf<String, Pair<T, ChatListSynchronousSearchMatch>>()
 
     candidates.forEach { candidate ->
-        val canonicalId = canonicalChatListGroupId(candidate.groupIdHex)
+        val canonicalId = candidate.foldedGroupId
         if (canonicalFolderIds != null && canonicalId !in canonicalFolderIds) return@forEach
         val synchronousMatch =
             if (ciNeedle.isEmpty()) ChatListSynchronousSearchMatch.METADATA else candidate.synchronousMatch(ciNeedle)
@@ -141,29 +150,73 @@ internal fun projectChatListSearchSections(
     // filter is active: the matching messages are listed as message results.
     messageOnly: Boolean = false,
 ): ChatListSearchSections<ChatListItem> {
-    if (rawQuery.trim().isEmpty() && !messageOnly) {
+    val titles = AccountChatTitles(appState, appState.activeAccountRef, appState.runtimeGeneration, titleCopy)
+    val index = ChatListSearchIndex({ source }, titles, messageCopy)
+    return projectChatListSearchSections(index, rawQuery, folderChatIds, messageOnly).also {
+        index.requestMissingNames(rawQuery)
+    }
+}
+
+/**
+ * The chats one search looks through and the text a query compares for each: its shown title, last message and
+ * description. Preparing that text costs far more than matching a query, so a caller keeps the index while the user
+ * types and replaces it when the chats, profiles or language change. An empty query never asks for the text.
+ *
+ * A chat named after a person whose name is not known yet keeps a stand-in title. Preparing the text requests nothing,
+ * so it can run on a worker: the caller asks for such names after each query with [requestMissingNames]. A name that
+ * arrives changes the profiles and so replaces the index.
+ */
+internal class ChatListSearchIndex(
+    chats: () -> List<ChatListItem>,
+    private val titles: AccountChatTitles,
+    private val messageCopy: MessageTextCopy,
+) {
+    val source: List<ChatListItem> by lazy(initializer = chats)
+
+    /** Every chat of [source] with its text, prepared by the first query that needs it. */
+    val candidates: List<ChatListSearchCandidate<ChatListItem>> by lazy {
+        source.map { item ->
+            ChatListSearchCandidate(
+                value = item,
+                groupIdHex = item.group.groupIdHex,
+                nostrGroupIdHex = item.group.nostrGroupIdHex,
+                displayTitle = titles.title(item),
+                previewText = item.projectedPreviewText(copy = messageCopy, empty = ""),
+                description = item.group.description,
+            )
+        }
+    }
+
+    /**
+     * Asks for the names the titles still miss after [rawQuery] compared with them, unless their account is no longer
+     * current. An empty query compares no title and asks for nothing. Main thread only.
+     */
+    fun requestMissingNames(rawQuery: String) {
+        if (rawQuery.isNotBlank()) titles.requestMissingNames()
+    }
+}
+
+/** Projects the chats of [index] into the search sections for one query. */
+internal fun projectChatListSearchSections(
+    index: ChatListSearchIndex,
+    rawQuery: String,
+    folderChatIds: Set<String>?,
+    messageOnly: Boolean,
+): ChatListSearchSections<ChatListItem> {
+    if (rawQuery.trim().isEmpty()) {
         val canonicalFolderIds = folderChatIds?.mapTo(mutableSetOf(), ::canonicalChatListGroupId)
         val folderItems =
-            if (canonicalFolderIds == null) {
-                source
-            } else {
-                source.filter { canonicalChatListGroupId(it.group.groupIdHex) in canonicalFolderIds }
+            when {
+                // No chat matches a message filter without a query, so nothing needs its text.
+                messageOnly -> emptyList()
+                canonicalFolderIds == null -> index.source
+                else -> index.source.filter { canonicalChatListGroupId(it.group.groupIdHex) in canonicalFolderIds }
             }
         return ChatListSearchSections(groups = folderItems)
     }
 
     return projectChatListSearchCandidates(
-        candidates =
-            source.map { item ->
-                ChatListSearchCandidate(
-                    value = item,
-                    groupIdHex = item.group.groupIdHex,
-                    nostrGroupIdHex = item.group.nostrGroupIdHex,
-                    displayTitle = chatListItemDisplayTitle(item, appState, titleCopy),
-                    previewText = item.projectedPreviewText(copy = messageCopy, empty = ""),
-                    description = item.group.description,
-                )
-            },
+        candidates = index.candidates,
         rawQuery = rawQuery,
         folderChatIds = folderChatIds,
         messageOnly = messageOnly,

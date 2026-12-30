@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentPageFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
@@ -75,6 +76,7 @@ internal class MediaDownloadIntegrationFixture(
     profileRefreshRequest: suspend (String) -> Unit = {},
     seedEmptyBlockList: Boolean = true,
     diskBodyFenceAccount: ((String) -> String)? = null,
+    diskNamespace: String = "",
 ) : AutoCloseable {
     private val root = Files.createTempDirectory("media-host-regression").toFile()
     private val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
@@ -86,6 +88,7 @@ internal class MediaDownloadIntegrationFixture(
             maxBytes = 4L * 1024 * 1024,
             keyProvider = keyProvider,
             bodyFenceAccount = diskBodyFenceAccount,
+            entryNamespace = diskNamespace,
         )
     val thumbnailRoot = java.io.File(root, "thumbnails")
     val thumbnails =
@@ -164,6 +167,11 @@ internal class MediaDownloadIntegrationFixture(
                 declaredMediaType = "audio/ogg",
                 fileName = "note.ogg",
             )
+    }
+
+    /** Gives retained files the verdict of a received web page, which other apps could run. */
+    fun verifyHtml() {
+        nativeVerification = verifiedTestText("page.html").copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
     }
 
     /** Verify the offline materializer with a retained MPEG-4 audio clip. */

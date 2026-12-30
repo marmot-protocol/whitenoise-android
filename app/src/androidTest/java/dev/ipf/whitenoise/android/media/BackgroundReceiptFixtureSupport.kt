@@ -136,7 +136,9 @@ internal object BackgroundReceiptFixtureSupport {
         val help = wifiShell("cmd wifi help", deadline, asRoot = true)
         val arguments = wifiAssociationArguments(ssid, help)
         val result = wifiShell("cmd wifi connect-network $arguments", deadline, asRoot = true)
-        check("Connection initiated" in result) { "emulator Wi-Fi association was not initiated" }
+        // API 36 can return no output when already connected. The caller still requires a validated
+        // Wi-Fi default network and the matching app snapshot before it can advance.
+        check(result.isBlank() || "Connection initiated" in result) { "emulator Wi-Fi association was not initiated" }
     }
 
     /** Hex is supported by newer shells; older shells accept only safe, single-token observed names. */

@@ -366,6 +366,11 @@ class OwnAttachmentSelfShareCoverageTest {
             } finally {
                 AttachmentPlaintextCache.unprotectPublicationFile(held)
             }
+            // The release deletes the file in the background, and the next copy is written to the same path.
+            withTimeout(CLEANUP_TIMEOUT_MILLIS) {
+                while (AttachmentPlaintextCache.isRetired(held)) delay(10)
+            }
+            assertFalse("the released file is deleted", held.exists())
 
             val wiped = openedElsewhere(materialize())
             wipeSharedPlaintext(context, ACCOUNT) { area, failure -> throw AssertionError(area, failure) }

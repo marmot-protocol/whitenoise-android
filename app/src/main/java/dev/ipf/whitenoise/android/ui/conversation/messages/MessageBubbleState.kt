@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.MarkdownLinkTextLayoutReporter
 import dev.ipf.whitenoise.android.ui.SelectableTextLayoutReporter
+import dev.ipf.whitenoise.android.ui.common.MousePrimaryHold
 import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import kotlinx.coroutines.Job
 import kotlin.math.roundToInt
@@ -260,6 +261,7 @@ internal class MessageBubbleSurfaceState(
  */
 @Stable
 internal class MessageBubblePressState {
+    val mousePrimaryHold = MousePrimaryHold()
     var longPressWindowPosition by mutableStateOf<Offset?>(null)
     var longPressTtsStart by mutableStateOf<TtsLongPressStart?>(null)
     var selectionSeedVisibleOffset by mutableStateOf<Int?>(null)
@@ -285,11 +287,12 @@ internal class MessageBubblePressState {
         return lastMessageBounds
     }
 
-    /** Anchors a menu opened without a touch point to the bubble; text selection then seeds from the first word. */
-    fun anchorMenuToMessage() {
+    /** Opens the menu from the bubble itself so text selection seeds from the first word. */
+    fun openAnchoredMenu(onOpenChange: (Boolean) -> Unit) {
         longPressWindowPosition = null
         selectionSeedVisibleOffset = null
         actionMenuAnchorBounds = messageBoundsInWindow()
+        onOpenChange(true)
     }
 }
 

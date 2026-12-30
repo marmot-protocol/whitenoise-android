@@ -80,6 +80,7 @@ internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppG
             appState.releaseEvictedCapture(accountRef, previous[groupId], retained)
             withRetainedName(retained)
         }
+    presentationLifetime.outdatePublication()
     chatRowsByGroup.yieldToRecords(groups.keys.mapTo(HashSet(), ::chatRowKey))
     recomputeScope.launch { restoreChatUpgrades(previous) }
     groupRecordsById.values.forEach { record ->
@@ -270,6 +271,59 @@ internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? =
     }
 }
 
+/**
+ * What [currentProjectedItems] reads that an update replaces whole; a kept instance is unchanged. A chat without its
+ * own roster takes its title and picture from the account's cached one, which an open conversation can replace.
+ */
+internal fun ChatsController.projectionInputs(): List<Any?> =
+    listOf(
+        groupRecordsById,
+        memberCacheByGroup,
+        presentationMembersByGroup,
+        removedGroupIds,
+        selectedPresentationsByGroup,
+        selectedAvatarAssetsByGroup,
+        selectedPreviewsByGroup,
+        selectedActionsByGroup,
+    ) + chatRows.mapNotNull { row -> row.groupIdHex.takeUnless(::hasOwnRoster)?.let(::cachedRoster) }
+
+/** Whether this controller holds a roster for [groupIdHex] itself, so the account's cached one is not read. */
+private fun ChatsController.hasOwnRoster(groupIdHex: String): Boolean =
+    memberCacheByGroup.containsKey(groupIdHex) || presentationMembersByGroup.containsKey(groupIdHex)
+
+/** The account's cached roster for the chat [id], or null when none is stored. */
+private fun ChatsController.cachedRoster(id: String) = appState.cachedGroupMemberSnapshot(accountRef, id)
+
+/** The chats in [projected] that a message can be forwarded into, recent first. */
+internal fun ChatsController.eligibleForwardTargets(
+    projected: List<ChatListItem>,
+    blocks: BlockListMirror,
+): List<ChatListItem> {
+    val accountId = projectionAccountIdHex()
+    return sortChatListItems(
+        projected.filter { item ->
+            isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item, blocks))
+        },
+    )
+}
+
+/**
+ * [ChatsController.forwardTargets] for Direct Share and launcher pins, which refresh shortly after every list change.
+ * The list has just projected the same rows on the main thread, so they are reused unless an update is still waiting
+ * to be published. That update's own publication refreshes the launcher again.
+ */
+internal fun ChatsController.launcherTargets(): List<ChatListItem> =
+    if (presentationLifetime.isPublicationCurrent) {
+        // The picture a row holds for its first frame is only for the list; the launcher reads the stored one.
+        val published = (items + archivedItems).map { it.withoutListPicture() }
+        eligibleForwardTargets(published, appState.runtimeMirrors.blocks)
+    } else {
+        forwardTargets()
+    }
+
+/** This row without its first-frame picture; the same instance when it has none. */
+private fun ChatListItem.withoutListPicture() = if (firstFrameAvatar == null) this else copy(firstFrameAvatar = null)
+
 /** Creates a synchronous projector over the current controller-owned inputs for the selected account. */
 internal fun ChatsController.rowProjector(activeAccountIdHex: String?): ChatListRowProjector {
     val ownerAccountRef = accountRef
@@ -410,7 +464,8 @@ internal fun ChatsController.preWarmNotificationAvatars(
             ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
             ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
-    if (!eligibility.peerBlocked) {
+    // A group’s last sender may have posted days ago. Warm their picture only for an incoming notification.
+    if (item.isDm() && !eligibility.peerBlocked) {
         item.latest
             ?.sender
             ?.trim()
@@ -449,7 +504,7 @@ internal fun ChatsController.partitionProjectedChatListItems(
     val archived = ArrayList<ChatListItem>()
     for (item in all) {
         if (item.group.archived) {
-            archived.add(if (item.firstFrameAvatar == null) item else item.copy(firstFrameAvatar = null))
+            archived.add(item.withoutListPicture())
         } else {
             val nextAvatar = if (visible.size < warmRowsLimit) firstFrameAvatarSeed(item) else null
             visible.add(if (item.firstFrameAvatar == nextAvatar) item else item.copy(firstFrameAvatar = nextAvatar))
