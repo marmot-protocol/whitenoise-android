@@ -218,8 +218,7 @@ internal class AttachmentCollectionSender(
         run: CollectionRun,
         operation: AttachmentCollectionOperation,
     ) {
-        val retryable = operation.chunks.any { !it.state.isSettled && it.clientToken != null }
-        if (operation.ownedByComposerDraft && !retryable) {
+        if (operation.ownedByComposerDraft) {
             registry.discard(run.operationId)
         } else {
             registry.update(run.operationId) { it.copy(paused = true, updatedAtMs = registry.now()) }

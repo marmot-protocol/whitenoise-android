@@ -253,11 +253,13 @@ internal fun planCollectionOperation(
 }
 
 /**
- * Whether MDK accepted no chunk yet, so the composer's native draft still owns the selection and caption. A send that
- * took photos early owns them itself: the draft never held them, so dropping the operation would lose them.
+ * Only a send with no accepted or still-queued chunk can return to the composer. A retained failed message
+ * keeps its token until the runner retries it. Photos taken early have no draft to return to.
  */
 internal val AttachmentCollectionOperation.ownedByComposerDraft: Boolean
-    get() = !sentEarly && chunks.none { it.state == CollectionChunkState.ACCEPTED }
+    get() =
+        !sentEarly &&
+            chunks.none { it.state == CollectionChunkState.ACCEPTED || (!it.state.isSettled && it.clientToken != null) }
 
 /** MDK's answer for each recorded token of an unsettled chunk not queued here; a failed probe is unresolved. */
 internal suspend fun collectionTokenStatuses(
@@ -319,7 +321,7 @@ internal fun ConversationMediaSender.resumeCollection(
                 }
                 val reconciled = paused.withTokenStatuses(statuses, registry.now())
                 if (reconciled.ownedByComposerDraft) {
-                    // As on restore: with nothing accepted, the composer's draft still owns the selection, the
+                    // With nothing accepted or still queued, the composer's draft owns the selection, the
                     // caption and its clearing, so sending from here would lose the caption or duplicate the draft.
                     registry.update(operationId) { it.withTokenStatuses(statuses, registry.now()) }
                     appState.discardReconciledComposerCollection(paused)

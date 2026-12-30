@@ -80,30 +80,33 @@ internal class RaceFixture(
     fun captionFlags(): List<Boolean> = operation?.chunks.orEmpty().map { it.carriesCaption }
 }
 
+/** Opens a controller bound to the current account session, still backed by the same scripted server. */
+internal fun RaceServer.openController(state: WhiteNoiseAppState): ConversationController =
+    collectionLifecycleController(
+        state,
+        upload = { request ->
+            val name = request.attachments.single().fileName
+            attempts += name
+            mostInFlight.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
+            try {
+                yield()
+                onAttempt(name)
+                if (name in rejects) error("the media server rejected $name")
+                uploads += name
+            } finally {
+                inFlight.decrementAndGet()
+            }
+        },
+        publish = { caption -> publishes += caption },
+    )
+
 /** Runs [block] with Main on the test scheduler, a scripted [RaceServer], and the fixture cleaned up afterwards. */
 internal fun withRaceServer(block: suspend TestScope.(RaceFixture) -> Unit) =
     runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val state = mediaSendReconciliationAppState()
         val server = RaceServer()
-        val controller =
-            collectionLifecycleController(
-                state,
-                upload = { request ->
-                    val name = request.attachments.single().fileName
-                    server.attempts += name
-                    server.mostInFlight.accumulateAndGet(server.inFlight.incrementAndGet(), ::maxOf)
-                    try {
-                        yield()
-                        server.onAttempt(name)
-                        if (name in server.rejects) error("the media server rejected $name")
-                        server.uploads += name
-                    } finally {
-                        server.inFlight.decrementAndGet()
-                    }
-                },
-                publish = { caption -> server.publishes += caption },
-            )
+        val controller = server.openController(state)
         try {
             controller.retryMembers()
             val context = state.appContext

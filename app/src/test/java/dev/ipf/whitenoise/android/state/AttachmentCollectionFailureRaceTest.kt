@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
 import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
+import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.collectionChunkKey
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
@@ -343,12 +344,46 @@ class AttachmentCollectionFailureRaceTest {
             awaitUntil("the summary") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
             settleSend()
             val failed = requireNotNull(fixture.failedMessage(1))
-            val lifetime = WhiteNoiseAppState::class.java.getDeclaredField("mediaUploadSessionLifetime")
-            (lifetime.apply { isAccessible = true }.get(fixture.state) as StalenessGuard).advance()
-            fixture.state.endMediaSessionSends(endedAccount = null)
+            fixture.state.switchMediaSessionForTest("other-account")
+            fixture.state.switchMediaSessionForTest(fixture.account)
             awaitUntil("paused without a tap") { fixture.operation?.paused == true }
             assertEquals(failed.id, fixture.failedMessage(1)?.id)
             assertEquals(3, fixture.server.attempts.size)
+        }
+
+    /** A retained message still owns its stored document even when the send has no successful file yet. */
+    @Test
+    fun resumeSendsAllFailedStoredDocumentsOnceAfterSwitchingBack() =
+        withRaceServer { fixture ->
+            val files =
+                fixture.filesOnDisk(2).map { (uri, file) ->
+                    uri to file.copy(nativeDraftAttachmentId = file.fileName).rememberingNativeDraftBody()
+                }
+            val server = fixture.server
+            server.rejects += setOf("note-1.txt", "note-2.txt")
+            fixture.send(files, caption = CAPTION)
+            awaitUntil("both files failed") { fixture.operation?.failedChunks?.size == 2 }
+            val state = fixture.state
+            state.switchMediaSessionForTest("other-account")
+            state.switchMediaSessionForTest(fixture.account)
+            awaitUntil("the send paused") { fixture.operation?.paused == true }
+            val paused = requireNotNull(fixture.operation)
+            assertEquals(0, paused.published)
+            assertTrue(paused.items.all { it.storedDraft != null })
+            assertTrue(paused.chunks.any { it.clientToken != null })
+            server.rejects.clear()
+            val reopened = server.openController(state)
+            try {
+                reopened.retryMembers()
+                val sender = ConversationMediaSender(state, reopened, state.appContext, fileBackedLimits = { null }) {}
+                sender.resumeCollection(paused.id) { CollectionTokenStatus.NOT_ACCEPTED }
+                awaitUntil("both documents published") { server.publishes.size == 2 }
+                assertEquals(listOf("note-1.txt", "note-2.txt"), server.uploads.sorted())
+                assertEquals(listOf(CAPTION), server.publishes.filterNotNull())
+                assertEquals(1, server.mostInFlight.get())
+            } finally {
+                reopened.onCleared()
+            }
         }
 
     /** A tap while Resume owns reconciliation cannot invalidate its snapshot and strand the paused operation. */
