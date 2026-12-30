@@ -38,16 +38,23 @@ internal fun ConversationDictationController.armGenerationTimeout(
  * Ends an attempt whose time is up. Only a recording that still runs may ask the provider again.
  *
  * A failure the provider already reported stays the reason, and the lookup for its cause may still refine it within
- * its own limit. Only a provider that has reported nothing timed out.
+ * its own limit. A provider that has reported nothing timed out, and so did one that found no words before it had
+ * all the audio.
  */
 internal fun ConversationDictationController.expireRecognition(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
     val generationId = generation.activeId
+    val session = generation.session
     val reported =
-        generation.session?.takeReportedFailure { failure ->
-            val reason = resolvedFailure(failure)
+        session?.takeReportedFailure { failure ->
+            val reason =
+                if (failure.isEmptyRecognition && awaitsMoreAudio(session)) {
+                    ConversationDictationFailure.TimedOut
+                } else {
+                    resolvedFailure(failure)
+                }
             if (generationId != null && owns(sessionId, generationId)) {
                 recoverRecordingOrFail(sessionId, target, reason, stopProvider = true)
             }
@@ -56,6 +63,10 @@ internal fun ConversationDictationController.expireRecognition(
         recoverRecordingOrFail(sessionId, target, ConversationDictationFailure.TimedOut, stopProvider = true)
     }
 }
+
+/** Whether White Noise still records, or has not yet handed over all the audio of this request. */
+private fun ConversationDictationController.awaitsMoreAudio(session: ConversationDictationRecognitionSession): Boolean =
+    session.usesCallerAudioCapture() && (!finishRequested || !session.callerAudioFullyFed())
 
 /** Arms the logical-session safety bound independently of provider generation churn. */
 internal fun ConversationDictationController.armSessionTimeout(

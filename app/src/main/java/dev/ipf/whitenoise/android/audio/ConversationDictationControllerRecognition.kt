@@ -315,18 +315,20 @@ private fun ConversationDictationController.reportCallerAudioFailure(
         failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
         return
     }
-    if (failure == ConversationDictationCallerAudioFailure.PipeStalled && !finishRequested) {
-        expireRecognition(sessionId, target)
-        return
-    }
+
+    fun reportOwnFailure() =
+        if (failure == ConversationDictationCallerAudioFailure.PipeStalled && !finishRequested) {
+            expireRecognition(sessionId, target)
+        } else {
+            report(failure.recognitionFailure, false)
+        }
     val causeTaken =
         failure.pipeOnly &&
             generation.session?.takeReportedFailure { cause ->
                 // An empty result names no cause, and the audio behind it was not heard completely.
-                val named = !cause.isEmptyRecognition
-                report(if (named) cause else failure.recognitionFailure, named)
+                if (cause.isEmptyRecognition) reportOwnFailure() else report(cause, true)
             } == true
-    if (!causeTaken) report(failure.recognitionFailure, false)
+    if (!causeTaken) reportOwnFailure()
 }
 
 /** Lets Android finish unbinding before any logical session creates a replacement recognizer. */
