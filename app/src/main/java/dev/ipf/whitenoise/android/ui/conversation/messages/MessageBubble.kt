@@ -81,6 +81,7 @@ import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bubbleColorArgb
+import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
@@ -1598,26 +1599,18 @@ internal fun MessageBubble(
                     }
                 }
 
-                /**
-                 * The sender-name label (group chats only). Rendered above the
-                 * shared media card when media is present, or as the first child
-                 * of the text-only bubble otherwise.
-                 */
-                val senderNameLabel: @Composable (insideBubble: Boolean) -> Unit = { insideBubble ->
-                    if (showSenderName) {
-                        MessageSenderNameHeader(
-                            displayName = appState.displayName(record.sender),
-                            senderAccountIdHex = record.sender,
-                            insideBubble = insideBubble,
-                            bubbleContentColor = bubbleContentColor,
-                            rowMerged = rowMerged,
-                            clickableEnabled = !textSelectionMode,
-                            onClick = { appState.openSenderProfile(controller, record.sender) },
-                            onLongClick = { if (!deleted) onChildLongPress() },
-                            leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
-                        )
-                    }
-                }
+                val senderNameLabel =
+                    messageBubbleSenderLabel(
+                        appState = appState,
+                        controller = controller,
+                        sender = record.sender,
+                        bubbleContentColor = bubbleContentColor,
+                        mine = mine,
+                        rowMerged = rowMerged,
+                        showSenderName = showSenderName,
+                        clickableEnabled = !textSelectionMode,
+                        onLongClick = { if (!deleted) onChildLongPress() },
+                    )
 
                 /**
                  * The reply quote card. Self-contained (own translucent Surface),
@@ -1708,6 +1701,9 @@ internal fun MessageBubble(
                     }
                 val visiblePoll =
                     item.poll.takeIf { isPollRecord && !deleted && !persistedFailure }
+                val rendersTextBubble = visiblePoll == null && !stickerAlone && loneEmoji == null && !hasMedia
+                val showSenderAboveTextBubble =
+                    rendersTextBubble && showSenderName && !mine && controller.hidesTranscriptSenderAvatars(appState)
                 // A deleted, failed or expired poll takes its open votes sheet down, as the row used to.
                 if (isPollRecord) {
                     val pollVotesHost = LocalPollVotesHost.current
@@ -1945,6 +1941,7 @@ internal fun MessageBubble(
                         }
                     }
                 } else {
+                    if (showSenderAboveTextBubble) SenderHeaderAboveTextBubble(senderNameLabel)
                     MessageBubbleFrame(
                         // Swipe-to-reply and long-press live on the parent Row
                         // (see #204) so the whole message row is the hitbox, and
@@ -1973,13 +1970,9 @@ internal fun MessageBubble(
                         // bubbles keep the wrap-content path untouched, so only
                         // reply-bubble measurement changes.
                         contentModifier =
-                            if (replyPreview != null) {
-                                Modifier.boundedIntrinsicWidth(IntrinsicSize.Max)
-                            } else {
-                                Modifier
-                            },
+                            if (replyPreview != null) Modifier.boundedIntrinsicWidth(IntrinsicSize.Max) else Modifier,
                     ) {
-                        senderNameLabel(true)
+                        if (!showSenderAboveTextBubble) senderNameLabel(true)
                         replyPreviewCard(true)
                         BubbleBodyFooterAndRetry(
                             item = item,
@@ -2084,7 +2077,7 @@ internal fun MessageBubble(
                             bubbleContentColor = bubbleContentColor,
                             replyQuoteColors = replyQuoteColors,
                             customBubbleColorActive = customBubbleColorActive,
-                            showSenderName = showSenderName,
+                            showSenderName = showSenderName && !showSenderAboveTextBubble,
                             mentionedSelf = mentionedSelf,
                             mentionedYouLabel = mentionedYouLabel,
                             replyPreview = replyPreview,

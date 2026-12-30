@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.sandbox.PdfPagePolicy
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -31,12 +32,30 @@ internal fun sweepOrphanedDocumentReaderFiles(cacheDir: File) {
         ?.forEach { orphan -> runCatching { orphan.deleteRecursively() } }
 }
 
+/** The PDF is on this device, but its private copy could not be made, for example because storage is full. */
+internal class PdfCopyException(
+    cause: Throwable,
+) : IOException(cause)
+
+/** Lends the PDF to [use]. [onArrived] runs once the PDF is on this device, even if its private copy then fails. */
+internal suspend fun openPdfFile(
+    withPdfFile: suspend (suspend (File) -> Unit) -> Unit,
+    onArrived: () -> Unit,
+    use: suspend (File) -> Unit,
+): Result<Unit> =
+    runCatchingCancellable {
+        withPdfFile { file ->
+            onArrived()
+            use(file)
+        }
+    }.onFailure { if (it is PdfCopyException) onArrived() }
+
 /**
  * Copies the source from [openSource] into a private file that no FileProvider path exposes, closes the source, lends
  * the copy to [use] and deletes it afterwards, so an open reader holds one plaintext copy rather than two. The declared
  * size is checked before any file exists and the streamed size while copying, so a source that misreports its size
- * cannot write past the renderer's input limit. The coroutine owns even partial writes, including cancellation at the
- * dispatcher return boundary.
+ * cannot write past the renderer's input limit. A copy that fails throws [PdfCopyException]. The coroutine owns even
+ * partial writes, including cancellation at the dispatcher return boundary.
  */
 internal suspend fun withPrivatePdfFile(
     cacheDir: File,
@@ -47,24 +66,32 @@ internal suspend fun withPrivatePdfFile(
         openSource().use { source ->
             source.requirePreview("application/pdf")
             require(source.size in 1..PdfPagePolicy.MAX_INPUT)
-            val directory = documentReaderDirectory(cacheDir)
-            check(directory.isDirectory || directory.mkdirs())
-            val copy = File.createTempFile("reader-", ".pdf", directory)
-            var written = false
-            try {
-                ensureActive()
-                BoundedPdfOutput(copy.outputStream(), this).use { source.copyTo(it) }
-                written = true
-                copy
-            } finally {
-                if (!written) copy.delete()
-            }
+            runCatchingCancellable { copyForReader(source, cacheDir) }.getOrElse { throw PdfCopyException(it) }
         }
     try {
         ensureActive()
         use(file)
     } finally {
         file.delete()
+    }
+}
+
+/** Writes [source] into a new private file, deleting a partial one. */
+private fun CoroutineScope.copyForReader(
+    source: AttachmentPlaintext,
+    cacheDir: File,
+): File {
+    val directory = documentReaderDirectory(cacheDir)
+    check(directory.isDirectory || directory.mkdirs())
+    val copy = File.createTempFile("reader-", ".pdf", directory)
+    var written = false
+    try {
+        ensureActive()
+        BoundedPdfOutput(copy.outputStream(), this).use { source.copyTo(it) }
+        written = true
+        return copy
+    } finally {
+        if (!written) copy.delete()
     }
 }
 

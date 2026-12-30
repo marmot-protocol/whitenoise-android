@@ -243,6 +243,7 @@ class ViewerSaveAfterCloseCoverageTest {
                 source = MESSAGE_ID,
                 actions = readerActions(reference),
                 loadBytes = { PAYLOAD },
+                retryLoad = { reload -> reload() },
                 withPdfFile = {},
                 onOpenExternal = null,
                 onDismiss = { shown = false },
@@ -260,6 +261,7 @@ class ViewerSaveAfterCloseCoverageTest {
                 appState = appState,
                 speechContext = null,
                 loadBytes = { PAYLOAD },
+                retryLoad = { reload -> reload() },
                 onOpenExternal = null,
                 onDismiss = { shown = false },
             )

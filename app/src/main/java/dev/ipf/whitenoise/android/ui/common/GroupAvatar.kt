@@ -35,6 +35,8 @@ import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.retainedAvatarBytesReader
+import dev.ipf.whitenoise.android.ui.chats.OpenedConversationPeerInput
+import dev.ipf.whitenoise.android.ui.chats.withOpenedConversationPeerPicture
 
 /**
  * All group surfaces consume the selected MDK asset; legacy acquisition is only a compatibility path.
@@ -340,14 +342,18 @@ internal fun rememberConversationGroupAvatar(
             profileOwner = peer,
             allowRemoteFetch = !controller.headerRemoteAvatarFetchBlocked(peer),
         )
-    return presentation.copy(
-        profileOwner = peer?.takeIf { presentation.pictureUrl != null && !presentation.legacyPublicUrl },
-        readOriginalBytes =
-            (originalBytes ?: presentation.readOriginalBytes).takeUnless {
-                dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                    .isPrivate(presentation.pictureUrl)
-            },
-    )
+    return presentation
+        .withOpenedConversationPeerPicture(
+            appState,
+            OpenedConversationPeerInput(controller, asset, selected, peer, privatePicture != null),
+        ).copy(
+            profileOwner = peer?.takeIf { presentation.pictureUrl != null && !presentation.legacyPublicUrl },
+            readOriginalBytes =
+                (originalBytes ?: presentation.readOriginalBytes).takeUnless {
+                    dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+                        .isPrivate(presentation.pictureUrl)
+                },
+        )
 }
 
 /** Reads current MDK selection without initiating any acquisition or borrowing another account's row. */

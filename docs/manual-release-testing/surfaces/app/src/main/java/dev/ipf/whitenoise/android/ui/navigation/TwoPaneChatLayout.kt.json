@@ -33,7 +33,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/TwoPaneChatLayout.kt",
         "anchor": "fun ChatPaneBackScope(",
         "test_ids": [
-          "AXY-028"
+          "AXY-028",
+          "NAV-019"
         ]
       },
       {

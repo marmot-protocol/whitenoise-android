@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "SenderHeaderAboveTextBubble",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderNameHeader.kt",
+        "anchor": "fun SenderHeaderAboveTextBubble(",
+        "test_ids": [
+          "SET-100"
+        ]
+      },
+      {
         "surface": "MessageSenderNameHeader",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderNameHeader.kt",
         "anchor": "fun MessageSenderNameHeader(",
