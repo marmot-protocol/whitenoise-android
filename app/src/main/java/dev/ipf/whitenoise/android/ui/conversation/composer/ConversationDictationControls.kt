@@ -43,14 +43,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.ConversationDictationCommandOwner
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.canContinueDictation
+import dev.ipf.whitenoise.android.audio.commandOwner
 import dev.ipf.whitenoise.android.audio.continueDictation
+import dev.ipf.whitenoise.android.audio.controlledFollowUp
 import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
+import dev.ipf.whitenoise.android.audio.runShownCommand
 import dev.ipf.whitenoise.android.audio.sendOffered
 import dev.ipf.whitenoise.android.audio.supportsFollowUpCapture
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
@@ -90,6 +94,8 @@ internal data class DictationControlFacts(
     val sendOffered: Boolean = true,
     /** The chat these words were spoken for is gone, so they can only be read, copied or discarded. */
     val chatGone: Boolean = false,
+    /** The dictation these commands were painted for, null when nothing checks a tap against it. */
+    val owner: ConversationDictationCommandOwner? = null,
 ) {
     val reservesLeadingSlot: Boolean get() = captureInProgress || continueAvailable || keepsLeadingSlot
 }
@@ -99,7 +105,7 @@ internal val ConversationDictationController.controlFacts: DictationControlFacts
         DictationControlFacts(
             captureInProgress = captureInProgress,
             // Cancel, Paste and Send belong to a follow-up while one exists, whatever the previous send is doing.
-            deliveryInProgress = deliveryInProgress && followUp.pending == null,
+            deliveryInProgress = deliveryInProgress && controlledFollowUp == null,
             completionActionsEnabled = completionActionsEnabled,
             processingDeliveryMode = processingDeliveryMode,
             recoveryHandedToComposer = recoveryHandedToComposer,
@@ -108,6 +114,7 @@ internal val ConversationDictationController.controlFacts: DictationControlFacts
             keepsLeadingSlot = supportsFollowUpCapture,
             sendOffered = sendOffered,
             chatGone = draftTargetRemoved,
+            owner = commandOwner,
         )
 
 /** Floating app-root control used while the immutable dictation origin is not visible. */
@@ -257,7 +264,7 @@ private fun ConversationDictationActiveActions(
 ) {
     ConversationDictationLeadingActions(controller, facts)
     SlotIconButton(
-        onClick = settleControlMorph(controller::cancel),
+        onClick = settleControlMorph { controller.runShownCommand(facts.owner, controller::cancel) },
         enabled = !facts.deliveryInProgress,
         modifier =
             Modifier
@@ -287,7 +294,7 @@ private fun ConversationDictationSendAction(
     val sendExplanation = composerExplanation(R.string.send, R.string.explanation_conversation_dictation_send)
     if (facts.processingDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish) {
         SlotIconButton(
-            onClick = settleControlMorph(controller::send),
+            onClick = settleControlMorph { controller.runShownCommand(facts.owner, controller::send) },
             enabled = facts.completionActionsEnabled,
             modifier =
                 Modifier
@@ -311,7 +318,7 @@ private fun ConversationDictationSendAction(
         // The same disc the composer sends with: sending a dictation is sending a message, and the
         // two should not look like different actions.
         ComposerActionDisc(
-            onClick = settleControlMorph(controller::send),
+            onClick = settleControlMorph { controller.runShownCommand(facts.owner, controller::send) },
             containerColor = actionColors.container,
             contentColor = actionColors.content,
             description = sendLabel,
@@ -333,7 +340,7 @@ private fun ConversationDictationPasteAction(
     val pasteLabel = stringResource(R.string.paste_dictation_transcript)
     val pasting = facts.processingDeliveryMode == ConversationDictationDeliveryMode.PasteIntoDraft
     SlotIconButton(
-        onClick = settleControlMorph(controller::paste),
+        onClick = settleControlMorph { controller.runShownCommand(facts.owner, controller::paste) },
         enabled = facts.completionActionsEnabled,
         modifier =
             Modifier
@@ -376,7 +383,7 @@ private fun ConversationDictationPrimaryAction(
             if (facts.chatGone) {
                 ConversationDictationUnsavedTextAction(state.retainedTranscript.orEmpty())
             } else if (state.reason != ConversationDictationFailure.DeliveryUnknown) {
-                ConversationDictationFailureAction(state, controller)
+                ConversationDictationFailureAction(state, controller, facts.owner)
             }
         else ->
             Box(Modifier.size(ComposerShortcutTarget), contentAlignment = Alignment.Center) {
@@ -401,10 +408,11 @@ private fun ConversationDictationDismissAction(
     controller: ConversationDictationController,
     facts: DictationControlFacts,
 ) {
-    val onClick =
+    val onClick: () -> Unit =
         when (state) {
-            is ConversationDictationState.Failed -> controller::dismissFailure
-            else -> controller::cancel
+            is ConversationDictationState.Failed ->
+                ({ controller.runShownCommand(facts.owner, controller::dismissFailure) })
+            else -> ({ controller.runShownCommand(facts.owner, controller::cancel) })
         }
     val label =
         when (state) {
@@ -479,6 +487,8 @@ private fun ConversationDictationLeadingActions(
             previousPending = facts.previousPending,
             resize = !facts.keepsLeadingSlot,
         )
-        ConversationDictationContinueSlot(facts.continueAvailable) { controller.continueDictation() }
+        ConversationDictationContinueSlot(facts.continueAvailable) {
+            controller.runShownCommand(facts.owner) { controller.continueDictation() }
+        }
     }
 }
