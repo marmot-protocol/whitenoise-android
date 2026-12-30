@@ -504,7 +504,12 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
     ) { messageId ->
         appState.dictation
             .initializedController()
-            ?.endMessageEditDictation(boundAccountRef, group.groupIdHex, messageId)
+            ?.endMessageEditDictation(
+                boundAccountRef,
+                group.groupIdHex,
+                messageId,
+                messageDeleted = editedMessageDeleted(messageId),
+            )
     }
 
 /**
@@ -517,7 +522,13 @@ private fun ConversationController.editedMessageDeleted(id: String) = lostReplyT
 internal fun ConversationController.leaveMessageEdit() {
     val controller = appState.dictation.initializedController()
     editingMessageId?.let {
-        controller?.endMessageEditDictation(boundAccountRef, group.groupIdHex, it, endedByUser = false)
+        controller?.endMessageEditDictation(
+            boundAccountRef,
+            group.groupIdHex,
+            it,
+            endedByUser = false,
+            messageDeleted = editedMessageDeleted(it),
+        )
     }
     cancelMessageEdit()
 }

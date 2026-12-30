@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
  */
 internal fun ConversationDictationController.keepFinishedEditRecordings(
     endedByUser: Boolean,
+    messageDeleted: Boolean,
     ended: (ConversationDictationTarget) -> Boolean,
 ) {
     val newestBefore = followUp.pending
@@ -28,7 +29,7 @@ internal fun ConversationDictationController.keepFinishedEditRecordings(
         sealFollowUp(ConversationDictationDeliveryMode.PasteIntoDraft)
     }
     parkedRecoveries.replaceAll { parked ->
-        if (ended(parked.failure.target)) withoutEdit(parked) else parked
+        if (ended(parked.failure.target)) withoutEdit(parked, messageDeleted) else parked
     }
 }
 
@@ -36,10 +37,13 @@ internal fun ConversationDictationController.keepFinishedEditRecordings(
  * Points a set-aside recording at the chat's draft. The words recognized so far were saved in the edit and went with
  * it, unless its message was deleted. Then the draft takes them at once, because Discard may come instead of Retry.
  */
-private fun ConversationDictationController.withoutEdit(parked: ParkedRecovery): ParkedRecovery {
+private fun ConversationDictationController.withoutEdit(
+    parked: ParkedRecovery,
+    messageDeleted: Boolean,
+): ParkedRecovery {
     val edit = parked.failure.target
     val draft = draftOf(edit)
-    val words = parked.failure.retainedTranscript?.takeIf { it.isNotBlank() && editedMessageDeleted(edit) }
+    val words = parked.failure.retainedTranscript?.takeIf { it.isNotBlank() && messageDeleted }
     val kept = parked.failure.copy(target = draft, retainedTranscript = words)
     if (words == null) return parked.copy(failure = kept)
     val saved = parked.draft.recover(kept.sessionId, draft, words)
@@ -48,7 +52,10 @@ private fun ConversationDictationController.withoutEdit(parked: ParkedRecovery):
 }
 
 /** Ends the current dictation of an edit that is gone and keeps its audio and unsaved words for the chat's draft. */
-internal fun ConversationDictationController.keepEndedEditSpeech(edit: ConversationDictationTarget) {
+internal fun ConversationDictationController.keepEndedEditSpeech(
+    edit: ConversationDictationTarget,
+    messageDeleted: Boolean,
+) {
     val sessionId = state.sessionId ?: return
     val words =
         (state as? ConversationDictationState.Failed)
@@ -57,7 +64,7 @@ internal fun ConversationDictationController.keepEndedEditSpeech(edit: Conversat
             .ifBlank { accumulatedTranscript.trim().ifBlank { completion.transcript.trim() } }
     // Words that already stood in the edit were saved or dropped with it, unless its message was deleted and the edit
     // can do neither. Retry still writes the whole recording.
-    val settled = !editedMessageDeleted(edit) && completion.draftRecovery.hasSavedTranscript(sessionId, edit, words)
+    val settled = !messageDeleted && completion.draftRecovery.hasSavedTranscript(sessionId, edit, words)
     val unsaved = if (settled) "" else words
     val failure = retainedAudioFailure ?: ConversationDictationFailure.Unknown
     completion.intent.reset()

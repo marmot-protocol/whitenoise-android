@@ -86,20 +86,22 @@ internal fun ConversationDictationController.editedMessageDeleted(target: Conver
  */
 internal fun ConversationDictationController.leaveDeletedEdit(target: ConversationDictationTarget): Boolean {
     val messageId = target.editingMessageId?.takeIf { editedMessageDeleted(target) } ?: return false
-    endMessageEditDictation(target.accountRef, target.groupIdHex, messageId, endedByUser = false)
+    endMessageEditDictation(target.accountRef, target.groupIdHex, messageId, endedByUser = false, messageDeleted = true)
     return true
 }
 
 /**
  * Cancelling, saving or leaving an edit drops its text. Speech that the person had already finished, or that they never
  * chose to drop because the conversation was closed under them, waits for Retry into the chat's draft. Only a recording
- * that still runs while they end the edit themselves goes with it.
+ * that still runs while they end the edit themselves goes with it. The caller says whether [messageDeleted], because
+ * the chat that knows can already be detached.
  */
 internal fun ConversationDictationController.endMessageEditDictation(
     accountRef: String?,
     groupIdHex: String,
     messageId: String,
     endedByUser: Boolean = true,
+    messageDeleted: Boolean = false,
 ) {
     if (accountRef == null) return
 
@@ -109,9 +111,9 @@ internal fun ConversationDictationController.endMessageEditDictation(
         return sameEdit && matchesConversation(accountRef, groupIdHex)
     }
 
-    keepFinishedEditRecordings(endedByUser) { it.ended() }
+    keepFinishedEditRecordings(endedByUser, messageDeleted) { it.ended() }
     discardFollowUps("edit_ended") { it.target.ended() }
     val target = state.target?.takeIf { it.ended() } ?: return
     val finished = finishRequested || state is ConversationDictationState.Failed
-    if (finished || !endedByUser) keepEndedEditSpeech(target) else cancelSession()
+    if (finished || !endedByUser) keepEndedEditSpeech(target, messageDeleted) else cancelSession()
 }

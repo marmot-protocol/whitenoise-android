@@ -30,7 +30,7 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
     private lateinit var fixture: Fixture
     private val edits: ConversationUnsavedEdits =
         ConversationUnsavedEdits(isMessageDeleted = { deleted && it == MESSAGE }) {
-            fixture.controller.endMessageEditDictation(ACCOUNT, GROUP, it)
+            fixture.controller.endMessageEditDictation(ACCOUNT, GROUP, it, messageDeleted = deleted)
         }
     private val composer = ComposerTextState(DRAFT, unsavedEdits = edits)
 
@@ -234,6 +234,34 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
         }
     }
 
+    /** The app lets go of the chat before it closes the edit. The words must not depend on asking the chat again. */
+    @Test
+    fun wordsReachTheDraftWhenTheChatWithTheDeletedEditCloses() {
+        for (setAside in listOf(true, false)) {
+            val name = "set aside: $setAside"
+            deleted = false
+            mounted = true
+            val conversation = openConversation(timelineRecord(messageId = MESSAGE, timelineAt = 1uL))
+            startListening(conversation.unsavedEdits, conversation.group.groupIdHex)
+            conversation.appState.dictation.useController(fixture.controller)
+            fixture.platform.allowAudioParking = true
+            fixture.platform.pendingCallerAudio = true
+            fixture.controller.paste()
+            fixture.platform.listener.onResult("first words")
+            fixture.scheduler.advanceBy(500L)
+            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
+            if (setAside) assertTrue(fixture.controller.settleCurrentFailure())
+            conversation.apply(TimelineMessageChangeFfi.Remove(MESSAGE, TimelineRemoveReasonFfi.PRUNED))
+
+            mounted = false
+            conversation.onCleared()
+
+            val draft = fixture.drafts.getValue(ACCOUNT to conversation.group.groupIdHex).text
+            assertEquals(name, "Unsent draft first words", draft)
+            assertEquals(name, 0, fixture.platform.discardedCallerAudio)
+        }
+    }
+
     private fun draftText() = fixture.drafts.getValue(ACCOUNT to GROUP).text
 
     /** The chat knows a deletion from its own tombstone, from a deleted row and from a removed row. */
@@ -273,11 +301,21 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
     /** Opens the edit and starts listening for it. */
     private fun dictateIntoEdit() {
         deleted = false
-        fixture = fixture(DRAFT, mountedEdits = { edits.takeIf { mounted } }, appLocked = { locked })
         edits.messageId = MESSAGE
+        startListening(edits, GROUP, composer)
+    }
+
+    /** Starts listening for the edit that [open] holds in the chat [group]. */
+    private fun startListening(
+        open: ConversationUnsavedEdits,
+        group: String,
+        composer: ComposerTextState = ComposerTextState(DRAFT, unsavedEdits = open),
+    ) {
+        fixture = fixture(DRAFT, mountedEdits = { open.takeIf { mounted } }, appLocked = { locked })
+        fixture.drafts[ACCOUNT to group] = DRAFT
         composer.beginEdit(MESSAGE, "Hello world")
         val value = composer.valueState.value
-        assertTrue(fixture.controller.requestStart(ACCOUNT, GROUP, value, editingMessageId = MESSAGE))
+        assertTrue(fixture.controller.requestStart(ACCOUNT, group, value, editingMessageId = MESSAGE))
         fixture.platform.listener.onReady()
     }
 

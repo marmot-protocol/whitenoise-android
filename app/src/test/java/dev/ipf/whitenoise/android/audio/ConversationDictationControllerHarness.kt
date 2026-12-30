@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.AppConversationDictation
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertTrue
@@ -39,6 +41,14 @@ open class ConversationDictationControllerHarness {
                 fixture.controller.hasParkedComposerAudio(ACCOUNT, GROUP),
         )
         assertTrue(fixture.platform.pendingCallerAudio || fixture.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
+    }
+
+    /** Stands in for the dictation controller the app would build on first use. */
+    internal fun AppConversationDictation.useController(controller: ConversationDictationController) {
+        val field = AppConversationDictation::class.java.getDeclaredField("initialized\$delegate")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (field.get(this) as MutableState<ConversationDictationController?>).value = controller
     }
 
     /** Builds a deterministic controller harness with injectable ownership, validation, and delivery seams. */
