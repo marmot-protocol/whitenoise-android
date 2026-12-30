@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import org.junit.Assert.assertEquals
@@ -34,8 +35,8 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
     }
 
     /**
-     * A Stop sent before a restart is found again for such a turn. It keeps the wait it had left, a second press
-     * meanwhile sends nothing, and once the wait is over the turn can be stopped again.
+     * A Stop sent before a restart is found again for such a turn. It keeps the wait it had left, and a second
+     * press meanwhile sends nothing.
      */
     @Test
     fun anEarlierStopOfATurnOnThePageIsRestored() {
@@ -58,6 +59,82 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         settle()
         assertStopped()
         assertEquals(AgentRequestStatus.AwaitingAgent, progress.status(codexTurn.messageIdHex))
+    }
+
+    /**
+     * Codex's turn ended and was read, and then its reads fail. A turn it starts now reaches only the page, and is the
+     * one to stop.
+     */
+    @Test
+    fun aTurnThatStartsWhileReadsFailCanBeStopped() {
+        native.records = native.records.map { if (it == codexTurn) it.finished() else it }
+        open()
+        composeRule.runOnIdle { activity.show(codex.sender) }
+        await {
+            activity.sessions
+                ?.read(codex.sender)
+                ?.turn
+                ?.rowId == codexTurn.messageIdHex
+        }
+        settle()
+        assertEquals(0, stops(codex))
+
+        native.failingSenders += codex.sender
+        val next = codex.turn("x3", "x", 9)
+        composeRule.runOnIdle { putOnPage(next) }
+        await { stops(codex) == 1 }
+        assertEquals(
+            codexTurn.messageIdHex,
+            activity.sessions
+                ?.read(codex.sender)
+                ?.turn
+                ?.rowId,
+        )
+        native.failingSenders -= codex.sender
+        detailsStop(codex).assertIsEnabled().performClick()
+        assertStopped(next)
+    }
+
+    /**
+     * Codex's reads fail. Its loaded turn ended in an earlier epoch with a later clock, and the turn it works on now is
+     * on the page alone.
+     */
+    @Test
+    fun aTurnAfterTheClockWentBackCanBeStoppedWhileReadsFail() {
+        val ended = codex.turn("x1", "x", 20).copy(sourceEpoch = 1uL).finished()
+        val next = codex.turn("x3", "x", 9).copy(sourceEpoch = 2uL)
+        native.records = native.records.map { if (it == codexTurn) ended else it }
+        openWhileCodexIsUnreadable(loaded = native.records)
+        assertEquals(0, stops(codex))
+
+        composeRule.runOnIdle { putOnPage(next) }
+        await { stops(codex) == 1 }
+        native.failingSenders -= codex.sender
+        detailsStop(codex).assertIsEnabled().performClick()
+        assertStopped(next)
+    }
+
+    /** Two turns of one moment, with only the later one loaded and the ended one on the page: Stop is the later's. */
+    @Test
+    fun ofTwoTurnsAtOneMomentTheLaterCanBeStoppedWhileReadsFail() {
+        val next = codex.turn("x3", "x", 4)
+        native.records = native.records.map { if (it == codexTurn) it.finished() else it } + next
+        openWhileCodexIsUnreadable(loaded = native.records.filterNot { it.messageIdHex == codexTurn.messageIdHex })
+        await { stops(codex) == 1 }
+        settle()
+        native.failingSenders -= codex.sender
+        detailsStop(codex).assertIsEnabled().performClick()
+        assertStopped(next)
+    }
+
+    /** Opens Codex's page with [loaded] as the chat's loaded messages, while none of Codex's reads work. */
+    private fun openWhileCodexIsUnreadable(loaded: List<TimelineMessageRecordFfi>) {
+        native.failingSenders += codex.sender
+        open()
+        composeRule.runOnIdle { load(loaded) }
+        await { activity.sessions?.read(claude.sender) != null }
+        composeRule.runOnIdle { activity.show(codex.sender) }
+        settle()
     }
 
     /** Opens Codex's page while only the activity page holds its turn. */

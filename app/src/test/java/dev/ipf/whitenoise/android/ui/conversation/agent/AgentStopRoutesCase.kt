@@ -42,7 +42,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -67,6 +67,9 @@ abstract class AgentStopRoutesCase {
         FakeAgentTimeline().apply {
             records = listOf(claude.session("c", 1), codex.session("x", 2), claudeTurn, codexTurn)
         }
+
+    /** Asks the open activity page to show the history as it is now. */
+    private val pageUpdates = Channel<Unit>(Channel.UNLIMITED)
 
     /** The tags of every request that left the chat. */
     internal val published = CopyOnWriteArrayList<List<List<String>>>()
@@ -131,6 +134,12 @@ abstract class AgentStopRoutesCase {
         native.records = rows
         load(rows)
         if (::activity.isInitialized) activity.sessions?.refresh()
+    }
+
+    /** Puts [row] in the history and on the open activity page, but not among the chat's loaded messages. */
+    internal fun putOnPage(row: TimelineMessageRecordFfi) {
+        native.put(row)
+        pageUpdates.trySend(Unit)
     }
 
     /** Makes [rows] the chat's loaded messages alone. The others stay in its history and on the activity page. */
@@ -251,7 +260,7 @@ abstract class AgentStopRoutesCase {
                 accountRef: String,
                 groupIdHex: String?,
                 limit: UInt?,
-            ): TimelineMessagesSubscription = ActivityPage.create(native)
+            ): TimelineMessagesSubscription = ActivityPage.create(native, pageUpdates)
 
             override suspend fun sendCustomEventWithClientToken(
                 accountRef: String,
@@ -267,26 +276,38 @@ abstract class AgentStopRoutesCase {
         }
     }
 
-    /** The activity page MDK opens: the history as it was, with no later change. */
+    /** The activity page MDK opens: the history as it was, and as it is at each of the updates asked for. */
     private class ActivityPage private constructor() : TimelineMessagesSubscription(NoPointer) {
+        private lateinit var timeline: FakeAgentTimeline
+        private lateinit var updates: Channel<Unit>
         private lateinit var page: TimelinePageFfi
 
         override fun snapshot(): TimelinePageFfi = page
 
-        override suspend fun next(): TimelinePageFfi? = awaitCancellation()
+        override suspend fun next(): TimelinePageFfi? {
+            updates.receive()
+            return timeline.page()
+        }
 
         override fun close() = Unit
 
         companion object {
             /** Allocates the handle without its native constructor. */
-            fun create(timeline: FakeAgentTimeline): ActivityPage {
+            fun create(
+                timeline: FakeAgentTimeline,
+                updates: Channel<Unit>,
+            ): ActivityPage {
                 val unsafeClass = Class.forName("sun.misc.Unsafe")
                 val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
                 val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
                 return (allocate.invoke(unsafe, ActivityPage::class.java) as ActivityPage).apply {
-                    page = TimelinePageFfi(timeline.records, hasMoreBefore = false, hasMoreAfter = false)
+                    this.timeline = timeline
+                    this.updates = updates
+                    page = timeline.page()
                 }
             }
+
+            private fun FakeAgentTimeline.page() = TimelinePageFfi(records, hasMoreBefore = false, hasMoreAfter = false)
         }
     }
 

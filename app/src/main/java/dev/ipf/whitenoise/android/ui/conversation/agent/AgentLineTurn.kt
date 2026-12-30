@@ -41,7 +41,7 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
  * Follows the [tapped] turn, or gives null without one. The row can be outside the loaded timeline, and an agent's
  * latest read names only one of its turns, so this turn is read from MDK whenever the agent's turns change. Until that
  * read, or when it fails, the turn counts as running if its latest known copy does; sending checks it once more. The
- * agent's other turns can be on the activity page alone, as [pageTurns].
+ * newest copy of this turn, like the agent's other turns, can be on the activity page alone, as [pageTurns].
  */
 @Composable
 internal fun rememberAgentLineTurn(
@@ -66,7 +66,8 @@ internal fun rememberAgentLineTurn(
             controller.readTurn(tapped)?.let { value = it }
         }
     }
-    val item = listOfNotNull(read.item, row?.item, tapped).maxBy { it.version }
+    val pageCopy = pageTurns.firstOrNull { it.rowId == tapped.rowId }
+    val item = listOfNotNull(read.item, row?.item, pageCopy, tapped).maxBy { it.version }
     val running = read.running && item.state.isOpen && row?.source?.usable != false
     val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
     val onPage = pageTurns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }

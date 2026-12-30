@@ -158,6 +158,24 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         assertStopped(older)
     }
 
+    /**
+     * The end of the tapped turn can reach the activity page alone, while its row is not loaded and the agent's reads
+     * fail. Its Stop goes, and the agent's other turn goes on.
+     */
+    @Test
+    fun aTurnThatEndsOnThePageAloneLosesItsStop() {
+        open()
+        tap(older)
+        composeRule.runOnIdle { load(native.records - older) }
+        settle()
+        assertEquals(1, stops(claude))
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle { putOnPage(claude.turn("c1", "c", at = 60, version = 2).finished()) }
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithText(status("Finished", older)).assertExists()
+        assertEquals(listOf(newer.messageIdHex), working.filter { it.agentPubkeyHex == claude.sender }.map { it.rowId })
+    }
+
     private fun tap(turn: TimelineMessageRecordFfi) {
         await { activity.sessions?.read(claude.sender) != null }
         composeRule.onNodeWithTag(turn.messageIdHex).performClick()

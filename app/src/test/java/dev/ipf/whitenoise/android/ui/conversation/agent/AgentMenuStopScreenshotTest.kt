@@ -205,9 +205,26 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
         assertRestrictionStays { entries = listOf(it, claude()) }
     }
 
+    /** The same with double font size, right to left, where the words need the most room. */
+    @Test fun aRestrictionStaysInSightWhileStoppingLargeRtl() {
+        var entries by mutableStateOf(listOf(codex()))
+        open({ entries }, onTarget = {}, fontScale = 2f, rtl = true)
+        assertRestrictionStays { entries = listOf(it) }
+    }
+
+    /** The same on an agent's page. */
+    @Test fun aRestrictionStaysInSightWhileStoppingOnAnAgentsPageLargeRtl() {
+        var entries by mutableStateOf(listOf(codex(), claude()))
+        open({ entries }, onTarget = {}, fontScale = 2f, rtl = true)
+        composeRule.onNodeWithTag(rowTag(CODEX)).performClick()
+        composeRule.waitForIdle()
+        assertRestrictionStays { entries = listOf(it, claude()) }
+    }
+
     /** Shows Codex restricted, then stopping, then unanswered: both words stay in sight and Stop stays in place. */
     private fun assertRestrictionStays(show: (AgentSelectorEntry) -> Unit) {
         val stop = checkNotNull(codex().stop)
+        val rule = context.getString(R.string.agent_prompt_nobody, "Codex")
         val before = onScreen(stopTag(CODEX))
         val statuses =
             listOf(
@@ -218,8 +235,8 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
         for ((actions, status) in statuses) {
             show(codex().copy(stop = actions, promptHolders = emptyList()))
             composeRule.waitForIdle()
-            val seen = seen("No one here can prompt")
-            assertTrue(seen, "No one" in seen)
+            val seen = seen(rule)
+            assertTrue(seen, rule in seen)
             if (status != null) assertTrue(seen, seen.startsWith(context.getString(status)))
             assertEquals(seen, before, onScreen(stopTag(CODEX)))
         }

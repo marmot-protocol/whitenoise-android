@@ -35,6 +35,10 @@ data class AgentItem(
     val harness: String = "",
     /** MDK's timeline position for this row. */
     val timelineAt: ULong = 0uL,
+    /** The group epoch this row came from, or null when MDK does not know it. */
+    val sourceEpoch: ULong? = null,
+    /** Whether this row came from a group message, rather than only from this device. */
+    val fromGroupMessage: Boolean = false,
 )
 
 /** An item's state, as MDK reports it. */

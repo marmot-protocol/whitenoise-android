@@ -46,6 +46,8 @@ internal object AgentItemReader {
         val tags: List<MessageTagFfi>,
         val firstEventMissing: Boolean,
         val timelineAt: ULong,
+        val sourceEpoch: ULong?,
+        val fromGroupMessage: Boolean,
     )
 
     /** Captures the fields needed to compare a retained row with a new presentation. */
@@ -63,6 +65,8 @@ internal object AgentItemReader {
             record.tags,
             projected.agentItemFirstEventMissing,
             projected.timelineAt,
+            projected.sourceEpoch,
+            fromGroupMessage = projected.sourceMessageIdHex != null,
         )
     }
 
@@ -104,6 +108,8 @@ internal object AgentItemReader {
             firstEventMissing = input.firstEventMissing,
             harness = AgentItemSanitizer.singleLine(item.harness, MAX_AGENT_SHORT_TEXT_LENGTH),
             timelineAt = input.timelineAt,
+            sourceEpoch = input.sourceEpoch,
+            fromGroupMessage = input.fromGroupMessage,
         )
     }
 

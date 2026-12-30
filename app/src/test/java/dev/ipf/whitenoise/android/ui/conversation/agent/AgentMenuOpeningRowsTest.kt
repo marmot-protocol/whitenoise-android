@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,6 +40,21 @@ class AgentMenuOpeningRowsTest : AgentStopRoutesCase() {
         toggleMenu()
         row(MODEL).assertExists()
         row(EFFORT).assertExists()
+    }
+
+    /** Before an agent's first session is there, its open turn already says on the button that it is working. */
+    @Test
+    fun theButtonSaysWorkingBeforeTheFirstSession() {
+        native.records = listOf(claudeTurn)
+        openOnly()
+        menuStop(claude.sender).assertExists()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionContains(", working.", substring = true)
+        update(listOf(claudeTurn.finished(), session("c", MODEL)))
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assert(!hasContentDescription(", working.", substring = true))
     }
 
     /** A setting the agent no longer offers keeps its row without a use, and another session's extra one waits. */

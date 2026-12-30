@@ -115,6 +115,9 @@ class AgentRunningBarTest {
         assertEquals(emptyList<String>(), waiting(listOf(session("s1", 1, nobody, 2uL), session("s2", 5, null))))
         // For sessions at the same time, MDK orders by row ID.
         assertEquals(emptyList<String>(), waiting(listOf(session("s2", 1, nobody), session("s1", 5, null))))
+        // A later epoch wins although its clock ran behind.
+        val before = session("s2", 1, nobody, 9uL).copy(sourceEpoch = 1uL)
+        assertEquals(listOf("a1"), waiting(listOf(before, session("s1", 1, null, 4uL).copy(sourceEpoch = 2uL))))
     }
 
     /** Review skips questions the card would refuse: secret ones and ones answered by message. */

@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.SubagentBarState
+import dev.ipf.whitenoise.android.core.agent.agentTimelineOrder
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -107,7 +108,7 @@ internal fun agentWaitingForViewer(
 ): List<AgentItem> =
     agentWaitingItems(items).filter { item ->
         val agentSessions = sessions.filter { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
-        val latestSessionId = agentSessions.maxWithOrNull(sessionTimelineOrder)?.itemId
+        val latestSessionId = agentSessions.maxWithOrNull(agentTimelineOrder)?.itemId
         val session = agentSessions.filter { it.itemId == latestSessionId }.maxByOrNull { it.version }
         val rights = (session?.body as? AgentItemBody.Session ?: return@filter false).rights
         when (val body = item.body) {
@@ -118,9 +119,6 @@ internal fun agentWaitingForViewer(
             else -> rights.allowsApprove(viewerPubkeyHex)
         }
     }
-
-private val sessionTimelineOrder =
-    compareBy<AgentItem> { it.timelineAt }.thenBy { it.rowId }
 
 /** The usable session items of [agents] among these timeline rows, which change when a session gets a new version. */
 private fun List<AgentTimelineRow>.loadedSessionItems(agents: List<String>): List<AgentItem> =
