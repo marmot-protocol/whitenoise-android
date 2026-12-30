@@ -55,6 +55,12 @@ internal fun ConversationDictationController.armMicrophoneSettingsRecovery(nativ
         }
 }
 
+/**
+ * Retries the failed request once Microphone access is back, while its recovery is armed and not expired.
+ *
+ * Returns true when it retried, or still waits for the app to be in front again, and false when there is nothing
+ * to retry now.
+ */
 internal fun ConversationDictationController.resumeMicrophoneSettingsRecovery(): Boolean {
     val pending = microphoneSettingsRecovery ?: return false
     return when {
