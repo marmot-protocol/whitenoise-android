@@ -174,18 +174,6 @@ private fun ConversationDictationController.startPromotedFollowUp(
     startRecognition(sessionId, target)
 }
 
-/**
- * Finishes a promoted recording whose recorder ended by itself, like one that ended while it still waited. The report
- * can come just after the promotion looked for it. Returns whether [sessionId] is such a recording.
- */
-internal fun ConversationDictationController.finishCutShortFollowUp(sessionId: Long): Boolean {
-    if (followUp.promotedRecordingSessionId != sessionId) return false
-    followUp.blockedSendSessionId = sessionId
-    conversationDictationDiagnostic("event=follow_up action=cut_short finishing=$finishRequested")
-    if (!finishRequested) stopWithDeliveryMode(ConversationDictationDeliveryMode.PasteIntoDraft, automatic = true)
-    return true
-}
-
 /** A Send queued behind a dictation that did not deliver keeps its text for review instead of sending. */
 internal fun ConversationDictationController.followUpSendBlocked(sessionId: Long): Boolean {
     if (followUp.blockedSendSessionId != sessionId) return false

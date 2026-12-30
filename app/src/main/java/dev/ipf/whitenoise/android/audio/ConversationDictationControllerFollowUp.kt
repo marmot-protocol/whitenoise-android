@@ -183,6 +183,18 @@ internal fun ConversationDictationController.sealFollowUp(requested: Conversatio
     }
 }
 
+/**
+ * Finishes a promoted recording whose recorder ended by itself, like one that ended while it still waited. The report
+ * can come just after the promotion looked for it. Returns whether [sessionId] is such a recording.
+ */
+internal fun ConversationDictationController.finishCutShortFollowUp(sessionId: Long): Boolean {
+    if (followUp.promotedRecordingSessionId != sessionId) return false
+    followUp.blockedSendSessionId = sessionId
+    conversationDictationDiagnostic("event=follow_up action=cut_short finishing=$finishRequested")
+    if (!finishRequested) stopWithDeliveryMode(ConversationDictationDeliveryMode.PasteIntoDraft, automatic = true)
+    return true
+}
+
 /** An explicit Paste or Send during the overlap belongs to the follow-up, never to the previous session. */
 internal fun ConversationDictationController.followUpTakesCompletion(
     mode: ConversationDictationDeliveryMode?,
