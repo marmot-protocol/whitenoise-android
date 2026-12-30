@@ -231,6 +231,29 @@ class AgentStopTargetCoverageTest {
             assertEquals(older, timeline.olderPages())
         }
 
+    /**
+     * The first read settles a turn known from an earlier page only when it met that turn's session, so one running
+     * further back than it looks keeps its Stop. The read that looks everywhere finds it.
+     */
+    @Test
+    fun theFirstReadLeavesATurnItDidNotLookForAlone() =
+        withOpenChat {
+            val far = agent.turn("far", "other", 2)
+            val replaced = agent.turn("replaced", "s", 9_990)
+            val newest = agent.turn("newest", "s", 9_995)
+            timeline.records =
+                listOf(far) + agent.messages(5_000, from = 3) + agent.session("s", 9_985) + replaced + newest
+            val shown = listOf(far, replaced).map { requireNotNull(AgentItemReader.input(it)) }
+            val known = shown.mapNotNull(AgentItemReader::read)
+            controller.agentTimeline.sessionReads.learn(known)
+
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            assertEquals(newest.messageIdHex, first.turn?.rowId)
+            assertEquals("the session it read", listOf(false, true), known.map(first::hasChecked))
+            val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
+            assertEquals(listOf(far, newest).map { it.messageIdHex }, read.turns.map { it.rowId })
+        }
+
     /** Without an earlier read, a request for the far running session is checked against the same session. */
     @Test
     fun aRequestFindsItsRunningSessionFarBehindAFinishedItem() =

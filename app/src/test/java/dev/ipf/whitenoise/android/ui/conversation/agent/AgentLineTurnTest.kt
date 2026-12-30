@@ -200,6 +200,43 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
     }
 
     /**
+     * The agent's latest read can find the tapped turn over while a newer session's still runs, and the turn's own read
+     * then fails. Its Stop goes all the same, and the newer turn goes on.
+     */
+    @Test
+    fun aTurnTheAgentsReadFoundOverLosesItsStop() {
+        open()
+        tap(older)
+        composeRule.runOnIdle { load(native.records - older) }
+        settle()
+        assertEquals(1, stops(claude))
+        val over = {
+            val read = activity.sessions?.read(claude.sender)
+            read != null && older.messageIdHex in read.checked
+        }
+        native.failingWhen = { over() }
+        native.put(claude.turn("c1", "c", at = 60, version = 2).finished())
+        await { over() && stops(claude) == 0 }
+        settle()
+        assertEquals(0, stops(claude))
+        assertEquals(listOf(newer.messageIdHex), working.filter { it.agentPubkeyHex == claude.sender }.map { it.rowId })
+    }
+
+    /** A tapped turn whose row moves to before the activity page still runs, and keeps its Stop. */
+    @Test
+    fun aTurnMovedBeforeThePageKeepsItsStop() {
+        open()
+        tap(older)
+        composeRule.runOnIdle { load(native.records - older) }
+        settle()
+        composeRule.runOnIdle { moveBeforePage(older) }
+        settle()
+        await { stops(claude) == 1 }
+        detailsStop(claude).performClick()
+        assertStopped(older)
+    }
+
+    /**
      * A turn that replaced the tapped one can be on the activity page alone, while the agent's reads fail. The tapped
      * turn's Stop goes when that turn starts and does not come back when it ends.
      */

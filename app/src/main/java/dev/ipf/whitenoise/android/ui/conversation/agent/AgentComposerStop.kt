@@ -32,16 +32,17 @@ internal fun composerStopTurns(
         .orEmpty()
 
 /**
- * The turn Stop means for each agent that works on one, oldest first, from the [window]'s turns, those the activity
- * [page] adds and each agent's latest read in [reads], by lowercase key. Of the open [latestTurns] it is the one of the
- * session the agent's details name, so that Stop never means another session while that one works, else the last.
+ * The turn Stop means for each agent that works on one, oldest first, from the [window]'s turns, those [met] anywhere
+ * in the chat and each agent's latest read in [reads], both by lowercase key. Of the open [latestTurns] it is the one
+ * of the session the agent's details name, so that Stop never means another session while that one works, else the
+ * last.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
     reads: Map<String, AgentSelectorRead>,
-    page: List<AgentItem> = emptyList(),
+    met: Map<String, List<AgentItem>> = emptyMap(),
 ): List<AgentItem> {
-    val known = window.withRowsOf(page)
+    val known = met.values.fold(window) { rows, turns -> rows.withRowsOf(turns) }
     val turns = known.groupBy { it.agentPubkeyHex.lowercase() }
     val stops =
         (turns.keys + reads.keys).mapNotNull { agent ->
@@ -68,28 +69,28 @@ internal fun List<AgentTimelineRow>.unusableTurnIds(): Set<String> {
 }
 
 /**
- * The turns of agents working now, most recent first, from the chat's loaded timeline and the latest turn of each of
- * the chat's agents, which can sit outside that window. Agent details add the turns of their activity [page], since an
- * agent there may have no other known turn while its reads fail. A blocked agent has none, nor has one outside the
- * verified roster: it can leave before it reports the end of its turn, which then stays open in the loaded rows.
+ * The turns of agents working now, most recent first, from the chat's loaded timeline, the latest turn of each of the
+ * chat's agents, which can sit outside that window, and the turns met there or on the activity page before, since an
+ * agent may have no other known turn while its reads fail. All callers in a chat get the same ones. A blocked agent has
+ * none, nor has one outside the verified roster: it can leave before it reports the end of its turn, which then stays
+ * open in the loaded rows.
  */
 @Composable
 internal fun rememberWorkingAgentTurns(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-    page: List<AgentItem> = emptyList(),
 ): List<AgentItem> {
     val account = controller.conversationAccountRef
     val blocks = appState.runtimeMirrors.blocks
     val sessions = rememberConversationAgentSessions(controller)
     // Derived from the timeline so an ordinary message does not recompose the composer.
     val merged =
-        remember(controller, sessions, page) {
+        remember(controller, sessions) {
             derivedStateOf(structuralEqualityPolicy()) {
                 val windowTurns = controller.agentTimeline.rows.usableTurns()
                 val roster = controller.verifiedAgentRoster()
                 // Turns kept from an earlier read leave with their agent.
-                mergeAgentTurns(windowTurns, sessions.reads, page)
+                mergeAgentTurns(windowTurns, sessions.reads, sessions.metTurns)
                     .filter { roster == null || it.agentPubkeyHex.lowercase() in roster }
                     .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }

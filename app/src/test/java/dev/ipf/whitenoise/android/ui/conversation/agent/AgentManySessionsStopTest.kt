@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import org.junit.Assert.assertEquals
@@ -85,6 +86,59 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         assertStopped(earlier)
     }
 
+    /**
+     * No read has found a turn yet. The shown session's first one reaches the page alone, and another session's is
+     * loaded. The menu stops the one that the details stopped, once they are closed.
+     */
+    @Test
+    fun theMenuStopsTheTurnThatTheDetailsStopped() {
+        openWithoutTurns()
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        startBothWhileReadsFail(loaded = { it != shownTurn })
+        await { stops(claude) == 1 }
+        settle()
+        closeDetails()
+        settle()
+        stopInMenu()
+        assertStopped(shownTurn)
+    }
+
+    /** The menu has a Stop as well when that is the agent's only turn. */
+    @Test
+    fun aFirstTurnThatOnlyThePageShowedHasItsStopInTheMenu() {
+        openWithoutTurns()
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        native.failingSenders += claude.sender
+        composeRule.runOnIdle { putOnPage(shownTurn) }
+        await { stops(claude) == 1 }
+        closeDetails()
+        settle()
+        stopInMenu()
+        assertStopped(shownTurn)
+    }
+
+    /**
+     * The look into another session keeps failing. The shown session's next turn, which is not among the loaded
+     * messages, is found all the same and takes Stop over from the one before it.
+     */
+    @Test
+    fun anotherSessionsFailedLookHidesNoTurnOfTheShownOne() {
+        val other = claude.turn("o1", "old", 3)
+        val next = claude.turn("n2", "new", 10)
+        native.records = listOf(claude.session("old", 0), other, claude.session("new", 5), shownTurn)
+        openOnTurn(shownTurn)
+        settle()
+        native.failingWhen = { it.sender == claude.sender && it.since == other.timelineAt }
+        native.put(claude.turn("n1", "new", 8, version = 2).finished())
+        native.put(next)
+        await { working.map { it.rowId } == listOf(next.messageIdHex) }
+        assertTrue("the other look must have failed", native.failures > 0)
+        stopInMenu()
+        assertStopped(next)
+    }
+
     /** Another session's open turn that a read found not running, as its session was closed, takes no Stop. */
     @Test
     fun aTurnOfAClosedSessionIsNotStopped() {
@@ -120,6 +174,59 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         await { stops(codex) == 0 }
         settle()
         assertEquals(0, stops(codex))
+    }
+
+    /** A loaded turn that stops counting, its version unchanged, loses the menu's Stop while reads fail. */
+    @Test
+    fun aLoadedTurnThatIsInvalidatedLosesItsStop() {
+        open()
+        await { activity.sessions?.read(codex.sender)?.turn != null }
+        settle()
+        assertEquals(setOf(claudeTurn.messageIdHex, codexTurn.messageIdHex), working.mapTo(HashSet()) { it.rowId })
+        native.failingSenders += codex.sender
+        val invalidated = codexTurn.copy(invalidationStatus = "LosingBranch")
+        composeRule.runOnIdle { load(native.records.map { if (it == codexTurn) invalidated else it }) }
+        await { working.map { it.rowId } == listOf(claudeTurn.messageIdHex) }
+        settle()
+        assertEquals(listOf(claudeTurn.messageIdHex), working.map { it.rowId })
+    }
+
+    /** A running turn whose row moves to before the page keeps its Stop, since a read still finds it. */
+    @Test
+    fun aTurnMovedBeforeThePageKeepsItsStop() {
+        openDetails(codex.sender)
+        composeRule.runOnIdle { load(native.records - codexTurn) }
+        settle()
+        composeRule.runOnIdle { moveBeforePage(codexTurn) }
+        settle()
+        assertEquals(1, stops(codex))
+        closeDetails()
+        settle()
+        assertTrue(working.any { it.rowId == codexTurn.messageIdHex })
+    }
+
+    /**
+     * A disappearing turn is off the page when the page fails and the person retries. Its Stop still goes once it
+     * expires.
+     */
+    @Test
+    fun aTurnThatExpiresAfterARetryLosesItsStop() {
+        openCodexFromThePage()
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        composeRule.runOnIdle { putOnPage(codexTurn.copy(retentionExpiresAt = expiry.toULong())) }
+        settle()
+        composeRule.runOnIdle { pushOffPage(codexTurn) }
+        settle()
+        breakPage()
+        settle()
+        composeRule.onNodeWithText("Retry").performClick()
+        await { pagesOpened == 2 }
+        settle()
+        assertEquals("an unexpired turn keeps its Stop", 1, stops(codex))
+
+        Thread.sleep(((expiry + 1) * 1_000 - System.currentTimeMillis()).coerceAtLeast(0))
+        composeRule.runOnIdle { putOnPage(claude.turn("c9", "c", 9).finished()) }
+        await { stops(codex) == 0 }
     }
 
     /** A turn the last read found running has no Stop once the page shows it gone, while the next read fails. */
@@ -182,13 +289,13 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         settle()
     }
 
-    /** Claude's reads fail from now on, and each of its sessions starts a turn, loaded and on the page. */
-    private fun startBothWhileReadsFail() {
+    /** Claude's reads fail from now on, and each of its sessions starts a turn, on the page and loaded if [loaded]. */
+    private fun startBothWhileReadsFail(loaded: (TimelineMessageRecordFfi) -> Boolean = { true }) {
         native.failingSenders += claude.sender
         composeRule.runOnIdle {
             putOnPage(shownTurn)
             putOnPage(otherTurn)
-            load(native.records)
+            load(native.records.filter(loaded))
         }
     }
 
@@ -245,5 +352,8 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
 
     private companion object {
         const val HOLD_SECONDS = 15L
+
+        /** Long enough for the page to fail and be retried first. */
+        const val EXPIRY_SECONDS = 6L
     }
 }

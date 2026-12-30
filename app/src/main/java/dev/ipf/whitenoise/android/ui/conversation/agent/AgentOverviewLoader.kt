@@ -41,7 +41,8 @@ internal fun rememberAgentOverviews(
     val blocks = appState.runtimeMirrors.blocks
     val viewer = controller.conversationAccountIdHex
     var attempt by remember(controller) { mutableIntStateOf(0) }
-    val history = remember(controller, attempt) { ActivityHistoryWindow() }
+    val removals = remember(controller) { mutableStateOf(AgentTurnRemovals()) }
+    val history = remember(controller, attempt) { ActivityHistoryWindow(removals) }
     history.CollectWhileStarted { open(account) }
     var page by remember(controller) { mutableStateOf(AgentPageTurns()) }
     val items by produceState<List<AgentItem>?>(null, history, controller) {

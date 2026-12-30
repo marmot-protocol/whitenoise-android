@@ -25,7 +25,7 @@ class AgentSessionReadsTest {
     @Test
     fun aFailedTurnReadKeepsWhatWasLearnedSince() {
         val last = finish(running)
-        reads.begin(AGENT)
+        reads.begin()
         reads.learn(listOf(ended))
         reads.finish(AGENT, last.copy(activity = 9uL))
         assertEquals(ended, reads.latest.getValue(AGENT).turn)
@@ -36,19 +36,56 @@ class AgentSessionReadsTest {
     /** A read that began before a turn ended, or before its row left the chat, does not bring that turn back. */
     @Test
     fun aReadFromBeforeAChangeTakesTheChangeOver() {
-        val whileEnding = AgentSelectorRead(null, running, 0uL, serial = reads.begin(AGENT))
+        val whileEnding = AgentSelectorRead(null, running, 0uL, serial = reads.begin())
         reads.learn(listOf(ended))
         reads.finish(AGENT, whileEnding)
         assertEquals(emptyList<AgentItem>(), open())
 
         val next = turn("b", AgentItemState.Running)
-        val whileLeaving = AgentSelectorRead(null, next, 0uL, serial = reads.begin(AGENT))
+        val whileLeaving = AgentSelectorRead(null, next, 0uL, serial = reads.begin())
         reads.learn(emptyList(), left = setOf(next.rowId))
         reads.finish(AGENT, whileLeaving)
         assertEquals(emptyList<AgentItem>(), open())
 
         finish(next)
         assertEquals("a later read found the row again", listOf(next), open())
+    }
+
+    /** A read that could not look into one session tells about the others, and leaves that one as it was. */
+    @Test
+    fun aSessionThatCouldNotBeReadStaysAsItWas() {
+        val other = turn("o", AgentItemState.Running).copy(session = "other")
+        val last = AgentSelectorRead(null, running, 0uL, turns = listOf(other, running), serial = reads.begin())
+        reads.finish(AGENT, last)
+        val next = turn("b", AgentItemState.Running).copy(timelineAt = 5uL)
+        val partial =
+            AgentSelectorRead(
+                session = null,
+                turn = next,
+                activity = 5uL,
+                checked = mapOf(running.rowId to running.version),
+                serial = last.serial,
+                unread = setOf("other"),
+            )
+        reads.finish(AGENT, partial)
+        val result = reads.latest.getValue(AGENT)
+        assertEquals(listOf(other, next), result.turns)
+        assertEquals(next, result.turn)
+        assertEquals("the read is still due", last.serial, result.serial)
+    }
+
+    /** A row that leaves can have moved, so an open turn's asks for one read, which has the last word. */
+    @Test
+    fun anOpenTurnThatLeavesAsksForOneRead() {
+        finish(running)
+        assertTrue(reads.learn(emptyList(), left = setOf(running.rowId)))
+        assertEquals(emptyList<AgentItem>(), open())
+        assertFalse(reads.learn(emptyList(), left = setOf(running.rowId)))
+        assertEquals(listOf(running), reads.turnsToCheck(AGENT, emptyList()))
+        finish(running)
+        assertEquals(listOf(running), open())
+        assertFalse(reads.learn(emptyList(), left = setOf(running.rowId)))
+        assertEquals("the read found it after it had left", listOf(running), open())
     }
 
     /** An open turn no read has told about asks for one read. The turn's next version can ask again. */
@@ -61,7 +98,7 @@ class AgentSessionReadsTest {
         assertTrue(reads.learn(listOf(elsewhere.copy(version = 2))))
         assertFalse("a known one asks for none", reads.learn(listOf(ended)))
 
-        val checked = AgentSelectorRead(null, ended, 0uL, checked = mapOf("b" to 3L), serial = reads.begin(AGENT))
+        val checked = AgentSelectorRead(null, ended, 0uL, checked = mapOf("b" to 3L), serial = reads.begin())
         reads.finish(AGENT, checked)
         assertFalse(reads.learn(listOf(elsewhere.copy(version = 3))))
         assertTrue(reads.learn(listOf(elsewhere.copy(version = 4))))
@@ -110,7 +147,7 @@ class AgentSessionReadsTest {
 
     /** Publishes a new read of [turn] alone and returns it. */
     private fun finish(turn: AgentItem): AgentSelectorRead {
-        val read = AgentSelectorRead(null, turn, 0uL, serial = reads.begin(AGENT))
+        val read = AgentSelectorRead(null, turn, 0uL, serial = reads.begin())
         reads.finish(AGENT, read)
         return read
     }

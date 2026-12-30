@@ -205,7 +205,10 @@ class AgentComposerStopTest {
             onPage: AgentItem,
             window: List<AgentItem> = listOf(ended),
             checked: List<AgentItem> = none,
-        ) = mergeAgentTurns(window, read(ended, checked = checked), listOf(ended, onPage).sortedBy { it.timelineAt })
+        ): List<AgentItem> {
+            val page = listOf(ended, onPage).sortedBy { it.timelineAt }
+            return mergeAgentTurns(window, read(ended, checked = checked), met(page))
+        }
 
         assertEquals(listOf(started), stops(started))
         assertEquals(listOf(started), stops(started, window = none))
@@ -237,7 +240,7 @@ class AgentComposerStopTest {
         ) {
             val reads = read(first, shown = shown)
             val expected = listOfNotNull(stop)
-            assertEquals("on the page", expected, mergeAgentTurns(listOf(first), reads, since.toList()))
+            assertEquals("on the page", expected, mergeAgentTurns(listOf(first), reads, met(since.toList())))
             assertEquals("loaded", expected, mergeAgentTurns(listOf(first) + since, reads))
         }
         assertStops(first, elsewhere)
@@ -259,7 +262,7 @@ class AgentComposerStopTest {
         for (found in listOf(listOf(ended), emptyList())) {
             for (turns in listOf(listOf(here, elsewhere), listOf(elsewhere.copy(timelineAt = 6uL), here))) {
                 val reads = read(*found.toTypedArray(), shown = "shown")
-                assertEquals(listOf(here), mergeAgentTurns(found, reads, turns))
+                assertEquals(listOf(here), mergeAgentTurns(found, reads, met(turns)))
                 assertEquals(listOf(here), mergeAgentTurns(found + turns, reads))
             }
         }
@@ -273,7 +276,7 @@ class AgentComposerStopTest {
         val ended = turn("c", CODEX, AgentItemState.Done).copy(timelineAt = 7uL)
         val since = listOf(elsewhere, ended)
         val reads = read(first, shown = first.session)
-        assertEquals(listOf(elsewhere), mergeAgentTurns(listOf(first), reads, since))
+        assertEquals(listOf(elsewhere), mergeAgentTurns(listOf(first), reads, met(since)))
         assertEquals(listOf(elsewhere), mergeAgentTurns(listOf(first) + since, reads))
     }
 
@@ -342,7 +345,7 @@ class AgentComposerStopTest {
             listOf(rows to none, none to rows, rows to rows, listOf(after) to rows, rows to listOf(before))
         for ((window, page) in places) {
             for (reads in listOf(emptyMap(), read(before), read(after))) {
-                assertEquals("$window $page $reads", listOf(after), mergeAgentTurns(window, reads, page))
+                assertEquals("$window $page $reads", listOf(after), mergeAgentTurns(window, reads, met(page)))
             }
         }
     }
@@ -363,9 +366,9 @@ class AgentComposerStopTest {
     ) {
         val expected = listOf(later).filter { it.state.isOpen }
         for ((one, other) in listOf(earlier to later, later to earlier)) {
-            assertEquals(expected, mergeAgentTurns(listOf(one), emptyMap(), page = listOf(other)))
+            assertEquals(expected, mergeAgentTurns(listOf(one), emptyMap(), met = met(listOf(other))))
             assertEquals(expected, mergeAgentTurns(listOf(other), read(one)))
-            assertEquals(expected, mergeAgentTurns(emptyList(), read(one), page = listOf(other)))
+            assertEquals(expected, mergeAgentTurns(emptyList(), read(one), met = met(listOf(other))))
         }
     }
 
@@ -425,6 +428,9 @@ class AgentComposerStopTest {
         turn = rowId,
         body = body,
     )
+
+    /** These [turns], such as those on an activity page, as the chat keeps them, by agent. */
+    private fun met(turns: List<AgentItem>) = turns.groupBy { it.agentPubkeyHex.lowercase() }
 
     private companion object {
         const val CODEX = "c0de"

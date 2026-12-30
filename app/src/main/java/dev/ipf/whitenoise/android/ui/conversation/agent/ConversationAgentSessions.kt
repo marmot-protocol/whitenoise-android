@@ -66,6 +66,9 @@ internal class ConversationAgentSessions(
     /** The serial the next read will carry, so a caller can wait for a read that starts after a change it made. */
     val nextSerial: Long get() = chatReads.nextSerial
 
+    /** Each agent's turns met on the screen that its reads may not know, keyed by lowercase key. */
+    val metTurns: Map<String, List<AgentItem>> get() = chatReads.met
+
     /** [agent]'s last successful read, or null before one succeeds or once the agent is no longer one of [agents]. */
     fun read(agent: String): AgentSelectorRead? = reads[agent.lowercase()]
 
@@ -133,7 +136,7 @@ internal class ConversationAgentSessions(
      * can page through the whole chat. False when any of it failed, so the agent is read again.
      */
     private suspend fun readAndPublish(agent: String): Boolean {
-        val serial = chatReads.begin(agent)
+        val serial = chatReads.begin()
         val known =
             chatReads.latest[agent.lowercase()]
                 ?: controller.readAgentSession(agent).also { chatReads.finish(agent, it) }
@@ -217,16 +220,19 @@ internal fun ConversationAgentSessions.See(
     }
 }
 
-/** One loaded agent row's identity and version, so a new read can follow each change of the loaded rows. */
+/**
+ * One loaded agent row's identity, version and whether it still counts, so a new read can follow each change of the
+ * loaded rows.
+ */
 internal data class AgentRowVersion(
     val messageIdHex: String,
     val version: ULong,
-    val deleted: Boolean,
+    val usable: Boolean,
 )
 
 /** The loaded timeline's agent rows, in order. */
 internal fun agentRowStamp(timeline: List<AgentTimelineRow>): List<AgentRowVersion> =
     timeline.map { row ->
         val source = row.source
-        AgentRowVersion(source.messageId, source.item.version, source.deleted)
+        AgentRowVersion(source.messageId, source.item.version, source.usable)
     }

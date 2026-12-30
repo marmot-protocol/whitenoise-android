@@ -81,16 +81,20 @@ class AgentModelNameTest {
         )
     }
 
-    /** Ids that look the same once unseen characters are dropped are numbered, and each name still sends its own id. */
+    /** Ids that look the same once unseen characters are dropped are told apart, and none reads as another one's id. */
     @Test
-    fun idsThatReadTheSameAreNumbered() {
+    fun idsThatReadTheSameAreToldApart() {
         val ids = listOf("local-model", "local-model ", "local-model (2)")
         val names = agentModelNames(ids, emptyMap())
-        assertEquals(listOf("local-model", "local-model (2)", "local-model (2) (2)"), ids.map(names::get))
+        assertEquals(listOf("local-model", "local-model\\u0020", "local-model (2)"), ids.map(names::get))
         val setting = AgentSessionSetting(AGENT_MODEL_SETTING_ID, "Model", ids[1], ids)
-        assertEquals("local-model (2)", setting.displayValue)
-        assertEquals("the id shows what the name hides", "local-model\\u0020", setting.exactModelId(ids[1]))
-        assertNull(setting.exactModelId(ids[0]))
+        assertEquals("local-model\\u0020", setting.displayValue)
+        ids.forEach { assertNull("the name shows the id", setting.exactModelId(it)) }
+        assertEquals("Model · local-model (2)", setting.requestSummary(ids[2]))
+        val hidden = listOf("local\u200bmodel", "localmodel", "localmodel ", "local\u200bmodel ")
+        val told = agentModelNames(hidden, emptyMap())
+        assertEquals("localmodel", told["localmodel"])
+        assertEquals("every id has its own name", hidden.size, told.values.toSet().size)
     }
 
     /** The setting shows the short name, keeps the exact id beside it, and sends the words it always sent. */

@@ -10,6 +10,9 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -51,7 +54,7 @@ class AgentTurnLayoutStabilityTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val harness = AgentTranscriptHarness()
-    private val native = FakeAgentTimeline()
+    private val native = FakeAgentTimeline().apply { records = page(SESSION_ONLY).messages }
     private val window = ScriptedConversationTimelineSubscription(page(SESSION_ONLY))
     private lateinit var controller: ConversationController
 
@@ -90,6 +93,19 @@ class AgentTurnLayoutStabilityTest {
         open(group = false)
         composeRule.onNode(hasSetTextAction()).performTextInput("One more thing")
         checkControlStays(R.string.send)
+    }
+
+    /** The turn that moves no control runs for the chat too: its Stop is in the agent menu, and leaves with it. */
+    @Test
+    fun theTurnHasItsStopInTheAgentMenu() {
+        open(group = false)
+        show(TURN_RUNNING)
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        settle()
+        val stop = context.getString(R.string.agent_turn_stop_description, "Codex")
+        composeRule.onNodeWithContentDescription(stop, useUnmergedTree = true).assertExists()
+        show(Int.MAX_VALUE)
+        composeRule.onNodeWithContentDescription(stop, useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** Opens the chat on its history, after the agent's session started and before it does any work. */
@@ -167,6 +183,7 @@ class AgentTurnLayoutStabilityTest {
     /** Delivers the window holding the first [events] of the agent's session and waits until the chat has it. */
     private fun show(events: Int) {
         val page = page(events)
+        native.records = page.messages
         val reads = window.nextWindowCallCount
         window.emitWindow(page)
         awaitConversationCondition { window.nextWindowCallCount > reads }

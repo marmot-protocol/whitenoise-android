@@ -36,7 +36,7 @@ internal fun shortAgentModelName(id: String): String? =
  * Names for the models of one list, keyed by exact id: the agent's own label, else [shortAgentModelName], else the id.
  * Two different ids never share a name; the ones that would are shown by their exact ids, and an id that then reads
  * like another model's name sends that model to its exact id too. Names that never clash stay. Ids that differ only in
- * characters the app does not show, such as a space at the end, are numbered from the second one on.
+ * characters the app does not show are told apart as [shownModelIds] says.
  */
 internal fun agentModelNames(
     ids: List<String>,
@@ -58,14 +58,17 @@ internal fun agentModelNames(
     }
 }
 
-/** What the app shows for each of [ids]: its sanitized text, with a number once an earlier id took that text. */
+/**
+ * What the app shows for each of [ids]: its sanitized text. An id that reads as it is always has its own text. Another
+ * with that text shows the codes of the spaces around it, or a number when that does not tell it apart either.
+ */
 private fun shownModelIds(ids: List<String>): Map<String, String> {
-    val taken = HashSet<String>()
-    return ids.distinct().associateWith { id ->
-        val plain = AgentItemSanitizer.singleLine(id, MAX_AGENT_PATH_LENGTH)
-        generateSequence(1) { it + 1 }
-            .map { if (it == 1) plain else "$plain ($it)" }
-            .first(taken::add)
+    val plain = ids.distinct().associateWith { AgentItemSanitizer.singleLine(it, MAX_AGENT_PATH_LENGTH) }
+    val taken = plain.keys.filterTo(HashSet()) { plain[it] == it }
+    return plain.mapValues { (id, text) ->
+        if (text == id) return@mapValues text
+        val numbered = generateSequence(2) { it + 1 }.map { "$text ($it)" }
+        (sequenceOf(text, exactAgentModelId(id)) + numbered).first(taken::add)
     }
 }
 

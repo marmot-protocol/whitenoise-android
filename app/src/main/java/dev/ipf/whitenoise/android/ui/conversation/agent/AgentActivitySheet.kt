@@ -263,8 +263,7 @@ internal class ConversationAgentActivity(
             val load = rememberAgentOverviews(appState, controller, knownAgents)
             val overviews = load.overviews
             val sheetReadOnly = readOnly || controller.group.pendingConfirmation
-            val current = rememberWorkingAgentTurns(controller, appState, load.page.turns)
-            val turns = current.takeUnless { sheetReadOnly }.orEmpty()
+            val turns = known.takeUnless { sheetReadOnly }.orEmpty()
             val working = workingWithoutOverview(turns, overviews.orEmpty())
             val selection = overviews?.let { controller.agentOverviewSelection(it, selectedAgent.value, working) }
             // Without an agent to show the sheet is the log, and stays the log when one starts working meanwhile.

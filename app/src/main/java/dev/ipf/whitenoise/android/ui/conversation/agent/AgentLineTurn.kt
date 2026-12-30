@@ -44,9 +44,10 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
 /**
  * Follows the [tapped] turn, or gives null without one. The row can be outside the loaded timeline, and an agent's
  * latest read names only one of its turns, so this turn is read from MDK whenever the agent's turns change. Until that
- * read, or when it fails, the turn counts as running if its latest known copy does and no later turn of its session is
- * known; sending checks it once more. A turn seen to end stays ended, wherever its row goes. The newest copy of this
- * turn, like the agent's other turns, can be on the activity [page] alone or in the agent's latest read.
+ * read, or when it fails, the turn counts as running if its latest known copy does, no later turn of its session is
+ * known and the agent's latest read did not find it over; sending checks it once more. A turn seen to end stays ended,
+ * wherever its row goes. The newest copy of this turn, like the agent's other turns, can be on the activity [page]
+ * alone or in the agent's latest read.
  */
 @Composable
 internal fun rememberAgentLineTurn(
@@ -66,9 +67,10 @@ internal fun rememberAgentLineTurn(
         }
     }
     val row = rows.firstOrNull { it.source.messageId == tapped.rowId }
+    val leftPage = tapped.rowId in page.gone
     val read by key(tapped.rowId) {
-        produceState(AgentTurnRead(tapped, running = true), latest, row?.source) {
-            controller.readTurn(tapped)?.let { value = it }
+        produceState(AgentTurnRead(tapped, running = true), latest, row?.source, leftPage) {
+            controller.readTurn(tapped, leftPage)?.let { value = it }
         }
     }
     val pageCopy = page.turns.firstOrNull { it.rowId == tapped.rowId }
@@ -81,8 +83,10 @@ internal fun rememberAgentLineTurn(
     val onPage = page.turns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
     val known = (readTurns + item).fold(loaded.withRowsOf(onPage)) { all, turn -> all.withRowsOf(listOf(turn)) }
     val replaced = known.lastAfter(item) { it.session == item.session } != null
-    val gone = item.rowId in page.gone || row?.source?.usable == false
-    val running = read.running && item.state.isOpen && !replaced && !gone
+    // A row can also have moved to where the page does not reach. Its place in the chat or a later read tells.
+    val gone = if (row != null) !row.source.usable else leftPage && !read.afterLeaving
+    val over = replaced || gone || latest?.hasChecked(item) == true
+    val running = read.running && item.state.isOpen && !over
     return AgentLineTurn(
         item = item,
         running = running,
@@ -118,16 +122,24 @@ internal fun AgentLineTurn.named(words: String): String {
     return listOf(words, time).filter(String::isNotEmpty).joinToString(" · ")
 }
 
-/** One turn as MDK holds it; [item] is null once its row is gone or a newer turn replaced it in its session. */
+/**
+ * One turn as MDK holds it; [item] is null once its row is gone or a newer turn replaced it in its session. The read
+ * began [afterLeaving] when the activity page had already lost the row.
+ */
 private class AgentTurnRead(
     val item: AgentItem?,
     val running: Boolean,
+    val afterLeaving: Boolean = false,
 )
 
 /** Reads the [shown] turn by the rule that admits its Stop, or gives null when the read fails. */
-private suspend fun ConversationController.readTurn(shown: AgentItem): AgentTurnRead? =
+private suspend fun ConversationController.readTurn(
+    shown: AgentItem,
+    afterLeaving: Boolean,
+): AgentTurnRead? =
     lookUpAgentRows(shown.agentPubkeyHex) {
         val running = isCurrentTurn(shown)
         val row = newest(AGENT_TURN_ITEM, shown.session?.takeIf(String::isNotBlank))
-        AgentTurnRead(row?.takeIf { it.messageIdHex == shown.rowId }?.let(agentTimeline::itemFor), running)
+        val item = row?.takeIf { it.messageIdHex == shown.rowId }?.let(agentTimeline::itemFor)
+        AgentTurnRead(item, running, afterLeaving)
     }

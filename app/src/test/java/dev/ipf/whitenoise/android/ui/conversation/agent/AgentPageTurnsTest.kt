@@ -32,7 +32,7 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
     @Test
     fun anUnreadableAgentsTurnOnThePageCanBeStopped() {
         openCodexFromThePage()
-        native.failingSenders -= codex.sender
+        recoverReads(codex)
         detailsStop(codex).assertIsEnabled().performClick()
         assertStopped(codexTurn)
     }
@@ -93,7 +93,7 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
                 ?.turn
                 ?.rowId,
         )
-        native.failingSenders -= codex.sender
+        recoverReads(codex)
         detailsStop(codex).assertIsEnabled().performClick()
         assertStopped(next)
     }
@@ -112,7 +112,7 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
 
         composeRule.runOnIdle { putOnPage(next) }
         await { stops(codex) == 1 }
-        native.failingSenders -= codex.sender
+        recoverReads(codex)
         detailsStop(codex).assertIsEnabled().performClick()
         assertStopped(next)
     }
@@ -125,7 +125,7 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         openWhileCodexIsUnreadable(loaded = native.records.filterNot { it.messageIdHex == codexTurn.messageIdHex })
         await { stops(codex) == 1 }
         settle()
-        native.failingSenders -= codex.sender
+        recoverReads(codex)
         detailsStop(codex).assertIsEnabled().performClick()
         assertStopped(next)
     }
@@ -322,8 +322,7 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
     /** Opens Codex's page while only the activity page holds its turn. */
     private fun openCodexFromThePage() {
         native.failingSenders += codex.sender
-        open()
-        composeRule.runOnIdle { load(native.records.filter { it.sender == claude.sender }) }
+        open(loaded = native.records.filter { it.sender == claude.sender })
         await { working.size == 1 && activity.sessions?.read(claude.sender) != null }
         composeRule.runOnIdle { activity.show(codex.sender) }
         await { stops(codex) == 1 }

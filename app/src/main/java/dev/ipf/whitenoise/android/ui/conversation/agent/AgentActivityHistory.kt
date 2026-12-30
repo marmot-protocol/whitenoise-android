@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -300,7 +301,9 @@ private fun ActivityPagingControls(
     }
 }
 
+/** One opened activity window. [removals] can come from an earlier one that a retry replaces. */
 internal class ActivityHistoryWindow(
+    removals: MutableState<AgentTurnRemovals> = mutableStateOf(AgentTurnRemovals()),
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private var subscription: ConversationTimelineSubscriptionHandle? = null
@@ -311,7 +314,7 @@ internal class ActivityHistoryWindow(
         private set
 
     /** The turn rows that pages have shown to leave the chat, and those that will expire. */
-    private var removals by mutableStateOf(AgentTurnRemovals())
+    private var removals by removals
 
     /** Reads the current page with a fresh retention cutoff. */
     fun overviewInputs(): List<AgentItemReader.Input>? = page?.messages?.let { agentOverviewInputs(it, nowMillis()) }

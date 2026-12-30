@@ -68,8 +68,13 @@ abstract class AgentStopRoutesCase {
             records = listOf(claude.session("c", 1), codex.session("x", 2), claudeTurn, codexTurn)
         }
 
-    /** Asks the open activity page to show the history as it is now. */
-    private val pageUpdates = Channel<Unit>(Channel.UNLIMITED)
+    /** Asks the open activity page to show the history as it is now, or with false to end. */
+    private val pageUpdates = Channel<Boolean>(Channel.UNLIMITED)
+
+    /** How often an activity page was opened. */
+    @Volatile
+    internal var pagesOpened = 0
+        private set
 
     /** The tags of every request that left the chat. */
     internal val published = CopyOnWriteArrayList<List<List<String>>>()
@@ -139,26 +144,48 @@ abstract class AgentStopRoutesCase {
     /** Puts [row] in the history and on the open activity page, but not among the chat's loaded messages. */
     internal fun putOnPage(row: TimelineMessageRecordFfi) {
         native.put(row)
-        pageUpdates.trySend(Unit)
+        pageUpdates.trySend(true)
     }
 
     /** Pushes [row] and all before it off the open activity page, as newer messages do. They stay in the history. */
     internal fun pushOffPage(row: TimelineMessageRecordFfi) {
         val ids = native.records.map { it.messageIdHex }
         native.offPage += ids.take(ids.indexOf(row.messageIdHex) + 1)
-        pageUpdates.trySend(Unit)
+        pageUpdates.trySend(true)
+    }
+
+    /**
+     * Moves [row] before all that the open activity page still shows, as when its first event follows a later one. The
+     * page alone tells of it.
+     */
+    internal fun moveBeforePage(row: TimelineMessageRecordFfi) {
+        native.records = listOf(row) + native.records.filterNot { it.messageIdHex == row.messageIdHex }
+        pushOffPage(row)
+    }
+
+    /** Ends the stream of the open activity page, which offers Retry then. */
+    internal fun breakPage() {
+        pageUpdates.trySend(false)
+    }
+
+    /** Lets the reads of [agent], which failed since the chat opened, succeed, and waits for what they change. */
+    internal fun recoverReads(agent: AgentHistoryRows) {
+        native.failingSenders -= agent.sender
+        composeRule.runOnIdle { activity.sessions?.refresh() }
+        await { activity.sessions?.read(agent.sender) != null }
+        settle()
     }
 
     /** Has the open activity page reach back to the start of the chat again. */
     internal fun showWholePage() {
         native.offPage = emptySet()
-        pageUpdates.trySend(Unit)
+        pageUpdates.trySend(true)
     }
 
     /** Takes [row] out of the chat, so that the open activity page loses it too. */
     internal fun takeFromChat(row: TimelineMessageRecordFfi) {
         native.remove(row)
-        pageUpdates.trySend(Unit)
+        pageUpdates.trySend(true)
     }
 
     /** Makes [rows] the chat's loaded messages alone. The others stay in its history and on the activity page. */
@@ -285,7 +312,10 @@ abstract class AgentStopRoutesCase {
                 accountRef: String,
                 groupIdHex: String?,
                 limit: UInt?,
-            ): TimelineMessagesSubscription = ActivityPage.create(native, pageUpdates)
+            ): TimelineMessagesSubscription {
+                pagesOpened++
+                return ActivityPage.create(native, pageUpdates)
+            }
 
             override suspend fun sendCustomEventWithClientToken(
                 accountRef: String,
@@ -304,13 +334,13 @@ abstract class AgentStopRoutesCase {
     /** The activity page MDK opens: the history as it was, and as it is at each of the updates asked for. */
     private class ActivityPage private constructor() : TimelineMessagesSubscription(NoPointer) {
         private lateinit var timeline: FakeAgentTimeline
-        private lateinit var updates: Channel<Unit>
+        private lateinit var updates: Channel<Boolean>
         private lateinit var page: TimelinePageFfi
 
         override fun snapshot(): TimelinePageFfi = page
 
         override suspend fun next(): TimelinePageFfi? {
-            updates.receive()
+            if (!updates.receive()) return null
             return timeline.page()
         }
 
@@ -320,7 +350,7 @@ abstract class AgentStopRoutesCase {
             /** Allocates the handle without its native constructor. */
             fun create(
                 timeline: FakeAgentTimeline,
-                updates: Channel<Unit>,
+                updates: Channel<Boolean>,
             ): ActivityPage {
                 val unsafeClass = Class.forName("sun.misc.Unsafe")
                 val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
