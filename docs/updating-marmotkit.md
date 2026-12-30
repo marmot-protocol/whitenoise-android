@@ -10,6 +10,42 @@ For current procedures, see [manual RC sync](#manual-rc-sync-for-develop),
 [consumer validation](#3-validate-the-consumer). The adoption records below
 preserve the evidence for individual pins.
 
+### Staging candidate 0.26.0-rc.2
+
+[MDK publishing run 52647121283](https://github.com/marmot-protocol/mdk/actions/runs/52647121283)
+built source `765e273844ea85c8d5568813fb62a35ef720749e` with
+[builder `b199aad1`](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/.github/workflows/bindings.yaml).
+The [Android ZIP](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162977768471)
+has SHA-256 `0b597726d4ddbefbc99a54bab933380b6c3abd26c698f79adeee634b632ececd`.
+Feature selection is builder-verified from the job logs below. The manifest
+omits the feature field, so the manifest feature check remains unverified.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051671) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051624) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051683) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051722) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/52647121283/job/162969051639) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [workflow](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/.github/workflows/bindings.yaml#L212-L216)
+passes the performance flag through metadata when the source declares it.
+The [Android matrix](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/.github/workflows/bindings.yaml#L619-L721)
+uses that value for both Kotlin and native jobs. The other two flags come
+from the workflow defaults. The [feature script](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/crates/marmot-uniffi/binding-features.sh#L1-L10)
+maps those inputs to `otlp-export`, `product-analytics-export` and
+`app-performance-telemetry`. The [Kotlin build](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/crates/marmot-uniffi/kotlin-bindings.sh#L225)
+and [native builds](https://github.com/marmot-protocol/mdk/blob/b199aad1cdf487c7ff34678d907613cc19724887/crates/marmot-uniffi/kotlin-bindings.sh#L260-L263)
+pass all three to Cargo.
+
+[The RC1 to RC2 comparison](https://github.com/marmot-protocol/mdk/compare/70ccdbd304c0880f04a88f08982974a2f4b3c8dd...765e273844ea85c8d5568813fb62a35ef720749e)
+requires no Android binding changes. Account migration 0270 tracks activity
+from other accounts. Migration 0271 records local group mutations and treats
+existing groups as having prior mutations so recovery cannot silently replace
+unknown history. Shared and account cache schemas stay at 9 and 7.
+Use [INT-010](manual-release-testing/cases/INT-010.md) to check the upgrade
+from account schema 269 to 271 and verify that neither migration runs twice.
+
 ### Staging candidate 0.26.0-rc.1
 
 [MDK publishing run 52419061744](https://github.com/marmot-protocol/mdk/actions/runs/52419061744)
