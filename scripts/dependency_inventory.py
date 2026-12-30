@@ -279,7 +279,8 @@ def export_selected(directory, source, output):
     reports = [read_json(path) for path in sorted(directory.glob("*.json"))]
     result = selected_inventory(reports, source)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    # The CI comparator bounds the uncompressed ZIP member, including whitespace.
+    output.write_text(json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n")
     return result
 
 

@@ -1310,7 +1310,10 @@
     <string name="network_wifi">WLAN</string>
     <string name="network_mobile">Mobile Daten</string>
     <string name="network_roaming">Roaming</string>
-    <string name="network_metered">Getaktetes Netzwerk</string>
+    <string name="network_metered">Andere getaktete Netzwerke</string>
+    <string name="network_metered_excluding_wifi">Andere getaktete Netzwerke außer WLAN</string>
+    <string name="download_unmetered_only">%1$s (nur ungetaktet)</string>
+    <string name="download_mobile_notice">Fotos und Audio werden jetzt über mobile Daten geladen. Ändere dies unter Daten und Speicher.</string>
     <string name="data_usage_title">Daten &amp; Speicher</string>
     <string name="download_automatic">Automatische Downloads</string>
     <string name="download_photos">Fotos</string>
@@ -1320,7 +1323,7 @@
     <string name="download_never">Nie</string>
     <string name="download_reset">Download-Einstellungen zurücksetzen</string>
     <string name="download_reset_help">Stellt den Standard für jeden Medientyp wieder her.</string>
-    <string name="download_rules_help">Jede passende Netzwerkregel muss es erlauben. Manuelle Downloads gehen immer.</string>
+    <string name="download_rules_help">Wähle die Netze für automatische Downloads. Bei Roaming gilt die Roaming-Einstellung. Manuelle Downloads sind immer möglich.</string>
     <string name="download_queue">Download-Warteschlange</string>
     <string name="download_stop">Automatische Downloads stoppen</string>
     <string name="download_restart">Automatische Downloads fortsetzen</string>
