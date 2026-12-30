@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
+import dev.ipf.marmotkit.AccountSetupDestinationFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
@@ -38,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
 import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.navigation.ShellSectionMotion
+import dev.ipf.whitenoise.android.ui.onboarding.rememberDirectoryDraft
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -71,6 +74,46 @@ class RelaysScreenRefreshTest {
     private var savedSelectedRelaysOnly: Boolean? = false
     private val publishing = app.getString(R.string.relay_list_publishing)
     private val noFetch: () -> AccountRelayListsFfi = { error("Opening the relay pages does not fetch from relays") }
+
+    /** A runtime replacement before submission must not opt the same person back into indexer lookups. */
+    @Test fun directoryRestrictionSurvivesRuntimeChange() {
+        val state = relayAppState(native({ error("No account lookup expected") }, noFetch))
+        compose.setContent {
+            WhiteNoiseTheme(darkTheme = false) { rememberDirectoryDraft(state).Action(true) }
+        }
+        val action = compose.onNodeWithTag("setup-directory")
+        action.performClick()
+        compose.onNode(isToggleable()).assertIsOff().performClick()
+        compose.onNodeWithText(app.getString(R.string.save)).performClick()
+        compose.waitForIdle()
+        compose.runOnIdle {
+            state.javaClass
+                .getDeclaredMethod("setRuntimeGeneration", Int::class.javaPrimitiveType)
+                .apply { isAccessible = true }
+                .invoke(state, state.runtimeGeneration + 1)
+        }
+        action.performClick()
+        compose.onNode(isToggleable()).assertIsOn()
+    }
+
+    /** After setup, a failed read must be retried before the account can explicitly allow directories again. */
+    @Test fun retryAndWidenFromAccountSettings() {
+        savedSelectedRelaysOnly = null
+        val state = relayAppState(native({ relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)) }, noFetch))
+        compose.setContent {
+            WhiteNoiseTheme(darkTheme = false) { AccountDirectoryAction(state, ACCOUNT_REF, true) }
+        }
+        compose.waitForIdle()
+        savedSelectedRelaysOnly = true
+        compose.onNodeWithText(app.getString(R.string.setup_directory_retry)).performClick()
+        awaitTag("setup-directory")
+        compose.onNodeWithTag("setup-directory").performClick()
+        compose.onNode(isToggleable()).assertIsOn().performClick()
+        compose.onNodeWithText(app.getString(R.string.save)).performClick()
+        awaitCondition { savedSelectedRelaysOnly == false }
+        compose.onNodeWithText(app.getString(R.string.setup_directory)).assertIsEnabled()
+        assertTrue(fetches.isEmpty())
+    }
 
     /** The list row of the relay at [url]. */
     private fun row(url: String) = "relays.row.$url"
@@ -385,6 +428,11 @@ class RelaysScreenRefreshTest {
             when (method.name) {
                 "accountRelayLists" -> cached()
                 "accountSelectedRelaysOnly" -> checkNotNull(savedSelectedRelaysOnly) { "unreadable choice" }
+                "accountSetupDestinations" -> listOf(AccountSetupDestinationFfi(POST, true, true, false))
+                "setAccountSelectedRelaysOnly" -> {
+                    check(args[0] == ACCOUNT_REF)
+                    savedSelectedRelaysOnly = args[1] as Boolean
+                }
                 "accountNip65Relays" -> cached().nip65.relays
                 "setAccountInboxRelays" -> checkNotNull(setter).hold("inbox", args)
                 "setAccountNip65Relays" -> checkNotNull(setter).hold("nip65", args)

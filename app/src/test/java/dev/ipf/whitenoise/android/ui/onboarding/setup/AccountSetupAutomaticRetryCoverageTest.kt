@@ -276,6 +276,32 @@ class AccountSetupAutomaticRetryCoverageTest {
             restarted.close()
         }
 
+    /** Widening must come from a live setup and be confirmed by MDK, even when the network is down. */
+    @Test fun directoryChangeSurvivesRemountAndRejectsLateActions() =
+        runTest {
+            val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot()).apply { savedSelectedRelaysOnly = true }
+            val controller = connectivityController(client, MutableSharedFlow())
+            controller.reconnect()
+            runCurrent()
+            client.failDirectoryChange = true
+            controller.reconnect(change = false)
+            runCurrent()
+            assertEquals(true, controller.state.value.selectedRelaysOnly)
+            assertTrue(controller.state.value.error)
+            client.failDirectoryChange = false
+            controller.reconnect(change = false)
+            runCurrent()
+            assertEquals(false, controller.state.value.selectedRelaysOnly)
+            controller.close()
+            controller.reconnect(change = true)
+            runCurrent()
+            val restarted = connectivityController(client, MutableSharedFlow())
+            restarted.reconnect()
+            runCurrent()
+            assertEquals(false, restarted.state.value.selectedRelaysOnly)
+            restarted.close()
+        }
+
     /** An unreadable choice shows as unknown, never as the ordinary setup, and the setup itself still loads. */
     @Test fun unreadableChoiceStaysUnknown() =
         runTest {

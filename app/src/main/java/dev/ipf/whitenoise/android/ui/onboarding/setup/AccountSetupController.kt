@@ -173,9 +173,14 @@ internal class AccountSetupController(
         lifetime.cancelAndJoin()
     }
 
-    /** Reloads the stream after draining its old reader and preserves native proposals. */
-    fun reconnect() =
+    /** Preview only the destinations belonging to this mount. */
+    val setupDestinations = client::setupDestinations
+
+    /** Reopen the stream, optionally applying an explicit choice made against the last known preference. */
+    fun reconnect(change: Boolean? = null) =
         operate {
+            if (change != null && state.value.selectedRelaysOnly != !change) return@operate
+            if (change != null) client.changeDirectoryRestriction(change)
             automation.clearAcknowledged()
             reader?.cancelAndJoin()
             // Read MDK's saved choice on every mount, so a resumed or restarted setup shows the one MDK enforces.

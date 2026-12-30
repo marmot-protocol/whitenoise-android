@@ -318,7 +318,7 @@ class AppStateSignUpReentryTest {
                 }
             preferences.registerOnSharedPreferenceChangeListener(listener)
             try {
-                f.app.startFirstRunSetup()
+                f.app.startFirstRunSetup(limit = false)
                 idleUntil { f.app.firstRunChats.nickname == null }
             } finally {
                 preferences.unregisterOnSharedPreferenceChangeListener(listener)

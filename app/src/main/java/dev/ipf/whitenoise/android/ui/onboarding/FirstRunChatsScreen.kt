@@ -76,6 +76,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.Settings
+import dev.ipf.whitenoise.android.ui.onboarding.setup.DirectoryDraft
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -114,6 +115,7 @@ internal fun FirstRunChatsScreen(
     appState: WhiteNoiseAppState,
     nickname: String,
 ) {
+    val directory = rememberDirectoryDraft(appState)
     val setup = appState.firstRunChats
     var page by rememberSaveable { mutableStateOf(FirstRunPage.Chats) }
     BackHandler(enabled = page != FirstRunPage.Chats) { page = FirstRunPage.Chats }
@@ -131,12 +133,13 @@ internal fun FirstRunChatsScreen(
         if (setup.connecting || page != from) return
         setup.queue(action?.name, profile, prompt)
         page = FirstRunPage.Chats
-        appState.startFirstRunSetup()
+        appState.startFirstRunSetup(directory.restricted)
     }
 
     when (page) {
         FirstRunPage.Chats ->
             FirstRunChatsContent(
+                directory = directory,
                 nickname = nickname,
                 connecting = setup.connecting,
                 failed = setup.failed && !setup.connecting,
@@ -150,7 +153,7 @@ internal fun FirstRunChatsScreen(
                     action,
                     navigate = { page = it },
                     commit = { commit(FirstRunPage.Chats, it) },
-                    retry = { appState.startFirstRunSetup() },
+                    retry = { appState.startFirstRunSetup(directory.restricted) },
                 )
             }
         FirstRunPage.Learn -> LearnWhiteNoiseScreen(onBack = { page = FirstRunPage.Chats })
@@ -167,7 +170,8 @@ internal fun FirstRunChatsScreen(
                 onBack = { page = FirstRunPage.Chats },
                 onAction = { commit(FirstRunPage.Agent, WelcomeAction.ConnectAgent, prompt = it) },
             )
-        FirstRunPage.SignIn -> OnboardingScreen(appState, onBackFromSignIn = { page = FirstRunPage.Chats })
+        FirstRunPage.SignIn ->
+            OnboardingScreen(appState, directory = directory, onBackFromSignIn = { page = FirstRunPage.Chats })
     }
 }
 
@@ -216,6 +220,7 @@ internal fun FirstRunChatsContent(
     suggestName: (String?) -> String,
     onRename: (String) -> Unit,
     onSettings: () -> Unit,
+    directory: DirectoryDraft? = null,
     @StringRes retryDestination: Int? = null,
     onAction: (FirstRunAction) -> Unit,
 ) {
@@ -250,6 +255,7 @@ internal fun FirstRunChatsContent(
                     FirstRunProgress()
                 } else {
                     FirstRunChoices(failed, retryDestination, groupGap, dense, onAction)
+                    directory?.Action(enabled = true)
                 }
             }
         }

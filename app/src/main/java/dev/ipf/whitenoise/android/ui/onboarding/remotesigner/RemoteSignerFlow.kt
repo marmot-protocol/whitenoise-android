@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 private class AppRemoteSignerHost(
     private val appState: WhiteNoiseAppState,
     private val repairAccountHex: String?,
+    private val restricted: Boolean,
 ) : RemoteSignerPairingHost {
     private var runtime: MarmotInterface? = null
 
@@ -67,7 +68,7 @@ private class AppRemoteSignerHost(
         if (repairAccountHex != null) {
             appState.repairRemoteSigner(repairAccountHex, native, owner)
         } else {
-            appState.loginWithRemoteSigner(native, owner, accountIdHex = userHex)
+            appState.loginWithRemoteSigner(native, owner, restricted, userHex)
         }
     }
 }
@@ -88,8 +89,8 @@ internal fun RemoteSignerFlow(
 ) {
     val context = LocalContext.current
     val pairing =
-        remember(appState, repairAccountHex) {
-            val host = AppRemoteSignerHost(appState, repairAccountHex)
+        remember(appState, repairAccountHex, entry) {
+            val host = AppRemoteSignerHost(appState, repairAccountHex, entry?.restricted == true)
             RemoteSignerPairing(host, appState.mutationsScope, repairAccountHex)
         }
     val finished by rememberUpdatedState(onFinished)
@@ -111,4 +112,8 @@ internal fun RemoteSignerFlow(
 internal class RemoteSignerEntry(
     val link: String? = null,
     val clipboardPaste: BunkerClipboardPaste? = null,
-)
+    val restricted: Boolean = false,
+) {
+    /** Freeze the setup choice alongside this pairing, without changing re-pairing of an existing signer. */
+    fun withRestriction(selectedOnly: Boolean) = RemoteSignerEntry(link, clipboardPaste, selectedOnly)
+}

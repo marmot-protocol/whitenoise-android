@@ -85,10 +85,10 @@ internal class FirstRunChats(
     /** Starts setup on the app's mutation scope and enters Ready once the new identity is active. */
     fun connect(
         app: WhiteNoiseAppState,
-        signUp: AppProfileSignUp,
+        restricted: Boolean = false,
         markReady: () -> Unit,
     ) {
-        app.launchMutation { if (connect(signUp::createFirstRunIdentity)) markReady() }
+        app.launchMutation { if (connect { app.profileSignUp.createFirstRunIdentity(it, restricted) }) markReady() }
     }
 
     /** Restores a saved nickname, or suggests one on a fresh install that has not completed first-run entry. */

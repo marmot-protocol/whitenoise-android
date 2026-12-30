@@ -2268,7 +2268,7 @@
     <string name="setup_action_edit_discovery_relays">Prova un altro relay di ricerca</string>
     <string name="setup_action_continue_anyway">Usa questo dispositivo</string>
     <string name="setup_action_cancel_onboarding">Annulla la configurazione</string>
-    <string name="setup_finding_missing">Non è stato trovato alcun dato pubblicato.</string>
+    <string name="setup_finding_missing">Nessun record trovato sui relay controllati.</string>
     <string name="setup_finding_malformed">Non è stato possibile leggere i dati pubblicati.</string>
     <string name="setup_finding_future_dated">I dati hanno una data e ora nel futuro.</string>
     <string name="setup_finding_invalid_relay">Questo indirizzo relay non è valido.</string>
@@ -3216,5 +3216,11 @@
     <string name="explanation_privacy_network_custom">Instrada le connessioni dell’app tramite un proxy SOCKS5 con indirizzo IP numerico e porta. Il push usa comunque Google Play Services, e i proxy autenticati bloccano mappe, ricerca immagini, ricerca indirizzi, media pubblici e controllo aggiornamenti.</string>
     <string name="explanation_privacy_network_orbot">Apre Orbot se è installato, oppure apre orbot.app nel browser per installarlo.</string>
     <string name="explanation_privacy_network_tor_dns">Chiede al proxy di risolvere i nomi host tramite Tor così le richieste DNS non lasciano direttamente il dispositivo.</string>
+    <string name="setup_directory">Relay di configurazione</string>
+    <string name="setup_directory_limit">Solo relay selezionati</string>
+    <string name="setup_directory_account">Relay dell’account</string>
+    <string name="setup_directory_extra">Elenchi pubblici aggiuntivi</string>
+    <string name="setup_directory_retry">Ricarica i relay</string>
+    <string name="setup_directory_explanation">Gli elenchi aggiuntivi aiutano a trovare e pubblicare dati pubblici. Con meno relay alcune liste potrebbero non essere rilevate. Le tue liste possono indicare altri relay. Annullare non rimuove i dati già pubblicati.</string>
 </resources>
 
