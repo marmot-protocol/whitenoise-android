@@ -172,9 +172,7 @@ internal fun ProfileSheet(
             npubForDisplay = appState::npubForDisplay,
         )
     val presentationNpubShort =
-        presentationNpub.takeIf { it.isNotBlank() }?.let {
-            IdentityFormatter.short(it, prefix = 12, suffix = 8)
-        }
+        presentationNpub.takeIf { it.isNotBlank() }?.let { IdentityFormatter.short(it, prefix = 12, suffix = 8) }
     // A key abbreviation is a fallback; a generated heading also must not become a published name.
     val personName =
         (profile.displayName ?: hex?.let { appState.networkDisplayNameOrNull(it) })
@@ -188,9 +186,9 @@ internal fun ProfileSheet(
     // title or shortened key that could be mistaken for published profile data.
     val displayTitle = contactNickname ?: title
     val inviteName = contactNickname ?: personName
-    val pictureUrl = heldProfilePicture(hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl)
+    val url = heldProfilePicture(hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl)
     val bannerUrl = heldProfileBanner(profile.bannerUrl)
-    val avatarImageAvailable = rememberOpenedProfileAvatar(appState, owner, hex, pictureUrl)
+    val avatar = rememberProfileAvatar(appState, owner, hex, url)
     val about = profile.about
     val nip05 = profile.nip05
     val lightningAddress = profile.lightningAddress
@@ -334,9 +332,9 @@ internal fun ProfileSheet(
                     displayTitle,
                     personName.orEmpty(),
                     hex ?: npub,
-                    pictureUrl,
+                    avatar.url,
                     bannerUrl,
-                    avatarImageAvailable,
+                    avatar.clickable,
                     about,
                     presentationNpub,
                     nip05,
@@ -347,6 +345,7 @@ internal fun ProfileSheet(
                     titleIsPublicKey = contactNickname == null && titleIsPublicKey,
                     publishedNameIsFallback = personName == null,
                     nip05Check = nip05Check,
+                    avatarImage = avatar.image,
                 ),
             scroll = contentScrollState,
             follow = followAction.row,
@@ -403,7 +402,7 @@ internal fun ProfileSheet(
                     if (clipboard.copy(presentationNpub)) copied = true
                 }
             },
-            onAvatar = { if (owner.canAct()) fullPictureOpen = true },
+            onAvatar = { if (owner.canAct()) avatar.load?.invoke() ?: run { fullPictureOpen = true } },
             onBanner = { if (owner.canAct()) fullBannerOpen = true },
             onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it) } },
             website = { PersonProfileWebsite(appState, owner, websiteSession, hex, page == ProfileSheetPage.PROFILE) },
@@ -693,7 +692,7 @@ internal fun ProfileSheet(
         seed = hex ?: npub,
         bannerUrl = bannerUrl.takeIf { fullBannerOpen },
         onDismissBanner = { fullBannerOpen = false },
-        pictureUrl = pictureUrl.takeIf { fullPictureOpen && avatarImageAvailable },
+        picture = avatar.takeIf { fullPictureOpen && it.available },
         onDismissPicture = { fullPictureOpen = false },
         securePolicy = securePolicy,
     )

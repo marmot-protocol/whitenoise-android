@@ -29,7 +29,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,23 +80,23 @@ class NotificationStoredSenderPictureTest {
             }
         }
 
-    /** A picture on hold is not stored, so the notification keeps its published-address fallback (mdk#4888). */
+    /** A held picture must stay under the native policy in the late notification refresh. */
     @Test
-    fun heldPictureKeepsThePublishedFallback() =
+    fun heldPictureDoesNotContactTheHost() =
         runBlocking {
             withNotification(held(), storedBytes = null) {
-                awaitSenderPixel(Color.MAGENTA)
-                assertTrue(PICTURE_URL in downloads)
+                settle()
+                assertEquals(emptyList<String>(), downloads.toList())
             }
         }
 
-    /** A stored copy that can no longer be read falls back to the published address instead of the monogram. */
+    /** A failed read of the selected asset must not start a parallel URL acquisition. */
     @Test
-    fun unreadableStoredPictureFallsBackToThePublishedAddress() =
+    fun unreadableStoredPictureKeepsThePlaceholder() =
         runBlocking {
             withNotification(ready(), storedBytes = null) {
-                awaitSenderPixel(Color.MAGENTA)
-                assertTrue(PICTURE_URL in downloads)
+                settle()
+                assertEquals(emptyList<String>(), downloads.toList())
             }
         }
 

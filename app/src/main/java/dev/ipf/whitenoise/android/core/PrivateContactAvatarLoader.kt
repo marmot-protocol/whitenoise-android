@@ -43,6 +43,9 @@ internal object PrivateContactAvatarLoader {
         return "$PREFIX${reference.owner}:${reference.contact}:${reference.fileName}:$encoded"
     }
 
+    /** Identifies the published picture behind a private override so a native selection can suppress it. */
+    fun publishedFallback(source: String): String? = parse(source)?.second
+
     /**
      * Returns [source] with any embedded published HTTP(S) fallback URL stripped, preserving only the local private
      * override reference so a missing or corrupt file renders the monogram instead of fetching remote media.

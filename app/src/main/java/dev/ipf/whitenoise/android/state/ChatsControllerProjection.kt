@@ -470,7 +470,7 @@ internal fun ChatsController.preWarmNotificationAvatars(
             ?.sender
             ?.trim()
             ?.takeIf { it.isNotEmpty() && !blocks.isBlockedOrUnresolved(accountRef, it) }
-            ?.takeUnless { it.equals(item.storedPicturePeer(), ignoreCase = true) }
+            ?.takeUnless { it.equals(item.selectedPicturePeer(), ignoreCase = true) }
             ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
 }

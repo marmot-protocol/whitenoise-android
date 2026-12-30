@@ -545,7 +545,7 @@ internal fun WhiteNoiseAppState.lateRowIdentity(
                 }
             }
         }
-    return LateRowIdentity(loader, contact, storedPeer = item.storedPicturePeer())
+    return LateRowIdentity(loader, contact, storedPeer = item.selectedPicturePeer())
 }
 
 /**

@@ -306,13 +306,16 @@ internal fun rememberConversationGroupAvatar(
     controller: ConversationController,
 ): GroupAvatarPresentation {
     val item = appState.currentGroupAvatarItem(controller.boundAccountRef, controller.group.groupIdHex)
-    val asset = conversationGroupAvatarAsset(controller, item)
+    val projected = conversationGroupAvatarAsset(controller, item)
     val selected = controller.window.header?.selected ?: item?.selectedPresentation
     val peerPicture = selected?.avatarSource?.isPeerSourced() == true
     val lendsPeer =
         dev.ipf.whitenoise.android.core.GroupProjector
             .lendsPeerAvatar(controller.group, controller.memberCount)
     val peer = (selected?.peerId?.takeIf { peerPicture } ?: controller.avatarAccount).takeIf { lendsPeer }
+    val remote = selected?.avatar as? dev.ipf.marmotkit.SelectedAvatarFfi.RemoteImage
+    val selection = rememberChatAvatarSelection(appState, controller, projected, peer, remote)
+    val asset = selection.asset
     val peerPictureUrl = peer?.let { appState.contactAvatarSource(it, controller.boundAccountRef) }
     val privatePicture = peerPictureUrl?.takeIf(PrivateContactAvatarLoader::isPrivate)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -347,6 +350,7 @@ internal fun rememberConversationGroupAvatar(
             appState,
             OpenedConversationPeerInput(controller, asset, selected, peer, privatePicture != null),
         ).copy(
+            loadHeldPicture = selection.load,
             profileOwner = peer?.takeIf { presentation.pictureUrl != null && !presentation.legacyPublicUrl },
             readOriginalBytes =
                 (originalBytes ?: presentation.readOriginalBytes).takeUnless {

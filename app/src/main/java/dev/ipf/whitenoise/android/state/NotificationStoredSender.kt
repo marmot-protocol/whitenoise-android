@@ -3,16 +3,17 @@ package dev.ipf.whitenoise.android.state
 import android.graphics.Bitmap
 import dev.ipf.marmotkit.NotificationUpdateFfi
 
-/**
- * #6081: the peer whose published picture MDK stores for this chat row, or null when MDK holds no copy now, the
- * group owns the picture, or the invite is still pending. Notifications then show the same stored picture as the
- * chat and contact the peer's picture host only if the stored copy cannot be read. A picture on hold for policy is
- * not stored, so its published address still applies until marmot-protocol/mdk#4888 is settled.
- */
-internal fun ChatListItem.storedPicturePeer(): String? =
-    privatePictureContact()?.takeIf {
-        !group.pendingConfirmation && selectedAvatarAsset?.isRenderable() == true
-    }
+/** When MDK selects a peer asset, a hold or failed local read must not start a parallel URL download. */
+internal fun ChatListItem.selectedPicturePeer(): String? {
+    if (group.pendingConfirmation || selectedAvatarAsset == null) return null
+    return privatePictureContact()
+}
+
+/** Only a readable selection can provide initial pixels or a local cache warmup. */
+internal fun ChatListItem.storedPicturePeer(): String? {
+    if (selectedAvatarAsset?.isRenderable() != true) return null
+    return selectedPicturePeer()
+}
 
 /**
  * #6081: draws [sender] from the pixels the chat list decoded for MDK's stored copy when [item] is their direct chat,
@@ -29,8 +30,8 @@ internal fun PreWarmedNotificationAvatars.withStoredSender(
 
 /**
  * #6081: MDK's stored copy of a notification sender's picture. While [held], the sender's published address is not
- * downloaded ahead. [loader] reads the copy for a card that does not show it yet, and if that read fails, the late
- * refresh may still load the published address.
+ * downloaded ahead. [loader] reads the copy for a card that does not show it yet. A held selection
+ * with no readable bytes keeps the placeholder.
  */
 internal class StoredSenderPicture(
     val held: Boolean,
