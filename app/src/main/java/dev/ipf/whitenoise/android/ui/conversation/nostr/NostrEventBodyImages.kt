@@ -183,7 +183,7 @@ private class NostrBodyImageCollector(
         }
     }
 
-    /** Visits only the retained inline subtree within the same depth and node budget as blocks. */
+    /** Scans the retained subtree up to the inline depth limit, sharing the node budget with blocks. */
     private fun inlines(
         values: List<MarkdownInlineFfi>,
         depth: Int,

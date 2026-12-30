@@ -90,6 +90,48 @@ class NostrEventCardTest {
         assertEquals(1, copied)
     }
 
+    /** A pending image keeps its taps inside the pane while the card title still opens the reader. */
+    @Test
+    fun tappingPendingCardImageDoesNotOpenTheReader() {
+        val pending = CompletableDeferred<ByteArray>()
+        val downloads = AtomicInteger()
+        val card =
+            noteCard().copy(
+                kind = NostrEventCardKind.Article,
+                eventKind = 30_023,
+                title = "Article with a loading image",
+                imageUrls = listOf("https://images.example/pending-card"),
+            )
+        var opens = 0
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            downloads.incrementAndGet()
+            pending.await()
+        }
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    TestCard(state = NostrEventCardState.Loaded(card), onOpen = { opens++ })
+                }
+            }
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performTouchInput { click() }
+            composeRule.waitUntil(10_000) { downloads.get() == 1 }
+            composeRule
+                .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performTouchInput { click() }
+            assertEquals(0, opens)
+            composeRule
+                .onNodeWithText("Article with a loading image", useUnmergedTree = true)
+                .performTouchInput { click() }
+            assertEquals(1, opens)
+            assertEquals(1, downloads.get())
+        } finally {
+            pending.cancel()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+            AvatarImageLoader.clear()
+        }
+    }
+
     @Test
     fun bodyOnlyImageOffersAnExplicitCardActionWithoutFetching() {
         val downloads =

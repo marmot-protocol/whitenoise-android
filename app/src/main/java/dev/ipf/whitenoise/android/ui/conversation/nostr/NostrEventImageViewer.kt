@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -256,11 +258,23 @@ private fun NostrImageLayout(
                     )
             }
         }
+    val bitmap = presentation.image
+    val isLoading = bitmap == null && presentation.requested && !presentation.failed
+    // Keep a loading image tap from opening its parent card.
+    val loadingTouch =
+        if (compact && isLoading) {
+            Modifier.pointerInput(Unit) { detectTapGestures(onTap = {}) }
+        } else {
+            Modifier
+        }
     Box(
-        modifier.fillMaxWidth().then(NostrImageHeight(presentation, actionHeight, compact)).then(copyAction),
+        modifier
+            .fillMaxWidth()
+            .then(NostrImageHeight(presentation, actionHeight, compact))
+            .then(copyAction)
+            .then(loadingTouch),
         contentAlignment = Alignment.Center,
     ) {
-        val bitmap = presentation.image
         when {
             bitmap != null ->
                 Image(
@@ -276,7 +290,7 @@ private fun NostrImageLayout(
                             onClick = onOpen,
                         ),
                 )
-            presentation.requested && !presentation.failed ->
+            isLoading ->
                 CircularProgressIndicator(color = LocalContentColor.current)
             presentation.failed -> NostrImageFailure(compact, actionHeight, onAction)
             else -> NostrImageAction(viewLabel, actionHeight, onAction)
