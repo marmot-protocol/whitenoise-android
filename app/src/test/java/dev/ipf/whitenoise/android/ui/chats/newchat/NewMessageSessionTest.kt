@@ -27,7 +27,7 @@ class NewMessageSessionTest {
     @Test fun preparationCriticalPathIsMaximumOfParallelOperations() =
         runTest {
             val preparation =
-                NewMessageRecipientPreparationCoordinator().prepare(
+                NewMessageRecipientPreparationCoordinator(this).prepare(
                     this,
                     preparationKey("target"),
                     prewarm = { delay(5_000) },
@@ -41,9 +41,14 @@ class NewMessageSessionTest {
             assertTrue(preparation.directChatResolution().createRequired)
         }
 
+    /**
+     * Prevents duplicate work for an identical recipient key, confirming that preparing it twice returns the
+     * same preparation with prewarm and lookup already running before either finishes and neither launched more
+     * than once.
+     */
     @Test fun stableRecipientStartsPrewarmAndLookupExactlyOnceInParallel() =
         runTest {
-            val coordinator = NewMessageRecipientPreparationCoordinator()
+            val coordinator = NewMessageRecipientPreparationCoordinator(backgroundScope)
             val key = preparationKey("target")
             val prewarmStarted = CompletableDeferred<Unit>()
             val lookupStarted = CompletableDeferred<Unit>()
@@ -86,9 +91,13 @@ class NewMessageSessionTest {
             first.awaitCompletion()
         }
 
+    /**
+     * Verifies that advancing the chat-list revision invalidates a completed lookup requiring chat creation and
+     * triggers a fresh lookup returning a known direct chat.
+     */
     @Test fun newChatProjectionRevisionDiscardsCompletedNegativeLookup() =
         runTest {
-            val coordinator = NewMessageRecipientPreparationCoordinator()
+            val coordinator = NewMessageRecipientPreparationCoordinator(backgroundScope)
             val key = preparationKey("target")
             val old =
                 coordinator.prepare(backgroundScope, key, prewarm = {}, lookup = {
@@ -150,10 +159,14 @@ class NewMessageSessionTest {
             assertTrue(prewarmFinished)
         }
 
+    /**
+     * Prevents a speculative prepared lookup that throws from failing user selection, confirming that selection
+     * recovers via one fresh authoritative lookup returning the existing chat.
+     */
     @Test fun failedPreparedLookupRetriesAuthoritativeLookupOnTap() =
         runTest {
             val preparation =
-                NewMessageRecipientPreparationCoordinator().prepare(
+                NewMessageRecipientPreparationCoordinator(backgroundScope).prepare(
                     backgroundScope,
                     preparationKey("target"),
                     prewarm = {},
@@ -173,7 +186,7 @@ class NewMessageSessionTest {
     @Test fun retryChatRechecksAfterPreparedAndFirstTapLookupsAreUncertain() =
         runTest {
             val preparation =
-                NewMessageRecipientPreparationCoordinator().prepare(
+                NewMessageRecipientPreparationCoordinator(backgroundScope).prepare(
                     backgroundScope,
                     preparationKey("target"),
                     prewarm = {},
@@ -202,7 +215,7 @@ class NewMessageSessionTest {
             val release = CompletableDeferred<Unit>()
             var revision = 0L
             val preparation =
-                NewMessageRecipientPreparationCoordinator().prepare(
+                NewMessageRecipientPreparationCoordinator(backgroundScope).prepare(
                     backgroundScope,
                     preparationKey("target"),
                     prewarm = {},
@@ -223,9 +236,13 @@ class NewMessageSessionTest {
             assertEquals("canonical", attempt.await().item?.id)
         }
 
+    /**
+     * Protects an active caller when clearing the preparation cancels its pending lookup, confirming that the
+     * caller survives the cancellation and recovers via one fresh lookup of an existing chat.
+     */
     @Test fun canceledPreparationRetriesLookupWhileTapRemainsActive() =
         runTest {
-            val coordinator = NewMessageRecipientPreparationCoordinator()
+            val coordinator = NewMessageRecipientPreparationCoordinator(backgroundScope)
             val preparation =
                 coordinator.prepare(
                     backgroundScope,
@@ -251,7 +268,7 @@ class NewMessageSessionTest {
     /** Resolving the same query to a different recipient cancels the previous prewarm and lookup. */
     @Test fun changedRecipientCancelsOldPreparationBeforeItsResultCanApply() =
         runTest {
-            val coordinator = NewMessageRecipientPreparationCoordinator()
+            val coordinator = NewMessageRecipientPreparationCoordinator(backgroundScope)
             val oldKey = preparationKey("old")
             val oldPrewarmCancelled = CompletableDeferred<Unit>()
             val old =

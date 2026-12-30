@@ -83,8 +83,8 @@ internal class NewMessageRecipientPreparation internal constructor(
         if (!retainPrewarm) {
             if (prewarm.result.isActive || prewarm.result.isCancelled) prewarm.owner.recordReplacement()
             prewarm.result.cancel()
+            if (lookup.isActive || lookup.isCancelled) lookupOwner.recordReplacement()
         }
-        if (lookup.isActive || lookup.isCancelled) lookupOwner.recordReplacement()
         lookup.cancel()
     }
 }
@@ -105,13 +105,13 @@ internal suspend fun preparedLookupOrFresh(
     return resolved?.takeIf { revisionMatches() && (it.item != null || it.createRequired) } ?: fresh()
 }
 
-/** Keeps one recipient preparation with speculative work owned by the picker. */
+/** Keeps one preparation with speculative work owned by its resolved query. */
 internal class NewMessageRecipientPreparationCoordinator(
-    private val prewarmScope: CoroutineScope? = null,
+    private val prewarmScope: CoroutineScope,
 ) {
     private var current: NewMessageRecipientPreparation? = null
 
-    /** [prewarmScope] covers the recipient picker while [scope] may end on each chat-list revision. */
+    /** [prewarmScope] covers the resolved query while [scope] may end on each chat-list revision. */
     fun prepare(
         scope: CoroutineScope,
         key: NewMessageRecipientPreparationKey,
@@ -124,7 +124,7 @@ internal class NewMessageRecipientPreparationCoordinator(
         val retainedPrewarm = current?.prewarmFor(key)
         current?.cancel(retainPrewarm = retainedPrewarm != null)
         val owner = RecipientPreparationOwner(diagnosticAttempt)
-        val prewarmResult = retainedPrewarm ?: startPrewarm(prewarmScope ?: scope, prewarm, markStage, owner)
+        val prewarmResult = retainedPrewarm ?: startPrewarm(prewarm, markStage, owner)
         val lookupResult =
             scope.async {
                 diagnosticAttempt?.record(DmCreationPhase.EXISTING_LOOKUP, DmCreationOutcome.START)
@@ -162,14 +162,13 @@ internal class NewMessageRecipientPreparationCoordinator(
 
     /** Starts speculative work once and attaches its original owner to the result. */
     private fun startPrewarm(
-        scope: CoroutineScope,
         prewarm: suspend () -> Unit,
         markStage: (String) -> Unit,
         owner: RecipientPreparationOwner,
     ): RecipientPrewarm {
         val attempt = owner.attempt
         val result =
-            scope.async {
+            prewarmScope.async {
                 attempt?.record(DmCreationPhase.PREWARM, DmCreationOutcome.START)
                 markStage(ChatCreateOpenTiming.STAGE_KEY_PACKAGE_PREWARM_START)
                 diagnosticBoundary(attempt, DmCreationPhase.PREWARM) { prewarm() }.also {
@@ -195,8 +194,10 @@ internal class NewMessageRecipientPreparationCoordinator(
 internal suspend fun WhiteNoiseAppState.prewarmNewMessageRecipient(
     accountRef: String,
     targetReference: String,
+    isCurrent: () -> Boolean,
 ) {
     marmotIo(MarmotTraceSection.PREWARM_KEY_PACKAGES) {
+        if (!isCurrent()) throw CancellationException("Recipient preparation was replaced")
         prewarmGroupMemberKeyPackages(accountRef, listOf(targetReference))
     }
 }

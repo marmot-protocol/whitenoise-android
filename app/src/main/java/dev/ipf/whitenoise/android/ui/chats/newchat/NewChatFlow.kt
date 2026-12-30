@@ -136,12 +136,23 @@ internal fun NewMessageScreen(
     }
 }
 
-/** Gives recipient prewarm the picker lifetime while lookup follows the chat revision effect. */
+/** Keeps one prewarm scope per resolved query while lookup follows the chat revision effect. */
 @Composable
-internal fun rememberRecipientPreparation(session: NewMessageSession): NewMessageRecipientPreparationCoordinator {
-    val prewarmScope = rememberCoroutineScope()
-    return remember(session) { NewMessageRecipientPreparationCoordinator(prewarmScope) }
-}
+internal fun rememberRecipientPreparation(
+    session: NewMessageSession,
+    preparationKey: NewMessageRecipientPreparationKey?,
+): NewMessageRecipientPreparationCoordinator =
+    key(
+        preparationKey?.accountRef,
+        preparationKey?.runtimeGeneration,
+        preparationKey?.query,
+        preparationKey?.recipientId,
+    ) {
+        val prewarmScope = rememberCoroutineScope()
+        val coordinator = remember(session) { NewMessageRecipientPreparationCoordinator(prewarmScope) }
+        DisposableEffect(coordinator) { onDispose { coordinator.clear() } }
+        coordinator
+    }
 
 /** Keeps the resolved recipient stable while its presentation reference warms. */
 private fun WhiteNoiseAppState.recipientPreparationKey(
@@ -180,7 +191,6 @@ private fun NewMessageAccountScreen(
         remember(accountRef) {
             NewMessageSession(friendsPage) { appState.ownsRecipientPicker(accountRef, runtimeGeneration) }
         }
-    val preparationCoordinator = rememberRecipientPreparation(session)
     val contactsLoadAttempt =
         remember(session) {
             appState.beginHostPerformance(HostPerformanceOperationFfi.CONTACTS_LOAD)
@@ -200,7 +210,6 @@ private fun NewMessageAccountScreen(
     var startChatError by remember { mutableStateOf<StartChatErrorUiState?>(null) }
     DisposableEffect(session) {
         onDispose {
-            preparationCoordinator.clear()
             contactsLoadAttempt.cancel()
             session.dispose()
             scannerSession = null
@@ -294,10 +303,10 @@ private fun NewMessageAccountScreen(
         } else {
             null
         }
+    val preparationCoordinator = rememberRecipientPreparation(session, identifierPreparationKey)
     LaunchedEffect(identifierPreparationKey) {
         val key = identifierPreparationKey
         if (key == null) {
-            preparationCoordinator.clear()
             profileTimingKey = null
             return@LaunchedEffect
         }
@@ -308,8 +317,8 @@ private fun NewMessageAccountScreen(
                 scope = this,
                 key = key,
                 prewarm = {
-                    session.currentValue {
-                        appState.prewarmNewMessageRecipient(key.accountRef, key.targetReference)
+                    appState.prewarmNewMessageRecipient(key.accountRef, key.targetReference) {
+                        session.isCurrent() && queryState.text.toString() == key.query
                     }
                 },
                 lookup = {
