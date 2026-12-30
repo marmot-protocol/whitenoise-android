@@ -103,6 +103,7 @@ class ConversationDictationStalledPipeTest {
         fun start() {
             controller.requestStart("a", "chat", TextFieldValue(""))
             recorder.say()
+            recorder.awaitHeard()
         }
 
         /** Every request fails, one more follows each of [waits], and after the last the recording ends as [reason]. */

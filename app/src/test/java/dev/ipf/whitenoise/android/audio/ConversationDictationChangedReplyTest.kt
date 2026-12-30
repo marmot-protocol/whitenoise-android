@@ -89,6 +89,7 @@ class ConversationDictationChangedReplyTest {
             val take = Take(Finish.Paste)
             take.queue(null)
             take.recorder.say()
+            take.recorder.awaitHeard()
             take.refuse()
 
             take.promote()
@@ -104,6 +105,7 @@ class ConversationDictationChangedReplyTest {
         val take = Take(Finish.Paste)
         take.queue(null)
         take.recorder.say()
+        take.recorder.awaitHeard()
         take.holdsService = true
         take.promote()
         take.openReply = "other"
