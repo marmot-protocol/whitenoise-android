@@ -12,27 +12,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -111,7 +102,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     fun downloadControlsOverMixedPreviewsAmoled() {
         openMixedVideos(ShotsLook.Amoled)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_video_gallery_amoled.png")
-        assertCompactHeader()
+        composeRule.assertCompactVideoGalleryHeader(batchButton())
     }
 
     /** Ensures the action and all tile controls fit with two-times text in right-to-left layout. */
@@ -119,7 +110,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     fun downloadControlsOverMixedPreviewsLargeRtl() {
         openMixedVideos(ShotsLook.LargeRtl)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_video_gallery_light_large_rtl.png")
-        assertCompactHeader()
+        composeRule.assertCompactVideoGalleryHeader(batchButton())
     }
 
     /** Keeps the longer translated title and the action separate in the same header. */
@@ -128,7 +119,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
     fun downloadControlFitsLongTitle() {
         assertEquals("Tümünü indir", appString(R.string.shared_video_download_all))
         openMixedVideos(ShotsLook.Amoled)
-        assertCompactHeader()
+        composeRule.assertCompactVideoGalleryHeader(batchButton())
     }
 
     /** One tap drives an unloaded second page while skipping non-eligible items and leaving the viewer closed. */
@@ -260,13 +251,35 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
             resume = { composeRule.onNodeWithTag("shared.filter.Videos").performClick() },
         )
 
-    /** Backgrounding during the first transfer leaves the next clip cold after resume. */
+    /** An admitted clip can finish retry backoff after its batch and the gallery lifecycle stop. */
     @Test
-    fun downloadAllStopsWhenBackgroundedDuringFirstTransfer() =
-        assertBatchStopsAfterStartedTransfer(
-            stop = { composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.CREATED } },
-            resume = { composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.RESUMED } },
-        )
+    fun downloadAllRefreshesAnAdmittedClipAfterBackgroundedRetry() {
+        fixture.historyEntries = twoVideoHistory()
+        openGallery(ShotsLook.Amoled, videosOnly = true)
+        batchButton().performClick()
+        awaitDemand(0)
+        val admitted = fixture.calls.single()
+        composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.CREATED }
+        composeRule.waitUntil(WAIT_MS) {
+            batchButton().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Disabled) == null
+        }
+        composeRule.runOnIdle { admitted.pause(AttachmentTransferStateFfi.RETRY_SCHEDULED) }
+        awaitAcquisitionEnd(0)
+        composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.RESUMED }
+
+        val tile = composeRule.onNodeWithTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0))
+        tile.assertContentDescriptionEquals(appString(R.string.media_tap_to_download))
+        composeRule.runOnIdle { admitted.succeed(videoFixture("mp4-tagged.mp4")) }
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule
+                .onAllNodesWithContentDescription(appString(R.string.reply_media_video))
+                .fetchSemanticsNodes()
+                .size == 1
+        }
+        tile.assertContentDescriptionEquals(appString(R.string.reply_media_video))
+        assertEquals(1, fixture.explicitDemands.get())
+        assertEquals(0, fixture.automaticDemands.get())
+    }
 
     /** A metered handover during the first transfer blocks later bulk work without undoing that transfer. */
     @Test
@@ -340,6 +353,22 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
         ) {
             composeRule.runOnIdle { checkNotNull(galleryBackDispatcher).onBackPressed() }
             assertEquals(1, closed.get())
+            composeRule.onNodeWithTag("shared.media.grid").assertIsDisplayed()
+        }
+    }
+
+    /** The viewer's source jump revokes queued work even when navigation keeps the gallery mounted. */
+    @Test
+    fun downloadAllDropsQueuedWorkOnGoToMessageBeforeDisposal() {
+        val source = request(1).messageIdHex
+        val jumps = mutableListOf<String>()
+        fixture.retainNatively(1, videoFixture("mp4-tagged.mp4"))
+        assertQueuedBatchDoesNotStart(
+            history = twoVideoHistory(),
+            open = { openGallery(ShotsLook.Amoled, videosOnly = true, jumpToMessage = { jumps.add(it) }) },
+        ) {
+            composeRule.jumpFromRetainedVideo(fixture, source, WAIT_MS)
+            composeRule.runOnIdle { assertEquals(listOf(source), jumps) }
             composeRule.onNodeWithTag("shared.media.grid").assertIsDisplayed()
         }
     }
@@ -453,62 +482,18 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
             assertTrue(controller.cacheThumbnail(first.messageIdHex, 0, poster, bodyToken = token))
         }
         batchButton().assertDoesNotExist()
-        val allLayout = galleryLayout()
+        val firstVideoTag = videoAttachmentOpenTestTag(request(0).messageIdHex, 0)
+        val allLayout = composeRule.sharedVideoGalleryLayout(firstVideoTag)
         composeRule.onNodeWithTag("shared.filter.Videos").performClick()
         composeRule.waitUntil(WAIT_MS) { downloads().size == 2 }
-        assertEquals("The bulk action must use the existing header height", allLayout, galleryLayout())
+        assertEquals(
+            "The bulk action must use the existing header height",
+            allLayout,
+            composeRule.sharedVideoGalleryLayout(firstVideoTag),
+        )
         assertEquals(0, fixture.explicitDemands.get())
         assertEquals(0, fixture.automaticDemands.get())
         assertEquals(0, fixture.nativeAssetReads.get())
-    }
-
-    /** Compares the filter, month label and first row without relying on glyph pixels. */
-    private fun galleryLayout(): Triple<Float, Float, Float> {
-        val filter = composeRule.onNodeWithTag("shared.filter.Videos")
-        val month = composeRule.onNode(isHeading() and hasAnyAncestor(hasTestTag("shared.media.grid")))
-        val firstTile = composeRule.onNodeWithTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0))
-        return Triple(
-            filter.fetchSemanticsNode().boundsInRoot.top,
-            month.fetchSemanticsNode().boundsInRoot.top,
-            firstTile.fetchSemanticsNode().boundsInRoot.top,
-        )
-    }
-
-    /** Verifies full title layout and separate, accessible targets above the existing filter row. */
-    private fun assertCompactHeader() {
-        val button =
-            batchButton()
-                .assertIsDisplayed()
-                .assertIsEnabled()
-                .assertWidthIsAtLeast(48.dp)
-                .assertHeightIsAtLeast(48.dp)
-        val title = composeRule.onNodeWithText(appString(R.string.shared_content_photos_videos)).assertIsDisplayed()
-        val back = composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).assertIsDisplayed()
-        val buttonBounds = button.fetchSemanticsNode().boundsInRoot
-        val titleBounds = title.fetchSemanticsNode().boundsInRoot
-        val backBounds = back.fetchSemanticsNode().boundsInRoot
-        assertTrue("The bulk control must have room beside the title", !buttonBounds.overlaps(titleBounds))
-        assertTrue("The bulk control must fit beside navigation", !buttonBounds.overlaps(backBounds))
-        assertTrue("The title must fit beside navigation", !titleBounds.overlaps(backBounds))
-        val layouts = mutableListOf<TextLayoutResult>()
-        title.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        val layout = layouts.single()
-        val lastLine = layout.lineCount - 1
-        assertEquals(
-            "The last line includes the end of the title",
-            layout.layoutInput.text.length,
-            layout.getLineEnd(lastLine),
-        )
-        assertTrue("The title fits vertically", !layout.didOverflowHeight)
-        // Semantics can rebuild the paragraph at slot width even when the visible text node is narrower.
-        repeat(layout.lineCount) { line ->
-            val lineWidth = layout.getLineRight(line) - layout.getLineLeft(line)
-            assertTrue("Title line $line is not ellipsized", !layout.isLineEllipsized(line))
-            assertTrue(
-                "Title line $line width $lineWidth fits ${titleBounds.width}",
-                lineWidth <= titleBounds.width + 0.5f,
-            )
-        }
     }
 
     /** Mounts the conversation library and waits for its video controls. */
@@ -519,6 +504,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
         otherCategories: Set<AttachmentCategoryFfi> = emptySet(),
         selectCategory: (SharedContentCategory) -> Unit = { category.value = it },
         close: () -> Unit = { mounted.value = false },
+        jumpToMessage: (String) -> Unit = {},
         prepareController: (ConversationController) -> Unit = {},
     ) {
         fixture.allowsQuietEvents = true
@@ -555,7 +541,7 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
                         selectedCategory = category.value,
                         onSelectCategory = selectCategory,
                         onBack = close,
-                        onJumpToMessage = {},
+                        onJumpToMessage = jumpToMessage,
                     )
                 }
             }
@@ -636,12 +622,14 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
 
     /** Holds every normal transfer permit until one queued video loses its admission. */
     private fun assertQueuedBatchDoesNotStart(
+        history: List<AttachmentEntryFfi> = listOf(entry(0, "Queued.mp4")),
         open: () -> Unit = { openGallery(ShotsLook.Amoled, videosOnly = true) },
         invalidate: () -> Unit,
     ) {
-        fixture.historyEntries = listOf(entry(0, "Queued.mp4"))
+        fixture.historyEntries = history
         open()
         val gate = fixture.state.downloads.attachmentDownloadGate
+        val key = request(0).cacheKey()
         val held = AtomicInteger()
         val release = CompletableDeferred<Unit>()
         val holders =
@@ -656,10 +644,12 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
         try {
             composeRule.waitUntil(WAIT_MS) { held.get() == holders.size }
             batchButton().performClick()
-            composeRule.waitUntil(WAIT_MS) { gate.isQueuedForTest(request(0).cacheKey()) }
+            composeRule.waitUntil(WAIT_MS) { gate.isQueuedForTest(key) }
             invalidate()
             release.complete(Unit)
-            awaitAcquisitionEnd(0)
+            awaitAppCondition {
+                fixture.explicitDemands.get() > 0 || !fixture.state.hasActiveAttachmentAcquisition(key)
+            }
             assertEquals(0, fixture.explicitDemands.get())
             assertEquals(0, fixture.automaticDemands.get())
         } finally {

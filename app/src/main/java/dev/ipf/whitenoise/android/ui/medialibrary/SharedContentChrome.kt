@@ -257,7 +257,10 @@ internal fun SharedContentDestination(
             category = active,
             videoDownloads = videoDownloads,
             onBack = leaveGallery,
-            onJumpToMessage = onJumpToMessage,
+            onJumpToMessage = { messageId ->
+                videoDownloads.stop()
+                onJumpToMessage(messageId)
+            },
         )
     }
 }

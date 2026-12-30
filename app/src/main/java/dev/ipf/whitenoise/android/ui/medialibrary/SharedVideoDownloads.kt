@@ -67,6 +67,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val PARKED_VIDEO_SETTLED_PHASES = NATIVE_TRANSFER_TERMINAL_FAILURES + AttachmentTransferStateFfi.READY
 
@@ -239,6 +240,7 @@ internal class SharedVideoDownloads(
     ) {
         if (!checkBatchOwnerAndNetwork(route)) return
         val batchOwner = currentCoroutineContext().job
+        val reachedNativeAdmission = AtomicBoolean(false)
         active = video.request
         val slot = attachmentTransferSlotKey(video.request.messageIdHex, video.request.attachmentIndex)
         runCatchingException {
@@ -252,12 +254,7 @@ internal class SharedVideoDownloads(
                         demandIntent = AttachmentDemandIntent.BatchJoin,
                         readBudget = 0L,
                         allowNativeDemand = {
-                            appState.hasInteractive(video.request) ||
-                                (
-                                    batchOwner.isActive &&
-                                        controller.ownsRetainedForegroundPresentation &&
-                                        appState.network.unmeteredAttachmentRoute() === route
-                                )
+                            allowNativeDemand(video.request, route, batchOwner, reachedNativeAdmission)
                         },
                     ).close()
             } catch (_: AttachmentAcquisitionAlreadyOwnedException) {
@@ -270,10 +267,32 @@ internal class SharedVideoDownloads(
             } catch (stopped: NativeBatchAdmissionRevokedException) {
                 if (batchOwner.isActive) checkBatchOwnerAndNetwork(route)
                 throw stopped
+            } finally {
+                if (batchOwner.isCancelled && reachedNativeAdmission.get()) parked[slot] = video.request
             }
         }
         controller.attachmentTransfers.supersedeNativeOutcomeRead(slot)
         active = null
+    }
+
+    /** Records when native demand can start so a stopped batch can still refresh the tile. */
+    private fun allowNativeDemand(
+        request: AttachmentTransferRequest,
+        route: UnmeteredAttachmentRoute,
+        batchOwner: Job,
+        reachedNativeAdmission: AtomicBoolean,
+    ): Boolean {
+        val interactive = appState.hasInteractive(request)
+        val canStart =
+            interactive ||
+                (
+                    batchOwner.isActive &&
+                        controller.ownsRetainedForegroundPresentation &&
+                        appState.network.unmeteredAttachmentRoute() === route
+                )
+        // Publish the admission boundary before rechecking cancellation.
+        if (canStart) reachedNativeAdmission.set(true)
+        return canStart && (interactive || batchOwner.isActive)
     }
 
     /** Ends further batch admission when the owning chat or the unmetered connection is gone. */
