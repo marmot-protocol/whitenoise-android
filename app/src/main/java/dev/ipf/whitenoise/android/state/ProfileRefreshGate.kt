@@ -10,10 +10,56 @@ internal class ProfileRefreshGate(
 ) {
     private val inFlight = mutableSetOf<Pair<String, ProfileRefreshOwner?>>()
     private val retryAfterMillis = mutableMapOf<String, Long>()
+
+    private class PendingVerification(
+        val owner: ProfileRefreshOwner,
+        val checkedRoutes: List<String>,
+        val expires: Long,
+    )
+
+    private val unverified = linkedMapOf<String, PendingVerification>()
     private val consecutiveMisses =
         object : LinkedHashMap<String, Int>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
             override fun removeEldestEntry(eldest: MissEntry?): Boolean = size > MAX_TRACKED_MISSES
         }
+
+    /** A cache-only answer is displayable, but does not prove that a relay returned this author. */
+    @Synchronized
+    fun deferVerification(
+        id: String,
+        nowMillis: Long,
+        owner: ProfileRefreshOwner,
+        checkedRoutes: List<String>? = null,
+    ) {
+        inFlight.remove(id to owner)
+        if (!isCurrent(owner)) return
+        pruneExpired(nowMillis)
+        // One short recheck per normal refresh interval. Repeated ambiguity must not turn a
+        // steady roster into a full set of single-profile requests every few minutes.
+        val previous = unverified[id]?.takeIf { it.owner == owner && nowMillis < it.expires }
+        if (previous == null) {
+            retryAfterMillis[id] = nowMillis + retryCooldownMillis
+            unverified[id] = PendingVerification(owner, checkedRoutes.orEmpty(), nowMillis + hydratedCooldownMillis)
+        } else {
+            retryAfterMillis[id] = previous.expires
+        }
+        if (unverified.size > MAX_TRACKED_MISSES) unverified.remove(unverified.keys.first())
+    }
+
+    /** Only retry ambiguous results from the same account and cache lifetime. */
+    @Synchronized
+    fun needsVerification(
+        id: String,
+        owner: ProfileRefreshOwner,
+    ): Boolean = unverified[id]?.owner == owner
+
+    /** Preserve the normal cooldown for read-only routes already queried alongside an ambiguous batch. */
+    @Synchronized
+    fun checkedRoutes(
+        id: String,
+        owner: ProfileRefreshOwner,
+        nowMillis: Long,
+    ): List<String> = unverified[id]?.takeIf { it.owner == owner && nowMillis < it.expires }?.checkedRoutes.orEmpty()
 
     /**
      * Reserves an in-flight refresh slot for [accountIdHex] if not already running for [owner] or cooling down. One
@@ -61,6 +107,7 @@ internal class ProfileRefreshGate(
         if (!asked || (owner != null && !isCurrent(owner))) return
         val cooldown =
             if (hydrated) {
+                unverified.remove(accountIdHex)
                 consecutiveMisses.remove(accountIdHex)
                 hydratedCooldownMillis
             } else {

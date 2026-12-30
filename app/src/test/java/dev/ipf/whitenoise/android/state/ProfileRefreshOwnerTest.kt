@@ -4,10 +4,13 @@ import android.content.Context
 import android.os.Looper
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.CachedIdentityProjectionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
+import dev.ipf.marmotkit.RelayListFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationMentionPickerState
@@ -42,6 +45,8 @@ class ProfileRefreshOwnerTest {
     private var sharedOnly = false
     private var truncated = false
     private var cached = false
+    private var cachedOnly = emptySet<String>()
+    private var writes = emptyList<String>()
     private var missing = emptySet<String>()
     private val lookups = CopyOnWriteArrayList<Pair<String, List<String>>>()
     private val relayReads = CopyOnWriteArrayList<String>()
@@ -159,6 +164,46 @@ class ProfileRefreshOwnerTest {
         assertTrue(lookups.isEmpty())
     }
 
+    /** One write route beyond bootstrap must not receive another lookup for every member. */
+    @Test
+    fun nonBootstrapWriteRelayIsAlreadyInTheBatch() {
+        writes = listOf(relayOf(ALICE))
+        val ids = (1..24).map { it.toString(16).padStart(64, '0') }
+        app.requestRosterProfiles(ALICE, ids)
+        await { ids.all { app.profiles.cachedPresentation(it)?.displayName == "Member " + it.takeLast(4) } }
+        settle()
+        assertEquals(listOf(ids), pages.toList())
+        assertTrue(lookups.isEmpty())
+    }
+
+    /** A truncated multi-author response still contains the omitted member's old cached projection. */
+    @Test
+    fun cachedMemberOmittedByRelayGetsAnIndividualLookup() {
+        writes = listOf(relayOf(ALICE))
+        cachedOnly = setOf(ALICES_CONTACT)
+        app.requestRosterProfiles(ALICE, listOf(ALICES_CONTACT, SHARED_CONTACT))
+        await { app.profiles.cachedPresentation(ALICES_CONTACT)?.displayName == "Updated" }
+        assertEquals(ALICES_CONTACT, lookups.single().first)
+        assertTrue(relayOf(ALICE) in lookups.single().second)
+    }
+
+    /** A second unchanged answer cannot trigger a loop of short rechecks or advance missing backoff. */
+    @Test
+    fun ambiguousBatchGetsOneShortRetryWithinTheNormalCooldown() {
+        val owner = ProfileRefreshOwner(ALICE, 1L)
+        val gate = ProfileRefreshGate(retryCooldownMillis = 100L, hydratedCooldownMillis = 1_000L)
+        val readOnly = listOf(relayOf(ALICE))
+        assertTrue(gate.tryStart(ALICES_CONTACT, 0L, owner))
+        gate.deferVerification(ALICES_CONTACT, 0L, owner, readOnly)
+        assertTrue(!gate.tryStart(ALICES_CONTACT, 99L, owner))
+        assertTrue(gate.tryStart(ALICES_CONTACT, 100L, owner))
+        assertEquals(readOnly, gate.checkedRoutes(ALICES_CONTACT, owner, 100L))
+        gate.deferVerification(ALICES_CONTACT, 100L, owner)
+        assertTrue(!gate.tryStart(ALICES_CONTACT, 200L, owner))
+        assertTrue(gate.tryStart(ALICES_CONTACT, 1_000L, owner))
+        assertTrue(gate.checkedRoutes(ALICES_CONTACT, owner, 1_000L).isEmpty())
+    }
+
     /** Account-only read routes can still have a newer event than the cached projection. */
     @Test
     fun unchangedProfileChecksOnlyUncoveredRoutes() {
@@ -249,7 +294,26 @@ class ProfileRefreshOwnerTest {
         return if (truncated) emptyList() else ids.reversed().map { projection(it, it !in missing) }
     }
 
+    /** The relay has newer data for the author omitted from the multi-author response. */
+    private fun storedProfile(id: String): UserProfileMetadataFfi? {
+        val refreshed = id in cachedOnly && lookups.any { it.first == id }
+        return if (refreshed) profilePortTestMetadata("Updated") else null
+    }
+
+    /** Only cached members have profile data before the batch begins. */
+    private fun cachedProjection(id: String) = projection(id, cached || id in cachedOnly)
+
     /** Records each lookup with its relays, and holds those of [BUSY] until [heldLookup] opens. */
+    private fun lookup(
+        id: String,
+        relays: List<*>,
+    ): UserProfileMetadataFfi {
+        lookups += id to relays.map { it as String }
+        if (id in BUSY) heldLookup.await(HOLD_SECONDS, TimeUnit.SECONDS)
+        return profilePortTestMetadata("Person")
+    }
+
+    /** Expose the directory operations used by the roster and individual profile paths. */
     private fun engine(): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -257,19 +321,25 @@ class ProfileRefreshOwnerTest {
         ) { proxy, method, args ->
             when (method.name.substringBefore('-')) {
                 "accountNip65Relays" -> accountRoutes(args!![0] as String)
+                "accountRelayLists" ->
+                    AccountRelayListsFfi(
+                        complete = true,
+                        missing = emptyList(),
+                        defaultRelays = emptyList(),
+                        bootstrapRelays = emptyList(),
+                        nip65 = RelayListFfi(10_002uL, writes),
+                        inbox = RelayListFfi(10_050uL, emptyList()),
+                    )
                 "classifyRelayEndpoints" ->
                     (args!![0] as List<*>).map { relay ->
                         RelayEndpointClassificationFfi(relay as String, relay, RelayEndpointPolicyFfi.ALLOWED)
                     }
                 "cachedIdentityProjections" ->
-                    (args!![0] as List<*>).map { projection(it as String, cached) }
+                    (args!![0] as List<*>).map { cachedProjection(it as String) }
                 "refreshProfiles" -> batchReply((args!![1] as List<*>).map { it as String })
-                "refreshProfile" -> {
-                    lookups += args!![0] as String to (args[1] as List<*>).map { it as String }
-                    if (args[0] in BUSY) heldLookup.await(HOLD_SECONDS, TimeUnit.SECONDS)
-                    profilePortTestMetadata("Person")
-                }
-                "userProfile", "displayName", "npub" -> null
+                "refreshProfile" -> lookup(args!![0] as String, args[1] as List<*>)
+                "userProfile" -> storedProfile(args!![0] as String)
+                "displayName", "npub" -> null
                 "defaultProfilePseudonym" -> "Quiet Otter"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()

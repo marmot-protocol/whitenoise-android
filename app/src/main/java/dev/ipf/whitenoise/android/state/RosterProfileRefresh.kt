@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 
 private const val ROSTER_PAGE_SIZE = 100
+private const val MAX_VERIFICATIONS_PER_PAGE = 6
 
 /** Admit applied members and pending invitations through the same gate as individual profile lookups. */
 internal fun WhiteNoiseAppState.requestRosterProfiles(
@@ -57,12 +58,14 @@ internal fun WhiteNoiseAppState.requestRosterProfiles(
 private class RosterPage(
     val hits: Map<String, UserProfileMetadataFfi> = emptyMap(),
     val extra: List<String> = emptyList(),
+    val unchanged: Set<String> = emptySet(),
 )
 
 private class RosterFallback(
     val id: String,
     val hit: UserProfileMetadataFfi?,
     val extra: List<String>,
+    val unverified: Boolean,
 )
 
 /** Paint shared-route answers before starting any slow single-ID work, including on the next page. */
@@ -73,37 +76,78 @@ private suspend fun AppProfilePresentations.publishRosterPage(
     pending: MutableSet<String>,
     fallbacks: MutableList<RosterFallback>,
 ) = coroutineScope {
+    val verify = verificationCandidates(ids, page, owner)
+    val now = System.currentTimeMillis()
     ids.forEach { id ->
         val hit = page.hits[id]
-        if (hit == null || page.extra.isNotEmpty()) {
-            fallbacks.add(RosterFallback(id, hit, page.extra))
-            if (hit != null) launch { publishRefresh(id, owner, hit) }
-        } else {
-            launch {
-                pending.remove(id)
-                refreshProfile(id, owner, hit)
+        val extra = page.extra - profileRefreshGate.checkedRoutes(id, owner, now).toSet()
+        val unverified = id in page.unchanged
+        when {
+            hit == null || id in verify || extra.isNotEmpty() -> {
+                fallbacks.add(RosterFallback(id, hit.takeUnless { id in verify }, extra, unverified))
+                if (hit != null) launch { publishRefresh(id, owner, hit) }
             }
+            unverified -> launch { deferRosterProfile(id, owner, hit, pending) }
+            else ->
+                launch {
+                    pending.remove(id)
+                    refreshProfile(id, owner, hit)
+                }
         }
     }
 }
 
-/** Missing rows need all routes. For a returned profile check only uncovered account relays. */
+/**
+ * A partial update can hide a truncated reply behind cached rows. Probe a bounded subset immediately.
+ * A wholly unchanged page stays batched. On a mixed page prioritize previously deferred rows.
+ * No per-author receipt is exposed by MarmotKit, so an identical page gets one batched recheck.
+ */
+private fun AppProfilePresentations.verificationCandidates(
+    ids: List<String>,
+    page: RosterPage,
+    owner: ProfileRefreshOwner,
+): Set<String> {
+    if (page.unchanged.size == ids.size) return emptySet()
+    val (waiting, first) = page.unchanged.partition { profileRefreshGate.needsVerification(it, owner) }
+    return (waiting + first).take(MAX_VERIFICATIONS_PER_PAGE).toSet()
+}
+
+/** Keep the cached presentation and use the short retry interval without counting a missing profile. */
+private suspend fun AppProfilePresentations.deferRosterProfile(
+    id: String,
+    owner: ProfileRefreshOwner,
+    hit: UserProfileMetadataFfi,
+    pending: MutableSet<String>,
+    checkedRoutes: List<String>? = null,
+) {
+    publishRefresh(id, owner, hit)
+    profileRefreshGate.deferVerification(id, System.currentTimeMillis(), owner, checkedRoutes)
+    pending.remove(id)
+}
+
+/** Missing rows and verification probes use all routes. Other hits need only uncovered account relays. */
 private suspend fun AppProfilePresentations.recoverRosterProfile(
     fallback: RosterFallback,
     owner: ProfileRefreshOwner,
     pending: MutableSet<String>,
 ) = profileRefreshFanoutGate.withPermit {
     val id = fallback.id
+    var checkedRoutes: List<String>? = null
     val result =
         fallback.hit?.let { hit ->
             runCatchingCancellable {
                 marmotIo {
                     if (isCurrentRefresh(owner)) refreshProfile(id, fallback.extra)
+                    checkedRoutes = fallback.extra
                     if (isCurrentRefresh(owner)) userProfile(id) else null
                 }
             }.getOrNull() ?: hit
         }
     currentCoroutineContext().ensureActive()
+    if (result != null && fallback.unverified && result == fallback.hit) {
+        deferRosterProfile(id, owner, result, pending, checkedRoutes)
+        return@withPermit
+    }
     // From here refreshProfile's finally block owns release, even if publication is cancelled.
     pending.remove(id)
     refreshProfile(id, owner, result)
@@ -123,25 +167,30 @@ private suspend fun AppProfilePresentations.requestRosterPage(
     }.getOrDefault(RosterPage())
 
 /**
- * MDK returns the winning cached projection. An unchanged profile is still usable after the shared
- * lookup, so never query those relays again just because the profile matches the previous value.
+ * The native batch uses the directory defaults followed by safe NIP-65 write relays, in order,
+ * up to the same 16-route limit as profileLookupRelays. Preserve read-only and overflow routes
+ * from the original lookup. A projection alone is not evidence that a multi-author reply was complete.
  */
 private suspend fun MarmotInterface.rosterPage(
     account: String,
     ids: List<String>,
     current: () -> Boolean,
 ): RosterPage {
-    val shared = profileLookupRelays(MarmotClient.bootstrapRelays, emptyList()).toSet()
-    val accountRoutes = if (current()) accountNip65Relays(account) else emptyList()
+    val accountRoutes = accountNip65Relays(account)
+    val writes = if (current()) accountRelayLists(account).nip65.relays else emptyList()
+    val shared = profileLookupRelays(MarmotClient.bootstrapRelays, writes).toSet()
     val extra = profileLookupRelays(MarmotClient.bootstrapRelays, accountRoutes) - shared
+    val before = if (ids.size > 1) cachedIdentityProjections(ids).byId() else emptyMap()
     if (!current()) return RosterPage()
     val batch = refreshProfiles(account, ids).byId()
     val resolved = mutableMapOf<String, UserProfileMetadataFfi>()
+    val unchanged = mutableSetOf<String>()
     for (id in ids) {
         val value = batch[id]?.profile ?: continue
         resolved[id] = value
+        if (value == before[id]?.profile) unchanged.add(id)
     }
-    return RosterPage(resolved, extra)
+    return RosterPage(resolved, extra, unchanged)
 }
 
 /** Never pair a skewed, invalid or truncated projection with a different roster member by position. */
