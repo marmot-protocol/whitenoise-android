@@ -67,24 +67,24 @@ class LocalHtmlPicturesDeviceTest {
         assertEquals(1, requested.get())
     }
 
-    /** The page is loaded again to show its pictures, and stays about where the user was reading. */
+    /** The page is loaded again to show its pictures, scrolled as far down as before. */
     @Test
-    fun aDownloadKeepsTheReadingPosition() {
+    fun aDownloadKeepsTheScrollOffset() {
         val filler = "<p>" + "Tomatoes and beans. ".repeat(2_000) + "</p>"
         val state = open("$filler<img src='https://pictures.example/x' width=100%>$filler") { pictureBytes }
         rule.waitUntil(WAIT_MILLIS) { onBrowser { it?.canScrollVertically(1) } == true }
-        val (first, reading) =
+        val (first, offset) =
             checkNotNull(
                 onBrowser { browser ->
                     browser?.scrollTo(0, browser.height)
                     browser?.let { it to it.scrollY }
                 },
             )
-        assertTrue(reading > 0)
+        assertTrue(offset > 0)
         rule.onNodeWithText(resources.getString(R.string.document_pictures_download)).performClick()
         rule.waitUntil(WAIT_MILLIS) { state.waiting.isEmpty() }
-        rule.waitUntil("a new page near $reading", WAIT_MILLIS) {
-            onBrowser { it != null && it !== first && abs(it.scrollY - reading) < 50 } == true
+        rule.waitUntil("a new page near $offset", WAIT_MILLIS) {
+            onBrowser { it != null && it !== first && abs(it.scrollY - offset) < 50 } == true
         }
     }
 
