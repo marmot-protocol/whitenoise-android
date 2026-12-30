@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -276,23 +278,36 @@ private fun NostrImageLayout(
                 )
             presentation.requested && !presentation.failed ->
                 CircularProgressIndicator(color = LocalContentColor.current)
-            presentation.failed && compact ->
-                NostrImageAction(
-                    label = stringResource(R.string.retry),
-                    minHeight = actionHeight,
-                    onClick = onAction,
-                    status = stringResource(R.string.nostr_event_image_failed),
-                )
-            presentation.failed ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        stringResource(R.string.nostr_event_image_failed),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    NostrImageAction(stringResource(R.string.retry), actionHeight, onAction)
-                }
+            presentation.failed -> NostrImageFailure(compact, actionHeight, onAction)
             else -> NostrImageAction(viewLabel, actionHeight, onAction)
+        }
+    }
+}
+
+private val CompactImageHeight = 96.dp
+
+/** Shows the failure when there is room and reserves the full Retry touch target at large text sizes. */
+@Composable
+private fun NostrImageFailure(
+    compact: Boolean,
+    actionHeight: Dp,
+    onRetry: () -> Unit,
+) {
+    val failure = stringResource(R.string.nostr_event_image_failed)
+    val retry = stringResource(R.string.retry)
+    val messageHeight = CompactImageHeight - actionHeight
+    if (compact && messageHeight < 32.dp) {
+        NostrImageAction(retry, actionHeight, onRetry, status = failure)
+    } else {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                failure,
+                modifier = if (compact) Modifier.heightIn(max = messageHeight) else Modifier,
+                style = if (compact) MaterialTheme.typography.labelMedium else LocalTextStyle.current,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            NostrImageAction(retry, actionHeight, onRetry)
         }
     }
 }
@@ -335,7 +350,7 @@ private data class NostrImageHeight(
         val width = widthPx.toDp()
         return when {
             !presentation.requested -> actionHeight
-            compact -> maxOf(actionHeight, 96.dp)
+            compact -> maxOf(actionHeight, CompactImageHeight)
             bitmap != null -> (width * (bitmap.height.toFloat() / bitmap.width)).coerceIn(48.dp, 240.dp)
             else -> (width / DEFAULT_ARTICLE_IMAGE_ASPECT).coerceIn(actionHeight, maxOf(actionHeight, 240.dp))
         }.roundToPx()

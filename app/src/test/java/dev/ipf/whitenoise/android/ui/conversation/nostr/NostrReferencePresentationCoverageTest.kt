@@ -186,6 +186,7 @@ class NostrReferencePresentationCoverageTest {
 
     /** Opening a resolved note keeps the card's playable body video even when image metadata fills the scan budget. */
     @Test
+    @Config(qualifiers = "en-w400dp-h1400dp-mdpi")
     fun cardAndReaderKeepBodyVideoWhenImageTagsFillTheMediaBudget() {
         val clip = "https://cdn.example/body.mp4"
         val tags = List(MAX_READER_IMAGES) { listOf("imeta", "url https://cdn.example/photo-$it.png", "m image/png") }
@@ -225,6 +226,8 @@ class NostrReferencePresentationCoverageTest {
                 composeRule.onAllNodes(play and inReader).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNode(play and inReader).assertIsDisplayed()
+            val image = hasText(string(R.string.nostr_event_view_image))
+            composeRule.onAllNodes(image and inReader).assertCountEquals(MAX_READER_IMAGES)
         } finally {
             resolver.close()
         }

@@ -100,6 +100,7 @@ class MarkdownLinkClassificationCoverageTest {
                 "ui/conversation/messages/MessageDetailsContentText.kt" to
                     "checks sibling-window elision on child labels",
                 "ui/conversation/nostr/NostrEventReaderBlocks.kt" to "splits inlines for layout, keeping each label",
+                "ui/conversation/nostr/NostrReaderFormattingBounds.kt" to "checks inline label and child limits",
                 "core/NostrEventReferenceRepeats.kt" to "hides prose a card already represents",
                 "core/NostrEventReferenceTokens.kt" to "collects candidate event-reference tokens for off-main warming",
             )

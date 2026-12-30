@@ -34,7 +34,6 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdCell
 import dev.ipf.whitenoise.android.ui.mdDoc
@@ -649,21 +648,6 @@ class NostrEventReaderTest {
             summary = "The complete first paragraph is visible.",
             readerBody = "The complete reader body",
         )
-
-    /** Maps the original event tags exactly as a resolved article does. */
-    private fun articleWithCover(
-        cover: String,
-        vararg earlierTags: List<String>,
-    ): NostrEventCardModel =
-        NostrEvent(
-            id = "a".repeat(64),
-            pubkey = "b".repeat(64),
-            createdAt = 1,
-            kind = 30_023,
-            tags = earlierTags.toList() + listOf(listOf("image", cover)),
-            content = "The article",
-            sig = "0".repeat(128),
-        ).toCardModel()
 
     /** Uses kind 30023 to exercise the article-specific image placement. */
     private fun articleCard() = noteCard().copy(kind = NostrEventCardKind.Article, eventKind = 30_023)

@@ -13,6 +13,15 @@
         ]
       },
       {
+        "surface": "NostrImageFailure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventImageViewer.kt",
+        "anchor": "fun NostrImageFailure(",
+        "test_ids": [
+          "RDR-004",
+          "RDR-005"
+        ]
+      },
+      {
         "surface": "NostrImageAction",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventImageViewer.kt",
         "anchor": "fun NostrImageAction(",

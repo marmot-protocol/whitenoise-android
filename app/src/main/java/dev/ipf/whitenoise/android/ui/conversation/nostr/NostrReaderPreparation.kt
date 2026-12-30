@@ -72,8 +72,8 @@ internal fun rememberNostrReaderPreparation(
                         blocks = blocks,
                         textChunks = textChunks,
                         parsing = false,
-                        media = nostrEventMediaCandidates(card.imageUrls, listOfNotNull(card.mediaUrl), document),
-                        inlineImages = nostrReaderInlineImages(card.kind, document, blocks),
+                        media = nostrReaderMediaCandidates(card, document),
+                        inlineImages = nostrReaderInlineImages(card.kind, document, blocks, card.articleCoverUrl()),
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -81,7 +81,7 @@ internal fun rememberNostrReaderPreparation(
                     NostrReaderPreparation(
                         textChunks = textChunks,
                         parsing = false,
-                        media = nostrEventMediaCandidates(card.imageUrls, listOfNotNull(card.mediaUrl), null),
+                        media = nostrReaderMediaCandidates(card, null),
                     )
                 }
             }
@@ -89,14 +89,26 @@ internal fun rememberNostrReaderPreparation(
     return prepared
 }
 
+/** Keeps the card's playable control alongside the reader's bounded media discovery. */
+internal fun nostrReaderMediaCandidates(
+    card: NostrEventCardModel,
+    document: MarkdownDocumentFfi?,
+): NostrEventMediaCandidates {
+    val discovered = nostrEventMediaCandidates(card.imageUrls, emptyList(), document)
+    val selectedVideo = safeNostrMediaUrl(card.mediaUrl) ?: return discovered
+    val otherVideos = discovered.videoUrls.filterNot { it == selectedVideo }
+    return discovered.copy(videoUrls = (listOf(selectedVideo) + otherVideos).take(MAX_READER_IMAGES))
+}
+
 /** Only articles replace their body links. Notes keep their direct media actions. */
 internal fun nostrReaderInlineImages(
     kind: NostrEventCardKind,
     document: MarkdownDocumentFfi?,
     blocks: List<NostrReaderBlockItem>,
+    cover: String?,
 ): Map<MarkdownInlineFfi, String> {
     if (kind != NostrEventCardKind.Article || blocks.isEmpty()) return emptyMap()
-    return nostrEventInlineImageCandidates(document)
+    return nostrEventInlineImageCandidates(document, cover)
 }
 
 internal data class NostrReaderImagePlacement(
@@ -114,16 +126,16 @@ internal fun rememberNostrReaderImagePlacement(
     media: NostrEventMediaCandidates,
     parsing: Boolean,
 ): NostrReaderImagePlacement {
-    val inlineImages =
-        preparation?.inlineImages ?: remember(card.kind, document, blocks) {
-            nostrReaderInlineImages(card.kind, document, blocks)
-        }
     val cover = remember(card.rawEventData) { card.articleCoverUrl() }
-    return remember(card.kind, card.imageUrls, cover, inlineImages, media.imageUrls, blocks.isEmpty(), parsing) {
+    val inlineImages =
+        preparation?.inlineImages ?: remember(card.kind, document, blocks, cover) {
+            nostrReaderInlineImages(card.kind, document, blocks, cover)
+        }
+    return remember(card.kind, card.imageUrls, cover, inlineImages, media, blocks.isEmpty(), parsing) {
         when {
             card.kind != NostrEventCardKind.Article -> NostrReaderImagePlacement(media.imageUrls, emptyMap())
             parsing -> NostrReaderImagePlacement(emptyList(), emptyMap())
-            blocks.isEmpty() -> NostrReaderImagePlacement(media.imageUrls, emptyMap())
+            blocks.isEmpty() -> NostrReaderImagePlacement(articleFallbackImages(cover, media), emptyMap())
             else -> nostrReaderImagePlacement(cover, card.imageUrls, inlineImages)
         }
     }
@@ -136,6 +148,16 @@ private fun NostrEventCardModel.articleCoverUrl(): String? =
         ?.firstOrNull { it.firstOrNull() == "image" }
         ?.getOrNull(1)
         ?.let { nostrEventImageCandidates(listOf(it), null).firstOrNull() }
+
+/** Reserves room for the cover when the reader falls back to text and a bounded gallery. */
+private fun articleFallbackImages(
+    cover: String?,
+    media: NostrEventMediaCandidates,
+): List<String> {
+    if (cover == null) return media.imageUrls
+    val coverUri = URI(cover)
+    return (listOf(cover) + media.imageUrls.filterNot { URI(it) == coverUri }).take(MAX_READER_IMAGES)
+}
 
 /** Keeps at most one cover above the article and suppresses it when already placed in the body. */
 private fun nostrReaderImagePlacement(

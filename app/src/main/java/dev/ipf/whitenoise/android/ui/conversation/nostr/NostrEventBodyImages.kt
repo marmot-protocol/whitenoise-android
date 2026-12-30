@@ -33,10 +33,13 @@ internal fun nostrEventMediaCandidates(
     document: MarkdownDocumentFfi?,
 ): NostrEventMediaCandidates = NostrBodyImageCollector().collect(images, videos, document)
 
-/** Lists the bounded image destinations that the formatted body can render in place. */
-internal fun nostrEventInlineImageCandidates(document: MarkdownDocumentFfi?): Map<MarkdownInlineFfi, String> =
+/** Lists the bounded image occurrences that the formatted body can render in place. */
+internal fun nostrEventInlineImageCandidates(
+    document: MarkdownDocumentFfi?,
+    cover: String?,
+): Map<MarkdownInlineFfi, String> =
     IdentityHashMap<MarkdownInlineFfi, String>().also { candidates ->
-        NostrBodyImageCollector(candidates).collect(emptyList(), emptyList(), document)
+        NostrBodyImageCollector(candidates, cover?.let(::URI)).collect(emptyList(), emptyList(), document)
     }
 
 /** Replaces an explicit image or a literal image URL while preserving authored link labels. */
@@ -76,9 +79,10 @@ internal fun nostrLinkedMediaKind(raw: String): NostrLinkedMediaKind? {
 
 private class NostrBodyImageCollector(
     private val inlineImages: MutableMap<MarkdownInlineFfi, String>? = null,
+    private val cover: URI? = null,
 ) {
     private val urls = LinkedHashMap<String, NostrLinkedMediaKind>()
-    private val placedImages = mutableSetOf<URI>()
+    private var placedCover = false
     private var remainingNodes = IMAGE_SCAN_NODE_BUDGET
 
     fun collect(
@@ -108,7 +112,7 @@ private class NostrBodyImageCollector(
         if (resolved != null) urls.putIfAbsent(safe, resolved)
     }
 
-    private fun available(): Boolean = remainingNodes > 0 && urls.size < MAX_READER_IMAGES
+    private fun available(): Boolean = remainingNodes > 0 && (inlineImages?.size ?: urls.size) < MAX_READER_IMAGES
 
     private fun visit(): Boolean {
         if (!available()) return false
@@ -195,7 +199,7 @@ private class NostrBodyImageCollector(
         }
     }
 
-    /** Places the first renderable occurrence, keeping URI-equivalent duplicates as ordinary links. */
+    /** Counts every placed image against the budget and renders a tagged cover only once. */
     private fun placeInlineImage(
         inline: MarkdownInlineFfi,
         insideLink: Boolean,
@@ -203,11 +207,11 @@ private class NostrBodyImageCollector(
         val images = inlineImages ?: return false
         if (insideLink && inline !is MarkdownInlineFfi.Image) return false
         val url = nostrInlineImageDestination(inline) ?: return false
-        if (url.length <= IMAGE_DESTINATION_MAX_CHARS && placedImages.add(URI(url))) {
-            images[inline] = url
-            add(url, kind = NostrLinkedMediaKind.Image)
-        }
-        // The entire eligible node is rendered as one pane, so its label is not rendered as a second pane.
+        if (url.length > IMAGE_DESTINATION_MAX_CHARS) return true
+        val isCover = cover != null && URI(url) == cover
+        if (isCover && placedCover) return true
+        placedCover = placedCover || isCover
+        images[inline] = url
         return true
     }
 

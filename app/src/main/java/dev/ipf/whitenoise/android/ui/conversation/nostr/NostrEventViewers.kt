@@ -257,7 +257,7 @@ private fun NostrEventReaderBody(
         }
     val media =
         preparation?.media ?: remember(card.imageUrls, card.mediaUrl, document) {
-            nostrEventMediaCandidates(card.imageUrls, listOfNotNull(card.mediaUrl), document)
+            nostrReaderMediaCandidates(card, document)
         }
     val images = rememberNostrReaderImagePlacement(card, document, blocks, preparation, media, parsing)
     val viewport = remember { LayoutBoundsHolder() }

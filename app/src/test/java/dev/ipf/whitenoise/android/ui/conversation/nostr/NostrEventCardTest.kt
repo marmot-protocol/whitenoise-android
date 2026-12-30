@@ -241,7 +241,13 @@ class NostrEventCardTest {
     /** Failure retains a full-height touch target inside the production card's short-window clipping boundary. */
     @Test
     @Config(qualifiers = "en-w360dp-h440dp-mdpi")
-    fun compactImageRetryStaysVisibleAndTappableAtDoubleTextSize() {
+    fun compactImageRetryStaysVisibleAndTappableAtDoubleTextSize() = assertCompactImageRetry(fontScale = 2f)
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h440dp-mdpi")
+    fun compactImageFailureExplainsWhyRetryIsAvailable() = assertCompactImageRetry(fontScale = 1f)
+
+    private fun assertCompactImageRetry(fontScale: Float) {
         val downloads = AtomicInteger()
         AvatarImageLoader.attachProfileImageFetcher { _, _ ->
             downloads.incrementAndGet()
@@ -249,7 +255,7 @@ class NostrEventCardTest {
         }
         try {
             composeRule.setContent {
-                CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                     WhiteNoiseTheme {
                         val card =
                             noteCard().copy(
@@ -265,9 +271,14 @@ class NostrEventCardTest {
             composeRule.waitUntil(10_000) {
                 composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
             }
-            val retry = composeRule.onNodeWithText(retryLabel).assertIsDisplayed().assertHeightIsAtLeast(96.dp)
+            val retry = composeRule.onNodeWithText(retryLabel).assertIsDisplayed()
+            retry.assertHeightIsAtLeast(48.dp * fontScale)
             val failure = string(R.string.nostr_event_image_failed)
-            retry.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, failure))
+            if (fontScale == 1f) {
+                composeRule.onNodeWithText(failure).assertIsDisplayed()
+            } else {
+                retry.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, failure))
+            }
             retry.performTouchInput { click() }
             composeRule.waitUntil(10_000) { downloads.get() == 2 }
         } finally {
