@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
@@ -135,6 +136,29 @@ internal fun NewMessageScreen(
     }
 }
 
+/** Gives recipient prewarm the picker lifetime while lookup follows the chat revision effect. */
+@Composable
+internal fun rememberRecipientPreparation(session: NewMessageSession): NewMessageRecipientPreparationCoordinator {
+    val prewarmScope = rememberCoroutineScope()
+    return remember(session) { NewMessageRecipientPreparationCoordinator(prewarmScope) }
+}
+
+/** Keeps the resolved recipient stable while its presentation reference warms. */
+private fun WhiteNoiseAppState.recipientPreparationKey(
+    accountRef: String,
+    runtimeGeneration: Int,
+    query: String,
+    resolvedHex: String,
+): NewMessageRecipientPreparationKey =
+    NewMessageRecipientPreparationKey(
+        accountRef = accountRef,
+        runtimeGeneration = runtimeGeneration,
+        query = query,
+        targetReference = npubForDisplay(resolvedHex).ifBlank { resolvedHex },
+        chatRevision = forwardTargetsRevision,
+        recipientId = resolvedHex,
+    )
+
 /** Opens the recipient picker and records a content-free compose observation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // One captured UI/native callback owner.
@@ -156,7 +180,7 @@ private fun NewMessageAccountScreen(
         remember(accountRef) {
             NewMessageSession(friendsPage) { appState.ownsRecipientPicker(accountRef, runtimeGeneration) }
         }
-    val preparationCoordinator = remember(session) { NewMessageRecipientPreparationCoordinator() }
+    val preparationCoordinator = rememberRecipientPreparation(session)
     val contactsLoadAttempt =
         remember(session) {
             appState.beginHostPerformance(HostPerformanceOperationFfi.CONTACTS_LOAD)
@@ -266,13 +290,7 @@ private fun NewMessageAccountScreen(
     }
     val identifierPreparationKey =
         if (identifierQuery && accountRef != null && resolvedHex != null) {
-            NewMessageRecipientPreparationKey(
-                accountRef = accountRef,
-                runtimeGeneration = runtimeGeneration,
-                query = query,
-                targetReference = appState.npubForDisplay(resolvedHex).ifBlank { resolvedHex },
-                chatRevision = appState.forwardTargetsRevision,
-            )
+            appState.recipientPreparationKey(accountRef, runtimeGeneration, query, resolvedHex)
         } else {
             null
         }

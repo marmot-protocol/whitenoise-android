@@ -6,7 +6,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -100,6 +102,52 @@ class NewMessageSessionTest {
             runCurrent()
             assertNotSame(old, fresh)
             assertEquals("canonical", fresh.directChatResolution().item?.id)
+        }
+
+    /** A display-reference update and chat revisions preserve the recipient's pending or completed prewarm. */
+    @Test fun chatRevisionRefreshesExistingChatWithoutRestartingRecipientPrewarm() =
+        runTest {
+            val coordinator = NewMessageRecipientPreparationCoordinator(backgroundScope)
+            val key = preparationKey("target-hex")
+            val releasePrewarm = CompletableDeferred<Unit>()
+            var prewarms = 0
+            var prewarmFinished = false
+            var lookups = 0
+
+            for (revision in 0L..3L) {
+                val target = if (revision == 0L) key.targetReference else "target-npub"
+                val ready = CompletableDeferred<NewMessageRecipientPreparation>()
+                val lookupEffect =
+                    backgroundScope.launch {
+                        val preparation =
+                            coordinator.prepare(
+                                this,
+                                key.copy(targetReference = target, chatRevision = revision),
+                                prewarm = {
+                                    prewarms++
+                                    releasePrewarm.await()
+                                    prewarmFinished = true
+                                },
+                                lookup = {
+                                    lookups++
+                                    NewMessageDirectChatResolution(item(), false)
+                                },
+                            )
+                        ready.complete(preparation)
+                        preparation.awaitCompletion()
+                    }
+                runCurrent()
+                val preparation = ready.await()
+                assertEquals(1, prewarms)
+                assertEquals(revision.toInt() + 1, lookups)
+                assertEquals("canonical", preparation.directChatResolution().item?.id)
+                if (revision == 1L) {
+                    releasePrewarm.complete(Unit)
+                    preparation.awaitCompletion()
+                }
+                lookupEffect.cancelAndJoin()
+            }
+            assertTrue(prewarmFinished)
         }
 
     @Test fun failedPreparedLookupRetriesAuthoritativeLookupOnTap() =
@@ -200,25 +248,35 @@ class NewMessageSessionTest {
             assertEquals(1, freshLookups)
         }
 
+    /** Resolving the same query to a different recipient cancels the previous prewarm and lookup. */
     @Test fun changedRecipientCancelsOldPreparationBeforeItsResultCanApply() =
         runTest {
             val coordinator = NewMessageRecipientPreparationCoordinator()
+            val oldKey = preparationKey("old")
+            val oldPrewarmCancelled = CompletableDeferred<Unit>()
             val old =
                 coordinator.prepare(
                     backgroundScope,
-                    preparationKey("old"),
-                    prewarm = { awaitCancellation() },
+                    oldKey,
+                    prewarm = {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            oldPrewarmCancelled.complete(Unit)
+                        }
+                    },
                     lookup = { awaitCancellation() },
                 )
             runCurrent()
             val current =
                 coordinator.prepare(
                     backgroundScope,
-                    preparationKey("new"),
+                    oldKey.copy(recipientId = "new", targetReference = "new"),
                     prewarm = {},
                     lookup = { NewMessageDirectChatResolution(item(), false) },
                 )
             runCurrent()
+            assertTrue(oldPrewarmCancelled.isCompleted)
             assertTrue(runCatching { old.directChatResolution() }.exceptionOrNull() is CancellationException)
             assertEquals("canonical", current.directChatResolution().item?.id)
         }

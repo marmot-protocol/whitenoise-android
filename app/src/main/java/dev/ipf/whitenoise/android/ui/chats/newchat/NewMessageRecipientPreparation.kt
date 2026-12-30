@@ -23,6 +23,34 @@ internal data class NewMessageRecipientPreparationKey(
     val query: String,
     val targetReference: String,
     val chatRevision: Long = 0L,
+    val recipientId: String = targetReference,
+) {
+    /** A display-reference update or chat revision keeps the same speculative recipient. */
+    fun sameRecipient(other: NewMessageRecipientPreparationKey): Boolean =
+        accountRef == other.accountRef &&
+            runtimeGeneration == other.runtimeGeneration &&
+            query == other.query &&
+            recipientId == other.recipientId
+}
+
+/** Records an ended preparation once, even when both operations share its attempt. */
+internal class RecipientPreparationOwner(
+    val attempt: DmCreationAttempt?,
+) {
+    private var replacementRecorded = false
+
+    /** Attributes the replacement to the attempt that started the unfinished operation. */
+    fun recordReplacement() {
+        if (replacementRecorded) return
+        replacementRecorded = true
+        attempt?.record(DmCreationPhase.OWNER, DmCreationOutcome.REPLACED, DmCreationFailure.OWNER_REPLACED)
+    }
+}
+
+/** Carries the speculative operation and its original diagnostic owner across lookup refreshes. */
+internal class RecipientPrewarm(
+    val result: Deferred<Result<Unit>>,
+    val owner: RecipientPreparationOwner,
 )
 
 /**
@@ -31,38 +59,32 @@ internal data class NewMessageRecipientPreparationKey(
  */
 internal class NewMessageRecipientPreparation internal constructor(
     val key: NewMessageRecipientPreparationKey,
-    private val prewarm: Deferred<Result<Unit>>,
+    private val prewarm: RecipientPrewarm,
     private val lookup: Deferred<Result<NewMessageDirectChatResolution>>,
-    private val diagnosticAttempt: DmCreationAttempt? = null,
+    private val lookupOwner: RecipientPreparationOwner,
 ) {
-    private var replacementRecorded = false
-
     /** An uncertain lookup fails closed so tapping cannot create a duplicate DM. */
     suspend fun directChatResolution(): NewMessageDirectChatResolution =
         lookup.await().getOrElse { NewMessageDirectChatResolution(item = null, createRequired = false) }
 
     /** Waits for both independent native boundaries without altering their typed results. */
     suspend fun awaitCompletion() {
-        joinAll(prewarm, lookup)
+        joinAll(prewarm.result, lookup)
     }
+
+    /** Reuses speculative work for this recipient when only the lookup key changes. */
+    fun prewarmFor(key: NewMessageRecipientPreparationKey) = if (this.key.sameRecipient(key)) prewarm else null
 
     /**
      * Replaced work includes children cancelled by the old Compose effect before the next effect starts.
      * Normally completed children stay non-cancelled when disposed, so navigation does not invent replacement.
      */
-    fun cancel(replaced: Boolean = false) {
-        val prewarmUnfinished = prewarm.isActive || prewarm.isCancelled
-        val lookupUnfinished = lookup.isActive || lookup.isCancelled
-        val unfinished = prewarmUnfinished || lookupUnfinished
-        if (replaced && unfinished && !replacementRecorded) {
-            replacementRecorded = true
-            diagnosticAttempt?.record(
-                DmCreationPhase.OWNER,
-                DmCreationOutcome.REPLACED,
-                DmCreationFailure.OWNER_REPLACED,
-            )
+    fun cancel(retainPrewarm: Boolean = false) {
+        if (!retainPrewarm) {
+            if (prewarm.result.isActive || prewarm.result.isCancelled) prewarm.owner.recordReplacement()
+            prewarm.result.cancel()
         }
-        prewarm.cancel()
+        if (lookup.isActive || lookup.isCancelled) lookupOwner.recordReplacement()
         lookup.cancel()
     }
 }
@@ -83,11 +105,13 @@ internal suspend fun preparedLookupOrFresh(
     return resolved?.takeIf { revisionMatches() && (it.item != null || it.createRequired) } ?: fresh()
 }
 
-/** Keeps exactly one query/account-scoped preparation and cancels replaced work. */
-internal class NewMessageRecipientPreparationCoordinator {
+/** Keeps one recipient preparation with speculative work owned by the picker. */
+internal class NewMessageRecipientPreparationCoordinator(
+    private val prewarmScope: CoroutineScope? = null,
+) {
     private var current: NewMessageRecipientPreparation? = null
 
-    /** Reuses an identical recipient key, replacing only unfinished work when the key changes. */
+    /** [prewarmScope] covers the recipient picker while [scope] may end on each chat-list revision. */
     fun prepare(
         scope: CoroutineScope,
         key: NewMessageRecipientPreparationKey,
@@ -97,26 +121,10 @@ internal class NewMessageRecipientPreparationCoordinator {
         diagnosticAttempt: DmCreationAttempt? = null,
     ): NewMessageRecipientPreparation {
         current?.takeIf { it.key == key }?.let { return it }
-        current?.cancel(replaced = true)
-        val prewarmResult =
-            scope.async {
-                diagnosticAttempt?.record(DmCreationPhase.PREWARM, DmCreationOutcome.START)
-                markStage(ChatCreateOpenTiming.STAGE_KEY_PACKAGE_PREWARM_START)
-                diagnosticBoundary(diagnosticAttempt, DmCreationPhase.PREWARM) { prewarm() }.also {
-                    if (it.isSuccess) {
-                        diagnosticAttempt?.record(DmCreationPhase.PREWARM, DmCreationOutcome.SUCCESS)
-                    } else {
-                        diagnosticAttempt?.failed(DmCreationPhase.PREWARM, requireNotNull(it.exceptionOrNull()))
-                    }
-                    markStage(
-                        if (it.isSuccess) {
-                            ChatCreateOpenTiming.STAGE_KEY_PACKAGE_PREWARM_RETURN
-                        } else {
-                            ChatCreateOpenTiming.STAGE_KEY_PACKAGE_PREWARM_FAILED
-                        },
-                    )
-                }
-            }
+        val retainedPrewarm = current?.prewarmFor(key)
+        current?.cancel(retainPrewarm = retainedPrewarm != null)
+        val owner = RecipientPreparationOwner(diagnosticAttempt)
+        val prewarmResult = retainedPrewarm ?: startPrewarm(prewarmScope ?: scope, prewarm, markStage, owner)
         val lookupResult =
             scope.async {
                 diagnosticAttempt?.record(DmCreationPhase.EXISTING_LOOKUP, DmCreationOutcome.START)
@@ -137,7 +145,7 @@ internal class NewMessageRecipientPreparationCoordinator {
                     )
                 }
             }
-        return NewMessageRecipientPreparation(key, prewarmResult, lookupResult, diagnosticAttempt).also { current = it }
+        return NewMessageRecipientPreparation(key, prewarmResult, lookupResult, owner).also { current = it }
     }
 
     /** Returns only the preparation owned by this exact account, query, retry and chat revision. */
@@ -148,8 +156,38 @@ internal class NewMessageRecipientPreparationCoordinator {
 
     /** Cancels unfinished screen work; disposing a completed preparation produces no replacement record. */
     fun clear() {
-        current?.cancel(replaced = true)
+        current?.cancel()
         current = null
+    }
+
+    /** Starts speculative work once and attaches its original owner to the result. */
+    private fun startPrewarm(
+        scope: CoroutineScope,
+        prewarm: suspend () -> Unit,
+        markStage: (String) -> Unit,
+        owner: RecipientPreparationOwner,
+    ): RecipientPrewarm {
+        val attempt = owner.attempt
+        val result =
+            scope.async {
+                attempt?.record(DmCreationPhase.PREWARM, DmCreationOutcome.START)
+                markStage(ChatCreateOpenTiming.STAGE_KEY_PACKAGE_PREWARM_START)
+                diagnosticBoundary(attempt, DmCreationPhase.PREWARM) { prewarm() }.also {
+                    if (it.isSuccess) {
+                        attempt?.record(DmCreationPhase.PREWARM, DmCreationOutcome.SUCCESS)
+                    } else {
+                        attempt?.failed(DmCreationPhase.PREWARM, requireNotNull(it.exceptionOrNull()))
+                    }
+                    markStage(
+                        if (it.isSuccess) {
+                            ChatCreateOpenTiming.STAGE_KEY_PACKAGE_PREWARM_RETURN
+                        } else {
+                            ChatCreateOpenTiming.STAGE_KEY_PACKAGE_PREWARM_FAILED
+                        },
+                    )
+                }
+            }
+        return RecipientPrewarm(result, owner)
     }
 }
 

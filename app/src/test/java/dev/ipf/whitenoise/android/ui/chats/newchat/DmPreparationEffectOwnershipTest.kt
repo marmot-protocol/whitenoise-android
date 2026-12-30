@@ -23,11 +23,55 @@ import org.robolectric.annotation.GraphicsMode
 class DmPreparationEffectOwnershipTest {
     @get:Rule val composeRule = createComposeRule()
 
+    /** A revision replaces the lookup effect; dismissal cancels the pending prewarm on its original attempt. */
+    @Test fun chatRevisionRetainsPrewarmUntilPickerDisposal() {
+        val records = mutableListOf<Map<String, Any>>()
+        val interaction = DmCreationInteraction(records::add)
+        val session = NewMessageSession { true }
+        val key = NewMessageRecipientPreparationKey("a", 1, "q", "p")
+        val revision = mutableStateOf(0L)
+        val mounted = mutableStateOf(true)
+        val heldPrewarm = CompletableDeferred<Unit>()
+        composeRule.setContent {
+            if (mounted.value) {
+                val coordinator = rememberRecipientPreparation(session)
+                DisposableEffect(coordinator) { onDispose { coordinator.clear() } }
+                val capturedKey = key.copy(chatRevision = revision.value)
+                LaunchedEffect(capturedKey) {
+                    coordinator
+                        .prepare(
+                            this,
+                            capturedKey,
+                            prewarm = { heldPrewarm.await() },
+                            lookup = { NewMessageDirectChatResolution(null, true) },
+                            diagnosticAttempt = interaction.preparation(),
+                        ).awaitCompletion()
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(2, records.count { it["attempt"] == 0L && it["outcome"] == "start" })
+            revision.value++
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf(0L), records.filter { it["phase"] == "prewarm" }.map { it["attempt"] })
+            assertEquals(2, records.count { it["phase"] == "existing_lookup" && it["outcome"] == "success" })
+            assertTrue(records.none { it["phase"] == "owner" || it["outcome"] == "cancelled" })
+            mounted.value = false
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf(0L), records.filter { it["phase"] == "owner" }.map { it["attempt"] })
+            assertEquals(listOf(0L), records.filter { it["outcome"] == "cancelled" }.map { it["attempt"] })
+        }
+    }
+
     /** Key replacement records the old unfinished ordinal even when its Deferreds are already cancelled. */
     @Test fun composeScopeCancellationBeforeReplacementKeepsOwnerAttribution() {
         val records = mutableListOf<Map<String, Any>>()
         val interaction = DmCreationInteraction(records::add)
-        val coordinator = NewMessageRecipientPreparationCoordinator()
+        val session = NewMessageSession { true }
         val key = mutableStateOf(NewMessageRecipientPreparationKey("a", 1, "q", "p"))
         val mounted = mutableStateOf(true)
         var disposed = false
@@ -35,6 +79,7 @@ class DmPreparationEffectOwnershipTest {
         val heldLookup = CompletableDeferred<NewMessageDirectChatResolution>()
         composeRule.setContent {
             if (mounted.value) {
+                val coordinator = rememberRecipientPreparation(session)
                 DisposableEffect(Unit) {
                     onDispose {
                         coordinator.clear()
