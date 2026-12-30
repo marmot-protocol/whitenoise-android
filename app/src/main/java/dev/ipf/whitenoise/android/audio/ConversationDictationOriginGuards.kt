@@ -101,9 +101,20 @@ internal fun ConversationDictationController.targetAvailable(
     }
 }
 
+/**
+ * Whether recognition may go on for [target], also while its reply is not on screen. A recording that already gave up
+ * its reply only needs its chat, whatever reply is open there now.
+ */
+internal fun ConversationDictationController.recognitionTargetAvailable(target: ConversationDictationTarget): Boolean =
+    if (target.replyChangedSince) {
+        targetAvailable(target.accountRef, target.groupIdHex)
+    } else {
+        targetAvailable(target, allowDetachedReply = true)
+    }
+
 /** Safe drain-time availability check that allows an unmounted reply target to finish streaming/sending. */
 internal fun ConversationDictationController.targetAvailableForDrain(target: ConversationDictationTarget): Boolean =
-    runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false)
+    runCatching { recognitionTargetAvailable(target) }.getOrDefault(false)
 
 /**
  * Whether kept speech can still join its chat. Recovery only pastes, so a lost reply rules out Send and nothing else,
@@ -132,7 +143,7 @@ internal fun ConversationDictationController.promotedTarget(
         )
     return when {
         targetAvailableForDrain(target) -> target
-        recoveryTargetAvailable(target) -> target.copy(replyToMessageIdHex = null)
+        recoveryTargetAvailable(target) -> target.copy(replyToMessageIdHex = null, replyChangedSince = true)
         else -> null
     }
 }

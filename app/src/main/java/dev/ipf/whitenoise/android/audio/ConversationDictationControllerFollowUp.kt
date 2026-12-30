@@ -106,6 +106,7 @@ internal fun ConversationDictationController.queueDictation(
             outgoingTranslation = outgoingTranslation,
             editingMessageId = editingMessageId,
             translationEditedSince = false,
+            replyChangedSince = false,
         )
     if (followUp.queue.isEmpty()) {
         followUp.resetChain()

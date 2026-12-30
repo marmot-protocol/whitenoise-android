@@ -136,7 +136,6 @@ private fun ConversationDictationController.startPromotedFollowUp(
     sendBlocked: Boolean,
 ) {
     val sessionId = pending.sessionId
-    val replyLost = pending.target.replyToMessageIdHex != target.replyToMessageIdHex
     clearMicrophoneRecovery()
     captureClosureGeneration += 1L
     notificationActionGeneration += 1L
@@ -146,7 +145,7 @@ private fun ConversationDictationController.startPromotedFollowUp(
     // A recorder that ended by itself reported that to nobody yet. The next request must recognize its audio, not fail.
     val cutShort = runCatching(platform::acknowledgeRetainedCallerAudioFailure).getOrDefault(false)
     // Without its reply or its end the message is not the one the person meant to send, so Send leaves it for review.
-    if (replyLost || cutShort) followUp.blockedSendSessionId = sessionId
+    if (target.replyChangedSince || cutShort) followUp.blockedSendSessionId = sessionId
     if (pending.phase == Phase.Capturing && !cutShort) {
         // Still recording: from here this is an ordinary live session over the already open capture.
         foregroundMicrophoneRequired = true
@@ -166,8 +165,6 @@ private fun ConversationDictationController.startPromotedFollowUp(
             followUp.blockedSendSessionId = sessionId
         }
         completion.intent.choose(mode ?: ConversationDictationDeliveryMode.PasteIntoDraft, automatic = mode == null)
-        // Another reply may be open by now, which must not stop a paste.
-        recoveryHandedToComposer = replyLost && mode != ConversationDictationDeliveryMode.SendOnFinish
         finishRequested = true
         armCallerAudioDrainTimeout(sessionId, target)
         recognition.resetFailure()

@@ -111,6 +111,14 @@ internal fun ConversationDictationController.acknowledgeSealedAudioReady(
     }
 }
 
+/** The chat went away before the service was ready. Speech that was already recorded stays for Retry. */
+internal fun ConversationDictationController.endUnavailableStart(
+    sessionId: Long,
+    sessionToken: String,
+) {
+    if (ownsDurableSession(sessionId, sessionToken)) abortSessionPreservingTranscript("target_unavailable")
+}
+
 internal fun ConversationDictationController.acknowledgeDurableServiceReady(
     sessionId: Long,
     target: ConversationDictationTarget,

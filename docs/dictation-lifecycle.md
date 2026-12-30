@@ -271,9 +271,10 @@ and keeps the text and the remaining audio. It does not continue on its own. Ret
 recognizes that audio and writes the text into the chat draft. Retry in the composer works
 for the current recording and for one that was set aside. When a queued recording's reply
 target is gone, White Noise recognizes it into the chat draft. If the user chose Send for
-it, White Noise sends nothing, and the words wait in the chat draft with a notice. If the
-chat itself was removed, White Noise discards the audio with it as before; only words that
-are not in any draft stay readable.
+it, White Noise sends nothing, and the words wait in the chat draft with a notice. The
+same happens when the chat's composer shows another reply by the time the recording gets
+its turn, even if it is still running then. If the chat itself was removed, White Noise
+discards the audio with it as before; only words that are not in any draft stay readable.
 
 If another person deletes the replied-to message while that chat is open and a dictation
 runs, the recording and Paste continue. White Noise refuses Send because the reply would

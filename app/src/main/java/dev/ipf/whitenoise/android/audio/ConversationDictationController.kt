@@ -955,8 +955,8 @@ internal class ConversationDictationController internal constructor(
                 acknowledgeSealedAudioReady(current, sessionToken)
                 return
             }
-            if (!targetAvailable(current.target, allowDetachedReply = true)) {
-                if (ownsDurableSession(current.sessionId, sessionToken)) cancel()
+            if (!recognitionTargetAvailable(current.target)) {
+                endUnavailableStart(current.sessionId, sessionToken)
                 return
             }
             val accessFailure =
@@ -971,7 +971,7 @@ internal class ConversationDictationController internal constructor(
                         ConversationDictationFailure.MicrophoneMuted
                 }
             if (accessFailure != null) {
-                fail(current.sessionId, current.target, accessFailure)
+                failDurableSessionStart(current.sessionId, current.target, accessFailure)
                 return
             }
         } catch (_: RuntimeException) {
