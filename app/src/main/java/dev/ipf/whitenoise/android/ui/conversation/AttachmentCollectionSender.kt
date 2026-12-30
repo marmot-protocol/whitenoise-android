@@ -151,8 +151,7 @@ internal class AttachmentCollectionSender(
         val waits = operation != null && chunk == null && sessionHolds(run)
         when {
             operation == null -> Unit
-            // A Retry tapped while the send was paused uploads by itself, and the runner never uploads beside it.
-            chunk != null -> return setAside.awaitOtherUpload(run, chunk) || advance(run, operation, chunk)
+            chunk != null -> return advance(run, operation, chunk)
             waits -> setAside.awaitDecision(run)
             else -> leaveToAnotherSession(run, operation)
         }

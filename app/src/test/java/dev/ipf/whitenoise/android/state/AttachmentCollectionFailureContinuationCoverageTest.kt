@@ -15,7 +15,6 @@ import dev.ipf.whitenoise.android.ui.conversation.skipFailedCollectionChunks
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -405,30 +404,6 @@ class AttachmentCollectionFailureContinuationCoverageTest {
             settle()
             assertEquals("a session that ended starts no upload", 13, fixture.server.attempts.size)
             assertEquals(2, fixture.controller.timeline.count { it.status == MessageStatus.Failed })
-        }
-
-    /** With the send paused, a Retry tapped while another of its failed messages is being sent starts no upload. */
-    @Test
-    fun retriesOnAPausedSendGoOneAtATime() =
-        withServer { fixture ->
-            val operation = sendThirteenRejecting(fixture, setOf("report-02.pdf", "report-07.pdf"))
-            fixture.state.attachmentCollections.update(operation.id) { it.copy(paused = true) }
-            val (second, seventh) = fixture.failedMessages()
-            val held = CompletableDeferred<Unit>()
-            fixture.server.rejects.clear()
-            fixture.server.onAttempt = { name -> if (name == "report-02.pdf") held.await() }
-            val firstRetry = launch { fixture.controller.retryFailedSend(second) }
-            awaitUntil("the second file to be uploading") { fixture.server.attempts.size == 14 }
-            fixture.controller.retryFailedSend(seventh)
-            settle()
-            assertEquals("the other retry is declined meanwhile", 14, fixture.server.attempts.size)
-            held.complete(Unit)
-            awaitUntil("the second file to be sent") { fixture.server.publishes.size == 12 }
-            // The count rises inside the publish, before the message settles, and a Retry in that gap is declined.
-            firstRetry.join()
-            fixture.controller.retryFailedSend(seventh)
-            awaitUntil("the seventh file to be sent") { fixture.server.publishes.size == 13 }
-            assertEquals(1, fixture.server.mostInFlight.get())
         }
 
     /** Skip failed ends the send with what was sent, and Cancel sending does the same. */

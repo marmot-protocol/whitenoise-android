@@ -112,28 +112,6 @@ internal class CollectionSetAside(
     }
 
     /**
-     * Waits while a message of this send other than [chunk]'s is uploading, and tells whether it waited. A Retry
-     * tapped while the send was paused uploads by itself, and a Resume that follows must not start a second upload
-     * beside it. The caller starts over from the plan as it stands afterwards.
-     */
-    suspend fun awaitOtherUpload(
-        run: CollectionRun,
-        chunk: CollectionChunk,
-    ): Boolean {
-        val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
-        val uploading = { optimistic.filterValues { it.status == MessageStatus.Pending }.keys.toHashSet() }
-        // A chunk still uploading is only followed. One that waits, or whose preparation was interrupted, starts one.
-        val starts = chunk.state != CollectionChunkState.UPLOADING
-        val waits = starts && registry.operations.value[run.operationId].uploadsBeside(chunk.id, uploading())
-        if (waits) {
-            combine(snapshotFlow(uploading), registry.operations.map { it[run.operationId] }) { keys, operation ->
-                operation.uploadsBeside(chunk.id, keys)
-            }.first { busy -> !busy }
-        }
-        return waits
-    }
-
-    /**
      * Waits until the message queued for [chunkId] is accepted, removed or fails, then settles the chunk. A removed
      * message was discarded, so its items are skipped. A failed one is set aside, or waits for the connection.
      */
@@ -274,19 +252,6 @@ private fun CollectionRun.owedHandover(
 ): CaptionHandover? {
     val due = !caption.isNullOrBlank() && operation.chunks != refusedPlan
     return operation.captionHandover?.takeIf { due }
-}
-
-/**
- * Whether a message of this running send other than [chunkId]'s is among [uploading], the keys of the messages being
- * sent right now. A paused, cancelled or ended send holds nobody back.
- */
-private fun AttachmentCollectionOperation?.uploadsBeside(
-    chunkId: String,
-    uploading: Set<String>,
-): Boolean {
-    val live = this?.takeUnless { it.paused || it.cancelRequested } ?: return false
-    val others = live.chunks.filter { it.id != chunkId && !it.state.isSettled }
-    return others.any { other -> other.clientToken?.let(::collectionChunkKey) in uploading }
 }
 
 /** Whether the runner is still on [chunkId] with the message [key], and not paused. */

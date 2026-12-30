@@ -256,7 +256,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertEquals(1, fixture.calls.publishes.count { it == "First document" })
         }
 
-    /** A retry on an evicted, paused collection reports where the send stopped and leaves it ready to resume. */
+    /** Retry on an evicted, paused collection reports where the send stopped and leaves the file waiting for Resume. */
     @Test
     fun evictedPausedCollectionRetryReportsInterruptedProgress() =
         lifecycle(uploadFailures = setOf(2)) { fixture ->
@@ -272,7 +272,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val notice = requireNotNull(fixture.state.transientNotice)
             assertEquals(AppText.Resource(R.string.attachment_collection_paused, listOf(1, 2)), notice.title)
             assertTrue(notice.isForConversation(operation.accountRef, operation.groupIdHex))
-            assertEquals(listOf(token), fixture.operation?.failedChunks?.map { it.clientToken })
+            assertEquals(CollectionChunkState.PLANNED, fixture.operation?.unsentChunk(token)?.state)
             assertEquals(CollectionOperationPhase.PAUSED, fixture.operation?.phase)
             assertEquals(MessageStatus.Failed, fixture.controller.optimisticMessages[key]?.status)
             assertEquals(1, fixture.calls.publishes.size)

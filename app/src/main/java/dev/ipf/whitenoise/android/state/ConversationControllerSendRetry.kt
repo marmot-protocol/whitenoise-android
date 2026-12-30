@@ -43,11 +43,10 @@ internal suspend fun ConversationController.retryFailedMediaSend(
 }
 
 /**
- * Hands a Retry on a failed message to the collection that set its chunk aside, and tells whether the caller has
- * nothing left to do. The collection's runner sends one message at a time and retries this one when its turn comes,
- * so a second tap while it waits changes nothing. A paused collection has no runner, so the caller retries the
- * message itself and its acceptance settles the chunk. While another message of that paused collection is being
- * sent, the Retry is declined with the paused notice, which keeps the collection to one upload at a time.
+ * Hands a Retry on a failed message to the collection that holds its chunk, and tells whether the caller has nothing
+ * left to do. The collection's runner sends one message at a time and retries this one when its turn comes, so a
+ * second tap while it waits changes nothing. A paused collection has no runner: its chunk goes back to waiting with
+ * its message and the paused notice shows, and Resume sends it. No Retry uploads beside the runner.
  */
 private fun ConversationController.requeueSetAsideChunk(
     account: String,
@@ -56,38 +55,32 @@ private fun ConversationController.requeueSetAsideChunk(
     val registry = appState.attachmentCollections
     val token = failed.record.messageIdHex
     val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED)
+    val requeues = { candidate: AttachmentCollectionOperation ->
+        val chunk = candidate.unsentChunk(token)
+        chunk != null && !candidate.cancelRequested && (candidate.paused || chunk.state in waiting)
+    }
     val operation =
         registry.operations.value.values.firstOrNull { candidate ->
             !candidate.cleanupOnly &&
                 candidate.accountRef == account &&
                 candidate.groupIdHex == group.groupIdHex &&
-                candidate.unsentChunk(token)?.state in waiting
+                requeues(candidate)
         } ?: return false
     var handedOver = false
-    var declined: AttachmentCollectionOperation? = null
+    var paused: AttachmentCollectionOperation? = null
     registry.update(operation.id) { current ->
-        val chunk = current.unsentChunk(token)?.takeIf { it.state in waiting }
-        handedOver = chunk != null && !current.cancelRequested && !current.paused
-        declined = current.takeIf { chunk != null && it.paused && sendsAnotherChunk(it, token) }
-        if (chunk != null && handedOver) current.withFailedRequeued(registry.now(), setOf(chunk.id)) else current
+        val chunk = current.unsentChunk(token)?.takeIf { requeues(current) } ?: return@update current
+        handedOver = true
+        paused = current.takeIf { it.paused }
+        val now = registry.now()
+        current.withChunkState(chunk.id, CollectionChunkState.PLANNED, CollectionItemState.QUEUED, now)
     }
-    declined?.let { paused ->
-        val notice = AppText.Resource(R.string.attachment_collection_paused, listOf(paused.published, paused.total))
-        val kind = TransientNoticeKind.Information
-        appState.presentConversationTransient(account, paused.groupIdHex, notice, kind = kind)
+    paused?.let { held ->
+        val notice = AppText.Resource(R.string.attachment_collection_paused, listOf(held.published, held.total))
+        appState.presentConversationTransient(account, held.groupIdHex, notice, kind = TransientNoticeKind.Information)
     }
-    return handedOver || declined != null
+    return handedOver
 }
-
-/** Whether a message of [operation] other than [token] is being sent right now. */
-private fun ConversationController.sendsAnotherChunk(
-    operation: AttachmentCollectionOperation,
-    token: String,
-): Boolean =
-    operation.chunks.any { chunk ->
-        val other = chunk.clientToken?.takeIf { it != token && !chunk.state.isSettled }
-        other != null && optimisticMessages["msg:$other"]?.status == MessageStatus.Pending
-    }
 
 /**
  * Skips the chunk whose message [token] was withdrawn while the chunk still named it, which is what a discard by the
