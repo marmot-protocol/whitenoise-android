@@ -10,13 +10,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.signedInAccountEligible
 import dev.ipf.whitenoise.android.ui.onboarding.setup.DirectoryAction
 import dev.ipf.whitenoise.android.ui.onboarding.setup.directoryPreview
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Keep the choice reachable after setup finishes, including accounts created without an interactive checkpoint. */
@@ -27,13 +28,15 @@ internal fun AccountDirectoryAction(
     account: String,
     enabled: Boolean,
 ) {
-    val epoch = app.runtimeGeneration
-    key(app, account, epoch) {
+    val session = app.relayListSession()
+    val owner = session.owner?.takeIf { it.account == account } ?: return
+    key(app, session) {
         val scope = rememberCoroutineScope()
         var restricted by remember { mutableStateOf<Boolean?>(null) }
         var failed by remember { mutableStateOf(false) }
 
-        val preference = remember { DirectoryPreference(app, account, epoch) }
+        val operations = remember { app.relayOperationState(account) }
+        val preference = remember { DirectoryPreference(app, owner) }
 
         /** Read back the effective choice after a save, or offer Retry if the read failed. */
         suspend fun update(change: Boolean? = null) {
@@ -43,7 +46,11 @@ internal fun AccountDirectoryAction(
             failed = restricted == null
         }
 
-        LaunchedEffect(Unit) { update() }
+        LaunchedEffect(Unit) {
+            // A reopened screen must not read the old value ahead of an accepted save.
+            snapshotFlow { operations.busy }.first { !it }
+            update()
+        }
         if (failed) {
             TextButton(onClick = { scope.launch { update() } }, enabled = enabled) {
                 Text(stringResource(R.string.setup_directory_retry))
@@ -63,8 +70,8 @@ internal fun AccountDirectoryAction(
                 },
                 onSave = {
                     // An accepted write must survive leaving Settings while it waits for the account lock.
-                    val accepted = preference.isCurrent()
-                    if (accepted) app.launchMutation { update(it) }
+                    val accepted = !operations.busy && app.ownsRelayLists(session) && preference.isCurrent()
+                    if (accepted) operations.launch(launcher = app::launchMutation) { update(it) }
                     accepted
                 },
             )
@@ -75,42 +82,51 @@ internal fun AccountDirectoryAction(
 /** An accepted save follows the original signed-in account across navigation and account switches. */
 private class DirectoryPreference(
     private val app: WhiteNoiseAppState,
-    private val account: String,
-    private val epoch: Int,
+    private val owner: RelayListOwner,
 ) {
-    private val copies = app.accountSession.copyLifetimes
-    private val copy = copies.capture(account)
-
-    /** Never apply an old choice to a replaced runtime or a new local copy of the same account. */
-    private fun eligible() =
-        app.runtimeGeneration == epoch &&
-            copies.isCurrent(account, copy) &&
-            app.signedInAccountEligible(account)
-
     /** Only the active owner can start a change or receive its feedback. */
-    fun isCurrent() = app.activeAccountRef == account && eligible()
+    fun isCurrent() = app.activeAccountRef == owner.account && app.canPublishRelayEditsNow(owner)
 
-    /** Serialize the optional write and readback. A failed read alone must not report a failed save. */
+    /** Reads stay screen-scoped. An accepted write follows the original account, even after a switch. */
     suspend fun read(change: Boolean?): Boolean? {
-        var writePending = change != null
+        if (change != null) return save(change)
+        return runCatchingCancellable {
+            app.withCurrentAccountLifetime {
+                check(isCurrent())
+                app.marmotIo { accountSelectedRelaysOnly(owner.account) }
+            }
+        }.getOrNull()
+    }
+
+    /** Wait outside the lock. A teardown queued behind us needs that same lock to finish. */
+    private suspend fun save(change: Boolean): Boolean? {
+        while (app.mayPublishRelayEdits(owner)) {
+            val result =
+                app.withAccountLifetime {
+                    // A teardown can start between the outer check and lock acquisition.
+                    if (!app.canPublishRelayEditsNow(owner)) return@withAccountLifetime null
+                    writeAndReadBack(change)
+                }
+            // Retry only the eligibility check. Never replay a failed write or readback.
+            if (result != null) return result.getOrNull()
+        }
+        return null
+    }
+
+    /** Keep a native failure distinct from a deferred write, and report only a failed setter. */
+    private suspend fun writeAndReadBack(change: Boolean): Result<Boolean> {
+        var writePending = true
         val result =
             runCatchingCancellable {
-                app.withAccountLifetime {
-                    if (!eligible() || (change == null && app.activeAccountRef != account)) {
-                        return@withAccountLifetime null
-                    }
-                    app.marmotIo {
-                        if (change != null) {
-                            setAccountSelectedRelaysOnly(account, change)
-                            writePending = false
-                        }
-                        accountSelectedRelaysOnly(account)
-                    }
+                app.marmotIo {
+                    setAccountSelectedRelaysOnly(owner.account, change)
+                    writePending = false
+                    accountSelectedRelaysOnly(owner.account)
                 }
             }
         if (writePending && result.isFailure && isCurrent()) {
             app.present(R.string.toast_relay_update_failed)
         }
-        return result.getOrNull()
+        return result
     }
 }

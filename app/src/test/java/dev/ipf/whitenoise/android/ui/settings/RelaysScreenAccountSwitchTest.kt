@@ -6,6 +6,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
+import dev.ipf.marmotkit.AccountSetupDestinationFfi
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
@@ -32,6 +34,7 @@ import dev.ipf.whitenoise.android.state.restoreFailedDestructiveAccountWipeRunti
 import dev.ipf.whitenoise.android.state.retireDeviceUnlinkedNotice
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +62,121 @@ class RelaysScreenAccountSwitchTest {
     val compose = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val publishing = app.getString(R.string.relay_list_publishing)
+
+    private val restrictions = mutableListOf<Pair<String, Boolean>>()
+
+    /** Wiping a different profile advances the generation, but leaves the saving account and runtime intact. */
+    @Test fun directorySaveWaitsForAnotherProfilesWipe() {
+        queuedDirectorySave(
+            begin = {
+                switchTo(OTHER_REF)
+                wipeInProgress = true
+            },
+            finish = {
+                wipeAccountInView()
+                replaceAccounts(accounts.filterNot { it.label == OTHER_REF })
+                wipeInProgress = false
+            },
+        )
+        assertEquals(listOf(ACCOUNT_REF to true), restrictions)
+    }
+
+    /** A failed wipe restores the account and permits its pending restriction. */
+    @Test fun directorySaveResumesAfterFailedWipe() {
+        queuedDirectorySave(
+            begin = { wipeInProgress = true },
+            finish = {
+                wipeAccountInView(restored = ACCOUNT_REF)
+                wipeInProgress = false
+            },
+        )
+        assertEquals(listOf(ACCOUNT_REF to true), restrictions)
+    }
+
+    /** Once sign-out finishes, the surviving local copy is no longer authorized to save. */
+    @Test fun signingOutStopsQueuedRestriction() {
+        queuedDirectorySave(
+            begin = { signOutInProgress = true },
+            finish = {
+                replaceAccounts(accounts.map { if (it.label == ACCOUNT_REF) it.copy(signedOut = true) else it })
+                signOutInProgress = false
+            },
+        )
+        assertTrue(restrictions.isEmpty())
+    }
+
+    /** Even a new copy with the same account label must not receive a wiped copy's edit. */
+    @Test fun directorySaveNeverReachesARecreatedProfile() {
+        queuedDirectorySave(
+            begin = { wipeInProgress = true },
+            finish = {
+                val before = accounts
+                wipeAccountInView()
+                replaceAccounts(before.filterNot { it.label == ACCOUNT_REF })
+                retireDeviceUnlinkedNotice(ACCOUNT_REF)
+                replaceAccounts(before)
+                switchTo(ACCOUNT_REF)
+                wipeInProgress = false
+            },
+        )
+        assertTrue(restrictions.isEmpty())
+    }
+
+    /** A new native runtime must not receive the previous runtime's save. */
+    @Test fun directorySaveNeverReachesAReplacementRuntime() {
+        queuedDirectorySave(
+            begin = { signOutInProgress = true },
+            finish = {
+                replaceRuntime(native({ bothLists }, HeldRelaySetter()))
+                signOutInProgress = false
+            },
+        )
+        assertTrue(restrictions.isEmpty())
+    }
+
+    /** Start teardown after Save queues, then finish it under the same lock the save must release to wait. */
+    private fun queuedDirectorySave(
+        begin: WhiteNoiseAppState.() -> Unit,
+        finish: WhiteNoiseAppState.() -> Unit,
+    ) {
+        val state = relayAppState(native({ bothLists }, HeldRelaySetter()))
+        val visible = mutableStateOf(true)
+        compose.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                if (visible.value) AccountDirectoryAction(state, ACCOUNT_REF, true)
+            }
+        }
+        awaitTag("setup-directory")
+        compose.onNodeWithTag("setup-directory").performClick()
+        compose.onNode(isToggleable()).performClick()
+        val release = CompletableDeferred<Unit>()
+        compose.runOnIdle {
+            state.launchMutation { state.withAccountLifetime { release.await() } }
+        }
+        val finished = CompletableDeferred<Unit>()
+        try {
+            compose.onNodeWithText(app.getString(R.string.save)).performClick()
+            compose.runOnIdle {
+                visible.value = false
+                state.begin()
+                state.launchMutation {
+                    state.withAccountLifetime {
+                        state.finish()
+                        finished.complete(Unit)
+                    }
+                }
+            }
+            compose.waitForIdle()
+            assertTrue(restrictions.isEmpty())
+        } finally {
+            release.complete(Unit)
+        }
+        awaitCondition { finished.isCompleted }
+        Snapshot.sendApplyNotifications()
+        awaitCondition { !state.relayOperationState(ACCOUNT_REF).busy }
+        compose.waitForIdle()
+        assertNull(state.toast)
+    }
 
     /** The list row of the relay at [url]. */
     private fun row(url: String) = "relays.row.$url"
@@ -415,6 +533,11 @@ class RelaysScreenAccountSwitchTest {
             val args = arguments.orEmpty()
             when (method.name) {
                 "accountRelayLists" -> cached()
+                "accountSelectedRelaysOnly" -> restrictions.lastOrNull { it.first == args[0] }?.second ?: false
+                "accountSetupDestinations" -> listOf(AccountSetupDestinationFfi(POST, true, true, false))
+                "setAccountSelectedRelaysOnly" -> {
+                    restrictions += (args[0] as String) to (args[1] as Boolean)
+                }
                 "accountNip65Relays" -> cached().nip65.relays
                 "setAccountInboxRelays" -> setter.hold("inbox", args)
                 "setAccountNip65Relays" -> setter.hold("nip65", args)

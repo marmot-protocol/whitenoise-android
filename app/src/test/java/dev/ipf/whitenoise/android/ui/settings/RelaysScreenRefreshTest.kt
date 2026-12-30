@@ -152,14 +152,10 @@ class RelaysScreenRefreshTest {
     /** Wait for an actual failed setter call before checking that the next account receives no error. */
     @Test fun failedRestrictionStaysWithItsAccount() = closeDuringDirectorySave(failWrite = true, switch = true)
 
-    /** A sign-out invalidates the queued write without reporting a native failure. */
-    @Test fun signingOutStopsQueuedRestriction() = closeDuringDirectorySave(failWrite = false, signOut = true)
-
     /** Hold the account lock before Save and release it only after the settings action leaves composition. */
     private fun closeDuringDirectorySave(
         failWrite: Boolean,
         switch: Boolean = false,
-        signOut: Boolean = false,
     ) {
         val state = relayAppState(native({ relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)) }, noFetch), switch)
         val visible = mutableStateOf(true)
@@ -182,7 +178,6 @@ class RelaysScreenRefreshTest {
             compose.runOnIdle {
                 visible.value = false
                 if (switch) state.switchMediaSessionForTest(OTHER)
-                if (signOut) state.signOutInProgress = true
             }
             compose.waitForIdle()
         } finally {
@@ -192,8 +187,8 @@ class RelaysScreenRefreshTest {
         state.launchMutation { state.withAccountLifetime { drained.complete(Unit) } }
         awaitCondition { drained.isCompleted }
         compose.waitForIdle()
-        assertEquals(if (signOut) null else ACCOUNT_REF, attemptedAccount)
-        assertEquals(if (failWrite) null else !signOut, savedSelectedRelaysOnly)
+        assertEquals(ACCOUNT_REF, attemptedAccount)
+        assertEquals(if (failWrite) null else true, savedSelectedRelaysOnly)
         val error = AppText.Resource(R.string.toast_relay_update_failed)
         assertEquals(if (failWrite && !switch) error else null, state.toast?.title)
     }
