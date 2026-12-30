@@ -9,6 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** Copying recorded audio can fail on a full heap. That may end a recording, but never the app or the audio. */
@@ -16,12 +17,13 @@ import java.util.concurrent.atomic.AtomicLong
 @Config(sdk = [36])
 class ConversationDictationLowMemoryTest {
     @Volatile private var heapFull = false
+    private val refusals = AtomicInteger()
     private val memory = limitedTo(MAX_DICTATION_BUFFER_BYTES)
 
-    /** Allocations fail while [heapFull] is set. */
+    /** Allocations fail while [heapFull] is set, and for the next [refusals] requests. */
     private fun limitedTo(sharedBytes: Int) =
         ConversationDictationAudioMemory(sharedBytes, freeHeap = { Long.MAX_VALUE }) { size ->
-            if (heapFull) throw OutOfMemoryError()
+            if (heapFull || refusals.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) throw OutOfMemoryError()
             ByteArray(size)
         }
 
@@ -69,8 +71,11 @@ class ConversationDictationLowMemoryTest {
     /** The audio of every chunk that still waits, in order. */
     private fun ConversationDictationAudioChunkBuffer.takeAll(): List<Byte> =
         generateSequence { requests.pollRequest() }
-            .flatMap { request -> request.chunk.pcm.toList().also { requests.acknowledge(request, "text") } }
-            .toList()
+            .flatMap { request ->
+                request.chunk.pcm
+                    .toList()
+                    .also { requests.acknowledge(request, "text") }
+            }.toList()
 
     /** What the failed copy left out of the recording must be free for another recording. */
     @Test
@@ -108,6 +113,41 @@ class ConversationDictationLowMemoryTest {
             feed.buffer.finish()
             awaitCondition { next.fullyFed() }
             assertEquals(SPOKEN.toList(), feed.receivedPcm())
+        }
+
+    /** The service waits for the end of the audio, which comes only with the copy of the last segment. */
+    @Test
+    fun finalSegmentIsClosedByTheSameRequestOnceMemoryReturns() =
+        withLiveFeed { feed ->
+            assertTrue(feed.buffer.append(SPOKEN, SPOKEN.size, hasSpeech = true))
+            val stream = feed.open()
+            awaitCondition { feed.receivedPcm().size == SPOKEN.size }
+            // Refuses the copy when recording ends and the first repetition by the feeder.
+            refusals.set(2)
+            feed.buffer.finish()
+
+            awaitCondition { stream.fullyFed() }
+            assertEquals(SPOKEN.toList(), feed.receivedPcm())
+            assertTrue("the request still owns its audio", stream.isFinalChunk())
+            assertEquals(emptyList<ConversationDictationCallerAudioFailure>(), feed.failures.toList())
+        }
+
+    /** Neither the request that streamed the audio nor the one after it may wait for memory forever. */
+    @Test
+    fun finalSegmentThatNeverGetsMemoryFailsItsRequestsAndStays() =
+        withLiveFeed { feed ->
+            assertTrue(feed.buffer.append(SPOKEN, SPOKEN.size, hasSpeech = true))
+            feed.open()
+            awaitCondition { feed.receivedPcm().size == SPOKEN.size }
+            heapFull = true
+            feed.buffer.finish()
+            awaitCondition { feed.failures.size == 1 }
+            feed.open()
+            awaitCondition { feed.failures.size == 2 }
+            assertEquals(setOf(ConversationDictationCallerAudioFailure.PipeFailed), feed.failures.toSet())
+
+            heapFull = false
+            assertEquals(SPOKEN.toList(), feed.buffer.takeAll())
         }
 
     /** Runs [block] with a recording whose audio is streamed to the service while it is captured. */
@@ -149,6 +189,7 @@ class ConversationDictationLowMemoryTest {
         fun open(): ConversationDictationCallerAudioStream =
             checkNotNull(capture.openProviderStream(failures::add, contextEdges = null)).also { assertTrue(it.start()) }
 
+        /** Everything the service got so far, over all requests. */
         fun receivedPcm(): List<Byte> = synchronized(received) { received.toByteArray() }.toList()
     }
 

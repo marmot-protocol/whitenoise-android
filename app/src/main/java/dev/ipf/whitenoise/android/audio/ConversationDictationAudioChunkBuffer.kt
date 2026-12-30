@@ -5,6 +5,9 @@ import java.util.ArrayDeque
 private const val DEFAULT_DICTATION_CHUNK_BYTES = 480_000
 private const val DEFAULT_DICTATION_REQUEST_BYTES = 960_000
 
+/** A feeder asks about every 50 ms, so memory gets at least a second to come back before its request fails. */
+internal const val MAX_REFUSED_FINAL_SEALS = 20
+
 /** One immutable, non-overlapping caller-audio segment owned by a logical dictation session. */
 internal data class ConversationDictationAudioChunk(
     val sessionId: Long,
@@ -86,6 +89,7 @@ internal class ConversationDictationAudioChunkBuffer(
     private var nextChunkId = 0L
     private var nextSample = 0L
     private var finished = false
+    private var refusedFinalSeals = 0
     private var discarded = false
     private var liveFeedActive = false
     private var nextLiveFeedToken = 0L
@@ -162,13 +166,23 @@ internal class ConversationDictationAudioChunkBuffer(
         notifyBuffer()
     }
 
-    /** Without memory for the copy, the audio stays where it was recorded and the next [poll] tries again. */
+    /**
+     * Without memory for the copy, the audio stays where it was recorded and the feeder's next read tries again.
+     * Throws [OutOfMemoryError] once a feeder that has nothing else to send was refused too often.
+     */
     private fun sealFinalAudio() {
         try {
             coalesceFinalTail()
             if (currentSize > 0) sealCurrent()
-        } catch (_: OutOfMemoryError) {
-            conversationDictationDiagnostic("event=caller_audio_seal_failed bytes=$currentSize action=retain")
+            refusedFinalSeals = 0
+        } catch (refused: OutOfMemoryError) {
+            if (refusedFinalSeals++ == 0) {
+                conversationDictationDiagnostic("event=caller_audio_seal_failed bytes=$currentSize action=retain")
+            }
+            if (refusedFinalSeals > MAX_REFUSED_FINAL_SEALS && queued.isEmpty()) {
+                refusedFinalSeals = 0
+                throw refused
+            }
         }
     }
 
@@ -245,7 +259,9 @@ internal class ConversationDictationAudioChunkBuffer(
                 nextOffset = available,
             )
         }
-        waitBuffer(timeoutMillis)
+        // No later read or pause closes a finished recording, so a refused final copy is repeated here.
+        if (finished) sealFinalAudio()
+        if (liveFeedActive) waitBuffer(timeoutMillis)
         return null
     }
 

@@ -251,17 +251,20 @@ app memory. If growing the buffer would leave less than 7.68 MB of the app's hea
 the recording ends the same way as at the limit. A read that completes a one-minute
 segment needs 1.92 MB of free heap for the copy of that segment, in addition to the 7.68
 MB. This check never applies to the first 90 seconds. If memory is short when a recording
-closes, its last segment stays in the buffer, and White Noise closes it when the audio is
-next requested, for example on Retry. For services that receive short pieces of audio
-instead of one-minute segments, a pause in speech can close a piece after any read. Every
-read for those services includes the copy of its piece in the free-heap check. If a copy
-still fails at any point in a recording, the recording ends visibly as it does at the
-limit and keeps all audio stored so far. If a copy fails while audio is sent to the speech
-service, the audio stays in the buffer and the request is repeated. When White Noise's own
-microphone fails, dictation never falls back to another microphone. A speech service known
-to read White Noise's audio, or whose support for app audio is not yet known, never opens
-its own microphone. If White Noise cannot record, dictation fails visibly as "microphone
-in use". Only speech services known to record for themselves use their own microphone.
+closes, its last segment stays in the buffer. While a request for the audio is open, White
+Noise repeats the copy about every 50 milliseconds, and the request completes once memory
+is free. After 20 refused repetitions, the request fails and counts as a failed attempt,
+and the audio is kept for the next request, for example on Retry. For services that
+receive short pieces of audio instead of one-minute segments, a pause in speech can close
+a piece after any read. Every read for those services includes the copy of its piece in
+the free-heap check. If a copy still fails at any point in a recording, the recording ends
+visibly as it does at the limit and keeps all audio stored so far. If a copy fails while
+audio is sent to the speech service, the audio stays in the buffer and the request is
+repeated. When White Noise's own microphone fails, dictation never falls back to another
+microphone. A speech service known to read White Noise's audio, or whose support for app
+audio is not yet known, never opens its own microphone. If White Noise cannot record,
+dictation fails visibly as "microphone in use". Only speech services known to record for
+themselves use their own microphone.
 
 If the reply or edit target disappears while audio is still pending, dictation stops visibly
 and keeps the text and the remaining audio. It does not continue on its own. Retry then
