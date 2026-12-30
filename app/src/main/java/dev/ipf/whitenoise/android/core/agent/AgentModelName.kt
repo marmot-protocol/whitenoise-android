@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.core.agent
 
+import java.util.Locale
+
 /** The session setting that carries an agent's model. */
 internal const val AGENT_MODEL_SETTING_ID = "model"
 
@@ -65,6 +67,13 @@ private fun shownModelIds(ids: List<String>): Map<String, String> {
             .map { if (it == 1) plain else "$plain ($it)" }
             .first(taken::add)
     }
+}
+
+/** [model] for display, with spaces around it, which would not show, written as their codes. */
+internal fun exactAgentModelId(model: String): String {
+    fun codes(spaces: String) = spaces.map { "\\u%04x".format(Locale.ROOT, it.code) }.joinToString("")
+    val name = AgentItemSanitizer.singleLine(model, MAX_AGENT_PATH_LENGTH)
+    return codes(model.takeWhile(Char::isWhitespace)) + name + codes(model.takeLastWhile(Char::isWhitespace))
 }
 
 /** Upper-cases the first letter only, so "mini" reads "Mini". */

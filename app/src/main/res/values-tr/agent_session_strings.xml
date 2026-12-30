@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">Bitti</string>
     <string name="agent_turn_failed">Tamamlanmadı</string>
     <string name="agent_turn_stopped">Durduruldu</string>
+    <string name="agent_turn_ended">Sona erdi</string>
     <string name="agent_turn_stop">Durdur</string>
     <string name="agent_turn_stop_description">%1$s ajanını durdur</string>
     <string name="agent_turn_stopping">Durduruluyor…</string>

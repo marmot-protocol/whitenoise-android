@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">已完成</string>
     <string name="agent_turn_failed">未完成</string>
     <string name="agent_turn_stopped">已停止</string>
+    <string name="agent_turn_ended">已結束</string>
     <string name="agent_turn_stop">停止</string>
     <string name="agent_turn_stop_description">停止 %1$s</string>
     <string name="agent_turn_stopping">正在停止…</string>

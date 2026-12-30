@@ -310,11 +310,21 @@ internal class ActivityHistoryWindow(
     var page by mutableStateOf<TimelinePageFfi?>(null)
         private set
 
+    /** The turn rows that pages have shown to leave the chat, and those that will expire. */
+    private var removals by mutableStateOf(AgentTurnRemovals())
+
     /** Reads the current page with a fresh retention cutoff. */
     fun overviewInputs(): List<AgentItemReader.Input>? = page?.messages?.let { agentOverviewInputs(it, nowMillis()) }
 
-    /** Rechecks retention on page or deletion changes and emits only when the resulting inputs or overlay change. */
-    fun observeOverviewInputs(deleted: () -> Set<String>) = snapshotFlow { overviewInputs() to deleted() }
+    /** Rechecks retention on page or deletion changes and emits only when what the overview takes from them changes. */
+    fun observeOverviewInputs(deleted: () -> Set<String>) =
+        snapshotFlow {
+            val inputs = overviewInputs()
+            val usable = inputs.orEmpty().mapTo(HashSet()) { it.rowId }
+            val turns = page?.messages.orEmpty().filter(TimelineMessageRecordFfi::isAgentTurn)
+            val unusable = turns.map { it.messageIdHex }.filterNot { it in usable }
+            AgentOverviewPage(inputs, deleted(), removals.gone(nowMillis()) + unusable)
+        }
 
     /** Request confirmation also needs the ordinary rows that carry settlement tags. */
     val settlementRows by derivedStateOf(structuralEqualityPolicy()) {
@@ -470,7 +480,9 @@ internal class ActivityHistoryWindow(
         replacement: TimelinePageFfi,
     ): Boolean {
         if (subscription !== active) return false
-        page = active.latestInstalledWindow()?.page ?: replacement
+        val landed = active.latestInstalledWindow()?.page ?: replacement
+        removals = removals.next(page, landed)
+        page = landed
         return active.needsToFollowLatest()
     }
 

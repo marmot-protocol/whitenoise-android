@@ -84,6 +84,7 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         await { stops(claude) == 0 }
         settle()
         assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
     /** Neither turn can be stopped from here once the agent left. */
@@ -212,6 +213,7 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.runOnIdle { putOnPage(claude.turn("c2", "c", at = 7_300, version = 2).finished()) }
         settle()
         assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
     /** A turn seen to end on the page alone gets no Stop back once newer messages push its row off the page. */
@@ -251,6 +253,18 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         }
         settle()
         assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    /** A tapped turn whose row leaves the chat before it ends has ended too. */
+    @Test
+    fun aRemovedTurnLosesItsStop() {
+        openWithTheTappedTurnUnreadable()
+        composeRule.runOnIdle { takeFromChat(older) }
+        await { stops(claude) == 0 }
+        settle()
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
     /** Opens the older turn's details with its row outside the loaded messages, and lets Claude's reads fail. */

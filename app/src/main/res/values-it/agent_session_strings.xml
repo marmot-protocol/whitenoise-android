@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">Finito</string>
     <string name="agent_turn_failed">Non completato</string>
     <string name="agent_turn_stopped">Interrotto</string>
+    <string name="agent_turn_ended">Concluso</string>
     <string name="agent_turn_stop">Interrompi</string>
     <string name="agent_turn_stop_description">Interrompi %1$s</string>
     <string name="agent_turn_stopping">Interruzione…</string>

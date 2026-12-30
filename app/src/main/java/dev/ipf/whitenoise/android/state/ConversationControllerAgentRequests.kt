@@ -191,16 +191,24 @@ internal fun AgentRowLookup.Look.isCurrentTurn(shown: AgentItem): Boolean {
     val session = shown.session?.takeIf(String::isNotBlank)
     val turn = shown.turn?.takeIf(String::isNotBlank) ?: return false
     confirm(AGENT_TURN_ITEM, session = session)
+    val running = runningTurn(session)
+    val item = running?.agentItem
+    return running?.messageIdHex == shown.rowId && item?.session == shown.session && item?.turn == turn
+}
+
+/**
+ * The turn [session] is working on, or null when its newest one has ended or the session is closed. Without a name it
+ * is the agent's newest turn, if that one names no session either. [find] gives the newest row of a type and session.
+ */
+internal fun AgentRowLookup.Look.runningTurn(
+    session: String?,
+    find: (itemType: String, session: String?) -> TimelineMessageRecordFfi? = { type, name -> newest(type, name) },
+): TimelineMessageRecordFfi? {
+    val row = find(AGENT_TURN_ITEM, session)
+    val item = row?.agentItem?.takeIf { it.isOpen && it.session?.takeIf(String::isNotBlank) == session }
     // Hermes has one session per sender. A session row may be missing from the local history.
-    val currentSession = session?.let { newest(AGENT_SESSION_ITEM, it)?.agentItem }
-    return currentSession?.isOpen != false &&
-        newest(AGENT_TURN_ITEM, session)?.let { row ->
-            val item = row.agentItem
-            row.messageIdHex == shown.rowId &&
-                item?.isOpen == true &&
-                item.session == shown.session &&
-                item.turn == turn
-        } == true
+    val current = item?.session?.takeIf(String::isNotBlank)?.let { find(AGENT_SESSION_ITEM, it)?.agentItem }
+    return row?.takeIf { item != null && current?.isOpen != false }
 }
 
 /** Running and waiting items still accept their controls. */

@@ -10,6 +10,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
@@ -22,18 +24,13 @@ import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 
 /**
  * The turn whose "Working" line opened Agent details. The agent's Stop there belongs to this turn alone: once it has
- * ended there is none, even while the agent works on another turn.
+ * ended there is none, even while the agent works on another turn, so the details name this one by its start time.
  */
 @Immutable
 internal data class AgentLineTurn(
     val item: AgentItem,
     val running: Boolean,
     val canStop: Boolean,
-    /**
-     * Whether the details name this turn by its start time, since the agent can work on another one that is not known
-     * here. A replaced turn that never reported its end has no words of its own.
-     */
-    val showsTime: Boolean,
 )
 
 /** The turn Agent details was opened for; null when it was opened for an agent, from the menu or Chat details. */
@@ -49,14 +46,14 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
  * latest read names only one of its turns, so this turn is read from MDK whenever the agent's turns change. Until that
  * read, or when it fails, the turn counts as running if its latest known copy does and no later turn of its session is
  * known; sending checks it once more. A turn seen to end stays ended, wherever its row goes. The newest copy of this
- * turn, like the agent's other turns, can be on the activity page alone, as [pageTurns], or in the agent's latest read.
+ * turn, like the agent's other turns, can be on the activity [page] alone or in the agent's latest read.
  */
 @Composable
 internal fun rememberAgentLineTurn(
     tapped: AgentItem?,
     controller: ConversationController,
     canSend: Boolean,
-    pageTurns: List<AgentItem> = emptyList(),
+    page: AgentPageTurns = AgentPageTurns(),
 ): AgentLineTurn? {
     tapped ?: return null
     val agent = tapped.agentPubkeyHex
@@ -74,45 +71,49 @@ internal fun rememberAgentLineTurn(
             controller.readTurn(tapped)?.let { value = it }
         }
     }
-    val pageCopy = pageTurns.firstOrNull { it.rowId == tapped.rowId }
-    val latestCopy = latest?.turn?.takeIf { it.rowId == tapped.rowId }
+    val pageCopy = page.turns.firstOrNull { it.rowId == tapped.rowId }
+    val readTurns = latest?.let { it.turns + listOfNotNull(it.turn) }.orEmpty()
+    val readCopies = readTurns.filter { it.rowId == tapped.rowId }
     val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
-    val item = listOfNotNull(read.item, row?.item, pageCopy, latestCopy, seen.value).maxBy { it.version }
+    val item = (readCopies + listOfNotNull(read.item, row?.item, pageCopy, seen.value)).maxBy { it.version }
     if (item.version > seen.value.version) SideEffect { seen.value = item }
     val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
-    val onPage = pageTurns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
-    val known = loaded.withRowsOf(onPage).withRowsOf(listOfNotNull(latest?.turn))
-    val replaced = known.withRowsOf(listOf(item)).lastAfter(item) { it.session == item.session } != null
-    val running = read.running && item.state.isOpen && !replaced && row?.source?.usable != false
+    val onPage = page.turns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
+    val known = (readTurns + item).fold(loaded.withRowsOf(onPage)) { all, turn -> all.withRowsOf(listOf(turn)) }
+    val replaced = known.lastAfter(item) { it.session == item.session } != null
+    val gone = item.rowId in page.gone || row?.source?.usable == false
+    val running = read.running && item.state.isOpen && !replaced && !gone
     return AgentLineTurn(
         item = item,
         running = running,
         canStop = canSend && running && controller.allowedAgents(listOf(agent)).isNotEmpty(),
-        showsTime = running || !item.state.isOpen,
     )
 }
 
-/** What Agent details says about the turn it was opened for, such as "Working · 14:05", or null when it needs not. */
+/**
+ * What Agent details says about the turn it was opened for, such as "Working · 14:05". One that was replaced or removed
+ * before it reported its end has just ended.
+ */
 @Composable
-internal fun AgentLineTurn.statusText(): String? = if (showsTime) timedStatus(item.state) else null
+internal fun AgentLineTurn.statusText(): String =
+    if (running || !item.state.isOpen) timedStatus(item.state) else named(stringResource(R.string.agent_turn_ended))
 
 /** Every line Agent details can show while the turn goes on and ends, with [stops], the words about its Stop. */
 @Composable
-internal fun AgentLineTurn.statusTexts(stops: List<String>): List<String> =
-    (AgentItemState.entries.map { timedStatus(it) } + stops.map { withTime(it) }).distinct()
-
-/** [words] about this turn with its start time while [AgentLineTurn.showsTime], so they still tell which one it is. */
-@Composable
-internal fun AgentLineTurn.named(words: String): String = if (showsTime) withTime(words) else words
+internal fun AgentLineTurn.statusTexts(stops: List<String>): List<String> {
+    val words = stops + stringResource(R.string.agent_turn_ended)
+    return (AgentItemState.entries.map { timedStatus(it) } + words.map { named(it) }).distinct()
+}
 
 @Composable
 private fun AgentLineTurn.timedStatus(state: AgentItemState): String {
     val status = turnStatusText(state, durationMs = null)
-    return withTime(status)
+    return named(status)
 }
 
+/** [words] about this turn with its start time, which tells it from the agent's other turns. */
 @Composable
-private fun AgentLineTurn.withTime(words: String): String {
+internal fun AgentLineTurn.named(words: String): String {
     val time = IdentityFormatter.clockTime(item.timelineAt, force24Hour = currentDateTimeDisplay().use24Hour)
     return listOf(words, time).filter(String::isNotEmpty).joinToString(" · ")
 }

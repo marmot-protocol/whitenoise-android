@@ -24,6 +24,8 @@
     <string name="agent_turn_failed">Didn\'t finish</string>
     <!-- Status line when someone stopped an AI agent's work on a request. -->
     <string name="agent_turn_stopped">Stopped</string>
+    <!-- Status line, before a time, for an AI agent's work that is over although the agent never said how it went. -->
+    <string name="agent_turn_ended">Ended</string>
     <!-- Button that stops an AI agent's current work in this chat. -->
     <string name="agent_turn_stop">Stop</string>
     <!-- Accessibility label for the Stop button. %1$s is the agent's name. -->

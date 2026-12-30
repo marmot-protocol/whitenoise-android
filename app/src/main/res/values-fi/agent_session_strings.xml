@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">Valmis</string>
     <string name="agent_turn_failed">Jäi kesken</string>
     <string name="agent_turn_stopped">Pysäytetty</string>
+    <string name="agent_turn_ended">Päättynyt</string>
     <string name="agent_turn_stop">Pysäytä</string>
     <string name="agent_turn_stop_description">Pysäytä %1$s</string>
     <string name="agent_turn_stopping">Pysäytetään…</string>

@@ -10,11 +10,9 @@ import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
-import dev.ipf.whitenoise.android.core.agent.AgentItemSanitizer
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
-import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_PATH_LENGTH
+import dev.ipf.whitenoise.android.core.agent.exactAgentModelId
 import org.json.JSONObject
-import java.util.Locale
 
 internal enum class AgentModelChangeStatus {
     Pending,
@@ -92,15 +90,8 @@ internal fun AgentModelChange.namesBeside(current: AgentModelSession?): Pair<Str
     return if (model == null || agentModelMatches(value, model) || !looksAlike) {
         displayValue to label
     } else {
-        exactModelText(value) to exactModelText(model)
+        exactAgentModelId(value) to exactAgentModelId(model)
     }
-}
-
-/** [model] for display, with spaces around it, which would not show, written as their codes. */
-private fun exactModelText(model: String): String {
-    fun codes(spaces: String) = spaces.map { "\\u%04x".format(Locale.ROOT, it.code) }.joinToString("")
-    val name = AgentItemSanitizer.singleLine(model, MAX_AGENT_PATH_LENGTH)
-    return codes(model.takeWhile(Char::isWhitespace)) + name + codes(model.takeLastWhile(Char::isWhitespace))
 }
 
 /** A settlement must name the request and itself report the selected model in the targeted session. */

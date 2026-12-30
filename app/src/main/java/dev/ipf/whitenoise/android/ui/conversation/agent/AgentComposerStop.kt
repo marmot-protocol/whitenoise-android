@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.agentTimelineOrder
 import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
@@ -31,48 +32,39 @@ internal fun composerStopTurns(
         .orEmpty()
 
 /**
- * Each agent's turns for Stop. An agent's [latest] turn read from MDK stands for all its turns up to that one, since a
- * turn's row stays where its first event landed and the window may show older history. From that turn on, in its newest
- * known copy, only each session's last known turn counts. One turn stands for the agent: the open one of its session in
- * [shown], which its details name, so that Stop never means another session while that one works; else the latest open
- * one; else the last.
- *
- * A read made against the current window, listed by agent in [current], already knows the window's turns of its turn's
- * session, so there only turns the activity [page] alone holds can come after it. Any other read was kept while the
- * next one fails or has not yet run. Later is told as in [withRowsOf].
- * Agents not yet read keep their window and page turns, placed first.
+ * The turn Stop means for each agent that works on one, oldest first, from the [window]'s turns, those the activity
+ * [page] adds and each agent's latest read in [reads], by lowercase key. Of the open [latestTurns] it is the one of the
+ * session the agent's details name, so that Stop never means another session while that one works, else the last.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
-    latest: List<AgentItem>,
-    current: Set<String> = emptySet(),
+    reads: Map<String, AgentSelectorRead>,
     page: List<AgentItem> = emptyList(),
-    shown: Map<String, String> = emptyMap(),
 ): List<AgentItem> {
     val known = window.withRowsOf(page)
-    val loaded = window.mapTo(HashSet()) { it.rowId }
     val turns = known.groupBy { it.agentPubkeyHex.lowercase() }
-    val read =
-        latest.map { turn ->
-            val agent = turn.agentPubkeyHex.lowercase()
-            val all = turns[agent].orEmpty().withRowsOf(listOf(turn))
-            val since =
-                all.dropWhile { it.rowId != turn.rowId }.filter {
-                    val seen = agent in current && it.rowId in loaded && it.session == turn.session
-                    it.rowId == turn.rowId || !seen
-                }
-            val open = since.asReversed().distinctBy { it.session }.filter { it.state.isOpen }
-            val inShown = shown[agent]?.let { session -> open.firstOrNull { it.session == session } }
-            inShown ?: open.firstOrNull() ?: since.last()
+    val stops =
+        (turns.keys + reads.keys).mapNotNull { agent ->
+            val read = reads[agent]
+            val open = turns[agent].orEmpty().latestTurns(read).filter { it.state.isOpen }
+            val shown = read?.shownSession?.let { name -> open.firstOrNull { it.session == name } }
+            shown ?: open.lastOrNull()
         }
-    val readAgents = latest.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
-    return known.filterNot { it.agentPubkeyHex.lowercase() in readAgents } + read
+    val byRow = stops.associateBy { it.rowId }
+    val here = known.mapNotNull { byRow[it.rowId] }
+    return here.withRowsOf(stops.filter { it !in here }.sortedWith(agentTimelineOrder))
 }
 
 /** The turns among these loaded rows that count, oldest first. */
 internal fun List<AgentTimelineRow>.usableTurns(): List<AgentItem> {
     val turns = filter { it.source.isUsableItem(AGENT_TURN_ITEM) }
     return turns.mapNotNull { it.item }
+}
+
+/** The loaded turn rows that do not count, such as deleted ones. */
+internal fun List<AgentTimelineRow>.unusableTurnIds(): Set<String> {
+    val turns = filter { it.source.item.itemType == AGENT_TURN_ITEM }
+    return turns.filterNot { it.source.isUsableItem(AGENT_TURN_ITEM) }.mapTo(HashSet()) { it.source.messageId }
 }
 
 /**
@@ -95,13 +87,9 @@ internal fun rememberWorkingAgentTurns(
         remember(controller, sessions, page) {
             derivedStateOf(structuralEqualityPolicy()) {
                 val windowTurns = controller.agentTimeline.rows.usableTurns()
-                // Turns kept from an earlier read leave with their agent.
-                val reads = sessions.reads
-                val stamp = agentRowStamp(controller.agentTimeline.rows)
-                val current = reads.filterValues { it.stamp == stamp }.keys
                 val roster = controller.verifiedAgentRoster()
-                val shown = reads.mapNotNull { (agent, read) -> read.shownSession?.let { agent to it } }.toMap()
-                mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current, page, shown)
+                // Turns kept from an earlier read leave with their agent.
+                mergeAgentTurns(windowTurns, sessions.reads, page)
                     .filter { roster == null || it.agentPubkeyHex.lowercase() in roster }
                     .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }

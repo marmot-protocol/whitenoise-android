@@ -142,9 +142,22 @@ abstract class AgentStopRoutesCase {
         pageUpdates.trySend(Unit)
     }
 
-    /** Pushes [row] off the open activity page, as newer messages do. It stays in the history. */
+    /** Pushes [row] and all before it off the open activity page, as newer messages do. They stay in the history. */
     internal fun pushOffPage(row: TimelineMessageRecordFfi) {
-        native.offPage += row.messageIdHex
+        val ids = native.records.map { it.messageIdHex }
+        native.offPage += ids.take(ids.indexOf(row.messageIdHex) + 1)
+        pageUpdates.trySend(Unit)
+    }
+
+    /** Has the open activity page reach back to the start of the chat again. */
+    internal fun showWholePage() {
+        native.offPage = emptySet()
+        pageUpdates.trySend(Unit)
+    }
+
+    /** Takes [row] out of the chat, so that the open activity page loses it too. */
+    internal fun takeFromChat(row: TimelineMessageRecordFfi) {
+        native.remove(row)
         pageUpdates.trySend(Unit)
     }
 
@@ -167,8 +180,14 @@ abstract class AgentStopRoutesCase {
         }
     }
 
-    /** The composer's agent button and the activity sheet over one chat, as the conversation screen joins them. */
-    internal fun open(pinned: Boolean = true) {
+    /**
+     * The composer's agent button and the activity sheet over one chat, as the conversation screen joins them, with
+     * the [loaded] part of its history.
+     */
+    internal fun open(
+        pinned: Boolean = true,
+        loaded: List<TimelineMessageRecordFfi> = native.records,
+    ) {
         state = harness.appState("Claude", marmot(), mapOf(codex.sender to "Codex"))
         if (!pinned) {
             val withoutAgent = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Camera))
@@ -176,7 +195,7 @@ abstract class AgentStopRoutesCase {
         }
         controller =
             harness.controller(state, group = true, moreAgents = listOf(codex.sender), events = native::openEvents)
-        show(native.records)
+        load(loaded)
         composeRule.setContent { ShotsTheme(darkTheme = true, amoled = true) { Chat() } }
         composeRule.waitForIdle()
     }
@@ -315,7 +334,7 @@ abstract class AgentStopRoutesCase {
 
             private fun FakeAgentTimeline.page(): TimelinePageFfi {
                 val rows = records.filterNot { it.messageIdHex in offPage }
-                return TimelinePageFfi(rows, hasMoreBefore = false, hasMoreAfter = false)
+                return TimelinePageFfi(rows, hasMoreBefore = offPage.isNotEmpty(), hasMoreAfter = false)
             }
         }
     }

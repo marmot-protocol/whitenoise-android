@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">Готово</string>
     <string name="agent_turn_failed">Не завершено</string>
     <string name="agent_turn_stopped">Остановлено</string>
+    <string name="agent_turn_ended">Завершено</string>
     <string name="agent_turn_stop">Стоп</string>
     <string name="agent_turn_stop_description">Остановить %1$s</string>
     <string name="agent_turn_stopping">Останавливается…</string>

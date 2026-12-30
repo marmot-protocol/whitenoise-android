@@ -318,11 +318,14 @@ data class AgentSessionSetting(
     /** Human-readable display label for the current [value], or null when unset. */
     val displayValue: String? get() = value?.let(::displayOption)
 
-    /** The exact id behind a model shown by another name, or null when [displayOption] already shows it. */
-    fun exactModelId(optionValue: String): String? =
-        AgentItemSanitizer
-            .singleLine(optionValue, MAX_AGENT_PATH_LENGTH)
-            .takeIf { id == AGENT_MODEL_SETTING_ID && it != displayOption(optionValue) }
+    /**
+     * The exact id behind a model shown by another name, or null when [displayOption] already shows it. Spaces at
+     * its ends, which would not show, count as another name and are written as their codes.
+     */
+    fun exactModelId(optionValue: String): String? {
+        val exact = exactAgentModelId(optionValue)
+        return exact.takeIf { id == AGENT_MODEL_SETTING_ID && it != displayOption(optionValue) }
+    }
 
     /**
      * Plain fallback summary sent in [AgentRequest.Set.words] for [optionValue]. It goes to the agent, so it names the

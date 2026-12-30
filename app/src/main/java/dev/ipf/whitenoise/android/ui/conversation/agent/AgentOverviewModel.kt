@@ -45,8 +45,8 @@ internal data class AgentOverviewPeople(
 internal data class AgentOverviewLoad(
     val overviews: List<AgentOverview>?,
     val disconnected: Boolean,
-    /** The turns the chat's latest activity page has held, see [withSeenTurns]. They can be outside the loaded rows. */
-    val pageTurns: List<AgentItem> = emptyList(),
+    /** The turns the chat's latest activity page has held and those it has shown to be gone. */
+    val page: AgentPageTurns = AgentPageTurns(),
     val onRetry: () -> Unit,
 )
 

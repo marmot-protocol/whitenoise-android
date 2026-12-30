@@ -16,6 +16,7 @@
     <string name="agent_turn_finished">Terminé</string>
     <string name="agent_turn_failed">Non terminé</string>
     <string name="agent_turn_stopped">Arrêté</string>
+    <string name="agent_turn_ended">Clôturé</string>
     <string name="agent_turn_stop">Arrêter</string>
     <string name="agent_turn_stop_description">Arrêter %1$s</string>
     <string name="agent_turn_stopping">Arrêt…</string>
