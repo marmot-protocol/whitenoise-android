@@ -41,9 +41,22 @@ internal fun ConversationDictationController.armStartupTimeout(
             "event=recognizer_start_timeout generation=$generationId " +
                 "elapsed_ms=${elapsedRealtime() - startedAtElapsedMillis}",
         )
-        expireRecognition(sessionId, target)
+        // The drain limit already covers a finished recording, so the live limit is not armed for it.
+        if (providerHears) {
+            armLiveAnswerTimeout(sessionId, target, generationId)
+        } else {
+            expireRecognition(sessionId, target)
+        }
     }
 }
+
+/** A provider may report readiness late or never while it already works on the audio it was given. */
+private val ConversationDictationController.providerHears: Boolean
+    get() {
+        val bounded = !finishRequested || state.sessionId?.let(recognitionDeadlines::isDraining) == true
+        val working = generation.hasSpeech || generation.session?.callerAudioIsRead() == true
+        return generation.callerAudioEndpointingActive && bounded && working
+    }
 
 /** The first request of a recording learns only by starting that White Noise's own capture runs. */
 internal fun ConversationDictationController.noteCallerAudioStarted(

@@ -75,6 +75,9 @@ internal interface ConversationDictationRecognitionSession {
      */
     fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean = false
 
+    /** Whether the reported failure names a missing language or service, which another request cannot change. */
+    fun needsSetup(): Boolean = false
+
     /** Releases the exact caller-audio chunk only after this generation's final was accepted. */
     fun acknowledgeCallerAudio(): Boolean = false
 
@@ -95,6 +98,9 @@ internal interface ConversationDictationRecognitionSession {
 
     /** Pipe closure alone is not proof that the provider received the entire owned chunk. */
     fun callerAudioFullyFed(): Boolean = false
+
+    /** Whether the provider reads its audio, which it may do before it reports readiness. */
+    fun callerAudioIsRead(): Boolean = false
 
     /** True only when this generation owns the sealed capture's last remaining chunk. */
     fun callerAudioIsFinalChunk(): Boolean = false

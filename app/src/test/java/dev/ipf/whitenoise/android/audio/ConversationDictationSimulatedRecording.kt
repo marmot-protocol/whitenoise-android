@@ -13,6 +13,10 @@ internal data class SimulatedService(
     /** Failures of the next requests, in order. */
     val failures: ArrayDeque<ConversationDictationFailure> = ArrayDeque(),
     var hangs: Boolean = false,
+    /** A service that works on the audio before it says that it is ready. */
+    val readsBeforeReady: Boolean = false,
+    /** Whether a failure of this service is one that only the user can solve. */
+    val needsSetup: Boolean = false,
 )
 
 /**
@@ -50,6 +54,10 @@ internal class ConversationDictationSimulatedRecording(
     var mostBufferedBytes = 0
         private set
     var requests = 0
+        private set
+
+    /** Recognizers created so far, one per request to the service. */
+    var recognizers = 0
         private set
 
     /** Set when the recorder dies by itself. */
@@ -149,6 +157,7 @@ internal class ConversationDictationSimulatedRecording(
 
         init {
             active = this
+            recognizers += 1
         }
 
         override fun start() {
@@ -158,11 +167,14 @@ internal class ConversationDictationSimulatedRecording(
         /** One look at the clock, as the service's own threads would do it. */
         fun work() {
             val now = fixture.scheduler.now()
-            if (ended || service.hangs || now - createdAt < service.readyDelayMillis) return
-            if (!ready) {
+            if (ended || service.hangs) return
+            val readyNow = !ready && now - createdAt >= service.readyDelayMillis
+            if (readyNow) {
                 ready = true
                 listener.onReady()
-            } else if (request == null) {
+            }
+            if (readyNow || !(ready || service.readsBeforeReady)) return
+            if (request == null) {
                 claim(now)
             } else if (now >= doneAt) {
                 ended = true
@@ -224,9 +236,18 @@ internal class ConversationDictationSimulatedRecording(
         override fun callerAudioIsFinalChunk(): Boolean = request?.let { buffer.isFinalChunk(it.chunk.chunkId) } == true
 
         override fun usesCallerAudioCapture(): Boolean = true
+
+        override fun needsSetup(): Boolean = service.needsSetup
+
+        /** The pipe holds the first four seconds, as in the real stream. */
+        override fun callerAudioIsRead(): Boolean {
+            val pastThePipe = buffer.bufferedBytes > PIPE_SECONDS * STEP_BYTES
+            return service.readsBeforeReady && !service.hangs && pastThePipe
+        }
     }
 
     private companion object {
         const val AUDIBLE: Byte = 32
+        const val PIPE_SECONDS = 4
     }
 }

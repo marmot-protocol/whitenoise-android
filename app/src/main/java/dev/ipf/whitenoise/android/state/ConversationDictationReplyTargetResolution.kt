@@ -41,3 +41,7 @@ internal fun resolveConversationDictationReplyTarget(
         ConversationDictationReplyTargetResolution.Mismatch
     }
 }
+
+/** Whether the replied-to message was deleted. A message outside the loaded window is unknown, which is not deleted. */
+internal fun ConversationController.lostReplyTarget(messageId: String?): Boolean =
+    messageId != null && (isMessageDeleted(messageId) || messageId in pendingTimelineRemovedMessageIds)

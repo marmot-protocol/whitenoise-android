@@ -24,6 +24,12 @@ internal interface ConversationDictationParkedAudio {
 internal interface ConversationDictationFollowUpCaptures {
     fun beginFollowUp(sessionId: Long): Boolean
 
+    /** Observes the end of an open recorder, which can also stop by itself: a full buffer or a lost microphone. */
+    fun onFollowUpClosed(
+        sessionId: Long,
+        onClosed: () -> Unit,
+    ) = Unit
+
     fun finishFollowUp(
         sessionId: Long,
         onClosed: () -> Unit,
@@ -82,6 +88,13 @@ internal class ConversationDictationCaptureOwner(
         return started
     }
 
+    override fun onFollowUpClosed(
+        sessionId: Long,
+        onClosed: () -> Unit,
+    ) {
+        followUps[sessionId]?.onCaptureClosed(mainThreadDictationCaptureClosure(onClosed))
+    }
+
     override fun finishFollowUp(
         sessionId: Long,
         onClosed: () -> Unit,
@@ -110,9 +123,10 @@ internal class ConversationDictationCaptureOwner(
 
     fun hasPending(): Boolean = current?.hasPending() == true
 
-    /** Transfers only fully closed captures; the caller owns the returned bounded PCM lease. */
+    /** Transfers only closed captures and speech without a result; the caller owns the returned bounded PCM lease. */
     fun park(): ConversationDictationParkedAudio? {
         val capture = current?.takeIf { it.closed && it.hasPending() } ?: return null
+        capture.forgetRecognized()
         current = null
         return object : ConversationDictationParkedAudio {
             private var owned = true

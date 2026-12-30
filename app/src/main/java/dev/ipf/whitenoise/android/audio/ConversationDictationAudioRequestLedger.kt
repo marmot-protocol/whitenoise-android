@@ -167,10 +167,9 @@ internal class ConversationDictationAudioRequestLedger(
         replacedSpanId: Long?,
         normalized: String,
     ): ConversationDictationAudioSettlement {
-        val previousBytes = anchor?.bytes ?: 0
-        discard()
+        forgetRecognized()
         chunk.pcm.fill(0)
-        buffer.bufferedBytes -= previousBytes + chunk.pcm.size
+        buffer.bufferedBytes -= chunk.pcm.size
         return ConversationDictationAudioSettlement(chunk.chunkId, replacedSpanId, normalized)
     }
 
@@ -187,9 +186,14 @@ internal class ConversationDictationAudioRequestLedger(
         }
     }
 
-    /** Volatile recognized context is wiped with the capture it belongs to. */
-    fun discard() =
+    /**
+     * Wipes the recognized span kept for a replay with context. Waiting speech stays and is sent on its own later.
+     *
+     * Only a session that can still ask the provider may keep that span, and never more than one request of it.
+     */
+    fun forgetRecognized() =
         synchronized(buffer) {
+            buffer.bufferedBytes -= anchor?.bytes ?: 0
             anchor?.parts?.forEach { it.pcm.fill(0) }
             anchor?.leading?.fill(0)
             pendingLeading?.fill(0)

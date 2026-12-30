@@ -102,6 +102,18 @@ class ConversationDictationCallerAudioRequirementTest {
         }
     }
 
+    /** Without an answer about our audio, a silent change of microphone would still cut a long dictation. */
+    @Test
+    @Config(shadows = [FailingAudioRecord::class])
+    fun aProviderThatWasNeverAskedDoesNotRecordInPlaceOfARecorderThatCannotOpen() {
+        installProvider()
+        assertEquals(ConversationDictationCallerAudioRequirement.Unknown, platform.callerAudioRequirement())
+
+        assertThrows(ConversationDictationCaptureUnavailableException::class.java) {
+            platform.createSession(UnusedListener)
+        }
+    }
+
     @Test
     @Config(shadows = [FailingAudioRecord::class])
     fun aPreinstalledRecognizerStillRecordsItself() {

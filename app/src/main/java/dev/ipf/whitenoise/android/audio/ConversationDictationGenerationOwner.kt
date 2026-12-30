@@ -18,6 +18,9 @@ internal class ConversationDictationGenerationOwner(
     var providerEnded = false
         private set
 
+    /** A request is open, or White Noise still records for the next one while no request is. */
+    val inProgress: Boolean get() = activeId != null || callerAudioEndpointingActive
+
     fun begin(): Long {
         val id = ++nextId
         activeId = id

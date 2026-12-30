@@ -71,9 +71,7 @@ internal fun ConversationDictationController.canRetryComposerAudio(
         !foregroundMicrophoneRequired &&
             (state is ConversationDictationState.Idle || (failed != null && canTradePlaces(failed)))
     return controllerFree &&
-        parkedRecoveries.any {
-            it.isShownBy(access) && runCatching { targetAvailable(it.failure.target) }.getOrDefault(false)
-        }
+        parkedRecoveries.any { it.isShownBy(access) && recoveryTargetAvailable(it.failure.target) }
 }
 
 /** Composer audio recovery is draft-only, including recordings explicitly kept for later. */

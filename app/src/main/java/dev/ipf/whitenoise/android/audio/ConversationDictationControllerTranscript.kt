@@ -87,7 +87,7 @@ internal fun ConversationDictationController.draftOperation(
         text = transcript,
         attempts = DICTATION_DRAFT_WRITE_ATTEMPTS,
         currentSessionId = { state.sessionId },
-        validate = { completedTargetValidation(target) },
+        validate = { completedTargetValidation(target, includeReply = !recoveryHandedToComposer) },
     )
 
 /** Settles the dictation session from one draft paste result. */

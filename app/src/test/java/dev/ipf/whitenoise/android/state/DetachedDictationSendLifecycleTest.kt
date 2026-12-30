@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
@@ -98,6 +100,43 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
             assertEquals(1, pendingCallbacks)
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+        }
+
+    /** A reply to a message that was deleted meanwhile is refused, and the words stay in the draft. */
+    @Test
+    fun mountedReplyToADeletedMessageIsNotSent() =
+        runBlocking {
+            val fixture = fixture()
+            val appState = fixture.appState
+            val controller = fixture.conversationController
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            controller.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+            val request =
+                dictationRequest(appState, "typed").copy(replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID)
+            val removal =
+                TimelineMessageChangeFfi.Remove(CONFIRMED_REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.entries.first())
+            controller.applyTimelineChanges(listOf(removal))
+
+            assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+            assertEquals(0, fixture.calls.send.get())
+            assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** A replied-to message that is only outside the loaded part of the chat is not lost. */
+    @Test
+    fun mountedReplyToAMessageOutsideTheWindowIsSent() =
+        runBlocking {
+            val fixture = fixture()
+            val appState = fixture.appState
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            fixture.conversationController.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+            val request =
+                dictationRequest(appState, "typed").copy(replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID)
+
+            assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+            assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
         }
 
     /** Detaching after the dispatch claim still delivers a confirmed reply via process transport. */

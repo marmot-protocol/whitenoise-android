@@ -385,7 +385,7 @@ internal class ConversationDictationController internal constructor(
         get() =
             inActiveRecognitionState &&
                 (
-                    generation.activeId != null ||
+                    generation.inProgress ||
                         state is ConversationDictationState.Starting ||
                         finishRequested
                 )
@@ -953,12 +953,12 @@ internal class ConversationDictationController internal constructor(
         }
         if (!foregroundLease.notePromotion()) return
         try {
-            if (!targetAvailable(current.target, allowDetachedReply = true)) {
-                if (ownsDurableSession(current.sessionId, sessionToken)) cancel()
-                return
-            }
             if (retryingSealedAudio) {
                 acknowledgeSealedAudioReady(current, sessionToken)
+                return
+            }
+            if (!targetAvailable(current.target, allowDetachedReply = true)) {
+                if (ownsDurableSession(current.sessionId, sessionToken)) cancel()
                 return
             }
             val accessFailure =

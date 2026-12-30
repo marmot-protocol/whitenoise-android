@@ -1324,7 +1324,7 @@ class ConversationController(
      * [start]'s teardown (#279).
      */
     fun onCleared() {
-        cancelMessageEdit()
+        leaveMessageEdit()
         timelineSession.dispose {
             memberRosterRefreshGeneration.advance()
             timelineWindowGeneration.advance()

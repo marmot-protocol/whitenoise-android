@@ -62,4 +62,30 @@ class ConversationDictationAudioMemoryTest {
         assertTrue(pcm.all { it == 0.toByte() })
         assertTrue(buffer.append(second, second.size, hasSpeech = true))
     }
+
+    /** Recognized audio that is only context for the next request goes; audio that still waits stays. */
+    @Test
+    fun forgettingTheRecognizedPartWipesItAndKeepsTheWaitingPart() {
+        val buffer =
+            ConversationDictationAudioChunkBuffer(
+                sessionId = 1L,
+                chunkBytes = 10 * PCM_BYTES_PER_SECOND,
+                memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES),
+            )
+        assertEquals(15, buffer.fill(15))
+        val request = checkNotNull(buffer.requests.pollRequest())
+        checkNotNull(buffer.requests.acknowledge(request, "text"))
+        val withContext = buffer.bufferedBytes
+        val waiting = 15 * PCM_BYTES_PER_SECOND - request.chunk.pcm.size
+        assertTrue("$withContext", withContext > waiting)
+
+        buffer.requests.forgetRecognized()
+
+        assertEquals(waiting, buffer.bufferedBytes)
+        assertTrue(buffer.hasPending)
+        buffer.finish()
+        val next = checkNotNull(buffer.requests.pollRequest())
+        assertEquals(request.chunk.lastSampleExclusive, next.chunk.firstSample)
+        assertEquals(waiting, next.chunk.pcm.size)
+    }
 }

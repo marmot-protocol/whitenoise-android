@@ -410,7 +410,7 @@ internal class ConversationDictationAudioChunkBuffer(
     /** Clears volatile audio after cancellation or an unrecoverable provider failure. */
     @Synchronized
     fun discard() {
-        requests.discard()
+        requests.forgetRecognized()
         queued.forEach { it.pcm.fill(0) }
         inFlight.values.forEach { it.pcm.fill(0) }
         current.fill(0)

@@ -269,6 +269,9 @@ internal class ConversationDictationCallerAudio internal constructor(
     /** Includes partial, queued, and in-flight audio until acknowledged or discarded. */
     fun hasPending(): Boolean = buffer.hasPending
 
+    /** Wipes speech that already has its text; see [ConversationDictationAudioRequestLedger.forgetRecognized]. */
+    fun forgetRecognized() = buffer.requests.forgetRecognized()
+
     fun pendingMillis(): Long = synchronized(buffer) { buffer.bufferedBytes } * MILLIS_PER_SECOND / PCM_BYTES_PER_SECOND
 
     /** Parking requires both sealed samples and acknowledged native recorder release. */
@@ -391,12 +394,12 @@ internal class ConversationDictationCallerAudio internal constructor(
             recording.get() && !discarded.get() && !captureSealed.get()
         }
 
-    /** Nothing audible may be lost unnoticed, but room noise without room for it is no reason to stop. */
+    /** Quiet words may hide in anything but digital silence, so only that may be left out without a visible stop. */
     private fun onBufferFull(
-        readHasSpeech: Boolean,
+        mayHoldSpeech: Boolean,
         progress: CallerAudioProgress,
     ) {
-        if (!readHasSpeech) {
+        if (!mayHoldSpeech) {
             progress.recordSkipped(buffer.bufferedBytes)
             return
         }
@@ -420,7 +423,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         val readHasSpeech = peak >= CALLER_AUDIO_SPEECH_PEAK
         val readHasSpeechEvidence = peak >= MIN_SPEECH_EVIDENCE_PEAK
         if (!buffer.append(encoded, bytes, hasSpeech = readHasSpeechEvidence)) {
-            onBufferFull(readHasSpeech, progress)
+            onBufferFull(readHasSpeechEvidence, progress)
             return currentChunkHasSpeech
         }
 

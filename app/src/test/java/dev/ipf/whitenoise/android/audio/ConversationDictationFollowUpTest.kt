@@ -120,6 +120,64 @@ class ConversationDictationFollowUpTest {
         assertTrue(controller.followUp.queue.isEmpty())
     }
 
+    /** A full buffer or a lost microphone ends a waiting recording; it must not look open until its turn comes. */
+    @Test
+    fun aWaitingRecordingWhoseRecorderStoppedIsSealedAndStillRecognized() {
+        val fixture = Fixture()
+        val controller = fixture.controller
+        assertTrue(controller.queueDictation("account", "bob", null))
+        assertTrue(controller.followUpRecordingFor("account", "bob"))
+
+        val recorderStopped = fixture.platform.captureClosed.getValue(2L)
+        recorderStopped()
+
+        assertFalse(controller.followUpRecordingFor("account", "bob"))
+        val waiting = controller.followUp.queue.single()
+        assertEquals(ConversationDictationFollowUpOwner.Phase.Sealed, waiting.phase)
+        assertTrue("the next recording may start", controller.canQueueDictation("account", "carol"))
+        controller.complete(fixture.target)
+        assertEquals("bob", controller.state.target?.groupIdHex)
+        assertEquals(listOf(2L), fixture.platform.adopted)
+        assertTrue(controller.finishRequested)
+    }
+
+    /** The end of a recorder that was finished by hand changes nothing about the chosen delivery. */
+    @Test
+    fun aRecorderThatClosesAfterSendKeepsTheSend() {
+        val fixture = Fixture()
+        val controller = fixture.controller
+        assertTrue(controller.queueDictation("account", "bob", null))
+        controller.send()
+
+        val recorderStopped = fixture.platform.captureClosed.getValue(2L)
+        recorderStopped()
+
+        val waiting = controller.followUp.queue.single()
+        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, waiting.mode)
+    }
+
+    /** A waiting reply that is deleted loses only its reply; the speech still reaches that chat's draft. */
+    @Test
+    fun aWaitingReplyWhoseMessageIsGoneIsRecognizedIntoTheDraft() {
+        ConversationDictationDeliveryMode.entries.forEach { mode ->
+            val fixture = Fixture()
+            val controller = fixture.controller
+            assertTrue(controller.queueDictation("account", "bob", "gone"))
+            if (mode == ConversationDictationDeliveryMode.SendOnFinish) controller.send() else controller.paste()
+            fixture.lostReplies += "gone"
+
+            controller.complete(fixture.target)
+
+            val promoted = requireNotNull(controller.state.target)
+            assertEquals("bob", promoted.groupIdHex)
+            assertNull(promoted.replyToMessageIdHex)
+            assertEquals(listOf(2L), fixture.platform.adopted)
+            assertTrue(fixture.platform.discarded.isEmpty())
+            // Without its reply this is not the message that the person meant to send, now or with a later Send.
+            assertTrue(controller.followUpSendBlocked(requireNotNull(controller.state.sessionId)))
+        }
+    }
+
     @Test
     fun theQueueIsBounded() {
         val fixture = Fixture()
@@ -310,6 +368,7 @@ class ConversationDictationFollowUpTest {
         /** Every draft the controller wrote, by chat, in order. */
         val draftWrites = mutableListOf<Pair<String, String>>()
         val removed = mutableSetOf<String>()
+        val lostReplies = mutableSetOf<String>()
         val failedDraftReads = mutableSetOf<String>()
         var draft: TextFieldValue
             get() = drafts["group"] ?: TextFieldValue()
@@ -334,6 +393,7 @@ class ConversationDictationFollowUpTest {
                 markProviderDisclosureAccepted = {},
                 scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
                 targetAvailable = { _, group -> group !in removed },
+                targetReplyAvailable = { _, _, reply -> reply !in lostReplies },
                 targetValidationScope = sendScope,
                 sendTranscriptIfOriginUnchanged = { request ->
                     request.beginDispatch().also { if (it) sent += request.payload }
@@ -355,6 +415,7 @@ class ConversationDictationFollowUpTest {
         val open = mutableSetOf<Long>()
         val discarded = mutableListOf<Long>()
         val adopted = mutableListOf<Long>()
+        val captureClosed = mutableMapOf<Long, () -> Unit>()
         lateinit var discardedCaptureClosed: () -> Unit
 
         override fun hasRecordAudioPermission() = true
@@ -369,6 +430,13 @@ class ConversationDictationFollowUpTest {
                     captures++
                     open += sessionId
                     return true
+                }
+
+                override fun onFollowUpClosed(
+                    sessionId: Long,
+                    onClosed: () -> Unit,
+                ) {
+                    captureClosed[sessionId] = onClosed
                 }
 
                 override fun finishFollowUp(

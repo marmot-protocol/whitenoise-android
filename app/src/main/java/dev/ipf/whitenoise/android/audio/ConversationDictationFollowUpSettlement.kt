@@ -99,18 +99,9 @@ internal fun ConversationDictationController.promoteFollowUp(previousDelivered: 
         }
         return
     }
-    val target =
-        draft?.let {
-            queuedTarget.copy(
-                capturedDraft = it.value.copy(composition = null),
-                capturedDraftRevision = it.revision,
-                finishAfterSilenceMillis = finishAfterSilenceMillis()?.takeIf { millis -> millis > 0L },
-                silenceDeliveryMode = silenceDeliveryMode(),
-            )
-        }
+    val target = draft?.let { promotedTarget(queuedTarget, it) }
     val adopted =
         target != null &&
-            runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false) &&
             runCatching { platform.followUpCaptures()?.adoptFollowUp(pending.sessionId) }.getOrNull() == true
     dequeueFollowUpHead()
     if (target == null || !adopted) {
@@ -148,12 +139,15 @@ private fun ConversationDictationController.startPromotedFollowUp(
     sendBlocked: Boolean,
 ) {
     val sessionId = pending.sessionId
+    val replyLost = pending.target.replyToMessageIdHex != target.replyToMessageIdHex
     clearMicrophoneRecovery()
     captureClosureGeneration += 1L
     notificationActionGeneration += 1L
     DictationDiagnostics.activeSession = sessionId
     DictationDiagnostics.record("event=session_started session=$sessionId mode=FollowUp phase=${pending.phase.name}")
     state = ConversationDictationState.Starting(sessionId, target)
+    // Without its reply the message is not the one the person meant to send, so Send leaves its words for review.
+    if (replyLost) followUp.blockedSendSessionId = sessionId
     if (pending.phase == Phase.Capturing) {
         // Still recording: from here this is an ordinary live session over the already open capture.
         foregroundMicrophoneRequired = true
@@ -173,6 +167,8 @@ private fun ConversationDictationController.startPromotedFollowUp(
             followUp.blockedSendSessionId = sessionId
         }
         completion.intent.choose(mode ?: ConversationDictationDeliveryMode.PasteIntoDraft, automatic = mode == null)
+        // Another reply may be open by now, which must not stop a paste.
+        recoveryHandedToComposer = replyLost && mode != ConversationDictationDeliveryMode.SendOnFinish
         finishRequested = true
         armCallerAudioDrainTimeout(sessionId, target)
         recognition.resetFailure()

@@ -1,0 +1,68 @@
+package dev.ipf.whitenoise.android.audio
+
+import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
+
+/** Points the waiting recordings of an ended edit at the chat's draft, unless the person dropped a running one. */
+internal fun ConversationDictationController.keepFinishedEditRecordings(
+    endedByUser: Boolean,
+    ended: (ConversationDictationTarget) -> Boolean,
+) {
+    followUp.queue =
+        followUp.queue.map { pending ->
+            val recorded = pending.phase == Phase.Sealed || (pending.phase == Phase.Capturing && !endedByUser)
+            if (recorded && ended(pending.target)) {
+                // Send only ever filled the edit, so it must not publish these words as a message.
+                val mode = pending.mode?.let { ConversationDictationDeliveryMode.PasteIntoDraft }
+                pending.copy(target = draftOf(pending.target), mode = mode)
+            } else {
+                pending
+            }
+        }
+    parkedRecoveries.replaceAll { parked ->
+        if (ended(parked.failure.target)) {
+            val target = draftOf(parked.failure.target)
+            parked.copy(failure = parked.failure.copy(target = target, retainedTranscript = null))
+        } else {
+            parked
+        }
+    }
+}
+
+/** Ends the current dictation of an edit that is gone and keeps its audio and unsaved words for the chat's draft. */
+internal fun ConversationDictationController.keepEndedEditSpeech(edit: ConversationDictationTarget) {
+    val sessionId = state.sessionId ?: return
+    val words =
+        (state as? ConversationDictationState.Failed)
+            ?.retainedTranscript
+            .orEmpty()
+            .ifBlank { accumulatedTranscript.trim() }
+    // Words that already stood in the edit were saved or dropped with it. Retry still writes the whole recording.
+    val unsaved = if (completion.draftRecovery.hasSavedTranscript(sessionId, edit, words)) "" else words
+    val failure = retainedAudioFailure ?: ConversationDictationFailure.Unknown
+    completion.intent.reset()
+    completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
+    when {
+        callerAudioHasPendingOr(false) ->
+            failWithRetainedCallerAudio(sessionId, draftOf(edit), failure, recognizedTranscript = unsaved)
+        unsaved.isNotBlank() ->
+            fail(
+                sessionId,
+                draftOf(edit),
+                failure,
+                captureEnd = DictationFailureCapture.Cancel,
+                retainedTranscript = unsaved,
+            )
+        else -> cancelSession()
+    }
+}
+
+/** The unsent draft of the chat in which the message of [edit] was being edited. */
+private fun ConversationDictationController.draftOf(edit: ConversationDictationTarget): ConversationDictationTarget {
+    val draft = runCatching { readDraft(edit.accountRef, edit.groupIdHex) }.getOrNull()
+    return edit.copy(
+        capturedDraft = draft?.value?.copy(composition = null) ?: TextFieldValue(),
+        capturedDraftRevision = draft?.revision ?: 0L,
+        editingMessageId = null,
+    )
+}

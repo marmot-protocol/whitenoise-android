@@ -56,11 +56,11 @@ class ConversationDictationOwnMicrophoneTest {
     )
 
     private fun session(
-        capture: ConversationDictationCallerAudio,
-        ownMicrophoneOnly: Boolean,
+        capture: ConversationDictationCallerAudio?,
+        providerIsCurrent: () -> Boolean = { true },
     ) = AndroidConversationDictationPlatformSession(
         recognizer = SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService),
-        callerAudio = checkNotNull(capture.openProviderStream({}, contextEdges = null)),
+        callerAudio = capture?.let { checkNotNull(it.openProviderStream({}, contextEdges = null)) },
         listener =
             object : ConversationDictationRecognitionListener {
                 override fun onReady() = Unit
@@ -74,8 +74,7 @@ class ConversationDictationOwnMicrophoneTest {
                 }
             },
         offline = null,
-        providerIsCurrent = { true },
-        ownMicrophoneOnly = ownMicrophoneOnly,
+        providerIsCurrent = providerIsCurrent,
     )
 
     private fun reportError(code: Int) {
@@ -89,7 +88,7 @@ class ConversationDictationOwnMicrophoneTest {
 
     @Test
     fun recorderThatCannotStartFailsVisiblyInsteadOfUsingTheProvidersMicrophone() {
-        val session = session(capture(starts = false), ownMicrophoneOnly = true)
+        val session = session(capture(starts = false))
         assertThrows(ConversationDictationCaptureUnavailableException::class.java) { session.start() }
         shadowOf(context.mainLooper).idle()
         assertFalse(session.usesCallerAudioCapture())
@@ -97,8 +96,8 @@ class ConversationDictationOwnMicrophoneTest {
     }
 
     @Test
-    fun providerWithoutKnownCallerAudioSupportKeepsItsOwnMicrophone() {
-        val session = session(capture(starts = false), ownMicrophoneOnly = false)
+    fun providerThatRecordsForItselfReportsItsOwnMicrophone() {
+        val session = session(capture = null)
         session.start()
         assertFalse(session.usesCallerAudioCapture())
         reportError(SpeechRecognizer.ERROR_AUDIO)
@@ -110,7 +109,7 @@ class ConversationDictationOwnMicrophoneTest {
     @Test
     fun audioErrorBesideTheOwnRecorderIsAProviderFault() {
         val capture = capture(starts = true)
-        val session = session(capture, ownMicrophoneOnly = true)
+        val session = session(capture)
         session.start()
         assertTrue(session.usesCallerAudioCapture())
         reportError(SpeechRecognizer.ERROR_AUDIO)
@@ -119,19 +118,30 @@ class ConversationDictationOwnMicrophoneTest {
         capture.discard {}
     }
 
+    /** The language needs the user, however often the service is asked; a bare server error may pass. */
     @Test
-    fun onlyProvidersWithoutAReadableDescriptorMayRecordThemselves() {
-        val supported = ConversationDictationCallerAudioRequirement.Supported
-        val unknown = ConversationDictationCallerAudioRequirement.Unknown
-        val notNeeded = ConversationDictationCallerAudioRequirement.NotNeeded
-        assertTrue(conversationDictationOwnMicrophoneOnly(null, true, supported))
-        assertFalse(conversationDictationOwnMicrophoneOnly(null, true, unknown))
-        assertFalse(conversationDictationOwnMicrophoneOnly(null, true, notNeeded))
-        assertFalse(conversationDictationOwnMicrophoneOnly(null, false, notNeeded))
-        assertTrue(conversationDictationOwnMicrophoneOnly(capture(starts = true, continuous = true), true, unknown))
-        // A recorder that ended by itself is never replaced by another microphone.
-        val ended = capture(starts = true).apply { finish {} }
-        assertTrue(conversationDictationOwnMicrophoneOnly(ended, true, unknown))
+    fun onlyAProblemThatTheUserMustSolveNeedsSetup() {
+        assertTrue(needsSetupAfter(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE))
+        assertTrue(needsSetupAfter(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED))
+        assertFalse(needsSetupAfter(SpeechRecognizer.ERROR_SERVER))
+        assertEquals(List(3) { ConversationDictationFailure.ProviderUnavailable }, errors)
+    }
+
+    private fun needsSetupAfter(code: Int): Boolean {
+        val capture = capture(starts = true)
+        val session = session(capture)
+        session.start()
+        val before = errors.size
+        shadowOf(context.mainLooper).idle()
+        shadowOf(checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())).triggerOnError(code)
+        awaitCondition {
+            shadowOf(context.mainLooper).idle()
+            errors.size > before
+        }
+        return session.needsSetup().also {
+            session.destroy()
+            capture.discard {}
+        }
     }
 
     @Test

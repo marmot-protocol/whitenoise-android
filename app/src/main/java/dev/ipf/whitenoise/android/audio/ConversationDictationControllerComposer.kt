@@ -76,7 +76,7 @@ internal fun ConversationDictationController.failedComposerPhase(failed: Failed)
         foregroundMicrophoneRequired -> ConversationDictationComposerPhase.ClosingMicrophone
         failed.reason == ConversationDictationFailure.DeliveryUnknown || hasUnrecoveredTranscript ->
             ConversationDictationComposerPhase.Protected
-        !runCatching { targetAvailable(failed.target) }.getOrDefault(false) ->
+        !recoveryTargetAvailable(failed.target) ->
             ConversationDictationComposerPhase.TargetUnavailable
         else ->
             when (runCatching(platform::callerAudioHasPending).getOrNull()) {

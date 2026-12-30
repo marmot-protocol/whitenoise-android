@@ -127,10 +127,19 @@ internal fun ConversationDictationController.armFollowUpCapture() {
     conversationDictationDiagnostic("event=follow_up action=capture started=$started")
     if (started) {
         followUp.replaceNewest(pending.copy(phase = Phase.Capturing))
+        runCatching {
+            platform.followUpCaptures()?.onFollowUpClosed(pending.sessionId) { sealEndedFollowUp(pending.sessionId) }
+        }
     } else {
         followUp.removeNewest()
         finishPlaybackInterruption(pending.sessionId)
     }
+}
+
+/** A recorder that stopped by itself hears nothing more, so its recording must not look open until it is promoted. */
+private fun ConversationDictationController.sealEndedFollowUp(sessionId: Long) {
+    val pending = followUp.pending
+    if (pending?.sessionId == sessionId && pending.phase == Phase.Capturing) sealFollowUp()
 }
 
 /** Ends follow-up recording and keeps what was said; a recording that never opened is dropped. */

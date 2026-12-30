@@ -475,6 +475,9 @@ open class ConversationDictationControllerHarness {
         private val settleAudio: (String) -> ConversationDictationAudioSettlement? = { null },
         private val retryAudioWithContext: () -> Boolean = { false },
     ) : ConversationDictationRecognitionSession {
+        /** ProviderUnavailable from this fake means that the service is gone, which no retry can solve. */
+        override fun needsSetup(): Boolean = true
+
         var started = false
         var startCalls = 0
         var stopped = false

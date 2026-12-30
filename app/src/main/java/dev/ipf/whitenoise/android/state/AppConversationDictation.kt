@@ -324,7 +324,8 @@ internal class AppConversationDictation(
                     request.replyToMessageIdHex == null || isPublishableReplyTarget(request.replyToMessageIdHex)
                 ConversationDictationReplyTargetResolution.Mismatch -> false
                 is ConversationDictationReplyTargetResolution.Mounted ->
-                    !initialReply.controller.agentAnswerWrites().inProgress
+                    !initialReply.controller.agentAnswerWrites().inProgress &&
+                        !initialReply.controller.lostReplyTarget(request.replyToMessageIdHex)
             }
         val admitted = draftMatches && replyOriginAvailable && !current.editedTranslationWaits
         return admitted && request.reserveDispatch()
@@ -496,3 +497,12 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
             .initializedController()
             ?.endMessageEditDictation(boundAccountRef, group.groupIdHex, messageId)
     }
+
+/** Closes the edit with its conversation. Nobody chose to drop what was dictated for it, so that speech is kept. */
+internal fun ConversationController.leaveMessageEdit() {
+    val controller = appState.dictation.initializedController()
+    editingMessageId?.let {
+        controller?.endMessageEditDictation(boundAccountRef, group.groupIdHex, it, endedByUser = false)
+    }
+    cancelMessageEdit()
+}

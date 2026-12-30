@@ -51,13 +51,30 @@ class ConversationDictationAnswerLimitsTest : ConversationDictationControllerHar
         recording.start()
         recording.record(5)
         service.hangs = true
-        recording.record(389)
+        recording.record(380)
+        assertEquals(1, recording.recognizers)
+        recording.record(15)
+        assertEquals(2, recording.recognizers)
         service.hangs = false
-        recording.record(100)
+        recording.record(94)
         assertTrue(recording.state !is ConversationDictationState.Failed)
         recording.controller.paste()
         recording.settle()
         assertEquals((0 until 494).toList(), recording.draftSeconds())
+    }
+
+    /** Readiness may come late, or only with the text, while the service already works on the audio. */
+    @Test
+    fun serviceThatAlreadyReadsTheAudioMayReportReadinessLate() {
+        val service = SimulatedService(speed = 1.0, readyDelayMillis = 100_000L, readsBeforeReady = true)
+        val recording = ConversationDictationSimulatedRecording(this, service)
+        recording.start()
+        recording.record(110)
+        assertEquals(1, recording.recognizers)
+        assertEquals(110, recording.recordedSeconds)
+        recording.controller.paste()
+        recording.settle()
+        assertEquals((0 until 110).toList(), recording.draftSeconds())
     }
 
     /** Each recognized segment starts a new limit; a failed attempt does not. */

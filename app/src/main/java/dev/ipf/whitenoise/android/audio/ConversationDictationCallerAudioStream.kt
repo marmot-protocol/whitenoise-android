@@ -8,12 +8,16 @@ import java.io.FileDescriptor
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 private const val PIPE_RETRY_MILLIS = 10L
 private const val REQUEST_POLL_MILLIS = 50L
 private const val NO_CHUNK_ID = -1L
+
+/** Twice the usual size of a Linux pipe, which is about four seconds of audio. */
+private const val PIPE_CAPACITY_BYTES = 128L * 1024
 
 /** A provider may load its speech model before it reads on, so its pipe gets as long as a slow start. */
 private const val PIPE_STALL_TIMEOUT_MILLIS = CALLER_AUDIO_START_TIMEOUT_MILLIS
@@ -66,6 +70,7 @@ internal class ConversationDictationCallerAudioStream(
     private val settled = AtomicBoolean(false)
     private val feedClosed = AtomicBoolean(false)
     private val fullyFed = AtomicBoolean(false)
+    private val writtenBytes = AtomicLong(0L)
 
     private enum class ProviderTerminal {
         EmptyRecognition,
@@ -168,6 +173,9 @@ internal class ConversationDictationCallerAudioStream(
 
     /** True only after every byte of this generation's exact chunk was supplied successfully. */
     fun fullyFed(): Boolean = fullyFed.get()
+
+    /** The pipe itself holds the first bytes, so only more than that proves that somebody reads. */
+    fun providerReads(): Boolean = writtenBytes.get() > PIPE_CAPACITY_BYTES
 
     /** Returns the stable identity of this generation's exact claimed chunk. */
     fun chunkId(): Long? = chunk.get()?.chunkId ?: failureIdentity.get()?.chunkId
@@ -413,6 +421,7 @@ internal class ConversationDictationCallerAudioStream(
                 }
             if (written > 0) {
                 offset += written
+                writtenBytes.addAndGet(written.toLong())
                 stalledAt = null
             } else {
                 val now = capture.elapsedRealtimeMillis()

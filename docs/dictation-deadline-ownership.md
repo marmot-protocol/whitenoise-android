@@ -23,11 +23,13 @@ Generation readiness and retirement cancel only the generation bound.
 An accepted completion with queued caller audio starts a drain attempt with a deadline of 90
 seconds or, if longer, 30 seconds plus five times the length of the pending audio of one
 request (at most 60 seconds counted), up to 330 seconds. It cancels an existing
-generation-processing timer and suppresses replacement processing timers until that attempt
-ends. Provider startup has a 30-second readiness bound when White Noise records (for model
-load) and a 10-second readiness bound when the provider records itself. The 20-second
-processing bound applies only to provider-owned recording. While White Noise keeps recording, a
-request that started but does not answer ends after 390 seconds and counts as a timeout. Target
+generation-processing timer and suppresses replacement processing timers until that attempt ends.
+Provider startup has a 30-second readiness bound when White Noise records (for model load)
+and a 10-second readiness bound when the provider records itself. The 30-second bound does
+not end a request when the speech service is already reading the audio or has returned
+words; that request gets the 390-second answer bound instead. The 20-second processing bound
+applies only to provider-owned recording. While White Noise keeps recording, a request that
+started but does not answer ends after 390 seconds and counts as a timeout. Target
 validation and transport dispatch keep their existing independent limits.
 
 A retryable provider failure during recording (network, disconnect, busy, no answer in time, or

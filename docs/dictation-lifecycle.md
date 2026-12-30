@@ -211,16 +211,17 @@ A voice note that records keeps its own card and its microphone type in the shar
 foreground service. A dictation recording that waits underneath gets its card back
 when the voice note ends.
 
-Silence does not end a manual dictation. A provider that hears only room noise
-answers with no words, again and again. Retrying or keeping that audio would use up the retry budget or fill the 10-minute buffer, and either would end the recording.
-While the microphone is open, a chunk that never reached the level the app counts
-as speech is therefore released once the provider has finished it without a word.
-When the words before it are still at hand, it is first heard once more together
-with them. Quiet audio that finds the buffer full is left out as well. Audible
-speech is never released like this: without a result or without room, the dictation
-ends visibly and keeps its recording. After Paste, Send or automatic completion
-nothing is released this way, because the last part may be a quiet word. The
-65-minute limit of one dictation still applies.
+Silence does not end a manual dictation. A provider that hears only room noise answers with
+no words, again and again. Retrying or keeping that audio would use up the retry budget or
+fill the 10-minute buffer, and either would end the recording. While the microphone is open,
+a chunk that never reached the level the app counts as speech is therefore released once the
+provider has finished it without a word. When the words before it are still at hand, it is
+first heard once more together with them. When the buffer is full, White Noise leaves out
+only digital silence (samples that are all zero). Any other sound, even a quiet one, may be
+speech, so dictation ends visibly at that point and keeps its captured audio. White Noise
+never releases audible speech without a result. After Paste, Send or automatic completion
+nothing is released this way, because the last part may be a quiet word. The 65-minute limit
+of one dictation still applies.
 
 While recording with White Noise's own microphone, capture continues when the speech service
 falls behind or hits a retryable failure (network, disconnect, busy, no answer in time, or
@@ -230,19 +231,54 @@ a timeout. After a timeout, the request is repeated at most twice. Any accepted 
 the count, and after those seven attempts or the third timeout, the recording ends visibly with
 all audio kept for Retry.
 
+White Noise retries a server error even before the first text, because a cold or restarting
+speech service may report one. A problem that only the user can solve ends the recording at
+once: a missing or replaced speech service, a language that the service does not support, or
+a missing speech model that the service names. Paste and Send stay available in the composer
+and in the notification during waits between attempts. Choosing either starts the next
+attempt at once. A speech service that is already reading the audio may report readiness
+late. In that case, the 30-second start limit does not end the request, and the 390-second
+answer limit applies. "Reading the audio" means the service took more than 128 KB (about
+four seconds) from the pipe, since the pipe itself holds the first part.
+
 Memory for the 10-minute volatile buffer is taken as audio arrives rather than up front,
 bounded by a pool shared across all recordings in the process where every recording is
 guaranteed 90 seconds and the rest is borrowed; reaching the limit still ends the recording
-visibly and keeps all audio for Retry. A failure of White Noise's own recorder is never
-answered by using another microphone: a speech service known to read White Noise's audio never
-opens its own microphone, so if White Noise cannot record, dictation fails visibly as
-"microphone in use", while services without support for app audio keep using their own
-microphone.
+visibly and keeps all audio for Retry. When White Noise's own microphone fails, dictation
+never falls back to another microphone. A speech service known to read White Noise's audio,
+or whose support for app audio is not yet known, never opens its own microphone. If White
+Noise cannot record, dictation fails visibly as "microphone in use". Only speech services
+known to record for themselves use their own microphone.
 
 If the reply or edit target disappears while audio is still pending, dictation stops visibly
 and keeps the text and the remaining audio. It does not continue on its own. Retry then
-recognizes that audio and writes the text into the chat draft. If the chat itself was removed,
-the audio is discarded with it as before; only words that are not in any draft stay readable.
+recognizes that audio and writes the text into the chat draft. Retry in the composer works
+for the current recording and for one that was set aside. When a queued recording's reply
+target is gone, White Noise recognizes it into the chat draft. If the user chose Send for
+it, White Noise sends nothing, and the words wait in the chat draft with a notice. If the
+chat itself was removed, White Noise discards the audio with it as before; only words that
+are not in any draft stay readable.
+
+If another person deletes the replied-to message while that chat is open and a dictation
+runs, the recording and Paste continue. White Noise refuses Send because the reply would
+point to a message that is gone. Instead, the words stay in the draft with the existing
+notice. When the chat is not open, White Noise does not know about the deletion, and Send
+still goes out as that reply.
+
+During dictation into the edit of a sent message, if the user cancels, saves, or replaces
+the edit while still recording, White Noise discards the recording. If the user ends the
+edit after choosing Paste, or after dictation has failed, White Noise keeps the remaining
+audio and unsaved words. Retry writes them into the chat draft, never into another edit. The
+same holds for a running recording when the edit ends without the user ending it, for
+example because the conversation closes. White Noise keeps queued recordings for that edit
+in the same way, except one that is still recording when the user ends the edit. White Noise
+never sends these words automatically.
+
+When the recorder for a queued recording stops on its own, at the limit or because it loses
+the microphone, that recording finishes at once: the controls stop showing it as recording,
+and another chat can start a recording. A recording that is set aside keeps only captured
+audio without a result. White Noise wipes recognized audio that served as context for the
+next request.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while

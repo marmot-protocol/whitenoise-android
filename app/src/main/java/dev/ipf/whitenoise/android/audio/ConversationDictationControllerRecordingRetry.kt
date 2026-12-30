@@ -46,7 +46,7 @@ internal fun ConversationDictationController.recoverRecordingOrFail(
     armSilenceDeadline(sessionId, target)
 }
 
-/** Setup problems need the user. A server error counts as an outage only from a service that already answered. */
+/** Setup problems need the user. A bare server error may pass, and each retry checks the installed service again. */
 private fun ConversationDictationController.canRetryWhileRecording(failure: ConversationDictationFailure): Boolean =
     when (failure) {
         ConversationDictationFailure.Network,
@@ -55,7 +55,7 @@ private fun ConversationDictationController.canRetryWhileRecording(failure: Conv
         ConversationDictationFailure.TimedOut,
         ConversationDictationFailure.Unknown,
         -> true
-        ConversationDictationFailure.ProviderUnavailable -> accumulatedTranscript.isNotBlank()
+        ConversationDictationFailure.ProviderUnavailable -> generation.session?.needsSetup() != true
         else -> false
     }
 

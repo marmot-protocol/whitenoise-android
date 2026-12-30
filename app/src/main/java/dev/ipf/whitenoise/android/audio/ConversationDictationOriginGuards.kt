@@ -101,3 +101,35 @@ internal fun ConversationDictationController.targetAvailable(
 /** Safe drain-time availability check that allows an unmounted reply target to finish streaming/sending. */
 internal fun ConversationDictationController.targetAvailableForDrain(target: ConversationDictationTarget): Boolean =
     runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false)
+
+/**
+ * Whether kept speech can still join its chat. Recovery only pastes, so a lost reply rules out Send and nothing else,
+ * while an edit must be open to receive text.
+ */
+internal fun ConversationDictationController.recoveryTargetAvailable(target: ConversationDictationTarget): Boolean =
+    runCatching {
+        if (target.editingMessageId == null) {
+            targetAvailable(target.accountRef, target.groupIdHex)
+        } else {
+            targetAvailable(target)
+        }
+    }.getOrDefault(false)
+
+/** The queued target with the draft as it is now. Speech whose reply is gone can still join that draft. */
+internal fun ConversationDictationController.promotedTarget(
+    queued: ConversationDictationTarget,
+    draft: ConversationDictationDraftSnapshot,
+): ConversationDictationTarget? {
+    val target =
+        queued.copy(
+            capturedDraft = draft.value.copy(composition = null),
+            capturedDraftRevision = draft.revision,
+            finishAfterSilenceMillis = finishAfterSilenceMillis()?.takeIf { millis -> millis > 0L },
+            silenceDeliveryMode = silenceDeliveryMode(),
+        )
+    return when {
+        targetAvailableForDrain(target) -> target
+        recoveryTargetAvailable(target) -> target.copy(replyToMessageIdHex = null)
+        else -> null
+    }
+}

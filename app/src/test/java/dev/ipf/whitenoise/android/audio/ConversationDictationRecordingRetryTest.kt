@@ -1,7 +1,13 @@
 package dev.ipf.whitenoise.android.audio
 
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,11 +75,29 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         recording.failNext(5, ConversationDictationFailure.RecognizerBusy)
         recording.record(WAITING_SECONDS)
         assertTrue(recording.state is ConversationDictationState.Listening)
+        assertTrue(recording.controller.completionActionsEnabled)
         recording.service.failures.clear()
         recording.controller.paste()
         recording.settle()
         assertEquals(ConversationDictationState.Idle, recording.state)
         assertEquals((0 until WAITING_SECONDS).toList(), recording.draftSeconds())
+    }
+
+    /** The card offers Cancel, Paste and Send also while the next attempt waits for a busy service. */
+    @Test
+    fun notificationKeepsItsActionsWhileWaitingForTheService() {
+        val recording = recording()
+        recording.start()
+        recording.failNext(5, ConversationDictationFailure.RecognizerBusy)
+        recording.record(WAITING_SECONDS)
+        assertNull("an attempt runs", recording.controller.generation.activeId)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val card =
+            buildConversationDictationNotification(context, recording.controller) { action, _ ->
+                PendingIntent.getService(context, 0, Intent(action), PendingIntent.FLAG_IMMUTABLE)
+            }
+        val titles = card.actions.map { it.title.toString() }
+        assertEquals(listOf(R.string.cancel, R.string.paste, R.string.send).map(context::getString), titles)
     }
 
     @Test
@@ -122,23 +146,42 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertTrue(recording.buffer.hasPending)
     }
 
+    /** A cold or restarting service may report a server error before it has recognized anything. */
     @Test
-    fun serverErrorIsRetriedOnlyOnceTheServiceHasAnswered() {
-        val first = recording()
-        first.start()
-        first.failNext(1, ConversationDictationFailure.ProviderUnavailable)
-        first.record(70)
-        assertTrue(first.state is ConversationDictationState.Failed)
+    fun serverErrorBeforeTheFirstTextIsRetriedWhileRecording() {
+        val recording = recording()
+        recording.start()
+        recording.failNext(3, ConversationDictationFailure.ProviderUnavailable)
+        recording.record(200)
+        assertEquals(200, recording.recordedSeconds)
+        assertTrue(recording.state !is ConversationDictationState.Failed)
+        recording.controller.paste()
+        recording.settle()
+        assertEquals((0 until 200).toList(), recording.draftSeconds())
+    }
 
-        val later = recording()
-        later.start()
-        later.record(110)
-        later.failNext(1, ConversationDictationFailure.ProviderUnavailable)
-        later.record(90)
-        assertTrue(later.state !is ConversationDictationState.Failed)
-        later.controller.paste()
-        later.settle()
-        assertEquals((0 until 200).toList(), later.draftSeconds())
+    @Test
+    fun lastingServerErrorEndsAfterTheRetryLimitWithAllAudioKept() {
+        val recording = recording()
+        recording.start()
+        recording.failNext(100, ConversationDictationFailure.ProviderUnavailable)
+        recording.record(600)
+        assertEquals(8, recording.requests)
+        val failed = recording.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.ProviderUnavailable, failed.reason)
+        assertTrue(recording.buffer.hasPending)
+    }
+
+    @Test
+    fun serviceThatNeedsTheUserEndsTheRecordingAtOnce() {
+        val service = SimulatedService(speed = 1.5, needsSetup = true)
+        val recording = ConversationDictationSimulatedRecording(this, service)
+        recording.start()
+        recording.failNext(1, ConversationDictationFailure.ProviderUnavailable)
+        recording.record(100)
+        assertEquals(1, recording.requests)
+        assertTrue(recording.state is ConversationDictationState.Failed)
+        assertTrue(recording.buffer.hasPending)
     }
 
     /** A provider that records for itself has lost what was said, so its errors end the take as before. */

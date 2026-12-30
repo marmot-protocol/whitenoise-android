@@ -77,19 +77,6 @@ internal fun conversationDictationUsesCallerAudio(
 /** White Noise's own recorder did not start, and the provider's microphone cannot replace it. */
 internal class ConversationDictationCaptureUnavailableException : IllegalStateException()
 
-/**
- * Whether the provider's own microphone must not replace White Noise's capture. It stops after a short silence or a
- * minute, so switching to it unnoticed would cut a long dictation. The same goes for a recorder that already ended.
- */
-internal fun conversationDictationOwnMicrophoneOnly(
-    capture: ConversationDictationCallerAudio?,
-    audioSourceSupported: Boolean,
-    requirement: ConversationDictationCallerAudioRequirement,
-): Boolean =
-    (audioSourceSupported && requirement == ConversationDictationCallerAudioRequirement.Supported) ||
-        capture?.continuousStreaming == true ||
-        capture?.isFinishing() == true
-
 /** Why a request that needs White Noise's own audio has none. Only a missing pipe can appear on a later try. */
 internal fun missingCallerAudioStream(
     capture: ConversationDictationCallerAudio?,
