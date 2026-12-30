@@ -25,18 +25,24 @@ private fun freeHeapBytes(): Long = with(Runtime.getRuntime()) { maxMemory() - (
 internal class ConversationDictationAudioMemory(
     private val sharedBytes: Int,
     private val freeHeap: () -> Long = ::freeHeapBytes,
+    /** Room for a copy of recorded audio. A test makes it fail as a full heap does. */
+    val allocate: (Int) -> ByteArray = { ByteArray(it) },
 ) {
     private var borrowedBytes = 0
 
-    /** Admits growth to [requestedBytes] or changes nothing when the shared part or the free heap is used up. */
+    /**
+     * Admits growth to [requestedBytes] or changes nothing when the shared part or the free heap is used up.
+     * [copyBytes] is what the recording allocates at once for this growth, which the free heap must hold as well.
+     */
     @Synchronized
     fun reserve(
         heldBytes: Int,
         requestedBytes: Int,
+        copyBytes: Int = 0,
     ): Boolean {
         val growth = borrowed(requestedBytes) - borrowed(heldBytes)
         if (borrowedBytes + growth > sharedBytes) return false
-        if (growth > 0 && freeHeap() < growth + DICTATION_HEAP_RESERVE_BYTES) return false
+        if (growth > 0 && freeHeap() < growth + copyBytes + DICTATION_HEAP_RESERVE_BYTES) return false
         borrowedBytes += growth
         return true
     }

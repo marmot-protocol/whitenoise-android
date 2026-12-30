@@ -49,7 +49,7 @@ class ConversationDictationAudioMemoryTest {
     @Test
     fun lowHeapStopsGrowthButKeepsTheGuaranteedPartAndTheAudio() {
         var freeHeap = Long.MAX_VALUE
-        val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES) { freeHeap }
+        val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES, freeHeap = { freeHeap })
         val parked = buffer(memory)
         val active = buffer(memory)
         val waiting = buffer(memory)
@@ -67,6 +67,56 @@ class ConversationDictationAudioMemoryTest {
         // A refusal borrows nothing, so growth continues as soon as there is room again.
         freeHeap += PCM_BYTES_PER_SECOND
         assertTrue(waiting.append(second, second.size, hasSpeech = true))
+    }
+
+    /** Completing a one-minute segment copies it, so the free heap must hold that copy beside the reserve. */
+    @Test
+    fun readThatCompletesASegmentAlsoNeedsRoomForItsCopy() {
+        var freeHeap = Long.MAX_VALUE
+        val segment = CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS * PCM_BYTES_PER_SECOND
+        val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES, freeHeap = { freeHeap })
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = segment, memory = memory)
+        assertEquals(118, buffer.fill(118))
+
+        freeHeap = DICTATION_HEAP_RESERVE_BYTES + PCM_BYTES_PER_SECOND
+        assertEquals("only the second that completes the segment is refused", 1, buffer.fill(2))
+        freeHeap += segment
+        assertEquals(1, buffer.fill(1))
+    }
+
+    /** A full heap at the end of a recording may delay its last words but must not lose them or end the app. */
+    @Test
+    fun finalAudioThatCannotBeCopiedIsKeptAndSealedLater() {
+        // Without a minimum tail the end is sealed alone; otherwise it is first joined to the chunk before it.
+        for (minimumTail in listOf(0, 4)) {
+            var allocations = Int.MAX_VALUE
+            val memory =
+                ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES) { size ->
+                    if (allocations-- <= 0) throw OutOfMemoryError()
+                    ByteArray(size)
+                }
+            val recorded = ByteArray(10) { (it + 1).toByte() }
+            for (possible in 0..2) {
+                allocations = Int.MAX_VALUE
+                val buffer =
+                    ConversationDictationAudioChunkBuffer(
+                        sessionId = 1L,
+                        chunkBytes = 8,
+                        minimumTailBytes = minimumTail,
+                        memory = memory,
+                    )
+                assertTrue(buffer.append(recorded, recorded.size, hasSpeech = true))
+                allocations = possible
+                buffer.finish()
+                assertTrue(buffer.hasPending)
+                assertEquals(recorded.size, buffer.bufferedBytes)
+
+                allocations = Int.MAX_VALUE
+                val chunks = generateSequence { buffer.poll()?.also { buffer.inFlight.clear() } }.toList()
+                assertEquals(recorded.toList(), chunks.flatMap { it.pcm.toList() })
+                assertEquals(listOf(0L, chunks.first().lastSampleExclusive), chunks.map { it.firstSample })
+            }
+        }
     }
 
     /** Speech must not stay in memory after its text is accepted, and a full recording must then have room again. */

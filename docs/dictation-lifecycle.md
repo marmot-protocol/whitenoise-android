@@ -248,12 +248,15 @@ bounded by a pool shared across all recordings in the process. In that pool, eve
 recording is guaranteed 90 seconds, and the rest is borrowed. Reaching the limit still
 ends the recording visibly and keeps all audio for Retry. Borrowed audio also needs free
 app memory. If growing the buffer would leave less than 7.68 MB of the app's heap free,
-the recording ends the same way as at the limit. This check never applies to the first 90
-seconds. When White Noise's own microphone fails, dictation never falls back to another
-microphone. A speech service known to read White Noise's audio, or whose support for app
-audio is not yet known, never opens its own microphone. If White Noise cannot record,
-dictation fails visibly as "microphone in use". Only speech services known to record for
-themselves use their own microphone.
+the recording ends the same way as at the limit. A read that completes a one-minute
+segment needs 1.92 MB of free heap for the copy of that segment, in addition to the 7.68
+MB. This check never applies to the first 90 seconds. If memory is short when a
+recording closes, its last segment stays in the buffer, and White Noise closes it when
+the audio is next requested, for example on Retry. When White Noise's own microphone
+fails, dictation never falls back to another microphone. A speech service known to read
+White Noise's audio, or whose support for app audio is not yet known, never opens its
+own microphone. If White Noise cannot record, dictation fails visibly as "microphone in
+use". Only speech services known to record for themselves use their own microphone.
 
 If the reply or edit target disappears while audio is still pending, dictation stops visibly
 and keeps the text and the remaining audio. It does not continue on its own. Retry then
@@ -267,10 +270,11 @@ are not in any draft stay readable.
 If another person deletes the replied-to message while that chat is open and a dictation
 runs, the recording and Paste continue. White Noise refuses Send because the reply would
 point to a message that is gone; instead, the words stay in the draft with the existing
-notice. The same applies when the message is deleted while White Noise is still preparing
-the attachments for that Send, and the attachments stay in the composer as well. When the
-chat is not open, White Noise does not know about the deletion, and Send still goes out as
-that reply.
+notice. White Noise checks once more after preparing the attachments for that Send. If
+the open chat still has a record of the deletion at that moment, the same applies, and
+the attachments stay in the composer as well. Otherwise, Send goes out as that reply,
+like a typed reply, which has no such check. When the chat is not open, White Noise does
+not know about the deletion, and Send still goes out as that reply.
 
 During dictation into the edit of a sent message, if the user cancels, saves, or replaces
 the edit while still recording, White Noise discards the recording. If the user ends the

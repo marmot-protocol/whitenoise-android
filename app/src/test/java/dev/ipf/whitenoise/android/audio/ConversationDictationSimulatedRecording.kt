@@ -17,6 +17,8 @@ internal data class SimulatedService(
     val readsBeforeReady: Boolean = false,
     /** Whether a failure of this service is one that only the user can solve. */
     val needsSetup: Boolean = false,
+    /** The app hears of the broken pipe before the failure that broke it. */
+    val breaksPipeFirst: Boolean = false,
 )
 
 /**
@@ -161,6 +163,7 @@ internal class ConversationDictationSimulatedRecording(
         private var ended = false
         private var request: ConversationDictationAudioRequest? = null
         private var doneAt = 0L
+        private var reported: ConversationDictationFailure? = null
 
         init {
             active = this
@@ -197,10 +200,23 @@ internal class ConversationDictationSimulatedRecording(
             val failure = service.failures.removeFirstOrNull()
             if (failure != null) {
                 ended = true
-                listener.onError(failure)
+                reported = failure
+                if (service.breaksPipeFirst) {
+                    release()
+                    listener.onCallerAudioFailure(ConversationDictationCallerAudioFailure.PipeFailed) { true }
+                }
+                takeReportedFailure(listener::onError)
             } else {
                 doneAt = now + (claimed.chunk.pcm.size / 32L / service.speed).toLong()
             }
+        }
+
+        /** Gives the failure away once, so the ordinary report does not repeat one that was taken. */
+        override fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean {
+            val failure = reported ?: return false
+            reported = null
+            onFailure(failure)
+            return true
         }
 
         /** Writes the number of each second in the segment, taken from the sample positions and not from a counter. */

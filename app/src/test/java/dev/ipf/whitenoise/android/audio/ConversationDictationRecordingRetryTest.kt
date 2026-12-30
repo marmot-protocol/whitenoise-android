@@ -195,6 +195,23 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertTrue(recording.buffer.hasPending)
     }
 
+    /** Hearing of the broken pipe first must not hide a missing language behind another request. */
+    @Test
+    fun causeOfABrokenPipeDecidesInsteadOfTheBrokenPipe() {
+        val service = SimulatedService(speed = 1.5, needsSetup = true, breaksPipeFirst = true)
+        val recording = ConversationDictationSimulatedRecording(this, service)
+        recording.start()
+        recording.failNext(1, ConversationDictationFailure.ProviderUnavailable)
+        recording.record(100)
+        assertEquals(1, recording.requests)
+        val failed = recording.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.ProviderUnavailable, failed.reason)
+        val captured = recording.recordedSeconds
+        recording.controller.retry()
+        recording.settle()
+        assertEquals((0 until captured).toList(), recording.draftSeconds())
+    }
+
     /** A provider that records for itself has lost what was said, so its errors end the take as before. */
     @Test
     fun providerMicrophoneSessionStillEndsOnTheFirstBusyError() {

@@ -198,7 +198,7 @@ internal fun ConversationDictationController.startRecognition(
                 if (failure == ConversationDictationCallerAudioFailure.CaptureFailed) {
                     failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
                 } else {
-                    handleError(failure.recognitionFailure, providerEnded = false)
+                    generation.session.reportCallerAudioFailure(failure, ::handleError)
                 }
             }
 
@@ -302,6 +302,24 @@ internal fun ConversationDictationController.startRecognition(
             noteCallerAudioStarted(sessionId, target, generationId, generationStartedAtElapsedMillis)
         }
     }.onFailure { error -> recoverStartOrFail(sessionId, target, error) }
+}
+
+/**
+ * Reports a failure of White Noise's own audio path. When the pipe broke and the provider has named a cause meanwhile,
+ * that cause is reported instead, because only it tells whether another request can help.
+ */
+private fun ConversationDictationRecognitionSession?.reportCallerAudioFailure(
+    failure: ConversationDictationCallerAudioFailure,
+    report: (error: ConversationDictationFailure, providerEnded: Boolean) -> Unit,
+) {
+    val causeTaken =
+        failure == ConversationDictationCallerAudioFailure.PipeFailed &&
+            this?.takeReportedFailure { cause ->
+                // An empty result names no cause, and the audio behind it was not heard completely.
+                val named = !cause.isEmptyRecognition
+                report(if (named) cause else failure.recognitionFailure, named)
+            } == true
+    if (!causeTaken) report(failure.recognitionFailure, false)
 }
 
 /** Lets Android finish unbinding before any logical session creates a replacement recognizer. */

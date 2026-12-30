@@ -42,6 +42,9 @@ internal fun resolveConversationDictationReplyTarget(
     }
 }
 
-/** Whether the replied-to message was deleted. A message outside the loaded window is unknown, which is not deleted. */
+/**
+ * Whether the open chat still knows that the replied-to message was deleted. A message outside the loaded window is
+ * unknown, and so is a removal that the chat has already processed. Neither counts as deleted.
+ */
 internal fun ConversationController.lostReplyTarget(messageId: String?): Boolean =
     messageId != null && (isMessageDeleted(messageId) || messageId in pendingTimelineRemovedMessageIds)

@@ -123,9 +123,12 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
-    /** The reply can be deleted after the first check, while a photo is still being prepared or a mention looked up. */
+    /**
+     * The chat can learn of the deletion after the first check, while a photo is still being prepared or a mention
+     * looked up. The second check sees only what the chat still knows then.
+     */
     @Test
-    fun replyDeletedDuringPreparationIsNotSent() {
+    fun replyThatTheChatKnowsAsDeletedAtHandoverIsNotSent() {
         for (withPhoto in listOf(true, false)) {
             runBlocking {
                 val fixture = fixture()
