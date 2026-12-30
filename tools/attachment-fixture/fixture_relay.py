@@ -35,9 +35,21 @@ class FixtureRelay(socketserver.ThreadingTCPServer):
 
     def __init__(self, port=0):
         self.events = {}
+        self._payload_lock = threading.Lock()
+        self._payload = {"rx": 0, "tx": 0}
         self.clients = set()
         self.lock = threading.RLock()
         super().__init__(("127.0.0.1", port), RelayHandler)
+
+    def count_payload(self, direction, size):
+        """Count application payload only, from the Android client's perspective."""
+        with self._payload_lock:
+            self._payload[direction] += size
+
+    def payload_snapshot(self):
+        """Sample both monotonic payload counters without exposing event contents."""
+        with self._payload_lock:
+            return self._payload.copy()
 
     @property
     def port(self):
@@ -65,6 +77,8 @@ class RelayHandler(BaseHTTPRequestHandler):
             prefix += b"\x7f" + struct.pack("!Q", len(body))
         with self.write_lock:
             self.connection.sendall(prefix + body)
+            if opcode in (1, 2):
+                self.server.count_payload("rx", len(body))
 
     def read_exact(self, size):
         """Reject truncated frames rather than parsing partial event contents."""
@@ -87,6 +101,8 @@ class RelayHandler(BaseHTTPRequestHandler):
             raise ValueError("fixture frame too large")
         mask = self.read_exact(4)
         body = bytes(value ^ mask[index % 4] for index, value in enumerate(self.read_exact(size)))
+        if first & 0x0f in (1, 2):
+            self.server.count_payload("tx", size)
         return first & 0x0f, body
 
     def deliver(self, event):
