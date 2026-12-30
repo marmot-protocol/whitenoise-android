@@ -61,10 +61,18 @@ class RelayContractTest(unittest.TestCase):
             client, reader = connect()
             try:
                 send(client, ["EVENT", event])
-                self.assertEqual(["OK", "event", True, ""], receive(reader))
+                reply = ["OK", "event", True, ""]
+                self.assertEqual(reply, receive(reader))
             finally:
                 reader.close()
                 client.close()
+            # The receipt is counted after sendall. Synchronize with the send before checking both directions.
+            with server.lock:
+                for connection in server.clients:
+                    with connection.write_lock:
+                        pass
+            self.assertEqual({"tx": len(json.dumps(["EVENT", event]).encode()),
+                              "rx": len(json.dumps(reply).encode())}, server.payload_snapshot())
             info = HTTPConnection("127.0.0.1", server.port, timeout=5)
             try:
                 media_type = "application/nostr+json"

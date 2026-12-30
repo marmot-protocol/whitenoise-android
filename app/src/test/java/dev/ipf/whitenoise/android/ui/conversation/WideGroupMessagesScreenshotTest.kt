@@ -47,7 +47,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         pollController.onCleared()
     }
 
-    /** Wide mode on AMOLED: incoming bubbles start at the edge with sender names inside. */
+    /** Wide mode on AMOLED: incoming bubbles start at the edge with sender names above. */
     @Test
     fun transcriptWideAmoled() {
         captureTranscript("wide_group_messages_transcript_amoled", wide = true, dark = true, amoled = true)
@@ -136,13 +136,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         val rows =
             if (rtl) {
                 listOf(
-                    message(
-                        1,
-                        3600uL,
-                        text =
-                            "Wide group messages aligns incoming bubbles to the start edge " +
-                                "while keeping sender names.",
-                    ),
+                    message(1, 3600uL, text = "First message in the group."),
                     message(2, 3650uL, text = "Follow-up message in the same sender run."),
                     message(3, 3700uL, mine = true, text = "Looks much easier to read."),
                 )
@@ -177,7 +171,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
                 rtl = rtl,
                 fontScale = if (rtl) 2f else 1f,
                 controller = controller,
-                height = if (rtl) 640.dp else 480.dp,
+                height = if (rtl) 700.dp else 480.dp,
             )
         }
         composeRule.onNodeWithTag("compact-transcript").captureRoboImage("src/test/snapshots/$name.png")

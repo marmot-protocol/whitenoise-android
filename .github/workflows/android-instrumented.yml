@@ -301,6 +301,9 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerExplanationKeyboardAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerExplanationBackAndroidTest.kt'
       - 'app/src/debug/java/dev/ipf/whitenoise/android/BackOptInFixtureActivity.kt'
+      # A pane's Back scope must leave sheets and dialogs their own window's Back.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/TwoPaneChatLayout.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/navigation/ChatPaneSheetBackAndroidTest.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageSheet.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageImeTest.kt'
       - 'app/src/main/marmotkit/**'

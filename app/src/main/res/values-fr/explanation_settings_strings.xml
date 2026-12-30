@@ -25,5 +25,5 @@
     <string name="explanation_diagnostics_usage">Partage l’utilisation des fonctionnalités et les performances de l’app pour tous les profils de cet appareil, avec un ID de session temporaire et un ID d’installation réinitialisable. Jamais d’ID de compte ou de groupe.</string>
     <string name="explanation_diagnostics_logs">Partage avec White Noise des journaux techniques assainis sur les groupes de tous les profils de cet appareil, séparément du partage d’usage. La désactivation arrête les nouveaux enregistrements et envois.</string>
     <string name="explanation_gestures_pull_unread">Tirer la liste des discussions vers le bas n’affiche que les discussions non lues. Tout afficher rétablit la liste complète.</string>
-    <string name="explanation_data_usage_download_switch">Autorise les téléchargements automatiques sur ce type de réseau. Chaque règle réseau applicable doit l’autoriser, et les téléchargements manuels fonctionnent toujours.</string>
+    <string name="explanation_data_usage_download_switch">Choisissez les réseaux pour les téléchargements automatiques. En itinérance, le réglage dédié s’applique. Le téléchargement manuel reste possible.</string>
 </resources>

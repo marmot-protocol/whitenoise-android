@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MobileDownloadNoticeEffect.kt",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MobileDownloadNoticeEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MobileDownloadNoticeEffect.kt",
+        "anchor": "fun MobileDownloadNoticeEffect(",
+        "test_ids": [
+          "SET-010"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "string:download_mobile_notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MobileDownloadNoticeEffect.kt",
+        "anchor": "R.string.download_mobile_notice",
+        "test_ids": [
+          "SET-010"
+        ]
+      }
+    ]
+  },
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8"
+}

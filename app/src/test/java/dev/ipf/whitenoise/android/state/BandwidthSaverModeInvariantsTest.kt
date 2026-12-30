@@ -42,6 +42,27 @@ class BandwidthSaverModeInvariantsTest {
         hostPrefs().edit().clear().commit()
     }
 
+    /** Sticker and GIF loads obey Android's saver on a paid mobile connection without changing preferences. */
+    @Test
+    fun automaticImagesResumeWhenDataSaverLifts() {
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { null },
+                accounts = listOf(UiOtherFixtures.account("account-a", "ab".repeat(32))),
+                activeAccountRef = "account-a",
+                preferences = hostPrefs(),
+            )
+        appState.network.activeNetworkTypesSnapshot =
+            setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered)
+        assertEquals(MediaAutoDownloadMatrix.DEFAULT, appState.mediaAutoDownloadMatrix)
+        appState.network.systemSaverRestrictedSnapshot = true
+        assertFalse(appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
+        appState.network.systemSaverRestrictedSnapshot = false
+        assertTrue(appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
+    }
+
     /** Verifies Low-data mode defaults off and overlays caps non-destructively when enabled. */
     @Test
     fun lowDataModeDefaultsOffAndOverlaysCapsWithoutErasingSavedSettings() {

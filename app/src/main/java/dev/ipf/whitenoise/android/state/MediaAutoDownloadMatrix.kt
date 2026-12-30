@@ -19,12 +19,7 @@ enum class MediaAutoDownloadType(
     }
 }
 
-/**
- * The four network conditions an auto-download decision is made against. A
- * live connection can match several at once (e.g. cellular that is both
- * roaming and metered); the decision applies the most-restrictive matching
- * rule. See [MediaAutoDownloadMatrix.shouldAutoDownload].
- */
+/** Raw platform signals. Keep Metered for runtime and saver checks even on cellular. */
 enum class MediaAutoDownloadNetwork(
     val preferenceKey: String,
 ) {
@@ -76,11 +71,13 @@ enum class MediaAutoDownloadNetwork(
  */
 data class MediaAutoDownloadMatrix(
     private val enabled: Set<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>>,
+    private val unmeteredOnly: Set<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>> = emptySet(),
+    private val unknownMeteredOnly: Set<MediaAutoDownloadType> = emptySet(),
 ) {
     fun isEnabled(
         type: MediaAutoDownloadType,
         network: MediaAutoDownloadNetwork,
-    ): Boolean = (type to network) in enabled
+    ): Boolean = (type to network) in enabled || (network == MediaAutoDownloadNetwork.Metered && excludesHotspots(type))
 
     /**
      * Returns a new matrix with the `(type, network)` cell toggled on/off.
@@ -92,32 +89,52 @@ data class MediaAutoDownloadMatrix(
         on: Boolean,
     ): MediaAutoDownloadMatrix {
         val cell = type to network
-        val next =
-            if (on) {
-                if (cell in enabled) return this
-                enabled + cell
-            } else {
-                if (cell !in enabled) return this
-                enabled - cell
-            }
-        return MediaAutoDownloadMatrix(next)
+        if (on == isEnabled(type, network)) return this
+        val inherited =
+            if (network == MediaAutoDownloadNetwork.Metered) unknownMeteredOnly - type else unknownMeteredOnly
+        val next = if (on) enabled + cell else enabled - cell
+        return MediaAutoDownloadMatrix(next, unmeteredOnly - cell, inherited)
     }
 
+    /** A customized older switch may allow only free cellular connections until explicitly edited. */
+    internal fun requiresUnmetered(
+        type: MediaAutoDownloadType,
+        network: MediaAutoDownloadNetwork,
+    ): Boolean = (type to network) in unmeteredOnly
+
     /**
-     * Most-restrictive decision: auto-download [type] only when [activeNetworks]
-     * is non-empty AND the type is enabled for *every* network the active
-     * connection currently matches. If any matching network has the type OFF,
-     * the answer is no ("if Roaming is OFF for a type, that wins over Wi-Fi
-     * being ON"). An empty set (unknown/offline) is treated conservatively as
-     * "do not auto-download".
+     * Choose one row per transport. A VPN exposing both transports must allow both possible routes.
+     * A route with no transport label requires an explicit metered opt-in, never the mobile default.
      */
     fun shouldAutoDownload(
         type: MediaAutoDownloadType,
         activeNetworks: Set<MediaAutoDownloadNetwork>,
     ): Boolean {
-        if (activeNetworks.isEmpty()) return false
-        return activeNetworks.all { isEnabled(type, it) }
+        val mobile = MediaAutoDownloadNetwork.Mobile in activeNetworks
+        val wifi = MediaAutoDownloadNetwork.WiFi in activeNetworks
+        val roaming = MediaAutoDownloadNetwork.Roaming in activeNetworks
+        val metered = MediaAutoDownloadNetwork.Metered in activeNetworks
+        if (!mobile && (!wifi || roaming)) {
+            return activeNetworks == setOf(MediaAutoDownloadNetwork.Metered) &&
+                isEnabled(type, MediaAutoDownloadNetwork.Metered)
+        }
+        val wifiRow = if (metered) MediaAutoDownloadNetwork.Metered else MediaAutoDownloadNetwork.WiFi
+        val wifiAllowed = isEnabled(type, wifiRow) && !(metered && excludesHotspots(type))
+        return (!mobile || allowsCellular(type, roaming, metered)) && (!wifi || wifiAllowed)
     }
+
+    /** Apply legacy cost restrictions only to the specific cellular row they belonged to. */
+    private fun allowsCellular(
+        type: MediaAutoDownloadType,
+        roaming: Boolean,
+        metered: Boolean,
+    ): Boolean {
+        val cellularRow = if (roaming) MediaAutoDownloadNetwork.Roaming else MediaAutoDownloadNetwork.Mobile
+        return isEnabled(type, cellularRow) && !(metered && requiresUnmetered(type, cellularRow))
+    }
+
+    /** A former metered opt-in did not authorize a hotspot when Wi-Fi was explicitly disabled. */
+    internal fun excludesHotspots(type: MediaAutoDownloadType): Boolean = type in unknownMeteredOnly
 
     /**
      * Serializes the enabled cells to a flat, order-stable String for
@@ -128,23 +145,20 @@ data class MediaAutoDownloadMatrix(
         MediaAutoDownloadType.entries
             .flatMap { type ->
                 MediaAutoDownloadNetwork.entries.mapNotNull { network ->
-                    if (isEnabled(type, network)) "${type.preferenceKey}:${network.preferenceKey}" else null
+                    if (network == MediaAutoDownloadNetwork.Metered && type in unknownMeteredOnly) {
+                        return@mapNotNull "${type.preferenceKey}:$UNKNOWN_METERED"
+                    }
+                    if (!isEnabled(type, network)) return@mapNotNull null
+                    val suffix = if (requiresUnmetered(type, network)) UNMETERED_SUFFIX else ""
+                    "${type.preferenceKey}:${network.preferenceKey}$suffix"
                 }
             }.joinToString(",")
 
     companion object {
-        /**
-         * Defaults from issue #407, with every type off for Metered (#2699):
-         *  - Wi-Fi:    Images ON,  Audio ON,  Video ON,  Documents OFF
-         *  - Mobile:   Images ON,  Audio ON,  Video OFF, Documents OFF
-         *  - Roaming:  Images OFF, Audio OFF, Video OFF, Documents OFF
-         *  - Metered:  Images OFF, Audio OFF, Video OFF, Documents OFF
-         *
-         * Android classifies a metered Wi-Fi hotspot and an ordinary cellular connection alike, and
-         * the most-restrictive rule means one enabled Metered cell is enough to authorize a remote
-         * fetch on either. Automatic downloads therefore stay off there until the account's owner
-         * turns them on; manual download and already-cached media are unaffected.
-         */
+        private const val UNKNOWN_METERED = "unknown_metered"
+        private const val UNMETERED_SUFFIX = "_unmetered"
+
+        /** Cellular admits images and audio. Roaming and metered Wi-Fi require separate consent. */
         val DEFAULT: MediaAutoDownloadMatrix =
             MediaAutoDownloadMatrix(
                 buildSet {
@@ -175,6 +189,8 @@ data class MediaAutoDownloadMatrix(
          */
         fun fromPreference(value: String?): MediaAutoDownloadMatrix {
             if (value.isNullOrBlank()) return MediaAutoDownloadMatrix(emptySet())
+            val limited = mutableSetOf<Pair<MediaAutoDownloadType, MediaAutoDownloadNetwork>>()
+            val inherited = mutableSetOf<MediaAutoDownloadType>()
             val cells =
                 value
                     .split(",")
@@ -182,10 +198,16 @@ data class MediaAutoDownloadMatrix(
                         val parts = token.trim().split(":")
                         if (parts.size != 2) return@mapNotNull null
                         val type = MediaAutoDownloadType.fromKey(parts[0]) ?: return@mapNotNull null
-                        val network = MediaAutoDownloadNetwork.fromKey(parts[1]) ?: return@mapNotNull null
+                        if (parts[1] == UNKNOWN_METERED) {
+                            inherited.add(type)
+                            return@mapNotNull null
+                        }
+                        val key = parts[1].removeSuffix(UNMETERED_SUFFIX)
+                        val network = MediaAutoDownloadNetwork.fromKey(key) ?: return@mapNotNull null
+                        if (key != parts[1]) limited.add(type to network)
                         type to network
                     }.toSet()
-            return MediaAutoDownloadMatrix(cells)
+            return MediaAutoDownloadMatrix(cells, limited, inherited)
         }
     }
 }
