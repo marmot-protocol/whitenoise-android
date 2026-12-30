@@ -182,7 +182,7 @@ object SafeHttpsGet {
         dependencies: SafeHttpsGetDependencies,
     ): ByteArray? {
         val cancellation = ActiveConnectionCancellation(registerCancellation)
-        val original = runCatching { URL(url) }.getOrNull() ?: return null
+        val original = runCatching { URL(url).withAsciiHost() }.getOrNull() ?: return null
         val now = dependencies.nanoTime
         val requestDeadlineNanos =
             now() + TimeUnit.MILLISECONDS.toNanos(requestDeadlineMillis(connectTimeoutMillis, readTimeoutMillis))

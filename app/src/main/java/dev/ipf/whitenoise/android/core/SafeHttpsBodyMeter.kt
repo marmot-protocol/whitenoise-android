@@ -14,7 +14,8 @@ internal class SafeHttpsBodyMeter(
 
 /**
  * Reads up to [limit] response bytes, or none of a body declared to be longer, while checking cancellation and the
- * monotonic [deadlineNanos] both before and immediately after every blocking read, including EOF.
+ * monotonic [deadlineNanos] both before and immediately after every blocking read, including EOF. No read asks for
+ * more than the one byte past [limit] that proves the body too long.
  */
 internal fun HttpURLConnection.readBoundedBody(
     limit: Int,
@@ -36,7 +37,7 @@ internal fun HttpURLConnection.readBoundedBody(
         var eof = false
         while (!failed && !eof) {
             val stopBefore = expired()
-            val read = if (stopBefore) -1 else input.read(buffer)
+            val read = if (stopBefore) -1 else input.read(buffer, 0, minOf(buffer.size - 1, limit - total) + 1)
             if (read > 0) meter.onBytes(read)
             val stopAfter = expired()
             when {
