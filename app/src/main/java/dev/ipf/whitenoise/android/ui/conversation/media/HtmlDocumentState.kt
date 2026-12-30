@@ -168,6 +168,7 @@ internal class HtmlDocumentState(
             try {
                 for (name in document.embedded) {
                     ensureActive()
+                    if (decoder.outOfTime) break
                     val encoded = bytes.payload(lifted.pictures[name.toInt()])
                     encoded?.let { decoder.decode(it, domain) }?.let { shown[name] = it }
                 }

@@ -274,6 +274,25 @@ class HtmlDocumentStateTest {
             assertNull(state.error)
         }
 
+    /** Once the time for decoding is used up, the file's other pictures are not read either. */
+    @Test fun embeddedPicturesAreNotReadAfterTheTimeRanOut() =
+        runTest {
+            var now = 0L
+            var clockReads = 0
+            installSlowDecoder { now += TimeUnit.SECONDS.toNanos(8) }
+            val state =
+                state(
+                    nanoTime = {
+                        clockReads++
+                        now
+                    },
+                )
+            state.open("<img src='$embedded'>".repeat(6))
+            assertEquals(2, state.shown())
+            assertEquals("each picture that is read takes the time twice", 4, clockReads)
+            assertTrue(HtmlOmission.Pictures in checkNotNull(state.page).omissions)
+        }
+
     /** Once the time for decoding is used up nothing more is requested, and the next tap goes on from there. */
     @Test fun picturesLeftWhenTimeRunsOutStayWaiting() =
         runTest {
