@@ -1077,7 +1077,7 @@ internal fun MainShell(
     // only after account ownership is stable so an account-switch frame cannot
     // save the previous account's group under the destination account.
     LaunchedEffect(
-        selectedChat?.group?.groupIdHex,
+        selectedChat?.group?.groupIdHex to selectedChatOpenContext.openedFromAgent,
         conversationAccountRef,
         navAccountStable,
     ) {

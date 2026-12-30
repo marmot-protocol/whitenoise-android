@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -139,6 +141,16 @@ internal class FakeAgentTimeline(
             }
         } as MarmotInterface
 
+    /** A native interface that only reports this timeline's changes. */
+    fun eventRuntime(): MarmotInterface =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { _, method, _ ->
+            check(method.name.substringBefore('-') == "subscribeEvents") { method.name }
+            NativeEvents.create(openEvents())
+        } as MarmotInterface
+
     /** Answers [query] with the rows on one side of its cursor, nearest the cursor first and never over its limit. */
     fun read(query: TimelineMessageQueryFfi): TimelinePageFfi {
         queries += query
@@ -180,6 +192,27 @@ internal class FakeAgentTimeline(
     private fun List<TimelineMessageRecordFfi>.cursor(messageIdHex: String): Int =
         indexOfFirst { it.messageIdHex == messageIdHex }
             .takeIf { it >= 0 } ?: throw MarmotKitException.Runtime("timeline cursor not found")
+
+    /** [stream] as the native runtime hands it out. */
+    private class NativeEvents private constructor() : EventsSubscription(NoPointer) {
+        private lateinit var stream: RuntimeEventStream
+
+        /** Waits for the next change. */
+        override suspend fun next(): MarmotEventFfi? = stream.next()
+
+        /** Stops hearing of changes. */
+        override fun destroy() = stream.destroy()
+
+        companion object {
+            /** Skips the native handle's cleaner, which Robolectric's module boundary blocks. */
+            fun create(stream: RuntimeEventStream): NativeEvents {
+                val type = Class.forName("sun.misc.Unsafe")
+                val unsafe = type.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+                val allocate = type.getMethod("allocateInstance", Class::class.java)
+                return (allocate.invoke(unsafe, NativeEvents::class.java) as NativeEvents).also { it.stream = stream }
+            }
+        }
+    }
 
     /** One open stream of this timeline's changes. */
     private inner class EventStream : RuntimeEventStream {

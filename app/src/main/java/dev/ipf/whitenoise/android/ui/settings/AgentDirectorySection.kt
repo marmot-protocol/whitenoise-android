@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.AgentSummary
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
+import dev.ipf.whitenoise.android.ui.common.WithKnownAgent
 import dev.ipf.whitenoise.android.ui.common.WithPicturePermission
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
 import dev.ipf.whitenoise.android.ui.common.mayRequest
@@ -63,14 +64,14 @@ internal fun rememberAgentsSection(
     }
 }
 
-/** What the reads say about [agent]; they start with its row and are cancelled when it leaves the screen. */
+/** What the reads say about [agent]; they start with its row and stop when it leaves the screen. */
 @Composable
 private fun agentSummary(
     reads: AgentReads?,
     agent: AgentDirectoryEntry,
 ): AgentSummary {
     var summary by remember(reads, agent.accountIdHex) { mutableStateOf(AgentSummary.Unknown) }
-    LaunchedEffect(reads, agent.accountIdHex, agent.chatIds, agent.complete) {
+    RepeatedAgentRead(listOf(reads, agent.accountIdHex, agent.chatIds, agent.complete)) {
         if (reads != null) summary = reads.summary(agent)
     }
     return summary
@@ -108,25 +109,27 @@ internal fun AgentListRow(
     pictureUrl: String?,
     onClick: () -> Unit,
 ) {
-    PersonRow(
-        title = title,
-        subtitle = null,
-        avatarSeed = agent.accountIdHex,
-        avatarUrl = pictureUrl,
-        avatarDomain = AvatarImageLoader.publicProfiles(),
-        allowRemoteAvatarFetch = LocalPicturePermission.current?.mayRequest(agent.accountIdHex) != false,
-        officialAccount = agent.accountIdHex,
-        agentAccount = agent.accountIdHex,
-        index = index,
-        count = count,
-        onClick = onClick,
-        secondaryContent =
-            agentSecondLine(
-                agentRowLine(agent.chats.size, summary),
-                agentLookalikeWarning(agent.accountIdHex, agent.trusted),
-            ),
-        modifier = Modifier.testTag("ai_agents.agent.${agent.accountIdHex}"),
-    )
+    WithKnownAgent(agent.accountIdHex) {
+        PersonRow(
+            title = title,
+            subtitle = null,
+            avatarSeed = agent.accountIdHex,
+            avatarUrl = pictureUrl,
+            avatarDomain = AvatarImageLoader.publicProfiles(),
+            allowRemoteAvatarFetch = LocalPicturePermission.current?.mayRequest(agent.accountIdHex) != false,
+            officialAccount = agent.accountIdHex,
+            agentAccount = agent.accountIdHex,
+            index = index,
+            count = count,
+            onClick = onClick,
+            secondaryContent =
+                agentSecondLine(
+                    agentRowLine(agent.chats.size, summary),
+                    agentLookalikeWarning(agent.accountIdHex, agent.trusted),
+                ),
+            modifier = Modifier.testTag("ai_agents.agent.${agent.accountIdHex}"),
+        )
+    }
 }
 
 /** A row's second line. It wraps, so large text never hides what the user may do; a [warning] goes below it. */

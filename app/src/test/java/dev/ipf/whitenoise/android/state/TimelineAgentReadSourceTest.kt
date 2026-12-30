@@ -64,6 +64,21 @@ class TimelineAgentReadSourceTest {
         assertEquals(2, timeline.olderPages())
     }
 
+    /** The newest notice counts, also when an older one with the other word is found many messages earlier. */
+    @Test
+    fun aNewerNoticeBehindMoreMatchesReplacesAnOlderOne() {
+        val notices = listOf(rows.notice("stopped", at = 100), rows.notice("running", at = 200))
+        timeline.records = notices + saying("Still running", count = 250)
+        assertEquals(AgentLiveness(stopped = false, updatedAt = 200, heartbeatSecs = 900), liveness())
+    }
+
+    /** While a newer notice may still be further back, the older one is not taken for the current state. */
+    @Test
+    fun anUnfinishedSearchLeavesTheStateUnknown() {
+        timeline.records = listOf(rows.notice("stopped", at = 100)) + saying("Still running", count = 5_000)
+        assertNull(liveness())
+    }
+
     /** An agent that never reported its state does not cost a read of everything it wrote. */
     @Test
     fun theSearchForANoticeIsBounded() {

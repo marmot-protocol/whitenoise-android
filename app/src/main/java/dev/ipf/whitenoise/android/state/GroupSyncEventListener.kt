@@ -93,6 +93,7 @@ internal suspend fun WhiteNoiseAppState.startGroupSyncEvents(runtime: MarmotInte
             discardOutdatedFirstList(event)
             refreshSmartFolderSummaryForEvent(event)
             noteOffWindowChatEvent(event)
+            noteAgentItems(event)
         },
     ) {
         runtime.subscribeEvents().asRuntimeEventStream()

@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-140"
         ]
+      },
+      {
+        "surface": "RepeatedAgentRead",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySource.kt",
+        "anchor": "fun RepeatedAgentRead(",
+        "test_ids": [
+          "SET-140"
+        ]
       }
     ],
     "settings_controls": [

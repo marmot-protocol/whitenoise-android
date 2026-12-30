@@ -13,6 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AgentDirectoryEntry
 import dev.ipf.whitenoise.android.state.AgentHistoryScan
@@ -35,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalMyAgents
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -161,3 +165,21 @@ internal fun rememberAgentReads(appState: WhiteNoiseAppState): AgentReads? {
         }
     }
 }
+
+/** Runs [read] at once and then every minute while the screen is visible, because what an agent reported gets old. */
+@Composable
+internal fun RepeatedAgentRead(
+    key: Any?,
+    read: suspend () -> Unit,
+) {
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val visible = state.isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(visible, key) {
+        while (visible) {
+            read()
+            delay(AGENT_READ_INTERVAL_MS)
+        }
+    }
+}
+
+internal const val AGENT_READ_INTERVAL_MS = 60_000L

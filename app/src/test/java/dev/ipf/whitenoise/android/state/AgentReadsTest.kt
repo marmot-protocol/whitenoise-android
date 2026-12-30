@@ -81,7 +81,43 @@ class AgentReadsTest {
             assertFalse(reads.readOffline(agent))
             source.unread = null
             assertTrue(reads.readOffline(agent))
-            assertEquals("a finished read is kept", 3, source.livenessReads)
+            assertEquals("each chat is read again", 4, source.livenessReads)
+
+            source.unread = "old"
+            assertFalse("a chat that cannot be read again is unread", reads.readOffline(agent))
+        }
+
+    /** An agent that keeps reporting is not offline because the screen showing it has been open for a while. */
+    @Test
+    fun anOpenScreenJudgesEachReportWhenItReadsIt() =
+        runTest {
+            var now = 200L
+            val source = FakeSource(reports = mapOf("dm" to AgentLiveness(false, 100, 900)))
+            val reads = AgentReads(source) { now }
+            val agent = agent("dm" to 2)
+            assertFalse(reads.readOffline(agent))
+
+            now = 1_400
+            assertFalse("the last report read is old, but there may be a newer one", reads.isOffline(agent))
+            source.reports = mapOf("dm" to AgentLiveness(false, 1_300, 900))
+            assertFalse(reads.readOffline(agent))
+            assertFalse(reads.isOffline(agent))
+
+            now = 2_501
+            assertTrue("no newer report came", reads.readOffline(agent))
+        }
+
+    /** A stopped agent that was started again is not called offline any longer. */
+    @Test
+    fun anAgentThatRunsAgainIsNoLongerOffline() =
+        runTest {
+            val source = FakeSource(reports = mapOf("dm" to AgentLiveness(true, 100, 900)))
+            val reads = AgentReads(source) { 200 }
+            val agent = agent("dm" to 2)
+            assertEquals(AgentSummary.Offline, reads.summary(agent))
+            source.reports = mapOf("dm" to AgentLiveness(false, 150, 900))
+            assertEquals(AgentSummary.Unknown, reads.summary(agent))
+            assertFalse(reads.isOffline(agent))
         }
 
     /** A direct chat that is not listed yet may say that the agent runs again, and another chat may grant a right. */
@@ -213,7 +249,7 @@ class AgentReadsTest {
     private class FakeSource(
         private val standings: Map<String, AgentStanding> = emptyMap(),
         private val liveness: AgentLiveness? = null,
-        private val reports: Map<String, AgentLiveness> = emptyMap(),
+        var reports: Map<String, AgentLiveness> = emptyMap(),
     ) : AgentReadSource {
         val standingReads = mutableListOf<String>()
         var livenessReads = 0

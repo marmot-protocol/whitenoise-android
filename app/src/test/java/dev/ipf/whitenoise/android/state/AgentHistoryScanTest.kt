@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
@@ -13,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,6 +105,47 @@ class AgentHistoryScanTest {
             look()
             assertEquals(listOf(AGENT), found)
             assertFalse(scan.failed)
+        }
+
+    /** When the message a look had reached is deleted, the next look begins at the newest one. */
+    @Test
+    fun aDeletedPlaceStartsTheHistoryOver() =
+        runTest {
+            timeline.records = listOf(ITEM) + AgentHistoryRows().messages(count = 300, from = 200)
+            answered = 2
+            val first = launch { look() }
+            runCurrent()
+            first.cancel()
+            val lastRead = timeline.queries.last()
+            val before = timeline.records.indexOfFirst { it.messageIdHex == lastRead.beforeMessageId }
+            val reached = before - checkNotNull(lastRead.limit).toInt()
+            timeline.records = timeline.records.filterIndexed { index, _ -> index != reached }
+
+            answered = Int.MAX_VALUE
+            look()
+            assertEquals(listOf(AGENT), found)
+            assertFalse(scan.failed)
+            assertNull("it began at the newest message", timeline.queries[3].beforeMessageId)
+        }
+
+    /** A history that goes on failing in the same way is started over once in each look. */
+    @Test
+    fun aHistoryStartsOverOnceInEachLook() =
+        runTest {
+            timeline.records = AgentHistoryRows().messages(count = 300, from = 200)
+            var reads = 0
+            val broken =
+                AgentHistoryScan(
+                    read = { query ->
+                        check(++reads < 20) { "no end" }
+                        if (query.beforeMessageId != null) throw MarmotKitException.Runtime("cursor not found")
+                        timeline.read(query)
+                    },
+                    onAgent = {},
+                )
+            broken.look(listOf(chat(1_000uL)), listOf(AGENT))
+            assertEquals(4, reads)
+            assertTrue(broken.failed)
         }
 
     /** Someone who sends a first agent item after the look is found, at the cost of one page for the whole chat. */

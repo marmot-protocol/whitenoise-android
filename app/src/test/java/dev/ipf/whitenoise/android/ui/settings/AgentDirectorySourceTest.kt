@@ -28,11 +28,14 @@ import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.KnownAgentAccountsStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.agentHistoryScan
+import dev.ipf.whitenoise.android.state.forgetAccountRuntimeMirrors
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
 import dev.ipf.whitenoise.android.state.myAgentsStore
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.rememberAgentSender
 import dev.ipf.whitenoise.android.state.settingOwner
+import dev.ipf.whitenoise.android.state.startGroupSyncEvents
 import dev.ipf.whitenoise.android.state.stateBNotificationUpdate
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
@@ -53,7 +56,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -92,6 +97,9 @@ class AgentDirectorySourceTest {
     @Volatile
     private var listArrival: CompletableDeferred<Unit>? = null
 
+    /** Names of people that are on the device but not loaded. */
+    private var storedNames = emptyMap<String, String>()
+
     /** Agents other tests in this process came across must not be known here. */
     @Before
     fun forgetAgents() = AgentSenderRegistry.clearForTest()
@@ -116,11 +124,37 @@ class AgentDirectorySourceTest {
         openAgents(chat to listOf(AGENT, PERSON))
 
         awaitRow(AGENT)
-        composeRule.waitUntil(WAIT_MS) { probes().size == 2 }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(WAIT_MS) { probes().any { it.sender == PERSON } }
+        settle()
         composeRule.onNodeWithTag(row(PERSON)).assertDoesNotExist()
-        assertEquals("each person is looked at once", listOf(AGENT, PERSON), probes().mapNotNull { it.sender }.sorted())
+        // Listing the agent starts the look anew, which may repeat a read that had not finished.
+        assertEquals("a found agent is looked at once", 1, probes().count { it.sender == AGENT })
         assertTrue("looking for agents never pages back", probes().all { it.beforeMessageId == null })
+    }
+
+    /** An agent's first item that arrives late, behind messages already looked through, still lists it. */
+    @Test
+    fun anItemThatArrivesBehindReadMessagesIsFound() {
+        openListWithOneMessage("da".repeat(32))
+        composeRule.onNodeWithTag(row(AGENT)).assertDoesNotExist()
+        val events = state.runtimeMirrors.groupSync.events
+        runBlocking { state.startGroupSyncEvents(timeline.eventRuntime()) }
+        try {
+            timeline.put(AgentHistoryRows().session("late", at = 100).copy(groupIdHex = "da".repeat(32)), index = 0)
+            awaitRow(AGENT)
+        } finally {
+            runBlocking { events.close() }
+        }
+    }
+
+    /** The look holds chats of its account, so it goes with the account's other memory when the account ends. */
+    @Test
+    fun theLookOfAnEndedAccountIsForgotten() {
+        openListWithOneMessage("db".repeat(32))
+        val kept = state.agentHistoryScan(ACCOUNT)
+        assertSame(kept, state.agentHistoryScan(ACCOUNT))
+        state.forgetAccountRuntimeMirrors(ACCOUNT)
+        assertNotSame(kept, state.agentHistoryScan(ACCOUNT))
     }
 
     /** On a fresh install an agent is found by its only item, however much it wrote since. */
@@ -418,6 +452,26 @@ class AgentDirectorySourceTest {
         composeRule.waitUntil(WAIT_MS) { shows(OFFLINE) }
     }
 
+    /** An open list notices that a stopped agent was started again. */
+    @Test
+    fun anAgentThatRunsAgainIsNoLongerOfflineInTheList() = anAgentThatRunsAgainIsNoLongerOffline { AgentList() }
+
+    /** The agent's own page notices it as well. */
+    @Test
+    fun anAgentThatRunsAgainIsNoLongerOfflineOnItsPage() = anAgentThatRunsAgainIsNoLongerOffline { AgentPage() }
+
+    /** Keeps [content] open while a stopped agent reports that it runs. */
+    private fun anAgentThatRunsAgainIsNoLongerOffline(content: @Composable () -> Unit) {
+        completeList = listOf(LOADED_DIRECT_CHAT)
+        openStoppedAgent(content)
+        composeRule.waitUntil(WAIT_MS) { shows(OFFLINE) }
+
+        val now = (System.currentTimeMillis() / 1_000).toInt()
+        timeline.put(AgentHistoryRows().notice("running", at = now).copy(groupIdHex = LOADED_DIRECT_CHAT))
+        composeRule.mainClock.advanceTimeBy(AGENT_READ_INTERVAL_MS)
+        composeRule.waitUntil(WAIT_MS) { !shows(OFFLINE) }
+    }
+
     /** Shows [content] before and after the complete list arrives, which holds a newer report than the loaded chat. */
     private fun aLateChatListLeavesTheStateOpen(content: @Composable () -> Unit) {
         val arrival = CompletableDeferred<Unit>()
@@ -487,12 +541,32 @@ class AgentDirectorySourceTest {
                 }
                 myAgentsStore.setMine(checkNotNull(settingOwner()), PERSON, mine = true)
             },
-        ) {
-            val nobody = FollowedPeople.of(emptyList(), AgentRecordingFixtures.VIEWER_ID, ACCOUNT)
-            CompositionLocalProvider(LocalFollowedPeople provides nobody) {
-                ProvideLookalikeRows(state, content = content)
-            }
-        }
+        ) { WithLookalikes(content) }
+    }
+
+    /**
+     * The user marked [PERSON] and shares no chat with it any more, so nothing on screen loads its name. [COPY], who
+     * has the same name, is warned about all the same.
+     */
+    @Test
+    fun aCopyOfAMarkedAgentWithoutASharedChatIsWarnedAbout() {
+        storedNames = mapOf(PERSON to "Claude", COPY to "Claude")
+        openAgents(
+            "cf".repeat(32) to listOf(COPY),
+            setUp = {
+                knownAgentAccountsStore.rememberAll(ACCOUNT, setOf(COPY))
+                listOf(PERSON, COPY).forEach { profiles.nostrEntityAccountIds.put(it, it, rememberMisses = false) }
+                myAgentsStore.setMine(checkNotNull(settingOwner()), PERSON, mine = true)
+            },
+        ) { WithLookalikes { AgentList() } }
+        composeRule.waitUntil(WAIT_MS) { warnings() == 1 }
+    }
+
+    /** Shows [content] with lookalike warnings for a user who follows nobody. */
+    @Composable
+    private fun WithLookalikes(content: @Composable () -> Unit) {
+        val nobody = FollowedPeople.of(emptyList(), AgentRecordingFixtures.VIEWER_ID, ACCOUNT)
+        CompositionLocalProvider(LocalFollowedPeople provides nobody) { ProvideLookalikeRows(state, content = content) }
     }
 
     /** How many rows carry the lookalike warning. */
@@ -570,7 +644,7 @@ class AgentDirectorySourceTest {
         content: @Composable () -> Unit = { AgentList() },
     ) {
         rosters[loaded.first] = roster(*loaded.second.toTypedArray())
-        state = AgentTranscriptHarness().appState("Claude", timeline.marmot())
+        state = AgentTranscriptHarness().appState("Claude", timeline.marmot(), storedNames)
         state.liveSubscriptionOverrides.chatList =
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window") },

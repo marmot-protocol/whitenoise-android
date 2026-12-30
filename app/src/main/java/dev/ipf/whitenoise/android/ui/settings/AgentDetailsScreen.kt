@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.MyAgentMarkSwitch
+import dev.ipf.whitenoise.android.ui.common.WithKnownAgent
 import dev.ipf.whitenoise.android.ui.common.WithPicturePermission
 import dev.ipf.whitenoise.android.ui.common.isMyAgent
 import dev.ipf.whitenoise.android.ui.common.mayRequest
@@ -51,7 +52,9 @@ internal fun AgentDetailsRoute(
     val chats = agent?.chats.orEmpty()
     val reads = rememberAgentReads(appState)
     val rightsFailed = reads != null && chats.any { reads.standingFailed(agentIdHex, it.group.groupIdHex) }
-    LaunchedEffect(reads, agent?.directChatIds, reads?.attempt) { if (agent != null) reads?.readOffline(agent) }
+    RepeatedAgentRead(listOf(reads, agent?.directChatIds, reads?.attempt)) {
+        if (agent != null) reads?.readOffline(agent)
+    }
     val title = appState.chatMemberTitle(agentIdHex)
     val scope = rememberCoroutineScope()
     WithPicturePermission(rememberPicturesOfPeopleIn(appState, chats)) {
@@ -123,19 +126,21 @@ internal fun AgentIdentityRow(
     onClick: () -> Unit,
     trusted: Boolean = isMyAgent(agentIdHex),
 ) {
-    PersonRow(
-        title = title,
-        subtitle = if (offline) stringResource(R.string.agent_offline) else shortKey,
-        avatarSeed = agentIdHex,
-        avatarUrl = pictureUrl,
-        avatarDomain = AvatarImageLoader.publicProfiles(),
-        allowRemoteAvatarFetch = LocalPicturePermission.current?.mayRequest(agentIdHex) != false,
-        officialAccount = agentIdHex,
-        agentAccount = agentIdHex,
-        onClick = onClick,
-        secondaryContent = agentLookalikeWarning(agentIdHex, trusted),
-        modifier = Modifier.testTag("agent_details.identity"),
-    )
+    WithKnownAgent(agentIdHex) {
+        PersonRow(
+            title = title,
+            subtitle = if (offline) stringResource(R.string.agent_offline) else shortKey,
+            avatarSeed = agentIdHex,
+            avatarUrl = pictureUrl,
+            avatarDomain = AvatarImageLoader.publicProfiles(),
+            allowRemoteAvatarFetch = LocalPicturePermission.current?.mayRequest(agentIdHex) != false,
+            officialAccount = agentIdHex,
+            agentAccount = agentIdHex,
+            onClick = onClick,
+            secondaryContent = agentLookalikeWarning(agentIdHex, trusted),
+            modifier = Modifier.testTag("agent_details.identity"),
+        )
+    }
 }
 
 /** One shared chat with what the user may do there. Tapping it opens the chat. */

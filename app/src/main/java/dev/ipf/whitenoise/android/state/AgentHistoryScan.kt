@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 
@@ -14,7 +17,8 @@ import dev.ipf.marmotkit.TimelinePageFfi
  * It remembers how far it got with everyone, so [look] may be cancelled and called again with a new list at any time
  * and goes on where it was, however many people there are. [AgentHistoryScans] keeps it while the list is closed. After
  * that a changed chat costs a look at its new messages, not at everyone in it. The notification routing is not told who
- * is no agent: the next message can come from one who has become an agent. [read] answers off the main thread.
+ * is no agent: the next message can come from one who has become an agent. An item that arrives late, behind messages
+ * that were read already, is not looked for but [reported][noticed]. [read] answers off the main thread.
  */
 internal class AgentHistoryScan(
     private val read: suspend (TimelineMessageQueryFfi) -> TimelinePageFfi,
@@ -22,6 +26,9 @@ internal class AgentHistoryScan(
 ) {
     /** The time and ID of the oldest message read of each person whose history goes on. */
     private val reached = HashMap<AgentCandidate, Pair<ULong, String>>()
+
+    /** Those the current look read again from their newest message, because the place it had [reached] was gone. */
+    private val restarted = HashSet<AgentCandidate>()
 
     /** Those whose whole history was read, or who turned out to be an agent. */
     private val settled = HashSet<AgentCandidate>()
@@ -50,6 +57,7 @@ internal class AgentHistoryScan(
         candidates: List<AgentCandidate>,
     ) {
         failures = 0
+        restarted.clear()
         val current = chats.associateBy { it.group.groupIdHex }
         for ((group, people) in candidates.groupBy({ it.groupIdHex }, { it.accountIdHex })) {
             val chat = current[group] ?: continue
@@ -63,6 +71,13 @@ internal class AgentHistoryScan(
             open = open.filter { it.accountIdHex !in found && readNext(it, found) }
         }
         failed = failures > 0
+    }
+
+    /** Lists [agent], who sent an item, wherever that item sits in the history. May run on any thread. */
+    @Synchronized
+    fun noticed(agent: AgentCandidate) {
+        agents += agent.accountIdHex
+        onAgent(agent)
     }
 
     /**
@@ -112,9 +127,7 @@ internal class AgentHistoryScan(
     ) {
         settled += candidate
         reached -= candidate
-        if (!agent) return
-        agents += candidate.accountIdHex
-        onAgent(candidate)
+        if (agent) noticed(candidate)
     }
 
     /** The messages in [group] before the message [before], or its newest ones; null when they could not be read. */
@@ -126,10 +139,15 @@ internal class AgentHistoryScan(
         val rows = if (before == null) AGENT_PROBE_ROWS else CONVERSATION_WINDOW_MAX_ROWS
         val query = TimelineMessageQueryFfi.page(group, null, before?.first, before?.second, null, null, rows)
         return runCatchingCancellable { read(query.copy(sender = sender)) }
-            .onFailure {
+            .getOrElse {
+                // MDK reports a cursor message that has left the history as a plain runtime error, so the look at this
+                // person starts over once.
+                val lost = before != null && sender != null && it is MarmotKitException.Runtime
+                if (lost && restarted.add(AgentCandidate(sender, group))) return page(group, sender, before = null)
                 failures++
                 failed = true
-            }.getOrNull()
+                null
+            }
     }
 }
 
@@ -150,6 +168,15 @@ internal class AgentHistoryScans {
             scan = it
         }
 
+    /** Lists [agent] in the look of [accountRef] if that is the one kept; a later look reads the item itself. */
+    @Synchronized
+    fun noticed(
+        accountRef: String,
+        agent: AgentCandidate,
+    ) {
+        if (owner?.first == accountRef) scan?.noticed(agent)
+    }
+
     /** Forgets the look of an account that [remove] accepts. */
     @Synchronized
     fun removeAccounts(remove: (String) -> Boolean) {
@@ -157,6 +184,16 @@ internal class AgentHistoryScans {
         owner = null
         scan = null
     }
+}
+
+/** Tells the kept look about everyone whose agent items [event] adds, also behind messages it has already read. */
+internal fun WhiteNoiseAppState.noteAgentItems(event: MarmotEventFfi) {
+    val projection = (event as? MarmotEventFfi.ProjectionUpdated)?.update ?: return
+    val upserts = projection.update.changes.mapNotNull { (it as? TimelineMessageChangeFfi.Upsert)?.message }
+    (projection.update.messages + upserts)
+        .filter { it.provesAgent }
+        .mapTo(HashSet()) { AgentCandidate(it.sender.lowercase(), projection.update.groupIdHex) }
+        .forEach { runtimeMirrors.agentHistoryScans.noticed(projection.accountLabel, it) }
 }
 
 /**

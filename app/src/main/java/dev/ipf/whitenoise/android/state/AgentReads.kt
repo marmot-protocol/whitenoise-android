@@ -72,7 +72,7 @@ internal class AgentReads(
 ) {
     private val gate = Semaphore(MAX_PARALLEL_READS)
     private val standings = mutableStateMapOf<Pair<String, String>, AgentStanding>()
-    private val reports = mutableStateMapOf<Pair<String, String>, AgentLiveness?>()
+    private val reports = mutableStateMapOf<Pair<String, String>, Report?>()
     private var failedStandings by mutableStateOf(emptySet<Pair<String, String>>())
 
     /** Changes when [retryFailed] starts, so what a screen reads besides standings can start again too. */
@@ -104,11 +104,12 @@ internal class AgentReads(
     /**
      * Whether [agent] last said that it is offline, in whichever direct chat it said so. It is false as long as nothing
      * says so and while one of those chats is unread or may not be known yet, because that one can hold a newer report.
+     * A report is judged when it is read. Later the agent may have sent another one, so its age says nothing then.
      */
     fun isOffline(agent: AgentDirectoryEntry): Boolean {
         val chats = agent.reportChats()
         val newest = chats.mapNotNull { reports[it] }.maxByOrNull { it.updatedAt }
-        return agent.complete && chats.all(reports::containsKey) && newest?.isOffline(nowSecs()) == true
+        return agent.complete && chats.all(reports::containsKey) && newest?.offline == true
     }
 
     /** Reads the standing in one chat once. */
@@ -127,15 +128,17 @@ internal class AgentReads(
     }
 
     /**
-     * Reads once in each direct chat what [agent] reports there, and returns whether it is offline. A pair usually has
-     * one such chat. More than [MAX_CHATS_PER_AGENT] are not worth the reads, and reading some of them proves nothing.
+     * Reads in each direct chat what [agent] reports there now, and returns whether it is offline. A pair usually has
+     * one such chat. A chat that cannot be read again counts as unread. More than [MAX_CHATS_PER_AGENT] are not worth
+     * the reads, and reading some of them proves nothing.
      */
     suspend fun readOffline(agent: AgentDirectoryEntry): Boolean {
         val chats = agent.reportChats()
         if (chats.size > MAX_CHATS_PER_AGENT) return false
-        for (key in chats.filterNot(reports::containsKey)) {
+        for (key in chats) {
             runCatchingCancellable { gate.withPermit { source.liveness(key.first, key.second) } }
-                .onSuccess { reports[key] = it }
+                .onSuccess { reports[key] = it?.run { Report(updatedAt, isOffline(nowSecs())) } }
+                .onFailure { reports -= key }
         }
         return isOffline(agent)
     }
@@ -160,6 +163,12 @@ internal class AgentReads(
         val viewOnly = agent.complete && read.size == chats.size && read.all { it == AgentStanding.ViewOnly }
         return if (viewOnly) AgentSummary.ViewOnly else AgentSummary.Unknown
     }
+
+    /** When an agent reported its state, and whether that meant offline at the time it was read. */
+    private data class Report(
+        val updatedAt: Long,
+        val offline: Boolean,
+    )
 
     companion object {
         const val MAX_PARALLEL_READS = 2
@@ -196,28 +205,28 @@ internal class TimelineAgentReadSource(
     /**
      * The notice is edited where it first stood, so it is searched by its text instead of paged back to. The search
      * also finds longer messages with that word, so without a notice it goes on through at most [AGENT_CHECK_PAGES].
+     * The state is only known once the searches for both words are done, because the other may hold a newer notice.
      */
     override suspend fun liveness(
         agentIdHex: String,
         groupIdHex: String,
     ): AgentLiveness? {
-        var found: AgentLiveness? = null
-        var pages = 0
-        var oldest = AgentLiveness.NOTICE_TEXTS.associateWith<String, TimelineMessageRecordFfi?> { null }
-        while (found == null && oldest.isNotEmpty() && pages++ < AGENT_CHECK_PAGES) {
-            val read =
-                oldest.mapValues { (text, row) ->
-                    val query =
-                        TimelineMessageQueryFfi
-                            .page(groupIdHex, text, row?.timelineAt, row?.messageIdHex, null, null, NOTICE_SEARCH_ROWS)
-                            .copy(sender = agentIdHex)
+        val reports = mutableListOf<AgentLiveness>()
+        val open = AgentLiveness.NOTICE_TEXTS.associateWithTo(HashMap<String, TimelineMessageRecordFfi?>()) { null }
+        repeat(AGENT_CHECK_PAGES) {
+            for ((text, row) in open.toMap()) {
+                val query =
+                    TimelineMessageQueryFfi
+                        .page(groupIdHex, text, row?.timelineAt, row?.messageIdHex, null, null, NOTICE_SEARCH_ROWS)
+                        .copy(sender = agentIdHex)
+                val page =
                     messageSearchNativeGate.read { appState.marmotIo { timelineMessages(accountRef, query) } }
-                }
-            found = AgentLiveness.newest(read.values.flatMap { it.messages })
-            val unfinished = read.filterValues { it.hasMoreBefore && it.messages.isNotEmpty() }
-            oldest = unfinished.mapValues { (_, page) -> page.messages.first() }
+                val report = AgentLiveness.newest(page.messages)?.also(reports::add)
+                val oldest = page.messages.firstOrNull()?.takeIf { report == null && page.hasMoreBefore }
+                if (oldest == null) open -= text else open[text] = oldest
+            }
         }
-        return found
+        return reports.maxByOrNull { it.updatedAt }.takeIf { open.isEmpty() }
     }
 
     /**

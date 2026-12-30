@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsMatcher
@@ -110,6 +111,23 @@ class ShellAgentPageChatContractTest {
         }
     }
 
+    /** The order of Back survives a restart of the process, also for a chat that was open before the page. */
+    @Test
+    fun aRestartKeepsTheOrderOfBack() {
+        val fixture = agentFixture(EXPANDED_WIDTH)
+        shell.withRestartableShell(width, fixture, shell = { AgentShell(fixture, it) }) { _, holder, restart ->
+            shell.openTarget(fixture, holder)
+            val chatRow = openAgentPage(fixture, holder)
+            composeRule.onNode(chatRow).performClick()
+            awaitConversation(holder)
+
+            val restarted = restart()
+            awaitConversation(restarted)
+            shell.awaitCondition { composed(chatRow) }
+            backClosesTheChatAndThenTheAgentsPage(chatRow, restarted)
+        }
+    }
+
     /** The same holds when the agent's page came beside the chat later, as after unfolding the device. */
     @Test
     fun aWindowThatGrowsKeepsTheOrderOfBack() {
@@ -184,9 +202,11 @@ class ShellAgentPageChatContractTest {
             shell.settle()
             composeRule.onNodeWithTag("search-other-chats").performClick()
 
-            val key = globalSearchKey(ConversationTimelineTestIds.GROUP_ID, MESSAGE_ID)
-            shell.awaitCondition { composed(hasTestTag("global.search.result.$key")) }
-            composeRule.onNodeWithTag("global.search.result.$key").assertIsDisplayed()
+            val chats = listOf(ConversationTimelineTestIds.GROUP_ID to MESSAGE_ID, OTHER_CHAT to OTHER_MESSAGE_ID)
+            for (key in chats.map { (chat, message) -> globalSearchKey(chat, message) }) {
+                shell.awaitCondition { composed(hasTestTag("global.search.result.$key")) }
+                composeRule.onNodeWithTag("global.search.result.$key").assertIsDisplayed()
+            }
             assertFalse(composed(chatRow))
         }
     }
@@ -235,6 +255,38 @@ class ShellAgentPageChatContractTest {
         before: (ReturnFixture, MainShellStateHolder) -> Unit = { _, _ -> },
         exercise: (SemanticsMatcher, MainShellStateHolder) -> Unit,
     ) {
+        val fixture = agentFixture(startWidth)
+        shell.withMountedShell(width, fixture, shell = { AgentShell(fixture, it) }) { _, holder ->
+            before(fixture, holder)
+            exercise(openAgentPage(fixture, holder), holder)
+        }
+    }
+
+    /** Opens AI agents, taps the agent there and returns the row of the one chat both are in. */
+    private fun openAgentPage(
+        fixture: ReturnFixture,
+        holder: MainShellStateHolder,
+    ): SemanticsMatcher {
+        composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, SettingsDetail.AiAgents) }
+        shell.awaitCondition { composed(hasTestTag(AGENT_ROW)) }
+        composeRule.onNode(hasTestTag(AGENT_ROW)).performClick()
+        val chatRow = hasTestTag("agent_details.chat.${fixture.target.groupIdHex}")
+        shell.awaitCondition { composed(chatRow) }
+        shell.settle()
+        return chatRow
+    }
+
+    /** The shell with the known agents of [fixture]'s account. */
+    @Composable
+    private fun AgentShell(
+        fixture: ReturnFixture,
+        holder: MainShellStateHolder,
+    ) = CompositionLocalProvider(*peopleRelationshipsFor(fixture.appState)) {
+        MainShell(appState = fixture.appState, stateHolder = holder)
+    }
+
+    /** An account in a window of [startWidth] with both agents in one chat, and one text in that and another chat. */
+    private fun agentFixture(startWidth: Dp): ReturnFixture {
         val page =
             timelineRecord(MESSAGE_ID, 1uL)
                 .copy(groupIdHex = ConversationTimelineTestIds.GROUP_ID, plaintext = CONVERSATION_MESSAGE)
@@ -242,7 +294,8 @@ class ShellAgentPageChatContractTest {
         val fixture =
             ReturnFixture(
                 timelineScripts = scripts,
-                searchableMessages = listOf(page),
+                searchableMessages =
+                    listOf(page, page.copy(messageIdHex = OTHER_MESSAGE_ID, groupIdHex = OTHER_CHAT)),
                 otherTargetMembers = listOf(AGENT, OTHER),
             )
         val state = fixture.appState
@@ -253,26 +306,7 @@ class ShellAgentPageChatContractTest {
             .apply { isAccessible = true }
             .invoke(state, AppPhase.Ready)
         state.knownAgentAccountsStore.rememberAll(ConversationTimelineTestIds.ACCOUNT_REF, setOf(AGENT, OTHER))
-        shell.withMountedShell(
-            width = width,
-            fixture = fixture,
-            shell = { holder ->
-                CompositionLocalProvider(*peopleRelationshipsFor(state)) {
-                    MainShell(appState = state, stateHolder = holder)
-                }
-            },
-        ) { _, holder ->
-            before(fixture, holder)
-            composeRule.runOnIdle {
-                holder.restoreSection(MainSection.Settings, SettingsDetail.AiAgents)
-            }
-            shell.awaitCondition { composed(hasTestTag(AGENT_ROW)) }
-            composeRule.onNode(hasTestTag(AGENT_ROW)).performClick()
-            val chatRow = hasTestTag("agent_details.chat.${fixture.target.groupIdHex}")
-            shell.awaitCondition { composed(chatRow) }
-            shell.settle()
-            exercise(chatRow, holder)
-        }
+        return fixture
     }
 
     /** True while any node satisfies [matcher]. */
@@ -287,6 +321,10 @@ class ShellAgentPageChatContractTest {
         val AGENT = "b1".repeat(32)
         val OTHER = "b2".repeat(32)
         val MESSAGE_ID = "cd".repeat(32)
+        val OTHER_MESSAGE_ID = "ce".repeat(32)
+
+        /** The first chat of the fixture's list. */
+        val OTHER_CHAT = "0a".repeat(16)
         val AGENT_ROW = "ai_agents.agent.$AGENT"
         const val CONVERSATION_MESSAGE = "agent page contract only message"
         const val OPEN_SCRIPTS = 3

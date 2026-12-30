@@ -91,12 +91,15 @@ internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
     ownAccountIds: Set<String>,
 ): TrustedContactIndex {
     val context = currentCoroutineContext()
+    val marked = myAgentsStore.marked(settingOwner(accountRef))
+    // A marked agent without a shared chat has no row that loads its stored name, and without one no copy is noticed.
+    marked.forEach(profiles::ensureProfileMaterialized)
     return buildTrustedContactIndex(
         ownAccountIds = ownAccountIds,
         nicknames = contactPictureStore.records.allNicknames(accountRef),
         activeDmPeers = activeDmPeers,
         followedAccountIds = followedAccountIds,
-        markedAgentIds = myAgentsStore.marked(settingOwner(accountRef)),
+        markedAgentIds = marked,
         profileLookup = { peerHex ->
             context.ensureActive()
             cachedPeerProfile(profiles.cachedUserProfile(peerHex), peerHex)
