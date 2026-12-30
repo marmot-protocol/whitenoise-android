@@ -45,6 +45,30 @@ class ConversationDictationAudioMemoryTest {
         assertEquals(510, second.fill(600))
     }
 
+    /** When the rest of the app fills the heap, a long recording ends visibly instead of ending the app. */
+    @Test
+    fun lowHeapStopsGrowthButKeepsTheGuaranteedPartAndTheAudio() {
+        var freeHeap = Long.MAX_VALUE
+        val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES) { freeHeap }
+        val parked = buffer(memory)
+        val active = buffer(memory)
+        val waiting = buffer(memory)
+        assertEquals(100, parked.fill(100))
+        assertEquals(100, active.fill(100))
+
+        freeHeap = DICTATION_HEAP_RESERVE_BYTES
+        assertEquals(0, active.fill(1))
+        assertEquals(0, parked.fill(1))
+        assertEquals(90, waiting.fill(100))
+        assertEquals(100 * PCM_BYTES_PER_SECOND, active.bufferedBytes)
+        active.finish()
+        assertTrue(active.hasPending)
+
+        // A refusal borrows nothing, so growth continues as soon as there is room again.
+        freeHeap += PCM_BYTES_PER_SECOND
+        assertTrue(waiting.append(second, second.size, hasSpeech = true))
+    }
+
     /** Speech must not stay in memory after its text is accepted, and a full recording must then have room again. */
     @Test
     fun acknowledgedAudioIsWipedAndItsMemoryReturned() {

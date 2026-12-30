@@ -65,7 +65,10 @@ class ConversationDictationAnswerLimitsTest : ConversationDictationControllerHar
         assertEquals((0 until 494).toList(), recording.draftSeconds())
     }
 
-    /** Readiness may come late, or only with the text, while the service already works on the audio. */
+    /**
+     * Readiness may come late, or only with the text, while the service already works on the audio. This holds for a
+     * service that gets its audio at once, which the verified offline one does not.
+     */
     @Test
     fun serviceThatAlreadyReadsTheAudioMayReportReadinessLate() {
         val service = SimulatedService(speed = 1.0, readyDelayMillis = 100_000L, readsBeforeReady = true)
@@ -73,6 +76,22 @@ class ConversationDictationAnswerLimitsTest : ConversationDictationControllerHar
         recording.start()
         recording.record(110)
         assertEquals(1, recording.recognizers)
+        assertEquals(110, recording.recordedSeconds)
+        recording.controller.paste()
+        recording.settle()
+        assertEquals((0 until 110).toList(), recording.draftSeconds())
+    }
+
+    /** The verified offline service gets audio only when it is ready, so a late one is asked again without loss. */
+    @Test
+    fun serviceThatWaitsForReadinessIsAskedAgainWhenItComesLate() {
+        val service = SimulatedService(speed = 1.0, readyDelayMillis = 100_000L)
+        val recording = ConversationDictationSimulatedRecording(this, service)
+        recording.start()
+        recording.record(35)
+        assertEquals(2, recording.recognizers)
+        service.readyDelayMillis = 0L
+        recording.record(75)
         assertEquals(110, recording.recordedSeconds)
         recording.controller.paste()
         recording.settle()

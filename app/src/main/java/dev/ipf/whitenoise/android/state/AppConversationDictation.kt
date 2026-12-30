@@ -348,11 +348,19 @@ internal class AppConversationDictation(
         return false
     }
 
-    /** Sends through the mounted composer: with its staged attachments when it holds any, else as plain text. */
+    /**
+     * Sends through the mounted composer: with its staged attachments when it holds any, else as plain text.
+     * Preparing either takes time, so the reply target is checked again in the frame that publishes the message.
+     */
     private suspend fun sendDictationThroughMountedController(
         controller: ConversationController,
-        request: ConversationDictationSendRequest,
+        admitted: ConversationDictationSendRequest,
     ): Boolean {
+        val replyId = admitted.replyToMessageIdHex
+        val request =
+            admitted.copy(
+                beginDispatch = { !controller.lostReplyTarget(replyId) && admitted.beginDispatch() },
+            )
         controller.stagedAttachmentSender
             ?.takeIf(StagedAttachmentSender::hasStagedAttachments)
             ?.let { staged -> return sendDictationWithStagedAttachments(staged, request) }

@@ -13,6 +13,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSpeechRecognizer
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 
 /** A provider that reads White Noise's audio must never take over the microphone unnoticed. */
 @RunWith(RobolectricTestRunner::class)
@@ -23,6 +25,7 @@ class ConversationDictationOwnMicrophoneTest {
 
     private class Recorder(
         private val starts: Boolean,
+        private var samples: Int = 0,
     ) : ConversationDictationAudioCaptureDevice {
         override val initialized = true
         override var recording = false
@@ -32,13 +35,16 @@ class ConversationDictationOwnMicrophoneTest {
             recording = starts
         }
 
-        /** Never delivers sound: these tests look only at who holds the microphone. */
+        /** Delivers its few samples once. Most tests have none, as they look only at who holds the microphone. */
         override fun read(
             target: ShortArray,
             waitForSamples: Boolean,
         ): Int {
-            Thread.sleep(1L)
-            return 0
+            if (samples == 0) Thread.sleep(1L)
+            return samples.also {
+                target.fill(Short.MAX_VALUE, 0, it)
+                samples = 0
+            }
         }
 
         override fun stop() {
@@ -62,9 +68,10 @@ class ConversationDictationOwnMicrophoneTest {
     private fun session(
         capture: ConversationDictationCallerAudio?,
         providerIsCurrent: () -> Boolean = { true },
+        onPipeFailure: (ConversationDictationCallerAudioFailure) -> Unit = {},
     ) = AndroidConversationDictationPlatformSession(
         recognizer = SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService),
-        callerAudio = capture?.let { checkNotNull(it.openProviderStream({}, contextEdges = null)) },
+        callerAudio = capture?.let { checkNotNull(it.openProviderStream(onPipeFailure, contextEdges = null)) },
         listener =
             object : ConversationDictationRecognitionListener {
                 override fun onReady() = Unit
@@ -148,6 +155,58 @@ class ConversationDictationOwnMicrophoneTest {
             errors.size > before
         }
         return session.needsSetup().also {
+            session.destroy()
+            capture.discard {}
+        }
+    }
+
+    /**
+     * The service stops reading in the middle of a request. A pipe failure reported beside its error would come first,
+     * start another attempt and hide that the user has to act.
+     */
+    @Test
+    fun errorThatCutsOffTheFeedIsTheOnlyFailureAndKeepsTheAudio() {
+        assertEquals(
+            ConversationDictationFailure.ProviderUnavailable to true,
+            failureOfCutFeed(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE),
+        )
+        assertEquals(
+            ConversationDictationFailure.Network to false,
+            failureOfCutFeed(SpeechRecognizer.ERROR_NETWORK),
+        )
+        // A bare server error names no cause, so the audio is sent again as after any broken connection.
+        assertEquals(
+            ConversationDictationFailure.ProviderDisconnected to false,
+            failureOfCutFeed(SpeechRecognizer.ERROR_SERVER),
+        )
+    }
+
+    /** Raises [code] after a live segment was partly fed. Returns the one failure and whether the user must act. */
+    private fun failureOfCutFeed(code: Int): Pair<ConversationDictationFailure, Boolean> {
+        errors.clear()
+        val pipeFailures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
+        val fed = CountDownLatch(1)
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 32, maxBufferedBytes = 64)
+        val capture =
+            ConversationDictationCallerAudio(
+                device = Recorder(starts = true, samples = 4),
+                buffer = buffer,
+                pipeWriter =
+                    ConversationDictationAudioPipeWriter { _, _, _, length ->
+                        fed.countDown()
+                        length
+                    },
+                continuousStreaming = true,
+            )
+        val session = session(capture, onPipeFailure = { pipeFailures += it })
+        session.start()
+        fed.awaitSignal()
+        reportError(code)
+
+        assertEquals(emptyList<ConversationDictationCallerAudioFailure>(), pipeFailures.toList())
+        assertEquals(8, buffer.bufferedBytes)
+        assertTrue(buffer.hasPending)
+        return (errors.single() to session.needsSetup()).also {
             session.destroy()
             capture.discard {}
         }

@@ -3,11 +3,15 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
 
-/** Points the waiting recordings of an ended edit at the chat's draft, unless the person dropped a running one. */
+/**
+ * Points the waiting recordings of an ended edit at the chat's draft, unless the person dropped a running one.
+ * A kept one that still records stops here: once promoted it would be an ordinary recording that a pause can send.
+ */
 internal fun ConversationDictationController.keepFinishedEditRecordings(
     endedByUser: Boolean,
     ended: (ConversationDictationTarget) -> Boolean,
 ) {
+    val newestBefore = followUp.pending
     followUp.queue =
         followUp.queue.map { pending ->
             val recorded = pending.phase == Phase.Sealed || (pending.phase == Phase.Capturing && !endedByUser)
@@ -19,6 +23,10 @@ internal fun ConversationDictationController.keepFinishedEditRecordings(
                 pending
             }
         }
+    val newest = followUp.pending
+    if (newest?.phase == Phase.Capturing && newest != newestBefore) {
+        sealFollowUp(ConversationDictationDeliveryMode.PasteIntoDraft)
+    }
     parkedRecoveries.replaceAll { parked ->
         if (ended(parked.failure.target)) {
             val target = draftOf(parked.failure.target)

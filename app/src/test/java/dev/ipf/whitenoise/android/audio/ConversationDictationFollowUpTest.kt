@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.PasteIntoDraft
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.SendOnFinish
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -139,6 +141,29 @@ class ConversationDictationFollowUpTest {
         assertEquals("bob", controller.state.target?.groupIdHex)
         assertEquals(listOf(2L), fixture.platform.adopted)
         assertTrue(controller.finishRequested)
+    }
+
+    /** Leaving the chat closes its edit. A take still open for it would go on recording and Send after a pause. */
+    @Test
+    fun aRecordingStillOpenWhenItsEditClosesIsSealedForTheDraft() {
+        val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined), sendsAfterSilence = true)
+        val controller = fixture.controller
+        fixture.drafts["bob"] = TextFieldValue("Unsent ", TextRange(7))
+        assertTrue(controller.queueDictation("account", "bob", null, editingMessageId = "edited"))
+
+        controller.endMessageEditDictation("account", "bob", "edited", endedByUser = false)
+
+        assertEquals(listOf(2L), fixture.platform.finished)
+        assertFalse(controller.followUpRecordingFor("account", "bob"))
+        controller.complete(fixture.target)
+        val promoted = requireNotNull(controller.state.target)
+        assertNull(promoted.editingMessageId)
+        assertTrue(controller.finishRequested)
+        assertFalse(controller.foregroundMicrophoneRequired)
+        assertEquals(ConversationDictationDeliveryMode.PasteIntoDraft, controller.requestedDeliveryMode)
+        controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "dictated")
+        assertEquals("Unsent dictated", fixture.drafts["bob"]?.text)
+        assertTrue(fixture.sent.isEmpty())
     }
 
     /** The end of a recorder that was finished by hand changes nothing about the chosen delivery. */
@@ -358,6 +383,7 @@ class ConversationDictationFollowUpTest {
 
     private class Fixture(
         sendScope: CoroutineScope? = null,
+        sendsAfterSilence: Boolean = false,
     ) {
         val platform = FakePlatform()
 
@@ -395,6 +421,8 @@ class ConversationDictationFollowUpTest {
                 targetAvailable = { _, group -> group !in removed },
                 targetReplyAvailable = { _, _, reply -> reply !in lostReplies },
                 targetValidationScope = sendScope,
+                finishAfterSilenceMillis = { 3_000L.takeIf { sendsAfterSilence } },
+                silenceDeliveryMode = { if (sendsAfterSilence) SendOnFinish else PasteIntoDraft },
                 sendTranscriptIfOriginUnchanged = { request ->
                     request.beginDispatch().also { if (it) sent += request.payload }
                 },
@@ -415,6 +443,7 @@ class ConversationDictationFollowUpTest {
         val open = mutableSetOf<Long>()
         val discarded = mutableListOf<Long>()
         val adopted = mutableListOf<Long>()
+        val finished = mutableListOf<Long>()
         val captureClosed = mutableMapOf<Long, () -> Unit>()
         lateinit var discardedCaptureClosed: () -> Unit
 
@@ -444,6 +473,7 @@ class ConversationDictationFollowUpTest {
                     sessionId: Long,
                     onClosed: () -> Unit,
                 ): Boolean {
+                    finished += sessionId
                     onClosed()
                     return sessionId in open
                 }

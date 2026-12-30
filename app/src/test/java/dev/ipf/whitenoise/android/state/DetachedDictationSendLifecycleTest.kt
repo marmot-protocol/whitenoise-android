@@ -123,6 +123,51 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
+    /** The reply can be deleted after the first check, while a photo is still being prepared or a mention looked up. */
+    @Test
+    fun replyDeletedDuringPreparationIsNotSent() {
+        for (withPhoto in listOf(true, false)) {
+            runBlocking {
+                val fixture = fixture()
+                val appState = fixture.appState
+                val controller = fixture.conversationController
+                val change = TimelineRemoveReasonFfi.entries.first()
+                val removal = TimelineMessageChangeFfi.Remove(CONFIRMED_REPLY_MESSAGE_ID, change)
+                appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+                controller.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+                var claims = 0
+                var rejected = 0
+                val request =
+                    dictationRequest(appState, "typed").copy(
+                        replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
+                        reserveDispatch = {
+                            if (!withPhoto) controller.applyTimelineChanges(listOf(removal))
+                            true
+                        },
+                        beginDispatch = {
+                            claims += 1
+                            true
+                        },
+                        onDispatchRejectedBeforeTransport = { rejected += 1 },
+                    )
+                if (withPhoto) {
+                    controller.stagedAttachmentSender =
+                        StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { _, handover, onResult ->
+                            controller.applyTimelineChanges(listOf(removal))
+                            onResult(handover.claim())
+                        }
+                }
+
+                assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+                assertEquals("photo=$withPhoto", 0, claims)
+                assertEquals(1, rejected)
+                assertEquals(0, fixture.calls.send.get())
+                assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            }
+        }
+    }
+
     /** A replied-to message that is only outside the loaded part of the chat is not lost. */
     @Test
     fun mountedReplyToAMessageOutsideTheWindowIsSent() =

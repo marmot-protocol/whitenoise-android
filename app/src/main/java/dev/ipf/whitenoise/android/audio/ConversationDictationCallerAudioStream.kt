@@ -72,9 +72,11 @@ internal class ConversationDictationCallerAudioStream(
     private val fullyFed = AtomicBoolean(false)
     private val writtenBytes = AtomicLong(0L)
 
-    private enum class ProviderTerminal {
+    /** How the provider ended a request, which decides what an unfinished feed still reports. */
+    enum class ProviderTerminal {
         EmptyRecognition,
-        Other,
+        Result,
+        Failure,
     }
 
     /** First provider terminal wins; only the feeder acts on it, so claims cannot race settlement. */
@@ -132,13 +134,13 @@ internal class ConversationDictationCallerAudioStream(
      * writing into a dead request until the pipe stalls. The feeder stops at its next poll; a claimed
      * chunk is normally requeued with its exact bytes and failure identity before the callback runs.
      * An empty result on a capture-silent chunk while finishing retains the claim for the controller's
-     * final-tail check. A fully fed stream is left untouched. Duplicate terminals cannot replace the first.
+     * final-tail check. After a failure only [callback] reports, because the provider's error names the cause.
+     * A fully fed stream is left untouched. Duplicate terminals cannot replace the first.
      */
     fun endFeedAfterProviderTerminal(
-        emptyRecognition: Boolean = false,
+        terminal: ProviderTerminal = ProviderTerminal.Result,
         callback: () -> Unit,
     ) {
-        val terminal = if (emptyRecognition) ProviderTerminal.EmptyRecognition else ProviderTerminal.Other
         if (providerTerminal.compareAndSet(null, terminal)) {
             buffer.wakeFeeders()
             onFeedClosed(callback)
@@ -395,7 +397,7 @@ internal class ConversationDictationCallerAudioStream(
                 settle(requeue = true)
             } else {
                 failureIdentity.set(FailureIdentity(handle.chunkId, "${handle.chunkId}:$totalWritten:0"))
-                settle(requeue = true) { reportFailure(ConversationDictationCallerAudioFailure.PipeFailed) }
+                settle(requeue = true, onSettled = ::reportBrokenFeed)
             }
         } else {
             settle(requeue = true)
@@ -459,10 +461,18 @@ internal class ConversationDictationCallerAudioStream(
         } else if (activeLiveId != NO_CHUNK_ID) {
             failureIdentity.set(FailureIdentity(activeLiveId, "$activeLiveId:live:0"))
         }
-        settle(requeue = true) {
+        settle(requeue = true, onSettled = ::reportBrokenFeed)
+    }
+
+    /** Stays silent after a provider failure: that error follows and would lose its cause behind this one. */
+    private fun reportBrokenFeed() {
+        if (providerTerminal.get() != ProviderTerminal.Failure) {
             reportFailure(ConversationDictationCallerAudioFailure.PipeFailed)
         }
     }
+
+    /** True when the feed broke off after the provider had received part of the audio. */
+    fun feedBrokeOff(): Boolean = failureIdentity.get() != null
 
     /** Feeds an owned chunk until completion, cancellation, or a bounded nonblocking-write stall. */
     private fun writeChunk(owned: ConversationDictationAudioRequest) {
@@ -518,7 +528,7 @@ internal class ConversationDictationCallerAudioStream(
             } else {
                 failureIdentity.set(FailureIdentity(owned.chunk.chunkId, owned.version))
                 // The result cannot cover a partial feed; the bounded pipe-failure retry replays this chunk.
-                settle(requeue = true) { reportFailure(ConversationDictationCallerAudioFailure.PipeFailed) }
+                settle(requeue = true, onSettled = ::reportBrokenFeed)
             }
         }
     }

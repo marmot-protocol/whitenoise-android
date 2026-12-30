@@ -50,7 +50,10 @@ internal fun ConversationDictationController.armStartupTimeout(
     }
 }
 
-/** A provider may report readiness late or never while it already works on the audio it was given. */
+/**
+ * A provider may report readiness late or never while it already works on the audio it was given. The verified offline
+ * provider gets its audio only once it is ready, which it reports before it loads its model, so it never needs this.
+ */
 private val ConversationDictationController.providerHears: Boolean
     get() {
         val bounded = !finishRequested || state.sessionId?.let(recognitionDeadlines::isDraining) == true

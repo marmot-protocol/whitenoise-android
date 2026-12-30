@@ -10,16 +10,25 @@ private const val GUARANTEED_BYTES_PER_RECORDING = 90 * PCM_BYTES_PER_SECOND
 private const val EXTRA_BYTES_PER_RECORDING = MAX_DICTATION_BUFFER_BYTES - GUARANTEED_BYTES_PER_RECORDING
 private const val SHARED_HEAP_DIVISOR = 8L
 
+/** Joining or sealing segments copies them, so room for four must stay free when a recording grows. */
+internal const val DICTATION_HEAP_RESERVE_BYTES =
+    4L * CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS * PCM_BYTES_PER_SECOND
+
+/** What the app can still allocate before Android ends it for lack of memory. Uncollected garbage counts as used. */
+private fun freeHeapBytes(): Long = with(Runtime.getRuntime()) { maxMemory() - (totalMemory() - freeMemory()) }
+
 /**
  * Bounds the PCM of all recordings together. Several can wait for recognition at the same time, and ten minutes
- * for each of them would not fit the app's heap. Audio above a recording's guaranteed part is borrowed here.
+ * for each of them would not fit the app's heap. Audio above a recording's guaranteed part is borrowed here, and only
+ * while the rest of the app leaves enough of the heap free. A refusal ends the recording visibly with its audio kept.
  */
 internal class ConversationDictationAudioMemory(
     private val sharedBytes: Int,
+    private val freeHeap: () -> Long = ::freeHeapBytes,
 ) {
     private var borrowedBytes = 0
 
-    /** Admits growth to [requestedBytes] or changes nothing when the shared part is used up. */
+    /** Admits growth to [requestedBytes] or changes nothing when the shared part or the free heap is used up. */
     @Synchronized
     fun reserve(
         heldBytes: Int,
@@ -27,6 +36,7 @@ internal class ConversationDictationAudioMemory(
     ): Boolean {
         val growth = borrowed(requestedBytes) - borrowed(heldBytes)
         if (borrowedBytes + growth > sharedBytes) return false
+        if (growth > 0 && freeHeap() < growth + DICTATION_HEAP_RESERVE_BYTES) return false
         borrowedBytes += growth
         return true
     }
