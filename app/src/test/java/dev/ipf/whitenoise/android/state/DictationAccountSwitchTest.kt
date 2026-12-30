@@ -8,7 +8,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationAudioChunkBuffer
 import dev.ipf.whitenoise.android.audio.ConversationDictationCallerAudio
 import dev.ipf.whitenoise.android.audio.ConversationDictationCaptureOwner
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
-import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
@@ -17,7 +16,6 @@ import dev.ipf.whitenoise.android.audio.DictationPhraseRecorder
 import dev.ipf.whitenoise.android.audio.DictationRecorderPlatform
 import dev.ipf.whitenoise.android.audio.DictationStreamSession
 import dev.ipf.whitenoise.android.audio.awaitCondition
-import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
 import dev.ipf.whitenoise.android.audio.onShellLanded
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -30,10 +28,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * Another account becomes active while a dictation still needs the speech service. Both accounts are in the same chat
- * and each has its own draft there. Uses the app's real accounts and drafts, and the real recorder, buffer and stream.
+ * and each has its own draft there. Uses the controller that the app builds, with its accounts, drafts and chat
+ * screens, and the real recorder, buffer and stream. Only the microphone and the speech service are replaced.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -50,7 +50,6 @@ internal class DictationAccountSwitchTest {
                 length
             },
         )
-    private val scheduler = ConversationDictationControllerHarness.FakeTimeoutScheduler()
     private var session: DictationStreamSession? = null
     private val app =
         WhiteNoiseAppState(
@@ -60,7 +59,8 @@ internal class DictationAccountSwitchTest {
             accounts = listOf(stateBAccount(SPEAKING, "id-a"), stateBAccount(OTHER, "id-b")),
             activeAccountRef = SPEAKING,
         )
-    private val dictation = dictationOverTheApp()
+    private val dictation = app.conversationDictation.also(::replaceTheSpeechService)
+    private var chat = openChat(SPEAKING)
 
     /** Ends the threads of the recorder and the stream. */
     @After
@@ -80,7 +80,7 @@ internal class DictationAccountSwitchTest {
         switchAccount()
         assertTrue("${dictation.state}", dictation.state is ConversationDictationState.Listening)
         assertNull("the next request did not wait", session)
-        scheduler.advanceBy(WAIT_MILLIS)
+        letTheWaitPass()
         answer("one")
         recorder.say()
         recorder.awaitHeard()
@@ -111,39 +111,46 @@ internal class DictationAccountSwitchTest {
         assertWordsOnlyInTheirOwnAccount()
     }
 
-    /** The controller as the app builds it, over the app's own accounts and drafts. */
-    private fun dictationOverTheApp() =
-        ConversationDictationController(
-            platform = DictationRecorderPlatform(ConversationDictationCaptureOwner { capture }) { session = it },
-            readDraft = app.dictation::conversationDictationDraftSnapshot,
-            writeDraft = app.composerDraftExpansionBridge::writeDraftIfCurrent,
-            targetAvailable = { account, _ -> app.accounts.any { it.label == account && it.signedOut != true } },
-            providerDisclosureAccepted = { true },
-            markProviderDisclosureAccepted = {},
-            elapsedRealtime = scheduler::now,
-            scheduleTimeout = scheduler::schedule,
-        )
+    /** Exchanges only the hardware behind the app's controller, which has no other way in. */
+    private fun replaceTheSpeechService(controller: ConversationDictationController) {
+        val owner = ConversationDictationCaptureOwner { capture }
+        ConversationDictationController::class.java
+            .getDeclaredField("platform")
+            .apply { isAccessible = true }
+            .set(controller, DictationRecorderPlatform(owner) { session = it })
+    }
 
-    /** Opens the chat in the speaking account and starts to dictate behind the text of its draft. */
+    /** Shows the chat on the screen of [account]. */
+    private fun openChat(account: String) =
+        ConversationController(
+            appState = app,
+            initialGroup = stateBGroupRecord().copy(groupIdHex = CHAT),
+            accountRefOverride = account,
+        ).also(app::attachConversationController)
+
+    /** Starts to dictate behind the text of the speaking account's draft, and agrees to the first-use notice. */
     private fun start() {
         app.setDraft(SPEAKING, CHAT, TextFieldValue("Mine"))
         app.setDraft(OTHER, CHAT, TextFieldValue("Theirs"))
         land(SPEAKING)
         dictation.requestStart(SPEAKING, CHAT, TextFieldValue("Mine", TextRange("Mine".length)))
+        dictation.acceptDisclosure()
+        dictation.onDurableServiceReady(checkNotNull(dictation.notificationSessionToken) { "${dictation.state}" })
     }
 
-    /** Activates the other account as the app does. Its composer for the same chat replaces the first one. */
+    /** Activates the other account as the app does. Its screen for the same chat replaces the first one. */
     private fun switchAccount() {
         assertTrue(runBlocking { app.setActiveAccount(OTHER) })
         assertEquals(OTHER, app.activeAccountRef)
-        dictation.noteMountedOriginDetaching(SPEAKING, CHAT, replyToMessageIdHex = null, editingMessageId = null)
+        val left = chat
+        chat = openChat(OTHER)
+        app.detachConversationController(left)
         land(OTHER)
     }
 
     /** The shell shows the chat of [account]. */
     private fun land(account: String) {
-        val chat = ConversationDictationKey.from(account, CHAT)
-        dictation.onShellLanded(DictationLanding(chat))
+        dictation.onShellLanded(DictationLanding(ConversationDictationKey.from(account, CHAT)))
     }
 
     /** One more phrase was on its way when Paste ended the recording. */
@@ -152,10 +159,13 @@ internal class DictationAccountSwitchTest {
         awaitCondition { capture.closed }
     }
 
+    /** Lets the wait before the next request pass. */
+    private fun letTheWaitPass() = shadowOf(Looper.getMainLooper()).idleFor(WAIT_MILLIS, TimeUnit.MILLISECONDS)
+
     /** Answers the current request, and lets the wait before the next one pass. */
     private fun answer(text: String) {
         awaitRequest().listener.onResult(text)
-        scheduler.advanceBy(WAIT_MILLIS)
+        letTheWaitPass()
     }
 
     /** Runs the main thread until the current request has its audio, and takes the request. */
