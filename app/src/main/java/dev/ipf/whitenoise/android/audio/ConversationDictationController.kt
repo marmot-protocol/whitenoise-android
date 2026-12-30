@@ -224,12 +224,10 @@ internal class ConversationDictationController internal constructor(
         )
     internal val foregroundLease =
         ConversationDictationForegroundLease(stopDurableSession, ::conversationDictationDiagnostic)
-    internal val completion =
-        ConversationDictationCompletionOwner(
-            readDraft = { readTargetDraft(it) },
-            writeDraft = { target, revision, value -> writeTargetDraft(target, revision, value) },
-            completionWrite = { target, revision, value -> completeTargetDraft(target, revision, value) },
-        )
+    internal var completion = newCompletionOwner()
+
+    /** The sends that left the session slot so that a recording for another chat could be transcribed. */
+    internal val asideDeliveries = ConversationDictationAsideDeliveries()
 
     /** Recordings set aside for their chats, oldest first. Only a user decision or a lost origin destroys one. */
     internal val parkedRecoveries = mutableStateListOf<ParkedRecovery>()
@@ -315,7 +313,7 @@ internal class ConversationDictationController internal constructor(
     /** Opaque process-and-session identity; delayed notification taps cannot target a later draft. */
     val notificationSessionToken: String?
         get() =
-            foregroundLease.deferredReleaseToken
+            foregroundLease.heldToken
                 ?: state.sessionId?.let { "$notificationInstanceId:${foregroundLease.generation}:$it" }
 
     val deliveryInProgress: Boolean
@@ -336,7 +334,7 @@ internal class ConversationDictationController internal constructor(
     val processingDeliveryMode: ConversationDictationDeliveryMode?
         get() =
             when {
-                followUp.pending != null -> followUp.processingMode
+                controlledFollowUp != null -> followUp.processingMode
                 finishRequested && inActiveRecognitionState ->
                     requestedDeliveryMode ?: ConversationDictationDeliveryMode.PasteIntoDraft
                 else -> null
@@ -378,7 +376,7 @@ internal class ConversationDictationController internal constructor(
 
     val completionActionsEnabled: Boolean
         get() =
-            followUp.acceptsCompletion
+            followUpAcceptsCompletion
                 ?: (!deliveryInProgress && completion.intent.canChooseExplicit && hasPendingCompletion)
 
     private val hasPendingCompletion: Boolean
@@ -934,7 +932,7 @@ internal class ConversationDictationController internal constructor(
         "ReturnCount",
     )
     fun onDurableServiceReady(sessionToken: String) {
-        if (state is ConversationDictationState.Failed &&
+        if (leaseOnlyProtects &&
             foregroundLease.active &&
             notificationSessionToken == sessionToken
         ) {

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
+import dev.ipf.whitenoise.android.audio.dictatedSendHoldsComposer
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import kotlinx.coroutines.delay
 
@@ -33,7 +34,10 @@ internal fun ComposerStopRetryNote() {
     )
 }
 
-/** Rechecks dictation ownership and pending completion before ordinary Send. */
+/**
+ * Rechecks dictation ownership and pending completion before ordinary Send. A dictated message of this chat that goes
+ * on beside the session slot, or that was handed over there without a confirmation, holds Send as well.
+ */
 internal fun ConversationDictationController?.requiresComposerCompletion(
     accountRef: String?,
     groupIdHex: String?,
@@ -41,7 +45,8 @@ internal fun ConversationDictationController?.requiresComposerCompletion(
     if (accountRef == null || groupIdHex == null || this == null) {
         false
     } else {
-        isOwnedBy(accountRef, groupIdHex) && completionControlsRequired
+        (isOwnedBy(accountRef, groupIdHex) && completionControlsRequired) ||
+            dictatedSendHoldsComposer(accountRef, groupIdHex)
     }
 
 /** Offers the action while dictation permits it and checks the same condition again on tap. */
