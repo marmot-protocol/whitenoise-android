@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">Apre l\'elenco delle persone che hai bloccato. Il numero indica quante sono e da quell\'elenco puoi sbloccare qualcuno.</string>
     <string name="explanation_privacy_default_disappearing">Imposta il timer dei messaggi a scomparsa per le nuove chat e i nuovi gruppi creati da questo profilo. Puoi comunque cambiarlo in ogni conversazione.</string>
     <string name="explanation_privacy_diagnostics_link">Apre le opzioni per condividere i dati di utilizzo e i log diagnostici e per gestire i log salvati su questo dispositivo. Il valore mostra l\'impostazione attuale.</string>
-    <string name="explanation_privacy_data_media_type">Apre le scelte di rete per scaricare automaticamente questo tipo di contenuto. Ogni regola di rete applicabile deve consentire un download, e i download manuali funzionano sempre.</string>
+    <string name="explanation_privacy_data_media_type">Scegli le reti per i download automatici. In roaming si applica la relativa opzione. Puoi sempre scaricare manualmente.</string>
     <string name="explanation_privacy_data_reset">Ripristina le regole predefinite di download automatico per ogni tipo di contenuto. È disponibile solo dopo che le hai modificate.</string>
     <string name="explanation_privacy_data_queue_stop">Chiede conferma e poi svuota i download automatici in coda per questo profilo. I download già in corso e quelli manuali continuano.</string>
     <string name="explanation_privacy_data_queue_restart">Riattiva i download automatici in modo che seguano di nuovo le tue regole di rete.</string>

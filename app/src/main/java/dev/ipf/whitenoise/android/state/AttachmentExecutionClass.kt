@@ -12,15 +12,21 @@ internal enum class AttachmentExecutionClass {
 
     /** Ordinary background work that Android may stop whenever the app leaves the foreground. */
     OrdinaryWork,
+
+    /** Android 12+ can expedite without an extra foreground notification. */
+    ExpeditedWork,
 }
 
-/** The one decision that elevates reader-requested transfers; automatic work is never elevated. */
+/** The one decision that elevates reader-requested transfers; a receipt can use quota, never a user-initiated job. */
 internal fun attachmentExecutionClass(
     priority: AttachmentDownloadPriority,
     userVisible: Boolean,
     sdkInt: Int,
+    receipt: Boolean = false,
 ): AttachmentExecutionClass =
     when {
+        priority == AttachmentDownloadPriority.Automatic && receipt && sdkInt >= Build.VERSION_CODES.S ->
+            AttachmentExecutionClass.ExpeditedWork
         priority != AttachmentDownloadPriority.Interactive -> AttachmentExecutionClass.OrdinaryWork
         userVisible && sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> AttachmentExecutionClass.UserInitiatedJob
         else -> AttachmentExecutionClass.ForegroundWork

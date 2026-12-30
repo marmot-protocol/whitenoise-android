@@ -126,9 +126,7 @@ internal fun MainShell(
             chatsController,
         )
     val retainedAccountAvatars = rememberRetainedAccountAvatarPixels(appState)
-    var quickAccountSwitchTransition by remember {
-        mutableStateOf<QuickAccountSwitchTransition?>(null)
-    }
+    var quickAccountSwitchTransition by remember { mutableStateOf<QuickAccountSwitchTransition?>(null) }
     var nextQuickAccountSwitchRequestId by remember { mutableLongStateOf(0L) }
 
     /** Invalidates an in-flight quick switch and restores the account the user chose most recently. */
@@ -196,6 +194,7 @@ internal fun MainShell(
             }
         }
     }
+    MobileDownloadNoticeEffect(appState)
     shellStateHolder.RestoreChatOnLaunch(chatsController, appState.activeAccountRef)
     // The route is read from the single route owner and changed only through `shellNav` events.
     val sectionName = shellStateHolder.sectionState.sectionName

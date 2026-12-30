@@ -348,7 +348,7 @@ internal class AppHostSettings(
         val stored = key?.let { preferences.getString(it, null) }
         return if (key != null && stored != null) {
             mediaAutoDownloadMatrixCache[key]?.takeIf { it.first == stored }?.second ?: run {
-                // An untouched pre-#2699 default becomes the metered-safe one exactly once.
+                // A background receipt can be the first reader after the upgrade.
                 val initial = MediaAutoDownloadMatrix.fromPreference(stored)
                 val parsed = migratedMediaAutoDownloadMatrix(preferences, key, initial)
                 val cacheKey = if (parsed == initial) stored else parsed.toPreference()
@@ -366,8 +366,8 @@ internal class AppHostSettings(
 
     /**
      * One-time migration from the legacy [MEDIA_AUTO_DOWNLOAD_KEY] 3-state
-     * policy: Always -> all cells ON, Never -> all cells OFF, WifiOnly/absent
-     * -> [MediaAutoDownloadMatrix.DEFAULT]. The legacy key is dropped once read.
+     * policy: Always -> all cells ON, Never -> all cells OFF, WifiOnly
+     * -> unmetered routes only. New accounts start with [MediaAutoDownloadMatrix.DEFAULT].
      */
     private fun migratedDefaultMatrix(): MediaAutoDownloadMatrix {
         val legacy = preferences.getString(MEDIA_AUTO_DOWNLOAD_KEY, null)
@@ -375,7 +375,8 @@ internal class AppHostSettings(
         return when (legacy) {
             "always" -> allCellsMatrix(on = true)
             "never" -> allCellsMatrix(on = false)
-            else -> MediaAutoDownloadMatrix.DEFAULT
+            null -> MediaAutoDownloadMatrix.DEFAULT
+            else -> MediaAutoDownloadMatrix.DEFAULT.independentRows()
         }
     }
 
@@ -387,6 +388,13 @@ internal class AppHostSettings(
             }
         }
         return matrix
+    }
+
+    /** Check the account again after composition so a switch cannot consume another account’s notice. */
+    internal fun consumeMobileDownloadNotice(accountRef: String): Boolean {
+        if (accountRef != host.activeAccountRef) return false
+        val key = mediaAutoDownloadPrefKeyOrNull(accountRef)
+        return key != null && preferences.consumeMobileDownloadNotice(key)
     }
 
     // Null when the account hex can't be resolved, so the load and write paths

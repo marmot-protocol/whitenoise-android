@@ -658,7 +658,7 @@ private class NestedInviteRuntimeFixture(
                 }
                 "groupConversationSnapshot" -> snapshot(name, args)
                 "inviteMembersDetailed" -> invite(name, args)
-                else -> reject("Unexpected native method $name")
+                else -> emptyInviteRosterReply(name, args, selfRef, ::reject)
             }
         } as MarmotInterface
 

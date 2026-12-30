@@ -25,5 +25,5 @@
     <string name="explanation_diagnostics_usage">Condivide l’uso delle funzioni e le prestazioni dell’app per tutti i profili su questo dispositivo, con un ID di sessione temporaneo e un ID di installazione reimpostabile. Non include mai ID di account o gruppi.</string>
     <string name="explanation_diagnostics_logs">Condivide con White Noise registri tecnici ripuliti sui gruppi di tutti i profili su questo dispositivo, separatamente dalla condivisione dell’uso. Disattivandolo si fermano nuove registrazioni e caricamenti.</string>
     <string name="explanation_gestures_pull_unread">Trascinando verso il basso l’elenco delle chat si mostrano solo quelle non lette. Mostra tutte ripristina l’elenco completo.</string>
-    <string name="explanation_data_usage_download_switch">Consente i download automatici su questo tipo di rete. Ogni regola di rete corrispondente deve consentirli e i download manuali funzionano sempre.</string>
+    <string name="explanation_data_usage_download_switch">Scegli le reti per i download automatici. In roaming si applica la relativa opzione. Puoi sempre scaricare manualmente.</string>
 </resources>

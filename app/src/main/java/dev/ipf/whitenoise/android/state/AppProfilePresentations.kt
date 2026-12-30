@@ -184,12 +184,12 @@ internal class AppProfilePresentations(
     internal val mentionProfileRequests =
         MentionProfileRequests(defer = { profileScope.launch(Dispatchers.Main) { it() } }, fetch = ::requestProfile)
 
-    private val profileRefreshFanoutGate = Semaphore(PROFILE_REFRESH_FANOUT)
+    internal val profileRefreshFanoutGate = Semaphore(PROFILE_REFRESH_FANOUT)
 
     // Bounds lazy local reads so a bind over hundreds of groups cannot park hundreds of FFI calls at once.
     internal val profileMaterializationGate = Semaphore(PROFILE_MATERIALIZATION_FANOUT)
 
-    private val profileRefreshGate = ProfileRefreshPolicy.createGate(::isCurrentRefresh)
+    internal val profileRefreshGate = ProfileRefreshPolicy.createGate(::isCurrentRefresh)
 
     suspend fun loadUserProfile(accountIdHex: String): UserProfileMetadataFfi? {
         val hostAttempt = beginHostPerformance(HostPerformanceOperationFfi.PROFILE_READ)
@@ -249,19 +249,7 @@ internal class AppProfilePresentations(
     }
 
     /** Starts a latest-wins profile refresh for one account presentation. */
-    fun requestProfile(accountIdHex: String) {
-        val id = accountIdHex.trim().takeIf { it.isNotEmpty() } ?: return
-        // Always materialize the local SQLite record independently of relay freshness.
-        // This only schedules off-main binding work; render/timeline callers stay non-blocking.
-        ensureProfileMaterialized(id, includeMissingIdentity = true)
-        // Captured before the job is queued: an account switch or sign-out before it starts makes it stale, and its
-        // lookup must not reach the next account's relays.
-        val owner = refreshOwner(profileCacheLifetime.capture())
-        if (!profileRefreshGate.tryStart(id, System.currentTimeMillis(), owner)) return
-        profileScope.launch {
-            profileRefreshFanoutGate.withPermit { refreshProfile(id, owner) }
-        }
-    }
+    fun requestProfile(accountIdHex: String) = enqueueProfile(accountIdHex)
 
     /**
      * Materializes the local presentation (display name and avatar URL) for each id before a caller
@@ -304,6 +292,7 @@ internal class AppProfilePresentations(
     suspend fun refreshProfile(
         accountIdHex: String,
         owner: ProfileRefreshOwner = refreshOwner(profileCacheLifetime.capture()),
+        refreshed: UserProfileMetadataFfi? = null,
     ) {
         var asked = isCurrentRefresh(owner)
         var hydrated = false
@@ -313,7 +302,9 @@ internal class AppProfilePresentations(
                 if (!asked) return
                 val result =
                     runCatching {
-                        if (profileReader != null) {
+                        if (refreshed != null) {
+                            refreshed
+                        } else if (profileReader != null) {
                             profileRefreshRequest?.invoke(accountIdHex)
                             profileReader.invoke(accountIdHex)
                         } else {
@@ -338,25 +329,7 @@ internal class AppProfilePresentations(
                     asked = asked,
                 )
             }
-        if (!isCurrentRefresh(owner)) return
-        val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
-        val canonicalNpub = readRefreshedIdentityPresentation(accountIdHex, owner.epoch, rawDisplayName, profile)
-        val hasProfileData = profile != null || rawDisplayName != null
-        if (hasProfileData || canonicalNpub != null) {
-            withContext(Dispatchers.Main.immediate) {
-                if (isCurrentRefresh(owner)) {
-                    publishNpubPresentation(accountIdHex, canonicalNpub)
-                    if (hasProfileData) {
-                        val current = cachedPresentation(accountIdHex) ?: ProfilePresentation.Empty
-                        applyProfilePresentation(
-                            accountIdHex = accountIdHex,
-                            profile = profile,
-                            presentation = refreshedProfilePresentation(current, profile, rawDisplayName),
-                        )
-                    }
-                }
-            }
-        }
+        publishRefresh(accountIdHex, owner, profile)
     }
 
     /** A missing relay result leaves the shared local materialization in charge of the name. */
@@ -375,6 +348,33 @@ internal class AppProfilePresentations(
                 runCatchingCancellable {
                     marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(accountIdHex) }
                 }.getOrNull()
+        }
+    }
+
+    /** Publish a confirmed batch hit immediately while additional read routes are being checked. */
+    internal suspend fun publishRefresh(
+        accountIdHex: String,
+        owner: ProfileRefreshOwner,
+        profile: UserProfileMetadataFfi?,
+    ) {
+        if (!isCurrentRefresh(owner)) return
+        val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
+        val canonicalNpub = readRefreshedIdentityPresentation(accountIdHex, owner.epoch, rawDisplayName, profile)
+        val hasProfileData = profile != null || rawDisplayName != null
+        if (hasProfileData || canonicalNpub != null) {
+            withContext(Dispatchers.Main.immediate) {
+                if (isCurrentRefresh(owner)) {
+                    publishNpubPresentation(accountIdHex, canonicalNpub)
+                    if (hasProfileData) {
+                        val current = cachedPresentation(accountIdHex) ?: ProfilePresentation.Empty
+                        applyProfilePresentation(
+                            accountIdHex = accountIdHex,
+                            profile = profile,
+                            presentation = refreshedProfilePresentation(current, profile, rawDisplayName),
+                        )
+                    }
+                }
+            }
         }
     }
 

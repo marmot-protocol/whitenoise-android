@@ -129,20 +129,30 @@ class NativeAttachmentFeedTest {
     fun `a pause that ends within the grace continues to ready`() =
         runBlocking {
             val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
-            launch {
-                delay(30)
-                feed.deliver(AttachmentTransferStateFfi.DOWNLOADING)
-                feed.deliver(AttachmentTransferStateFfi.READY)
-            }
             val states = mutableListOf<AttachmentTransferStateFfi>()
             withTimeout(WAIT_MILLIS) {
                 awaitNativeAttachment(
                     open = { feed },
-                    onState = { states += it },
-                    pausedGraceMillis = PAUSE_GRACE_MILLIS,
+                    onState = { state ->
+                        states += state
+                        // Resume only once the pause is observed, without racing a timer against Dispatchers.IO.
+                        if (state == AttachmentTransferStateFfi.PAUSED) {
+                            feed.deliver(AttachmentTransferStateFfi.DOWNLOADING)
+                            feed.deliver(AttachmentTransferStateFfi.READY)
+                        }
+                    },
+                    pausedGraceMillis = NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS,
                 ) { AttachmentTransferStateFfi.PAUSED }
             }
-            assertEquals(AttachmentTransferStateFfi.READY, states.last())
+            assertEquals(
+                listOf(
+                    AttachmentTransferStateFfi.NOT_REQUESTED,
+                    AttachmentTransferStateFfi.PAUSED,
+                    AttachmentTransferStateFfi.DOWNLOADING,
+                    AttachmentTransferStateFfi.READY,
+                ),
+                states,
+            )
             assertTrue(feed.closed.get())
         }
 
