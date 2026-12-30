@@ -81,9 +81,12 @@ internal fun ConversationDictationController.holdsOnlyCopy(
     transcript: String,
 ): Boolean = transcript.isNotBlank() && !completion.draftRecovery.hasSavedTranscript(sessionId, target, transcript)
 
-/** Discard on the card means the recording that the card offers, never one that waits its turn behind it. */
+/**
+ * Discard on the card means the recording that the card offers, never one that waits its turn behind it. The card stays
+ * while Retry recognizes that recording again, so the recording can also be running.
+ */
 internal fun ConversationDictationController.discardOfferedRecording() {
-    if (recoveryHandedToComposer) dismissFailure()
+    if (recoveryHandedToComposer) discardFailedRecording(state)
 }
 
 /** Whether [target] is the dictation whose chat is gone. A recording that waits in another chat is not affected. */

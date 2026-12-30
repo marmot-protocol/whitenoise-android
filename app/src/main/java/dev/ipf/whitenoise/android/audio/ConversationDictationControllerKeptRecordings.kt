@@ -96,13 +96,13 @@ internal fun ConversationDictationController.discardComposerAudio(access: Conver
 }
 
 /**
- * Discards the recording of [failed], which is the current one or set aside. Its recognized words stand in the draft
- * or the edit by then, but the edit of a deleted message can save nothing, so the chat's draft takes those first.
- * While a draft refuses words that exist nowhere else, the recording stays.
+ * Discards the recording of [failed], which is the current one, set aside, or running again after Retry. Its words
+ * stand in the draft or the edit by then, but the edit of a deleted message can save nothing, so the chat's draft
+ * takes those first. While a draft refuses words that exist nowhere else, the recording stays.
  */
-internal fun ConversationDictationController.discardFailedRecording(failed: ConversationDictationState.Failed) {
+internal fun ConversationDictationController.discardFailedRecording(failed: ConversationDictationState) {
     val discarded = failed.sessionId
-    leaveDeletedEdit(failed.target)
+    failed.target?.let(::leaveDeletedEdit)
     val parked = parkedRecoveries.firstOrNull { it.failure.sessionId == discarded }
     val current = (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == discarded }
     val refused = (parked?.failure ?: current)?.let { refusesWords(it, parked?.draft ?: completion.draftRecovery) }
