@@ -44,11 +44,12 @@ internal class HtmlReaderBytes private constructor(
     }
 }
 
-/** Where one embedded picture's base64 text sits in the file. [size] is its length once decoded. */
+/** Where one embedded picture's base64 text sits in the file. [size] is its length once decoded, unless [damaged]. */
 internal class LiftedPicture(
     val start: Int,
     val length: Int,
     val size: Long,
+    val damaged: Boolean = false,
 )
 
 /** The file's text with every embedded picture replaced by the address `[origin]/<index in pictures>`. */
@@ -65,9 +66,10 @@ internal fun HtmlReaderBytes.liftPictures(
 ): LiftedHtml = HtmlPictureLifter(origin, cancellationCheck).also(::copyTo).finish()
 
 /**
- * Moves the payload of each `data:image/...;base64,` address out of the text while the file streams past. Only the
- * payload's place in the file is kept. `+`, `/` and `=` may be escaped as [base64Escapes] lists. UTF-16 text is never
- * searched, so such a file keeps the text limit in total.
+ * Moves the payload of each `data:image/...;base64,` address out of the text while the file streams past, wherever
+ * [HtmlAddressScanner] finds that an address may stand. Only the payload's place in the file is kept. It lasts until
+ * the end of its attribute value or `url()`, and is damaged when anything but base64 stands in it. `+`, `/` and `=`
+ * may be escaped as [base64Escapes] lists. UTF-16 text is never searched, so such a file keeps the text limit in total.
  */
 private class HtmlPictureLifter(
     private val origin: String,
@@ -83,13 +85,14 @@ private class HtmlPictureLifter(
     private var utf16 = false
     private var firstByte = 0
 
-    // The address being matched: how much of the scheme, where it began in the text, and the quote before it.
+    // The address being matched: how much of the scheme, and where it began in the text.
+    private val scanner = HtmlAddressScanner()
     private var matched = 0
     private var addressStart = 0
-    private var quote = 0
 
     private var payloadStart = 0
     private var payloadDigits = 0L
+    private var damaged = false
     private var escape = ""
 
     /** Accepts one byte. */
@@ -122,9 +125,11 @@ private class HtmlPictureLifter(
         if (position == 1) utf16 = firstByte + byte == UTF16_BOM_SUM && firstByte >= UTF16_BOM_LOW
         if (state == State.PAYLOAD && !takesPayload(byte)) closePayload()
         if (state != State.PAYLOAD) {
+            val opens = scanner.opens && !utf16
+            scanner.accept(byte)
             append(byte)
             if (state == State.HEADER) readHeader(byte)
-            if (state == State.TEXT && !utf16) matchScheme(byte)
+            if (state == State.TEXT) matchScheme(byte, opens)
         }
         position++
     }
@@ -138,17 +143,15 @@ private class HtmlPictureLifter(
         }
     }
 
-    /** Looks for the start of an address after [byte] was added to the text. */
-    private fun matchScheme(byte: Int) {
-        if (lower(byte) != SCHEME[matched].code) matched = 0
-        if (lower(byte) != SCHEME[matched].code) return
+    /** Looks for the start of an address after [byte] was added to the text. It may only be where the place [opens]. */
+    private fun matchScheme(
+        byte: Int,
+        opens: Boolean,
+    ) {
+        if (lowerAscii(byte) != SCHEME[matched].code) matched = 0
+        if (lowerAscii(byte) != SCHEME[matched].code || (matched == 0 && !opens)) return
         if (matched == 0) addressStart = textSize - 1
         if (++matched == SCHEME.length) {
-            quote = text
-                .asList()
-                .subList(0, addressStart)
-                .lastOrNull { !isSpace(it.toInt()) }
-                ?.toInt() ?: 0
             matched = 0
             state = State.HEADER
         }
@@ -159,14 +162,26 @@ private class HtmlPictureLifter(
         state = State.PAYLOAD
         payloadStart = position + 1
         payloadDigits = 0
+        damaged = false
     }
 
-    /** Only a quoted address may contain spaces and line breaks, which a browser removes again. */
+    /**
+     * Measures [byte] unless the address ends before it. Anything unexpected in between damages the picture, but does
+     * not end it, because a browser does not go on with the page there either.
+     */
     private fun takesPayload(byte: Int): Boolean {
-        if (escape.isNotEmpty() || byte == '&'.code || byte == '%'.code) return takesEscape(byte)
-        val digit = isBase64(byte)
-        if (digit) payloadDigits++
-        return digit || byte == '='.code || (isSpace(byte) && (quote == '"'.code || quote == '\''.code))
+        val escaped = escape.isNotEmpty() || byte == '&'.code || byte == '%'.code
+        return when {
+            scanner.ends(byte) -> false
+            escaped && takesEscape(byte) -> true
+            escaped && scanner.quotedByEntity -> false
+            else -> {
+                escape = ""
+                if (isBase64(byte)) payloadDigits++
+                damaged = damaged || escaped || !(isBase64(byte) || byte == '='.code || isHtmlSpace(byte))
+                true
+            }
+        }
     }
 
     /** Follows an escaped character, which belongs to the payload only once it is complete. */
@@ -184,7 +199,7 @@ private class HtmlPictureLifter(
         // An escape that was not completed is text after the picture.
         val name = "$origin/${pictures.size}$escape"
         val length = position - escape.length - payloadStart
-        pictures += LiftedPicture(payloadStart, length, payloadDigits * BYTES_PER_GROUP / GROUP)
+        pictures += LiftedPicture(payloadStart, length, payloadDigits * BYTES_PER_GROUP / GROUP, damaged)
         escape = ""
         textSize = addressStart
         name.forEach { append(it.code) }
@@ -216,17 +231,11 @@ private class HtmlPictureLifter(
 /** Ends the reading of a file or text past its [limit]. */
 private fun tooLarge(limit: Int): Nothing = throw AttachmentTooLargeToPresentException(limit.toLong(), null)
 
-/** The lower-case form of an ASCII letter, or [byte] itself. */
-private fun lower(byte: Int) = if (byte in 'A'.code..'Z'.code) byte + ('a' - 'A') else byte
-
 /** True for an ASCII letter or digit. */
-private fun isLetterOrDigit(byte: Int) = lower(byte) in 'a'.code..'z'.code || byte in '0'.code..'9'.code
+private fun isLetterOrDigit(byte: Int) = lowerAscii(byte) in 'a'.code..'z'.code || byte in '0'.code..'9'.code
 
 /** True for a byte that may appear between the scheme and the data of a picture address. */
 private fun isHeader(byte: Int) = isLetterOrDigit(byte) || (byte > 0 && byte.toChar() in ";=.+-_/&#%")
-
-/** True for the spaces and line breaks a browser removes from an address. */
-private fun isSpace(byte: Int) = byte == ' '.code || byte == '\t'.code || byte == '\n'.code || byte == '\r'.code
 
 /** True when the address header from [start] to [end] names an image type and ends by declaring base64 data. */
 private fun ByteArray.declaresBase64(
@@ -241,7 +250,7 @@ private fun ByteArray.declaresBase64(
 private fun ByteArray.holds(
     word: String,
     index: Int,
-) = index + word.length <= size && word.indices.all { lower(this[index + it].toInt()) == word[it].code }
+) = index + word.length <= size && word.indices.all { lowerAscii(this[index + it].toInt()) == word[it].code }
 
 private const val BASE64 = ";base64,"
 

@@ -12,12 +12,15 @@ The content policy allows pictures only from one random origin made for this ope
 addresses. The sanitizer's tag allowlist is the only barrier against `<link rel=preconnect>` and
 `<link rel=dns-prefetch>`: WebView follows them past the content policy, blocked network loads and
 request interception. Sender markup never yields `link`, `meta` or `base`; the only `meta` tags are
-the reader's own. Base64 picture data is lifted out of the whole file before the sanitizer runs, and
-only the isolated decoder's pixels, re-encoded by the app, become a picture response. A
-percent-encoded `data:` address in CSS can stay in the page as plain style text. The WebView never
-decodes it, because the content policy has no `data:` in `img-src`. Picture responses carry only the
-reader's own fixed headers, never one from a download. No request occurs before the user taps Download
-pictures, and then only to the named websites and their subdomains.
+the reader's own.
+Before the sanitizer runs, base64 picture data is lifted out wherever a picture address can stand:
+at the start of an attribute value (other than `alt`, `title` and `aria-*`, which hold words) or in
+a CSS `url()`. Only the isolated decoder's pixels, re-encoded by the app, become a picture response.
+An address written anywhere else is ordinary text and goes through the sanitizer. In CSS, a `data:`
+address that is percent-encoded or in a plain string (as in `image-set()`) can stay in the page as
+style text. The WebView never decodes it, because the content policy has no `data:` in `img-src`. Picture
+responses carry only the reader's own fixed headers, never one from a download. No request occurs
+before the user taps Download pictures, and then only to the named websites and their subdomains.
 
 ## Owning primitive or boundary
 

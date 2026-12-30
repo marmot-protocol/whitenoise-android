@@ -137,9 +137,10 @@ internal class HtmlPictureDecoder(
     }
 }
 
-/** The encoded bytes of a lifted picture, or null when they are too large or cannot be read as base64. */
+/** The encoded bytes of a lifted picture, or null when they are damaged or too large. */
 internal fun HtmlReaderBytes.payload(picture: LiftedPicture): ByteArray? {
-    if (picture.size > HTML_PICTURE_MAX_BYTES || picture.length > MAX_PAYLOAD_TEXT) return null
+    val fits = picture.size <= HTML_PICTURE_MAX_BYTES && picture.length <= MAX_PAYLOAD_TEXT
+    if (picture.damaged || !fits) return null
     return try {
         Base64.getMimeDecoder().decode(range(picture.start, picture.length).also(::unescapeBase64))
     } catch (_: IllegalArgumentException) {

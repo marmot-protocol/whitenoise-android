@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -92,9 +93,89 @@ class HtmlPictureLifterTest {
             }
             assertRead("<img src=' \n", "data:image/png;base64, $spaced ", "'>")
         }
-        // An escape that means something else is text after the picture.
-        val other = lift("<img src='data:image/png;base64,AAAA&#x26;'>")
-        assertEquals("<img src='$ORIGIN/0&#x26;'>", other.text.decodeToString())
+    }
+
+    /** A picture ends where a browser ends its address, however damaged it is, and nothing after that is lost. */
+    @Test fun damagedPicturesLastUntilTheirAddressEnds() {
+        val rest = "A".repeat(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1)
+        for (damage in listOf("!", "&#x26;", "&!", "%zz", "#", ">", "<", ")")) {
+            for (quote in listOf("\"", "'")) {
+                val lifted = lift("<img alt=x src=${quote}data:image/png;base64,AA${damage}AA$rest$quote><p>Hi</p>")
+                assertEquals(damage, "<img alt=x src=$quote$ORIGIN/0$quote><p>Hi</p>", lifted.text.decodeToString())
+                assertTrue(damage, lifted.pictures.single().damaged)
+            }
+        }
+        val unquoted = lift("<img src=data:image/png;base64,AA!AA$rest alt=x><p>Hi</p>")
+        assertEquals("<img src=$ORIGIN/0 alt=x><p>Hi</p>", unquoted.text.decodeToString())
+        val bytes = memory("<img src='data:image/png;base64,$base64!'>".toByteArray())
+        assertEquals("never half a picture", null, bytes.payload(bytes.liftPictures(ORIGIN).pictures.single()))
+        assertFalse(lift("<img src='data:image/png;base64,$base64'>").pictures.single().damaged)
+    }
+
+    /** What somebody wrote about picture addresses is not a picture. */
+    @Test fun wordsAboutAddressesStayInTheText() {
+        val address = "data:image/png;base64, then append the encoded bytes"
+        for (html in listOf(
+            "<p>Use \"$address\" to embed.</p>",
+            "<p>Write src=\"$address\" or url($address) here, a < b.</p>",
+            "<pre>&lt;img src=\"$address\"&gt;</pre>",
+            "<!-- Use \"$address\" --><p>x</p>",
+            "<!doctype html \"$address\"><?php \"$address\" ?></ \"$address\">",
+            "<img alt=\"$address\" title='$address' aria-label = \"$address\">",
+            "<a href='https://a.example' data-note=\"Use $address\">x</a>",
+            "<textarea><img src=\"$address\"></textarea><title>url($address)</title>",
+            "<script>const a = \"<img src='$address'>\"</script >$address",
+            "<style>p::before{content:\"$address\"}</style><p>url('$address')</p>",
+        )) {
+            val lifted = lift("$html<img src='data:image/png;base64,$base64'>")
+            assertEquals("$html<img src='$ORIGIN/0'>", lifted.text.decodeToString())
+            assertEquals(payload.size.toLong(), lifted.pictures.single().size)
+        }
+    }
+
+    /** Pictures are found however their tag is written, and with whatever stands before it. */
+    @Test fun picturesAreFoundWhereverAnAddressMayStand() {
+        val address = "data:image/png;base64,AAAA"
+        for (before in listOf(
+            "<IMG alt=\"a > b\" SRC = '",
+            "<img alt=it's src=",
+            "<img alt='\"' title=\"'>\"src=\"",
+            "<img alt src=",
+            "<br/><img/src=\"\n ",
+            "<p>1 < 2 <3 <</p><img src='",
+            "<!-- it's <a href=\"x --><img src='",
+            "<!--><img src='",
+            "<!-- a -- b > <img src='",
+            "<!doctype html><?xml ?></ x><img src='",
+            "<script>'<img src=\"'</script\n><img src='",
+            "<style>/* < </styles> \"*/</STYLE><img src='",
+            "<p style='background: URL( ",
+            "<p style='color:red;background:url(\"",
+            "<p style=\"background:url(&quot;",
+            "<p style=background:url(&#39;",
+            "<style>p{background:uurl('",
+            "<svg><image xlink:href='",
+        )) {
+            // A quoted address in CSS lasts until its quote.
+            val end = if ('(' in before) before.takeLast(1).filter { it in "'\"" } + ")" else ""
+            val lifted = lift("$before$address$end")
+            assertEquals("$before$ORIGIN/0$end", lifted.text.decodeToString())
+            assertFalse(before, lifted.pictures.single().damaged)
+        }
+    }
+
+    /** Taking a picture out leaves the styles, tags and comments around it whole. */
+    @Test fun markupAroundPicturesIsKept() {
+        val address = "data:image/png;base64,AAAA"
+        for (html in listOf(
+            "<style>p{background:url($address) red}b{background:url( '$address' )}</style><p>x</p>",
+            "<p style=\"background:url(&quot;$address&quot;);color:red\">x</p>",
+            "<p style=\"background:url('$address');color:red\">x</p>",
+            "<style>p{background:url($address</style><p>x</p>",
+            "<!--<img src='$address--><p>it's</p>",
+        )) {
+            assertEquals(html.replace(address, "$ORIGIN/0"), lift(html).text.decodeToString().replace("/1", "/0"))
+        }
     }
 
     /** The file arrives in chunks that end anywhere. */

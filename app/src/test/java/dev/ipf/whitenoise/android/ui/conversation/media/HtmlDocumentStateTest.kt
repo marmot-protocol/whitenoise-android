@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.jsoup.Jsoup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -86,8 +87,8 @@ class HtmlDocumentStateTest {
         }
 
     /**
-     * Base64 picture data leaves the page wherever it was written, and only this app's own encoding is delivered.
-     * Data written in another way stays as text that the page's policy never lets a browser decode.
+     * Base64 picture data leaves the page wherever an address can stand, and only this app's own encoding is delivered.
+     * Data written in another way or place stays as text that the page's policy never lets a browser decode.
      */
     @Test fun base64PictureDataNeverReachesThePage() =
         runTest {
@@ -95,7 +96,7 @@ class HtmlDocumentStateTest {
             val payload = embedded.substringAfter("base64,")
             state.open(
                 "<style>p{background:url($embedded)}</style><p style='background:url($embedded)'>x</p>" +
-                    "<svg><image href='$embedded'/></svg><!--$embedded--><img src='$embedded'>",
+                    "<svg><image href='$embedded'/></svg><!--<img src='$embedded'>--><img src='$embedded'>",
             )
             val page = checkNotNull(state.page)
             assertFalse(payload in page.html)
@@ -110,6 +111,32 @@ class HtmlDocumentStateTest {
             assertTrue(HtmlOmission.Pictures in page.omissions)
             assertFalse("Source shows a note in place of the data", payload in checkNotNull(state.source))
             assertTrue("[picture ${picture.size}]" in checkNotNull(state.source))
+        }
+
+    /** A sentence about picture addresses reads the same in both views, next to a picture that is one. */
+    @Test fun wordsAboutPictureAddressesStayReadable() =
+        runTest {
+            val words = "Use \"data:image/png;base64, then append the encoded bytes\" to embed."
+            val state = state()
+            state.open("<p>$words</p><img src='$embedded' alt='$words'>")
+            val page = checkNotNull(state.page)
+            assertEquals(1, page.pictures.size)
+            val shown = Jsoup.parse(page.html)
+            assertEquals(words, shown.selectFirst("p")?.text())
+            assertEquals(words, shown.selectFirst("img")?.attr("alt"))
+            assertEquals("<p>$words</p><img src='[picture ${picture.size}]' alt='$words'>", state.source)
+        }
+
+    /** A wrong character near the start does not turn the rest of a large picture into text. */
+    @Test fun aLargePictureWithAWrongCharacterBecomesABox() =
+        runTest {
+            val state = state()
+            val rest = "A".repeat(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1)
+            state.open("<h1>Notes</h1><img alt=damaged src=\"data:image/png;base64,AA!$rest\"><img src='$embedded'>")
+            assertNull(state.error)
+            assertEquals(1, state.shown())
+            val html = checkNotNull(state.page).html
+            assertTrue("<bdi>damaged</bdi>" in html && "Notes" in html)
         }
 
     /** Damaged and unsupported pictures cost only themselves. */
