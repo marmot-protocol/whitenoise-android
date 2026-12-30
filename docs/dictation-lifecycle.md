@@ -313,9 +313,11 @@ loses the microphone, that recording finishes at once: the controls stop showing
 recording, and another chat can start a recording. When the stopped recording gets its
 turn, its audio is recognized without a Retry. The same applies when the recorder stops
 on its own after the recording gets its turn. Because the end of the message may be
-missing, Send does not send it: the words wait in the chat draft. A recording that is
-set aside keeps only captured audio without a result. White Noise wipes recognized audio
-that served as context for the next request.
+missing, Send does not send it: the words wait in the chat draft. The same holds for a
+recording that does not wait in the queue if its recorder stops on its own while no
+request to the speech service is open. A recording that is set aside keeps only captured
+audio without a result. White Noise wipes recognized audio that served as context for
+the next request.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while

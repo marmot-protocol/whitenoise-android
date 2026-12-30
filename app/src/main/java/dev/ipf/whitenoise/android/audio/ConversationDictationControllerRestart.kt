@@ -170,6 +170,7 @@ internal fun ConversationDictationController.resumeRecognitionAfterDelay(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
+    if (finishRetainedCutShort(sessionId)) return
     if (verifyRestartPreconditions(sessionId, target)) startRecognition(sessionId, target)
 }
 

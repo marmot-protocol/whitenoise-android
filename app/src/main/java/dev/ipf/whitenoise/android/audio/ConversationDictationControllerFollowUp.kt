@@ -153,8 +153,7 @@ internal fun ConversationDictationController.armFollowUpCapture() {
 
 /**
  * A recorder that stopped by itself hears nothing more, so its recording must not look open until it is promoted.
- * Promotion can also come first. A recording that is live by then keeps the microphone until the next request learns
- * that it ended: that request would otherwise ask for the microphone again, and a refusal would cost the audio.
+ * Promotion can also come first. A recording that is live by then finishes as one that was cut short.
  */
 private fun ConversationDictationController.sealEndedFollowUp(sessionId: Long) {
     val pending = followUp.pending
@@ -162,8 +161,20 @@ private fun ConversationDictationController.sealEndedFollowUp(sessionId: Long) {
         sealFollowUp()
     } else if (finishRequested || state.sessionId != sessionId) {
         finishPlaybackInterruption(sessionId)
+    } else {
+        finishRetainedCutShort(sessionId)
     }
 }
+
+/**
+ * Finishes the live promoted recording [sessionId] if its recorder ended by itself between two requests, where no
+ * stream can report that. The next request would ask for the microphone again, and a refusal would cost the audio.
+ */
+internal fun ConversationDictationController.finishRetainedCutShort(sessionId: Long): Boolean =
+    !finishRequested &&
+        followUp.promotedRecordingSessionId == sessionId &&
+        runCatching(platform::acknowledgeRetainedCallerAudioFailure).getOrDefault(false) &&
+        finishCutShortFollowUp(sessionId)
 
 /** Ends follow-up recording and keeps what was said; a recording that never opened is dropped. */
 internal fun ConversationDictationController.sealFollowUp(requested: ConversationDictationDeliveryMode? = null) {

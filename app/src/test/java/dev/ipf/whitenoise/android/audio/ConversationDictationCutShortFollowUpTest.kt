@@ -45,10 +45,11 @@ class ConversationDictationCutShortFollowUpTest {
     private val firstSend = CompletableDeferred<Boolean>()
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private val owner = ConversationDictationCaptureOwner { newCapture().also { captures += it } }
+    private val platform = DictationRecorderPlatform(owner) { session = it }
     private val first = ConversationDictationTarget("a", "first", TextFieldValue(), 0L, ConversationDictationMode.InApp)
     private val controller =
         ConversationDictationController(
-            platform = DictationRecorderPlatform(owner) { session = it },
+            platform = platform,
             readDraft = { _, group -> ConversationDictationDraftSnapshot(drafts[group] ?: TextFieldValue(), 0L) },
             writeDraft = { _, group, _, value ->
                 drafts[group] = value
@@ -147,11 +148,10 @@ class ConversationDictationCutShortFollowUpTest {
         }
         timers.clear()
         session?.listener?.onError(ConversationDictationFailure.RecognizerBusy)
-        endRecorder()
         heard.reset()
         session = null
-        ShadowSystemClock.advanceBy(Duration.ofMillis(FIRST_RETRY_MILLIS))
-        timers.first { it.first == FIRST_RETRY_MILLIS }.second()
+        endRecorder()
+        passFirstRetry()
 
         answer("spoken")
 
@@ -171,12 +171,11 @@ class ConversationDictationCutShortFollowUpTest {
         timers.clear()
         session?.listener?.onError(ConversationDictationFailure.RecognizerBusy)
         val releasedBefore = releases
-        endRecorder()
         microphoneFree = false
         heard.reset()
         session = null
-        ShadowSystemClock.advanceBy(Duration.ofMillis(FIRST_RETRY_MILLIS))
-        timers.first { it.first == FIRST_RETRY_MILLIS }.second()
+        endRecorder()
+        passFirstRetry()
 
         answer("spoken")
 
@@ -185,6 +184,65 @@ class ConversationDictationCutShortFollowUpTest {
         assertEquals(RECORDED.toList(), heard.toByteArray().toList())
         assertEquals("the microphone is given back once", releasedBefore + 1, releases)
         assertFalse(controller.ownsMicrophone)
+    }
+
+    /** Everything so far is answered, no request is open, and the microphone goes. Send must not lose the rest. */
+    @Test
+    fun sendAfterAMicrophoneLostBetweenTwoRequestsWaitsForReview() = assertSendBetweenRequestsWaits(reported = true)
+
+    /** Send comes before the controller hears that the recorder ended. */
+    @Test
+    fun sendJustBeforeTheLossIsReportedWaitsForReview() = assertSendBetweenRequestsWaits(reported = false)
+
+    /** A recording that never waited for its turn has the same gap between two requests. */
+    @Test
+    fun sendOfAnOrdinaryRecordingThatLostTheMicrophoneWaitsForReview() {
+        assertSendBetweenRequestsWaits(reported = true, ordinary = true)
+    }
+
+    private fun assertSendBetweenRequestsWaits(
+        reported: Boolean,
+        ordinary: Boolean = false,
+    ) {
+        promoteWhileRecording(lost = true)
+        if (ordinary) controller.followUp.promotedRecordingSessionId = null
+        answer("spoken")
+        endRecorder(reported)
+
+        controller.send()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("$sent", sent.isEmpty())
+        assertEquals("spoken", drafts["second"]?.text)
+    }
+
+    /** The service was busy, and then Android muted the microphone. The recording already ended, so it only drains. */
+    @Test
+    fun aMutedMicrophoneAfterTheRecorderEndedCostsNothing() = assertMutedAfterTheEndDrains(reported = true)
+
+    /** The next request is due before the controller hears that the recorder ended. */
+    @Test
+    fun aMutedMicrophoneBeforeTheEndIsReportedCostsNothing() = assertMutedAfterTheEndDrains(reported = false)
+
+    private fun assertMutedAfterTheEndDrains(reported: Boolean) {
+        promoteWhileRecording(lost = true)
+        awaitCondition("the recording never got its request") {
+            shadowOf(Looper.getMainLooper()).idle()
+            session?.stream?.fullyFed() == true
+        }
+        timers.clear()
+        session?.listener?.onError(ConversationDictationFailure.RecognizerBusy)
+        platform.access = ConversationDictationMicrophoneAccess.MicrophoneMuted
+        heard.reset()
+        session = null
+        endRecorder(reported)
+        passFirstRetry()
+
+        answer("spoken")
+
+        assertEquals("spoken", drafts["second"]?.text)
+        assertEquals(ConversationDictationState.Idle, controller.state)
+        assertEquals(RECORDED.toList(), heard.toByteArray().toList())
     }
 
     /** A Send tapped after the loss does not know that the end of the message is missing. */
@@ -299,11 +357,17 @@ class ConversationDictationCutShortFollowUpTest {
         assertFalse("still recording", controller.finishRequested || captures.last().closed)
     }
 
-    /** The recorder ends by itself, and the controller hears of it. */
-    private fun endRecorder() {
+    /** The recorder ends by itself. [reported] says whether the controller hears of it at once. */
+    private fun endRecorder(reported: Boolean = true) {
         recorderGoesOn.countDown()
         awaitCondition { captures.last().closed }
-        shadowOf(Looper.getMainLooper()).idle()
+        if (reported) shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Lets the wait before the next request pass, and with it every shorter one. */
+    private fun passFirstRetry() {
+        ShadowSystemClock.advanceBy(Duration.ofMillis(FIRST_RETRY_MILLIS))
+        timers.filter { it.first <= FIRST_RETRY_MILLIS }.forEach { it.second() }
     }
 
     /** Lets the service answer once it has received the whole request. */
