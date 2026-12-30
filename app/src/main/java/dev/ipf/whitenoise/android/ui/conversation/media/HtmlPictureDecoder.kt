@@ -29,14 +29,46 @@ internal class ReencodedPicture private constructor(
     companion object {
         private const val QUALITY = 88
 
-        /** Encodes [pixels] as JPEG, or as lossless WebP when any of them is see-through. */
-        fun of(pixels: Bitmap): ReencodedPicture? {
+        /**
+         * Encodes [pixels] as JPEG, or as lossless WebP when any of them is see-through. The encoder stops at [limit]
+         * bytes, which gives null.
+         */
+        fun of(
+            pixels: Bitmap,
+            limit: Int,
+        ): ReencodedPicture? {
             val format = displayThumbnailEncodingFormat(pixels)
-            val output = ByteArrayOutputStream()
-            if (!pixels.compress(format, QUALITY, output)) return null
+            val bytes =
+                LimitedOutput(limit).use { output ->
+                    val complete = pixels.compress(format, QUALITY, output) && !output.stopped
+                    if (complete) output.toByteArray() else null
+                } ?: return null
             val mimeType = if (format == Bitmap.CompressFormat.JPEG) "image/jpeg" else "image/webp"
-            return ReencodedPicture(mimeType, output.toByteArray())
+            return ReencodedPicture(mimeType, bytes)
         }
+    }
+}
+
+/** Collects at most [limit] bytes. A write past that fails, which ends the encoder. */
+internal class LimitedOutput(
+    private val limit: Int,
+) : ByteArrayOutputStream() {
+    /** True once a write was refused. An encoder may report success all the same. */
+    var stopped = false
+        private set
+
+    /** Adds one byte. */
+    override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+    /** Adds a chunk, or refuses all of it. */
+    override fun write(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ) {
+        stopped = stopped || len > limit - count
+        if (stopped) throw IOException("picture output limit")
+        super.write(b, off, len)
     }
 }
 
@@ -53,6 +85,9 @@ internal class HtmlPictureDecoder(
     private val edge = minOf(MAX_EDGE, sqrt(MAX_PIXELS / count.coerceAtLeast(1)).toInt())
     private var outputLeft = MAX_OUTPUT_BYTES - used
     private var nanosLeft = TimeUnit.SECONDS.toNanos(DEADLINE_SECONDS)
+
+    /** True once the time limit is used up, after which no picture is decoded. */
+    val outOfTime get() = TimeUnit.NANOSECONDS.toMillis(nanosLeft) <= 0
 
     /** The picture in [encoded], whatever its declared type, or null when it is damaged or past a limit. */
     suspend fun decode(
@@ -72,10 +107,10 @@ internal class HtmlPictureDecoder(
         }
     }
 
-    /** Encodes and releases [pixels]. Null when the result would exceed the page's output limit. */
+    /** Encodes and releases [pixels]. Null when the result does not fit in what is left of the page's output. */
     private fun encode(pixels: Bitmap): ReencodedPicture? =
         try {
-            ReencodedPicture.of(pixels)?.takeIf { it.bytes.size <= outputLeft }?.also { outputLeft -= it.bytes.size }
+            ReencodedPicture.of(pixels, outputLeft)?.also { outputLeft -= it.bytes.size }
         } finally {
             pixels.recycle()
         }
@@ -106,7 +141,7 @@ internal class HtmlPictureDecoder(
 internal fun HtmlReaderBytes.payload(picture: LiftedPicture): ByteArray? {
     if (picture.size > HTML_PICTURE_MAX_BYTES || picture.length > MAX_PAYLOAD_TEXT) return null
     return try {
-        Base64.getMimeDecoder().decode(range(picture.start, picture.length))
+        Base64.getMimeDecoder().decode(range(picture.start, picture.length).also(::unescapeBase64))
     } catch (_: IllegalArgumentException) {
         null
     } catch (_: IOException) {

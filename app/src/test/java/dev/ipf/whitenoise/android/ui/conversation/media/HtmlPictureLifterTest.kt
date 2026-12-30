@@ -18,6 +18,10 @@ class HtmlPictureLifterTest {
     private val payload = ByteArray(300) { it.toByte() }
     private val base64 = Base64.getEncoder().encodeToString(payload)
 
+    // Its base64 text holds each of the characters that a page may escape.
+    private val escapablePayload = byteArrayOf(-5, -17, -66, -1, -1, -1, 1)
+    private val escapable = Base64.getEncoder().encodeToString(escapablePayload)
+
     /** Lifts the pictures out of [html] held in memory. */
     private fun lift(html: String) = memory(html.toByteArray()).liftPictures(ORIGIN)
 
@@ -68,6 +72,55 @@ class HtmlPictureLifterTest {
             assertEquals(html, lifted.text.decodeToString())
             assertTrue(html, lifted.pictures.isEmpty())
         }
+    }
+
+    /** Templates, URLs and hand-written pages write the same picture in different ways. */
+    @Test fun escapedAndSpacedPicturesAreReadExactly() {
+        for ((plus, slash, equals) in listOf(
+            Triple("&#x2B;", "&#x2F;", "&#x3D;"),
+            Triple("&#x2b;", "&#x2f;", "&#x3d;"),
+            Triple("&#43;", "&#47;", "&#61;"),
+            Triple("%2B", "%2F", "%3D"),
+            Triple("%2b", "/", "="),
+        )) {
+            val escape = { text: String -> text.replace("+", plus).replace("/", slash).replace("=", equals) }
+            val escaped = escape(escapable)
+            val spaced = escape(escapable.chunked(5).joinToString(" "))
+            for (type in listOf("data:image/png;base64,", "data:image${slash}png;base64,")) {
+                assertRead("<img src=\"", "$type$escaped", "\">")
+                assertRead("<img src=", "$type$escaped", " alt=x>")
+            }
+            assertRead("<img src=' \n", "data:image/png;base64, $spaced ", "'>")
+        }
+        // An escape that means something else is text after the picture.
+        val other = lift("<img src='data:image/png;base64,AAAA&#x26;'>")
+        assertEquals("<img src='$ORIGIN/0&#x26;'>", other.text.decodeToString())
+    }
+
+    /** The file arrives in chunks that end anywhere. */
+    @Test fun chunksMayEndInsideAPictureAddress() {
+        val html = "<img src=' data:image/png;base64,${escapable.replace("+", "&#x2B;").replace("=", "%3D")}'>"
+        val file = temporary.newFile()
+        for (seam in 1 until html.length) {
+            file.writeText(" ".repeat(DEFAULT_BUFFER_SIZE - seam) + html)
+            val bytes = HtmlReaderBytes(file)
+            val lifted = bytes.liftPictures(ORIGIN)
+            assertEquals("$seam", "<img src=' $ORIGIN/0'>", lifted.text.decodeToString().trim())
+            assertArrayEquals("$seam", escapablePayload, bytes.payload(lifted.pictures.single()))
+        }
+    }
+
+    /** Lifts [address] from between [before] and [after] and reads the picture back. */
+    private fun assertRead(
+        before: String,
+        address: String,
+        after: String,
+    ) {
+        val bytes = memory("$before$address$after".toByteArray())
+        val lifted = bytes.liftPictures(ORIGIN)
+        assertEquals("$before$ORIGIN/0$after", lifted.text.decodeToString())
+        assertEquals(escapablePayload.size.toLong(), lifted.pictures.single().size)
+        assertArrayEquals(address, escapablePayload, bytes.payload(lifted.pictures.single()))
     }
 
     /** A cut-off file keeps its text. */

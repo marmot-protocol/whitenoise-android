@@ -5,9 +5,13 @@ import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import org.jsoup.nodes.Element
 import java.net.URI
 import java.util.Locale
+import java.util.UUID
 
 /** The most different pictures one page shows, embedded and linked together. */
 internal const val HTML_PAGE_MAX_PICTURES = 64
+
+/** A web origin that cannot exist and that the sender cannot guess, made anew for each opening. */
+internal fun newHtmlPictureOrigin(): String = "https://${UUID.randomUUID().toString().replace("-", "")}.invalid"
 
 /** What the reader left out of a page, so that its notice names nothing else. */
 internal enum class HtmlOmission { Pictures, Styles, Content }

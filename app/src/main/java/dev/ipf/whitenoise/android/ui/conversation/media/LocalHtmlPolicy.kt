@@ -163,6 +163,7 @@ internal object LocalHtmlPolicy {
                         else -> copyHtmlAttribute(to, key, value)
                     }
                 if (!copied && key !in ignoredAttributes) omissions += omissionOf(key)
+                if (copied && key == "style" && images.isLifted(value)) omissions += HtmlOmission.Pictures
             }
         }
 
@@ -180,6 +181,7 @@ internal object LocalHtmlPolicy {
             val fits = styles.length + css.length <= MAX_CSS && plainValue(css.toString(), MAX_CSS) != null
             if (valid && fits && '<' !in css) {
                 styles.append(css).append('\n')
+                if (images.isLifted(css.toString())) omissions += HtmlOmission.Pictures
             } else {
                 omissions += HtmlOmission.Styles
             }
@@ -235,7 +237,7 @@ internal object LocalHtmlPolicy {
                             omissions += HtmlOmission.Content
                             copy(child, target, depth + 1, mode)
                         } else if (name == null) {
-                            omissions += HtmlOmission.Content
+                            omissions += if (tag == "image") HtmlOmission.Pictures else HtmlOmission.Content
                         } else {
                             val element = target.appendElement(name)
                             copyAttributes(child, element, svg = true)
@@ -257,6 +259,8 @@ internal object LocalHtmlPolicy {
         for (child in parsed.head().children()) {
             when {
                 child.normalName() == "style" -> hoistStyle(child)
+                // The reader has no place that would show the page's icon.
+                child.normalName() == "link" && child.attr("rel").contains("icon", true) -> Unit
                 child.normalName() !in ignoredHeadTags ->
                     omissions += omissionOf(if (child.attr("rel").contains("stylesheet", true)) "style" else "")
             }
@@ -283,8 +287,7 @@ internal object LocalHtmlPolicy {
         // unwrapped element can change the nesting. Serializing jsoup's spec-following reparse, then refusing any
         // result that a further parse would still change, keeps the page the browser builds the tree checked here.
         val html = rewrite(output.html())
-        // A picture in a style, an SVG or a comment is never delivered, so it counts as left out as well.
-        if (images.refused || images.embedded.size < lifted) omissions += HtmlOmission.Pictures
+        if (images.refused) omissions += HtmlOmission.Pictures
         val linked = images.linked.values.toList()
         return LocalHtmlDocument(html, links.toList(), omissions, origin, images.embedded, linked)
     }

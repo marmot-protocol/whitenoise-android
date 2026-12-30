@@ -39,6 +39,7 @@ internal fun LocalHtmlView(
 ) {
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
+    val reading = remember { ReadingPosition() }
     val view =
         remember(document, fontScale) {
             var created: WebView? = null
@@ -109,6 +110,11 @@ internal fun LocalHtmlView(
                         }
                     webViewClient =
                         object : WebViewClient() {
+                            override fun onPageFinished(
+                                view: WebView,
+                                url: String?,
+                            ) = reading.restore(view)
+
                             override fun shouldInterceptRequest(
                                 view: WebView?,
                                 request: WebResourceRequest?,
@@ -174,14 +180,44 @@ internal fun LocalHtmlView(
     DisposableEffect(view) {
         if (view == null) onUnavailable()
         onDispose {
-            view?.apply {
-                stopLoading()
-                removeAllViews()
-                destroy()
-            }
+            view?.let(reading::save)
+            view?.release()
         }
     }
     // A replacement WebView needs a new host: AndroidView never reruns its factory.
     // A WebView can paint past its bounds until its first full frame, which would cover the viewer's controls.
     if (view != null) key(view) { AndroidView(factory = { view }, modifier = modifier.clipToBounds()) }
+}
+
+/** Ends this browser, which cannot be used again. */
+private fun WebView.release() {
+    stopLoading()
+    removeAllViews()
+    destroy()
+}
+
+/** Where the reader was in a page, so that the same page with its downloaded pictures opens there. Best effort only. */
+@Suppress("DEPRECATION")
+private class ReadingPosition {
+    private var top = 0f
+
+    /** Remembers the position of [view], which is about to be replaced. */
+    fun save(view: WebView) {
+        top = view.scrollY / view.scale
+    }
+
+    /** Scrolls [view] once its page is laid out. */
+    fun restore(view: WebView) {
+        if (top == 0f) return
+        view.postVisualStateCallback(
+            0,
+            object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    // The browser does not limit this itself. Its page height can still be missing here.
+                    val end = view.contentHeight * view.scale - view.height
+                    view.scrollTo(0, (if (end > 0) minOf(top * view.scale, end) else top * view.scale).toInt())
+                }
+            },
+        )
+    }
 }

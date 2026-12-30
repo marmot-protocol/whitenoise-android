@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.view.children
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.R
@@ -20,6 +22,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,11 +54,10 @@ class LocalHtmlPicturesDeviceTest {
     @Test
     fun linkedPicturePaintsOnlyAfterTheTap() {
         val requested = AtomicInteger()
-        val fetched = encoded(Bitmap.CompressFormat.PNG, Color.MAGENTA)
         val page = "<body style='margin:0'><img src='https://pictures.example/x' width=100% height=300 alt=Garden>"
-        open(page) { _, _, _ ->
+        open(page) {
             requested.incrementAndGet()
-            fetched
+            pictureBytes
         }
         Thread.sleep(SETTLE_MILLIS)
         assertEquals("nothing may be requested before the tap", 0, requested.get())
@@ -63,6 +65,40 @@ class LocalHtmlPicturesDeviceTest {
         rule.onNodeWithText(resources.getString(R.string.document_pictures_download)).performClick()
         awaitPainted(Color.MAGENTA)
         assertEquals(1, requested.get())
+    }
+
+    /** The page is loaded again to show its pictures, and stays about where the user was reading. */
+    @Test
+    fun aDownloadKeepsTheReadingPosition() {
+        val filler = "<p>" + "Tomatoes and beans. ".repeat(2_000) + "</p>"
+        val state = open("$filler<img src='https://pictures.example/x' width=100%>$filler") { pictureBytes }
+        rule.waitUntil(WAIT_MILLIS) { onBrowser { it?.canScrollVertically(1) } == true }
+        val (first, reading) =
+            checkNotNull(
+                onBrowser { browser ->
+                    browser?.scrollTo(0, browser.height)
+                    browser?.let { it to it.scrollY }
+                },
+            )
+        assertTrue(reading > 0)
+        rule.onNodeWithText(resources.getString(R.string.document_pictures_download)).performClick()
+        rule.waitUntil(WAIT_MILLIS) { state.waiting.isEmpty() }
+        rule.waitUntil("a new page near $reading", WAIT_MILLIS) {
+            onBrowser { it != null && it !== first && abs(it.scrollY - reading) < 50 } == true
+        }
+    }
+
+    /** Runs [block] with the reader's browser, or with null when there is none. */
+    private fun <T> onBrowser(block: (WebView?) -> T): T? {
+        var result: T? = null
+        rule.runOnUiThread { result = block(browserIn(rule.activity.window.decorView)) }
+        return result
+    }
+
+    /** The browser in [view]. */
+    private fun browserIn(view: View): WebView? {
+        if (view is WebView) return view
+        return (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::browserIn)
     }
 
     /**
@@ -154,7 +190,7 @@ class LocalHtmlPicturesDeviceTest {
     /** Opens [html] in the production reader body with the app's real picture decoder. */
     private fun open(
         html: String,
-        fetch: HtmlPictureFetch = { _, _, _ -> error("no request expected") },
+        fetch: HtmlPictureFetch = { error("no request expected") },
     ): HtmlDocumentState {
         val actions = TextAttachmentNativeActions(sourceIsCurrent = { true }, shareSource = null, saveSource = null)
         val state =
@@ -218,6 +254,8 @@ class LocalHtmlPicturesDeviceTest {
     private companion object {
         const val WAIT_MILLIS = 20_000L
         const val SETTLE_MILLIS = 3_000L
+
+        val pictureBytes by lazy { encoded(Bitmap.CompressFormat.PNG, Color.MAGENTA) }
 
         /** A wide strip of each colour, in a format of its own. */
         val pictures =

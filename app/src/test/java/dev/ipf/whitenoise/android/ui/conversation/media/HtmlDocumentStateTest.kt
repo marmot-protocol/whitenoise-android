@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 /** One opened page: which pictures it shows, when it asks a website for one, and when it stops asking. */
 @RunWith(RobolectricTestRunner::class)
@@ -42,18 +43,21 @@ class HtmlDocumentStateTest {
     @After fun restoreDecoder() = IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
 
     /** A reader state that records every requested address and answers it with [fetch]. */
-    private fun state(fetch: HtmlPictureFetch = { _, _, _ -> picture }) =
-        HtmlDocumentState(
-            account = "account",
-            file = "file",
-            labels = HtmlPictureLabels("Not included", "Not downloaded"),
-            isCurrent = { current },
-            sourcePicture = { "[picture $it]" },
-            fetch = { url, maxBytes, websites ->
-                requested += url
-                fetch(url, maxBytes, websites)
-            },
-        )
+    private fun state(
+        nanoTime: () -> Long = System::nanoTime,
+        fetch: HtmlPictureFetch = { picture },
+    ) = HtmlDocumentState(
+        account = "account",
+        file = "file",
+        labels = HtmlPictureLabels("Not included", "Not downloaded"),
+        isCurrent = { current },
+        sourcePicture = { "[picture $it]" },
+        fetch = { request ->
+            requested += request.url
+            fetch(request)?.also { request.transferred = it.size }
+        },
+        nanoTime = nanoTime,
+    )
 
     /** Opens [html] as a file held in memory. */
     private suspend fun HtmlDocumentState.open(html: String) {
@@ -81,8 +85,11 @@ class HtmlDocumentStateTest {
             assertNull(state.error)
         }
 
-    /** The browser never sees what the sender wrote for a picture, wherever it was written. */
-    @Test fun senderPictureBytesNeverReachThePage() =
+    /**
+     * Base64 picture data leaves the page wherever it was written, and only this app's own encoding is delivered.
+     * Data written in another way stays as text that the page's policy never lets a browser decode.
+     */
+    @Test fun base64PictureDataNeverReachesThePage() =
         runTest {
             val state = state()
             val payload = embedded.substringAfter("base64,")
@@ -125,7 +132,7 @@ class HtmlDocumentStateTest {
     @Test fun oneDownloadBringsEveryWaitingPicture() =
         runTest {
             val asked = mutableListOf<Set<String>>()
-            val state = state { _, _, websites -> picture.also { asked += websites } }
+            val state = state { request -> picture.also { asked += request.websites } }
             state.open(linked(2) + "<img src='https://b.example/x'>")
             state.download()
             assertEquals(3, state.shown())
@@ -140,7 +147,7 @@ class HtmlDocumentStateTest {
     @Test fun failedPicturesKeepTheirBoxAndCanBeTriedAgain() =
         runTest {
             var broken = true
-            val state = state { url, _, _ -> picture.takeUnless { broken && url.endsWith("/0") } }
+            val state = state { request -> picture.takeUnless { broken && request.url.endsWith("/0") } }
             state.open(linked(2))
             state.download()
             assertEquals(1, state.shown())
@@ -153,38 +160,130 @@ class HtmlDocumentStateTest {
             assertFalse(state.downloadFailed)
         }
 
-    /** Four pictures that never arrive may each use up 8 MiB, so the next tap must start with the others. */
-    @Test fun deadAddressesCannotKeepTheOthersFromLoading() =
+    /** An answer without a picture costs nothing, so one download reaches the picture behind it. */
+    @Test fun deadAddressesDoNotSpendTheDownloadLimit() =
         runTest {
-            val state = state { url, _, _ -> picture.takeIf { url.endsWith("/4") } }
-            state.open(linked(5))
+            val state = state { request -> picture.takeIf { request.url.endsWith("/8") } }
+            state.open(linked(9))
             state.download()
-            assertEquals(4, requested.size)
-            assertEquals(0, state.shown())
-            state.download()
-            assertEquals("https://a.example/4", requested[4])
+            assertEquals(9, requested.size)
             assertEquals(1, state.shown())
         }
 
-    /** The limit for one download covers all its pictures together. */
+    /** When every download ends early, each one goes on with the pictures that were tried least. */
+    @Test fun picturesThatFailedMostAreAskedForLast() =
+        runTest {
+            var now = 0L
+            // Each picture uses up the time for decoding, so that a download stops after it.
+            installSlowDecoder { now += TimeUnit.SECONDS.toNanos(16) }
+            val state = state(nanoTime = { now }) { picture.copyOf(20) }
+            state.open(linked(3))
+            repeat(6) { state.download() }
+            assertEquals(List(2) { listOf(0, 1, 2) }.flatten().map { "https://a.example/$it" }, requested)
+        }
+
+    /** What a failed or cancelled request transferred is gone for this page. */
+    @Test fun failedAndCancelledTransfersSpendTheDownloadLimit() =
+        runTest {
+            val limits = mutableListOf<Int>()
+            var cancelling = false
+            val reached = CompletableDeferred<Unit>()
+            val state =
+                state { request ->
+                    limits += request.maxBytes
+                    request.transferred = request.maxBytes - 1
+                    if (cancelling) {
+                        reached.complete(Unit)
+                        awaitCancellation()
+                    }
+                    null
+                }
+            state.open(linked(1))
+            state.download()
+            cancelling = true
+            val download = launch { state.download() }
+            reached.await()
+            download.cancelAndJoin()
+            cancelling = false
+            repeat(4) { state.download() }
+            assertEquals(List(4) { HTML_PICTURE_MAX_BYTES } + 4 + 1, limits)
+            assertTrue(limits.sumOf { it - 1 } <= HTML_LINKED_MAX_BYTES)
+        }
+
+    /** The limit for one page covers all its pictures together. */
     @Test fun aPageDownloadsAtMostItsLimit() =
         runTest {
             val limits = mutableListOf<Int>()
-            val state = state { _, maxBytes, _ -> ByteArray(maxBytes).also { limits += maxBytes } }
+            val state = state { request -> ByteArray(request.maxBytes).also { limits += request.maxBytes } }
             state.open(linked(6))
             state.download()
             assertEquals(List(4) { HTML_PICTURE_MAX_BYTES }, limits)
             assertTrue("nothing more may be asked for", state.waiting.isEmpty())
+            assertFalse(state.downloadFailed)
             assertTrue(HtmlOmission.Pictures in checkNotNull(state.page).omissions)
         }
+
+    /** Asking again for a picture that is too large cannot help. */
+    @Test fun aLinkedPictureThatIsTooLargeIsNotOfferedAgain() =
+        runTest {
+            val state = state { request -> null.also { request.tooLarge = true } }
+            state.open("<img src='https://a.example/0' alt=Roses>")
+            state.download()
+            assertTrue(state.waiting.isEmpty())
+            assertFalse(state.downloadFailed)
+            assertTrue("Not included" in checkNotNull(state.page).html)
+        }
+
+    /** A download that does not fit in memory costs one picture, which can be tried again. */
+    @Test fun runningOutOfMemoryDuringADownloadCostsOnePicture() =
+        runTest {
+            val state = state { request -> if (request.url.endsWith("/0")) throw OutOfMemoryError() else picture }
+            state.open(linked(2))
+            state.download()
+            assertEquals(1, state.shown())
+            assertEquals(listOf("https://a.example/0"), state.waiting.map { it.url })
+            assertNull(state.error)
+        }
+
+    /** Once the time for decoding is used up nothing more is requested, and the next tap goes on from there. */
+    @Test fun picturesLeftWhenTimeRunsOutStayWaiting() =
+        runTest {
+            var now = 0L
+            installSlowDecoder { now += TimeUnit.SECONDS.toNanos(8) }
+            val state = state(nanoTime = { now })
+            state.open(linked(5))
+            for ((requests, shown) in listOf(2 to 2, 4 to 4, 5 to 5)) {
+                state.download()
+                assertEquals(requests, requested.size)
+                assertEquals(shown, state.shown())
+                assertEquals(5 - shown, state.waiting.size)
+            }
+            assertFalse(state.downloadFailed || HtmlOmission.Pictures in checkNotNull(state.page).omissions)
+        }
+
+    /** A decoder that calls [work] before each picture. */
+    private fun installSlowDecoder(work: () -> Unit) =
+        IsolatedMediaDecoder.installTestTransport(
+            object : MediaDecodeTransport by TestMediaDecodeTransport {
+                override fun decode(
+                    bytes: ByteArray,
+                    edge: Int,
+                    oriented: Boolean,
+                    operation: Int,
+                ): Bitmap? {
+                    work()
+                    return TestMediaDecodeTransport.decode(bytes, edge, oriented, operation)
+                }
+            },
+        )
 
     /** No request follows a cancelled one and the page stays as it was. */
     @Test fun cancellingStopsAfterTheRunningRequestAndChangesNothing() =
         runTest {
             val started = CompletableDeferred<Unit>()
             val state =
-                state { url, _, _ ->
-                    if (url.endsWith("/1")) {
+                state { request ->
+                    if (request.url.endsWith("/1")) {
                         started.complete(Unit)
                         awaitCancellation()
                     }
@@ -205,7 +304,7 @@ class HtmlDocumentStateTest {
     @Test fun lateResultsAreDropped() =
         runTest {
             val release = CompletableDeferred<Unit>()
-            val state = state { _, _, _ -> picture.also { release.await() } }
+            val state = state { picture.also { release.await() } }
             state.open(linked(2))
             val before = state.page
             val download = async { state.download() }

@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.core
 
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -179,6 +178,7 @@ object SafeHttpsGet {
         hostAllowed: (URL) -> Boolean = { true },
         contentTypeAllowed: (String?) -> Boolean = { true },
         registerCancellation: (onCancelled: () -> Unit) -> Unit = {},
+        meter: SafeHttpsBodyMeter = SafeHttpsBodyMeter(),
         dependencies: SafeHttpsGetDependencies,
     ): ByteArray? {
         val cancellation = ActiveConnectionCancellation(registerCancellation)
@@ -190,7 +190,7 @@ object SafeHttpsGet {
         var hops = 0
         while (true) {
             if (cancellation.isCancelled() || deadlineExceeded(requestDeadlineNanos, now())) return null
-            val parsed = runCatching { URL(currentSpec) }.getOrNull() ?: return null
+            val parsed = runCatching { URL(currentSpec).withAsciiHost() }.getOrNull() ?: return null
             if (parsed.protocol?.lowercase(Locale.ROOT) != "https") return null
             val host = parsed.host
             if (host.isNullOrBlank()) return null
@@ -233,8 +233,7 @@ object SafeHttpsGet {
                     code !in 200..299 -> return null
                     else -> {
                         if (!contentTypeAllowed(connection.contentType)) return null
-                        if (connection.contentLengthLong > maxBodyBytes) return null
-                        return connection.readBoundedBody(maxBodyBytes, requestDeadlineNanos, now, cancellation)
+                        return connection.readBoundedBody(maxBodyBytes, requestDeadlineNanos, now, cancellation, meter)
                     }
                 }
             } catch (_: IOException) {
@@ -639,36 +638,3 @@ internal class SniPinnedSslSocket(
 
     override fun toString(): String = delegate.toString()
 }
-
-/**
- * Reads up to [limit] response bytes while checking cancellation and the monotonic [deadlineNanos]
- * both before and immediately after every blocking read, including EOF.
- */
-internal fun HttpURLConnection.readBoundedBody(
-    limit: Int,
-    deadlineNanos: Long,
-    nanoTime: () -> Long,
-    cancellation: ActiveConnectionCancellation,
-): ByteArray? =
-    inputStream.use { input ->
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        var total = 0
-        var failed = false
-        var eof = false
-        while (!failed && !eof) {
-            val stopBefore = cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())
-            val read = if (stopBefore) -1 else input.read(buffer)
-            val stopAfter = cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())
-            when {
-                stopBefore || stopAfter -> failed = true
-                read == -1 -> eof = true
-                total + read > limit -> failed = true
-                else -> {
-                    total += read
-                    output.write(buffer, 0, read)
-                }
-            }
-        }
-        if (failed) null else output.toByteArray()
-    }

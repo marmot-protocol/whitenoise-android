@@ -135,7 +135,7 @@ class LocalHtmlImagesTest {
                         "<img src='https://a.example/x' alt='Lilies'><img src='https://a.example/y'></p>",
                     lifted = 2,
                 )
-            val picture = checkNotNull(ReencodedPicture.of(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)))
+            val picture = checkNotNull(ReencodedPicture.of(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), 10_000))
             val shown = doc.withPictures(mapOf("0" to picture), setOf("w0"), labels)
             val body = Jsoup.parse(shown.html).body()
             assertEquals(listOf("$ORIGIN/0"), body.select("img").map { it.attr("src") })
@@ -161,6 +161,7 @@ class LocalHtmlImagesTest {
                 "default-src 'none'; img-src $ORIGIN; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
                 policy,
             )
+            assertFalse("a data address in the sender's CSS must stay undecoded", "data:" in policy)
         }
 
     /** The notice names pictures, styles and other content separately. */
@@ -168,7 +169,26 @@ class LocalHtmlImagesTest {
         runTest {
             assertEquals(setOf(HtmlOmission.Styles), page("<link rel=stylesheet href=x.css><p>x</p>").omissions)
             assertEquals(setOf(HtmlOmission.Content), page("<script>x</script>").omissions)
-            assertEquals(setOf(HtmlOmission.Pictures), page("<!-- $ORIGIN/0 -->", lifted = 1).omissions)
+        }
+
+    /** The notice is for pictures that are missing from the page, not for unused copies of them. */
+    @Test fun onlyPicturesMissingFromThePageAreReported() =
+        runTest {
+            for (unseen in listOf(
+                "<img src='$ORIGIN/0' srcset='$ORIGIN/1 2x'>",
+                "<link rel='shortcut icon' href='$ORIGIN/1'><img src='$ORIGIN/0'>",
+                "<!-- $ORIGIN/1 --><img src='$ORIGIN/0'>",
+            )) {
+                assertTrue(unseen, page(unseen, lifted = 2).omissions.isEmpty())
+            }
+            for (missing in listOf(
+                "<style>p{background:url($ORIGIN/0)}</style><p>x</p>",
+                "<p style='background:url($ORIGIN/0)'>x</p>",
+                "<svg><image href='$ORIGIN/0' /></svg>",
+                "<img src='$ORIGIN/7'>",
+            )) {
+                assertEquals(missing, setOf(HtmlOmission.Pictures), page(missing, lifted = 1).omissions)
+            }
         }
 
     /** A name that only ends alike is another website. */

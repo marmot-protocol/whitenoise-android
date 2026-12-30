@@ -22,7 +22,8 @@ internal class HtmlDocumentState(
     private val labels: HtmlPictureLabels,
     private val isCurrent: () -> Boolean,
     private val sourcePicture: (Long) -> String,
-    private val fetch: HtmlPictureFetch = { url, maxBytes, websites -> fetchHtmlPicture(url, maxBytes, websites) },
+    private val fetch: HtmlPictureFetch = { fetchHtmlPicture(it) },
+    private val nanoTime: () -> Long = System::nanoTime,
 ) {
     var source by mutableStateOf<String?>(null)
         private set
@@ -43,8 +44,11 @@ internal class HtmlDocumentState(
 
     private var rebuilt: LocalHtmlDocument? = null
     private var pictures = emptyMap<String, ReencodedPicture>()
+
+    // What downloads have cost this page so far, also those that failed or were cancelled.
     private var linkedBytes = 0
-    private var failed = emptySet<String>()
+    private val linkedSpent get() = linkedBytes >= HTML_LINKED_MAX_BYTES
+    private val failures = mutableMapOf<String, Int>()
 
     /** Forgets the file, so that it can be opened again. */
     fun reset() {
@@ -56,7 +60,7 @@ internal class HtmlDocumentState(
         rebuilt = null
         pictures = emptyMap()
         linkedBytes = 0
-        failed = emptySet()
+        failures.clear()
     }
 
     /** Ends in the reader's error state. The source stays readable when it was already found. */
@@ -87,8 +91,9 @@ internal class HtmlDocumentState(
     }
 
     /**
-     * Downloads the waiting pictures one after another and then shows them together. A cancelled download changes
-     * nothing. Pictures that failed last time go last, so that a dead address cannot keep the others from loading.
+     * Downloads the waiting pictures one after another and then shows them together. A cancelled download shows
+     * nothing. Pictures that failed most often go last, so that dead addresses cannot keep the others from loading.
+     * Once the page has nothing left to spend, no later download can bring the rest.
      */
     suspend fun download() {
         val document = rebuilt ?: return
@@ -100,10 +105,8 @@ internal class HtmlDocumentState(
             if (batch == null || !isCurrent()) return
             runCatchingCancellable {
                 val settled = batch.shown.keys + batch.unusable
-                show(document, pictures + batch.shown, waiting.filterNot { it.name in settled })
+                show(document, pictures + batch.shown, waiting.filterNot { linkedSpent || it.name in settled })
             }.onFailure { fail(HtmlReaderError.Unavailable) }
-            linkedBytes += batch.bytes
-            failed = batch.failed
             downloadFailed = waiting.isNotEmpty()
         } finally {
             downloading = false
@@ -113,41 +116,42 @@ internal class HtmlDocumentState(
     private class Batch {
         val shown = mutableMapOf<String, ReencodedPicture>()
         val unusable = mutableSetOf<String>()
-        val failed = mutableSetOf<String>()
-        var bytes = 0
     }
 
-    /** Null when the page stopped being current. */
+    /**
+     * Pictures that are neither shown nor unusable afterwards can be asked for again. Null when the page stopped being
+     * current.
+     */
     @Suppress("ReturnCount") // A page that stopped being current ends its download at either check.
     private suspend fun fetchAll(wanted: List<LinkedHtmlPicture>): Batch? {
         val batch = Batch()
         val websites = wanted.mapTo(mutableSetOf()) { it.website }
         val decoder = decoder(checkNotNull(rebuilt), pictures)
-        // A failed request may have transferred all it was allowed to, so it spends that much of this download.
-        var left = HTML_LINKED_MAX_BYTES - linkedBytes
-        for (picture in wanted.sortedBy { it.name in failed }) {
+        for (picture in wanted.sortedBy { failures[it.name] ?: 0 }) {
+            if (linkedSpent || decoder.outOfTime) break
+            if (!isCurrent()) return null
+            val limit = minOf(HTML_PICTURE_MAX_BYTES, HTML_LINKED_MAX_BYTES - linkedBytes)
+            val request = HtmlPictureRequest(picture.url, limit, websites)
+            val encoded = fetchCounted(request)
             currentCoroutineContext().ensureActive()
             if (!isCurrent()) return null
-            val limit = minOf(HTML_PICTURE_MAX_BYTES, left)
-            if (limit == 0) {
-                // Asking again only helps when it was a failure, and not the page's limit, that ended this download.
-                if (batch.failed.isEmpty()) batch.unusable += picture.name
-                continue
-            }
-            val encoded = fetch(picture.url, limit, websites)
-            currentCoroutineContext().ensureActive()
-            if (!isCurrent()) return null
-            left -= encoded?.size ?: limit
-            batch.bytes += encoded?.size ?: 0
             val decoded = encoded?.let { decoder.decode(it, MediaTrustDomain.Unique) }
             when {
-                encoded == null -> batch.failed += picture.name
-                decoded == null -> batch.unusable += picture.name
-                else -> batch.shown[picture.name] = decoded
+                decoded != null -> batch.shown[picture.name] = decoded
+                request.tooLarge || (encoded != null && !decoder.outOfTime) -> batch.unusable += picture.name
+                else -> failures.merge(picture.name, 1, Int::plus)
             }
         }
         return batch
     }
+
+    /** Runs [request] and charges what it transferred. Running out of memory fails the picture, not the reader. */
+    private suspend fun fetchCounted(request: HtmlPictureRequest): ByteArray? =
+        try {
+            runCatchingCancellable { fetch(request) }.getOrNull()
+        } finally {
+            linkedBytes += request.transferred
+        }
 
     /** Decodes the pictures the file holds one after another, in a trust domain that ends with this call. */
     private suspend fun decodeEmbedded(
@@ -177,7 +181,11 @@ internal class HtmlDocumentState(
     private fun decoder(
         document: LocalHtmlDocument,
         shown: Map<String, ReencodedPicture>,
-    ) = HtmlPictureDecoder(document.embedded.size + document.linked.size, shown.values.sumOf { it.bytes.size })
+    ) = HtmlPictureDecoder(
+        count = document.embedded.size + document.linked.size,
+        used = shown.values.sumOf { it.bytes.size },
+        nanoTime = nanoTime,
+    )
 
     /** Rebuilds the page with [shown] pictures and boxes for the rest, unless the file is no longer the current one. */
     private suspend fun show(

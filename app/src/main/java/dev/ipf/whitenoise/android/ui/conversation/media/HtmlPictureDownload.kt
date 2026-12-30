@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.whitenoise.android.core.SafeHttpsBodyMeter
 import dev.ipf.whitenoise.android.core.SafeHttpsGet
 import dev.ipf.whitenoise.android.core.SafeHttpsGetDependencies
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +16,21 @@ internal const val HTML_LINKED_MAX_BYTES = 32 * 1024 * 1024
 private const val CONNECT_TIMEOUT_MILLIS = 10_000
 private const val READ_TIMEOUT_MILLIS = 20_000
 
-/** Fetches at most `maxBytes` of a picture, whose request and redirects stay on `websites`. */
-internal typealias HtmlPictureFetch = suspend (url: String, maxBytes: Int, websites: Set<String>) -> ByteArray?
+/** One picture to fetch, at most [maxBytes] of it, from [websites] only. It also tells what the request came to. */
+internal class HtmlPictureRequest(
+    val url: String,
+    val maxBytes: Int,
+    val websites: Set<String>,
+) {
+    /** The bytes that arrived, whether or not the picture did. */
+    @Volatile var transferred = 0
+
+    /** True when the picture is larger than [maxBytes], so that asking again cannot help. */
+    @Volatile var tooLarge = false
+}
+
+/** Fetches a picture, or gives null when it did not arrive in full. */
+internal typealias HtmlPictureFetch = suspend (HtmlPictureRequest) -> ByteArray?
 
 /** True for a website the user was shown, or one under it. */
 internal fun isNamedWebsite(
@@ -29,27 +43,30 @@ internal fun isNamedWebsite(
 
 /**
  * Downloads one picture over the app's checked HTTPS path, with no cookies, referrer or account data. Every redirect is
- * held to [websites] again. Cancelling the caller closes the connection. Null on any failure.
+ * held to the named websites again. Cancelling the caller closes the connection. Null on any failure.
  */
 internal suspend fun fetchHtmlPicture(
-    url: String,
-    maxBytes: Int,
-    websites: Set<String>,
+    request: HtmlPictureRequest,
     dependencies: SafeHttpsGetDependencies = SafeHttpsGet.defaultDependencies,
 ): ByteArray? =
     withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { continuation ->
             val result =
                 SafeHttpsGet.get(
-                    url = url,
-                    maxBodyBytes = maxBytes,
+                    url = request.url,
+                    maxBodyBytes = request.maxBytes,
                     connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS,
                     readTimeoutMillis = READ_TIMEOUT_MILLIS,
                     requestHeaders = mapOf("Accept" to "image/*", "Cache-Control" to "no-store"),
-                    hostAllowed = { isNamedWebsite(it, websites) },
+                    hostAllowed = { isNamedWebsite(it, request.websites) },
                     registerCancellation = { cancelRequest ->
                         continuation.invokeOnCancellation { cancelRequest() }
                     },
+                    meter =
+                        SafeHttpsBodyMeter(
+                            onBytes = { request.transferred += it },
+                            onTooLarge = { request.tooLarge = true },
+                        ),
                     dependencies = dependencies,
                 )
             continuation.resume(result)

@@ -85,12 +85,14 @@ class LocalHtmlContainmentCoverageTest {
         assertEquals(listOf("HtmlPictureDecoder.kt"), makers.map { it.name })
         val maker = makers.single().readText().functionBody("of")
         assertTrue("pixels.compress(format, QUALITY, output)" in maker)
-        assertTrue("return ReencodedPicture(mimeType, output.toByteArray())" in maker)
+        assertTrue("if (complete) output.toByteArray() else null" in maker)
+        assertTrue("return ReencodedPicture(mimeType, bytes)" in maker)
         // The page's own policy names this opening's address and never data: or another scheme.
         val policies = appMainKotlinFiles().filter { "img-src" in it.readText() }
         assertEquals(listOf("LocalHtmlPolicy.kt"), policies.map { it.name })
         val sources = Regex("img-src ([^;]*);").findAll(policies.single().readText()).map { it.groupValues[1] }
         assertEquals(listOf("\$origin"), sources.toList())
+        assertFalse("data: in img-src", sources.any { "data:" in it })
     }
 
     /** Only the button's handler asks for linked pictures, and only the checked HTTPS path carries the request. */
@@ -98,8 +100,10 @@ class LocalHtmlContainmentCoverageTest {
         val callers = appMainKotlinFiles().filter { "fetchHtmlPicture(" in it.readText() }
         assertEquals(setOf("HtmlPictureDownload.kt", "HtmlDocumentState.kt"), callers.map { it.name }.toSet())
         val state = mediaSource("HtmlDocumentState.kt")
-        assertEquals(1, state.split("fetch(picture.url").size - 1)
-        assertTrue("fetch(picture.url" in state.functionBody("fetchAll"))
+        assertEquals(1, state.split(" fetch(").size - 1)
+        assertTrue(" fetch(request)" in state.functionBody("fetchCounted"))
+        assertEquals("one definition and one call", 2, state.split("fetchCounted(").size - 1)
+        assertTrue("fetchCounted(request)" in state.functionBody("fetchAll"))
         assertEquals("one definition and one call", 2, state.split("fetchAll(").size - 1)
         assertTrue("fetchAll(waiting)" in state.functionBody("download"))
         val reader = mediaSource("HtmlDocumentReader.kt")
@@ -107,7 +111,7 @@ class LocalHtmlContainmentCoverageTest {
         assertTrue("if (session.requests == 0) return@LaunchedEffect" in reader.functionBody("HtmlPictureDownloads"))
         val download = mediaSource("HtmlPictureDownload.kt")
         assertTrue("SafeHttpsGet.get(" in download)
-        assertTrue("hostAllowed = { isNamedWebsite(it, websites) }" in download)
+        assertTrue("hostAllowed = { isNamedWebsite(it, request.websites) }" in download)
         assertTrue("registerCancellation = {" in download)
     }
 

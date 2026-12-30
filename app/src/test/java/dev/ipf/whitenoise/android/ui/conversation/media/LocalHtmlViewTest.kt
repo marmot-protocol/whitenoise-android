@@ -102,7 +102,7 @@ class LocalHtmlViewTest {
     @Test
     fun onlyExactPictureRequestsAreAnswered() {
         val origin = newHtmlPictureOrigin()
-        val picture = checkNotNull(ReencodedPicture.of(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)))
+        val picture = checkNotNull(ReencodedPicture.of(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), 10_000))
         val document =
             runBlocking {
                 LocalHtmlPolicy

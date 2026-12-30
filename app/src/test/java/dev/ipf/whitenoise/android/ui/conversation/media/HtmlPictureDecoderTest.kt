@@ -12,12 +12,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
@@ -81,6 +83,12 @@ class HtmlPictureDecoderTest {
                 BitmapFactory.decodeByteArray(shown.bytes, 0, shown.bytes.size, size)
                 assertTrue("$count: ${size.outWidth}", size.outWidth in 1..edge)
             }
+            val size = checkNotNull(HtmlPictureDecoder(1).show(large)).bytes.size
+            val output = LimitedOutput(size - 1)
+            assertThrows(IOException::class.java) { output.write(ByteArray(size)) }
+            assertEquals("the encoder is stopped, not measured afterwards", 0, output.size())
+            assertNull(HtmlPictureDecoder(1, used = 16 * 1024 * 1024 - size + 1).show(large))
+            assertNotNull(HtmlPictureDecoder(1, used = 16 * 1024 * 1024 - size).show(large))
             val full = HtmlPictureDecoder(1, used = 16 * 1024 * 1024)
             assertNull(full.show(testPicture(Bitmap.CompressFormat.PNG)))
         }

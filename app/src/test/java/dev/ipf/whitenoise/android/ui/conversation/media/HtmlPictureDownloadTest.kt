@@ -13,6 +13,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
@@ -40,7 +41,13 @@ class HtmlPictureDownloadTest {
         url: String,
         maxBytes: Int = 100,
         connection: (URL) -> HttpURLConnection,
-    ) = runBlocking { fetchHtmlPicture(url, maxBytes, setOf("a.example"), dependencies(connection)) }
+    ) = runBlocking { fetchHtmlPicture(request(url, maxBytes), dependencies(connection)) }
+
+    /** A request for the picture at [url], as on a page that names one website. */
+    private fun request(
+        url: String,
+        maxBytes: Int = 100,
+    ) = HtmlPictureRequest(url, maxBytes, setOf("a.example", "xn--bcher-kva.example"))
 
     /** Every hop must stay on a named website or below it. */
     @Test fun redirectsStayOnTheNamedWebsites() {
@@ -69,12 +76,50 @@ class HtmlPictureDownloadTest {
         assertEquals(mapOf("Accept" to "image/*", "Cache-Control" to "no-store"), headers.single())
     }
 
-    /** A picture past the byte limit is not kept. */
-    @Test fun oversizedBodiesAreDropped() {
-        assertNull(fetch("https://a.example/x", maxBytes = 2) { Reply(it, body = ByteArray(3)) })
+    /** A website may name itself in Unicode. The request still goes to the name the user was shown. */
+    @Test fun unicodeHostNamesKeepTheirAsciiForm() {
+        val shown =
+            fetch("https://xn--bcher-kva.example/x") {
+                if (it.path == "/x") Reply(it, 302, "https://B\u00fccher.example/y") else Reply(it)
+            }
+        assertArrayEquals(byteArrayOf(1), shown)
+        assertEquals(List(2) { "xn--bcher-kva.example" }, requested)
+        assertNull(fetch("https://a.example/x") { Reply(it, 302, "https://\u00fc.example/y") })
     }
 
-    /** Cancelling closes a connection that is still waiting for its answer. */
+    /** A picture past the byte limit is not kept, and is told apart from one that failed. */
+    @Test fun oversizedBodiesAreDropped() {
+        for (length in listOf(-1L, 3L)) {
+            val request = request("https://a.example/x", maxBytes = 2)
+            val reply = { url: URL -> Reply(url, body = ByteArray(3), length = length) }
+            assertNull(runBlocking { fetchHtmlPicture(request, dependencies(reply)) })
+            assertTrue("length $length", request.tooLarge)
+        }
+        val missing = request("https://a.example/x")
+        assertNull(runBlocking { fetchHtmlPicture(missing, dependencies { Reply(it, 404) }) })
+        assertTrue(!missing.tooLarge && missing.transferred == 0)
+    }
+
+    /** What arrived before a failure is counted. */
+    @Test fun brokenTransfersAreCounted() {
+        val request = request("https://a.example/x")
+        val broken = { url: URL ->
+            object : Reply(url) {
+                override fun getInputStream() =
+                    SequenceInputStream(
+                        ByteArrayInputStream(ByteArray(7)),
+                        object : InputStream() {
+                            override fun read(): Int = throw IOException("cut off")
+                        },
+                    )
+            }
+        }
+        assertNull(runBlocking { fetchHtmlPicture(request, dependencies(broken)) })
+        assertEquals(7, request.transferred)
+        assertTrue(!request.tooLarge)
+    }
+
+    /** Cancelling closes a connection that is still waiting for its answer, which only closing it can end. */
     @Test fun cancellingClosesTheConnection() =
         runBlocking {
             val reached = CountDownLatch(1)
@@ -82,12 +127,16 @@ class HtmlPictureDownloadTest {
             var result: ByteArray? = byteArrayOf(9)
             val job =
                 launch(Dispatchers.Default) {
-                    result = fetchHtmlPicture("https://a.example/x", 10, setOf("a.example"), dependencies { reply })
+                    result = fetchHtmlPicture(request("https://a.example/x"), dependencies { reply })
                 }
-            assertTrue(reached.await(5, TimeUnit.SECONDS))
-            job.cancel()
-            withTimeout(5_000) { job.join() }
-            assertEquals(0L, reply.closed.count)
+            try {
+                assertTrue(reached.await(5, TimeUnit.SECONDS))
+                job.cancel()
+                withTimeout(5_000) { job.join() }
+            } finally {
+                // Lets the test end when nothing closed the connection.
+                reply.disconnect()
+            }
             assertArrayEquals("a late result must not arrive", byteArrayOf(9), result)
         }
 
@@ -96,6 +145,7 @@ class HtmlPictureDownloadTest {
         private val code: Int = 200,
         private val location: String? = null,
         private val body: ByteArray = byteArrayOf(1),
+        private val length: Long = -1,
     ) : HttpURLConnection(url) {
         override fun connect() = Unit
 
@@ -107,7 +157,7 @@ class HtmlPictureDownloadTest {
 
         override fun getHeaderField(name: String?): String? = location.takeIf { name == "Location" }
 
-        override fun getContentLengthLong() = -1L
+        override fun getContentLengthLong() = length
 
         override fun getInputStream(): InputStream = ByteArrayInputStream(body)
     }
@@ -116,13 +166,13 @@ class HtmlPictureDownloadTest {
         url: URL,
         private val reached: CountDownLatch,
     ) : Reply(url) {
-        val closed = CountDownLatch(1)
+        private val closed = CountDownLatch(1)
 
         override fun disconnect() = closed.countDown()
 
         override fun getResponseCode(): Int {
             reached.countDown()
-            closed.await(5, TimeUnit.SECONDS)
+            closed.await()
             throw IOException("closed")
         }
     }

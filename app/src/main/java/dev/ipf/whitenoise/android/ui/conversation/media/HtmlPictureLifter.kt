@@ -6,7 +6,6 @@ import dev.ipf.whitenoise.android.media.toByteArrayWithin
 import java.io.File
 import java.io.OutputStream
 import java.io.RandomAccessFile
-import java.util.UUID
 
 /** The largest HTML file the reader opens. The text left after lifting pictures keeps the text reader's limit. */
 internal const val HTML_READER_MAX_BYTES = 32 * 1024 * 1024
@@ -59,9 +58,6 @@ internal class LiftedHtml(
     val pictures: List<LiftedPicture>,
 )
 
-/** A web origin that cannot exist and that the sender cannot guess, made anew for each opening. */
-internal fun newHtmlPictureOrigin(): String = "https://${UUID.randomUUID().toString().replace("-", "")}.invalid"
-
 /** Streams this file once, keeping only its text in memory. [cancellationCheck] runs before every chunk. */
 internal fun HtmlReaderBytes.liftPictures(
     origin: String = newHtmlPictureOrigin(),
@@ -70,7 +66,8 @@ internal fun HtmlReaderBytes.liftPictures(
 
 /**
  * Moves the payload of each `data:image/...;base64,` address out of the text while the file streams past. Only the
- * payload's place in the file is kept. UTF-16 text is never searched, so such a file keeps the text limit in total.
+ * payload's place in the file is kept. `+`, `/` and `=` may be escaped as [base64Escapes] lists. UTF-16 text is never
+ * searched, so such a file keeps the text limit in total.
  */
 private class HtmlPictureLifter(
     private val origin: String,
@@ -93,7 +90,7 @@ private class HtmlPictureLifter(
 
     private var payloadStart = 0
     private var payloadDigits = 0L
-    private var afterLineBreak = false
+    private var escape = ""
 
     /** Accepts one byte. */
     override fun write(b: Int) = accept(b and BYTE)
@@ -134,7 +131,7 @@ private class HtmlPictureLifter(
 
     /** Follows an address header after [byte] was added to the text, up to its data or to where it stops being one. */
     private fun readHeader(byte: Int) {
-        if (byte == ','.code && endsWithBase64()) {
+        if (byte == ','.code && text.declaresBase64(addressStart + SCHEME.length, textSize)) {
             openPayload()
         } else if (textSize - addressStart > MAX_HEADER || !isHeader(byte)) {
             state = State.TEXT
@@ -145,20 +142,16 @@ private class HtmlPictureLifter(
     private fun matchScheme(byte: Int) {
         if (lower(byte) != SCHEME[matched].code) matched = 0
         if (lower(byte) != SCHEME[matched].code) return
-        if (matched == 0) {
-            addressStart = textSize - 1
-            quote = if (addressStart == 0) 0 else text[addressStart - 1].toInt()
-        }
+        if (matched == 0) addressStart = textSize - 1
         if (++matched == SCHEME.length) {
+            quote = text
+                .asList()
+                .subList(0, addressStart)
+                .lastOrNull { !isSpace(it.toInt()) }
+                ?.toInt() ?: 0
             matched = 0
             state = State.HEADER
         }
-    }
-
-    /** True when the collected address header ends by declaring base64 data. */
-    private fun endsWithBase64(): Boolean {
-        val start = textSize - BASE64.length
-        return start > addressStart && BASE64.indices.all { lower(text[start + it].toInt()) == BASE64[it].code }
     }
 
     /** Starts measuring a picture at the byte after this one. */
@@ -166,24 +159,33 @@ private class HtmlPictureLifter(
         state = State.PAYLOAD
         payloadStart = position + 1
         payloadDigits = 0
-        afterLineBreak = false
     }
 
-    /** Only a quoted address may be wrapped over lines, which a browser removes again. */
+    /** Only a quoted address may contain spaces and line breaks, which a browser removes again. */
     private fun takesPayload(byte: Int): Boolean {
+        if (escape.isNotEmpty() || byte == '&'.code || byte == '%'.code) return takesEscape(byte)
         val digit = isBase64(byte)
-        val lineBreak = byte == '\n'.code || byte == '\r'.code
-        val indent = afterLineBreak && (byte == ' '.code || byte == '\t'.code)
-        val wrapped = (lineBreak || indent) && (quote == '"'.code || quote == '\''.code)
         if (digit) payloadDigits++
-        afterLineBreak = wrapped
-        return digit || wrapped || byte == '='.code
+        return digit || byte == '='.code || (isSpace(byte) && (quote == '"'.code || quote == '\''.code))
+    }
+
+    /** Follows an escaped character, which belongs to the payload only once it is complete. */
+    private fun takesEscape(byte: Int): Boolean {
+        val longer = escape + byte.toChar().lowercaseChar()
+        if (base64Escapes.keys.none { it.startsWith(longer) }) return false
+        val plain = base64Escapes[longer]
+        if (plain != null && plain != '=') payloadDigits++
+        escape = if (plain == null) longer else ""
+        return true
     }
 
     /** Records the measured picture and puts its delivery address into the text in its place. */
     private fun closePayload() {
-        val name = "$origin/${pictures.size}"
-        pictures += LiftedPicture(payloadStart, position - payloadStart, payloadDigits * BYTES_PER_GROUP / GROUP)
+        // An escape that was not completed is text after the picture.
+        val name = "$origin/${pictures.size}$escape"
+        val length = position - escape.length - payloadStart
+        pictures += LiftedPicture(payloadStart, length, payloadDigits * BYTES_PER_GROUP / GROUP)
+        escape = ""
         textSize = addressStart
         name.forEach { append(it.code) }
         state = State.TEXT
@@ -199,8 +201,7 @@ private class HtmlPictureLifter(
     }
 
     private companion object {
-        const val SCHEME = "data:image/"
-        const val BASE64 = ";base64,"
+        const val SCHEME = "data:image"
         const val MAX_HEADER = 128
         const val INITIAL_TEXT = 16 * 1024
         const val BYTE = 0xff
@@ -222,7 +223,57 @@ private fun lower(byte: Int) = if (byte in 'A'.code..'Z'.code) byte + ('a' - 'A'
 private fun isLetterOrDigit(byte: Int) = lower(byte) in 'a'.code..'z'.code || byte in '0'.code..'9'.code
 
 /** True for a byte that may appear between the scheme and the data of a picture address. */
-private fun isHeader(byte: Int) = isLetterOrDigit(byte) || (byte > 0 && byte.toChar() in ";=.+-_")
+private fun isHeader(byte: Int) = isLetterOrDigit(byte) || (byte > 0 && byte.toChar() in ";=.+-_/&#%")
+
+/** True for the spaces and line breaks a browser removes from an address. */
+private fun isSpace(byte: Int) = byte == ' '.code || byte == '\t'.code || byte == '\n'.code || byte == '\r'.code
+
+/** True when the address header from [start] to [end] names an image type and ends by declaring base64 data. */
+private fun ByteArray.declaresBase64(
+    start: Int,
+    end: Int,
+): Boolean {
+    val typed = this[start] == '/'.code.toByte() || escapeAt(start)?.value == '/'
+    return typed && end - BASE64.length > start && holds(BASE64, end - BASE64.length)
+}
+
+/** True when [word], which is lower-case, stands at [index] in any case. */
+private fun ByteArray.holds(
+    word: String,
+    index: Int,
+) = index + word.length <= size && word.indices.all { lower(this[index + it].toInt()) == word[it].code }
+
+private const val BASE64 = ";base64,"
+
+/** How templates and URLs may write the base64 characters that are special to them. */
+private val base64Escapes =
+    mapOf(
+        "&#43;" to '+',
+        "&#47;" to '/',
+        "&#61;" to '=',
+        "&#x2b;" to '+',
+        "&#x2f;" to '/',
+        "&#x3d;" to '=',
+        "%2b" to '+',
+        "%2f" to '/',
+        "%3d" to '=',
+    )
+
+/** The escaped character at [index], if one stands there. */
+private fun ByteArray.escapeAt(index: Int) = base64Escapes.entries.firstOrNull { (escape, _) -> holds(escape, index) }
+
+/** Undoes every escape in [payload] in place. The room this frees becomes line breaks, which base64 ignores. */
+internal fun unescapeBase64(payload: ByteArray) {
+    var from = 0
+    var to = 0
+    while (from < payload.size) {
+        val byte = payload[from]
+        val escaped = if (byte == '&'.code.toByte() || byte == '%'.code.toByte()) payload.escapeAt(from) else null
+        payload[to++] = escaped?.value?.code?.toByte() ?: byte
+        from += escaped?.key?.length ?: 1
+    }
+    payload.fill('\n'.code.toByte(), to)
+}
 
 /** True for a base64 digit, padding not included. */
 private fun isBase64(byte: Int) = isLetterOrDigit(byte) || byte == '+'.code || byte == '/'.code
