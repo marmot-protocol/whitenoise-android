@@ -8915,6 +8915,15 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureBar.kt",
+      "symbol": "HtmlPictureWebsites",
+      "bindings": [],
+      "remaining": "The list of websites appears before a download when a received HTML file links pictures on several websites, or on one whose name does not fit the bar. The file comes from another installation and its pictures from public websites. HtmlPictureDownloadControlsTest covers its words, Cancel and Download pictures, and manual MED-130 covers a device.",
+      "second_device": [
+        "MED-130"
+      ]
     }
   ]
 }
