@@ -20,6 +20,7 @@ internal fun AttachmentCollectionOperation.withChunkState(
             ?: return this
     val ids = chunk.itemIds.toSet()
     return copy(
+        liveCaption = liveCaption.takeUnless { accepting && chunk.carriesCaption },
         chunks = chunks.map { if (it.id == chunkId) it.copy(state = chunkState) else it },
         items =
             items.map { item ->

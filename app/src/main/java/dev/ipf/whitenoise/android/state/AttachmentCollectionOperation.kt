@@ -214,9 +214,15 @@ internal enum class CollectionOperationPhase {
     FINISHED,
 }
 
+/** Memory-only caption ownership across a live pause. Never serialize or log the text or draft. */
+internal class LiveCollectionCaption(
+    val text: String?,
+    val draftClear: DraftSendClearToken?,
+)
+
 /**
  * One user-initiated send of up to [ATTACHMENT_COLLECTION_MAX_ITEMS] occurrences into one conversation.
- * Everything here is metadata: ids, provider URIs, states and MDK send tokens, never attachment bytes.
+ * Only metadata goes to the journal. [liveCaption] survives upload eviction in this process alone.
  * [unrecoverableItemIds] lists items a restored operation can no longer read and so will not send. [sentEarly] says
  * Send took photos the composer had not prepared, so only this operation can still send them.
  */
@@ -238,6 +244,7 @@ internal data class AttachmentCollectionOperation(
     val followUpAgentMentions: List<String> = emptyList(),
     /** In-memory only. Restore must leave this ID alone while the journal admits it. */
     val admitting: Boolean = false,
+    val liveCaption: LiveCollectionCaption? = null,
 ) {
     /** Mention prefix carried by follow-up chunks (and resumed runs without prose), or null when unaddressed. */
     val followUpCaption: String?

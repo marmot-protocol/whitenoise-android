@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.LiveCollectionCaption
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedDraftHandling
@@ -264,7 +265,7 @@ internal class AttachmentCollectionSender(
             return
         }
         markCollectionChunk(current.controller, queued, run.takeIf { chunk.carriesCaption })
-        val recorded = registry.recordChunkToken(run.operationId, chunk.id, queued.tempId)
+        val recorded = registry.recordChunkToken(run, chunk, queued.tempId)
         // A cancel, pause or discard that landed while the send was being seeded leaves the chunk without this
         // token, so the send is withdrawn before any upload, as is one whose token the journal could not hold.
         // The live operation, not the recorded snapshot: a discard may have landed while the write was awaited.
@@ -427,15 +428,17 @@ private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdraw
 
 /** Records [token] on [chunkId] and moves it to uploading, waiting until the journal holds both. */
 private suspend fun AttachmentCollectionRegistry.recordChunkToken(
-    operationId: String,
-    chunkId: String,
+    run: CollectionRun,
+    chunk: CollectionChunk,
     token: String,
 ): AttachmentCollectionOperation? =
-    updateDurably(operationId) { op ->
+    updateDurably(run.operationId) { op ->
         val now = now()
+        val caption = if (chunk.carriesCaption) LiveCollectionCaption(run.caption, run.draftClear) else op.liveCaption
         op
-            .withChunkToken(chunkId, token, now)
-            .withChunkState(chunkId, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
+            .copy(liveCaption = caption)
+            .withChunkToken(chunk.id, token, now)
+            .withChunkState(chunk.id, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
     }
 
 /** Whether [chunkId] may still be queued: its operation is live, not cancelled or paused, and still on it. */
@@ -472,16 +475,15 @@ internal suspend fun ConversationMediaSender.driveResumedCollection(
     keepPdfMetadata: Set<Uri>,
 ) {
     // Recover only the live send's caption and draft ownership. The journal never stores caption text.
-    val carrier = operation.chunks.firstOrNull { it.carriesCaption && !it.state.isSettled }
-    val retained = carrier?.clientToken?.let { controller.retainedMediaUploads.get(collectionChunkKey(it)) }
+    val caption = operation.liveCaption?.takeIf { operation.chunks.any { it.carriesCaption && !it.state.isSettled } }
     val run =
         CollectionRun(
             operation.id,
             operation.accountRef,
             operation.groupIdHex,
             sessionEpoch,
-            caption = retained?.collectionCaption,
-            draftClear = retained?.draftSendClearToken,
+            caption = caption?.text,
+            draftClear = caption?.draftClear,
             pickScope = operation.id,
             keepPdfMetadata = keepPdfMetadata,
         )

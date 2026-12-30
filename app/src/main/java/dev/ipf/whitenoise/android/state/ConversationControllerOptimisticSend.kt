@@ -147,9 +147,8 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
     }
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
     if (stopTransferAtOnce) retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
-    val collections = appState.attachmentCollections.operations.value
     val token = message.messageIdHex
-    val journaled = collections.values.any { it.unsentChunk(token) != null }
+    val target = appState.attachmentCollections.discardTarget(account, group.groupIdHex, token)
     val result =
         appState.withGroupCommitLock(account, group.groupIdHex) {
             val phase = optimisticSendPhases[optimisticKey]
@@ -157,16 +156,25 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
                 // The upload this Cancel stopped ended first and removed the message, see [settleStoppedTransfer].
                 // Its file is skipped all the same, so no path leaves it for a paused send's Resume.
                 phase == OptimisticSendPhase.CANCELLED -> {
-                    skipDiscardedCollectionChunk(token)
-                    Result.success(Unit)
+                    settleCancelledDelete(token, target, stopTransferAtOnce)
                 }
                 optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
                     withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
                 else -> Result.failure(IllegalStateException("Message is already owned by MarmotKit"))
             }
         }
-    if (journaled && result.isSuccess) withContext(Dispatchers.IO) { awaitAttachmentCollectionJournal() }
+    if (target != null && result.isSuccess) withContext(Dispatchers.IO) { awaitAttachmentCollectionJournal() }
     return result
+}
+
+/** A handover can withdraw the old row before Delete gets the lock. Only the user's Delete follows the file. */
+private fun ConversationController.settleCancelledDelete(
+    token: String,
+    target: CollectionDiscardTarget?,
+    userRequested: Boolean,
+): Result<Unit> {
+    if (skipDiscardedCollectionChunk(token) || !userRequested || target == null) return Result.success(Unit)
+    return appState.attachmentCollections.skipWithdrawnChunk(target)
 }
 
 /**
