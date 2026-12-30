@@ -42,6 +42,8 @@ internal fun ConversationDictationController.recoverRecordingOrFail(
     conversationDictationDiagnostic(
         "event=recognizer_restart_scheduled reason=recording failure=${failure.name} delay_ms=$delayMillis",
     )
+    // The recording is still listening during the wait. Every new state posts the notification again, so only one.
+    state = ConversationDictationState.Listening(sessionId, target, startedAtElapsedMillis = elapsedRealtime())
     waitWhileRecording(sessionId, target, delayMillis)
     armSilenceDeadline(sessionId, target)
 }
@@ -59,14 +61,13 @@ private fun ConversationDictationController.canRetryWhileRecording(failure: Conv
         else -> false
     }
 
-/** The recording is still listening during the wait, so the state says so. */
+/** Waits in short steps, so that a recorder that ends meanwhile does not have to wait for the next attempt. */
 private fun ConversationDictationController.waitWhileRecording(
     sessionId: Long,
     target: ConversationDictationTarget,
     remainingMillis: Long,
 ) {
     cancelPendingRestart()
-    state = ConversationDictationState.Listening(sessionId, target, startedAtElapsedMillis = elapsedRealtime())
     val restartId = restart.reserve()
     val stepMillis = minOf(remainingMillis, RECORDER_CHECK_MILLIS)
     restart.install(

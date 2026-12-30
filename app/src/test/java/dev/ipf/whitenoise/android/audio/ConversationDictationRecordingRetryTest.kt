@@ -73,6 +73,32 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertTrue(recording.controller.captureInProgress)
     }
 
+    /** The foreground notification is posted again for every new state, so one wait may bring only one. */
+    @Test
+    fun oneWaitForTheServiceSetsAtMostOneNewState() {
+        val recording = recording()
+        recording.start()
+        recording.failNext(6, ConversationDictationFailure.RecognizerBusy)
+        var last = recording.state
+        var waited = 0
+        var changes = 0
+        var longestWait = 0
+        var mostChanges = 0
+        repeat(OUTAGE_SECONDS) {
+            val recognizers = recording.recognizers
+            recording.record(1)
+            val waiting = recording.controller.generation.activeId == null && recording.recognizers == recognizers
+            waited = if (waiting) waited + 1 else 0
+            val changed = recording.state != last
+            changes = if (waiting) changes + (if (changed) 1 else 0) else 0
+            last = recording.state
+            longestWait = maxOf(longestWait, waited)
+            mostChanges = maxOf(mostChanges, changes)
+        }
+        assertTrue("longest wait: $longestWait seconds", longestWait > 10)
+        assertTrue("$mostChanges new states in one wait", mostChanges <= 1)
+    }
+
     /** Paste used to be disabled between two attempts, although the recording could be finished at any time. */
     @Test
     fun pasteWhileWaitingForTheServiceFinishesAtOnce() {
@@ -226,5 +252,8 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
     private companion object {
         /** The one-minute segment failed several times by now and the next try is still seconds away. */
         const val WAITING_SECONDS = 69
+
+        /** The first request fails after a minute, and six failures are waited out in half a minute. */
+        const val OUTAGE_SECONDS = 110
     }
 }
