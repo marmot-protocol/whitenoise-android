@@ -28,19 +28,20 @@ class ConversationDictationOwnMicrophoneTest {
         private var samples: Int = 0,
     ) : ConversationDictationAudioCaptureDevice {
         override val initialized = true
-        override var recording = false
+
+        @Volatile override var recording = false
 
         /** Android can refuse a microphone without an exception. Only the recording state then shows it. */
         override fun start() {
             recording = starts
         }
 
-        /** Delivers its few samples once. Most tests have none, as they look only at who holds the microphone. */
+        /** Delivers its few samples once, then waits until it is stopped. An empty read would mean a dead recorder. */
         override fun read(
             target: ShortArray,
             waitForSamples: Boolean,
         ): Int {
-            if (samples == 0) Thread.sleep(1L)
+            while (samples == 0 && waitForSamples && recording) Thread.sleep(1L)
             return samples.also {
                 target.fill(Short.MAX_VALUE, 0, it)
                 samples = 0
