@@ -241,7 +241,7 @@ internal fun prepareWindowApply(
         if (mode == WindowApplyMode.EXTEND) {
             departedRetainedIds(page, heldOrder, authoritativeOrder, snapshot.pendingProjectionIds)
         } else {
-            emptySet()
+            replacedRowsGone(page, heldOrder, snapshot.pendingProjectionIds)
         }
     val carriedTokens =
         if (mode == WindowApplyMode.EXTEND) {
@@ -424,3 +424,21 @@ internal fun shiftedOrder(
     } else {
         (index.toLong() + shift).coerceAtLeast(0L).toULong()
     }
+
+/**
+ * Held rows that a replacing page proves gone: a held row between two rows that the page still carries, as its window
+ * has no gaps. Shared rows in another order prove nothing, because then a row was moved.
+ */
+internal fun replacedRowsGone(
+    page: TimelinePageFfi,
+    heldOrder: Map<String, ULong>,
+    pendingProjectionIds: Set<String>,
+): Set<String> {
+    val shared = page.messages.mapNotNull { heldOrder[it.messageIdHex] }
+    if (shared.size < 2 || shared.zipWithNext().any { (before, after) -> before >= after }) return emptySet()
+    val pageIds = page.messages.mapTo(HashSet(page.messages.size)) { it.messageIdHex }
+    return heldOrder
+        .filter { (id, ordinal) ->
+            id !in pageIds && id !in pendingProjectionIds && ordinal in shared.first()..shared.last()
+        }.keys
+}

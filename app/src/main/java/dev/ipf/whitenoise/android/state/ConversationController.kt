@@ -1836,7 +1836,7 @@ class ConversationController(
     }
 
     fun acknowledgeTimelineRemovals(messageIds: Set<String>) {
-        pendingTimelineRemovedMessageIds -= messageIds - setOfNotNull(editingMessageId) // Dictation asks for it.
+        pendingTimelineRemovedMessageIds -= messageIds - setOfNotNull(editingMessageId, replyingTo?.messageIdHex)
     }
 
     internal val pendingEditAdmissions = mutableSetOf<String>()
@@ -2648,7 +2648,7 @@ class ConversationController(
         val hadOptimisticMessages = optimisticMessages.isNotEmpty()
         val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
         val rowReplacementBase = captureRowReplacementBase(prepared, commitPlan, fastExtend)
-        commitPlan.departedIds.forEach(::removeProjectedRecord)
+        removeDepartedRows(commitPlan.departedIds)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
