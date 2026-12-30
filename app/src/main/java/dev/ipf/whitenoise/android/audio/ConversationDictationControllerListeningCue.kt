@@ -38,10 +38,17 @@ internal fun ConversationDictationController.playListeningCue(
 ) {
     if (!microphone.claimListeningCue(sessionId)) return
     if (microphoneOpened) microphone.listening(sessionId)
-    val held = sessionId == microphone.heldSessionId
+    val held = startedByHold(sessionId)
     val stop = if (microphoneOpened && !held) runCatching { platform.playListeningCue() }.getOrNull() else null
     microphone.listeningCueStarted(stop)
     conversationDictationDiagnostic(
         "event=listening_cue played=${stop != null} microphone_opened=$microphoneOpened held=$held",
     )
+}
+
+/** Whether a hold on Dictate started [sessionId], also one whose start call is still running. */
+private fun ConversationDictationController.startedByHold(sessionId: Long): Boolean {
+    val startingAfter = microphone.holdStartsAfter
+    if (startingAfter != null && sessionId > startingAfter) microphone.held(sessionId)
+    return sessionId == microphone.heldSessionId
 }

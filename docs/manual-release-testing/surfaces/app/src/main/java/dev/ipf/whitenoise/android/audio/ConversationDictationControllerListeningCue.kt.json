@@ -30,7 +30,7 @@
       {
         "surface": "A dictation started by a hold on Dictate plays no start cue",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerListeningCue.kt",
-        "anchor": "val held = sessionId == microphone.heldSessionId",
+        "anchor": "val held = startedByHold(sessionId)",
         "test_ids": [
           "DIC-042"
         ]

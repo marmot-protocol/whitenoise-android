@@ -42,10 +42,16 @@ class AndroidMicrophoneStartCueTest {
     /** What runs while the tone sounds, such as the 200 ms it takes or a second request. */
     private var whileSounding: () -> Unit = { now += 200L }
     private var spokenFeedbackOn = false
+
+    /** What runs while the cue's admission checks are made, such as a slow accessibility query. */
+    private var whileAdmitting: () -> Unit = {}
     private val cue =
         AndroidMicrophoneStartCue(
             audioManager = audioManager,
-            spokenFeedbackOn = { spokenFeedbackOn },
+            spokenFeedbackOn = {
+                whileAdmitting()
+                spokenFeedbackOn
+            },
             window = window,
             elapsedRealtime = { now },
             background = queued::addLast,
@@ -120,6 +126,17 @@ class AndroidMicrophoneStartCueTest {
         assertEquals(0, silencedOfAReadEndingAt(now))
         assertEquals(0, silencedOfAReadEndingAt(now + 200L))
         assertNotNull("the next cue can play", cue.start())
+    }
+
+    /** The bound counts from the request, so admission checks that take longer than it drop the cue, not extend it. */
+    @Test
+    fun slowAdmissionChecksDoNotExtendTheStartBound() {
+        whileAdmitting = { now += AndroidMicrophoneStartCue.START_BOUND_MILLIS + 1L }
+
+        assertNotNull(cue.start())
+        queued.removeFirst().run()
+
+        assertTrue("a cue past its bound never sounds", sounded.isEmpty())
     }
 
     /** A cue that starts exactly at the bound still plays. */

@@ -177,6 +177,29 @@ class ComposerDictationStartHapticTest : ConversationDictationControllerHarness(
     }
 
     /**
+     * A hold whose recording waited for no one, because the dictation before it is only being transcribed, opens its
+     * microphone inside the start call, before the hold has marked its session. It still plays no start sound.
+     */
+    @Test
+    fun holdWhoseRecordingOpensAtOncePlaysNoStartSound() {
+        val platform = FollowUpRecordingPlatform()
+        val controller = transcribingAContinueRecording(platform)
+        val before = controller.microphone.listeningSessionId
+        val cuesBefore = platform.listeningCues
+        val dictate = dictateAction(controller) { TextFieldValue() }
+
+        composeRule.runOnIdle {
+            controller.startHeld(dictate)
+            controller.holdFelt(controller.gestureSessionId, recordingHaptics)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("the hold's recording listens", controller.microphone.listeningSessionId > before)
+        assertEquals("and plays no start sound", cuesBefore, platform.listeningCues)
+        assertEquals(listOf(HapticFeedbackType.LongPress), haptics)
+    }
+
+    /**
      * A tap made while Microphone access is off is felt once when the dictation that resumes it, after access came
      * back, starts to listen. That dictation has a new session id, so the tap's wait follows it there.
      */

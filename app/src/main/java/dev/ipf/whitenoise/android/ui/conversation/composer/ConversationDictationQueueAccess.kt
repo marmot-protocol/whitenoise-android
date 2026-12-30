@@ -117,3 +117,19 @@ internal fun ConversationDictationController.heldCaptureOpenFor(
             (captureInProgress || state is ConversationDictationState.CheckingProvider)
     return followUpRecordingFor(accountRef, groupIdHex) || activeHere
 }
+
+/**
+ * Runs [start] for a recognized hold on Dictate, with the sessions it makes known as a hold's while it runs.
+ *
+ * A recording that waited for no one opens its microphone inside [start], before the hold can mark its session
+ * with [holdFelt], and it must play no start sound either.
+ */
+internal fun ConversationDictationController?.startHeld(start: () -> Unit) {
+    val controller = this ?: return start()
+    controller.microphone.holdStartsAfter = controller.nextSessionId
+    try {
+        start()
+    } finally {
+        controller.microphone.holdStartsAfter = null
+    }
+}

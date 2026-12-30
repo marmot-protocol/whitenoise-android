@@ -50,6 +50,13 @@ internal class ConversationDictationMicrophoneLease(
         private set
 
     /**
+     * While a recognized hold's start call runs, the newest session id that existed before it, else null. A newer
+     * session was made by that hold, and a recording that waited for no one opens its microphone before the call
+     * returns, so before the hold could mark it.
+     */
+    var holdStartsAfter: Long? = null
+
+    /**
      * The newest request that a later session resumed: the session the request was made for, then the session that
      * carries it on. Observable, so a tap's vibration can follow its request to the session that listens for it.
      */

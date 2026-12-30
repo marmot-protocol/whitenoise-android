@@ -173,8 +173,9 @@ internal class AndroidMicrophoneStartCue(
      * is started until the cue is over. A cue that is dropped before that silences nothing.
      */
     fun start(): (() -> Unit)? {
-        if (!claim()) return null
+        // The bound counts from the request, so slow admission checks drop the cue instead of extending its window.
         val startBy = elapsedRealtime() + START_BOUND_MILLIS
+        if (!claim()) return null
         val run = MicrophoneStartCueRun(startBy, elapsedRealtime) { window.open(elapsedRealtime()) }
         val queued =
             runCatching {
