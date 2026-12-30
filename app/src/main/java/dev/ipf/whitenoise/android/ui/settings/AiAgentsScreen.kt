@@ -188,6 +188,7 @@ private fun SettingsGroupScope.reviewAgentKeyRow(
         enabled = enabled,
     )
 }
+
 /**
  * [content] with its latest outcome directly under it. Each [event] re-creates the callout as a new polite live
  * region, so TalkBack announces a repeated outcome again, and the callout scrolls itself into view so an outcome
