@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.TimelinePageFfi
+
 /** True for an optimistic tombstone or a retained timeline row whose projection is deleted. */
 internal fun ConversationController.isMessageDeleted(messageId: String): Boolean =
     messageId in deletedMessageIds || retainedTimelineItem(messageId)?.projected?.deleted == true
@@ -22,8 +24,24 @@ internal fun ConversationController.retirePendingTimelineRemoval(messageId: Stri
     }
 }
 
-/** Drops the rows that a page proves gone. */
-internal fun ConversationController.removeDepartedRows(ids: Set<String>) {
-    noteMessagesGone(ids)
+/** Drops the rows [ids] that [page] proves gone. An open reply or edit can be gone with a row dropped earlier. */
+internal fun ConversationController.removeDepartedRows(
+    ids: Set<String>,
+    page: TimelinePageFfi? = null,
+) {
+    noteMessagesGone(ids + openTargetsMissingFrom(page))
     ids.forEach(::removeProjectedRecord)
+}
+
+/** The open reply and edit that a [page] with the whole history lacks, unless a send of this device still owns them. */
+private fun ConversationController.openTargetsMissingFrom(page: TimelinePageFfi?): Set<String> {
+    val wholeHistory = page?.takeUnless { it.hasMoreBefore || it.hasMoreAfter } ?: return emptySet()
+    val open = listOfNotNull(replyingTo?.messageIdHex, editingMessageId).map(::confirmedReplyTarget)
+    val missing = open.filterTo(HashSet()) { isPublishableReplyTarget(it) && it !in window.goneMessageIds }
+    if (missing.isNotEmpty()) {
+        missing -= wholeHistory.messages.mapTo(HashSet()) { it.messageIdHex }
+        missing -= pendingProjectionsAwaitingBridge.keys
+        missing -= optimisticMessages.values.mapTo(HashSet()) { it.record.messageIdHex }
+    }
+    return missing
 }

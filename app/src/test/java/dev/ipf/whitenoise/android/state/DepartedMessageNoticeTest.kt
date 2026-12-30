@@ -115,6 +115,46 @@ class DepartedMessageNoticeTest {
             }
         }
 
+    /** The open reply and edit left the window before the history ended without them, so no loaded row shows it. */
+    @Test
+    fun anEmptyHistoryNamesTheOpenReplyAndEditOutsideTheWindow() = assertOpenTargetsAfterWholeHistory(gone = true) {}
+
+    /** A message that this device still sends is missing from the page only because the page is older. */
+    @Test
+    fun anOpenTargetThatASendStillOwnsIsNotGone() {
+        assertOpenTargetsAfterWholeHistory(gone = false) { ids ->
+            ids.forEach { pendingProjectionsAwaitingBridge[it] = rows.first().copy(messageIdHex = it) }
+        }
+        assertOpenTargetsAfterWholeHistory(gone = false) { ids ->
+            ids.forEach { optimisticMessages["msg:$it"] = pending(it) }
+        }
+    }
+
+    /** The optimistic row of a send with the event ID [id]. */
+    private fun pending(id: String) = TimelineMessage("msg:$id", timelineAppMessage(id), MessageStatus.Pending)
+
+    /** Moves the window past an open reply and edit, runs [prepare] with their IDs and applies an empty history. */
+    private fun assertOpenTargetsAfterWholeHistory(
+        gone: Boolean,
+        prepare: ConversationController.(List<String>) -> Unit,
+    ) = runBlocking {
+        withSeededController(rows) { controller ->
+            val (reply, edited) = rows.take(2).map { it.messageIdHex }
+            controller.beginMessageEdit(edited)
+            controller.replyingTo = timelineAppMessage(reply)
+            val elsewhere = TimelinePageFfi(listOf(hydratedRecord(hexId(9), 90uL, "other")), true, true)
+            controller.applyTimelinePage(elsewhere, replaceWindow = true, updatePagination = true)
+            assertFalse(controller.lostReplyTarget(reply))
+            assertFalse(controller.unsavedEdits.isMessageDeleted(edited))
+            controller.prepare(listOf(reply, edited))
+
+            controller.applyTimelinePage(TimelinePageFfi(emptyList(), false, false), true, updatePagination = true)
+
+            assertEquals(gone, controller.lostReplyTarget(reply))
+            assertEquals(gone, controller.unsavedEdits.isMessageDeleted(edited))
+        }
+    }
+
     /** Replaces the loaded rows with [page] and expects exactly the rows at [gone] to count as deleted. */
     private fun assertGoneAfterReplacement(
         page: TimelinePageFfi,

@@ -2648,7 +2648,7 @@ class ConversationController(
         val hadOptimisticMessages = optimisticMessages.isNotEmpty()
         val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
         val rowReplacementBase = captureRowReplacementBase(prepared, commitPlan, fastExtend)
-        removeDepartedRows(commitPlan.departedIds)
+        removeDepartedRows(commitPlan.departedIds, applied)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
