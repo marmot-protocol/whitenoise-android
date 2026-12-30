@@ -255,6 +255,11 @@ class LocalHtmlPicturesDeviceTest {
         const val WAIT_MILLIS = 20_000L
         const val SETTLE_MILLIS = 3_000L
 
+        // Two frames of 4 x 1 pixels, of which the reader shows the first.
+        const val GREEN_THEN_BLACK_GIF =
+            "R0lGODlhBAABAIAAAAD/AAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAABAABAAACAwQIFAAh+QQAMgAAACwAAAAABAAB" +
+                "AAACA0yYFAA7"
+
         val pictureBytes by lazy { encoded(Bitmap.CompressFormat.PNG, Color.MAGENTA) }
 
         /** A wide strip of each colour, in a format of its own. */
@@ -264,6 +269,7 @@ class LocalHtmlPicturesDeviceTest {
                 Color.CYAN to "data:image/jpeg;base64," + text(encoded(Bitmap.CompressFormat.JPEG, Color.CYAN)),
                 Color.YELLOW to
                     "data:image/webp;base64," + text(encoded(Bitmap.CompressFormat.WEBP_LOSSLESS, Color.YELLOW)),
+                Color.GREEN to "data:image/gif;base64,$GREEN_THEN_BLACK_GIF",
             )
 
         /** [bytes] as the base64 text of an embedded picture. */
