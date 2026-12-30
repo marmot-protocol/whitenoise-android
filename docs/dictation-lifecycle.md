@@ -89,9 +89,12 @@ The account, conversation, reply and captured text remain the original payload.
 
 Capture, processing and recovery are separate phases of one logical foreground
 lease. The microphone type is removed only after native recorder closure is
-acknowledged. The session slot does not change hands until then: a recording
-that waited, or a Send that went on beside the slot, takes it once the closure
-is acknowledged and keeps the same service registration. A failed transcription retains its bounded volatile PCM and text
+acknowledged. Only then can a waiting recording or a Send running alongside
+it take the slot. It reuses the foreground service registration only if the
+service is active and has confirmed readiness. If the service never confirmed
+startup or rejected it, the next recording requests a new registration.
+
+A failed transcription retains its bounded volatile PCM and text
 under non-microphone `specialUse` protection for up to 30 minutes, showing
 “Dictation needs attention” with Open app, Retry and Discard. Retry and Discard
 need an unlocked device. Recovery never leaves recording

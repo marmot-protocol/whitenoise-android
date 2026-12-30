@@ -99,9 +99,9 @@ private val ConversationDictationController.nextInSlotWaits: Boolean
             (followUp.queue.isNotEmpty() || asideDeliveries.all.isNotEmpty())
 
 /**
- * Keeps the foreground service of the recorder of [captureGeneration], which has just closed, for the dictation that
- * waited to take the slot, instead of stopping it and asking for it again, which Android can refuse once the app is in
- * the background. The service narrows itself to the type the next dictation needs. False when none waits.
+ * After [captureGeneration] closes, hands an active, ready service to the waiting dictation. Reuse avoids a
+ * background start that Android may refuse. If startup was unconfirmed or rejected, the next recording requests
+ * a new registration. Returns false if no dictation is waiting or the lease cannot transfer.
  */
 internal fun ConversationDictationController.keepLeaseForNextInSlot(captureGeneration: Long): Boolean =
     nextInSlotWaits && foregroundLease.handOverAfterCaptureClosed(captureGeneration)
