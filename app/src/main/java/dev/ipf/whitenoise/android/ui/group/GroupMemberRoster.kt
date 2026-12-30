@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.GroupInviteNotice
 import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedContactAvatarSource
 import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.memberInviteNotice
@@ -289,7 +290,7 @@ internal fun GroupMemberRosterRow(
                 if (expired) {
                     MemberExpiredInviteDismissAction(
                         member.memberIdHex,
-                        controller.memberDisplayName(member),
+                        appState.contactDisplayNameCached(controller.boundAccountRef, member.memberIdHex),
                         inviteNotices,
                         onDismissExpired,
                         modifier = Modifier.padding(end = Dimens.spaceXs),
@@ -338,7 +339,12 @@ private fun GroupMemberPersonRow(
     val start = selection?.onSelect?.takeIf { open == null }
     val profileNpub = if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
     val opensProfile = profileNpub.isNotBlank()
-    val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
+    val memberTitle =
+        if (isSelfRow) {
+            stringResource(R.string.you)
+        } else {
+            appState.contactDisplayNameCached(controller.boundAccountRef, member.memberIdHex)
+        }
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
     val copyKey = if (titleIsKey) publicKeyCopyAction(profileNpub) else null
     val profileLaunch =
@@ -363,7 +369,7 @@ private fun GroupMemberPersonRow(
         publicKey = profileNpub.takeIf { titleIsKey },
         publicKeyInTitle = true,
         avatarSeed = member.memberIdHex,
-        avatarUrl = controller.memberAvatarUrl(member),
+        avatarUrl = appState.cachedContactAvatarSource(member.memberIdHex, controller.boundAccountRef),
         followedAccount = member.memberIdHex,
         officialAccount = member.memberIdHex,
         agentAccount = member.memberIdHex.takeUnless { isSelfRow },

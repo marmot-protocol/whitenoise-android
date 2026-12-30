@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedContactAvatarSource
 import dev.ipf.whitenoise.android.state.requestRosterProfiles
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -68,8 +69,12 @@ internal fun rememberConversationMentionPickerState(
                                 npub = mentionNpub,
                                 displayName = authoredName ?: appState.contactDisplayNameCached(member.memberIdHex),
                                 displayNameIsRealName = authoredName != null,
-                                nip05 = appState.userProfile(member.memberIdHex)?.nip05,
-                                avatarUrl = appState.contactAvatarSource(member.memberIdHex),
+                                nip05 = appState.userProfileCached(member.memberIdHex)?.nip05,
+                                avatarUrl =
+                                    appState.cachedContactAvatarSource(
+                                        member.memberIdHex,
+                                        controller.conversationAccountRef,
+                                    ),
                             )
                         }
                 }

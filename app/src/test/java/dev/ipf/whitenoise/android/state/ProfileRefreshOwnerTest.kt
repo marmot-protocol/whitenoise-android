@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.CachedIdentityProjectionFfi
@@ -14,8 +16,12 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationMentionPickerState
+import dev.ipf.whitenoise.android.ui.group.GroupPendingInvite
+import dev.ipf.whitenoise.android.ui.group.GroupPendingInviteRow
+import dev.ipf.whitenoise.android.ui.group.RosterProfileEffect
 import dev.ipf.whitenoise.android.ui.profile.profilePortTestMetadata
 import dev.ipf.whitenoise.android.ui.profile.profilePortTestState
+import dev.ipf.whitenoise.android.ui.screenshot.setThemedContent
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
 import kotlinx.coroutines.Dispatchers
@@ -143,11 +149,43 @@ class ProfileRefreshOwnerTest {
         val ids = (1..24).map { it.toString(16).padStart(64, '0') }
         val controller = ConversationController(app, group("12".repeat(16)))
         controller.members = ids.map { member(it, false) }
-        composeRule.setContent { rememberConversationMentionPickerState(controller, app) }
+        ids.forEach { app.profiles.npubs.put(it, "npub1$it") }
+        var candidates = 0
+        composeRule.setContent {
+            val count = rememberConversationMentionPickerState(controller, app).candidates.size
+            SideEffect { candidates = count }
+        }
+        composeRule.runOnIdle { assertEquals(ids.size, candidates) }
         composeRule.waitUntil(timeoutMillis = 5_000) { pages.isNotEmpty() || lookups.isNotEmpty() }
         app.requestRosterProfiles(ALICE, ids)
         await { ids.all { app.profiles.cachedPresentation(it)?.displayName == "Member " + it.takeLast(4) } }
         assertEquals(listOf(ids), pages.toList())
+        assertTrue(lookups.isEmpty())
+    }
+
+    /** A cold pending row must wait for its bound account and share the Members batch on activation. */
+    @Test
+    fun membersRetryColdInviteOnActivation() {
+        sharedOnly = true
+        val controller = ConversationController(app, group("12".repeat(16)))
+        controller.members = listOf(member(ALICES_CONTACT, false))
+        val invite = GroupPendingInvite(SHARED_CONTACT, queued = false)
+        app.profiles.npubs.put(SHARED_CONTACT, "npub1pending")
+        app.replaceActiveAccountForTest(BOB)
+        composeRule.setThemedContent {
+            RosterProfileEffect(controller, controller.presentedMembers, listOf(invite))
+            GroupPendingInviteRow(app, invite, controller, onCopy = {}, onCancel = {})
+        }
+        composeRule.waitForIdle()
+        settle()
+        assertTrue(pages.isEmpty())
+        assertTrue(lookups.isEmpty())
+        composeRule.runOnIdle { app.replaceActiveAccountForTest(ALICE) }
+        composeRule.waitForIdle()
+        await { pages.isNotEmpty() }
+        await { app.profiles.cachedPresentation(SHARED_CONTACT)?.displayName == "Member bbbb" }
+        composeRule.onNodeWithText("Member bbbb").assertExists()
+        assertEquals(listOf(listOf(ALICES_CONTACT, SHARED_CONTACT)), pages.toList())
         assertTrue(lookups.isEmpty())
     }
 
@@ -195,13 +233,43 @@ class ProfileRefreshOwnerTest {
         val readOnly = listOf(relayOf(ALICE))
         assertTrue(gate.tryStart(ALICES_CONTACT, 0L, owner))
         gate.deferVerification(ALICES_CONTACT, 0L, owner, readOnly)
-        assertTrue(!gate.tryStart(ALICES_CONTACT, 99L, owner))
-        assertTrue(gate.tryStart(ALICES_CONTACT, 100L, owner))
+        assertTrue(!gate.tryStart(ALICES_CONTACT, 99L, owner, roster = true))
+        assertTrue(!gate.tryStart(ALICES_CONTACT, 100L, owner))
+        assertTrue(gate.tryStart(ALICES_CONTACT, 100L, owner, roster = true))
         assertEquals(readOnly, gate.checkedRoutes(ALICES_CONTACT, owner, 100L))
         gate.deferVerification(ALICES_CONTACT, 100L, owner)
-        assertTrue(!gate.tryStart(ALICES_CONTACT, 200L, owner))
+        assertTrue(!gate.tryStart(ALICES_CONTACT, 200L, owner, roster = true))
+        assertTrue(!gate.tryStart(ALICES_CONTACT, 999L, owner))
         assertTrue(gate.tryStart(ALICES_CONTACT, 1_000L, owner))
         assertTrue(gate.checkedRoutes(ALICES_CONTACT, owner, 1_000L).isEmpty())
+    }
+
+    /** A switch preserves the batch retry time without inheriting which relays the first account checked. */
+    @Test
+    fun rosterRetryAfterSwitchUsesTheNewAccountsRoutes() {
+        val alice = ProfileRefreshOwner(ALICE, 1L)
+        val bob = ProfileRefreshOwner(BOB, 2L)
+        val gate = ProfileRefreshGate(retryCooldownMillis = 100L, hydratedCooldownMillis = 1_000L)
+        assertTrue(gate.tryStart(SHARED_CONTACT, 0L, alice, roster = true))
+        gate.deferVerification(SHARED_CONTACT, 0L, alice, listOf(relayOf(ALICE)))
+        assertTrue(!gate.tryStart(SHARED_CONTACT, 100L, bob))
+        assertTrue(gate.tryStart(SHARED_CONTACT, 100L, bob, roster = true))
+        assertTrue(gate.checkedRoutes(SHARED_CONTACT, bob, 100L).isEmpty())
+    }
+
+    /** Once an early batch retry misses, normal failure backoff takes over for every caller. */
+    @Test
+    fun failedRosterRetryConsumesTheEarlyWindow() {
+        val owner = ProfileRefreshOwner(ALICE, 1L)
+        val gate = ProfileRefreshGate(retryCooldownMillis = 100L, hydratedCooldownMillis = 1_000L)
+        for ((id, failed) in listOf(ALICES_CONTACT to false, SHARED_CONTACT to true)) {
+            assertTrue(gate.tryStart(id, 0L, owner, roster = true))
+            gate.deferVerification(id, 0L, owner)
+            assertTrue(gate.tryStart(id, 100L, owner, roster = true))
+            gate.finish(id, 100L, failed = failed, owner = owner)
+            assertTrue(!gate.tryStart(id, 199L, owner, roster = true))
+            assertTrue(gate.tryStart(id, 200L, owner, roster = true))
+        }
     }
 
     /** Account-only read routes can still have a newer event than the cached projection. */

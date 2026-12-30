@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.requestRosterProfiles
 import dev.ipf.whitenoise.android.ui.common.ActiveFilterChip
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseActiveFilterRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -103,13 +102,6 @@ internal fun rememberGroupMemberRosterLists(
     val activeAccountIdHex = inputs.sheets.addMember.activeAccountIdHex
     val query = GroupMemberQuery(inputs.queryState.value.trim(), inputs.resolution.hex)
     val presentedMembers = controller.presentedMembers
-    val account = controller.conversationAccountRef
-    LaunchedEffect(account, presentedMembers, controller.pendingInviteMemberRefs) {
-        appState.requestRosterProfiles(
-            account,
-            presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs,
-        )
-    }
     val locale = LocalConfiguration.current.locales[0]
     val memberNames =
         remember(presentedMembers, appState.profileRevisionForCompose, locale) {

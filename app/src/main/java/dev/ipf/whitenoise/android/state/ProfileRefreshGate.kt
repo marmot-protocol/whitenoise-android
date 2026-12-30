@@ -15,6 +15,7 @@ internal class ProfileRefreshGate(
         val owner: ProfileRefreshOwner,
         val checkedRoutes: List<String>,
         val expires: Long,
+        val rosterRetryAt: Long,
     )
 
     private val unverified = linkedMapOf<String, PendingVerification>()
@@ -37,12 +38,15 @@ internal class ProfileRefreshGate(
         // One short recheck per normal refresh interval. Repeated ambiguity must not turn a
         // steady roster into a full set of single-profile requests every few minutes.
         val previous = unverified[id]?.takeIf { it.owner == owner && nowMillis < it.expires }
-        if (previous == null) {
-            retryAfterMillis[id] = nowMillis + retryCooldownMillis
-            unverified[id] = PendingVerification(owner, checkedRoutes.orEmpty(), nowMillis + hydratedCooldownMillis)
-        } else {
-            retryAfterMillis[id] = previous.expires
-        }
+        val expires = previous?.expires ?: (nowMillis + hydratedCooldownMillis)
+        retryAfterMillis[id] = expires
+        unverified[id] =
+            PendingVerification(
+                owner,
+                previous?.checkedRoutes ?: checkedRoutes.orEmpty(),
+                expires,
+                if (previous == null) nowMillis + retryCooldownMillis else expires,
+            )
         if (unverified.size > MAX_TRACKED_MISSES) unverified.remove(unverified.keys.first())
     }
 
@@ -64,16 +68,24 @@ internal class ProfileRefreshGate(
     /**
      * Reserves an in-flight refresh slot for [accountIdHex] if not already running for [owner] or cooling down. One
      * still queued for an earlier owner does not count, since it ends without asking anything.
+     * Only a [roster] batch may use the short recheck. Timeline lookups retain the hydrated cooldown.
      */
     @Synchronized
     fun tryStart(
         accountIdHex: String,
         nowMillis: Long,
         owner: ProfileRefreshOwner? = null,
+        roster: Boolean = false,
     ): Boolean {
         pruneExpired(nowMillis)
         if (accountIdHex to owner in inFlight) return false
-        if (nowMillis < retryAfterMillis.getOrDefault(accountIdHex, 0L)) return false
+        // A newly active roster may also recheck at the short interval. The previous account's
+        // checked routes remain private to its owner and never suppress this account's read relays.
+        val retryAt =
+            unverified[accountIdHex]
+                ?.takeIf { roster && nowMillis < it.expires }
+                ?.rosterRetryAt ?: retryAfterMillis.getOrDefault(accountIdHex, 0L)
+        if (nowMillis < retryAt) return false
         inFlight.add(accountIdHex to owner)
         return true
     }
@@ -105,9 +117,10 @@ internal class ProfileRefreshGate(
         // by the number of pubkeys with a *live* (unexpired) cooldown.
         pruneExpired(nowMillis)
         if (!asked || (owner != null && !isCurrent(owner))) return
+        // A completed retry, even a failed one, consumes the roster-only early window.
+        unverified.remove(accountIdHex)
         val cooldown =
             if (hydrated) {
-                unverified.remove(accountIdHex)
                 consecutiveMisses.remove(accountIdHex)
                 hydratedCooldownMillis
             } else {

@@ -26,7 +26,7 @@ internal fun WhiteNoiseAppState.requestRosterProfiles(
     val distinct = memberIds.map(String::trim).filter(String::isNotEmpty).distinct()
     distinct.forEach { id ->
         profiles.ensureProfileMaterialized(id, includeMissingIdentity = true)
-        if (profiles.profileRefreshGate.tryStart(id, now, owner)) reserved.add(id)
+        if (profiles.profileRefreshGate.tryStart(id, now, owner, roster = true)) reserved.add(id)
     }
     if (reserved.isEmpty()) return
     val pages = reserved.chunked(ROSTER_PAGE_SIZE)
