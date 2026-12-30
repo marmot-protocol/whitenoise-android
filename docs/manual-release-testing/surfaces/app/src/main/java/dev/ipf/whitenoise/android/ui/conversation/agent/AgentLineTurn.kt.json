@@ -20,6 +20,22 @@
         ]
       },
       {
+        "surface": "AgentLineTurn.named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
+        "anchor": "fun AgentLineTurn.named(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "AgentLineTurn.withTime",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
+        "anchor": "fun AgentLineTurn.withTime(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
         "surface": "AgentLineTurn.timedStatus",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
         "anchor": "fun AgentLineTurn.timedStatus(",

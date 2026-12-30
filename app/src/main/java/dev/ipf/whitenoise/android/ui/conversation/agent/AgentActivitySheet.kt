@@ -255,12 +255,16 @@ internal class ConversationAgentActivity(
         appState: WhiteNoiseAppState,
         readOnly: Boolean,
     ) = ProvideConversationAgentSessions(this) {
+        // Also while the sheet is closed, for the agent menu's Stop.
+        val known = rememberWorkingAgentTurns(controller, appState)
+        ObserveAgentTurnSettlements(controller, requestProgress, known)
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
             val load = rememberAgentOverviews(appState, controller, knownAgents)
             val overviews = load.overviews
             val sheetReadOnly = readOnly || controller.group.pendingConfirmation
-            val turns = rememberWorkingAgentTurns(controller, appState).takeUnless { sheetReadOnly }.orEmpty()
+            val current = rememberWorkingAgentTurns(controller, appState, load.pageTurns)
+            val turns = current.takeUnless { sheetReadOnly }.orEmpty()
             val working = workingWithoutOverview(turns, overviews.orEmpty())
             val selection = overviews?.let { controller.agentOverviewSelection(it, selectedAgent.value, working) }
             // Without an agent to show the sheet is the log, and stays the log when one starts working meanwhile.
@@ -271,7 +275,9 @@ internal class ConversationAgentActivity(
                 overviews?.let { shownOverviewAgents(it, working, selection) }
                     ?: controller.allowedAgents(knownAgents)
             val canSend = controller.canSendAgentControl && !sheetReadOnly
-            val lineTurn = rememberAgentLineTurn(selectedTurn.value, controller, canSend)
+            val lineTurn = rememberAgentLineTurn(selectedTurn.value, controller, canSend, load.pageTurns)
+            ObserveAgentTurnSettlements(controller, requestProgress, turns + listOfNotNull(lineTurn?.item), known)
+            val switched = remember(controller) { booleanArrayOf(false) }
             AgentActivitySheet(
                 title = sheetTitle(taskId, showLog, shownAgents, controller),
                 onClose = ::close,
@@ -284,6 +290,8 @@ internal class ConversationAgentActivity(
                 ) {
                     AgentSheetBody(
                         load = load,
+                        turns = turns,
+                        switched = switched,
                         showLog = showLog,
                         taskId = taskId,
                         selectedAgentHex = selectedAgent.value,
@@ -328,6 +336,8 @@ private fun sheetTitle(
 @Suppress("LongParameterList")
 private fun AgentSheetBody(
     load: AgentOverviewLoad,
+    turns: List<AgentItem>,
+    switched: BooleanArray,
     showLog: Boolean,
     taskId: String?,
     selectedAgentHex: String?,
@@ -340,7 +350,7 @@ private fun AgentSheetBody(
     val overviews = load.overviews
     when {
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
-        overviews == null -> AgentOverviewsLoading(load, appState, controller, readOnly)
+        overviews == null -> AgentOverviewsLoading(load, appState, controller, readOnly, turns)
         else ->
             AgentOverviews(
                 overviews = overviews,
@@ -351,6 +361,8 @@ private fun AgentSheetBody(
                 selectedAgentHex = selectedAgentHex,
                 onSelectAgent = onSelectAgent,
                 onRetry = load.onRetry,
+                turns = turns,
+                switched = switched,
             )
     }
 }

@@ -28,13 +28,13 @@ internal fun AgentCompactChoiceLayout(
 ) {
     val largeText = agentButtonTextIsLarge()
     Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
-        val gap = WhiteNoiseSpacing.Related.roundToPx()
+        val gap = CompactGap.roundToPx()
         val natural = measurables.sumOf { it.maxIntrinsicWidth(Constraints.Infinity) }
         val fits = natural + gap * (measurables.size - 1) <= constraints.maxWidth
         if (fits && !largeText) {
             choiceRow(measurables, declining, gap, constraints.maxWidth)
         } else {
-            choiceColumn(measurables, gap, constraints.maxWidth)
+            choiceColumn(measurables, WhiteNoiseSpacing.Related.roundToPx(), constraints.maxWidth)
         }
     }
 }
@@ -84,6 +84,9 @@ private fun MeasureScope.choiceColumn(
         }
     }
 }
+
+/** Between choices of the row, whose buttons keep their own room around the label as well. */
+private val CompactGap = 2.dp
 
 /** Normally 14 dp. */
 private val LargeButtonText = 20.dp

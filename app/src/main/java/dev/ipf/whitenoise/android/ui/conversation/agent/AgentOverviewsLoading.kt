@@ -42,8 +42,8 @@ internal fun AgentOverviewsLoading(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
+    turns: List<AgentItem> = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty(),
 ) {
-    val turns = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty()
     val working = workingAgents(turns, LocalAgentLineTurn.current)
     val listed = remember(controller) { arrayOf(emptyList<String>()) }
     val heights = remember(controller) { HashMap<String, Int>() }

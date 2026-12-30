@@ -80,9 +80,11 @@ internal fun AgentIdentityWithStop(
     // The agent's status follows its newest session, and the tapped turn can still go on in an older one.
     val lineTurnGoesOn = status == AgentStatus.Idle.label && lineTurn?.running == true
     val statusText = stringResource(if (lineTurnGoesOn) AgentStatus.Working.label else status)
-    val line = stop?.stopStatusText() ?: lineTurn?.statusText() ?: statusText
+    val stopText = stop?.stopStatusText()?.let { lineTurn?.named(it) ?: it }
+    val line = stopText ?: lineTurn?.statusText() ?: statusText
     val statuses = AgentStatus.entries.map { it.label } + R.string.agent_overview_no_session_status
-    val lines = statuses.map { stringResource(it) } + stopStatusTexts() + lineTurn?.statusTexts().orEmpty()
+    val stopTexts = stopStatusTexts()
+    val lines = statuses.map { stringResource(it) } + stopTexts + lineTurn?.statusTexts(stopTexts).orEmpty()
     val stopBelow = agentButtonTextIsLarge()
     Column(Modifier.fillMaxWidth()) {
         Row(

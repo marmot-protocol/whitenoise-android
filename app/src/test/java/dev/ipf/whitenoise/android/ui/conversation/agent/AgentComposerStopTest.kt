@@ -65,6 +65,17 @@ class AgentComposerStopTest {
         assertTrue(codex.stopActions("Codex", enabled = true).canSend)
     }
 
+    /** The activity page adds turns the chat has not loaded and never puts an older copy over a newer one. */
+    @Test
+    fun pageTurnsFillInWithoutReplacingNewerCopies() {
+        val ended = turn("t1", CODEX, AgentItemState.Done).copy(version = 2, timelineAt = 5uL)
+        val other = turn("t2", CLAUDE, AgentItemState.Running).copy(timelineAt = 9uL)
+        val open = turn("t1", CODEX, AgentItemState.Running).copy(timelineAt = 5uL)
+        val earlier = turn("t0", CODEX, AgentItemState.Running).copy(timelineAt = 1uL)
+        assertEquals(listOf(earlier, ended, other), listOf(ended, other).withPageTurns(listOf(open, earlier)))
+        assertEquals(listOf(other, ended), listOf(other, ended).withPageTurns(emptyList()))
+    }
+
     /** A Stop taken from a menu that has since closed or changed page sends nothing. */
     @Test
     fun aStopFromAClosedMenuSendsNothing() {

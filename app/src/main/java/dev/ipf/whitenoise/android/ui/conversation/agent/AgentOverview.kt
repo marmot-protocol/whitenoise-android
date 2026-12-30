@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
 import dev.ipf.whitenoise.android.core.agent.AgentSessionAction
@@ -92,8 +93,8 @@ internal fun AgentOverviewLayout(
 /**
  * Every agent's section in the chat's account; several agents share a top chip switcher instead of stacking. An agent
  * that works while its session cannot be read has a chip too, so its Stop stays within reach. The switcher stays once
- * it was needed, so no Stop moves when such an agent finishes. A shown agent that is blocked or leaves is gone at once
- * and leaves no section until the person picks another chip.
+ * it was needed, which [switched] keeps, so no Stop moves when such an agent finishes. A shown agent that is blocked
+ * or leaves is gone at once and leaves no section until the person picks another chip.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -106,10 +107,11 @@ internal fun AgentOverviews(
     selectedAgentHex: String? = null,
     onSelectAgent: (String) -> Unit = {},
     onRetry: () -> Unit = {},
+    turns: List<AgentItem> = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty(),
+    switched: BooleanArray = remember(controller) { booleanArrayOf(false) },
 ) {
     val account = controller.conversationAccountRef
     val canRename = !controller.isDm && controller.canEditGroupSettings
-    val turns = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty()
     val working = workingWithoutOverview(turns, overviews)
     val selection = controller.agentOverviewSelection(overviews, selectedAgentHex, working)
     if (selectedAgentHex == null && selection != null) SideEffect { onSelectAgent(selection.agentPubkeyHex) }
@@ -123,7 +125,6 @@ internal fun AgentOverviews(
         rememberAgentAvatarPictures(overviews, unavailable, controller, appState, AgentOverviewAvatarSize)
     val shownHex = selection?.agentPubkeyHex
     val chips = overviews.size + unavailable.size
-    val switched = remember(controller) { booleanArrayOf(false) }
     // Without a shown agent even a single chip is a choice to make.
     val hasSwitcher = chips > (if (shownHex == null) 0 else 1) || (switched[0] && chips > 0)
     SideEffect { switched[0] = hasSwitcher }

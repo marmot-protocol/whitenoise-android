@@ -12,7 +12,6 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
-import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isCurrentTurn
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
@@ -41,13 +40,15 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
 /**
  * Follows the [tapped] turn, or gives null without one. The row can be outside the loaded timeline, and an agent's
  * latest read names only one of its turns, so this turn is read from MDK whenever the agent's turns change. Until that
- * read, or when it fails, the turn counts as running if its latest known copy does; sending checks it once more.
+ * read, or when it fails, the turn counts as running if its latest known copy does; sending checks it once more. The
+ * agent's other turns can be on the activity page alone, as [pageTurns].
  */
 @Composable
 internal fun rememberAgentLineTurn(
     tapped: AgentItem?,
     controller: ConversationController,
     canSend: Boolean,
+    pageTurns: List<AgentItem> = emptyList(),
 ): AgentLineTurn? {
     tapped ?: return null
     val agent = tapped.agentPubkeyHex
@@ -67,8 +68,10 @@ internal fun rememberAgentLineTurn(
     }
     val item = listOfNotNull(read.item, row?.item, tapped).maxBy { it.version }
     val running = read.running && item.state.isOpen && row?.source?.usable != false
-    val open = rows.openTurns() + listOfNotNull(latest?.turn?.takeIf { it.state.isOpen })
-    val worksOnAnother = open.any { it.rowId != item.rowId }
+    val loaded = rows.mapNotNull { row -> row.item.takeIf { row.source.usable } }
+    val onPage = pageTurns.filter { it.agentPubkeyHex.equals(agent, ignoreCase = true) }
+    val known = loaded.withPageTurns(onPage + listOfNotNull(latest?.turn))
+    val worksOnAnother = known.openTurns().any { it.rowId != item.rowId }
     return AgentLineTurn(
         item = item,
         running = running,
@@ -81,20 +84,30 @@ internal fun rememberAgentLineTurn(
 @Composable
 internal fun AgentLineTurn.statusText(): String? = if (showsTime) timedStatus(item.state) else null
 
-/** Every line [statusText] can give while the turn goes on and ends. */
+/** Every line Agent details can show while the turn goes on and ends, with [stops], the words about its Stop. */
 @Composable
-internal fun AgentLineTurn.statusTexts(): List<String> = AgentItemState.entries.map { timedStatus(it) }.distinct()
+internal fun AgentLineTurn.statusTexts(stops: List<String>): List<String> =
+    (AgentItemState.entries.map { timedStatus(it) } + stops.map { withTime(it) }).distinct()
+
+/** [words] about this turn with its start time while [AgentLineTurn.showsTime], so they still tell which one it is. */
+@Composable
+internal fun AgentLineTurn.named(words: String): String = if (showsTime) withTime(words) else words
 
 @Composable
 private fun AgentLineTurn.timedStatus(state: AgentItemState): String {
-    val time = IdentityFormatter.clockTime(item.timelineAt, force24Hour = currentDateTimeDisplay().use24Hour)
-    return listOf(turnStatusText(state, durationMs = null), time).filter(String::isNotEmpty).joinToString(" · ")
+    val status = turnStatusText(state, durationMs = null)
+    return withTime(status)
 }
 
-/** Each session's newest loaded turn, if it is open. An older one there was replaced without saying it ended. */
-private fun List<AgentTimelineRow>.openTurns(): List<AgentItem> =
+@Composable
+private fun AgentLineTurn.withTime(words: String): String {
+    val time = IdentityFormatter.clockTime(item.timelineAt, force24Hour = currentDateTimeDisplay().use24Hour)
+    return listOf(words, time).filter(String::isNotEmpty).joinToString(" · ")
+}
+
+/** Each session's newest turn, if it is open. An older one there was replaced without saying it ended. */
+private fun List<AgentItem>.openTurns(): List<AgentItem> =
     asReversed()
-        .mapNotNull { row -> row.item.takeIf { row.source.usable } }
         .distinctBy { it.session }
         .filter { it.state.isOpen }
 

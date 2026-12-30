@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
@@ -69,6 +70,9 @@ abstract class AgentStopRoutesCase {
 
     /** The tags of every request that left the chat. */
     internal val published = CopyOnWriteArrayList<List<List<String>>>()
+
+    /** Reads the requests this device sent before the chat was opened. */
+    internal var ownRequests: () -> List<AppMessageRecordFfi> = { emptyList() }
     internal val harness = AgentTranscriptHarness()
     internal lateinit var state: WhiteNoiseAppState
     internal lateinit var controller: ConversationController
@@ -125,11 +129,16 @@ abstract class AgentStopRoutesCase {
     /** Makes [rows] the chat's history and its loaded messages. */
     internal fun show(rows: List<TimelineMessageRecordFfi>) {
         native.records = rows
+        load(rows)
+        if (::activity.isInitialized) activity.sessions?.refresh()
+    }
+
+    /** Makes [rows] the chat's loaded messages alone. The others stay in its history and on the activity page. */
+    internal fun load(rows: List<TimelineMessageRecordFfi>) {
         controller.timeline =
             rows.map {
                 TimelineMessage(it.messageIdHex, TimelineProjector.toAppMessageRecord(it), MessageStatus.Received, it)
             }
-        if (::activity.isInitialized) activity.sessions?.refresh()
     }
 
     /** The turn lines of the transcript, above the composer. */
@@ -218,7 +227,8 @@ abstract class AgentStopRoutesCase {
         val quiet =
             Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
                 when (method.name.substringBefore('-')) {
-                    "messages" -> emptyList<Any>()
+                    // Only the read of this device's own requests has no limit.
+                    "messages" -> if (args[2] == null) ownRequests() else emptyList()
                     else -> method.invoke(timeline, *args.orEmpty())
                 }
             } as MarmotInterface

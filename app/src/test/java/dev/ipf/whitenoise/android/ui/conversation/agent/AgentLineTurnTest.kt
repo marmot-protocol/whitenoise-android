@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -45,6 +46,18 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         composeRule.onNodeWithText(status("Working", newer)).assertExists()
         detailsStop(claude).performClick()
         assertStopped(older, newer)
+    }
+
+    /** The other turn can be on the activity page alone. The time stays while a Stop is on its way. */
+    @Test
+    fun aTurnOutsideTheLoadedMessagesIsToldApartToo() {
+        open()
+        composeRule.runOnIdle { load(native.records - older) }
+        tap(newer)
+        composeRule.onNodeWithText(status("Working", newer)).assertExists()
+        detailsStop(claude).performClick()
+        assertStopped(newer)
+        await { composeRule.onAllNodesWithText(status("Stopping…", newer)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** When the tapped turn ends, its Stop goes and no other turn's takes the place, until the agent is picked anew. */

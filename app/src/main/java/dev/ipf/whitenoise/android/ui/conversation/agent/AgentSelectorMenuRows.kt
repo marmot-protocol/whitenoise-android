@@ -74,7 +74,7 @@ internal fun AgentSelectorHeader(
                 .weight(1f)
                 .keepingOpeningHeight(entry.pubkeyHex)
                 .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)
-                .roomForSubtitles(entry, subtitle, includeModel = showModelInSubtitle, includeLabel = false),
+                .roomForSubtitles(entry, subtitle, showModelInSubtitle, false, lateRestriction = !noteHasRoom),
             verticalArrangement = Arrangement.Center,
         ) {
             EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
@@ -95,8 +95,8 @@ internal fun AgentSelectorHeader(
 
 /**
  * The line under the agent's name in the header: its [subtitle]. A prompt restriction that came after the menu opened
- * has no room of its own, unless [noteHasRoom], and one that gave it some would move Stop. It takes this line instead
- * while no Stop needs it, cut off if longer; the next opening has room for both.
+ * has no line of its own, unless [noteHasRoom], and adding one would move Stop. It takes this line instead, after what
+ * a pending or unanswered Stop says there; [roomForSubtitles] has kept room for both while the agent works.
  */
 @Composable
 private fun AgentHeaderLine(
@@ -104,8 +104,8 @@ private fun AgentHeaderLine(
     subtitle: AgentOptionText?,
     noteHasRoom: Boolean,
 ) {
-    if (!noteHasRoom && entry.promptHolders != null && entry.stop?.stopStatusText() == null) {
-        AgentPromptRestrictionNote(entry)
+    if (!noteHasRoom && entry.promptHolders != null) {
+        AgentPromptRestrictionNote(entry, after = entry.stop?.stopStatusText())
     } else {
         subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
     }
@@ -120,9 +120,12 @@ private fun AgentPromptRestrictionRoom(
     Box(modifier.keepingOpeningHeight(entry.pubkeyHex)) { AgentPromptRestrictionNote(entry) }
 }
 
-/** Prompt restriction line shown when the agent limits who may prompt it and the viewer is excluded. */
+/** Prompt restriction line, [after] other words, shown when the agent limits who may prompt it without the viewer. */
 @Composable
-private fun AgentPromptRestrictionNote(entry: AgentSelectorEntry) {
+private fun AgentPromptRestrictionNote(
+    entry: AgentSelectorEntry,
+    after: String? = null,
+) {
     val holders = entry.promptHolders ?: return
     val text =
         if (holders.isEmpty()) {
@@ -131,7 +134,7 @@ private fun AgentPromptRestrictionNote(entry: AgentSelectorEntry) {
             pluralStringResource(R.plurals.agent_prompt_restricted, holders.size, listNames(holders), entry.name)
         }
     Text(
-        text,
+        listOfNotNull(after, text).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         overflow = TextOverflow.Ellipsis,
@@ -325,7 +328,7 @@ internal fun AgentSelectorBackHeader(
                     Modifier
                         .weight(1f)
                         .keepingOpeningHeight(entry.pubkeyHex)
-                        .roomForSubtitles(entry, subtitle, includeModel = showModelInSubtitle),
+                        .roomForSubtitles(entry, subtitle, showModelInSubtitle, lateRestriction = !noteHasRoom),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)

@@ -41,6 +41,7 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -183,6 +184,44 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
             entries = listOf(entry)
             composeRule.waitForIdle()
             assertEquals(step, before, places())
+        }
+    }
+
+    /** A prompt restriction that arrives while the menu is open stays in sight beside what Stop says. */
+    @Test fun aRestrictionStaysInSightWhileStopping() {
+        var entries by mutableStateOf(listOf(codex()))
+        open({ entries }, onTarget = {})
+        assertRestrictionStays { entries = listOf(it) }
+        val menu = composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG)
+        menu.captureRoboImage("src/test/snapshots/agent_menu_stop_restricted_light.png")
+    }
+
+    /** The same on the page of one of several agents. */
+    @Test fun aRestrictionStaysInSightWhileStoppingOnAnAgentsPage() {
+        var entries by mutableStateOf(listOf(codex(), claude()))
+        open({ entries }, onTarget = {})
+        composeRule.onNodeWithTag(rowTag(CODEX)).performClick()
+        composeRule.waitForIdle()
+        assertRestrictionStays { entries = listOf(it, claude()) }
+    }
+
+    /** Shows Codex restricted, then stopping, then unanswered: both words stay in sight and Stop stays in place. */
+    private fun assertRestrictionStays(show: (AgentSelectorEntry) -> Unit) {
+        val stop = checkNotNull(codex().stop)
+        val before = onScreen(stopTag(CODEX))
+        val statuses =
+            listOf(
+                stop to null,
+                stop.copy(status = AgentRequestStatus.AwaitingAgent) to R.string.agent_turn_stopping,
+                stop.copy(noResponse = true) to R.string.agent_request_unanswered,
+            )
+        for ((actions, status) in statuses) {
+            show(codex().copy(stop = actions, promptHolders = emptyList()))
+            composeRule.waitForIdle()
+            val seen = seen("No one here can prompt")
+            assertTrue(seen, "No one" in seen)
+            if (status != null) assertTrue(seen, seen.startsWith(context.getString(status)))
+            assertEquals(seen, before, onScreen(stopTag(CODEX)))
         }
     }
 
@@ -330,14 +369,29 @@ class AgentMenuStopScreenshotTest : ShotsComposeV2Test() {
 
     /** No part of [text] is cut off or replaced by an ellipsis. */
     private fun assertWhole(text: String) {
-        val layouts = mutableListOf<TextLayoutResult>()
-        composeRule
-            .onNodeWithText(text, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        val layout = layouts.single()
+        val layout = layoutOf(text)
         val shown = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
         assertEquals("$text is cut off", text.length, shown)
         assertFalse("$text is cut off", layout.didOverflowHeight)
+    }
+
+    /** The part of the line with [words] that is not cut off. */
+    private fun seen(words: String): String {
+        val layout = layoutOf(words, substring = true)
+        val end = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
+        return layout.layoutInput.text.text
+            .take(end)
+    }
+
+    private fun layoutOf(
+        text: String,
+        substring: Boolean = false,
+    ): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(text, substring = substring, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
     }
 
     private fun stopText(name: String) = context.getString(R.string.agent_turn_stop_description, name)

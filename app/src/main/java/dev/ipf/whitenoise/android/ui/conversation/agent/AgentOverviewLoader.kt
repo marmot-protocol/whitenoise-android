@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
@@ -81,7 +82,8 @@ internal fun rememberAgentOverviews(
                 loaded.values.mapNotNull { it.turn },
             )
         }
-    return AgentOverviewLoad(overviews, history.disconnected) {
+    val pageTurns = remember(allowedItems) { allowedItems.orEmpty().filter { it.body is AgentItemBody.Turn } }
+    return AgentOverviewLoad(overviews, history.disconnected, pageTurns) {
         attempt++
         sessions.refresh()
     }

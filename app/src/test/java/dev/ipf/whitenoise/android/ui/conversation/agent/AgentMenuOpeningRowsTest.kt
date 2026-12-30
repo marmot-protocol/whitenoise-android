@@ -86,6 +86,22 @@ class AgentMenuOpeningRowsTest : AgentStopRoutesCase() {
         assertRestrictionFollows(::pagePlaces, restrictedAtFirst = true)
     }
 
+    /** Stopping the turn after that leaves the restriction where it is, after what Stop says. */
+    @Test
+    fun stoppingKeepsANewPromptRestriction() {
+        native.records = listOf(claude.session("c", 1), claudeTurn)
+        openOnly()
+        val before = places()
+        update(native.records + claude.session("d", 5, prompters = emptyList()))
+        assertRestricted(true)
+        menuStop(claude.sender).performClick()
+        assertStopped(claudeTurn)
+        composeRule
+            .onNodeWithText("Stopping… · No one here can prompt ${name(claude)}", useUnmergedTree = true)
+            .assertExists()
+        assertEquals(before, places())
+    }
+
     /** Claude moves to sessions that limit prompting or not, in turn, and the open menu follows each time. */
     private fun assertRestrictionFollows(
         places: () -> List<Rect>,
@@ -159,10 +175,9 @@ class AgentMenuOpeningRowsTest : AgentStopRoutesCase() {
 
     private fun row(setting: String) = composeRule.onNode(hasText(setting))
 
-    /** Where the agent's name, Stop and the mention row are. */
+    /** Where Stop and the mention row are, the parts to press. The name above its line may move with the words. */
     private fun places(): List<Rect> =
         listOf(
-            composeRule.onNodeWithText(name(claude)),
             menuStop(claude.sender),
             composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG),
         ).map(::onScreen)

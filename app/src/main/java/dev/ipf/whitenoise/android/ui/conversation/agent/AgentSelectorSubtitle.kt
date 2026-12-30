@@ -40,7 +40,8 @@ private val agentSubtitleStyle: TextStyle
 
 /**
  * Room under an agent's name for each line [agentSelectorSubtitle] can show for its current label and model, whatever
- * the agent does and however a Stop goes. [subtitle] is the line shown now.
+ * the agent does and however a Stop goes. [subtitle] is the line shown now. With [lateRestriction] a working agent's
+ * line also has room for a prompt restriction that comes after what Stop says while the menu is open.
  */
 @Composable
 internal fun Modifier.roomForSubtitles(
@@ -48,6 +49,7 @@ internal fun Modifier.roomForSubtitles(
     subtitle: AgentOptionText?,
     includeModel: Boolean,
     includeLabel: Boolean = true,
+    lateRestriction: Boolean = false,
 ): Modifier {
     val stop = entry.stop ?: AgentItemActions(agentName = entry.name, enabled = false)
     val lines =
@@ -57,7 +59,10 @@ internal fun Modifier.roomForSubtitles(
                 agentSelectorSubtitle(possible, includeModel, includeLabel)?.shown
             }
         }
-    val possible = (lines + stopStatusTexts()).distinct()
+    val stopLines = stopStatusTexts()
+    val restriction = stringResource(R.string.agent_prompt_nobody, entry.name)
+    val restricted = stopLines.takeIf { lateRestriction && entry.stop != null }.orEmpty().map { "$it · $restriction" }
+    val possible = (lines + stopLines + restricted).distinct()
     return roomForLines(subtitle?.shown, possible, agentSubtitleStyle, AGENT_SUBTITLE_MAX_LINES)
 }
 

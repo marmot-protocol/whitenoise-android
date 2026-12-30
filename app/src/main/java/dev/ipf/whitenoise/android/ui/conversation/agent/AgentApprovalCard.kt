@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -108,7 +110,7 @@ private fun AgentApprovalChoices(
     val short = choices.all { it.label.length <= SIDE_BY_SIDE_LABEL_LENGTH }
     if (short && choices.size == COMPACT_CHOICES) {
         AgentCompactChoiceLayout(declining = choices.count { !it.allows }) {
-            AgentChoiceButtons(stacked, primary, actions)
+            AgentChoiceButtons(stacked, primary, actions, narrow = true)
         }
     } else if (short && choices.size < COMPACT_CHOICES) {
         FlowRow(
@@ -132,10 +134,11 @@ private fun AgentChoiceButtons(
     primary: AgentApprovalChoice?,
     actions: AgentItemActions,
     modifier: Modifier = Modifier,
+    narrow: Boolean = false,
 ) {
     choices.forEach { choice ->
         val enabled = actions.canSend && !choice.labelTruncated
-        AgentChoiceButton(choice.label, choice == primary, enabled, modifier) {
+        AgentChoiceButton(choice.label, choice == primary, enabled, modifier, narrow) {
             if (enabled) actions.onSend(AgentRequest.Choice(choiceId = choice.id, words = choice.label))
         }
     }
@@ -144,6 +147,7 @@ private fun AgentChoiceButtons(
 /**
  * The primary choice is the shared task button; every other choice is a text button of the same height, so one
  * action leads even on AMOLED where filled buttons are drawn as outlines. All keep at least the 48 dp touch target.
+ * [narrow] ones leave less room beside their label, so that three fit on a phone's chat card.
  */
 @Composable
 internal fun AgentChoiceButton(
@@ -151,6 +155,7 @@ internal fun AgentChoiceButton(
     primary: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    narrow: Boolean = false,
     onClick: () -> Unit,
 ) {
     val text: @Composable () -> Unit = {
@@ -158,12 +163,14 @@ internal fun AgentChoiceButton(
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
     if (primary) {
-        WhiteNoiseButton(onClick = onClick, modifier = modifier, enabled = enabled) { text() }
+        val padding = if (narrow) NarrowPrimaryPadding else WhiteNoiseButtonDefaults.TaskContentPadding
+        WhiteNoiseButton(onClick, modifier, enabled, contentPadding = padding) { text() }
     } else {
         TextButton(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier.heightIn(min = WhiteNoiseButtonDefaults.TaskHeight),
+            contentPadding = if (narrow) NarrowTextPadding else ButtonDefaults.TextButtonContentPadding,
         ) {
             text()
         }
@@ -210,6 +217,8 @@ internal fun AgentWaitingCard(
     }
 }
 
+private val NarrowPrimaryPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+private val NarrowTextPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
 private const val APPROVAL_SUBJECT_MAX_LINES = 8
 private const val SIDE_BY_SIDE_LABEL_LENGTH = 14
 private const val COMPACT_CHOICES = 3

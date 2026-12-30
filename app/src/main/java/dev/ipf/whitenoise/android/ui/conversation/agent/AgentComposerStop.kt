@@ -56,21 +56,33 @@ internal fun mergeAgentTurns(
 }
 
 /**
+ * These loaded turns with those of the latest activity [page], in the order they began. A turn in both counts once, in
+ * its newest version.
+ */
+internal fun List<AgentItem>.withPageTurns(page: List<AgentItem>): List<AgentItem> {
+    if (page.isEmpty()) return this
+    val newest = (this + page).groupBy { it.rowId }.values.map { copies -> copies.maxBy { it.version } }
+    return newest.sortedBy { it.timelineAt }
+}
+
+/**
  * The turns of agents working now, most recent first, from the chat's loaded timeline and the latest turn of each of
- * the chat's agents, which can sit outside that window. A blocked agent has none, nor has one outside the verified
- * roster: it can leave before it reports the end of its turn, which then stays open in the loaded rows.
+ * the chat's agents, which can sit outside that window. Agent details add the turns of their activity [page], since an
+ * agent there may have no other known turn while its reads fail. A blocked agent has none, nor has one outside the
+ * verified roster: it can leave before it reports the end of its turn, which then stays open in the loaded rows.
  */
 @Composable
 internal fun rememberWorkingAgentTurns(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    page: List<AgentItem> = emptyList(),
 ): List<AgentItem> {
     val account = controller.conversationAccountRef
     val blocks = appState.runtimeMirrors.blocks
     val sessions = rememberConversationAgentSessions(controller)
     // Derived from the timeline so an ordinary message does not recompose the composer.
     val merged =
-        remember(controller, sessions) {
+        remember(controller, sessions, page) {
             derivedStateOf(structuralEqualityPolicy()) {
                 val windowTurns =
                     controller.agentTimeline.rows
@@ -80,7 +92,7 @@ internal fun rememberWorkingAgentTurns(
                 val stamp = agentRowStamp(controller.agentTimeline.rows)
                 val current = reads.filterValues { it.stamp == stamp }.keys
                 val roster = controller.verifiedAgentRoster()
-                mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current)
+                mergeAgentTurns(windowTurns.withPageTurns(page), reads.values.mapNotNull { it.turn }, current)
                     .filter { roster == null || it.agentPubkeyHex.lowercase() in roster }
                     .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }

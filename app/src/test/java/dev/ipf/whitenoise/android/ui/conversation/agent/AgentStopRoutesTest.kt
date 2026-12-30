@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -83,17 +84,26 @@ class AgentStopRoutesTest : AgentStopRoutesCase() {
     /**
      * An agent that joins after the details have loaded and whose session cannot be read still has its page there, with
      * the Stop of its own turn. The page that was open keeps its agent, whose Stop stays where it is while the chips
-     * come and when that agent finishes.
+     * come, when that agent finishes, and after a look at the log.
      */
     @Test
-    fun anUnreadableAgentThatJoinsLaterCanBeStoppedInDetails() = joinUnreadable()
+    fun anUnreadableAgentThatJoinsLaterCanBeStoppedInDetails() =
+        joinUnreadable {
+            composeRule.onNodeWithText("Activity").performClick()
+            await { composeRule.onAllNodesWithContentDescription("Back").fetchSemanticsNodes().isNotEmpty() }
+            // The log makes the sheet another height, and a press while it still moves would miss Back.
+            settle()
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            await { stops(claude) == 1 }
+            settle()
+        }
 
     /** The same in a window too short for the sheet, where the chips wait above the page. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h480dp-mdpi")
     fun anUnreadableAgentThatJoinsLaterMovesNoStopInACappedSheet() = joinUnreadable()
 
-    private fun joinUnreadable() {
+    private fun joinUnreadable(lookAtTheLog: () -> Unit = {}) {
         native.records = native.records.filter { it.sender == claude.sender }
         open()
         composeRule.runOnIdle { checkNotNull(activity.detailsEntry {}).invoke() }
@@ -112,6 +122,8 @@ class AgentStopRoutesTest : AgentStopRoutesCase() {
         await { working.size == 1 }
         settle()
         assertEquals("Stop must stay when the other agent is done", before, onScreen(detailsStop(claude)))
+        lookAtTheLog()
+        assertEquals("nor may the log and Back move it", before, onScreen(detailsStop(claude)))
         composeRule.runOnIdle { show(native.records - codexTurn.finished() + codexTurn) }
         await { working.size == 2 }
         composeRule.waitForIdle()

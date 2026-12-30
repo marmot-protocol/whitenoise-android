@@ -48,6 +48,13 @@ class AgentApprovalChoicesScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun threeShortChoicesAmoled() = show("agent_approval_three_short_amoled", SHORT, amoled = true)
 
+    /** In a group the sender's avatar leaves the card less room, where the short choices still share a row. */
+    @Test fun threeShortChoicesInAGroupRow() {
+        show("agent_approval_three_short_group", SHORT, amoled = true, width = 300.dp)
+        assertEquals("one row", 1, SHORT.map { boundsOf(it).top }.toSet().size)
+        SHORT.forEach { button(it).assertHeightIsAtLeast(48.dp) }
+    }
+
     /** At double font scale the same choices stack at full width instead of breaking inside a word. */
     @Test fun threeShortChoicesAmoledLargeRtl() {
         show("agent_approval_three_short_amoled_large_rtl", SHORT, amoled = true, rtlLarge = true)
