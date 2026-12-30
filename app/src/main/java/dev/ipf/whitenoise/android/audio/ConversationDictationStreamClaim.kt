@@ -47,10 +47,11 @@ internal open class ConversationDictationStreamClaim {
     @Synchronized
     fun release(): Held? {
         if (released) return null
+        // Without memory for the answer, the claim still holds its audio and the next caller gets it.
+        val held = Held(request, live)
         released = true
-        return Held(request, live).also {
-            request = null
-            live = null
-        }
+        request = null
+        live = null
+        return held
     }
 }

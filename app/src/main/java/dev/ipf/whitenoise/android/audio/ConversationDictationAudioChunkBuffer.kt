@@ -328,7 +328,7 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun poll(followingBytes: Int = 0): ConversationDictationAudioChunk? = peekNext(followingBytes)?.also(::claimNext)
 
-    /** The chunk that [poll] would hand out. It stays queued until [claimNext]. Requires the buffer's lock. */
+    /** What [poll] would hand out, not yet claimed. The last chunk waits for a refused short end. Requires the lock. */
     internal fun peekNext(followingBytes: Int): ConversationDictationAudioChunk? {
         val boundaryHeld = !finished && queued.size == 1 && currentSize < minimumTailBytes
         val contextHeld =
@@ -339,7 +339,8 @@ internal class ConversationDictationAudioChunkBuffer(
         val held = boundaryHeld || contextHeld
         if (inFlight.isNotEmpty() || liveFeedActive || held) return null
         if (finished) sealFinalAudio()
-        return queued.peekFirst()
+        val endWaits = refusedFinalSeals in 1..MAX_REFUSED_FINAL_SEALS && currentSize < minimumTailBytes
+        return queued.peekFirst()?.takeUnless { endWaits && queued.size == 1 }
     }
 
     /** Hands out [chunk], the first in the queue. Requires the buffer's lock. */

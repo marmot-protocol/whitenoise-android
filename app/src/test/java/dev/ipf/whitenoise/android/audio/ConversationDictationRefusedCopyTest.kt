@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +19,9 @@ class ConversationDictationRefusedCopyTest {
     /** Counts down to the object that the heap refuses. */
     private var possible = Int.MAX_VALUE
     private var made = 0
+
+    /** While set, the heap refuses every object. */
+    private var refusing = false
 
     /** A rejected request takes up all of the next chunk. */
     @Test
@@ -105,6 +110,51 @@ class ConversationDictationRefusedCopyTest {
             sealCurrentIfAtLeast(4)
         }
 
+    /** The chunk before a short end waits for the end. Both leave as one request as soon as the copy succeeds. */
+    @Test
+    fun aRefusedEndHoldsTheChunkBeforeIt() {
+        val buffer = finishWithoutMemory()
+        repeat(MAX_REFUSED_FINAL_SEALS - 1) { assertNull("attempt $it", buffer.poll()) }
+
+        refusing = false
+        val request = checkNotNull(buffer.poll())
+
+        assertEquals(List(8) { (it + 1).toByte() }, request.pcm.toList())
+        assertTrue(buffer.acknowledge(request.chunkId))
+        assertFalse(buffer.hasPending)
+    }
+
+    /** Memory that stays short must not hold the finished dictation for good. */
+    @Test
+    fun anEndRefusedTooOftenLetsTheChunkBeforeItGo() {
+        val buffer = finishWithoutMemory()
+
+        val previous = checkNotNull((0..MAX_REFUSED_FINAL_SEALS).firstNotNullOfOrNull { buffer.poll() })
+
+        assertEquals(List(6) { (it + 1).toByte() }, previous.pcm.toList())
+        assertTrue(buffer.acknowledge(previous.chunkId))
+        refusing = false
+        assertEquals(listOf<Byte>(7, 8), checkNotNull(buffer.poll()).pcm.toList())
+    }
+
+    /** A closed chunk of six bytes and an end of two, below the minimum of four, that the heap refuses to join. */
+    private fun finishWithoutMemory(): ConversationDictationAudioChunkBuffer {
+        refusing = false
+        val buffer =
+            ConversationDictationAudioChunkBuffer(
+                sessionId = 1L,
+                chunkBytes = 8,
+                minimumTailBytes = 4,
+                memory = memory(),
+            )
+        buffer.record(6)
+        assertTrue(buffer.sealCurrentIfAtLeast(6))
+        buffer.record(2)
+        refusing = true
+        buffer.finish()
+        return buffer
+    }
+
     /** Repeats [action], each time with another of its objects refused, until nothing is refused. */
     private fun <T> assertEveryRefusalKeepsTheAudio(
         recorded: Int,
@@ -164,11 +214,11 @@ class ConversationDictationRefusedCopyTest {
         assertTrue(append(read, bytes, hasSpeech = true))
     }
 
-    /** Refuses exactly one object, PCM or chunk, after [possible] others. */
+    /** Refuses exactly one object, PCM or chunk, after [possible] others, or every one while [refusing]. */
     private fun memory(): ConversationDictationAudioMemory {
         /** Makes one object, or refuses it when its turn has come. */
         fun <T> next(make: () -> T): T {
-            if (made++ == possible) throw OutOfMemoryError()
+            if (refusing || made++ == possible) throw OutOfMemoryError()
             return make()
         }
         return ConversationDictationAudioMemory(
