@@ -1555,6 +1555,8 @@
     <string name="shared_media">共用媒體</string>
     <string name="shared_media_tab_images">圖片</string>
     <string name="shared_media_tab_videos">影片</string>
+    <string name="shared_video_download_all">全部下載</string>
+    <string name="shared_video_download_unmetered">需要非計量付費網路</string>
     <string name="shared_media_tab_voice">語音</string>
     <string name="shared_media_empty_voice">尚無語音訊息</string>
     <string name="shared_media_empty_files">尚無檔案</string>

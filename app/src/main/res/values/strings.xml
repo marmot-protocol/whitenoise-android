@@ -1884,6 +1884,8 @@
     <string name="shared_media">Shared media</string>
     <string name="shared_media_tab_images">Images</string>
     <string name="shared_media_tab_videos">Videos</string>
+    <string name="shared_video_download_all">Download all</string>
+    <string name="shared_video_download_unmetered">Unmetered connection required</string>
     <string name="shared_media_tab_voice">Voice</string>
     <string name="shared_media_empty_voice">No voice messages yet</string>
     <string name="shared_media_empty_files">No files yet</string>

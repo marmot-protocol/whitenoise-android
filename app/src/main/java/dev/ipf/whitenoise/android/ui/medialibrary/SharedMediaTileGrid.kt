@@ -105,6 +105,7 @@ internal fun BoxScope.SharedMediaGridTile(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     share: SharedPhotoShare,
+    batchDownloading: Boolean = false,
     onTapTile: (SharedMediaTile) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -133,6 +134,8 @@ internal fun BoxScope.SharedMediaGridTile(
                 onTap = { onTapTile(tile) },
                 overflowCount = 0,
                 modifier = Modifier.fillMaxSize(),
+                materializeAutomatically = false,
+                batchDownloading = batchDownloading,
             )
         } else {
             MediaImageGridTile(

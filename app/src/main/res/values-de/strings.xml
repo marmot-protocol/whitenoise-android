@@ -1592,6 +1592,8 @@
     <string name="shared_media">Geteilte Medien</string>
     <string name="shared_media_tab_images">Bilder</string>
     <string name="shared_media_tab_videos">Videos</string>
+    <string name="shared_video_download_all">Alle herunterladen</string>
+    <string name="shared_video_download_unmetered">Ungetaktete Verbindung erforderlich</string>
     <string name="shared_media_tab_voice">Sprache</string>
     <string name="shared_media_empty_voice">Noch keine Sprachnachrichten</string>
     <string name="shared_media_empty_files">Noch keine Dateien</string>

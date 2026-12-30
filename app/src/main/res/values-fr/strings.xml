@@ -1596,6 +1596,8 @@
     <string name="shared_media">Médias partagés</string>
     <string name="shared_media_tab_images">Images</string>
     <string name="shared_media_tab_videos">Vidéos</string>
+    <string name="shared_video_download_all">Tout télécharger</string>
+    <string name="shared_video_download_unmetered">Connexion illimitée requise</string>
     <string name="shared_media_tab_voice">Vocal</string>
     <string name="shared_media_empty_voice">Aucun message vocal pour l\'instant</string>
     <string name="shared_media_empty_files">Aucun fichier pour l\'instant</string>

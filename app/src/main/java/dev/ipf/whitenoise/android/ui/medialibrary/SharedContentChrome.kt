@@ -336,12 +336,17 @@ internal fun SharedContentScaffold(
     onLoadMore: () -> Unit = {},
     selectionBar: (@Composable () -> Unit)? = null,
     filterRowAction: @Composable RowScope.() -> Unit = {},
+    mediaAction: @Composable RowScope.() -> Unit = {},
     showFilters: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scaffoldTitle = LocalSharedContentTitle.current ?: stringResource(category.titleRes)
     val categoryBar = LocalSharedContentCategoryBar.current
-    SettingsScaffold(title = scaffoldTitle, onBack = onBack) {
+    SettingsScaffold(
+        title = scaffoldTitle,
+        onBack = onBack,
+        topBarActions = { if (category == SharedContentCategory.Media && selectionBar == null) mediaAction() },
+    ) {
         Column(Modifier.fillMaxSize().testTag("shared.destination.${category.name}")) {
             if (selectionBar != null) {
                 selectionBar()

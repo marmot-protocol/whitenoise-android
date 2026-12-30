@@ -1584,6 +1584,8 @@
     <string name="shared_media">Multimedia compartido</string>
     <string name="shared_media_tab_images">Imágenes</string>
     <string name="shared_media_tab_videos">Vídeos</string>
+    <string name="shared_video_download_all">Descargar todo</string>
+    <string name="shared_video_download_unmetered">Se requiere una conexión no medida</string>
     <string name="shared_media_tab_voice">Voz</string>
     <string name="shared_media_empty_voice">Aún no hay mensajes de voz</string>
     <string name="shared_media_empty_files">Aún no hay archivos</string>

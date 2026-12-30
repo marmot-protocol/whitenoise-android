@@ -1580,6 +1580,8 @@
     <string name="shared_media">Paylaşılan medya</string>
     <string name="shared_media_tab_images">Görseller</string>
     <string name="shared_media_tab_videos">Videolar</string>
+    <string name="shared_video_download_all">Tümünü indir</string>
+    <string name="shared_video_download_unmetered">Tarifesiz bağlantı gerekli</string>
     <string name="shared_media_tab_voice">Ses</string>
     <string name="shared_media_empty_voice">Henüz sesli mesaj yok</string>
     <string name="shared_media_empty_files">Henüz dosya yok</string>
