@@ -28,13 +28,23 @@ internal fun ConversationDictationController.keepFinishedEditRecordings(
         sealFollowUp(ConversationDictationDeliveryMode.PasteIntoDraft)
     }
     parkedRecoveries.replaceAll { parked ->
-        if (ended(parked.failure.target)) {
-            val target = draftOf(parked.failure.target)
-            parked.copy(failure = parked.failure.copy(target = target, retainedTranscript = null))
-        } else {
-            parked
-        }
+        if (ended(parked.failure.target)) withoutEdit(parked) else parked
     }
+}
+
+/**
+ * Points a set-aside recording at the chat's draft. The words recognized so far were saved in the edit and went with
+ * it, unless its message was deleted. Then the draft takes them at once, because Discard may come instead of Retry.
+ */
+private fun ConversationDictationController.withoutEdit(parked: ParkedRecovery): ParkedRecovery {
+    val edit = parked.failure.target
+    val draft = draftOf(edit)
+    val words = parked.failure.retainedTranscript?.takeIf { it.isNotBlank() && editedMessageDeleted(edit) }
+    val kept = parked.failure.copy(target = draft, retainedTranscript = words)
+    if (words == null) return parked.copy(failure = kept)
+    val saved = parked.draft.recover(kept.sessionId, draft, words)
+    if (saved) publishDraftRevision(draft)
+    return parked.copy(failure = kept.copy(draftRecovered = saved))
 }
 
 /** Ends the current dictation of an edit that is gone and keeps its audio and unsaved words for the chat's draft. */

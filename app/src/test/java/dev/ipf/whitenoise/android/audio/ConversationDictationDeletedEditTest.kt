@@ -201,6 +201,41 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
         assertDraftGained("spoken")
     }
 
+    /** Words of a recording that was set aside stood only in the edit. Discard must not end them before a Retry. */
+    @Test
+    fun wordsOfASetAsideRecordingReachTheDraftWhenTheDeletedEditCloses() {
+        for (retry in listOf(false, true)) {
+            dictateIntoEdit()
+            fixture.platform.allowAudioParking = true
+            fixture.platform.pendingCallerAudio = true
+            fixture.controller.paste()
+            fixture.platform.listener.onResult("first words")
+            fixture.scheduler.advanceBy(500L)
+            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
+            assertTrue(fixture.controller.settleCurrentFailure())
+            deleted = true
+            edits.messageId = null
+            composer.finishEdit()
+
+            assertEquals("Unsent draft first words", draftText())
+            val access = checkNotNull(fixture.controller.parkedComposerAccess(ACCOUNT, GROUP))
+            if (retry) {
+                fixture.controller.retryComposerAudio(access)
+                fixture.scheduler.advanceBy(500L)
+                fixture.platform.pendingCallerAudio = false
+                fixture.platform.listener.onResult("last words")
+            } else {
+                fixture.controller.discardComposerAudio(access)
+            }
+
+            assertEquals(if (retry) "Unsent draft first words last words" else "Unsent draft first words", draftText())
+            assertEquals(ConversationDictationState.Idle, fixture.controller.state)
+            assertFalse(fixture.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
+        }
+    }
+
+    private fun draftText() = fixture.drafts.getValue(ACCOUNT to GROUP).text
+
     /** The chat knows a deletion from its own tombstone, from a deleted row and from a removed row. */
     @Test
     fun theChatKnowsEveryDeletionOfTheMessageBeingEdited() {
