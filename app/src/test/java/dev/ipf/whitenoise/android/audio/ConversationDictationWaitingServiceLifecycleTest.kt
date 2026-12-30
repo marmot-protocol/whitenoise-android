@@ -36,12 +36,14 @@ class ConversationDictationWaitingServiceLifecycleTest : ConversationDictationCo
         return recording
     }
 
+    /** Lets the service catch up and expects each of the first [seconds] seconds exactly once in the draft. */
     private fun ConversationDictationSimulatedRecording.finishWith(seconds: Int) {
         settle()
         assertEquals(ConversationDictationState.Idle, state)
         assertEquals((0 until seconds).toList(), draftSeconds())
     }
 
+    /** Expects a visible failure that kept its audio, and then the whole recording after a single Retry. */
     private fun ConversationDictationSimulatedRecording.retryRecovers(seconds: Int) {
         assertTrue(state is ConversationDictationState.Failed)
         assertTrue(buffer.hasPending)
@@ -63,6 +65,7 @@ class ConversationDictationWaitingServiceLifecycleTest : ConversationDictationCo
         }
     }
 
+    /** Cleanup for one account must not stop or wipe a recording that belongs to another. */
     @Test
     fun signingOutOrWipingAnotherAccountChangesNothing() {
         waiting().run {
@@ -76,6 +79,7 @@ class ConversationDictationWaitingServiceLifecycleTest : ConversationDictationCo
         }
     }
 
+    /** The foreground service keeps the microphone, so a person may switch apps while a slow service works. */
     @Test
     fun leavingTheAppChangesNothingWhileTheServiceHoldsTheRecording() {
         waiting().run {
@@ -92,6 +96,7 @@ class ConversationDictationWaitingServiceLifecycleTest : ConversationDictationCo
         }
     }
 
+    /** App Lock closes the microphone but must neither drop the speech nor undo a Paste that was already tapped. */
     @Test
     fun appLockEndsAWaitingRecordingWithItsAudioAndLetsPasteFinish() {
         waiting().run {
@@ -104,6 +109,7 @@ class ConversationDictationWaitingServiceLifecycleTest : ConversationDictationCo
         }
     }
 
+    /** Android may stop the service at any time. That ends the microphone access, not the claim to the audio. */
     @Test
     fun losingTheForegroundServiceKeepsAllAudioForRetry() {
         listOf(waiting() to WAITING_SECONDS, finishing() to FINISHING_SECONDS).forEach { (recording, seconds) ->

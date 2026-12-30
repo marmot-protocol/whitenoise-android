@@ -88,6 +88,7 @@ internal class ConversationDictationCaptureOwner(
         return started
     }
 
+    /** Also runs [onClosed] on the main thread when the recorder stops by itself, such as at a full buffer. */
     override fun onFollowUpClosed(
         sessionId: Long,
         onClosed: () -> Unit,
@@ -146,6 +147,7 @@ internal class ConversationDictationCaptureOwner(
         }
     }
 
+    /** Zero without a current recording. Parked and follow-up recordings are not included. */
     fun pendingMillis(): Long = current?.pendingMillis() ?: 0L
 
     /** Meaningful only while the controller records: nobody asked for an end then. */

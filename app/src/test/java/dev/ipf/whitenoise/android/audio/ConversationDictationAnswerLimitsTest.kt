@@ -12,6 +12,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationAnswerLimitsTest : ConversationDictationControllerHarness() {
+    /** A fixed limit would cut off a slow service on a full minute; an unlimited one would hang on a silent service. */
     @Test
     fun answerLimitGrowsWithTheAudioOfOneRequest() {
         assertEquals(90_000L, callerAudioAnswerLimitMillis(0L))
@@ -34,6 +35,7 @@ class ConversationDictationAnswerLimitsTest : ConversationDictationControllerHar
         assertEquals((0 until 120).toList(), recording.draftSeconds())
     }
 
+    /** Nothing is recorded while such a provider starts, so a longer wait would silently lose the first words. */
     @Test
     fun providerMicrophoneKeepsItsTenSecondStartLimit() {
         val f = fixture(draft = TextFieldValue(""))

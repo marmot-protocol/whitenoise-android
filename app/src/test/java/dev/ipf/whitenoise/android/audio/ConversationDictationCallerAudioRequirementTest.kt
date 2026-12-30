@@ -114,6 +114,7 @@ class ConversationDictationCallerAudioRequirementTest {
         }
     }
 
+    /** White Noise opens no recorder for it, so a microphone that White Noise cannot open must not matter. */
     @Test
     @Config(shadows = [FailingAudioRecord::class])
     fun aPreinstalledRecognizerStillRecordsItself() {
@@ -346,6 +347,7 @@ class ConversationDictationCallerAudioRequirementTest {
     /** A microphone that Android does not hand out. */
     @Implements(AudioRecord::class)
     class FailingAudioRecord {
+        /** The same answer as when another app or the system denies the recorder. */
         @Implementation
         fun getState(): Int = AudioRecord.STATE_UNINITIALIZED
     }

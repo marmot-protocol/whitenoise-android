@@ -250,6 +250,7 @@ internal class AndroidConversationDictationPlatformSession(
     /** Acknowledges only this recognizer generation’s caller-audio chunk after its final result. */
     override fun acknowledgeCallerAudio(): Boolean = callerAudio?.acknowledge() == true
 
+    /** Set by a language error or a changed provider app, and never cleared: each request has its own session. */
     override fun needsSetup(): Boolean = needsSetup
 
     override fun callerAudioRequest(): ConversationDictationAudioRequest? = callerAudio?.request()
@@ -270,6 +271,7 @@ internal class AndroidConversationDictationPlatformSession(
     /** Distinguishes a successful exact-chunk write from cancellation, stalls and broken pipes. */
     override fun callerAudioFullyFed(): Boolean = callerAudio?.fullyFed() == true
 
+    /** False without caller audio: a provider with its own microphone gives no such sign before it is ready. */
     override fun callerAudioIsRead(): Boolean = callerAudio?.providerReads() == true
 
     /** Reports exact final-chunk ownership while the sealed PCM still belongs to this generation. */

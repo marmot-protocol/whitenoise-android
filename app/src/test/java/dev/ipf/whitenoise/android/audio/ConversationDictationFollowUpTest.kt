@@ -432,6 +432,7 @@ class ConversationDictationFollowUpTest {
                     return true
                 }
 
+                /** Keeps the callback, so that a test decides when the recorder stops by itself. */
                 override fun onFollowUpClosed(
                     sessionId: Long,
                     onClosed: () -> Unit,

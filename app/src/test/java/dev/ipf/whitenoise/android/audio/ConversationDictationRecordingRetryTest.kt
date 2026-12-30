@@ -18,13 +18,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationRecordingRetryTest : ConversationDictationControllerHarness() {
+    /** Decodes faster than speech by default, so only the injected failures can delay the text. */
     private fun recording(speed: Double = 1.5) = ConversationDictationSimulatedRecording(this, SimulatedService(speed))
 
+    /** Each request uses up one failure; the requests after them succeed. */
     private fun ConversationDictationSimulatedRecording.failNext(
         count: Int,
         failure: ConversationDictationFailure,
     ) = repeat(count) { service.failures += failure }
 
+    /** A dead service must end the recording visibly, and one Retry later must still bring back every second. */
     @Test
     fun lastingOutageEndsAfterTheRetryLimitWithAllAudioKept() {
         val recording = recording()
@@ -43,6 +46,7 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertEquals((0 until captured).toList(), recording.draftSeconds())
     }
 
+    /** Eighteen failures in nine minutes are harmless as long as text arrives between them. */
     @Test
     fun recognizedAudioStartsANewRetryBudget() {
         val recording = recording()
@@ -58,6 +62,7 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertEquals((0 until 540).toList(), recording.draftSeconds())
     }
 
+    /** The microphone is open during the wait, so the app must not show or treat it as stopped. */
     @Test
     fun waitingForTheServiceStillCountsAsListening() {
         val recording = recording()
@@ -68,6 +73,7 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertTrue(recording.controller.captureInProgress)
     }
 
+    /** Paste used to be disabled between two attempts, although the recording could be finished at any time. */
     @Test
     fun pasteWhileWaitingForTheServiceFinishesAtOnce() {
         val recording = recording()
@@ -100,6 +106,7 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertEquals(listOf(R.string.cancel, R.string.paste, R.string.send).map(context::getString), titles)
     }
 
+    /** A retry timer that outlives Cancel would open the speech service for a recording that no longer exists. */
     @Test
     fun discardWhileWaitingForTheServiceStartsNothingAgain() {
         val recording = recording()
@@ -113,6 +120,7 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertEquals(requests, recording.requests)
     }
 
+    /** With no request open, only the wait itself can notice the dead recorder; the words before it must survive. */
     @Test
     fun recorderThatDiesWhileWaitingEndsTheTakeWithoutAnotherMicrophone() {
         val recording = recording()
@@ -133,6 +141,7 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertEquals((0 until captured).toList(), recording.draftSeconds())
     }
 
+    /** Each unanswered start costs 30 seconds, so timeouts have a lower limit than quick errors. */
     @Test
     fun serviceThatNeverBecomesReadyIsAskedThreeTimes() {
         val recording = recording()
@@ -160,6 +169,7 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertEquals((0 until 200).toList(), recording.draftSeconds())
     }
 
+    /** An old service may report a missing model this way, so these retries must not go on for ever. */
     @Test
     fun lastingServerErrorEndsAfterTheRetryLimitWithAllAudioKept() {
         val recording = recording()
@@ -172,6 +182,7 @@ class ConversationDictationRecordingRetryTest : ConversationDictationControllerH
         assertTrue(recording.buffer.hasPending)
     }
 
+    /** Retrying a missing language would let a person talk for a minute to a service that cannot understand them. */
     @Test
     fun serviceThatNeedsTheUserEndsTheRecordingAtOnce() {
         val service = SimulatedService(speed = 1.5, needsSetup = true)

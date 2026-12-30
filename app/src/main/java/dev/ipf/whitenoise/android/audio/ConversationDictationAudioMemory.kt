@@ -40,6 +40,7 @@ internal class ConversationDictationAudioMemory(
         borrowedBytes -= (borrowed(heldBytes) - borrowed(remainingBytes)).coerceAtLeast(0)
     }
 
+    /** Bytes that count against the shared part. The guaranteed part of each recording is never refused. */
     private fun borrowed(bytes: Int): Int = (bytes - GUARANTEED_BYTES_PER_RECORDING).coerceAtLeast(0)
 
     companion object {

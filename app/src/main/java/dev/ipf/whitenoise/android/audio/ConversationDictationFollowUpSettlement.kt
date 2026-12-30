@@ -133,6 +133,7 @@ private fun ConversationDictationController.dequeueFollowUpHead() {
     if (followUp.queue.isEmpty()) followUp.resetChain()
 }
 
+/** Makes an already adopted follow-up the current session, live if it still records and finishing if it is sealed. */
 private fun ConversationDictationController.startPromotedFollowUp(
     pending: Pending,
     target: ConversationDictationTarget,

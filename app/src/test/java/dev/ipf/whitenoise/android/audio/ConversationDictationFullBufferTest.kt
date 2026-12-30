@@ -22,6 +22,7 @@ class ConversationDictationFullBufferTest {
 
         override fun start() = Unit
 
+        /** Delivers the two samples once and returns nothing afterwards, so exactly one read meets the full buffer. */
         override fun read(
             target: ShortArray,
             waitForSamples: Boolean,
@@ -35,6 +36,7 @@ class ConversationDictationFullBufferTest {
             return 2
         }
 
+        /** Ends the capture loop, which would otherwise outlive the test. */
         override fun stop() {
             recording = false
         }

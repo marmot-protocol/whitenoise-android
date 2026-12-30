@@ -463,8 +463,10 @@ internal class AndroidConversationDictationPlatform(
 
     override fun acknowledgeRetainedCallerAudioFailure() = callerAudio.acknowledgeRetainedFailure()
 
+    /** Counts only the current recording. Parked and follow-up recordings wait for a turn of their own. */
     override fun callerAudioPendingMillis(): Long = callerAudio.pendingMillis()
 
+    /** Lets a wait between two requests notice a dead recorder, since no provider session is open to report it. */
     override fun callerAudioCaptureEnded(): Boolean = callerAudio.captureEnded()
 
     /** Uses capture activity rather than recognizer callbacks delayed by chunk buffering. */

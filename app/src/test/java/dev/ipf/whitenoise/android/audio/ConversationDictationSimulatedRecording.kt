@@ -65,6 +65,7 @@ internal class ConversationDictationSimulatedRecording(
     private var full = false
     private var active: SimulatedSession? = null
 
+    /** Starts with an empty chat draft, so [draftSeconds] reads only recognized text. */
     fun start(replyToMessageIdHex: String? = null) {
         val key = ConversationDictationControllerHarness.key()
         controller.requestStart(key.first, key.second, TextFieldValue(""), replyToMessageIdHex)
@@ -94,6 +95,7 @@ internal class ConversationDictationSimulatedRecording(
         return text.split(' ').filter(String::isNotBlank).map(String::toInt)
     }
 
+    /** Adds one second of audio, or ends the recorder as the real one does when the buffer refuses it. */
     private fun capture() {
         if (full) return
         val pcm = ByteArray(STEP_BYTES) { AUDIBLE }
@@ -107,6 +109,7 @@ internal class ConversationDictationSimulatedRecording(
         }
     }
 
+    /** Moves virtual time by one second; the service acts before the controller's timers of that second. */
     fun step() {
         active?.work()
         fixture.scheduler.advanceBy(STEP_MILLIS)
@@ -128,10 +131,13 @@ internal class ConversationDictationSimulatedRecording(
 
         override fun createSession(listener: ConversationDictationRecognitionListener) = SimulatedSession(listener)
 
+        /** Computed from the real buffer, because the answer limits of the controller depend on it. */
         override fun callerAudioPendingMillis(): Long = buffer.bufferedBytes / 32L
 
+        /** Only a recorder that died by itself; a normal finish goes through [finishCallerAudioCapture]. */
         override fun callerAudioCaptureEnded(): Boolean = recorderEnded
 
+        /** Returns false when nothing was recorded, which is how the real platform reports that no recorder is left. */
         override fun discardCallerAudio(onClosed: () -> Unit): Boolean {
             if (recordedSeconds == 0) return false
             buffer.discard()
@@ -139,6 +145,7 @@ internal class ConversationDictationSimulatedRecording(
             return true
         }
 
+        /** Closes the recorder at once, unlike a real one, which first writes its last samples. */
         override fun finishCallerAudioCapture(onClosed: () -> Unit): Boolean {
             buffer.finish()
             onClosed()
@@ -182,6 +189,7 @@ internal class ConversationDictationSimulatedRecording(
             }
         }
 
+        /** Takes the next segment and either fails it at once or decides when its text will be done. */
         private fun claim(now: Long) {
             val claimed = buffer.requests.pollRequest() ?: return
             request = claimed
@@ -195,6 +203,7 @@ internal class ConversationDictationSimulatedRecording(
             }
         }
 
+        /** Writes the number of each second in the segment, taken from the sample positions and not from a counter. */
         private fun answer() {
             val chunk = checkNotNull(request).chunk
             listener.onEndOfSpeech()
@@ -204,6 +213,7 @@ internal class ConversationDictationSimulatedRecording(
             )
         }
 
+        /** Returns unanswered audio to the buffer. Without this, a cancelled request would lose its segment. */
         private fun release() {
             ended = true
             request?.let { buffer.retry(it.chunk.chunkId) }
@@ -218,9 +228,11 @@ internal class ConversationDictationSimulatedRecording(
 
         override fun callerAudioRequest(): ConversationDictationAudioRequest? = request
 
+        /** Settles through the real ledger, so lost or repeated seconds are faults of the app and not of this fake. */
         override fun acknowledgeCallerAudio(transcript: String): ConversationDictationAudioSettlement? =
             request?.let { buffer.requests.acknowledge(it, transcript) }.also { request = null }
 
+        /** Puts the same segment back at the head of the queue; false when it is already settled or returned. */
         override fun retryCallerAudio(): Boolean {
             val held = request ?: return false
             request = null
@@ -231,12 +243,14 @@ internal class ConversationDictationSimulatedRecording(
 
         override fun callerAudioContainsSpeech(): Boolean? = request?.chunk?.hasSpeech
 
+        /** A claimed segment counts as fully written; broken pipes are covered by the stream tests. */
         override fun callerAudioFullyFed(): Boolean = request != null
 
         override fun callerAudioIsFinalChunk(): Boolean = request?.let { buffer.isFinalChunk(it.chunk.chunkId) } == true
 
         override fun usesCallerAudioCapture(): Boolean = true
 
+        /** Applies to every failure of the service, which real sessions decide per error code. */
         override fun needsSetup(): Boolean = service.needsSetup
 
         /** The pipe holds the first four seconds, as in the real stream. */

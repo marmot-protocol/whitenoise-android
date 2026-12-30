@@ -71,6 +71,7 @@ internal fun ConversationDictationController.requestComposerStart(
     }
 }
 
+/** A microphone that is still closing, or a delivery with unknown outcome, hides Retry although audio is kept. */
 internal fun ConversationDictationController.failedComposerPhase(failed: Failed): ConversationDictationComposerPhase =
     when {
         foregroundMicrophoneRequired -> ConversationDictationComposerPhase.ClosingMicrophone

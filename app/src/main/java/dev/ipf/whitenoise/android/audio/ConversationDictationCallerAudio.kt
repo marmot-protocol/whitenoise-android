@@ -272,6 +272,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     /** Wipes speech that already has its text; see [ConversationDictationAudioRequestLedger.forgetRecognized]. */
     fun forgetRecognized() = buffer.requests.forgetRecognized()
 
+    /** Playing time of all audio still held, including a request in flight and recognized audio kept as context. */
     fun pendingMillis(): Long = synchronized(buffer) { buffer.bufferedBytes } * MILLIS_PER_SECOND / PCM_BYTES_PER_SECOND
 
     /** Parking requires both sealed samples and acknowledged native recorder release. */

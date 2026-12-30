@@ -27,10 +27,12 @@ class ConversationDictationOwnMicrophoneTest {
         override val initialized = true
         override var recording = false
 
+        /** Android can refuse a microphone without an exception. Only the recording state then shows it. */
         override fun start() {
             recording = starts
         }
 
+        /** Never delivers sound: these tests look only at who holds the microphone. */
         override fun read(
             target: ShortArray,
             waitForSamples: Boolean,
@@ -46,6 +48,7 @@ class ConversationDictationOwnMicrophoneTest {
         override fun release() = Unit
     }
 
+    /** White Noise's own recorder; with [starts] false Android refuses it the microphone. */
     private fun capture(
         starts: Boolean,
         continuous: Boolean = false,
@@ -55,6 +58,7 @@ class ConversationDictationOwnMicrophoneTest {
         continuousStreaming = continuous,
     )
 
+    /** A session of the real recognizer class. Without [capture] the provider records for itself. */
     private fun session(
         capture: ConversationDictationCallerAudio?,
         providerIsCurrent: () -> Boolean = { true },
@@ -69,6 +73,7 @@ class ConversationDictationOwnMicrophoneTest {
 
                 override fun onResult(transcript: String?) = Unit
 
+                /** Collects failures in order, since a second report for one session would also be a fault. */
                 override fun onError(error: ConversationDictationFailure) {
                     errors += error
                 }
@@ -77,6 +82,7 @@ class ConversationDictationOwnMicrophoneTest {
         providerIsCurrent = providerIsCurrent,
     )
 
+    /** Raises a platform error code and waits until the delayed lookup of its cause has reported a failure. */
     private fun reportError(code: Int) {
         shadowOf(context.mainLooper).idle()
         shadowOf(checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())).triggerOnError(code)
@@ -86,6 +92,7 @@ class ConversationDictationOwnMicrophoneTest {
         }
     }
 
+    /** The provider's microphone stops after a short pause, so a silent switch would cut a long dictation. */
     @Test
     fun recorderThatCannotStartFailsVisiblyInsteadOfUsingTheProvidersMicrophone() {
         val session = session(capture(starts = false))
@@ -95,6 +102,7 @@ class ConversationDictationOwnMicrophoneTest {
         session.destroy()
     }
 
+    /** Here an audio error does mean the microphone, so the person is told that something else uses it. */
     @Test
     fun providerThatRecordsForItselfReportsItsOwnMicrophone() {
         val session = session(capture = null)
@@ -127,6 +135,7 @@ class ConversationDictationOwnMicrophoneTest {
         assertEquals(List(3) { ConversationDictationFailure.ProviderUnavailable }, errors)
     }
 
+    /** Runs a fresh session into the platform error [code] and returns its verdict once the failure is reported. */
     private fun needsSetupAfter(code: Int): Boolean {
         val capture = capture(starts = true)
         val session = session(capture)
@@ -144,6 +153,7 @@ class ConversationDictationOwnMicrophoneTest {
         }
     }
 
+    /** The cause decides the outcome: a lost microphone is final, while a failed pipe is worth another request. */
     @Test
     fun missingStreamNamesWhatIsMissing() {
         assertTrue(missingCallerAudioStream(null, true) is ConversationDictationCaptureUnavailableException)

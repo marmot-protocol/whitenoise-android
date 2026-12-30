@@ -9,12 +9,15 @@ import org.junit.Test
 class ConversationDictationAudioMemoryTest {
     private val second = ByteArray(PCM_BYTES_PER_SECOND) { 1 }
 
+    /** Uses the default chunk sizes, so that only the memory bound differs between the tests. */
     private fun buffer(memory: ConversationDictationAudioMemory): ConversationDictationAudioChunkBuffer =
         ConversationDictationAudioChunkBuffer(sessionId = 1L, memory = memory)
 
+    /** Appends one second at a time and returns how many seconds were accepted before the first refusal. */
     private fun ConversationDictationAudioChunkBuffer.fill(seconds: Int): Int =
         (0 until seconds).takeWhile { append(second, second.size, hasSpeech = true) }.count()
 
+    /** A refused read must leave the kept ten minutes intact, and discarding must return all of the shared memory. */
     @Test
     fun oneRecordingHoldsTenMinutesAndRejectsTheNextRead() {
         val memory = ConversationDictationAudioMemory.shared
@@ -30,6 +33,7 @@ class ConversationDictationAudioMemoryTest {
         next.discard()
     }
 
+    /** Without a guaranteed 90 seconds, a long first recording would make the next one end as soon as it starts. */
     @Test
     fun secondRecordingKeepsItsGuaranteedPartWhenTheFirstUsedTheSharedPart() {
         val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES - 90 * PCM_BYTES_PER_SECOND)
@@ -41,6 +45,7 @@ class ConversationDictationAudioMemoryTest {
         assertEquals(510, second.fill(600))
     }
 
+    /** Speech must not stay in memory after its text is accepted, and a full recording must then have room again. */
     @Test
     fun acknowledgedAudioIsWipedAndItsMemoryReturned() {
         val memory = ConversationDictationAudioMemory(MAX_DICTATION_BUFFER_BYTES - 90 * PCM_BYTES_PER_SECOND)

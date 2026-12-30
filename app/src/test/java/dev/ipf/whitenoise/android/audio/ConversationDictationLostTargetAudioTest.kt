@@ -12,6 +12,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationLostTargetAudioTest : ConversationDictationControllerHarness() {
+    /** A reply deleted during recognition used to take the rest of a five-minute recording with it. */
     @Test
     fun audioRecordedForAGoneReplyStaysAndRetryWritesItIntoTheDraft() {
         var replyAvailable = true

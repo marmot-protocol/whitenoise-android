@@ -8,6 +8,7 @@ internal fun ConversationDictationController.commitSegment(segment: String) {
     resetAcceptedRecognitionState()
 }
 
+/** Accepted text proves that the service works, so every retry budget and the silence deadline start again. */
 internal fun ConversationDictationController.resetAcceptedRecognitionState() {
     restart.resetRapidNoSpeech()
     restart.recordingRetries.reset()

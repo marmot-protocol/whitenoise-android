@@ -74,6 +74,7 @@ internal class ConversationDictationRestartOwner {
         return delay
     }
 
+    /** Restores every retry budget. A pending restart is not cancelled here. */
     fun resetPolicy() {
         recordingRetries.reset()
         consecutiveNoSpeech = 0
