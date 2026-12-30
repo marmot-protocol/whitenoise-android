@@ -68,8 +68,9 @@ internal fun HtmlReaderBytes.liftPictures(
 /**
  * Moves the payload of each `data:image/...;base64,` address out of the text while the file streams past, wherever
  * [HtmlAddressScanner] finds that an address may stand. Only the payload's place in the file is kept. It lasts until
- * the end of its attribute value or `url()`, and is damaged when anything but base64 stands in it. `+`, `/` and `=`
- * may be escaped as [base64Escapes] lists. UTF-16 text is never searched, so such a file keeps the text limit in total.
+ * the end of its attribute value or `url()`, and is damaged when anything but base64 stands in it. `+`, `/`, `=` and
+ * spaces may be escaped as [base64Escapes] lists. UTF-16 text is never searched, so such a file keeps the text limit in
+ * total.
  */
 private class HtmlPictureLifter(
     private val origin: String,
@@ -189,7 +190,7 @@ private class HtmlPictureLifter(
         val longer = escape + byte.toChar().lowercaseChar()
         if (base64Escapes.keys.none { it.startsWith(longer) }) return false
         val plain = base64Escapes[longer]
-        if (plain != null && plain != '=') payloadDigits++
+        if (plain != null && isBase64(plain.code)) payloadDigits++
         escape = if (plain == null) longer else ""
         return true
     }
@@ -254,7 +255,7 @@ private fun ByteArray.holds(
 
 private const val BASE64 = ";base64,"
 
-/** How templates and URLs may write the base64 characters that are special to them. */
+/** How templates and URLs may write the base64 characters that are special to them, and the spaces in between. */
 private val base64Escapes =
     mapOf(
         "&#43;" to '+',
@@ -266,7 +267,24 @@ private val base64Escapes =
         "%2b" to '+',
         "%2f" to '/',
         "%3d" to '=',
-    )
+    ) +
+        listOf(
+            "&#9;",
+            "&#10;",
+            "&#13;",
+            "&#32;",
+            "&#x9;",
+            "&#xa;",
+            "&#xd;",
+            "&#x09;",
+            "&#x0a;",
+            "&#x0d;",
+            "&#x20;",
+            "%09",
+            "%0a",
+            "%0d",
+            "%20",
+        ).associateWith { '\n' }
 
 /** The escaped character at [index], if one stands there. */
 private fun ByteArray.escapeAt(index: Int) = base64Escapes.entries.firstOrNull { (escape, _) -> holds(escape, index) }

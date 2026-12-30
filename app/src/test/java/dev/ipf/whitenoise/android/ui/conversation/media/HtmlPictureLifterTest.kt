@@ -95,6 +95,22 @@ class HtmlPictureLifterTest {
         }
     }
 
+    /** Line breaks written as escapes are skipped like typed ones, and do not count as part of the picture. */
+    @Test fun escapedLineBreaksAreSkipped() {
+        val spaces = listOf("&#10;", "&#13;&#10;", "&#xA;", "&#x0D;&#x0A;", "&#9;", "&#x20;", "%0A", "%0d%0a", "%20")
+        for (space in spaces) {
+            val wrapped = base64.chunked(76).joinToString(space)
+            for (quote in listOf("\"", "'", "")) {
+                val bytes = memory("<img src=${quote}data:image/png;base64,$wrapped$quote>".toByteArray())
+                val lifted = bytes.liftPictures(ORIGIN)
+                assertEquals(space, "<img src=$quote$ORIGIN/0$quote>", lifted.text.decodeToString())
+                val picture = lifted.pictures.single()
+                assertEquals(space, payload.size.toLong(), picture.size)
+                assertArrayEquals(space, payload, bytes.payload(picture))
+            }
+        }
+    }
+
     /** A picture ends where a browser ends its address, however damaged it is, and nothing after that is lost. */
     @Test fun damagedPicturesLastUntilTheirAddressEnds() {
         val rest = "A".repeat(TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1)
@@ -123,6 +139,8 @@ class HtmlPictureLifterTest {
             "<!doctype html \"$address\"><?php \"$address\" ?></ \"$address\">",
             "<img alt=\"$address\" title='$address' aria-label = \"$address\">",
             "<a href='https://a.example' data-note=\"Use $address\">x</a>",
+            "<a href=\"https://a.example/?u=data:image/png;base64,AAAA\">x</a>",
+            "<p style=\"background:url(https://a.example/?u=data:image/png;base64,AAAA)\">x</p>",
             "<textarea><img src=\"$address\"></textarea><title>url($address)</title>",
             "<script>const a = \"<img src='$address'>\"</script >$address",
             "<style>p::before{content:\"$address\"}</style><p>url('$address')</p>",
