@@ -98,15 +98,37 @@ internal fun ConversationDictationController.discardComposerAudio(access: Conver
 /**
  * Discards the recording of [failed], which is the current one or set aside. Its recognized words stand in the draft
  * or the edit by then, but the edit of a deleted message can save nothing, so the chat's draft takes those first.
+ * While a draft refuses words that exist nowhere else, the recording stays.
  */
 internal fun ConversationDictationController.discardFailedRecording(failed: ConversationDictationState.Failed) {
     val discarded = failed.sessionId
     leaveDeletedEdit(failed.target)
-    if (parkedRecoveries.any { it.failure.sessionId == discarded }) {
+    val parked = parkedRecoveries.firstOrNull { it.failure.sessionId == discarded }
+    val current = (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == discarded }
+    val refused = (parked?.failure ?: current)?.let { refusesWords(it, parked?.draft ?: completion.draftRecovery) }
+    if (refused == true) return
+    if (parked != null) {
         discardParkedRecordings { it.failure.sessionId == discarded }
         // The place it frees may be the one that a failed recording in front of the queue was waiting for.
         (state as? ConversationDictationState.Failed)?.let { makeWayForFollowUp(it) }
     } else if (state.sessionId == discarded) {
         cancelSession()
     }
+}
+
+/** Tries again to save the words of [failed] that never reached its [draft]. True when the draft refuses them again. */
+private fun ConversationDictationController.refusesWords(
+    failed: ConversationDictationState.Failed,
+    draft: ConversationDictationDraftRecovery,
+): Boolean {
+    val chatRemoved = draftTargetRemoved && state.sessionId == failed.sessionId
+    val settled =
+        failed.draftRecovered ||
+            failed.draftSuperseded ||
+            failed.reason == ConversationDictationFailure.DeliveryUnknown ||
+            chatRemoved ||
+            !recoveryTargetAvailable(failed.target)
+    val words = failed.retainedTranscript?.takeUnless { settled || it.isBlank() } ?: return false
+    if (draft.recover(failed.sessionId, failed.target, words)) publishDraftRevision(failed.target)
+    return draft.writeRefused
 }
