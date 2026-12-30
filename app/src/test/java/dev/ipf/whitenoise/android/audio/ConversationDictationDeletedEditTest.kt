@@ -26,6 +26,7 @@ import org.robolectric.annotation.Config
 class ConversationDictationDeletedEditTest : ConversationDictationControllerHarness() {
     private var deleted = false
     private var mounted = true
+    private var locked = false
     private lateinit var fixture: Fixture
     private val edits: ConversationUnsavedEdits =
         ConversationUnsavedEdits(isMessageDeleted = { deleted && it == MESSAGE }) {
@@ -108,6 +109,98 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
         assertTrue(draft, draft.startsWith(DRAFT.text) && draft.contains("first words"))
     }
 
+    /** Text for the deleted message cannot be saved, so the words recognized so far may not wait for Retry unseen. */
+    @Test
+    fun everyFailureOfTheDrainPutsTheRecognizedWordsIntoTheDraftAtOnce() {
+        val endings =
+            mapOf<String, Fixture.() -> Unit>(
+                "the service stays silent" to { scheduler.advanceBy(FIVE_MINUTES_MILLIS) },
+                "the service refuses" to {
+                    platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
+                },
+                "Android ends the recording service" to {
+                    controller.onDurableServiceDestroyed(checkNotNull(controller.notificationSessionToken))
+                },
+            )
+        for ((name, end) in endings) {
+            dictateIntoEdit()
+            fixture.platform.pendingCallerAudio = true
+            fixture.controller.paste()
+            fixture.platform.listener.onResult("first words")
+            fixture.scheduler.advanceBy(500L)
+            deleted = true
+            fixture.end()
+
+            assertDraftHas(name, "first words")
+            val failed = fixture.controller.state as ConversationDictationState.Failed
+            assertTrue(name, failed.draftRecovered)
+            assertEquals(name, 0, fixture.platform.discardedCallerAudio)
+
+            fixture.controller.retry()
+            fixture.scheduler.advanceBy(500L)
+            fixture.platform.pendingCallerAudio = false
+            fixture.platform.listener.onResult("last words")
+
+            assertDraftHas(name, "first words last words")
+            assertEquals(name, ConversationDictationState.Idle, fixture.controller.state)
+        }
+    }
+
+    /** No draft changes behind App Lock. After it the words appear by themselves, wherever the chat was meanwhile. */
+    @Test
+    fun wordsOfARecordingThatAppLockEndedReachTheDraftAfterTheUnlock() {
+        for (chatStaysOpen in listOf(true, false)) {
+            val name = "chat stays open: $chatStaysOpen"
+            dictateIntoEdit()
+            fixture.platform.pendingCallerAudio = true
+            fixture.platform.listener.onResult("first words")
+            fixture.scheduler.advanceBy(500L)
+            deleted = true
+            mounted = chatStaysOpen
+            locked = true
+            fixture.controller.onAppLocked()
+            assertEquals(name, DRAFT, fixture.drafts.getValue(ACCOUNT to GROUP))
+
+            locked = false
+            mounted = true
+            fixture.controller.onAppForegrounded()
+
+            assertDraftHas(name, "first words")
+            assertTrue(name, (fixture.controller.state as ConversationDictationState.Failed).draftRecovered)
+            assertEquals(name, 0, fixture.platform.discardedCallerAudio)
+        }
+    }
+
+    /** Without audio left to retry, the words are all there is, and the draft takes them without any further step. */
+    @Test
+    fun wordsWithoutAudioReachTheDraftWhenTheServiceRefuses() {
+        dictateIntoEdit()
+        fixture.platform.pendingCallerAudio = true
+        fixture.controller.paste()
+        fixture.platform.listener.onResult("first words")
+        fixture.scheduler.advanceBy(500L)
+        deleted = true
+        fixture.platform.pendingCallerAudio = false
+        fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
+
+        assertDraftGained("first words")
+    }
+
+    /** The words wait because the editor was away. A new recording settles them first, and that saves them as well. */
+    @Test
+    fun wordsThatWaitReachTheDraftBeforeTheNextRecording() {
+        dictateIntoEdit()
+        fixture.controller.paste()
+        mounted = false
+        fixture.platform.listener.onResult("spoken")
+        mounted = true
+        deleted = true
+
+        assertTrue(fixture.controller.settleCurrentFailure())
+
+        assertDraftGained("spoken")
+    }
+
     /** The chat knows a deletion from its own tombstone, from a deleted row and from a removed row. */
     @Test
     fun theChatKnowsEveryDeletionOfTheMessageBeingEdited() {
@@ -144,12 +237,23 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
 
     /** Opens the edit and starts listening for it. */
     private fun dictateIntoEdit() {
-        fixture = fixture(DRAFT, mountedEdits = { edits.takeIf { mounted } })
+        deleted = false
+        fixture = fixture(DRAFT, mountedEdits = { edits.takeIf { mounted } }, appLocked = { locked })
         edits.messageId = MESSAGE
         composer.beginEdit(MESSAGE, "Hello world")
         val value = composer.valueState.value
         assertTrue(fixture.controller.requestStart(ACCOUNT, GROUP, value, editingMessageId = MESSAGE))
         fixture.platform.listener.onReady()
+    }
+
+    /** The draft kept its text and has [words] once, and the text field of the deleted message gained none. */
+    private fun assertDraftHas(
+        message: String,
+        words: String,
+    ) {
+        val draft = fixture.drafts.getValue(ACCOUNT to GROUP).text
+        assertTrue("$message: $draft", draft.startsWith(DRAFT.text) && draft.split(words).size == 2)
+        assertEquals(message, "Hello world", composer.valueState.value.text)
     }
 
     /** The draft kept its text and gained all [words], and the text field of the deleted message gained none. */
@@ -162,6 +266,7 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
 
     private companion object {
         const val MESSAGE = "message"
+        const val FIVE_MINUTES_MILLIS = 300_000L
         val DRAFT = TextFieldValue("Unsent draft", TextRange(12))
     }
 }

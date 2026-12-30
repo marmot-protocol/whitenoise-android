@@ -299,7 +299,8 @@ automatically.
 
 The edited message can also be deleted or expire while its edit is still open in the chat.
 That edit can no longer be saved, so White Noise does not write into it anymore. When the
-dictation finishes, its words go into the chat draft. Audio that is not yet recognized
+dictation finishes, its words go into the chat draft. When it fails, the words recognized
+so far go into the chat draft at once, before Retry. Audio that is not yet recognized
 waits for Retry, which also writes into the chat draft. White Noise never sends these
 words automatically. If the message is no longer loaded in the open chat, its deletion is
 not known, and the words still go into the edit.

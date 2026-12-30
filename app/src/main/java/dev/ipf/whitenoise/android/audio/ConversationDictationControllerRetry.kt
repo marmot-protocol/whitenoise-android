@@ -186,6 +186,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     recognizedTranscript: String? = null,
 ) {
     if (state.sessionId != sessionId) return
+    val reachable = reachableTarget(target)
     conversationDictationDiagnostic(
         "event=session_failed failure=${failure.name} retained_audio=true " +
             "retained_transcript=${accumulatedTranscript.isNotBlank()}",
@@ -200,7 +201,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     finishTiming.reset()
     val retained = recognizedTranscript ?: accumulatedTranscript.trim().ifBlank { null }
     // An explicit Send requests the whole recording, never automatic submission of a prefix.
-    val recovery = recoverRecognizedDraftResult(sessionId, target, retained)
+    val recovery = recoverRecognizedDraftResult(sessionId, reachable, retained)
     if (state.sessionId != sessionId) return
     val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retained, failure)
     if (!recovery.draftRecovered && recovery != ConversationDictationDraftRecovery.Result.Superseded) {
@@ -209,7 +210,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     val failed =
         ConversationDictationState.Failed(
             sessionId = sessionId,
-            target = target,
+            target = reachable,
             reason =
                 if (requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish &&
                     !retained.isNullOrBlank()

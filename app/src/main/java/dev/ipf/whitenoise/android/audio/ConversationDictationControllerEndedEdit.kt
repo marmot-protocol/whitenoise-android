@@ -67,6 +67,20 @@ internal fun ConversationDictationController.keepEndedEditSpeech(edit: Conversat
     }
 }
 
+/**
+ * Where a failing dictation keeps its words, which is [target] unless its message is gone. The edit of a deleted
+ * message takes no more text, so they go to the chat's draft at once and not only on Retry, and the rest of the
+ * recording follows them there.
+ */
+internal fun ConversationDictationController.reachableTarget(target: ConversationDictationTarget) =
+    if (editedMessageDeleted(target)) {
+        completion.intent.reset()
+        completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
+        draftOf(target)
+    } else {
+        target
+    }
+
 /** The unsent draft of the chat in which the message of [edit] was being edited. */
 private fun ConversationDictationController.draftOf(edit: ConversationDictationTarget): ConversationDictationTarget {
     val draft = runCatching { readDraft(edit.accountRef, edit.groupIdHex) }.getOrNull()

@@ -42,7 +42,7 @@ internal fun ConversationDictationController.composerReceipt(
  */
 @Suppress("ReturnCount") // Each unsafe state keeps the failure exactly as it is.
 internal fun ConversationDictationController.finishFailedToDraft(sessionId: Long) {
-    val failed = (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == sessionId } ?: return
+    val failed = failureToRetry()?.takeIf { it.sessionId == sessionId } ?: return
     if (failed.reason == ConversationDictationFailure.DeliveryUnknown || deliveryInProgress) return
     val recovery = recoverRecognizedDraftResult(sessionId, failed.target, failed.retainedTranscript)
     if (state !== failed) return

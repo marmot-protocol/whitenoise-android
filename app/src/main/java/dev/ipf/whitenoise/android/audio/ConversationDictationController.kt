@@ -870,7 +870,7 @@ internal class ConversationDictationController internal constructor(
             retryForegroundDeferredDraft(failed)
             return
         }
-        if (failed != null && !failed.draftRecovered) {
+        if (failed != null && !failed.draftRecovered && !leaveDeletedEdit(failed.target)) {
             val recovery = recoverRecognizedDraftResult(failed.sessionId, failed.target, failed.retainedTranscript)
             if (state !== failed) return
             state =
