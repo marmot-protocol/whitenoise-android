@@ -168,6 +168,7 @@ internal class CollectionSetAside(
                 !current.sends(chunkId, key) || optimistic[key]?.status != MessageStatus.Failed -> current
                 current.cancelRequested ->
                     current.withChunkState(chunkId, CollectionChunkState.CANCELLED, CollectionItemState.CANCELLED, now)
+                current.nextChunk?.state == CollectionChunkState.PLANNED -> current
                 lostConnection ->
                     current.withChunkState(chunkId, CollectionChunkState.PLANNED, CollectionItemState.QUEUED, now)
                 else -> current.withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
@@ -193,7 +194,10 @@ internal class CollectionSetAside(
         combine(
             appState.connectivitySignals,
             registry.operations.map { it[run.operationId] },
-        ) { signals, operation -> signals.routeLost to operation }.first { (lost, operation) ->
+            registry.sessionChanges,
+        ) { signals, operation, _ ->
+            (signals.routeLost && appState.mediaUploadSessionEpoch() == run.sessionEpoch) to operation
+        }.first { (lost, operation) ->
             !lost || operation == null || operation.paused || operation.nextChunk?.id != chunkId
         }
     }
@@ -207,8 +211,10 @@ internal class CollectionSetAside(
         combine(
             snapshotFlow { optimistic.keys.toHashSet() },
             registry.operations.map { it[run.operationId] },
-        ) { queued, operation -> queued to operation }.first { (queued, operation) ->
-            operation == null ||
+            registry.sessionChanges,
+        ) { queued, operation, _ -> queued to operation }.first { (queued, operation) ->
+            appState.mediaUploadSessionEpoch() != run.sessionEpoch ||
+                operation == null ||
                 operation.cancelRequested ||
                 operation.phase != CollectionOperationPhase.BLOCKED ||
                 operation.failedChunks.any { chunk ->
@@ -238,7 +244,9 @@ internal class CollectionSetAside(
                 current.withChunkState(chunk.id, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
             }
         }
-        if (claimed && queued.status == MessageStatus.Failed) controller.retryFailedSend(queued)
+        if (claimed && queued.status == MessageStatus.Failed) {
+            controller.retryFailedSend(queued, claimedCollectionId = run.operationId)
+        }
     }
 }
 

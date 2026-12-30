@@ -297,6 +297,82 @@ class AttachmentCollectionFailureRaceTest {
             assertEquals("the deleted file is never sent", 2, fixture.server.publishes.size)
         }
 
+    /** The first Retry tap can arrive before the collection's short check for a lost connection completes. */
+    @Test
+    fun earlyRetryLeavesTheUploadToTheRunner() =
+        withRaceServer { fixture ->
+            val reject = CompletableDeferred<Unit>()
+            fixture.server.rejects += "note-2.txt"
+            fixture.server.onAttempt = { name -> if (name == "note-2.txt") reject.await() }
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("the second upload") { fixture.server.attempts.size == 2 }
+            reject.complete(Unit)
+            awaitWithinTheMoment("early failure") { fixture.failedMessage(1) != null }
+            val failed = requireNotNull(fixture.failedMessage(1))
+            assertEquals(CollectionChunkState.UPLOADING, fixture.chunkState(1))
+            fixture.server.rejects.clear()
+            fixture.controller.retryFailedSend(failed)
+            assertEquals(CollectionChunkState.PLANNED, fixture.chunkState(1))
+            assertEquals(2, fixture.server.attempts.size)
+            awaitUntil("the remaining messages to finish") { fixture.operation == null }
+            assertEquals(listOf("note-1.txt", "note-2.txt", "note-3.txt"), fixture.server.uploads)
+            assertEquals(1, fixture.server.mostInFlight.get())
+        }
+
+    /** A stale bubble tap cannot start an independent transfer once the person has cancelled the collection. */
+    @Test
+    fun cancellationOwnsTheFailedBubbleUntilTheRunnerSettles() =
+        withRaceServer { fixture ->
+            fixture.server.rejects += "note-2.txt"
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("the summary") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            val failed = requireNotNull(fixture.failedMessage(1))
+            val id = requireNotNull(fixture.operation).id
+            fixture.registry.update(id) { it.copy(cancelRequested = true) }
+            fixture.server.rejects.clear()
+            fixture.controller.retryFailedSend(failed)
+            assertEquals(3, fixture.server.attempts.size)
+        }
+
+    /** Account switching ends the old session even when the failed messages stay in the same retained map. */
+    @Test
+    fun aSessionChangePausesTheSummaryWithoutWaitingForRetry() =
+        withRaceServer { fixture ->
+            fixture.server.rejects += "note-2.txt"
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("the summary") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            settleSend()
+            val failed = requireNotNull(fixture.failedMessage(1))
+            val lifetime = WhiteNoiseAppState::class.java.getDeclaredField("mediaUploadSessionLifetime")
+            (lifetime.apply { isAccessible = true }.get(fixture.state) as StalenessGuard).advance()
+            fixture.state.endMediaSessionSends(endedAccount = null)
+            awaitUntil("paused without a tap") { fixture.operation?.paused == true }
+            assertEquals(failed.id, fixture.failedMessage(1)?.id)
+            assertEquals(3, fixture.server.attempts.size)
+        }
+
+    /** A tap while Resume owns reconciliation cannot invalidate its snapshot and strand the paused operation. */
+    @Test
+    fun retryDuringTheResumeClaimKeepsTheReconciliationSnapshot() =
+        withRaceServer { fixture ->
+            fixture.server.rejects += "note-2.txt"
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("the summary") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            val id = requireNotNull(fixture.operation).id
+            val paused = requireNotNull(fixture.registry.update(id) { it.copy(paused = true) })
+            assertTrue(claimCollectionResume(id))
+            try {
+                fixture.controller.retryFailedSend(requireNotNull(fixture.failedMessage(1)))
+                assertEquals(paused, fixture.operation)
+            } finally {
+                releaseCollectionResume(id)
+            }
+            fixture.server.rejects.clear()
+            fixture.sender.resumeCollection(id) { CollectionTokenStatus.NOT_ACCEPTED }
+            awaitUntil("the remaining upload") { fixture.operation == null }
+            assertEquals(4, fixture.server.attempts.size)
+        }
+
     private companion object {
         const val CAPTION = "Quarterly reports"
     }

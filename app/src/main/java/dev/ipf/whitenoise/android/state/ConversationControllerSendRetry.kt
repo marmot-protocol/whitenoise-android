@@ -13,8 +13,16 @@ internal suspend fun ConversationController.retryFailedMediaSend(
     account: String,
     key: String,
     current: TimelineMessage,
+    claimedCollectionId: String?,
 ) {
-    if (requeueSetAsideChunk(account, current)) return
+    val mayUpload =
+        if (claimedCollectionId == null) {
+            !requeueSetAsideChunk(account, current)
+        } else {
+            val owner = appState.attachmentCollections.operations.value[claimedCollectionId]
+            owner?.ownsRetry(account, group.groupIdHex, current.record.messageIdHex) == true
+        }
+    if (!mayUpload) return
     if (recoverCollectionRetry(account, key, current)) return
     val mediaOrder = retriedTimelineOrder(current.timelineOrder) { nextOptimisticTimelineOrder() }
     val mediaTempId = current.record.messageIdHex
@@ -54,23 +62,20 @@ private fun ConversationController.requeueSetAsideChunk(
 ): Boolean {
     val registry = appState.attachmentCollections
     val token = failed.record.messageIdHex
-    val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED)
-    val requeues = { candidate: AttachmentCollectionOperation ->
-        val chunk = candidate.unsentChunk(token)
-        chunk != null && !candidate.cancelRequested && (candidate.paused || chunk.state in waiting)
-    }
+    // A failed bubble is actionable while the runner is still checking for a lost connection.
+    val waiting = setOf(CollectionChunkState.FAILED, CollectionChunkState.PLANNED, CollectionChunkState.UPLOADING)
     val operation =
         registry.operations.value.values.firstOrNull { candidate ->
             !candidate.cleanupOnly &&
                 candidate.accountRef == account &&
                 candidate.groupIdHex == group.groupIdHex &&
-                requeues(candidate)
+                candidate.unsentChunk(token) != null
         } ?: return false
-    var handedOver = false
     var paused: AttachmentCollectionOperation? = null
     registry.update(operation.id) { current ->
-        val chunk = current.unsentChunk(token)?.takeIf { requeues(current) } ?: return@update current
-        handedOver = true
+        val chunk = current.unsentChunk(token) ?: return@update current
+        if (current.cancelRequested || (!current.paused && chunk.state !in waiting)) return@update current
+        if (current.paused && collectionResumeInProgress(current.id)) return@update current
         paused = current.takeIf { it.paused }
         val now = registry.now()
         current.withChunkState(chunk.id, CollectionChunkState.PLANNED, CollectionItemState.QUEUED, now)
@@ -79,7 +84,23 @@ private fun ConversationController.requeueSetAsideChunk(
         val notice = AppText.Resource(R.string.attachment_collection_paused, listOf(held.published, held.total))
         appState.presentConversationTransient(account, held.groupIdHex, notice, kind = TransientNoticeKind.Information)
     }
-    return handedOver
+    // A competing cancellation or withdrawal must never turn a collection Retry into a standalone upload.
+    return true
+}
+
+/** The runner may bypass the queue only for its own live, claimed upload. */
+private fun AttachmentCollectionOperation.ownsRetry(
+    account: String,
+    group: String,
+    token: String,
+): Boolean {
+    val chunk = nextChunk
+    return accountRef == account &&
+        groupIdHex == group &&
+        !paused &&
+        !cancelRequested &&
+        chunk?.state == CollectionChunkState.UPLOADING &&
+        chunk.clientToken == token
 }
 
 /**

@@ -29,6 +29,9 @@ internal class AttachmentCollectionRegistry(
 ) {
     private val state = MutableStateFlow<Map<String, AttachmentCollectionOperation>>(emptyMap())
 
+    /** Wakes idle runners on a switch, even if the same account is active again when they resume. */
+    val sessionChanges = MutableStateFlow(0L)
+
     // Orders each transition's state change with the queuing of its journal effect.
     private val lock = Any()
     val draftReleaseJournal = CollectionDraftReleaseJournal(lock, journal, onDraftOriginalsReleased)
@@ -503,12 +506,25 @@ internal fun claimCollectionResume(operationId: String): Boolean {
     }
 }
 
+/** A Retry must leave the paused record unchanged while Resume reconciles its tokens. */
+internal fun collectionResumeInProgress(operationId: String): Boolean {
+    synchronized(resumingCollections) {
+        return operationId in resumingCollections
+    }
+}
+
 /** Ends a resume claim once the operation is no longer paused, or the resume gave up. */
 internal fun releaseCollectionResume(operationId: String) {
     synchronized(resumingCollections) { resumingCollections.remove(operationId) }
 }
 
 private val registries = WeakHashMap<WhiteNoiseAppState, AttachmentCollectionRegistry>()
+
+/** Notify only an existing registry, without opening a journal for accounts that never sent a collection. */
+internal fun WhiteNoiseAppState.notifyCollectionSessionChange() {
+    val registry = synchronized(registries) { registries[this] } ?: return
+    registry.sessionChanges.value = mediaUploadSessionEpoch()
+}
 
 /** This app state's collection registry, journaling under the app's no-backup directory. */
 internal val WhiteNoiseAppState.attachmentCollections: AttachmentCollectionRegistry
