@@ -188,9 +188,10 @@ internal class AppAttachmentDownloads(
         priority: AttachmentDownloadPriority,
         foreground: Boolean = false,
         admissible: () -> Boolean = { true },
+        skipWhenOwned: Boolean = false,
         block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
     ): Deferred<AttachmentAcquisitionOutcome> =
-        inFlightAttachmentAcquisitions.acquire(cacheKey, priority, foreground, admissible) {
+        inFlightAttachmentAcquisitions.acquire(cacheKey, priority, foreground, admissible, skipWhenOwned) {
             val owner = this
             val queueAttempt = host.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_QUEUE_WAIT)
             try {

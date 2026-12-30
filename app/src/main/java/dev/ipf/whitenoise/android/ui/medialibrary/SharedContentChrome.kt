@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
@@ -217,6 +218,12 @@ internal fun SharedContentDestination(
                 (it == SharedContentCategory.Links && selectedCategory == it && tiles.linkStatus?.loading == true)
         }
     val active = if (selectedCategory in categories) selectedCategory else categories.firstOrNull() ?: selectedCategory
+    val videoDownloads = rememberSharedVideoDownloads(controller, appState, active)
+    val leaveGallery = {
+        videoDownloads.stop()
+        onBack()
+    }
+    BackHandler(onBack = leaveGallery)
     // A fallback to Links also opens its history without changing the requested tab.
     SideEffect { if (active == SharedContentCategory.Links) tiles.linkStatus?.onOpen?.invoke() }
     DisposableEffect(appState, active) {
@@ -229,7 +236,10 @@ internal fun SharedContentDestination(
                 SharedContentCategoryTabs(
                     categories = categories,
                     selected = active,
-                    onSelect = onSelectCategory,
+                    onSelect = { category ->
+                        if (category != active) videoDownloads.stop()
+                        onSelectCategory(category)
+                    },
                 )
             }
         } else {
@@ -245,7 +255,8 @@ internal fun SharedContentDestination(
             controller = controller,
             appState = appState,
             category = active,
-            onBack = onBack,
+            videoDownloads = videoDownloads,
+            onBack = leaveGallery,
             onJumpToMessage = onJumpToMessage,
         )
     }

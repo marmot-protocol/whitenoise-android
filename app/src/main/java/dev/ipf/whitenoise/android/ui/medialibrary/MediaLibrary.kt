@@ -17,6 +17,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -331,6 +332,7 @@ internal fun MediaLibraryRoute(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     category: SharedContentCategory,
+    videoDownloads: SharedVideoDownloads,
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
 ) {
@@ -356,6 +358,7 @@ internal fun MediaLibraryRoute(
             controller,
             appState,
             category,
+            videoDownloads,
             onBack,
             onJumpToMessage,
             paging = if (isLinks) null else state,
@@ -377,6 +380,7 @@ private fun MediaLibraryContent(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     category: SharedContentCategory,
+    videoDownloads: SharedVideoDownloads,
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
     paging: GroupAttachmentState? = null,
@@ -389,8 +393,8 @@ private fun MediaLibraryContent(
     var chosenFilter by rememberSaveable { mutableStateOf(SharedVisualFilter.All) }
     val filter = if (showVisualFilters) chosenFilter else SharedVisualFilter.All
     val photoShare = rememberSharedPhotoShare(tiles, controller, appState, resolvePhotos)
-    val videoDownloads = rememberSharedVideoDownloads(controller, appState, category)
-    val videosOnly = filter == SharedVisualFilter.Videos || !showVisualFilters
+    val batchActionVisible = hasVideos && (filter == SharedVisualFilter.Videos || !showVisualFilters)
+    SideEffect { if (!batchActionVisible) videoDownloads.stop() }
     // Owned above the loading state, so loading another page does not cancel a file share.
     val fileShares = rememberLibraryFileShares(controller, appState, resolveFile)
     var pendingDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
@@ -434,17 +438,13 @@ private fun MediaLibraryContent(
             chosenFilter = it
             pendingDay = null
         },
-        onBack =
-            photoShare.backOr {
-                videoDownloads.stop()
-                onBack()
-            },
+        onBack = photoShare.backOr(onBack),
         loading = tiles.isLoading,
         paging = paging,
         onLoadMore = onLoadMore,
         selectionBar = photoShare.selectionBar(tiles.isLoading),
         filterRowAction = { MediaDateJumpAction(sections, gridState, !rangeLoading) { pendingDay = it } },
-        mediaAction = { if (videosOnly && hasVideos) SharedVideoDownloadAction(videoDownloads) },
+        mediaAction = { if (batchActionVisible) SharedVideoDownloadAction(videoDownloads) },
         showFilters = showVisualFilters,
     ) {
         val selectedEmpty =
@@ -460,8 +460,7 @@ private fun MediaLibraryContent(
             when (category) {
                 SharedContentCategory.Media ->
                     MediaTileGrid(sections, gridState, stringResource(R.string.shared_content_empty)) { tile ->
-                        val batchDownloading = videoDownloads.isDownloading(tile)
-                        SharedMediaGridTile(tile, controller, appState, photoShare, batchDownloading) {
+                        SharedMediaGridTile(tile, controller, appState, photoShare, videoDownloads) {
                             viewerSelection.select(it.messageIdHex, it.attachmentIndex)
                         }
                     }

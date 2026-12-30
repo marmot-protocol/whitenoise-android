@@ -105,7 +105,7 @@ internal fun BoxScope.SharedMediaGridTile(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     share: SharedPhotoShare,
-    batchDownloading: Boolean = false,
+    videoDownloads: SharedVideoDownloads? = null,
     onTapTile: (SharedMediaTile) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -123,6 +123,7 @@ internal fun BoxScope.SharedMediaGridTile(
         contentAlignment = Alignment.BottomStart,
     ) {
         if (tile.isVideo) {
+            videoDownloads?.observeParkedTransferEffect(tile)
             MediaVideoGridTile(
                 messageIdHex = tile.messageIdHex,
                 attachmentIndex = tile.attachmentIndex,
@@ -135,7 +136,7 @@ internal fun BoxScope.SharedMediaGridTile(
                 overflowCount = 0,
                 modifier = Modifier.fillMaxSize(),
                 materializeAutomatically = false,
-                batchDownloading = batchDownloading,
+                batchDownloading = videoDownloads?.isDownloading(tile) == true,
             )
         } else {
             MediaImageGridTile(

@@ -176,7 +176,7 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
             demandRevision = NativeDemandRevision(rev, askedAutomatic)
             marmotIo {
                 requestNativeDemand(request, ffiTarget, askedAutomatic, intent) {
-                    ensureExplicitAttachmentAdmission(allowNativeDemand, escalated)
+                    ensureBatchAttachmentAdmission(allowNativeDemand, escalated)
                 }
             }?.also { demandPolicyBlockReason = it.policyBlockReason }
                 ?.state
@@ -387,7 +387,15 @@ internal class NativeAttachmentPausedException(
 ) : IOException("native attachment transfer stayed paused")
 
 /** Releases the batch's observation of a parked transfer while MarmotKit keeps the admitted transfer. */
-internal class NativeBatchTransferDeferredException : CancellationException("native batch transfer parked")
+internal class NativeBatchTransferDeferredException : NativeBatchInterruptedException("native transfer parked")
+
+/** Admission tied to a gallery stopped. Independent callers can still request the same clip. */
+internal class NativeBatchAdmissionRevokedException : NativeBatchInterruptedException("batch admission revoked")
+
+/** The gallery owner ended without sending a deliberate user Cancel to the shared slot. */
+internal sealed class NativeBatchInterruptedException(
+    message: String,
+) : CancellationException(message)
 
 /** A terminal native acquisition must not be turned into a host transport retry. */
 internal class NativeAttachmentTerminalException(

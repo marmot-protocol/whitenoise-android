@@ -13,7 +13,9 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,6 +31,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
@@ -37,13 +41,16 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.AttachmentAdmissionCancelledException
+import dev.ipf.whitenoise.android.state.AttachmentAcquisitionAlreadyOwnedException
 import dev.ipf.whitenoise.android.state.AttachmentDemandIntent
 import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.NATIVE_TRANSFER_TERMINAL_FAILURES
+import dev.ipf.whitenoise.android.state.NativeBatchAdmissionRevokedException
 import dev.ipf.whitenoise.android.state.NativeBatchTransferDeferredException
 import dev.ipf.whitenoise.android.state.NativeTransferOutcome
+import dev.ipf.whitenoise.android.state.UnmeteredAttachmentRoute
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentTransferSlotKey
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
@@ -51,13 +58,17 @@ import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
 import dev.ipf.whitenoise.android.state.hasAutomaticTrustHoldFor
 import dev.ipf.whitenoise.android.state.nativeAttachmentOutcome
+import dev.ipf.whitenoise.android.state.nativeProgress
 import dev.ipf.whitenoise.android.state.runCatchingException
 import dev.ipf.whitenoise.android.state.scanNativeAttachmentHistory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+
+private val PARKED_VIDEO_SETTLED_PHASES = NATIVE_TRANSFER_TERMINAL_FAILURES + AttachmentTransferStateFfi.READY
 
 /** Owns the current gallery's explicit batch, including clips the pager has not loaded into the visible grid. */
 @Composable
@@ -68,10 +79,10 @@ internal fun rememberSharedVideoDownloads(
 ): SharedVideoDownloads {
     val scope = rememberCoroutineScope()
     val downloads =
-        remember(controller, appState, category, scope) {
+        remember(controller, appState, appState.activeAccountRef, appState.runtimeGeneration, scope) {
             SharedVideoDownloads(controller, appState, scope)
         }
-    DisposableEffect(downloads) { onDispose(downloads::stop) }
+    DisposableEffect(downloads, category) { onDispose(downloads::stop) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { downloads.stop() }
     return downloads
 }
@@ -119,11 +130,31 @@ internal class SharedVideoDownloads(
     var running by mutableStateOf(false)
         private set
     private var active by mutableStateOf<AttachmentTransferRequest?>(null)
+    private val parked = mutableStateMapOf<String, AttachmentTransferRequest>()
 
     /** Lets visible tiles observe only their own active batch transfer. */
     fun isDownloading(tile: SharedMediaTile): Boolean {
         val request = active ?: return false
         return tile.messageIdHex == request.messageIdHex && tile.attachmentIndex == request.attachmentIndex
+    }
+
+    /** Keeps only a mounted, parked tile's metadata current while the engine finishes on its own. */
+    @Composable
+    fun observeParkedTransferEffect(tile: SharedMediaTile) {
+        val slot = attachmentTransferSlotKey(tile.messageIdHex, tile.attachmentIndex)
+        val request = parked[slot] ?: return
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(this, request, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val observed = appState.nativeProgress(request).firstOrNull { it?.phase in PARKED_VIDEO_SETTLED_PHASES }
+                val phase = observed?.phase ?: appState.nativeAttachmentOutcome(request)?.state
+                if (phase in PARKED_VIDEO_SETTLED_PHASES) {
+                    parked.remove(slot)
+                    controller.attachmentTransfers.supersedeNativeOutcomeRead(slot)
+                    if (phase == AttachmentTransferStateFfi.READY) appState.bumpMediaCacheRevision()
+                }
+            }
+        }
     }
 
     /** Stops submitting further requests; admitted native work keeps its existing lifecycle. */
@@ -135,7 +166,8 @@ internal class SharedVideoDownloads(
     fun start() {
         if (running) return
         val account = controller.boundAccountRef?.takeIf { controller.ownsRetainedForegroundPresentation } ?: return
-        if (!appState.network.hasUnmeteredInternet()) {
+        val route = appState.network.unmeteredAttachmentRoute()
+        if (route == null) {
             appState.presentTransient(R.string.shared_video_download_unmetered)
             return
         }
@@ -152,12 +184,12 @@ internal class SharedVideoDownloads(
                     }
                     var eligibleVideoFound = false
                     for (candidate in candidates) {
-                        if (!checkBatchOwnerAndNetwork()) return@launch
+                        if (!checkBatchOwnerAndNetwork(route)) return@launch
                         if (!runCatchingException { eligible(candidate) }.getOrDefault(false)) continue
                         eligibleVideoFound = true
-                        acquire(candidate)
+                        acquire(candidate, route)
                     }
-                    if (!eligibleVideoFound && checkBatchOwnerAndNetwork()) {
+                    if (!eligibleVideoFound && checkBatchOwnerAndNetwork(route)) {
                         appState.presentTransient(R.string.shared_video_download_none)
                     }
                 } finally {
@@ -201,8 +233,11 @@ internal class SharedVideoDownloads(
     }
 
     /** Holds one gallery slot until the native body settles without preparing a playback copy. */
-    private suspend fun acquire(video: VideoCandidate) {
-        if (!controller.ownsRetainedForegroundPresentation || !appState.network.hasUnmeteredInternet()) return
+    private suspend fun acquire(
+        video: VideoCandidate,
+        route: UnmeteredAttachmentRoute,
+    ) {
+        if (!checkBatchOwnerAndNetwork(route)) return
         val batchOwner = currentCoroutineContext().job
         active = video.request
         val slot = attachmentTransferSlotKey(video.request.messageIdHex, video.request.attachmentIndex)
@@ -221,16 +256,19 @@ internal class SharedVideoDownloads(
                                 (
                                     batchOwner.isActive &&
                                         controller.ownsRetainedForegroundPresentation &&
-                                        appState.network.hasUnmeteredInternet()
+                                        appState.network.unmeteredAttachmentRoute() === route
                                 )
                         },
                     ).close()
+            } catch (_: AttachmentAcquisitionAlreadyOwnedException) {
+                // Receipt acquired the slot between the history check and host registration.
             } catch (_: AttachmentTransferCancelledByUserException) {
                 // Cancel on one tile does not cancel the gallery's other requests.
             } catch (_: NativeBatchTransferDeferredException) {
                 // Retry backoff belongs to the engine. Let the next eligible video use the batch slot.
-            } catch (stopped: AttachmentAdmissionCancelledException) {
-                if (batchOwner.isActive) checkBatchOwnerAndNetwork()
+                parked[slot] = video.request
+            } catch (stopped: NativeBatchAdmissionRevokedException) {
+                if (batchOwner.isActive) checkBatchOwnerAndNetwork(route)
                 throw stopped
             }
         }
@@ -239,9 +277,9 @@ internal class SharedVideoDownloads(
     }
 
     /** Ends further batch admission when the owning chat or the unmetered connection is gone. */
-    private fun checkBatchOwnerAndNetwork(): Boolean {
+    private fun checkBatchOwnerAndNetwork(route: UnmeteredAttachmentRoute): Boolean {
         if (!controller.ownsRetainedForegroundPresentation) return false
-        return appState.network.hasUnmeteredInternet().also { allowed ->
+        return (appState.network.unmeteredAttachmentRoute() === route).also { allowed ->
             if (!allowed) appState.presentTransient(R.string.shared_video_download_unmetered)
         }
     }

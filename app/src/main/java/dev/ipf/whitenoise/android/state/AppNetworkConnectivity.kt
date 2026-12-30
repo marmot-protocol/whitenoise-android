@@ -70,8 +70,8 @@ internal class AppNetworkConnectivity(
      */
     internal fun activeNetworkTypes(): Set<MediaAutoDownloadNetwork> = activeNetworkTypesSnapshot
 
-    /** Whether the current default route offers unmetered, non-roaming internet for explicit bulk downloads. */
-    internal fun hasUnmeteredInternet(): Boolean = defaultCapabilities.capabilities.hasUnmeteredInternet
+    /** Permission for the current uninterrupted run of validated unmetered connectivity. */
+    internal fun unmeteredAttachmentRoute(): UnmeteredAttachmentRoute? = defaultCapabilities.unmeteredAttachmentRoute
 
     /** Callback-maintained Battery Saver and metered Data Saver state; no binder IPC on the caller's thread. */
     internal fun isSystemSaverRestrictingAutomaticDownloads(): Boolean = systemSaverRestrictedSnapshot

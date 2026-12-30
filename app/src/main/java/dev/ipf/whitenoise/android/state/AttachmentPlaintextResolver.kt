@@ -275,7 +275,7 @@ private fun WhiteNoiseAppState.promoteQueuedAttachmentAcquisition(
 ) {
     if (
         priority == AttachmentDownloadPriority.Interactive &&
-        demandIntent != AttachmentDemandIntent.Observe &&
+        demandIntent.isIndividualAction &&
         hasActiveAttachmentAcquisition(cacheKey)
     ) {
         downloads.promoteAdmittedAttachmentAcquisition(cacheKey) { attachmentUserActions.admissible(cacheKey, ticket) }
@@ -343,10 +343,15 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     val acquiredNative = AtomicBoolean(false)
     var onOwnerFailed: () -> Unit = {}
     val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
-        val foreground = isForegroundAutomatic(asked, demandIntent)
-        val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
         val owner =
-            downloads.memoizedAttachmentAcquisition(cacheKey, request, asked, foreground, admissible) {
+            downloads.memoizedAttachmentAcquisition(
+                cacheKey,
+                request,
+                asked,
+                foreground = isForegroundAutomatic(asked, demandIntent),
+                admissible = { attachmentUserActions.admissible(cacheKey, ticket) },
+                skipWhenOwned = demandIntent == AttachmentDemandIntent.BatchJoin,
+            ) {
                 val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
                 val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
                 if (redownloadUnreadableNative || !hasNativeAttachment(qualifiedRequest)) {
@@ -378,15 +383,10 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
             onOwnerFailed = markOwnerFailed
             acquireOrRecoverByTap(
                 tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
+                demandIntent = demandIntent,
             ) { recovering ->
                 if (recovering) acquiring = AttachmentDownloadPriority.Interactive
-                try {
-                    acquire(acquiring)
-                } catch (deferred: NativeBatchTransferDeferredException) {
-                    // A non-batch reader that joined the same owner can keep observing the native transfer.
-                    if (demandIntent == AttachmentDemandIntent.BatchJoin) throw deferred
-                    acquire(acquiring)
-                }
+                acquire(acquiring)
             }
         }
     return materializeAttachmentAcquisition(
@@ -409,10 +409,9 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     demandIntent: AttachmentDemandIntent,
     ticket: Long,
 ) {
+    if (priority != AttachmentDownloadPriority.Interactive || !demandIntent.isIndividualAction) return
     val owner = downloads.inFlightAttachmentAcquisitions.owner(cacheKey)
-    val automaticOwner = downloads.inFlightAttachmentAcquisitions.isAutomatic(cacheKey)
-    val promotes = priority == AttachmentDownloadPriority.Interactive && demandIntent != AttachmentDemandIntent.Observe
-    if (!promotes || owner == null || !automaticOwner) return
+    if (owner == null || !downloads.inFlightAttachmentAcquisitions.isAutomatic(cacheKey)) return
     val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
     val admitted = downloads.promoteAdmittedAttachmentAcquisition(cacheKey, admissible)
     // A registered owner can still be waiting behind the bounded host gate. Promotion moves it to the front and marks

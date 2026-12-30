@@ -34,6 +34,10 @@ internal enum class AttachmentDemandIntent {
     BatchJoin,
     Observe,
     Retry,
+    ;
+
+    /** Only an individual action can promote an automatic owner. */
+    val isIndividualAction: Boolean get() = this == Join || this == Retry
 }
 
 /**
@@ -101,12 +105,12 @@ internal suspend fun MarmotInterface.requestNativeDemand(
     }
 
 /** Rechecks a scoped owner at explicit native admission, unless a tap has taken over the work. */
-internal fun ensureExplicitAttachmentAdmission(
+internal fun ensureBatchAttachmentAdmission(
     allowNativeDemand: (() -> Boolean)?,
     escalated: () -> Boolean,
 ) {
     if (allowNativeDemand?.invoke() == false && !escalated()) {
-        throw AttachmentAdmissionCancelledException()
+        throw NativeBatchAdmissionRevokedException()
     }
 }
 
@@ -195,10 +199,20 @@ internal suspend fun requestInteractiveAttachmentDemand(
  */
 internal suspend fun <T> acquireOrRecoverByTap(
     tapped: () -> Boolean,
+    demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
     acquire: suspend (recovering: Boolean) -> T,
-): T =
-    try {
-        acquire(false)
+): T {
+    suspend fun attempt(recovering: Boolean): T =
+        try {
+            acquire(recovering)
+        } catch (interrupted: NativeBatchInterruptedException) {
+            // A receipt or tile that joined the gallery can still acquire under its own policy.
+            if (demandIntent == AttachmentDemandIntent.BatchJoin) throw interrupted
+            acquire(recovering)
+        }
+
+    return try {
+        attempt(false)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (
@@ -210,6 +224,7 @@ internal suspend fun <T> acquireOrRecoverByTap(
                 terminal.state == AttachmentTransferStateFfi.POLICY_BLOCKED &&
                 terminal.demandRevision?.automaticDemand != false
         val recoverable = refused is NativeAttachmentNotAdmittedException || automaticPolicyBlocked
-        if (!recoverable || !tapped()) throw refused
-        acquire(true)
+        if (!recoverable || demandIntent == AttachmentDemandIntent.BatchJoin || !tapped()) throw refused
+        attempt(true)
     }
+}
