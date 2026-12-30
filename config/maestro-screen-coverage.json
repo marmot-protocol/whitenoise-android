@@ -217,6 +217,9 @@
     "AgentKeyReview": [
       "settings-connectors"
     ],
+    "AgentDetails": [
+      "settings-connectors"
+    ],
     "ChatDefaults": [
       "settings-chat-defaults"
     ]

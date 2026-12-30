@@ -1599,12 +1599,11 @@ internal fun MainShell(
                                         // list scroll state exists to snapshot from Settings.
                                         commitExplicitConversationOpen(item.group.groupIdHex)
                                         selectedChatOpenedAsDmHint = false
-                                        shellNav(
-                                            ShellNavEvent.JumpToConversation(
-                                                routeOf(item, selectedChatOpenContext),
-                                            ),
-                                        )
-                                        updateSettingsViewport(SettingsHomeViewportEvent.OpenConversation)
+                                        val open = shellStateHolder.settingsConversationEvent(item)
+                                        shellNav(open)
+                                        if (open is ShellNavEvent.JumpToConversation) {
+                                            updateSettingsViewport(SettingsHomeViewportEvent.OpenConversation)
+                                        }
                                     },
                                     stack = settingsStack,
                                     firstRunHelpRoot = firstRunHelpRoot,

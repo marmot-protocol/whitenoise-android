@@ -1,0 +1,226 @@
+package dev.ipf.whitenoise.android.ui.settings
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
+import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
+import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.common.rememberKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentTranscriptHarness
+import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
+import dev.ipf.whitenoise.android.ui.share.group
+import dev.ipf.whitenoise.android.ui.share.member
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Where the agents in Settings come from: stored history, chats that could be read, and published pictures. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class AgentDirectorySourceTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    private val timeline = FakeAgentTimeline()
+    private val rosters = HashMap<String, List<AppGroupMemberRecordFfi>>()
+    private val fetchedUrls = CopyOnWriteArrayList<String>()
+    private lateinit var state: WhiteNoiseAppState
+    private lateinit var controller: ChatsController
+
+    /** The complete chat list, or null while reading it fails. */
+    @Volatile
+    private var completeList: List<String>? = emptyList()
+
+    /** Agents other tests in this process came across must not be known here. */
+    @Before
+    fun forgetAgents() = AgentSenderRegistry.clearForTest()
+
+    /** Ends the jobs and process-wide state each test starts. */
+    @After
+    fun release() {
+        controller.onCleared()
+        state.runtimeMirrors.blocks.stop()
+        state.mutationsScope.cancel()
+        AvatarImageLoader.clear()
+        AvatarImageLoader.resetProfileImageFetcherForTests()
+        AgentSenderRegistry.clearForTest()
+    }
+
+    /** An agent that wrote before this device looked for agents is found by what it sent; a person is not. */
+    @Test
+    fun anAgentInStoredHistoryIsFoundWithoutANewMessage() {
+        val chat = "c1".repeat(32)
+        timeline.put(AgentHistoryRows().session("first", at = 100))
+        timeline.put(AgentHistoryRows(PERSON).messages(count = 1, from = 200).single())
+        openAgents(chat to listOf(AGENT, PERSON))
+
+        awaitRow(AGENT)
+        composeRule.waitUntil(WAIT_MS) { probes().size == 2 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(row(PERSON)).assertDoesNotExist()
+        assertEquals("each person is looked at once", listOf(AGENT, PERSON), probes().mapNotNull { it.sender }.sorted())
+        assertTrue("looking for agents never pages back", probes().all { it.beforeMessageId == null })
+    }
+
+    /** The loaded chats do not wait for the complete list. While that one cannot be read, Retry is offered. */
+    @Test
+    fun aFailedListKeepsTheAgentsOfLoadedChatsAndOffersRetry() {
+        val loaded = "c2".repeat(32)
+        val older = "c3".repeat(32)
+        rosters[older] = roster(PERSON)
+        completeList = null
+        openAgents(
+            loaded to listOf(AGENT),
+            older = older,
+            setUp = { knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS) },
+        )
+
+        awaitRow(AGENT)
+        composeRule.waitUntil(WAIT_MS) { exists(RETRY) }
+        composeRule.onNodeWithTag(row(PERSON)).assertDoesNotExist()
+
+        completeList = listOf(loaded, older)
+        composeRule.onNodeWithTag(RETRY).assertIsDisplayed().performClick()
+        awaitRow(PERSON)
+        composeRule.waitUntil(WAIT_MS) { !exists(RETRY) }
+        composeRule.onNodeWithTag(row(AGENT)).assertExists()
+    }
+
+    /** The list asks for the picture the agent published. */
+    @Test
+    fun aPublishedPictureIsShownInTheList() {
+        openAgents("c4".repeat(32) to listOf(AGENT), setUp = { publishPicture() })
+        awaitRow(AGENT)
+        composeRule.waitUntil(WAIT_MS) { PICTURE in fetchedUrls }
+    }
+
+    /** The agent's page asks for the same picture when it opens on its own, as after a restart. */
+    @Test
+    fun aPublishedPictureIsShownOnTheAgentsPage() {
+        openAgents("c5".repeat(32) to listOf(AGENT), setUp = { publishPicture() }) {
+            AgentDetailsRoute(state, AGENT, onOpenChat = {}, onBack = {})
+        }
+        composeRule.waitUntil(WAIT_MS) { PICTURE in fetchedUrls }
+    }
+
+    /** The reads that look for agents; the row of a found one reads its rights with larger pages. */
+    private fun probes() = timeline.queries.filter { it.limit == 50u }
+
+    /** Lets the known agent have a published picture, and records what is fetched. */
+    private fun WhiteNoiseAppState.publishPicture() {
+        knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS)
+        profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(AGENT, null, "Claude", PICTURE))
+        AvatarImageLoader.clear()
+        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
+            fetchedUrls += url
+            TINY_PNG
+        }
+    }
+
+    /**
+     * Shows [content], by default the list of agents, for an account with one [loaded] chat and its other members, and
+     * an [older] chat that only the complete list holds.
+     */
+    private fun openAgents(
+        loaded: Pair<String, List<String>>,
+        older: String? = null,
+        setUp: WhiteNoiseAppState.() -> Unit = {},
+        content: @Composable () -> Unit = { AgentList() },
+    ) {
+        rosters[loaded.first] = roster(*loaded.second.toTypedArray())
+        state = AgentTranscriptHarness().appState("Claude", timeline.marmot())
+        state.liveSubscriptionOverrides.chatList =
+            ChatListLiveSubscriptions(
+                openChatListWindow = { _, _ -> error("no live window") },
+                openChats = { _, _ -> error("no live feed") },
+                presentedChatList = { _, _ -> checkNotNull(completeList) { "read failed" }.map(::presentedRow) },
+            )
+        controller =
+            ChatsController(
+                state,
+                initialAccountRef = ACCOUNT,
+                initialLocalSnapshot =
+                    AccountSwitchLocalSnapshot(
+                        ACCOUNT,
+                        AgentRecordingFixtures.VIEWER_ID,
+                        emptyList(),
+                        listOfNotNull(older).map(::group),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                memberSnapshotLoader = { _, id -> rosters.getValue(id) },
+            )
+        controller.applyChatListRow(presentedRow(loaded.first).row)
+        state.attachChatsController(controller)
+        state.setUp()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalKnownAgentAccounts provides rememberKnownAgentAccounts(state)) {
+                WhiteNoiseTheme { content() }
+            }
+        }
+    }
+
+    /** Only the agents of the AI agents page. */
+    @Composable
+    private fun AgentList() = AgentsFirstList(rememberAgentsSection(state) {}, rememberLazyListState()) {}
+
+    /** Waits until the list shows [person]. */
+    private fun awaitRow(person: String) = composeRule.waitUntil(WAIT_MS) { exists(row(person)) }
+
+    /** Whether a node with [tag] is on screen. */
+    private fun exists(tag: String) = composeRule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+
+    /** The tag of [person]'s row. */
+    private fun row(person: String) = "ai_agents.agent.$person"
+
+    /** The user and [others]. */
+    private fun roster(vararg others: String): List<AppGroupMemberRecordFfi> {
+        val self = member(AgentRecordingFixtures.VIEWER_ID, local = true)
+        return listOf(self) + others.map { member(it, local = false) }
+    }
+
+    private companion object {
+        const val WAIT_MS = 10_000L
+        const val ACCOUNT = "alice"
+        const val RETRY = "agents.retry"
+        const val PICTURE = "https://profiles.example/claude.png"
+        val AGENT = AgentRecordingFixtures.AGENT_ID
+        val PERSON = "33".repeat(32)
+        val AGENTS = setOf(AGENT, PERSON)
+
+        /** A picture the loader can decode. */
+        val TINY_PNG: ByteArray =
+            ByteArrayOutputStream()
+                .also {
+                    Bitmap
+                        .createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+                        .compress(Bitmap.CompressFormat.PNG, 100, it)
+                }.toByteArray()
+    }
+}

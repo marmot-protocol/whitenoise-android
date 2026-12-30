@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -16,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.NPUB_PREFIX
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.myAgentsStore
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
@@ -65,7 +69,11 @@ private class AccountMyAgentMarks(
         accountIdHex: String,
         mine: Boolean,
     ) = appState.launchMutation {
-        withContext(Dispatchers.IO) { if (current) appState.myAgentsStore.setMine(accountRef, accountIdHex, mine) }
+        val saved =
+            withContext(Dispatchers.IO) { !current || appState.myAgentsStore.setMine(accountRef, accountIdHex, mine) }
+        if (!saved && current) {
+            appState.presentTransient(R.string.scoped_setting_save_failed, kind = TransientNoticeKind.Information)
+        }
     }
 }
 
@@ -110,7 +118,14 @@ private fun MyAgentConfirmDialog(
     marks: MyAgentMarks,
     onDismiss: () -> Unit,
 ) {
-    val npub by produceState<String?>(null, marks, agentIdHex) { value = marks.publicKey(agentIdHex) }
+    var attempt by remember(marks, agentIdHex) { mutableIntStateOf(0) }
+    var npub by remember(marks, agentIdHex) { mutableStateOf<String?>(null) }
+    var failed by remember(marks, agentIdHex) { mutableStateOf(false) }
+    LaunchedEffect(marks, agentIdHex, attempt) {
+        failed = false
+        npub = marks.publicKey(agentIdHex)
+        failed = npub == null
+    }
     ConfirmDialog(
         title = stringResource(R.string.my_agent_confirm_title),
         message = stringResource(R.string.my_agent_confirm_message),
@@ -121,9 +136,16 @@ private fun MyAgentConfirmDialog(
         },
         onDismiss = onDismiss,
         identity = {
-            when (val key = npub) {
-                null -> LoadingIndicator()
-                else -> FullPublicKey(key, Modifier.fillMaxWidth(), testTag = MY_AGENT_KEY_TEST_TAG)
+            val key = npub
+            when {
+                key != null -> FullPublicKey(key, Modifier.fillMaxWidth(), testTag = MY_AGENT_KEY_TEST_TAG)
+                failed -> {
+                    Text(stringResource(R.string.media_unavailable_short))
+                    TextButton(onClick = { attempt++ }, modifier = Modifier.testTag(MY_AGENT_KEY_RETRY_TEST_TAG)) {
+                        Text(stringResource(R.string.retry))
+                    }
+                }
+                else -> LoadingIndicator()
             }
         },
         confirmEnabled = npub != null,
@@ -142,4 +164,5 @@ internal fun ProfileMyAgentMark(accountIdHex: String) {
 
 internal const val MY_AGENT_SWITCH_TEST_TAG = "my-agent-switch"
 internal const val MY_AGENT_KEY_TEST_TAG = "my-agent-key"
+internal const val MY_AGENT_KEY_RETRY_TEST_TAG = "my-agent-key-retry"
 internal const val MY_AGENT_CONFIRM_TEST_TAG = "my-agent-confirm"

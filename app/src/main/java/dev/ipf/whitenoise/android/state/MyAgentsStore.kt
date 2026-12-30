@@ -50,7 +50,11 @@ internal class MyAgentsStore(
         return if (ids.isEmpty()) MyAgents.None else MyAgents(ids)
     }
 
-    /** Records or removes the user's mark; a value that is not a full public key changes nothing. */
+    /**
+     * Records or removes the user's mark and returns whether it is now stored as asked. A value that is not a full
+     * public key changes nothing. A mark that could not be written is never shown, because it would be gone after a
+     * restart, and a removed one would be back. This writes to disk, so it is not for the main thread.
+     */
     fun setMine(
         accountRef: String,
         agentIdHex: String,
@@ -58,48 +62,56 @@ internal class MyAgentsStore(
     ): Boolean {
         val account = normalizedTrimmed(accountRef)
         val agent = normalizedLowerHex(agentIdHex)?.takeIf(PUBLIC_KEY_HEX::matches)
-        val changed =
-            account != null &&
-                agent != null &&
-                synchronized(lock) {
-                    val current = loadLocked(account)
-                    val next = if (mine) current + agent else current - agent
-                    if (next != current) persistLocked(account, next)
-                    next != current
-                }
-        if (changed) _revision.update { it + 1L }
-        return changed
+        if (account == null || agent == null) return false
+        return synchronized(lock) {
+            val current = loadLocked(account)
+            val next = if (mine) current + agent else current - agent
+            next == current || persistLocked(account, current, next)
+        }
     }
 
-    /** Drops every mark of the accounts [match] names, stored or only loaded. */
+    /** Drops every mark of the accounts [match] names, stored or only loaded. Throws when the disk still has them. */
     fun removeAccounts(match: AccountResidueMatch) {
-        val removed =
-            synchronized(lock) {
-                byAccount.keys.removeAll(match::trimmedLabel)
-                val keys =
-                    preferences.all.keys.filter { key ->
-                        lengthPrefixedAccount(key, KEY_PREFIX)?.let(match::trimmedLabel) == true
-                    }
-                if (keys.isNotEmpty()) preferences.edit().apply { keys.forEach(::remove) }.apply()
-                keys.isNotEmpty()
-            }
-        if (removed) _revision.update { it + 1L }
+        synchronized(lock) {
+            byAccount.keys.removeAll(match::trimmedLabel)
+            val keys =
+                preferences.all.keys.filter { key ->
+                    lengthPrefixedAccount(key, KEY_PREFIX)?.let(match::trimmedLabel) == true
+                }
+            // Without keys this still writes a removal that an earlier try could not save.
+            val saved = preferences.edit().apply { keys.forEach(::remove) }.commit()
+            if (keys.isNotEmpty()) _revision.update { it + 1L }
+            check(saved) { "agent mark cleanup not saved" }
+        }
     }
 
-    /** Keeps [agents] in memory and on disk. The caller holds the lock. */
+    /** Publishes [next] once it is on disk, or puts [current] back. The caller holds the lock. */
     private fun persistLocked(
         account: String,
-        agents: Set<String>,
-    ) {
-        byAccount[account] = agents
-        val edit = preferences.edit()
-        if (agents.isEmpty()) {
-            edit.remove(preferenceKey(account))
+        current: Set<String>,
+        next: Set<String>,
+    ): Boolean {
+        val saved = preferences.edit().putMarks(account, next).commit()
+        if (saved) {
+            byAccount[account] = next
+            _revision.update { it + 1L }
         } else {
-            edit.putString(preferenceKey(account), agents.joinToString(ENTRY_SEPARATOR))
+            // A failed commit still changed the preferences in memory, which a later write would save.
+            preferences.edit().putMarks(account, current).apply()
         }
-        edit.apply()
+        return saved
     }
+
+    /** Stores [agents] as the marks of [account], or nothing at all without any. */
+    private fun SharedPreferences.Editor.putMarks(
+        account: String,
+        agents: Set<String>,
+    ): SharedPreferences.Editor =
+        if (agents.isEmpty()) {
+            remove(preferenceKey(account))
+        } else {
+            putString(preferenceKey(account), agents.joinToString(ENTRY_SEPARATOR))
+        }
 
     /** Reads the marks once and drops damaged entries. The caller holds the lock. */
     private fun loadLocked(account: String): Set<String> =

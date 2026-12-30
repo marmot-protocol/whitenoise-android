@@ -18,7 +18,6 @@ import dev.ipf.whitenoise.android.state.AgentReads
 import dev.ipf.whitenoise.android.state.AgentStanding
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.MyAgentMarkSwitch
@@ -44,7 +43,8 @@ internal fun AgentDetailsRoute(
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val agent = rememberAgentDirectory(appState)?.firstOrNull { it.accountIdHex == agentIdHex }
+    val directory = rememberAgentDirectory(appState)
+    val agent = directory.agents?.firstOrNull { it.accountIdHex == agentIdHex }
     val chats = agent?.chats.orEmpty()
     val reads = rememberAgentReads(appState)
     LaunchedEffect(reads, agent?.directChat?.group?.groupIdHex) { if (agent != null) reads?.readOffline(agent) }
@@ -54,13 +54,14 @@ internal fun AgentDetailsRoute(
             agentIdHex = agentIdHex,
             chats = chats,
             onBack = onBack,
+            onRetry = directory.retry,
             identity = {
                 AgentIdentityRow(
                     agentIdHex = agentIdHex,
                     title = title,
                     shortKey = appState.shortNpub(agentIdHex).takeIf { it.isNotBlank() && it != title },
                     offline = agent != null && reads?.isOffline(agent) == true,
-                    pictureUrl = appState.privateContactAvatarSource(agentIdHex),
+                    pictureUrl = appState.contactAvatarSource(agentIdHex),
                     onClick = { appState.presentProfile(appState.npubForDisplay(agentIdHex)) },
                 )
             },
@@ -70,12 +71,13 @@ internal fun AgentDetailsRoute(
     }
 }
 
-/** The agent, the user's mark, and the chats both are in. */
+/** The agent, the user's mark, and the chats both are in, with [onRetry] while some of them could not be read. */
 @Composable
 internal fun AgentDetailsContent(
     agentIdHex: String,
     chats: List<ChatListItem>,
     onBack: () -> Unit,
+    onRetry: (() -> Unit)? = null,
     identity: @Composable () -> Unit,
     chatRow: @Composable (ChatListItem, Int) -> Unit,
 ) {
@@ -86,13 +88,14 @@ internal fun AgentDetailsContent(
             item(key = "mark") {
                 MyAgentMarkSwitch(agentIdHex, Modifier.padding(top = WhiteNoiseSpacing.FormField))
             }
-            if (chats.isNotEmpty()) {
+            if (chats.isNotEmpty() || onRetry != null) {
                 item(key = "chats") {
                     Box(Modifier.padding(top = WhiteNoiseSpacing.FormField, bottom = WhiteNoiseSpacing.Related)) {
                         SettingsSection(stringResource(R.string.chats))
                     }
                 }
                 itemsIndexed(chats, key = { _, chat -> chat.group.groupIdHex }) { index, chat -> chatRow(chat, index) }
+                if (onRetry != null) item(key = "retry") { AgentsRetryButton(onRetry) }
             }
         }
     }

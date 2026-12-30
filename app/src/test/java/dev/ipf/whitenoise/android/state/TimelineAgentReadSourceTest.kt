@@ -1,0 +1,107 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentTranscriptHarness
+import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Which stored session row tells the agents screens what the user may do in one chat. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class TimelineAgentReadSourceTest {
+    private val rows = AgentHistoryRows()
+    private val timeline = FakeAgentTimeline()
+
+    /** An agent that just joined states its rights in a finished row without a session id, and they already hold. */
+    @Test
+    fun aJoinedAgentsRightsAreReadBeforeItsFirstSession() {
+        timeline.put(rows.placeholder(at = 100).mayPrompt(AgentRecordingFixtures.VIEWER_ID))
+        assertEquals(AgentStanding.Ask, standing())
+    }
+
+    /** Once a session is open, its rights count and the row from joining does not. */
+    @Test
+    fun anOpenSessionReplacesTheRightsFromJoining() {
+        timeline.put(rows.session("open", at = 100).mayPrompt(AgentRecordingFixtures.VIEWER_ID))
+        timeline.put(rows.placeholder(at = 200).mayPrompt("33".repeat(32)))
+        assertEquals(AgentStanding.Ask, standing())
+    }
+
+    /** A chat without any session row is not read to its start, because the list asks for many chats at once. */
+    @Test
+    fun aLongHistoryWithoutASessionIsNotReadToItsStart() {
+        rows.messages(count = 5_000, from = 1_000).forEach { timeline.records += it }
+        assertEquals(AgentStanding.NotReported, standing())
+        assertTrue("${timeline.olderPages()}", timeline.olderPages() <= AGENT_CHECK_PAGES)
+    }
+
+    /** The search also finds longer messages with the word, and enough of those push the notice off its first page. */
+    @Test
+    fun aNoticeBehindAFullPageOfNewerMatchesIsFound() {
+        timeline.records = listOf(stoppedNotice(at = 100)) + saying("The server stopped again", count = 250)
+        assertEquals(AgentLiveness(stopped = true, updatedAt = 100, heartbeatSecs = 900), liveness())
+        assertEquals(2, timeline.olderPages())
+    }
+
+    /** An agent that never reported its state does not cost a read of everything it wrote. */
+    @Test
+    fun theSearchForANoticeIsBounded() {
+        timeline.records = saying("Still running", count = 5_000)
+        assertNull(liveness())
+        assertTrue("${timeline.olderPages()}", timeline.olderPages() < AGENT_CHECK_PAGES)
+    }
+
+    /** What the source reports for the viewer in the agent's chat. */
+    private fun standing(): AgentStanding {
+        val source = source()
+        return runBlocking { source.standing(AgentRecordingFixtures.AGENT_ID, AgentRecordingFixtures.GROUP_ID) }
+    }
+
+    /** The agent's own report that the source finds in the chat. */
+    private fun liveness(): AgentLiveness? {
+        val source = source()
+        return runBlocking { source.liveness(AgentRecordingFixtures.AGENT_ID, AgentRecordingFixtures.GROUP_ID) }
+    }
+
+    /** The source under test over [timeline]. */
+    private fun source(): TimelineAgentReadSource {
+        val state = AgentTranscriptHarness().appState("Claude", timeline.marmot())
+        return TimelineAgentReadSource(state, "alice", AgentRecordingFixtures.VIEWER_ID)
+    }
+
+    /** [count] messages of the agent with [text], newer than any notice here. */
+    private fun saying(
+        text: String,
+        count: Int,
+    ): List<TimelineMessageRecordFfi> = rows.messages(count, from = 1_000).map { it.copy(plaintext = text) }
+
+    /** The status notice of an agent that stopped at [at]. */
+    private fun stoppedNotice(at: Int): TimelineMessageRecordFfi {
+        val row = rows.placeholder(at)
+        val report = JSONObject().put("status", "stopped").put("updated_at", at).put("heartbeat_secs", 900)
+        val body = JSONObject().put("kind", "status").put("liveness", report)
+        val fields = JSONObject().put("body", body).toString()
+        val item = checkNotNull(row.agentItem).copy(itemType = AgentLiveness.NOTICE_ITEM, fieldsJson = fields)
+        return row.copy(plaintext = "Stopped", agentItem = item)
+    }
+
+    /** This session row, stating that only [person] may ask and nobody may approve. */
+    private fun TimelineMessageRecordFfi.mayPrompt(person: String): TimelineMessageRecordFfi {
+        val item = checkNotNull(agentItem)
+        val fields = JSONObject(item.fieldsJson)
+        val rights = JSONObject().put("prompt", JSONArray().put(person)).put("approve", JSONArray())
+        fields.getJSONObject("body").put("rights", rights)
+        return copy(agentItem = item.copy(fieldsJson = fields.toString()))
+    }
+}

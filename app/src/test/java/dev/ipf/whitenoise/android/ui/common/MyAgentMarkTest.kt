@@ -3,12 +3,14 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.MyAgents
@@ -58,6 +60,28 @@ class MyAgentMarkTest {
         composeRule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).performClick()
         composeRule.onNodeWithTag(MY_AGENT_CONFIRM_TEST_TAG).assertIsNotEnabled()
         assertTrue(marks.changes.isEmpty())
+    }
+
+    /** A failed look at the key ends in Retry rather than an endless wait, and a second look can succeed. */
+    @Test
+    fun aFailedKeyCanBeTriedAgain() {
+        marks.key.complete(null)
+        setMarkContent { MyAgentMarkSwitch(AGENT_ID) }
+        composeRule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).performClick()
+        composeRule.onNodeWithText("Unavailable").assertIsDisplayed()
+        composeRule.onNodeWithTag(MY_AGENT_KEY_RETRY_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(MY_AGENT_CONFIRM_TEST_TAG).assertIsNotEnabled()
+
+        marks.key = CompletableDeferred()
+        composeRule.onNodeWithTag(MY_AGENT_KEY_RETRY_TEST_TAG).performClick()
+        composeRule.onNodeWithTag(MY_AGENT_KEY_RETRY_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(MY_AGENT_CONFIRM_TEST_TAG).assertIsNotEnabled()
+
+        marks.key.complete(NPUB)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(MY_AGENT_KEY_TEST_TAG, useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag(MY_AGENT_CONFIRM_TEST_TAG).assertIsEnabled().performClick()
+        assertEquals(listOf(AGENT_ID to true), marks.changes)
     }
 
     /** Taking the mark back works at once. */
@@ -121,7 +145,7 @@ class MyAgentMarkTest {
         }
 
     private class FakeMarks : MyAgentMarks {
-        val key = CompletableDeferred<String?>()
+        var key = CompletableDeferred<String?>()
         val changes = mutableListOf<Pair<String, Boolean>>()
         val mine = mutableStateOf(MyAgents.None)
 

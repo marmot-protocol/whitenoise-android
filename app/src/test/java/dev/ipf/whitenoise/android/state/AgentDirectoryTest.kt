@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -65,6 +66,43 @@ class AgentDirectoryTest {
         val agent = agentDirectory(listOf(group, group), ME, known, MyAgents.None).single()
         assertEquals(1, agent.chats.size)
         assertNull(agent.directChat)
+    }
+
+    /** A group that only the user and the agent are left in holds no report of whether the agent runs. */
+    @Test
+    fun aNewerGroupOfTwoDoesNotHideTheDirectChat() {
+        val pair = chat("1", ME, CODEX)
+        val projection = checkNotNull(pair.projection).copy(conversationKind = ChatConversationKindFfi.GROUP)
+        val group = pair.copy(projection = projection)
+        val direct = chat("2", ME, CODEX)
+        val agents = agentDirectory(listOf(group, direct), ME, known, MyAgents.None)
+        assertEquals(direct, agents.single().directChat)
+        assertNull(agentDirectory(listOf(group), ME, known, MyAgents.None).single().directChat)
+    }
+
+    /** People who may be agents are looked up in the smallest chat first, and never the user or a known agent. */
+    @Test
+    fun candidatesAreTheUnknownPeopleOfReadChats() {
+        val chats =
+            listOf(
+                chat("1", ME, HUMAN, HERMES, CODEX),
+                chat("2", ME, HERMES),
+                chat("3", ME, CLAUDE),
+                chat("4", ME, "1".repeat(64)).copy(memberSnapshot = null),
+                chat("5", "2".repeat(64), "3".repeat(64)),
+            )
+        val expected = listOf(HERMES to "2", HUMAN to "1", HERMES to "1")
+        assertEquals(expected, agentCandidates(chats, ME, known).map { it.accountIdHex to it.groupIdHex })
+        assertTrue(agentCandidates(chats, null, known).isEmpty())
+    }
+
+    /** A crowd costs no more reads than the limit, and the small chats are still among them. */
+    @Test
+    fun candidatesAreLimited() {
+        val crowd = Array(200) { it.toString(16).padStart(64, '0') }
+        val candidates = agentCandidates(listOf(chat("1", ME, *crowd), chat("2", ME, HERMES)), ME, known)
+        assertEquals(MAX_AGENT_CANDIDATES, candidates.size)
+        assertEquals(AgentCandidate(HERMES, "2"), candidates.first())
     }
 
     /** A chat with the given members. */

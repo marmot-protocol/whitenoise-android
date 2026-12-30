@@ -157,11 +157,12 @@ internal class FakeAgentTimeline(
         return failing || olderPageFails || query.sender in failingSenders
     }
 
-    /** Whether [row] is from the asked sender and lands inside the asked time range. */
+    /** Whether [row] is from the asked sender, holds the searched text and lands inside the asked time range. */
     private fun TimelineMessageQueryFfi.covers(row: TimelineMessageRecordFfi): Boolean {
         val from = since ?: ULong.MIN_VALUE
         val senderMatches = sender == null || row.sender.equals(sender, ignoreCase = true)
-        return senderMatches && row.timelineAt >= from && (until?.let { row.timelineAt < it } ?: true)
+        val textMatches = search?.let { row.plaintext.contains(it, ignoreCase = true) } ?: true
+        return senderMatches && textMatches && row.timelineAt >= from && (until?.let { row.timelineAt < it } ?: true)
     }
 
     /** The place of a cursor row, or the plain runtime error MDK gives for one that has left the history. */

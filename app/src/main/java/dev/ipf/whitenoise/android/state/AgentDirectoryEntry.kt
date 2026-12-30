@@ -9,8 +9,8 @@ internal data class AgentDirectoryEntry(
     val mine: Boolean,
     val chats: List<ChatListItem>,
 ) {
-    /** The newest chat that holds only the user and this agent, where an agent reports whether it is running. */
-    val directChat: ChatListItem? get() = chats.firstOrNull { it.memberSnapshot?.memberCount == DIRECT_CHAT_MEMBERS }
+    /** The newest direct chat with this agent, where it reports whether it is running. A named pair is a group. */
+    val directChat: ChatListItem? get() = chats.firstOrNull { it.isDm() }
 
     val chatIds: List<String> get() = chats.map { it.group.groupIdHex }
 }
@@ -29,11 +29,9 @@ internal fun agentDirectory(
     val viewer = normalizedLowerHex(viewerHex) ?: return emptyList()
     val byAgent = LinkedHashMap<String, MutableList<ChatListItem>>()
     for (chat in chats.distinctBy { it.group.groupIdHex.lowercase() }) {
-        val members = chat.memberSnapshot?.foldedMemberIds.orEmpty()
-        val joined = !chat.group.pendingConfirmation && !chat.removedFromGroup(viewer) && viewer in members
-        if (!joined) continue
-        members
-            .filter { it != viewer && (known.contains(it) || mine.contains(it)) }
+        chat
+            .membersWith(viewer)
+            .filter { known.contains(it) || mine.contains(it) }
             .forEach { agent -> byAgent.getOrPut(agent) { mutableListOf() } += chat }
     }
     return byAgent
@@ -41,4 +39,39 @@ internal fun agentDirectory(
         .sortedByDescending { it.mine }
 }
 
-private const val DIRECT_CHAT_MEMBERS = 2
+/** Someone the user shares [groupIdHex] with, who may turn out to be an agent. */
+internal data class AgentCandidate(
+    val accountIdHex: String,
+    val groupIdHex: String,
+)
+
+/**
+ * The people in [chats] who are not yet [known] as agents, for a look at what they sent. The smallest chats lead,
+ * because that is where agents usually are, then the newest. At most [MAX_AGENT_CANDIDATES] are returned, so opening
+ * the list stays cheap however many people the user shares chats with.
+ */
+internal fun agentCandidates(
+    chats: List<ChatListItem>,
+    viewerHex: String?,
+    known: KnownAgentAccounts,
+): List<AgentCandidate> {
+    val viewer = normalizedLowerHex(viewerHex) ?: return emptyList()
+    return chats
+        .distinctBy { it.group.groupIdHex.lowercase() }
+        .map { it.group.groupIdHex to it.membersWith(viewer) }
+        .sortedBy { (_, others) -> others.size }
+        .asSequence()
+        .flatMap { (group, others) -> others.asSequence().map { AgentCandidate(it, group) } }
+        .filterNot { known.contains(it.accountIdHex) }
+        .take(MAX_AGENT_CANDIDATES)
+        .toList()
+}
+
+/** Everyone else in this chat, or nobody while its members are unread or when [viewer] is not in it. */
+private fun ChatListItem.membersWith(viewer: String): List<String> {
+    val members = memberSnapshot?.foldedMemberIds.orEmpty()
+    val joined = !group.pendingConfirmation && !removedFromGroup(viewer) && viewer in members
+    return if (joined) members.filter { it != viewer } else emptyList()
+}
+
+internal const val MAX_AGENT_CANDIDATES = 40

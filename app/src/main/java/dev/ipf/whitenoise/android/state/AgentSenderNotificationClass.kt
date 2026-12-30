@@ -103,14 +103,37 @@ internal suspend fun WhiteNoiseAppState.rememberAgentSender(update: Notification
             !update.isFromSelf &&
             !LocalNotificationFormatter.isReaction(update)
     if (!plainMessage || sender.isEmpty()) return update
-    val isAgent =
-        agentSenders.isAgent(update.accountRef, update.groupIdHex, sender) {
-            runCatchingCancellable {
-                marmotIo { hasAgentItems(update.groupIdHex, sender) { timelineMessages(update.accountRef, it) } }
-            }.getOrNull()
-        }
-    if (isAgent) {
+    if (sentAgentItems(update.accountRef, update.groupIdHex, sender)) {
         rememberKnownAgent(update.accountRef, sender)
     }
     return update
 }
+
+/**
+ * Remembers which [candidates] are agents, by what they already sent. This finds an agent whose messages came before
+ * this device looked for any. It takes one small read for each candidate, one after another, and none for a person who
+ * was just found or was looked at a moment ago. The caller cancels it when the account changes.
+ */
+internal suspend fun WhiteNoiseAppState.rememberStoredAgents(
+    accountRef: String,
+    candidates: List<AgentCandidate>,
+) {
+    val found = HashSet<String>()
+    for ((person, group) in candidates) {
+        if (person in found || !sentAgentItems(accountRef, group, person)) continue
+        found += person
+        rememberKnownAgent(accountRef, person)
+    }
+}
+
+/** Whether [sender]'s newest stored messages in this chat hold an agent item; a failed read says no. */
+private suspend fun WhiteNoiseAppState.sentAgentItems(
+    accountRef: String,
+    groupIdHex: String,
+    sender: String,
+): Boolean =
+    agentSenders.isAgent(accountRef, groupIdHex, sender) {
+        runCatchingCancellable {
+            marmotIo { hasAgentItems(groupIdHex, sender) { timelineMessages(accountRef, it) } }
+        }.getOrNull()
+    }

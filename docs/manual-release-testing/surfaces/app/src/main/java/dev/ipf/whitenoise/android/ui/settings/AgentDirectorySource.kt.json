@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySource.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentsRetryButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySource.kt",
+        "anchor": "fun AgentsRetryButton(",
+        "test_ids": [
+          "SET-140"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentDirectorySource.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-140"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

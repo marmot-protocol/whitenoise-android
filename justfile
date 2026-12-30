@@ -89,6 +89,10 @@ precommit *tests:
     python3 scripts/check_source_size_baseline.py --base "$base"
     python3 scripts/check_oversized_growth.py --base "$base"
     python3 scripts/check_manual_test_guide.py --base "$base"
+    destinations=app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/AppDestinations.kt
+    if ! git diff --quiet "$base" -- "$destinations" config/maestro-screen-coverage.json; then
+        python3 -m unittest scripts.test_maestro_runtime.RuntimeEvidenceTest.test_every_main_and_settings_route_has_named_cases
+    fi
 
     if (( $# > 0 )); then
         ./gradlew ":app:testDev${distribution}DebugUnitTest" -Proborazzi.test.verify=true --max-workers=1 --no-daemon "${test_args[@]}"

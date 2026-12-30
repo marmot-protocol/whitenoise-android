@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.state.AgentDirectoryEntry
 import dev.ipf.whitenoise.android.state.AgentReads
 import dev.ipf.whitenoise.android.state.AgentSummary
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.WithPicturePermission
@@ -41,10 +40,11 @@ internal fun rememberAgentsSection(
     appState: WhiteNoiseAppState,
     onOpenAgent: (String) -> Unit,
 ): AgentRows {
-    val agents = rememberAgentDirectory(appState).orEmpty()
+    val directory = rememberAgentDirectory(appState, findMore = true)
+    val agents = directory.agents.orEmpty()
     val reads = rememberAgentReads(appState)
     val pictures = rememberPicturesOfPeopleIn(appState, remember(agents) { agents.flatMap { it.chats }.distinct() })
-    return agentRows(agents) { agent, index ->
+    return agentRows(agents, directory.retry) { agent, index ->
         WithPicturePermission(pictures) {
             AgentListRow(
                 agent = agent,
@@ -52,7 +52,7 @@ internal fun rememberAgentsSection(
                 summary = agentSummary(reads, agent),
                 index = index,
                 count = agents.size,
-                pictureUrl = appState.privateContactAvatarSource(agent.accountIdHex),
+                pictureUrl = appState.contactAvatarSource(agent.accountIdHex),
                 onClick = { onOpenAgent(agent.accountIdHex) },
             )
         }
@@ -72,19 +72,21 @@ private fun agentSummary(
     return summary
 }
 
-/** A titled group with one lazy [row] per agent, or nothing without agents. */
+/** A titled group with one lazy [row] per agent and [retry] when it is given, or nothing without either. */
 internal fun agentRows(
     agents: List<AgentDirectoryEntry>,
+    retry: (() -> Unit)? = null,
     row: @Composable (AgentDirectoryEntry, Int) -> Unit,
 ): AgentRows {
-    if (agents.isEmpty()) return AgentRows()
-    return AgentRows(count = agents.size + 1) {
+    if (agents.isEmpty() && retry == null) return AgentRows()
+    return AgentRows(count = agents.size + if (retry == null) 1 else 2) {
         item(key = "agents.title") { SettingsSection(stringResource(R.string.agent_list_title)) }
         agents.forEachIndexed { index, agent ->
             item(key = "agents.${agent.accountIdHex}") {
                 ConnectedItem(connected = index < agents.lastIndex) { row(agent, index) }
             }
         }
+        if (retry != null) item(key = "agents.retry") { AgentsRetryButton(retry) }
     }
 }
 

@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -108,9 +110,42 @@ class MyAgentMarkDeviceTest {
         }
     }
 
-    /** From Settings to the agent and back: the mark needs the compared key, and then the list shows the badge. */
+    /**
+     * From Settings to the agent and back, twice: marking needs the compared key and shows the badge in the list, and
+     * unmarking takes one tap and shows the ordinary agent badge again.
+     */
     @Test
-    fun markingAnAgentFromAiAgentsShowsItsBadgeInTheList() {
+    fun markingAndUnmarkingAnAgentChangesItsBadgeInTheList() {
+        openAiAgents()
+        rule.onNodeWithText(text(R.string.agent_list_title)).assertIsDisplayed()
+        rule.onNodeWithTag(MY_AGENT_BADGE_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        openAgent()
+        rule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).assertIsOff().performClick()
+        rule.waitUntil(WAIT_MILLIS) {
+            rule.onAllNodes(hasTestTag(MY_AGENT_CONFIRM_TEST_TAG) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag(MY_AGENT_KEY_TEST_TAG, useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(emptySet<String>(), state.myAgentsStore.marked(ACCOUNT))
+        rule.onNodeWithTag(MY_AGENT_CONFIRM_TEST_TAG).performClick()
+        awaitMarks(setOf(AGENT))
+        rule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).assertIsOn()
+        backToTheList()
+        rule.onNodeWithTag(MY_AGENT_BADGE_TEST_TAG, useUnmergedTree = true).assertIsDisplayed()
+
+        openAgent()
+        rule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).assertIsOn().performClick()
+        awaitMarks(emptySet())
+        rule.onNodeWithTag(MY_AGENT_CONFIRM_TEST_TAG).assertDoesNotExist()
+        rule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).assertIsOff()
+        backToTheList()
+        rule.onNodeWithTag(MY_AGENT_BADGE_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
+        val badge = hasContentDescription(text(R.string.agent_account_badge_description))
+        rule.onNode(badge and hasAnyAncestor(hasTestTag(AGENT_ROW)), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** Shows Settings and opens AI agents from its home list. */
+    private fun openAiAgents() {
         rule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(*peopleRelationshipsFor(state)) {
@@ -130,26 +165,25 @@ class MyAgentMarkDeviceTest {
         rule.onNodeWithTag("settings.list").performScrollToNode(hasText(text(R.string.ai_agents)))
         rule.onNodeWithText(text(R.string.ai_agents)).performScrollTo().performClick()
         awaitTag(AGENT_ROW)
-        rule.onNodeWithText(text(R.string.agent_list_title)).assertIsDisplayed()
-        rule.onNodeWithTag(MY_AGENT_BADGE_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
 
+    /** Opens the agent's page from the list. */
+    private fun openAgent() {
         rule.onNodeWithTag(AGENT_ROW).assertIsDisplayed().performClick()
         awaitTag(MY_AGENT_SWITCH_TEST_TAG)
-        rule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).assertIsOff().performClick()
-        rule.waitUntil(WAIT_MILLIS) {
-            rule.onAllNodes(hasTestTag(MY_AGENT_CONFIRM_TEST_TAG) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithTag(MY_AGENT_KEY_TEST_TAG, useUnmergedTree = true).assertIsDisplayed()
-        assertEquals(emptySet<String>(), state.myAgentsStore.marked(ACCOUNT))
-        rule.onNodeWithTag(MY_AGENT_CONFIRM_TEST_TAG).performClick()
+    }
 
-        rule.waitUntil(WAIT_MILLIS) { state.myAgentsStore.marked(ACCOUNT) == setOf(AGENT) }
-        rule.waitForIdle()
-        rule.onNodeWithTag(MY_AGENT_SWITCH_TEST_TAG).assertIsOn()
+    /** Leaves the agent's page with the arrow in its bar. */
+    private fun backToTheList() {
         rule.onNodeWithContentDescription(text(R.string.back)).performClick()
         awaitTag(AGENT_ROW)
         rule.onNodeWithTag(AGENT_ROW).assertIsDisplayed()
-        rule.onNodeWithTag(MY_AGENT_BADGE_TEST_TAG, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** Marks are written off the main thread, so the stored ones follow the tap. */
+    private fun awaitMarks(expected: Set<String>) {
+        rule.waitUntil(WAIT_MILLIS) { state.myAgentsStore.marked(ACCOUNT) == expected }
+        rule.waitForIdle()
     }
 
     /** Agents are worked out off the main thread, so their rows arrive after the screen does. */

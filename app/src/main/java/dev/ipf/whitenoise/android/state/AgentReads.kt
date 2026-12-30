@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
@@ -17,7 +18,7 @@ internal enum class AgentStanding {
     Approve,
     ViewOnly,
 
-    /** The agent has no open session nearby in the chat, or its session states no rights. */
+    /** The agent has no session nearby in the chat, or its session states no rights. */
     NotReported,
 }
 
@@ -148,25 +149,44 @@ internal class TimelineAgentReadSource(
                         caller.ensureActive()
                         native.timelineMessages(accountRef, query)
                     },
-                ) { newest(AGENT_SESSION_ITEM, openOnly = true, nearby = true) }
+                ) { nearbySession() }
             val item = session?.let(AgentItemReader::input)?.let(AgentItemReader::read)
             agentStanding((item?.body as? AgentItemBody.Session)?.rights, viewerHex)
         }
 
-    /** The notice is edited where it first stood, so it is searched by its text instead of paged back to. */
+    /**
+     * The notice is edited where it first stood, so it is searched by its text instead of paged back to. The search
+     * also finds longer messages with that word, so without a notice it goes on through at most [AGENT_CHECK_PAGES].
+     */
     override suspend fun liveness(
         agentIdHex: String,
         groupIdHex: String,
-    ): AgentLiveness? =
-        AgentLiveness.newest(
-            AgentLiveness.NOTICE_TEXTS.flatMap { text ->
-                val query =
-                    TimelineMessageQueryFfi
-                        .page(groupIdHex, text, null, null, null, null, NOTICE_SEARCH_ROWS)
-                        .copy(sender = agentIdHex)
-                messageSearchNativeGate.read { appState.marmotIo { timelineMessages(accountRef, query) } }.messages
-            },
-        )
+    ): AgentLiveness? {
+        var found: AgentLiveness? = null
+        var pages = 0
+        var oldest = AgentLiveness.NOTICE_TEXTS.associateWith<String, TimelineMessageRecordFfi?> { null }
+        while (found == null && oldest.isNotEmpty() && pages++ < AGENT_CHECK_PAGES) {
+            val read =
+                oldest.mapValues { (text, row) ->
+                    val query =
+                        TimelineMessageQueryFfi
+                            .page(groupIdHex, text, row?.timelineAt, row?.messageIdHex, null, null, NOTICE_SEARCH_ROWS)
+                            .copy(sender = agentIdHex)
+                    messageSearchNativeGate.read { appState.marmotIo { timelineMessages(accountRef, query) } }
+                }
+            found = AgentLiveness.newest(read.values.flatMap { it.messages })
+            val unfinished = read.filterValues { it.hasMoreBefore && it.messages.isNotEmpty() }
+            oldest = unfinished.mapValues { (_, page) -> page.messages.first() }
+        }
+        return found
+    }
+
+    /**
+     * The same choice as [currentSession], which can also be a row from before the agent named a session. That one can
+     * read a whole history, and this one is asked for many chats, so it looks nearby for the unnamed row too.
+     */
+    private fun AgentRowLookup.Look.nearbySession(): TimelineMessageRecordFfi? =
+        newest(AGENT_SESSION_ITEM, openOnly = true, nearby = true) ?: newest(AGENT_SESSION_ITEM, nearby = true)
 
     private companion object {
         const val NOTICE_SEARCH_ROWS = 100u
