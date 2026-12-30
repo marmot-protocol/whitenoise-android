@@ -234,6 +234,35 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
         }
     }
 
+    /** The deleted edit is still open when the person discards the audio. Its recognized words must not go with it. */
+    @Test
+    fun discardWhileTheDeletedEditIsOpenKeepsItsRecognizedWords() {
+        val discards =
+            mapOf<String, ConversationDictationController.() -> Unit>(
+                "set aside" to { discardComposerAudio(checkNotNull(parkedComposerAccess(ACCOUNT, GROUP))) },
+                "in the composer" to { discardComposerAudio(composerAccess(ACCOUNT, GROUP)) },
+                "on the card" to { discardOfferedRecording() },
+                "in the bar" to { dismissFailure() },
+            )
+        for ((name, discard) in discards) {
+            dictateIntoEdit()
+            fixture.platform.allowAudioParking = name == "set aside"
+            fixture.platform.pendingCallerAudio = true
+            fixture.controller.paste()
+            fixture.platform.listener.onResult("first words")
+            fixture.scheduler.advanceBy(500L)
+            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
+            if (name == "set aside") assertTrue(fixture.controller.settleCurrentFailure())
+            deleted = true
+
+            fixture.controller.discard()
+
+            assertEquals(name, "Unsent draft first words", draftText())
+            assertEquals(name, ConversationDictationState.Idle, fixture.controller.state)
+            assertFalse(name, fixture.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
+        }
+    }
+
     /** The app lets go of the chat before it closes the edit. The words must not depend on asking the chat again. */
     @Test
     fun wordsReachTheDraftWhenTheChatWithTheDeletedEditCloses() {

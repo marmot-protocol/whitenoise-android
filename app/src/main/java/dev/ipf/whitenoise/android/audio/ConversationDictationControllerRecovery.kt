@@ -83,7 +83,7 @@ internal fun ConversationDictationController.holdsOnlyCopy(
 
 /** Discard on the card means the recording that the card offers, never one that waits its turn behind it. */
 internal fun ConversationDictationController.discardOfferedRecording() {
-    if (recoveryHandedToComposer) cancelSession()
+    if (recoveryHandedToComposer) dismissFailure()
 }
 
 /** Whether [target] is the dictation whose chat is gone. A recording that waits in another chat is not affected. */

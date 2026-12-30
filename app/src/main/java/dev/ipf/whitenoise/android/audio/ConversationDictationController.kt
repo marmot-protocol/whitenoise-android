@@ -728,7 +728,7 @@ internal class ConversationDictationController internal constructor(
 
     /** Dismisses a terminal failure and discards any caller audio retained for an explicit retry. */
     fun dismissFailure() {
-        if (state is ConversationDictationState.Failed) cancelSession()
+        (state as? ConversationDictationState.Failed)?.let(::discardFailedRecording)
     }
 
     /** Arms one return from settings only for the failure whose recovery the user chose. */

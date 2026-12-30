@@ -91,11 +91,22 @@ internal fun ConversationDictationController.retryComposerAudio(access: Conversa
 
 /** Only a current receipt can discard PCM; saved composer edits are never rewritten. */
 internal fun ConversationDictationController.discardComposerAudio(access: ConversationDictationComposerAccess) {
-    if (parkedRecoveries.any { it.isShownBy(access) }) {
-        discardParkedRecordings { it.isShownBy(access) }
+    val parked = parkedRecoveries.firstOrNull { it.isShownBy(access) }?.failure
+    (parked ?: composerRecovery(access))?.let(::discardFailedRecording)
+}
+
+/**
+ * Discards the recording of [failed], which is the current one or set aside. Its recognized words stand in the draft
+ * or the edit by then, but the edit of a deleted message can save nothing, so the chat's draft takes those first.
+ */
+internal fun ConversationDictationController.discardFailedRecording(failed: ConversationDictationState.Failed) {
+    val discarded = failed.sessionId
+    leaveDeletedEdit(failed.target)
+    if (parkedRecoveries.any { it.failure.sessionId == discarded }) {
+        discardParkedRecordings { it.failure.sessionId == discarded }
         // The place it frees may be the one that a failed recording in front of the queue was waiting for.
         (state as? ConversationDictationState.Failed)?.let { makeWayForFollowUp(it) }
-    } else {
-        composerRecovery(access)?.let { cancelSession() }
+    } else if (state.sessionId == discarded) {
+        cancelSession()
     }
 }
