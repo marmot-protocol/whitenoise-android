@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -78,8 +79,11 @@ class RelaysScreenRefreshTest {
     /** A runtime replacement before submission must not opt the same person back into indexer lookups. */
     @Test fun directoryRestrictionSurvivesRuntimeChange() {
         val state = relayAppState(native({ error("No account lookup expected") }, noFetch))
-        compose.setContent {
-            WhiteNoiseTheme(darkTheme = false) { rememberDirectoryDraft(state).Action(true) }
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                rememberDirectoryDraft(state, state.firstRunChats.directoryRestricted).Action(true)
+            }
         }
         val action = compose.onNodeWithTag("setup-directory")
         action.performClick()
@@ -92,6 +96,7 @@ class RelaysScreenRefreshTest {
                 .apply { isAccessible = true }
                 .invoke(state, state.runtimeGeneration + 1)
         }
+        restoration.emulateSavedInstanceStateRestore()
         action.performClick()
         compose.onNode(isToggleable()).assertIsOn()
     }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private const val PENDING_RESTRICTION = "first_run_chats_pending_restriction"
 private const val STARTED = "first_run_chats_started"
 
 /**
@@ -29,6 +30,10 @@ internal class FirstRunChats(
     internal val startedWithoutData = context?.let { !File(it.filesDir, MarmotClient.ROOT_DIRECTORY).exists() } == true
 
     var nickname by mutableStateOf<String?>(null)
+        private set
+
+    /** The draft belongs to the pending tap only. After activation MDK owns the account preference. */
+    var directoryRestricted by mutableStateOf(preferences.getBoolean(PENDING_RESTRICTION, false))
         private set
 
     var connecting by mutableStateOf(false)
@@ -85,10 +90,12 @@ internal class FirstRunChats(
     /** Starts setup on the app's mutation scope and enters Ready once the new identity is active. */
     fun connect(
         app: WhiteNoiseAppState,
-        restricted: Boolean = false,
+        restricted: Boolean,
         markReady: () -> Unit,
     ) {
-        app.launchMutation { if (connect { app.profileSignUp.createFirstRunIdentity(it, restricted) }) markReady() }
+        app.launchMutation {
+            if (connect(restricted) { app.profileSignUp.createFirstRunIdentity(it, restricted) }) markReady()
+        }
     }
 
     /** Restores a saved nickname, or suggests one on a fresh install that has not completed first-run entry. */
@@ -178,12 +185,14 @@ internal class FirstRunChats(
                 .edit()
                 .remove(CREATED)
                 .remove(CREATED_NAME)
+                .remove(PENDING_RESTRICTION)
                 .remove(PENDING_ACTION)
                 .remove(PENDING_PROFILE)
                 .commit()
         check(saved) { "Could not remove first-run account" }
         createdAccount = null
         createdName = null
+        directoryRestricted = false
         queue(null)
     }
 
@@ -195,12 +204,18 @@ internal class FirstRunChats(
         val keepQueuedTap = account != null && account == createdAccount
         val discardQueuedTap = !keepQueuedTap && (pendingAction != null || pendingProfile != null)
         if (!preferences.getBoolean(COMPLETE, false) || discardQueuedTap) {
-            val edit = preferences.edit().remove(NICKNAME).remove(STARTED)
+            val edit =
+                preferences
+                    .edit()
+                    .remove(NICKNAME)
+                    .remove(STARTED)
+                    .remove(PENDING_RESTRICTION)
             if (!keepQueuedTap) edit.remove(PENDING_ACTION).remove(PENDING_PROFILE)
             edit.putBoolean(COMPLETE, true).apply()
         }
         if (discardQueuedTap) queue(null)
         nickname = null
+        directoryRestricted = false
         started = false
         failed = false
     }
@@ -210,9 +225,13 @@ internal class FirstRunChats(
      * can open. A failure keeps the nickname and the queued tap for Retry.
      */
     @Suppress("ReturnCount", "TooGenericExceptionCaught") // Native failures stay retryable.
-    suspend fun connect(create: suspend (String) -> Unit): Boolean {
+    suspend fun connect(
+        restricted: Boolean = directoryRestricted,
+        create: suspend (String) -> Unit,
+    ): Boolean {
         val name = nickname ?: return false
         if (connecting) return false
+        directoryRestricted = restricted
         connecting = true
         started = true
         failed = false
@@ -222,6 +241,7 @@ internal class FirstRunChats(
                     preferences
                         .edit()
                         .putBoolean(STARTED, true)
+                        .putBoolean(PENDING_RESTRICTION, restricted)
                         .putString(PENDING_ACTION, pendingAction)
                         .putString(PENDING_PROFILE, pendingProfile)
                         .commit()

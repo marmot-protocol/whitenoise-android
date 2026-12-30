@@ -115,8 +115,8 @@ internal fun FirstRunChatsScreen(
     appState: WhiteNoiseAppState,
     nickname: String,
 ) {
-    val directory = rememberDirectoryDraft(appState)
     val setup = appState.firstRunChats
+    val directory = rememberDirectoryDraft(appState, setup.directoryRestricted)
     var page by rememberSaveable { mutableStateOf(FirstRunPage.Chats) }
     BackHandler(enabled = page != FirstRunPage.Chats) { page = FirstRunPage.Chats }
 
