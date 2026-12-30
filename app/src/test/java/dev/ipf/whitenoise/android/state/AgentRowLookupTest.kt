@@ -476,6 +476,16 @@ class AgentRowLookupTest {
         assertEquals(running.messageIdHex, openTurn())
     }
 
+    /** So is one whose closed session's row is further back than the search goes. */
+    @Test
+    fun anOpenTurnOfASessionClosedFarBackIsPassed() {
+        val running = rows.turn("a1", "a", 5_001)
+        val far = listOf(rows.session("old", 1).finished()) + rows.messages(4_000, from = 2)
+        val near = listOf(rows.session("a", 5_000), running, rows.turn("o1", "old", 5_002))
+        native.records = far + near + rows.turn("b1", "b", 5_003).finished()
+        assertEquals(running.messageIdHex, openTurn())
+    }
+
     /** The search goes no further back for having passed one. */
     @Test
     fun theSearchPastAClosedSessionsTurnIsBounded() {

@@ -339,15 +339,34 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
     /** The details say how the turn ended, also when the next one of its session began before they could read it. */
     @Test
     fun aTurnThatFinishedBeforeTheNextBeganShowsHowItEnded() {
+        val shown = older.copy(messageIdHex = "c1".repeat(32))
+        native.records = native.records.map { if (it == older) shown else it }
         open()
-        tap(older)
-        composeRule.runOnIdle { load(native.records - older) }
+        tap(shown)
+        composeRule.runOnIdle { load(native.records - shown) }
         settle()
-        val finished = claude.turn("c1", "c", at = 60, version = 2).finished()
-        native.records = native.records.map { if (it == older) finished else it } + claude.turn("c2", "c", at = 7_300)
+        val finished = claude.turn("c1", "c", at = 60, version = 2).finished().copy(messageIdHex = shown.messageIdHex)
+        native.records = native.records.map { if (it == shown) finished else it } + claude.turn("c2", "c", at = 7_300)
         composeRule.runOnIdle { activity.sessions?.refresh() }
         await { stops(claude) == 0 }
         await { composeRule.onAllNodesWithText(status("Finished", older)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** So does one that was opened before its first event came, which put it at an earlier time. */
+    @Test
+    fun aTurnThatMovedAndFinishedShowsHowItEnded() {
+        val edited = older.copy(messageIdHex = "c1".repeat(32), agentItemFirstEventMissing = true)
+        native.records = native.records.map { if (it == older) edited else it }
+        open()
+        tap(edited)
+        composeRule.runOnIdle { load(native.records - edited) }
+        settle()
+        val finished = claude.turn("c1", "c", at = 40, version = 2).finished().copy(messageIdHex = edited.messageIdHex)
+        val others = native.records - edited
+        native.records = others.take(1) + finished + others.drop(1) + claude.turn("c2", "c", at = 7_300)
+        composeRule.runOnIdle { activity.sessions?.refresh() }
+        await { stops(claude) == 0 }
+        await { composeRule.onAllNodesWithText(status("Finished", finished)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** A turn opened from an older activity page can be of an agent that neither the chat nor the latest page shows. */

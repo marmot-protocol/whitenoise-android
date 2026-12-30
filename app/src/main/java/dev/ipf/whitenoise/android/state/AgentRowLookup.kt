@@ -376,7 +376,7 @@ internal class AgentRowLookup(
             var found: TimelineMessageRecordFfi? = null
             while (found == null) {
                 val place = kept(itemType, session, openOnly, passed)
-                val row = place?.let { rows[it.messageIdHex] ?: readAgain(it.messageIdHex, it.timelineAt) }
+                val row = place?.let { rows[it.messageIdHex] ?: readAgain(it) }
                 when {
                     place == null -> if (!pageBack || !readOlder(nearby)) break
                     row?.isUsableAgentItem(itemType) == false -> places -= place
@@ -429,7 +429,7 @@ internal class AgentRowLookup(
             if (reachedStart || (nearby && nearbyPages >= AGENT_CHECK_PAGES)) return false
             // Paging on from a row that has moved since an earlier look would skip the rows it moved over.
             val check = oldest?.takeUnless { oldestChecked }
-            if (check != null && readAgain(check.messageIdHex, check.timelineAt)?.place() != check) startOver()
+            if (check != null && readAgain(check)?.place() != check) startOver()
             oldestChecked = true
             val page = read(query(before = oldest))
             places.addAll(0, keep(page))
@@ -441,20 +441,17 @@ internal class AgentRowLookup(
             return true
         }
 
-        /** The current version of the row [messageIdHex], or null when the second [timelineAt] does not hold it. */
-        fun readAgain(
-            messageIdHex: String,
-            timelineAt: ULong,
-        ): TimelineMessageRecordFfi? {
+        /** The current version of the row at [place], or null when its second no longer holds it. */
+        private fun readAgain(place: AgentRowPlace): TimelineMessageRecordFfi? {
             var before: AgentRowPlace? = null
             var row: TimelineMessageRecordFfi?
             do {
-                val second = query(before).copy(since = timelineAt, until = timelineAt + 1uL)
+                val second = query(before).copy(since = place.timelineAt, until = place.timelineAt + 1uL)
                 val page = read(second)
-                row = page.messages.firstOrNull { it.messageIdHex == messageIdHex }
+                row = page.messages.firstOrNull { it.messageIdHex == place.messageIdHex }
                 before = page.messages.firstOrNull()?.place()
             } while (row == null && before != null && page.hasMoreBefore)
-            return row?.also { rows[messageIdHex] = it }
+            return row?.also { rows[place.messageIdHex] = it }
         }
 
         /** Keeps the page's usable session and turn rows for this look and returns their places. */
@@ -515,7 +512,8 @@ private fun TimelineMessageRecordFfi.isOpenWork(): Boolean {
 /**
  * The newest [runningTurn] of any session, for an agent whose [shown] turn is over while it may still work in another
  * session. An open turn of a closed session is over too, so the search goes on behind it. Null when [shown] is running
- * or missing, or when the [AGENT_CHECK_PAGES] pages before the messages read so far hold no such turn.
+ * or missing, or when the [AGENT_CHECK_PAGES] pages before the messages read so far hold no such turn. Only the row of
+ * a found turn's session is looked for further back.
  */
 internal fun AgentRowLookup.Look.openTurnBehind(shown: TimelineMessageRecordFfi?): TimelineMessageRecordFfi? =
     resuming {
@@ -528,11 +526,10 @@ internal fun AgentRowLookup.Look.openTurnBehind(shown: TimelineMessageRecordFfi?
         if (shown == null || isRunning(shown)) null else candidates.firstOrNull(::isRunning)
     }
 
-/** Whether [turn] is the [runningTurn] of its session, whose row is looked for a bounded number of pages back. */
+/** Whether [turn] is the [runningTurn] of its session. */
 private fun AgentRowLookup.Look.isRunning(turn: TimelineMessageRecordFfi): Boolean {
     val session = turn.agentItem?.session?.takeIf(String::isNotBlank)
-    val running = runningTurn(session) { type, name -> newest(type, name, nearby = true) }
-    return running?.messageIdHex == turn.messageIdHex
+    return runningTurn(session)?.messageIdHex == turn.messageIdHex
 }
 
 /**

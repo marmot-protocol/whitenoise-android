@@ -141,7 +141,7 @@ internal class FakeAgentTimeline(
     /** Answers [query] with the rows on one side of its cursor, nearest the cursor first and never over its limit. */
     fun read(query: TimelineMessageQueryFfi): TimelinePageFfi {
         queries += query
-        heldSenders[query.sender]?.await(HOLD_SECONDS, TimeUnit.SECONDS)
+        query.sender?.let(heldSenders::get)?.await(HOLD_SECONDS, TimeUnit.SECONDS)
         if (fails(query)) {
             failures++
             error("native read failed")
@@ -163,7 +163,7 @@ internal class FakeAgentTimeline(
     /** Whether one of the failures above refuses [query]. */
     private fun fails(query: TimelineMessageQueryFfi): Boolean {
         val olderPageFails = failingOlderPages && query.beforeMessageId != null
-        return failing || failingWhen(query) || olderPageFails || query.sender in failingSenders
+        return failing || failingWhen(query) || olderPageFails || query.sender?.let(failingSenders::contains) == true
     }
 
     /** Whether [row] is from the asked sender and lands inside the asked time range. */

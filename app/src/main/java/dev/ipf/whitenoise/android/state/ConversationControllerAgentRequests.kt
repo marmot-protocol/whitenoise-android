@@ -96,8 +96,10 @@ internal suspend fun ConversationController.sendAgentRequest(
                     }
                     outstanding ?: run {
                         if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
-                            check(!hasDisappeared(item))
-                            check(appState.lookUpAgent(this, account, groupId, target.agent) { isCurrentTurn(item) })
+                            val turn =
+                                appState.lookUpAgent(this, account, groupId, target.agent) { currentTurn(item) }
+                            // The turn's deadline can pass while the history is read, so it is checked last.
+                            check(turn != null && !hasDisappeared(turn))
                         }
                         admitAgentRequest(account, groupId, target, event, token)
                     }
@@ -187,22 +189,23 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
     return currentSession?.messageIdHex == target.rowId && takesRequest
 }
 
-private const val MILLIS_PER_SECOND = 1_000L
-
-/** Whether [item] has expired. A loaded row counts until the transcript hides it, which can wait for the reader. */
-private fun ConversationController.hasDisappeared(item: AgentItem): Boolean {
-    val now = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong()
-    return item.isExpired(now) && agentTimeline.rows.none { it.source.usable && it.source.messageId == item.rowId }
+/** Whether [row] has expired. A loaded row counts until the transcript hides it, which can wait for the reader. */
+private fun ConversationController.hasDisappeared(row: TimelineMessageRecordFfi): Boolean {
+    val expired = isRetentionExpiredForSearch(row, nowMillis = System.currentTimeMillis())
+    return expired && agentTimeline.rows.none { it.source.usable && it.source.messageId == row.messageIdHex }
 }
 
-/** Checks the exact session and turn the Stop action showed after the admission history has been read. */
-internal fun AgentRowLookup.Look.isCurrentTurn(shown: AgentItem): Boolean {
+/**
+ * The row of the turn the Stop action showed while its exact session and turn still run, or null. It is checked after
+ * the admission history has been read.
+ */
+internal fun AgentRowLookup.Look.currentTurn(shown: AgentItem): TimelineMessageRecordFfi? {
     val session = shown.session?.takeIf(String::isNotBlank)
-    val turn = shown.turn?.takeIf(String::isNotBlank) ?: return false
+    val turn = shown.turn?.takeIf(String::isNotBlank) ?: return null
     confirm(AGENT_TURN_ITEM, session = session)
-    val running = runningTurn(session)
-    val item = running?.agentItem
-    return running?.messageIdHex == shown.rowId && item?.session == shown.session && item?.turn == turn
+    return runningTurn(session)?.takeIf { row ->
+        row.messageIdHex == shown.rowId && row.agentItem?.session == shown.session && row.agentItem?.turn == turn
+    }
 }
 
 /**

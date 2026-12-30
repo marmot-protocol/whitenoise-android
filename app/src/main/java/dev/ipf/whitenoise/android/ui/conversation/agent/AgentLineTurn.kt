@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItem
@@ -20,8 +21,10 @@ import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.isCurrentTurn
+import dev.ipf.whitenoise.android.state.currentTurn
 import dev.ipf.whitenoise.android.state.isUsableAgentItem
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.timelineRowById
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 
@@ -179,10 +182,19 @@ private suspend fun ConversationController.readTurn(
     afterLeaving: Boolean,
 ): AgentTurnRead? =
     lookUpAgentRows(shown.agentPubkeyHex) {
-        val running = isCurrentTurn(shown)
-        val last = newest(AGENT_TURN_ITEM, shown.session?.takeIf(String::isNotBlank))
-        // The turn can have ended before a newer one of its session began, which tells how it ended.
-        val row = last?.takeIf { it.messageIdHex == shown.rowId } ?: readAgain(shown.rowId, shown.timelineAt)
-        val item = row?.takeIf { it.isUsableAgentItem(AGENT_TURN_ITEM) }?.let(agentTimeline::itemFor)
-        AgentTurnRead(item, running, afterLeaving)
+        currentTurn(shown) to newest(AGENT_TURN_ITEM, shown.session?.takeIf(String::isNotBlank))
+    }?.let { (running, last) ->
+        runCatchingCancellable {
+            // The turn can have ended before a newer one of its session began, which tells how it ended. Its first
+            // event can have moved it since it was tapped, so it is read by its ID.
+            val row = last?.takeIf { it.messageIdHex == shown.rowId } ?: rowById(shown.rowId)
+            val item = row?.takeIf { it.isUsableAgentItem(AGENT_TURN_ITEM) }?.let(agentTimeline::itemFor)
+            AgentTurnRead(item, running != null, afterLeaving)
+        }.getOrNull()
     }
+
+/** One row of the chat by its ID, wherever it sorts, or null once it is gone. Throws when it cannot be read. */
+private suspend fun ConversationController.rowById(rowId: String): TimelineMessageRecordFfi? {
+    val account = checkNotNull(conversationAccountRef)
+    return appState.marmotIo { timelineRowById(account, group.groupIdHex, rowId) }
+}

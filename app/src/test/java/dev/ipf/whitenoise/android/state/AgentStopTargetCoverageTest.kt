@@ -146,6 +146,17 @@ class AgentStopTargetCoverageTest {
             assertEquals("accepted", stop("lasting", lasting))
         }
 
+    /** The deadline can also pass while the turn is looked up, before the request goes out. */
+    @Test
+    fun stopIsRefusedForATurnThatExpiresDuringItsLookup() =
+        withOpenChat {
+            val deadline = System.currentTimeMillis() / 1_000 + 2
+            val expiring = turn.copy(retentionExpiresAt = deadline.toULong())
+            timeline.records = listOf(expiring) + (timeline.records - turn)
+            timeline.afterRead = { while (System.currentTimeMillis() / 1_000 <= deadline) Thread.sleep(50) }
+            assertNull(stop("expiring", expiring))
+        }
+
     /** New session and settings act on the current session item whatever its state; own actions need it open. */
     @Test
     fun newSessionAndSettingsAreAcceptedForTheCurrentSessionWhateverItsState() =
