@@ -24,15 +24,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -255,32 +252,13 @@ internal fun forwardBlockedReasonLabel(reason: ForwardBlockedReason): String =
 
 /** Forward details: the operation summary, slow-aware preparation progress and one row per destination. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod") // Exhaustive operation phases stay beside their progress semantics.
+@Suppress("FunctionNaming")
 internal fun ForwardProgressContent(
     snapshot: ForwardOperationSnapshot,
     targetTitles: Map<String, String>,
     modifier: Modifier = Modifier,
 ) {
-    val summary =
-        when (snapshot.phase) {
-            ForwardOperationPhase.Completed ->
-                pluralStringResource(
-                    R.plurals.forward_completed_summary,
-                    snapshot.completedTargets,
-                    snapshot.completedTargets,
-                )
-            ForwardOperationPhase.PartialFailure,
-            ->
-                stringResource(
-                    R.string.forward_partial_summary,
-                    snapshot.completedTargets,
-                    snapshot.targets.size,
-                )
-            ForwardOperationPhase.Failed -> stringResource(R.string.forward_failed_summary)
-            ForwardOperationPhase.Cancelled -> stringResource(R.string.forward_cancelled)
-            ForwardOperationPhase.Cancelling -> stringResource(R.string.forward_cancelling)
-            else -> stringResource(R.string.forward_progress_title)
-        }
+    val summary = forwardOperationSummary(snapshot)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -367,12 +345,7 @@ private fun ForwardTargetProgressRow(
             ForwardTargetPhase.Completed -> stringResource(R.string.forward_sent)
             ForwardTargetPhase.Cancelled ->
                 if (progress.sentMessages > 0) {
-                    stringResource(
-                        R.string.forward_failed_after_partial,
-                        stringResource(R.string.forward_cancelled),
-                        progress.sentMessages,
-                        progress.totalMessages,
-                    )
+                    forwardFailedAfterPartial(stringResource(R.string.forward_cancelled), progress)
                 } else {
                     stringResource(R.string.forward_cancelled)
                 }
@@ -395,12 +368,7 @@ private fun ForwardTargetProgressRow(
                         -> stringResource(R.string.forward_failed_preparing)
                     }
                 if (progress.sentMessages > 0) {
-                    stringResource(
-                        R.string.forward_failed_after_partial,
-                        failure,
-                        progress.sentMessages,
-                        progress.totalMessages,
-                    )
+                    forwardFailedAfterPartial(failure, progress)
                 } else {
                     failure
                 }
@@ -481,7 +449,15 @@ internal fun ForwardMessageSheet(
         if (restoredRequest == null) openPickers.add(requestId)
         onDispose { if (restoredRequest == null) openPickers.remove(requestId) }
     }
-    var pickerTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val pickerMirror =
+        rememberForwardSheetSelectionMirror(
+            appState,
+            requestId,
+            sourceAccountRef,
+            originGroupIdHex,
+            payloads,
+            restoredRequest != null,
+        )
     val submitCoordinator =
         rememberForwardSheetSubmitCoordinator(
             appState = appState,
@@ -497,7 +473,7 @@ internal fun ForwardMessageSheet(
         deferConfirmDismiss = verifySubmit != null,
         onDismissStart = submitCoordinator::onDismissStart,
         onSelectionMutated = submitCoordinator::onSelectionMutated,
-        asyncStartFailed = submitCoordinator.startFailed,
+        startFailure = submitCoordinator.startFailure,
     ) {
         ForwardMessagePickerFullScreen(
             origin = origin,
@@ -508,23 +484,13 @@ internal fun ForwardMessageSheet(
             sourceAccountRef = sourceAccountRef,
             onDismiss = submitCoordinator::onPickerDismiss,
             onForward = { destinationAccountRef, targetGroupIds ->
-                submitCoordinator.onForward(destinationAccountRef, targetGroupIds, pickerTitles)
+                submitCoordinator.onForward(destinationAccountRef, targetGroupIds, pickerMirror.titles)
             },
             initialDestinationAccountRef = restoredRequest?.destinationAccountRef,
             initialSelectedGroupIds = restoredRequest?.selectedGroupIds.orEmpty(),
             onPickerStateChanged = { destinationAccountRef, selectedGroupIds, titles ->
-                pickerTitles = titles
                 submitCoordinator.onPickerSelectionChanged(destinationAccountRef, selectedGroupIds, originGroupIdHex)
-                persistForwardSheetState(
-                    appState,
-                    requestId,
-                    sourceAccountRef,
-                    originGroupIdHex,
-                    payloads,
-                    destinationAccountRef,
-                    selectedGroupIds,
-                    restoredRequest != null,
-                )
+                pickerMirror.record(destinationAccountRef, selectedGroupIds, titles)
             },
         )
     }

@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
@@ -81,12 +80,10 @@ import dev.ipf.whitenoise.android.core.typedReplyMediaFallback
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
-import dev.ipf.whitenoise.android.state.HeldAgentModelPrompt
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.composerToolbarShown
 import dev.ipf.whitenoise.android.translation.ComposerTranslationNotice
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
-import dev.ipf.whitenoise.android.translation.rememberComposerTranslation
 import dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
@@ -101,7 +98,6 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnab
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.conversation.resolveAutomaticComposerCeiling
 import dev.ipf.whitenoise.android.ui.navigation.composerFabContent
-import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.rememberInstalledEmojiPicker
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -184,7 +180,7 @@ internal fun ComposerBar(
     // Rail actions of the inline emoji keyboard; each button is hidden while its callback is null.
     onBrowseEmojiSets: (() -> Unit)? = null,
     onOpenEmojiSettings: (() -> Unit)? = null,
-    onPasteImageUris: ((List<Uri>) -> Unit)? = null,
+    onPasteImages: ((ComposerImageOffer) -> Unit)? = null,
     voiceRecordingController: dev.ipf.whitenoise.android.audio.VoiceRecordingController? = null,
     voiceReview: VoiceRecordingReview? = null,
     dictationController: ConversationDictationController? = null,
@@ -196,9 +192,13 @@ internal fun ComposerBar(
     editingInitialText: String? = null,
     onCancelEdit: () -> Unit = {},
     appState: WhiteNoiseAppState? = null,
+    // #1206: shared so the long-message reader's composer and the main composer
+    // don't keep divergent text/edit state. Defaults to a private per-instance
+    // state, preserving standalone behavior for any other caller.
+    textState: ComposerTextState = rememberComposerTextState(draftKey, initialDraft),
     // Translate mode for this draft; tests supply their own state to drive Send without the offline engine.
     composerTranslation: ComposerTranslationState? =
-        appState?.let { rememberComposerTranslation(it, draftAccountRef, draftGroupIdHex, replyingTo?.messageIdHex) },
+        textState.rememberTranslation(appState, draftAccountRef, draftGroupIdHex, replyingTo),
     onCustomizeToolbar: (() -> Unit)? = null,
     // Group @-mention picker (#414): candidates the picker filters over, and
     // whether this conversation is a group (the picker is suppressed in DMs —
@@ -240,10 +240,6 @@ internal fun ComposerBar(
     onKeyboardRestoreFromCustomInputFailed: () -> Unit = {},
     recentEmojis: List<String> = emptyList(),
     onEmojiUsed: (String) -> Unit = {},
-    // #1206: shared so the long-message reader's composer and the main composer
-    // don't keep divergent text/edit state. Defaults to a private per-instance
-    // state, preserving standalone behavior for any other caller.
-    textState: ComposerTextState = rememberComposerTextState(draftKey, initialDraft),
     // Hoisted so the conversation screen can dismiss the sheet on an outside
     // tap; defaults to a private instance for other call sites.
     attachmentSheetState: ComposerAttachmentSheetState = rememberAttachmentState(),
@@ -439,25 +435,22 @@ internal fun ComposerBar(
     val groupForDictation = dictationGroupIdHex
     val startAppOwnedDictation: (() -> Unit)? =
         if (controllerForDictation != null && accountForDictation != null && groupForDictation != null) {
-            if (editingMessageId != null) {
-                null
-            } else {
-                rememberComposerDictationAction(
-                    controller = controllerForDictation,
-                    accountRef = accountForDictation,
-                    groupIdHex = groupForDictation,
-                    draft = { textState.valueState.value },
-                    replyToMessageIdHex = replyingTo?.messageIdHex,
-                    translation = {
-                        composerTranslation?.dictationTranslation {
-                            appState?.isConversationDictationOriginVisible(
-                                accountForDictation,
-                                groupForDictation,
-                            ) != false
-                        }
-                    },
-                )
-            }
+            rememberComposerDictationAction(
+                controller = controllerForDictation,
+                accountRef = accountForDictation,
+                groupIdHex = groupForDictation,
+                draft = { textState.valueState.value },
+                replyToMessageIdHex = replyingTo?.messageIdHex,
+                editingMessageId = editingMessageId,
+                translation = {
+                    composerTranslation?.dictationTranslation {
+                        appState?.isConversationDictationOriginVisible(
+                            accountForDictation,
+                            groupForDictation,
+                        ) != false
+                    }
+                },
+            )
         } else {
             null
         }
@@ -651,7 +644,7 @@ internal fun ComposerBar(
     // onAccepted, so the pre-edit composer is restored instead.
     val sendMotion = dev.ipf.whitenoise.android.ui.conversation.LocalComposerSendMotion.current
     var attachmentSendInFlight by remember(draftKey) { mutableStateOf(false) }
-    val attachmentSendEnabled = !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null
+    val attachmentSendEnabled = { !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null }
 
     /** Rechecks dictation ownership and pending completion before ordinary Send. */
     fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
@@ -664,37 +657,35 @@ internal fun ComposerBar(
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
     val modelCheck = remember { ComposerModelSendHolder() }
-    val submit: (HeldAgentModelPrompt?) -> Unit = submit@{ released ->
+    val submitMessage: () -> Unit = submit@{
         if (textState.agentAnswerPending || dictationMustFinish()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
-        val outgoing = translation.outgoingForSubmission(acceptanceToken.text, released?.outgoing) ?: return@submit
+        val outgoing = translation.outgoingForSubmission(acceptanceToken.text) ?: return@submit
+        val sendsAttachments = hasPendingAttachments && editingMessageId == null
+        if (!composerSendGoesOut(outgoing, sendsAttachments, attachmentSendEnabled())) return@submit
         val recipientPreview = modelCheck.recipientPreview
-        if (!recipientPreview.allowsSubmission(outgoing)) return@submit
-        val prompt =
-            modelCheck.submissionFor(outgoing, released, acceptanceToken.text, recipientPreview)
-                ?: return@submit
-        if (hasPendingAttachments && editingMessageId == null) {
-            if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
-                attachmentSendInFlight = true
-                var dispatched = false
-                try {
-                    onSendAttachments(prompt) { accepted ->
-                        attachmentSendInFlight = false
-                        if (accepted) {
-                            textState.clearAccepted(acceptanceToken)
-                            onAfterSend()
-                        }
+        if (modelCheck.refuses(outgoing) || !modelCheck.admitsTap(outgoing, textState)) return@submit
+        val prompt = modelCheck.submissionFor(outgoing, acceptanceToken, recipientPreview) ?: return@submit
+        if (sendsAttachments && onSendAttachments != null) {
+            attachmentSendInFlight = true
+            var dispatched = false
+            try {
+                onSendAttachments(prompt) { accepted ->
+                    attachmentSendInFlight = false
+                    if (accepted) {
+                        textState.clearAccepted(acceptanceToken)
+                        onAfterSend()
                     }
-                    dispatched = true
-                } finally {
-                    if (!dispatched) attachmentSendInFlight = false
                 }
+                dispatched = true
+            } finally {
+                if (!dispatched) attachmentSendInFlight = false
             }
-        } else if (acceptanceToken.text.isNotBlank()) {
+        } else if (!sendsAttachments) {
             val sendingEdit = editingMessageId != null
             val visual = if (!sendingEdit && replyingTo == null) sendMotion?.capture(outgoing) else null
             val accepted: (String?) -> Unit = { presentationId ->
@@ -725,8 +716,7 @@ internal fun ComposerBar(
             }
         }
     }
-    ComposerModelSendObserver(agentModelGate, agentRecipientPreview, textState, translation, modelCheck, submit)
-    val submitMessage = { submit(null) }
+    ComposerModelSendObserver(agentModelGate, agentRecipientPreview, textState, translation, modelCheck, submitMessage)
     val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 
     /** Updates the active text owner and publishes a draft only when this is not an edit. */
@@ -1076,12 +1066,19 @@ internal fun ComposerBar(
                     ComposerDraftTranslationSync(it, textState, dictationInComposer)
                     ComposerTranslationNotice(it)
                 }
+                // Closes input that competes with a suggestion list or the translation without raising the keyboard.
+                val closeOtherInput = {
+                    composerEmojiPickerOpen = false
+                    composerEmojiPickerRequested = false
+                    attachmentSheetState.dismiss()
+                }
                 val accessoryContent =
                     sendAccessoryContent(
                         baseAccessoryContent,
                         activeTranslation,
                         textState,
                         dictationInComposer,
+                        closeOtherInput,
                     )
                 val commandsSuppressed = {
                     composerCommandsSuppressed(
@@ -1094,12 +1091,6 @@ internal fun ComposerBar(
                 }
                 ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed()) {
                     applyComposerFieldValue(it)
-                }
-                // Closes input that competes with a suggestion list without raising the keyboard.
-                val closeOtherInput = {
-                    composerEmojiPickerOpen = false
-                    composerEmojiPickerRequested = false
-                    attachmentSheetState.dismiss()
                 }
                 ComposerSuggestions(
                     textState,
@@ -1119,22 +1110,15 @@ internal fun ComposerBar(
                     onDismissOtherInput = closeOtherInput,
                     onCommandInserted = { keyboardController?.show() },
                 )
-                val showDictationRecovery =
-                    dictationOwnedByComposer && dictationController?.recoveryHandedToComposer == true
-                if (showDictationRecovery) {
-                    Box(Modifier.floatingDictationAnchor().composerFabContent()) {
-                        ConversationDictationRecoveryStatus(
-                            checkNotNull(dictationController).composerAccess(
-                                checkNotNull(dictationAccountRef),
-                                checkNotNull(dictationGroupIdHex),
-                            ),
-                        )
-                    }
-                }
-                val draftBlank by remember(textState) {
+                ComposerDictationRecovery(
+                    dictationController,
+                    dictationAccountRef,
+                    dictationGroupIdHex,
+                    recordingVoice = voicePhase != VoiceComposerPhase.Idle,
+                )
+                val draftBlank by remember(textState, translation) {
                     derivedStateOf(structuralEqualityPolicy()) {
-                        textState.valueState.value.text
-                            .isBlank()
+                        translation.nothingWritten(textState.valueState.value.text)
                     }
                 }
                 val isRecordingVoice = voicePhase.capturing
@@ -1147,18 +1131,7 @@ internal fun ComposerBar(
                         dictationOwnedByComposer &&
                         dictationController?.completionControlsRequired == true
                 val activeDictationController = dictationController?.takeIf { dictationActiveInComposer }
-                val canAcquireVoice: () -> Boolean = {
-                    val controller = dictationController
-                    controller == null ||
-                        (
-                            !controller.completionControlsRequired &&
-                                !controller.ownsMicrophone &&
-                                dictationAccountRef != null &&
-                                dictationGroupIdHex != null &&
-                                controller.composerAccess(dictationAccountRef, dictationGroupIdHex).phase ==
-                                dev.ipf.whitenoise.android.audio.ConversationDictationComposerPhase.Ready
-                        )
-                }
+                val canAcquireVoice = { dictationController.voiceNoteOpen(dictationAccountRef, dictationGroupIdHex) }
                 val showMicButton =
                     ((draftBlank && !hasPendingAttachments) || isRecordingVoice) &&
                         editingMessageId == null &&
@@ -1318,14 +1291,14 @@ internal fun ComposerBar(
                     modelCheck.allowed &&
                         !sendPaused &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
-                        (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
+                        (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled()) &&
                         translationReady
                 // Send renders in the action row, or in its own row when the mic overlays a toolbar slot.
                 val sendAction: @Composable () -> Unit = {
                     ComposerSendSlot(
                         stop = agentStopShown,
-                        translationHidden = translationSendHidden,
-                        translationPending = translation?.pending == true,
+                        translationPending = translation?.pending?.takeIf { translationSendHidden },
+                        waiting = rememberSendWaiting(attachmentSendInFlight || modelCheck.waitingTap != null),
                         enabled = primaryActionEnabled,
                         width = actionTargetWidth,
                         actionColors = actionColors,
@@ -1482,8 +1455,8 @@ internal fun ComposerBar(
                             onPickFromGallery = onPickFromGallery,
                             onPickDocument = onPickDocument,
                             canReceiveContent = guards.canReceiveContent,
-                            onPasteImageUris =
-                                onPasteImageUris?.takeIf {
+                            onPasteImages =
+                                onPasteImages?.takeIf {
                                     editingMessageId == null && !isRecordingVoice && voiceReviewClip == null
                                 },
                             onDictation = dictationLauncher,
@@ -1498,9 +1471,7 @@ internal fun ComposerBar(
                                     }
                                 },
                             dictationControlsWidth =
-                                dictationState.compactActionsWidth(
-                                    activeDictationController?.reservesLeadingSlot == true,
-                                ),
+                                dictationState.compactActionsWidth(activeDictationController?.controlFacts),
                             highlightMentionChips = mentionPickerEnabled,
                             mentionCandidates = mentionCandidates,
                             enterKeyBehavior = enterKeyBehavior,

@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import org.robolectric.Shadows.shadowOf
 import java.time.Duration
+import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -52,8 +53,12 @@ internal fun WhiteNoiseAppState.setAppLockScreenVisibleForTest(visible: Boolean)
  * provider, and the workers resolve the cipher through
  * [NotificationReplyCipher.create] internally.
  */
-internal fun seedNotificationReplyCipherForTests(): NotificationReplyCipher {
-    val cipher = NotificationReplyCipher(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
+internal fun seedNotificationReplyCipherForTests(): NotificationReplyCipher =
+    cacheNotificationReplyCipherForTests(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
+
+/** Caches a reply cipher over [key], which may be one that AES refuses. */
+internal fun cacheNotificationReplyCipherForTests(key: SecretKey): NotificationReplyCipher {
+    val cipher = NotificationReplyCipher(key)
     val cache = NotificationReplyCipher::class.java.getDeclaredField("cachedCipher")
     cache.isAccessible = true
     cache.set(null, cipher)

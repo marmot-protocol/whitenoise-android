@@ -4,6 +4,10 @@
     <string name="group_linked_devices_block_update">Un dispositivo potrebbe dover aggiornare White Noise e aprire questa chat.</string>
     <string name="group_linked_devices_block_rejoin">Un dispositivo deve rientrare in questa chat.</string>
     <string name="group_linked_devices_block_limit">Questo account ha troppi dispositivi collegati in questa chat.</string>
+    <string name="group_member_device_warning_description">%1$s: %2$s</string>
+    <string name="group_member_device_filter_ready">Pronti a usare dispositivi collegati</string>
+    <string name="group_member_device_filter_update">Richiedono sincronizzazione o aggiornamento</string>
+    <string name="group_member_device_filter_unavailable">Stato dei dispositivi collegati non disponibile</string>
     <string name="group_account_devices_waiting_for">In attesa di %1$s.</string>
     <plurals name="group_account_devices_waiting_others">
         <item quantity="one">%d altra persona</item>

@@ -3,12 +3,15 @@ package dev.ipf.whitenoise.android.widget
 import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Looper
 import android.widget.TextView
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -219,6 +223,99 @@ class ConversationWidgetRefreshTest {
         assertEquals(emitted.first().privacy, emitted.last().privacy)
         val latestContent = emitted.last().content.toString()
         assertTrue(latestContent.contains("Bobby"))
+    }
+
+    /**
+     * Android 11 and 12 report no language change, so the widget observer itself redraws a placed widget when a
+     * language is chosen in the app and when the device default is restored.
+     */
+    @Config(sdk = [30])
+    @Test
+    fun choosingALanguageRedrawsAPlacedWidget() {
+        val state = state()
+        val id = placeWidget(ConversationWidgetChoice(ACCOUNT))
+        val redraws = AtomicInteger()
+        val observer = observe(state, redraws)
+        try {
+            assertRedrawn(id, redraws, count = 1, title = "Conversations unavailable")
+
+            chooseLanguage(state, "de")
+            assertRedrawn(id, redraws, count = 2, title = "Unterhaltungen nicht verfügbar")
+
+            chooseLanguage(state, "")
+            assertRedrawn(id, redraws, count = 3, title = "Conversations unavailable")
+        } finally {
+            observer.cancel()
+            applyApplicationLanguageTag("")
+        }
+    }
+
+    /**
+     * From Android 13 the application gets the new language only after the choice, here once the observer's settle
+     * delay is over. A language picked in Android's settings changes nothing in the app but that configuration.
+     */
+    @Test
+    fun aLanguageReportedByAndroidRedrawsAPlacedWidget() {
+        val state = state()
+        val id = placeWidget(ConversationWidgetChoice(ACCOUNT))
+        val redraws = AtomicInteger()
+        val observer = observe(state, redraws)
+        try {
+            assertRedrawn(id, redraws, count = 1, title = "Conversations unavailable")
+
+            chooseLanguage(state, "de")
+            reportLanguage("de")
+            assertRedrawn(id, redraws, count = 2, title = "Unterhaltungen nicht verfügbar")
+
+            reportLanguage("fr")
+            assertRedrawn(id, redraws, count = 3, title = "Conversations indisponibles")
+        } finally {
+            observer.cancel()
+            applyApplicationLanguageTag("")
+        }
+    }
+
+    /** Runs the app's widget observer for [state], counting each finished redraw in [redraws]. */
+    private fun observe(
+        state: WhiteNoiseAppState,
+        redraws: AtomicInteger,
+    ): Job =
+        application.applicationScope.launch(Dispatchers.Main) {
+            collectWidgetRefreshes(widgetRefreshSignals(state), redact = {}) {
+                ConversationWidgets.refresh(context, state, redactFirst = false)
+                redraws.incrementAndGet()
+            }
+        }
+
+    /** Gives the application [tag]'s configuration, as Android does after a language change in its settings. */
+    private fun reportLanguage(tag: String) {
+        RuntimeEnvironment.setQualifiers(tag)
+        application.onConfigurationChanged(Configuration(application.resources.configuration))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+    }
+
+    /**
+     * Waits for redraw number [count] to finish and then checks that widget [id] shows [title]. Rows are replaced off
+     * Main, so a title read before that can meet a widget without rows.
+     */
+    private fun assertRedrawn(
+        id: Int,
+        redraws: AtomicInteger,
+        count: Int,
+        title: String,
+    ) {
+        idleMainUntil { redraws.get() == count }
+        assertEquals(title, rowTitle(id))
+    }
+
+    /** Chooses [tag] as the app does and lets the widget observer's settle delay pass. */
+    private fun chooseLanguage(
+        state: WhiteNoiseAppState,
+        tag: String,
+    ) {
+        state.updateLanguageTag(tag)
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
     }
 
     /**

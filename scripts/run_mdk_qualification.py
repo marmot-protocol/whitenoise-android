@@ -315,6 +315,7 @@ def main():
     ports = (*audit_arguments, '-e', 'relayPort', str(relay.port), '-e', 'blobPort', str(blob.server_port),
              '-e', 'fileStoreBaseline', 'true')
     started_servers = []
+    isolated_uid = None
     try:
         try:
             start_fixture_services((relay, blob), started_servers)
@@ -368,8 +369,13 @@ def main():
         if facts['phases'].get('cold_restart') == 'passed':
             post_upgrade_campaigns(ports, blob, facts)
         # Separate generated roots in the maintained recovery fixture do not depend on upgrade success.
+        # A failed seed never reached the network block above. Recovery must not pass through public servers.
         try:
             install('candidate')
+            if isolated_uid is None:
+                isolate_fixture_public_network()
+            else:
+                verify_fixture_network_isolation(isolated_uid)
         except (RuntimeError, subprocess.SubprocessError) as error:
             facts['phases']['recovery_setup'] = type(error).__name__ + ': ' + str(error)
         else:

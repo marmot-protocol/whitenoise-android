@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.translation
 
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -42,6 +44,48 @@ class ComposerTranslationStateTest {
             state.toggle()
             assertEquals(listOf("es"), saved)
             assertEquals("es", state.target)
+        }
+
+    /**
+     * A reply in two languages opens Translate without a language although another recent message has one. The chat's
+     * own saved language still comes first.
+     */
+    @Test
+    fun aReplyInTwoLanguagesOpensWithoutTheLanguageOfAnotherMessage() =
+        runTest {
+            val now = 100_000uL
+            val session =
+                translationTestSession(backgroundScope, detectIncoming = { it.substringBefore(' ') }) { "English" }
+            val caption = TranslationSource("mixed", "fr text", "en", incomingRecordedAt = now)
+            val transcript = caption.copy(text = "de spoken", recording = "mixed#0#1")
+            val another = caption.copy(messageId = "another", text = "it text")
+            var reply: String? = "mixed"
+
+            /** Opens Translate in a composer whose chat has [saved] as its language. */
+            fun openedWith(saved: String?): String? =
+                ComposerTranslationState(
+                    scope = backgroundScope,
+                    engine = { error("Opening an empty draft does not call the engine") },
+                    ownerCurrent = { true },
+                    initialTarget = saved,
+                    suggestedTarget = { session.suggestedTarget(reply, now) },
+                ).apply { toggle() }.target
+
+            session.replyLanguage.select(reply)
+            session.translateMessage(listOf(another))
+            runCurrent()
+            assertEquals("it", openedWith(saved = null))
+            session.translateMessage(listOf(caption, transcript))
+            runCurrent()
+            assertNull(openedWith(saved = null))
+            assertEquals("es", openedWith(saved = "es"))
+            session.rowExited(caption)
+            session.rowExited(transcript)
+            assertNull(openedWith(saved = null))
+
+            reply = "another"
+            session.replyLanguage.select(reply)
+            assertEquals("it", openedWith(saved = null))
         }
 
     @Test fun consentCannotApproveAReplacementOrRetiredOwner() =
@@ -311,6 +355,175 @@ class ComposerTranslationStateTest {
             assertEquals("", state.outgoingFor(""))
         }
 
+    /** An edit is sent exactly as typed, and changing the original or the language never replaces it. */
+    @Test
+    fun anEditIsSentAsTypedAndNothingReplacesItUnasked() =
+        runTest {
+            val requests = mutableListOf<String>()
+            val state =
+                state(backgroundScope) { text, target ->
+                    requests.add(text)
+                    "$target:$text"
+                }
+            translated(state, "hello")
+            state.changeTranslation("moin ")
+            assertEquals("moin ", state.outgoingFor("hello"))
+
+            state.update("hello there")
+            assertTrue(state.editOutdated("hello there"))
+            assertNull(state.outgoingFor("hello there"))
+            state.update("")
+            assertNull("an empty original does not release the edit either", state.outgoingFor(""))
+            state.update("hello")
+            assertEquals("typing back makes it match again", "moin ", state.outgoingFor("hello"))
+
+            state.selectTarget("fr")
+            state.update("hello")
+            settle()
+            assertNull(state.outgoingFor("hello"))
+            assertEquals("moin ", state.edit?.text)
+            assertEquals("the engine is not asked again", listOf("hello"), requests)
+        }
+
+    /** Keeping accepts the edit for the changed original and language, until either changes again. */
+    @Test
+    fun keepingAnOutdatedEditSendsItUntilTheOriginalChangesAgain() =
+        runTest {
+            val state = state(backgroundScope) { text, target -> "$target:$text" }
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            state.selectTarget("fr")
+            state.update("hello there")
+            state.keepEdit("hello there")
+            assertEquals("moin", state.outgoingFor("hello there"))
+            assertNull(state.outgoingFor("hello"))
+            state.keepEdit("")
+            assertEquals("the edit can go out without an original", "moin", state.outgoingFor(""))
+        }
+
+    /** Translate again replaces the edit only once the new text is there. A failure keeps it and sends nothing. */
+    @Test
+    fun translatingAgainKeepsTheEditUntilItSucceeds() =
+        runTest {
+            var fails = true
+            val state =
+                state(backgroundScope) { text, target ->
+                    if (fails && text != "hello") throw TranslationException(TranslationFailure.CONNECTION)
+                    "$target:$text"
+                }
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            state.update("bye")
+            state.translateAgain("bye")
+            assertTrue(state.pending)
+            assertNull(state.outgoingFor("bye"))
+            runCurrent()
+            assertEquals(TranslationFailure.CONNECTION, state.failure)
+            assertEquals("moin", state.edit?.text)
+            assertNull(state.outgoingFor("bye"))
+
+            fails = false
+            state.translateAgain("bye")
+            runCurrent()
+            assertNull(state.edit)
+            assertEquals("de:bye", state.outgoingFor("bye"))
+        }
+
+    /** A request still running when the person edits, or edits further, cannot replace what they typed. */
+    @Test
+    fun aLateTranslationDoesNotReplaceAnEdit() =
+        runTest {
+            val late = CompletableDeferred<String>()
+            val state =
+                state(backgroundScope) { text, _ ->
+                    if (text == "hello") "hallo" else withContext(NonCancellable) { late.await() }
+                }
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            state.update("bye")
+            state.translateAgain("bye")
+            runCurrent()
+            state.changeTranslation("moin moin")
+            late.complete("tschüss")
+            runCurrent()
+            assertEquals("moin moin", state.edit?.text)
+            assertNull(state.result)
+            assertNull(state.outgoingFor("bye"))
+        }
+
+    /** Clearing the translation sends nothing, neither the original nor an empty text. */
+    @Test
+    fun aClearedTranslationSendsNothingUntilTranslatedAgain() =
+        runTest {
+            val state = state(backgroundScope) { text, target -> "$target:$text" }
+            translated(state, "hello")
+            state.changeTranslation("")
+            assertNull(state.outgoingFor("hello"))
+            state.translateAgain("hello")
+            runCurrent()
+            assertEquals("de:hello", state.outgoingFor("hello"))
+        }
+
+    /** Pausing keeps the edit, and so does a new composer of the same chat after the lock took the old one away. */
+    @Test
+    fun anEditOutlastsPauseAndANewComposerOfTheSameChatOnly() =
+        runTest {
+            val edits = ConversationUnsavedEdits()
+            val state = state(backgroundScope, edits = edits) { text, target -> "$target:$text" }
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            state.invalidate()
+            state.update("hello")
+            assertEquals("moin", state.outgoingFor("hello"))
+
+            state.close(userInitiated = false)
+            val returned = state(backgroundScope, edits = edits) { _, _ -> error("the edit needs no engine") }
+            assertTrue(returned.active)
+            returned.update("hello")
+            settle()
+            assertEquals("moin", returned.outgoingFor("hello"))
+
+            val otherChat = state(backgroundScope) { _, _ -> error("another chat has its own edits") }
+            assertFalse(otherChat.active)
+            assertNull(otherChat.edit)
+            assertEquals("hello", otherChat.outgoingFor("hello"))
+        }
+
+    /** Turning Translate off sets the edit aside for its own draft. Another draft never gets it back. */
+    @Test
+    fun turningTranslateOffSetsTheEditAsideForItsDraftOnly() =
+        runTest {
+            val state = state(backgroundScope) { text, target -> "$target:$text" }
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            state.toggle()
+            state.update("hello")
+            assertEquals("hello", state.outgoingFor("hello"))
+            state.toggle()
+            assertEquals("moin", state.outgoingFor("hello"))
+
+            state.toggle()
+            state.update("bye")
+            state.toggle()
+            assertNull(state.edit)
+        }
+
+    /** Opens translate mode in [state] and waits for the translation of [text]. */
+    private fun TestScope.translated(
+        state: ComposerTranslationState,
+        text: String,
+    ) {
+        state.toggle()
+        state.update(text)
+        settle()
+    }
+
+    /** Lets typing settle and the engine answer. */
+    private fun TestScope.settle() {
+        advanceTimeBy(SETTLE + 1)
+        runCurrent()
+    }
+
     /** A state whose notice acceptance is supplied by the test. */
     private fun noticeState(
         scope: CoroutineScope,
@@ -330,8 +543,9 @@ class ComposerTranslationStateTest {
     private fun state(
         scope: CoroutineScope,
         current: () -> Boolean = { true },
+        edits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
         translate: suspend (String, String) -> String,
-    ) = ComposerTranslationState(scope, { engine(translate) }, current, "de", settleMillis = SETTLE)
+    ) = ComposerTranslationState(scope, { engine(translate) }, current, "de", settleMillis = SETTLE, edits = edits)
 
     /** A local engine that delegates to [translate]. */
     private fun engine(translate: suspend (String, String) -> String) =

@@ -29,6 +29,7 @@ internal data class ContactPictureEditorState(
     val cropPresentation: Int = 0,
     val busy: Boolean = false,
     val failed: Boolean = false,
+    val pickerUnavailable: Boolean = false,
 )
 
 /** Owns picker/render results for one contact editor and rejects them as soon as its owner expires. */
@@ -54,6 +55,13 @@ internal class ContactPictureEditorController(
         dispose()
         onDismiss()
     }
+
+    /** Whether the last attempt to open the photo picker found none on the device; the editor says so (#6392). */
+    var pickerUnavailable: Boolean
+        get() = mutableState.value.pickerUnavailable
+        set(value) {
+            if (isCurrent()) mutableState.value = mutableState.value.copy(pickerUnavailable = value)
+        }
 
     /** Scope predicate is also passed through to the durable atomic commit. */
     fun isCurrent(): Boolean = active && ownerIsCurrent()

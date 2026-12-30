@@ -44,9 +44,9 @@ class BatchDeleteControllerCoverageTest {
                 "BatchDeleteRetryState.from(result)" in batchDelete,
         )
         assertTrue(
-            "each outcome must settle its own pending id",
-            "presentation.pendingIds.value -= target" in batchDelete &&
-                "presentation.pendingLocalHideIds.value -= target" in batchDelete,
+            "each outcome must settle its pending id and only restore messages without a stored removal",
+            "presentation.finishPendingRemoval( target," in batchDelete &&
+                "mayRestore = !outcome.succeeded && canRestoreMessageAfterRemoval(target)" in batchDelete,
         )
     }
 

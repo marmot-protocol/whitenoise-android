@@ -382,8 +382,10 @@ private fun rememberUnreadFilterRows(
     val rostersReady = !needsMembers || (!unread.missesRosters && unread.resolvedRosterFolderId == selectedFolderId)
     val completeUnreadSnapshot =
         displayUnreadSnapshot?.takeIf { it.coversCurrentMembership && rostersReady }
-    val unreadItems =
+    val projected = remember(unread, appState.activeAccountRef, appState.runtimeGeneration) { UnreadProjectedWindows() }
+    val filtered =
         remember(
+            projected,
             unreadOnly,
             displayUnreadSnapshot,
             controller.items,
@@ -392,31 +394,54 @@ private fun rememberUnreadFilterRows(
             controller.materializedGroupsRevision,
         ) {
             if (unreadOnly) {
-                displayUnreadSnapshot?.chatListItems(controller.items + controller.archivedItems) { item ->
-                    controller.boundAccountRef?.let { account ->
-                        appState.draftStore.draftedAtSecondsFor(account, item.group.groupIdHex)
-                    }
-                }
+                displayUnreadSnapshot
+                    ?.chatListItems(controller.items + controller.archivedItems) { item ->
+                        controller.boundAccountRef?.let { account ->
+                            appState.draftStore.draftedAtSecondsFor(account, item.group.groupIdHex)
+                        }
+                    }?.let(projected::split)
             } else {
                 null
             }
         }
-    val folderActiveItems =
-        remember(unreadItems, controller.items) {
-            unreadItems?.filterNot { it.group.archived } ?: controller.items
-        }
-    val folderArchivedItems =
-        remember(unreadItems, controller.archivedItems) {
-            unreadItems?.filter { it.group.archived } ?: controller.archivedItems
-        }
+    SideEffect { projected.shown = filtered }
     return ChatListUnreadFilter(
         unreadOnly = unreadOnly,
         setUnreadOnly = setUnreadOnly,
         completeSnapshot = completeUnreadSnapshot,
-        activeItems = folderActiveItems,
-        archivedItems = folderArchivedItems,
+        activeItems = filtered?.first ?: controller.items,
+        archivedItems = filtered?.second ?: controller.archivedItems,
         snapshot = unread,
     )
+}
+
+/** Remembers each published Unread window separately so an update to one cannot invalidate a count for the other. */
+private class UnreadProjectedWindows {
+    var shown: Pair<List<ChatListItem>, List<ChatListItem>>? = null
+
+    fun split(items: List<ChatListItem>): Pair<List<ChatListItem>, List<ChatListItem>> {
+        val active = UnreadProjectedWindow(shown?.first)
+        val archived = UnreadProjectedWindow(shown?.second)
+        for (item in items) {
+            (if (item.group.archived) archived else active).append(item)
+        }
+        return active.finish() to archived.finish()
+    }
+}
+
+/** Shares the previous list when projecting the same rows, checking as we partition the sorted chats. */
+private class UnreadProjectedWindow(
+    private val previous: List<ChatListItem>?,
+) {
+    private val rows = mutableListOf<ChatListItem>()
+    private var unchanged = previous != null
+
+    fun append(item: ChatListItem) {
+        unchanged = unchanged && previous?.getOrNull(rows.size) == item
+        rows += item
+    }
+
+    fun finish(): List<ChatListItem> = previous?.takeIf { unchanged && it.size == rows.size } ?: rows
 }
 
 /** Explicit filter dismissal restores the head; normal live pin changes retain their existing policy. */

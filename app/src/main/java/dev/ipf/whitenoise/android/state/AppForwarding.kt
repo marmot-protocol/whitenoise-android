@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,6 +76,8 @@ internal class AppForwarding(
      * account. Each boundary instead revalidates that its own bound account
      * is still a signed-in signing account, so removal or sign-out of either
      * owner stops the operation without falling back to another account.
+     * A private key in any message refuses the whole selection before a session exists, and reports it through
+     * [onSecretRefused] so the picker can say why.
      */
     fun start(
         targetGroupIds: List<String>,
@@ -82,6 +85,7 @@ internal class AppForwarding(
         sourceAccountRef: String?,
         destinationAccountRef: String?,
         targetTitles: Map<String, String> = emptyMap(),
+        onSecretRefused: () -> Unit = {},
     ): Boolean {
         val sourceGroupIds =
             messages
@@ -95,6 +99,10 @@ internal class AppForwarding(
         val account = destinationAccountRef?.takeIf(String::isNotBlank)?.takeIf(isOwnerSignedIn)
         val hasMessagesAndTargets = messages.isNotEmpty() && targets.isNotEmpty()
         if (sourceAccount == null || account == null || !hasMessagesAndTargets) return false
+        if (messages.any { it.containsOutgoingSecret() }) {
+            onSecretRefused()
+            return false
+        }
         val diagnostics = ForwardDiagnostics.begin()
         val transport = buildTransport(sourceAccount, account, diagnostics)
         val session =
@@ -125,6 +133,16 @@ internal class AppForwarding(
         }
         return started
     }
+}
+
+/** Checks the text carried by a forward before it can materialize attachments or contact any destination. */
+private fun ForwardMessagePayload.containsOutgoingSecret(): Boolean {
+    val outgoingText =
+        when (this) {
+            is ForwardMessagePayload.Text -> text
+            is ForwardMessagePayload.Media -> caption ?: return false
+        }
+    return OutgoingSecretDetector.detect(outgoingText) != null
 }
 
 /** Builds the app-wide forwarding owner wired to this state's mutation scope and transports. */

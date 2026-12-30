@@ -15,6 +15,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RecipientResolutionTest {
+    /** Only a complete address or bare domain names a server; a partial one or a key never does. */
+    @Test fun onlyCompleteAddressesNameADomain() {
+        assertEquals("example.com", recipientAddressDomain("bob@example.com"))
+        assertEquals("example.com", recipientAddressDomain("example.com"))
+        for (query in listOf("bob", "bob@", "bob@example", "npub1" + "q".repeat(58), "")) {
+            assertNull(query, recipientAddressDomain(query))
+        }
+    }
+
     @Test fun locallyDecodedRecipientIsActionableBeforeProfileMetadataArrives() {
         assertEquals(
             RecipientPreviewState.NoProfile,

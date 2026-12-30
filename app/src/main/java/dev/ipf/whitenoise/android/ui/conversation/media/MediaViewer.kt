@@ -45,7 +45,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,7 +58,6 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
-import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.media.IDENTITY_IMAGE_SOURCE_MAX_BYTES
 import dev.ipf.whitenoise.android.media.IdentityImageCropShape
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
@@ -78,7 +76,6 @@ import dev.ipf.whitenoise.android.ui.common.IdentityImageCropDialog
 import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.common.SwipeDismissibleSnackbar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
-import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.resetViewerTransform
 import dev.ipf.whitenoise.android.ui.common.viewerPagerScrollEnabled
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
@@ -86,11 +83,7 @@ import dev.ipf.whitenoise.android.ui.group.GroupImageFailureScope
 import dev.ipf.whitenoise.android.ui.group.groupImageFailureDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Resolve the decrypted bytes for an attachment, preferring the retained
@@ -403,18 +396,7 @@ internal fun FullScreenMediaViewer(
         chromeVisible = mediaViewerChromeVisibilityAfterPageChange(chromeVisible, currentPageIsVideo)
     }
 
-    val viewerLocale = LocalConfiguration.current.locales[0]
-    val viewerDisplay = currentDateTimeDisplay()
-    val currentRecordedAtLabel =
-        remember(currentPage.recordedAt, viewerLocale, viewerDisplay) {
-            // Like the platform label it replaces, this year's dates omit the year.
-            IdentityFormatter.dateTime(
-                currentPage.recordedAt,
-                viewerLocale,
-                display = viewerDisplay,
-                withoutYear = IdentityFormatter.isCurrentYear(currentPage.recordedAt),
-            )
-        }
+    val currentRecordedAtLabel = rememberViewerDateLabel(currentPage.recordedAt)
 
     val openingMotionAttachment =
         remember {
@@ -541,72 +523,14 @@ internal fun FullScreenMediaViewer(
                 onDismiss = dismissWithMotion,
                 onSave = {
                     actionGate.dispatch(currentPage, currentActionOwner()) { selected ->
-                        val ref = selected.reference
-                        val attachmentIndex = selected.attachmentIndex
-                        val msgId = selected.messageIdHex
-                        val owned = selected.mine
                         val controller = pageController(selected)
-                        scope.launchAttachmentSave(controller.conversationAccountRef) {
-                            val exportContext = currentCoroutineContext()
-                            val beforePublish = {
-                                exportContext.ensureActive()
-                                requireExportPageOwner(selected, controller)
+                        if (exportPageOwnerIsCurrent(selected, controller)) {
+                            saveMediaViewerPage(context, controller, selected) { result ->
+                                // The snackbar belongs to this viewer, so a closed one leaves the message to the app.
+                                val open = exportOwnerIsCurrent()
+                                if (open) scope.launch { snackbarHostState.showSnackbar(result) }
+                                open
                             }
-                            val outcome =
-                                runCatchingCancellable {
-                                    beforePublish()
-                                    val saved =
-                                        if (MediaReferenceSupport.isVideoMedia(ref)) {
-                                            withMaterializedVideoFile(
-                                                context,
-                                                controller,
-                                                msgId,
-                                                attachmentIndex,
-                                                ref,
-                                                owned,
-                                            ) {
-                                                withContext(Dispatchers.IO) {
-                                                    saveVideoToGallery(
-                                                        context,
-                                                        it.file,
-                                                        it.fileName,
-                                                        it.mediaType,
-                                                        it.publishGate(beforePublish),
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            // Explicit Save streams the verified image into MediaStore,
-                                            // without the preview budget or a whole-image array.
-                                            attachmentSource(
-                                                controller,
-                                                msgId,
-                                                attachmentIndex,
-                                                ref,
-                                                owned,
-                                            ).use { source ->
-                                                withContext(Dispatchers.IO) {
-                                                    saveImageToGallery(
-                                                        context,
-                                                        source,
-                                                        ref.fileName,
-                                                        ref.mediaType,
-                                                        beforePublish,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    check(saved) { "MediaStore save returned false" }
-                                }
-                            snackbarHostState.showSnackbar(
-                                mediaSaveSnackbarVisuals(
-                                    context = context,
-                                    outcome = outcome,
-                                    successTitleRes = R.string.media_saved,
-                                    failureTitleRes = R.string.media_save_failed,
-                                    operationCode = "MEDIA_VIEWER_SAVE",
-                                ),
-                            )
                         }
                     }
                 },

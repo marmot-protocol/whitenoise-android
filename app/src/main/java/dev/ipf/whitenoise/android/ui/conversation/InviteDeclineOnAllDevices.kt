@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.linkedDeviceRoster
 import dev.ipf.whitenoise.android.state.ownsRenderedDecline
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.whileDeclining
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 
 internal const val INVITE_DECLINE_ALL_DEVICES_TAG = "invite.decline.allDevices.dialog"
@@ -36,14 +37,14 @@ internal fun Result<List<LinkedDeviceFfi>>.declineNeedsConsent() = map { linkedD
 /**
  * Hands [content] the Decline action for the invitation in view. With no other linked device it declines at once.
  * With one, it first asks, since the decline leaves the chat on all of them. The roster is read when Decline is
- * tapped, so a device linked or removed while the invitation was open is counted. [onDeclined] runs after a
- * decline that went through.
+ * tapped, so a device linked or removed while the invitation was open is counted. [onAnswered] closes the page as
+ * soon as nothing is left to ask, while MDK still works on the decline.
  */
 @Composable
 internal fun InviteDeclineGate(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
-    onDeclined: () -> Unit,
+    onAnswered: () -> Unit,
     content: @Composable (onDecline: () -> Unit) -> Unit,
 ) {
     val account = controller.conversationAccountRef
@@ -52,16 +53,15 @@ internal fun InviteDeclineGate(
     content {
         if (account != null) {
             appState.launchMutation {
-                val result = runCatchingCancellable { appState.marmotIo { linkedDevices(account) } }
-                if (!controller.ownsRenderedDecline(invitation)) return@launchMutation
+                val result =
+                    controller.whileDeclining(invitation) {
+                        runCatchingCancellable { appState.marmotIo { linkedDevices(account) } }
+                    }
+                if (result == null || !controller.ownsRenderedDecline(invitation)) return@launchMutation
                 result
                     .declineNeedsConsent()
                     .onSuccess { needsConsent ->
-                        if (needsConsent) {
-                            asking = true
-                        } else if (controller.declineInvite(invitation)) {
-                            onDeclined()
-                        }
+                        if (needsConsent) asking = true else controller.declineInvite(invitation, onAnswered)
                     }.onFailure {
                         appState.presentFailure(R.string.linked_devices_load_failed, "INVITE_DEVICE_ROSTER", it)
                     }
@@ -72,7 +72,7 @@ internal fun InviteDeclineGate(
         InviteDeclineAllDevicesDialog(
             onConfirm = {
                 asking = false
-                appState.launchMutation { if (controller.declineInvite(invitation)) onDeclined() }
+                appState.launchMutation { controller.declineInvite(invitation, onAnswered) }
             },
             onDismiss = { asking = false },
         )

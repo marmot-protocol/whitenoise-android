@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,25 +92,22 @@ internal fun DraftVideoPreview(
             context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
         }
     var buffering by remember(player) { mutableStateOf(false) }
-    var playing by remember(player) { mutableStateOf(false) }
     DisposableEffect(player, active) {
         val listener =
             object : Player.Listener {
+                /** Shows the spinner while loading, and the controls whenever the active video is not playing. */
                 override fun onEvents(
                     source: Player,
                     events: Player.Events,
                 ) {
                     buffering = source.playbackState == Player.STATE_BUFFERING
-                    playing = source.isPlaying
                     if (active && !source.isPlaying) onShowControls()
                 }
             }
         player?.addListener(listener)
         buffering = player?.playbackState == Player.STATE_BUFFERING
-        playing = player?.isPlaying == true
         onDispose { player?.removeListener(listener) }
     }
-    KeepScreenOnWhilePlaying(playing)
     BoxWithConstraints(modifier) {
         val compact = maxHeight < DRAFT_VIDEO_COMPACT_HEIGHT
         DraftVideoSurface(
@@ -141,17 +137,6 @@ internal fun DraftVideoPreview(
                         .padding(bottom = bottomControlsInset),
             )
         }
-    }
-}
-
-/** Holds the window awake for the duration of playback and restores the previous flag afterwards. */
-@Composable
-private fun KeepScreenOnWhilePlaying(playing: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(view, playing) {
-        val previous = view.keepScreenOn
-        if (playing) view.keepScreenOn = true
-        onDispose { if (playing) view.keepScreenOn = previous }
     }
 }
 
@@ -222,7 +207,7 @@ private fun DraftVideoSurface(
     androidx.compose.ui.viewinterop.AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            androidx.media3.ui.PlayerView(ctx).apply {
+            ScreenAwakePlayerView(ctx).apply {
                 useController = false
                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)

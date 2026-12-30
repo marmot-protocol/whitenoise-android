@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -47,7 +48,13 @@ internal fun BatchDeleteFailureNotice(
                 .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Related)
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .testTag(BATCH_DELETE_FAILURE_NOTICE_TAG),
-        title = stringResource(R.string.batch_delete_failure_progress, state.succeeded, state.attempted),
+        title =
+            pluralStringResource(
+                R.plurals.batch_delete_failure_progress,
+                state.attempted,
+                state.succeeded,
+                state.attempted,
+            ),
         text = batchDeleteFailureScopeText(state),
         icon = R.drawable.ic_error,
         isError = true,

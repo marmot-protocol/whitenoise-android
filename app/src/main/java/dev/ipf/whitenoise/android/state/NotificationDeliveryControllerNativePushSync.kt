@@ -39,9 +39,15 @@ internal suspend fun NotificationDeliveryController.syncNativePushRegistration(
         false
     }
 
-/** Retains required sign-out cleanup while permission loss pauses registration and fallback mutation. */
+/**
+ * Retains required sign-out cleanup while hidden notifications pause registration and fallback mutation: a lost
+ * permission, or below Android 13 the app's switch off. A running Keep connected stops, since it may not run without
+ * notifications, but the choice stays so it returns with them (#6381). Only delivery reconciliation and a switch read
+ * while the app is open reach this, and a background service start does neither, so a push wake cannot stop itself.
+ */
 internal suspend fun NotificationDeliveryController.pauseNotificationDeliveryReconciliation(): Boolean {
     nativePushFallback.invalidateAll()
+    if (backgroundConnectionEnabled) nativePushFallbackPlatform.stopBackgroundConnection()
     return nativePushSyncMutex.withLock {
         settlingFcmAutoInitOnCancel {
             drainPendingPushClears()
@@ -106,16 +112,13 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationIfE
     val config = pushServerConfigProvider()
     val capability = nativePushCapability(config)
     if (!capability.isAvailable) {
+        var reconciled = false
         try {
-            return reconcileUnavailableNativePushFallback(capability, accountRefs)
+            reconciled = reconcileUnavailableNativePushFallback(capability, accountRefs)
+            return reconciled
         } finally {
-            // Once the fallback has moved every account off native push, Firebase must stop refreshing a
-            // token. A cancelled fallback may already have committed a native disable, so this always runs.
-            // Unreadable demand records a pending sync retry since the fallback may have cleared the marker.
-            withContext(NonCancellable) {
-                val demand = disableFcmAutoInitWithoutNativeDemand(accountRefs)
-                if (demand == NativePushDemand.Unknown || demand == null) recordPendingRegistrationSync()
-            }
+            // A cancelled fallback may already have committed a native disable, so this always runs.
+            withContext(NonCancellable) { settleUnavailableNativePushSync(accountRefs, reconciled) }
         }
     }
     config ?: return false
@@ -126,6 +129,7 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationIfE
 
 /**
  * The caller holds the sync mutex through every account and the atomic pending-marker acknowledgement.
+ * Every account is tried even when an earlier one fails, and the marker is kept until all are done (#6353).
  * No token is read unless at least one account still needs native delivery (#4081).
  */
 @Suppress("ReturnCount")
@@ -163,8 +167,9 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationFor
             ) &&
             operationIsCurrent()
     }
-    return tokenIsCurrent() &&
-        accountRefs.all { account -> syncPushForAccount(account, config, token, tokenIsCurrent) } &&
+    if (!tokenIsCurrent()) return false
+    val unregistered = accountRefs.filterNot { account -> syncPushForAccount(account, config, token, tokenIsCurrent) }
+    return unregistered.isEmpty() &&
         tokenIsCurrent() &&
         acknowledgeRegistrationSyncUnlessUnsettled(token, autoInitDeferred, operationIsCurrent) &&
         retryStored

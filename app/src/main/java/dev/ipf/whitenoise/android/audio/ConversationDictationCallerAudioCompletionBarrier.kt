@@ -46,6 +46,9 @@ internal class ConversationDictationCallerAudioCompletionBarrier(
         }
     }
 
+    /** Drops a delivery that is still waiting, because its owner has taken the outcome another way. */
+    fun retire() = delivered.set(true)
+
     /** Suppresses platform error/result duplicates for the same recognizer generation. */
     private fun deliverOnce(delivery: () -> Unit) {
         if (delivered.compareAndSet(false, true)) delivery()

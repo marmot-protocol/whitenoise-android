@@ -151,7 +151,14 @@ private fun WhiteNoiseDropdownMenuRow(
                 null
             },
         enabled = item.enabled,
-        colors = MenuDefaults.itemColors(textColor = contentColor, leadingIconColor = contentColor),
+        // Material's default disabled colours do not show on a dark menu, so an unavailable row names its own.
+        colors =
+            MenuDefaults.itemColors(
+                textColor = contentColor,
+                leadingIconColor = contentColor,
+                disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
     )
 }
 

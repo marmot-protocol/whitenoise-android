@@ -148,7 +148,8 @@ internal abstract class NotificationContentRetractionTestBase {
         id: String,
         timelineAt: ULong,
         deleted: Boolean = false,
-    ) = requireNotNull(projectedTimelineMessage(timelineAppMessage(id, timelineAt)).projected).copy(deleted = deleted)
+    ) = requireNotNull(projectedTimelineMessage(timelineAppMessage(id, timelineAt)).projected)
+        .copy(deleted = deleted, retentionSeconds = 0uL)
 
     /** The fixture conversation's chat-list row with its read marker at [marker]. */
     protected fun readRow(

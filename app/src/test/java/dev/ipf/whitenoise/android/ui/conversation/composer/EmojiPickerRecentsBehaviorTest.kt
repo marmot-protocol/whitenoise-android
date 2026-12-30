@@ -7,10 +7,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -25,6 +30,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
@@ -231,6 +237,39 @@ class EmojiPickerRecentsBehaviorTest {
 
         openComposerSearch()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertIsFocused()
+        composeRule.onNodeWithText("happy").assertDoesNotExist()
+    }
+
+    /** The Search key leaves the composer's search open, because hiding the keyboard there would end it (#6199). */
+    @Test
+    fun composerSearchKeyKeepsQueryAndMatches() {
+        val keyboard = PaneKeyboard()
+        var searchActive by mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                val focusManager = LocalFocusManager.current
+                rememberEmojiSearchImeDismiss(searchActive, keyboard.height) { focusManager.clearFocus() }
+                WhiteNoiseTheme {
+                    TestPane(onSearchActiveChange = { searchActive = it })
+                }
+            }
+        }
+        waitForBrowseGrid()
+        openComposerSearch()
+        assertTrue("opening the search raises the keyboard", keyboard.height > 0.dp)
+        composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).performTextInput("happy")
+        composeRule.waitUntil(5_000) { isDisplayed("😀") }
+
+        composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).performImeAction()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("happy").assertIsDisplayed()
+        composeRule.onNodeWithText("😀").assertIsDisplayed()
+        composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertIsFocused()
+
+        // Hiding the keyboard any other way still closes the search.
+        composeRule.runOnIdle { keyboard.hide() }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("happy").assertDoesNotExist()
     }
 
@@ -473,5 +512,21 @@ class EmojiPickerRecentsBehaviorTest {
     private fun isDisplayed(text: String): Boolean {
         val node = composeRule.onNodeWithText(text)
         return runCatching { node.assertIsDisplayed() }.isSuccess
+    }
+}
+
+/** A keyboard whose height follows show and hide requests, as the composer's keyboard inset does. */
+private class PaneKeyboard : SoftwareKeyboardController {
+    var height by mutableStateOf(0.dp)
+        private set
+
+    /** Raises the keyboard. */
+    override fun show() {
+        height = 300.dp
+    }
+
+    /** Lowers the keyboard. */
+    override fun hide() {
+        height = 0.dp
     }
 }

@@ -4,10 +4,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -46,8 +49,8 @@ class OnboardingSavedAccountRecoveryScreenshotTest : ShotsComposeTest() {
                 }
             }
         }
-        composeRule.onNodeWithText("Reset setup for Marmot User").performClick()
-        composeRule.onNodeWithText("Reset setup").assertExists()
+        composeRule.onNodeWithTag(ONBOARDING_SAVED_ACCOUNT_TAG).performClick()
+        composeRule.onNode(hasText("Reset setup") and hasAnyAncestor(isDialog())).assertExists()
         composeRule.onNode(isRoot() and hasAnyDescendant(hasText("Can’t open this profile"))).captureRoboImage(
             "src/test/snapshots/onboarding_saved_account_recovery_confirmation_light.png",
         )

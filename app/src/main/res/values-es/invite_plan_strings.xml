@@ -33,6 +33,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s — invitación demasiado grande para sus relés</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — cambio de grupo demasiado grande para los relés</string>
     <string name="group_invite_plan_failed_upload">%1$s — no se pudieron subir los datos de la invitación</string>
+    <string name="error_invite_upload_failed">No se pudieron subir los datos de la invitación, así que no se envió ninguna invitación. Inténtalo de nuevo más tarde.</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — sin relé utilizable</string>
     <string name="group_invite_plan_failed_not_admin">%1$s — se requiere permiso de administrador</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — el grupo ya no está disponible</string>

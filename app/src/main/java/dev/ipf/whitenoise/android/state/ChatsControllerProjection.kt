@@ -54,6 +54,7 @@ internal fun ChatsController.foldGroup(
         if (fromSubscription) upgrades.changed(folded, previous)
     }
     if (fromSubscription) {
+        chatRowsByGroup.yieldToRecords(listOf(chatRowKey(record.groupIdHex)))
         if (!folded.pendingConfirmation) {
             appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
                 accountRef,
@@ -79,6 +80,8 @@ internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppG
             appState.releaseEvictedCapture(accountRef, previous[groupId], retained)
             withRetainedName(retained)
         }
+    presentationLifetime.outdatePublication()
+    chatRowsByGroup.yieldToRecords(groups.keys.mapTo(HashSet(), ::chatRowKey))
     recomputeScope.launch { restoreChatUpgrades(previous) }
     groupRecordsById.values.forEach { record ->
         if (record.reinitialized || previous.isNotEmpty()) upgrades.changed(record, previous[record.groupIdHex])
@@ -114,6 +117,12 @@ internal fun ChatsController.withRetainedName(record: AppGroupRecordFfi): AppGro
 /** Folds one record exactly as the account-wide chats subscription does, for chats outside the window. */
 @VisibleForTesting
 internal fun ChatsController.foldGroupRecordForTest(record: AppGroupRecordFfi) = foldGroup(record)
+
+/** Applies a successful archive write even when a picker still holds a pre-write account-wide snapshot. */
+internal fun ChatsController.applyLocalArchiveUpdate(record: AppGroupRecordFfi) {
+    archiveActions.committedArchives.record(record)
+    applyLocalGroupUpdate(record)
+}
 
 /** Applies a local group mutation and invalidates any older roster fetch. */
 internal fun ChatsController.applyLocalGroupProjection(
@@ -248,16 +257,72 @@ internal fun ChatsController.projectionAccountIdHex(): String? = boundAccountIdH
 /** Trace slice for one full retained-window projection, the main-thread cost hidden updates must not pay. */
 internal const val CHAT_LIST_PROJECTION_TRACE = "WhiteNoise.chatList.projection"
 
-/** Projects the existing backing rows without retaining another presentation snapshot. */
+/** Projects the existing backing rows, except invitations being declined, without retaining another snapshot. */
 internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? = projectionAccountIdHex()): List<ChatListItem> {
     Trace.beginSection(CHAT_LIST_PROJECTION_TRACE)
     try {
         val projector = rowProjector(activeAccountIdHex)
-        return chatRows.map(projector::retained)
+        val declines = appState.attachedChatList.inviteDeclines
+        return chatRows
+            .filterNot { declines.hides(activeAccountIdHex, it.groupIdHex, groupRecordsById[it.groupIdHex]) }
+            .map(projector::retained)
     } finally {
         Trace.endSection()
     }
 }
+
+/**
+ * What [currentProjectedItems] reads that an update replaces whole; a kept instance is unchanged. A chat without its
+ * own roster takes its title and picture from the account's cached one, which an open conversation can replace.
+ */
+internal fun ChatsController.projectionInputs(): List<Any?> =
+    listOf(
+        groupRecordsById,
+        memberCacheByGroup,
+        presentationMembersByGroup,
+        removedGroupIds,
+        selectedPresentationsByGroup,
+        selectedAvatarAssetsByGroup,
+        selectedPreviewsByGroup,
+        selectedActionsByGroup,
+    ) + chatRows.mapNotNull { row -> row.groupIdHex.takeUnless(::hasOwnRoster)?.let(::cachedRoster) }
+
+/** Whether this controller holds a roster for [groupIdHex] itself, so the account's cached one is not read. */
+private fun ChatsController.hasOwnRoster(groupIdHex: String): Boolean =
+    memberCacheByGroup.containsKey(groupIdHex) || presentationMembersByGroup.containsKey(groupIdHex)
+
+/** The account's cached roster for the chat [id], or null when none is stored. */
+private fun ChatsController.cachedRoster(id: String) = appState.cachedGroupMemberSnapshot(accountRef, id)
+
+/** The chats in [projected] that a message can be forwarded into, recent first. */
+internal fun ChatsController.eligibleForwardTargets(
+    projected: List<ChatListItem>,
+    blocks: BlockListMirror,
+): List<ChatListItem> {
+    val accountId = projectionAccountIdHex()
+    return sortChatListItems(
+        projected.filter { item ->
+            isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item, blocks))
+        },
+    )
+}
+
+/**
+ * [ChatsController.forwardTargets] for Direct Share and launcher pins, which refresh shortly after every list change.
+ * The list has just projected the same rows on the main thread, so they are reused unless an update is still waiting
+ * to be published. That update's own publication refreshes the launcher again.
+ */
+internal fun ChatsController.launcherTargets(): List<ChatListItem> =
+    if (presentationLifetime.isPublicationCurrent) {
+        // The picture a row holds for its first frame is only for the list; the launcher reads the stored one.
+        val published = (items + archivedItems).map { it.withoutListPicture() }
+        eligibleForwardTargets(published, appState.runtimeMirrors.blocks)
+    } else {
+        forwardTargets()
+    }
+
+/** This row without its first-frame picture; the same instance when it has none. */
+private fun ChatListItem.withoutListPicture() = if (firstFrameAvatar == null) this else copy(firstFrameAvatar = null)
 
 /** Creates a synchronous projector over the current controller-owned inputs for the selected account. */
 internal fun ChatsController.rowProjector(activeAccountIdHex: String?): ChatListRowProjector {
@@ -362,9 +427,9 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
 /**
  * Warms the pictures a row's next notification may show, in this controller's own account's workers: a
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
- * Pending/unresolved invites, blocked DM peers, unavailable block state, and blocked latest senders are skipped
- * both immediately and on deferred profile-URL arrival. A direct chat whose peer's picture MDK already stores
- * downloads nothing for that peer, since its next notification reads the stored copy (#6081).
+ * Pending/unresolved invites, left chats, blocked DM peers, unavailable block state, and blocked latest senders are
+ * skipped both immediately and on deferred profile-URL arrival. A direct chat whose peer's picture MDK already stores
+ * downloads nothing for that peer; [warmStoredNotificationPictures] decodes the stored copy instead (#6081).
  */
 internal fun ChatsController.preWarmNotificationAvatars(
     item: ChatListItem,
@@ -373,16 +438,12 @@ internal fun ChatsController.preWarmNotificationAvatars(
     if (!lockChecked && !appState.notificationRemoteAvatarFetchAllowed()) return
     val blocks = appState.runtimeMirrors.blocks
     val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
-    if (eligibility.pendingInvite) return
+    if (eligibility.picturesWithheld) return
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)
-    val groupIdHex = item.group.groupIdHex
-    val allowConversationPreWarm: () -> Boolean = {
-        val current = currentChatListItemForPreWarm(groupIdHex) ?: item
-        appState.appLock.notificationActionsAllowed &&
-            appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
-    }
+    val pictures = ChatPictures(appState, accountRef, item.group.groupIdHex)
+    val allowConversationPreWarm: () -> Boolean = { pictures.allows(null) && mayPreWarm(item) }
     if (eligibility.allowConversationRemoteFetch && item.selectedAvatarAsset == null) {
         val conversationAvatar =
             ProfileSanitizer.protocolImageUrl(item.group.avatarUrl)
@@ -397,13 +458,14 @@ internal fun ChatsController.preWarmNotificationAvatars(
             item.avatarAccount,
             groupUrl,
             allowConversationPreWarm,
-            appState::notificationRemoteAvatarFetchAllowed,
+            allowRemoteFetch = appState::notificationRemoteAvatarFetchAllowed,
         )
         item.avatarAccount
             ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
             ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
-    if (!eligibility.peerBlocked) {
+    // A group’s last sender may have posted days ago. Warm their picture only for an incoming notification.
+    if (item.isDm() && !eligibility.peerBlocked) {
         item.latest
             ?.sender
             ?.trim()
@@ -411,6 +473,13 @@ internal fun ChatsController.preWarmNotificationAvatars(
             ?.takeUnless { it.equals(item.storedPicturePeer(), ignoreCase = true) }
             ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
+}
+
+/** Whether neither the app lock nor [item]'s row as it is now holds a picture back that waited to be warmed. */
+private fun ChatsController.mayPreWarm(item: ChatListItem): Boolean {
+    val current = currentChatListItemForPreWarm(item.group.groupIdHex) ?: item
+    return appState.appLock.notificationActionsAllowed &&
+        appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
 }
 
 internal fun ChatsController.firstFrameAvatarSeed(item: ChatListItem): ChatListAvatarSeed? {
@@ -435,7 +504,7 @@ internal fun ChatsController.partitionProjectedChatListItems(
     val archived = ArrayList<ChatListItem>()
     for (item in all) {
         if (item.group.archived) {
-            archived.add(if (item.firstFrameAvatar == null) item else item.copy(firstFrameAvatar = null))
+            archived.add(item.withoutListPicture())
         } else {
             val nextAvatar = if (visible.size < warmRowsLimit) firstFrameAvatarSeed(item) else null
             visible.add(if (item.firstFrameAvatar == nextAvatar) item else item.copy(firstFrameAvatar = nextAvatar))

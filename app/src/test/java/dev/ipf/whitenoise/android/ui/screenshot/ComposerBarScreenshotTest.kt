@@ -182,7 +182,7 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
             attachmentsEnabled = true,
         )
 
-    /** Captures that dictation remains unavailable while editing an existing message. */
+    /** Editing an existing message keeps dictation available beside the edit controls. */
     @Test fun composerDictationEditConstraintCompactRtl() =
         captureRendered(
             "composer_dictation_edit_compact_rtl.png",

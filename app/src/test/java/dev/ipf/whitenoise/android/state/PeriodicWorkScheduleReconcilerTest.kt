@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkerExceptionInfo
 import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -22,14 +23,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 
-/** Pins [reconcilePeriodicWork] enqueue, keep and cancel behavior against a test WorkManager. */
+/** Pins how the app retires the history backup job that earlier versions scheduled (#6247). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = MediaDecodeTestApplication::class)
 class PeriodicWorkScheduleReconcilerTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val workManager: WorkManager get() = WorkManager.getInstance(context)
+    private val loadFailures = mutableListOf<WorkerExceptionInfo>()
 
-    /** Worker body that is never executed; only the schedule is inspected. */
+    /** Stands in for the removed worker when a request is built; its body never runs. */
     class NoopWorker(
         appContext: Context,
         params: WorkerParameters,
@@ -43,63 +45,63 @@ class PeriodicWorkScheduleReconcilerTest {
     fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
-            Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
+            Configuration
+                .Builder()
+                .setExecutor(SynchronousExecutor())
+                .setWorkerInitializationExceptionHandler { loadFailures += it }
+                .build(),
         )
     }
 
-    /** Builds a periodic request whose initial delay keeps it from running during the test. */
-    private fun request(): PeriodicWorkRequest =
-        PeriodicWorkRequestBuilder<NoopWorker>(1, TimeUnit.DAYS)
-            .setInitialDelay(1, TimeUnit.DAYS)
-            .build()
-
-    /** Lists the unfinished work registered under [NAME]. */
-    private fun activeWork(): List<WorkInfo> {
-        val infos = workManager.getWorkInfosForUniqueWork(NAME).get()
-        return infos.filterNot { it.state.isFinished }
+    /** Stores the job an earlier version left behind, naming a worker class this version no longer has. */
+    private fun seedRetiredWork(): PeriodicWorkRequest {
+        val request =
+            PeriodicWorkRequestBuilder<NoopWorker>(1, TimeUnit.DAYS).setInitialDelay(1, TimeUnit.DAYS).build()
+        request.workSpec.workerClassName = REMOVED_WORKER
+        workManager
+            .enqueueUniquePeriodicWork("history_backup", ExistingPeriodicWorkPolicy.KEEP, request)
+            .result
+            .get()
+        assertEquals(WorkInfo.State.ENQUEUED, stateOf(request))
+        return request
     }
 
-    /** Runs the reconciler and waits for the returned operation. */
-    private fun reconcile(
-        eligible: Boolean,
-        policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP,
-        build: () -> PeriodicWorkRequest = ::request,
-    ) = reconcilePeriodicWork(context, NAME, eligible, policy, build).result.get()
+    /** Reads the stored state of [request]. */
+    private fun stateOf(request: PeriodicWorkRequest) = workManager.getWorkInfoById(request.id).get()?.state
 
-    /** Eligibility enqueues the built request under the unique name. */
+    /** The job left by an earlier version is cancelled under its original unique name. */
     @Test
-    fun eligibleEnqueuesBuiltRequest() {
-        val built = request()
+    fun retiredHistoryBackupWorkIsCancelled() {
+        val request = seedRetiredWork()
 
-        reconcile(eligible = true) { built }
+        cancelRetiredPeriodicWork(context).result.get()
 
-        assertEquals(built.id, activeWork().single().id)
+        assertEquals(WorkInfo.State.CANCELLED, stateOf(request))
     }
 
-    /** With KEEP, a repeat reconcile retains the existing work instead of replacing it. */
+    /** An install that never scheduled the job completes the same step without storing anything. */
     @Test
-    fun eligibleWithKeepRetainsExistingWork() {
-        val first = request()
-        reconcile(eligible = true) { first }
+    fun cancellingWithoutRetiredWorkIsANoOp() {
+        cancelRetiredPeriodicWork(context).result.get()
 
-        reconcile(eligible = true) { request() }
-
-        assertEquals(first.id, activeWork().single().id)
+        assertEquals(0, workManager.getWorkInfosForUniqueWork("history_backup").get().size)
     }
 
-    /** Ineligibility cancels the unique work and never builds a request. */
+    /** A job that comes due first cannot load its worker, stays queued without crashing and is then cancelled. */
     @Test
-    fun ineligibleCancelsWorkWithoutBuildingRequest() {
-        val first = request()
-        reconcile(eligible = true) { first }
+    fun retiredWorkDueBeforeTheCancelDoesNotCrash() {
+        val request = seedRetiredWork()
 
-        reconcile(eligible = false) { throw AssertionError("no request may be built while ineligible") }
+        checkNotNull(WorkManagerTestInitHelper.getTestDriver(context)).setInitialDelayMet(request.id)
 
-        assertTrue(activeWork().isEmpty())
-        assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(first.id).get()?.state)
+        assertEquals(REMOVED_WORKER, loadFailures.single().workerClassName)
+        assertTrue(loadFailures.single().throwable is ClassNotFoundException)
+        assertEquals(WorkInfo.State.ENQUEUED, stateOf(request))
+        cancelRetiredPeriodicWork(context).result.get()
+        assertEquals(WorkInfo.State.CANCELLED, stateOf(request))
     }
 
     private companion object {
-        const val NAME = "periodic_work_reconciler_test"
+        const val REMOVED_WORKER = "dev.ipf.whitenoise.android.state.HistoryBackupWorker"
     }
 }

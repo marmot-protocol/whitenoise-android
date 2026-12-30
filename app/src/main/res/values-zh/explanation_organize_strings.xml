@@ -70,7 +70,7 @@
     <string name="explanation_organize_hub_dictation">打开听写设置。听写会把你的语音转换为消息输入框中的文字，你可以在这里选择由哪个语音服务提供商来完成。</string>
     <string name="explanation_organize_hub_translation">打开翻译设置。你可以选择如何把消息翻译成你阅读的语言。</string>
     <string name="explanation_organize_hub_help">打开帮助页面，其中有使用应用的指南和关于应用的信息。</string>
-    <string name="explanation_organize_hub_support">打开一个入口，可从你当前的账号开始与支持团队聊天。开始新的支持聊天需要一个接收中继（向你传递消息的服务器）。</string>
+    <string name="explanation_organize_hub_support">打开一个入口，可从你当前的账号开始与支持团队聊天。开始新的支持聊天需要一个收件箱中继（向你传递消息的服务器）。</string>
     <string name="explanation_organize_hub_donate">打开捐赠页面。捐赠是自愿的，有助于资助应用的开发。</string>
     <string name="explanation_organize_hub_developer">打开面向开发者和测试的工具，例如密钥包和诊断界面。日常使用不需要这些。</string>
     <string name="explanation_organize_emoji_find">在你的中继（传递消息的服务器）上搜索与你输入内容匹配的表情包。如果你粘贴了表情包链接，它会直接打开该表情包。在你选择安装之前，不会安装任何内容。</string>
@@ -92,9 +92,9 @@
     <string name="explanation_organize_help_developer">打开开发者工具。它们用于测试和故障排查，因为开发者模式已开启，所以显示在这里。</string>
     <string name="explanation_organize_help_licenses">打开 White Noise 所包含的开源软件列表，以及每个项目的许可证声明。它显示在应用内部。</string>
     <string name="explanation_organize_help_privacy">在你的浏览器中打开 White Noise 隐私政策。它说明应用如何处理你的数据。</string>
-    <string name="explanation_organize_support_relays">打开你的中继设置。中继是传递消息的服务器，支持聊天至少需要一个接收中继，回复才能送达你。在这里检查它们，然后返回开始聊天。</string>
-    <string name="explanation_organize_support_retry">在无法读取你的中继设置后，再次检查它。如果找到接收中继，你就可以开始支持聊天。</string>
-    <string name="explanation_organize_support_start">从你当前的账号开始与支持团队聊天，或打开你已有的那个聊天。如果你还没有支持聊天，它会先显示支持团队的个人资料供你查看。在设置好接收中继之前，此功能不可用。</string>
+    <string name="explanation_organize_support_relays">打开你的中继设置。中继是传递消息的服务器，支持聊天至少需要一个收件箱中继，回复才能送达你。在这里检查它们，然后返回开始聊天。</string>
+    <string name="explanation_organize_support_retry">在无法读取你的中继设置后，再次检查它。如果找到收件箱中继，你就可以开始支持聊天。</string>
+    <string name="explanation_organize_support_start">从你当前的账号开始与支持团队聊天，或打开你已有的那个聊天。如果你还没有支持聊天，它会先显示支持团队的个人资料供你查看。在设置好收件箱中继之前，此功能不可用。</string>
     <string name="explanation_organize_license_notice">打开这款软件的许可证声明。你可以选择并复制文字。返回即可回到列表。</string>
     <string name="explanation_organize_donate_open">在你的浏览器中打开捐赠页面。捐赠是自愿的，应用中的任何功能都不依赖它。应用不会向该页面发送你的任何数据。</string>
     <string name="explanation_organize_share_menu">打开一个菜单，其中有几种把你的个人资料发给他人的方式：链接、个人资料名片图片，或将名片保存到你的相册。在你选择之前，不会分享任何内容。</string>
@@ -104,6 +104,9 @@
     <string name="explanation_organize_share_scan">打开相机，扫描他人的个人资料二维码，以便你与对方建立联系。只有在扫描器打开期间才会使用相机权限。</string>
     <string name="explanation_organize_copy_public_key">将你的公钥复制到剪贴板。你的公钥是他人用来找到你并与你建立联系的地址，因此可以安全地分享。它绝不包含你的私钥。</string>
     <string name="explanation_organize_ai_setup_prompt">复制给你的 AI 代理的设置提示。它只包含你的公钥，并要求代理先说明计划，在做任何更改之前等待你的批准。复制不会改变应用中的任何内容。</string>
+    <string name="explanation_first_start_ai_setup_prompt">使用第一个页面上的名字创建你的账户，其他人可以看到这个名字，然后复制设置提示。</string>
+    <string name="explanation_organize_ai_setup_share">将设置提示分享到另一个应用，供你的 AI 代理使用。它只包含你的公钥，并要求代理先说明计划，在做任何更改之前等待你的批准。分享不会改变应用中的任何内容。</string>
+    <string name="explanation_first_start_ai_setup_share">使用第一个页面上的名字创建你的账户，其他人可以看到这个名字，然后让你将设置提示分享到另一个应用。</string>
     <string name="explanation_organize_ai_copy_public_key">复制你的公钥，以便你手动交给智能体或工具。它是公开信息，绝不包含你的私钥。如果没有可用的公钥，此功能不可用。</string>
     <string name="explanation_organize_ai_setup_guide">在你的浏览器中打开设置指南。如果没有浏览器能打开它，界面会告诉你。</string>
     <string name="explanation_organize_dev_mode">开启额外的开发者信息，例如诊断和 MLS 内部信息（用于群组的加密协议）。它只改变此应用在此设备上显示的内容。关闭后会再次隐藏它们。</string>

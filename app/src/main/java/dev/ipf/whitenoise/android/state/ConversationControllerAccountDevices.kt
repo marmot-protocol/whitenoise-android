@@ -8,17 +8,18 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
-/** The aggregate eligibility used by the in-chat prompt. */
-internal suspend fun ConversationController.readAccountDevicesActivation(): AccountDevicesActivationFfi? {
-    val readiness = readAccountDevicesReadiness()
-    return readiness?.activation
-}
-
-/** Whether this conversation can read and display readiness for the active account and runtime. */
-internal fun ConversationController.ownsAccountDevicesRead(): Boolean =
+/** Whether this conversation belongs to the account that can see its linked-device status. */
+internal fun ConversationController.ownsAccountDevicesStatus(): Boolean =
     conversationAccountRef != null &&
         appState.activeAccountRef == conversationAccountRef &&
-        appState.runtimeGeneration == conversationRuntimeGeneration
+        appState.runtimeGeneration == conversationRuntimeGeneration &&
+        acceptsConversationActionOwner(conversationAccountRef, group.groupIdHex)
+
+/** Whether this conversation's current owner also has a runtime that can read readiness. */
+internal fun ConversationController.ownsAccountDevicesRead(): Boolean {
+    if (!ownsAccountDevicesStatus()) return false
+    return appState.marmotOrNull() != null
+}
 
 /** Reads MDK's group and account readiness for this conversation's still-active runtime. */
 internal suspend fun ConversationController.readAccountDevicesReadiness(): AccountDevicesReadinessFfi? {
@@ -40,12 +41,6 @@ internal fun MarmotEventFfi.isAccountDevicesEpochChange(
         accountLabel == account &&
         groupIdHex.equals(groupId, ignoreCase = true) &&
         event is GroupEventKindFfi.EpochChanged
-
-/** What MDK's advisory answer depends on here: it is read again whenever any part of this changes. */
-internal fun ConversationController.accountDevicesRevision(): Any {
-    val mutation = Triple(mutationInFlight, mutationPresentation.settledActions, lastMutationError)
-    return Triple(accountDevicesGroupRevision, managementState, mutation)
-}
 
 /**
  * Turns on linked-device membership for this group in one admin commit that no member can undo. MDK checks

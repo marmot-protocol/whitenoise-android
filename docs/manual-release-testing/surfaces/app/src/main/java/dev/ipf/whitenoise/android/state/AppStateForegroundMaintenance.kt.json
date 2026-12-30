@@ -10,6 +10,14 @@
         "test_ids": [
           "NAV-004"
         ]
+      },
+      {
+        "surface": "Stored contact pictures made ready when App Lock opens",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateForegroundMaintenance.kt",
+        "anchor": "internal fun WhiteNoiseAppState.resumeForegroundWorkAfterAppLock()",
+        "test_ids": [
+          "NTF-042"
+        ]
       }
     ]
   },

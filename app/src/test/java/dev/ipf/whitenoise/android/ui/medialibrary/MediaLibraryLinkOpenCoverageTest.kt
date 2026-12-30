@@ -59,6 +59,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -141,6 +142,7 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://xn--bcher-kva.example/path", launchedUrl())
     }
 
+    /** A retained link opens the same warning as in chat, with its whole destination and no message to go to. */
     @Test fun retainedLinkShowsNativeWarningAndTheWholeDestination() {
         val host = MarkdownLinkDisplayHostFfi("xn--bcher-kva.example", "bücher.example")
         val destination = "https://${host.ascii}/" + "long-path/".repeat(60) + "last-segment"
@@ -162,7 +164,7 @@ class MediaLibraryLinkOpenCoverageTest {
         val tiles =
             emptySharedMediaTiles().copy(
                 urls = listOf(entry),
-                urlSections = listOf(MediaMonthSection(0, listOf(IndexedValue(0, entry)))),
+                urlSections = listOf(MediaMonthSection(0, listOf(IndexedValue(0, entry)), ZoneId.systemDefault())),
             )
         composeRule.setUiOtherContent {
             UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})

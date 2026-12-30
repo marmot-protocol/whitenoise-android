@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-022"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationComposerPresentation.kt",
+        "surface": "Settled composer that arms the composer-notice announcement",
+        "anchor": "fun composerSettled(",
+        "test_ids": [
+          "AXY-025"
+        ]
       }
     ]
   },

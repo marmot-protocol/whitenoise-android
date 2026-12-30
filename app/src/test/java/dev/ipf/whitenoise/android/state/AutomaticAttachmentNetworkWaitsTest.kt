@@ -31,7 +31,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** Waiting automatic work queued on a narrowed network widens in place when a receipt or the policy allows more. */
 @RunWith(RobolectricTestRunner::class)
@@ -211,25 +212,32 @@ class AutomaticAttachmentNetworkWaitsTest {
     /** Runs each settle on a background thread and counts how many have finished. */
     private class CountingExecutor : Executor {
         private val pool = Executors.newSingleThreadExecutor()
-        private val completed = AtomicInteger()
+        private val lock = ReentrantLock()
+        private val settled = lock.newCondition()
+        private var completed = 0
 
-        /** Runs [command] on the pool and counts it once it has finished, failed or not. */
+        /** Runs [command] on the pool, then counts it and signals every waiter, whether it finished or failed. */
         override fun execute(command: Runnable) {
             pool.execute {
                 try {
                     command.run()
                 } finally {
-                    completed.incrementAndGet()
+                    lock.withLock {
+                        completed++
+                        settled.signalAll()
+                    }
                 }
             }
         }
 
-        /** Waits until at least [count] settles have finished, failing after the shared timeout. */
+        /** Waits on the completion monitor until at least [count] settles have finished, failing after the timeout. */
         fun awaitCompleted(count: Int) {
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
-            while (completed.get() < count) {
-                check(System.nanoTime() < deadline) { "only ${completed.get()} of $count receipts settled" }
-                Thread.sleep(POLL_MILLIS)
+            var remaining = TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
+            lock.withLock {
+                while (completed < count) {
+                    check(remaining > 0) { "only $completed of $count receipts settled" }
+                    remaining = settled.awaitNanos(remaining)
+                }
             }
         }
 

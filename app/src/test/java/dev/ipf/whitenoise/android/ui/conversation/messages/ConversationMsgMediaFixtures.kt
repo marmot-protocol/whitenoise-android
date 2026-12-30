@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.mdStrong
 import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import java.io.ByteArrayOutputStream
@@ -228,6 +229,14 @@ internal object ConversationMsgMediaFixtures {
         state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
         state.refreshNativeAttachmentPermissions()
         assertTrue(state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
+    }
+
+    /** Moves from Wi-Fi to a metered hotspot, where the default settings load images only after a tap. */
+    fun MediaDownloadIntegrationFixture.holdAutomaticImages() {
+        val hotspot = setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered)
+        state.network.activeNetworkTypesSnapshot = hotspot
+        state.refreshNativeAttachmentPermissions()
+        assertFalse(state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
     }
 
     fun editedMarkdownState(

@@ -32,10 +32,10 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "DMAttachmentJob"
 private const val JOB_NAMESPACE = "attachment_download_v1"
-private const val CHANNEL_ID = "attachment_download_v2"
+internal const val DOWNLOAD_CHANNEL_ID = "attachment_download_v2"
 
 /** The channel earlier builds created, whose badge and sound settings Android keeps on an upgraded install. */
-private const val LEGACY_CHANNEL_ID = "attachment_download_v1"
+internal const val LEGACY_DOWNLOAD_CHANNEL_ID = "attachment_download_v1"
 private const val KEY_IDENTITY = "identity"
 private const val KEY_ACCOUNT = "account_ref"
 private const val KEY_GROUP = "group_id_hex"
@@ -148,11 +148,11 @@ internal object AttachmentUserInitiatedDownloads {
  */
 internal fun ensureAttachmentDownloadChannel(context: Context): String {
     val manager = context.getSystemService(NotificationManager::class.java)
-    val legacy = manager.getNotificationChannel(LEGACY_CHANNEL_ID)
-    if (legacy != null && legacy.importance == NotificationManager.IMPORTANCE_NONE) return LEGACY_CHANNEL_ID
+    val legacy = manager.getNotificationChannel(LEGACY_DOWNLOAD_CHANNEL_ID)
+    if (legacy != null && legacy.importance == NotificationManager.IMPORTANCE_NONE) return LEGACY_DOWNLOAD_CHANNEL_ID
     manager.createNotificationChannel(
         NotificationChannel(
-            CHANNEL_ID,
+            DOWNLOAD_CHANNEL_ID,
             context.getString(R.string.media_downloading),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
@@ -162,8 +162,8 @@ internal fun ensureAttachmentDownloadChannel(context: Context): String {
             enableLights(false)
         },
     )
-    if (legacy != null) manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
-    return CHANNEL_ID
+    if (legacy != null) manager.deleteNotificationChannel(LEGACY_DOWNLOAD_CHANNEL_ID)
+    return DOWNLOAD_CHANNEL_ID
 }
 
 /**

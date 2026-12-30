@@ -21,10 +21,11 @@ internal object ProfileRefreshPolicy {
         )
 
     /** Builds a [ProfileRefreshGate] configured with the default hydrated cooldown and missing-profile backoff. */
-    fun createGate(): ProfileRefreshGate =
+    fun createGate(isCurrent: (ProfileRefreshOwner) -> Boolean = { true }): ProfileRefreshGate =
         ProfileRefreshGate(
             retryCooldownMillis = MISSING_PROFILE_BACKOFF_MILLIS.first(),
             hydratedCooldownMillis = HYDRATED_PROFILE_REFRESH_COOLDOWN_MILLIS,
             missingBackoffMillis = MISSING_PROFILE_BACKOFF_MILLIS,
+            isCurrent = isCurrent,
         )
 }

@@ -176,6 +176,26 @@ class AgentQuestionSelectionReconciliationTest {
         assertEquals(1, sent.size)
     }
 
+    /** A sent answer names the questions that asked for a secret, so the send can refuse a key in any other field. */
+    @Test
+    fun sentAnswerNamesItsSecretQuestions() {
+        val sent = mutableListOf<AgentRequest>()
+        val actions =
+            AgentItemActions(
+                agentName = "Agent",
+                enabled = true,
+                onSend = { sent += it },
+                onSendSecret = { request, _ -> sent.add(request) },
+            )
+        val given = listOf(AgentQuestionAnswer("q1", listOf("o1"), null))
+        for (secret in listOf(false, true)) {
+            val body = questionItem(secret, multiple = false, allowText = false).body as AgentItemBody.Question
+            assertTrue(sendAnswers(body, given, { _, _ -> "Answered" }, actions, emptyMap()))
+        }
+        val secretIds = sent.map { (it as AgentRequest.Questions).secretQuestionIds }
+        assertEquals(listOf(emptySet(), setOf("q1")), secretIds)
+    }
+
     /** Two rapid clicks on options in a multiple-choice question before recomposition retain both selections. */
     @Test
     fun rapidMultipleChoiceTapsBeforeRecompositionRetainBothOptions() {

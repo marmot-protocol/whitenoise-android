@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -33,6 +34,8 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
  * existing entity pickers retain their defaults, while Chats supplies native voice entry and its clear label.
  * The leading search glyph can be swapped, for example for a back action that leaves the search.
  * [emptyTrailingIcon] is the slot for paste or QR actions that show only while the field is empty.
+ * Results follow the typed text, so the keyboard's Search key only hides the keyboard unless [keyboardActions] sets
+ * its own action.
  */
 @Suppress("LongMethod")
 @Composable
@@ -46,7 +49,7 @@ fun WhiteNoiseCompactSearchField(
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     clearDescription: String = stringResource(R.string.clear_search),
     outlined: Boolean = false,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    keyboardActions: KeyboardActions = rememberHideKeyboardOnSearch(),
     onClear: (() -> Unit)? = null,
     leadingIcon: @Composable () -> Unit = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
 ) {
@@ -82,6 +85,7 @@ fun WhiteNoiseCompactSearchField(
 /**
  * [WhiteNoiseCompactSearchField] over a [TextFieldState], for callers that keep native selection and IME state or
  * intercept paste. [onClear] runs instead of emptying the state, when a caller must route the clear through its policy.
+ * The keyboard's Search key hides the keyboard here too; other keys keep their platform behaviour.
  */
 @Suppress("LongMethod")
 @Composable
@@ -100,6 +104,7 @@ fun WhiteNoiseCompactSearchField(
     val interactionSource = remember { MutableInteractionSource() }
     val textColor =
         MaterialTheme.colorScheme.onSurface.let { if (enabled) it else it.copy(alpha = DISABLED_TEXT_ALPHA) }
+    val keyboard = LocalSoftwareKeyboardController.current
     BasicTextField(
         state = state,
         enabled = enabled,
@@ -108,6 +113,9 @@ fun WhiteNoiseCompactSearchField(
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = keyboardOptions,
+        onKeyboardAction = { performDefault ->
+            if (keyboardOptions.imeAction == ImeAction.Search) keyboard?.hide() else performDefault()
+        },
         interactionSource = interactionSource,
         decorator = { innerTextField ->
             CompactSearchDecoration(
@@ -125,6 +133,13 @@ fun WhiteNoiseCompactSearchField(
             )
         },
     )
+}
+
+/** Hides the keyboard on its Search key, which Compose otherwise ignores, so it stops covering the results. */
+@Composable
+private fun rememberHideKeyboardOnSearch(): KeyboardActions {
+    val keyboard = LocalSoftwareKeyboardController.current
+    return remember(keyboard) { KeyboardActions(onSearch = { keyboard?.hide() }) }
 }
 
 /**

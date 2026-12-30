@@ -44,7 +44,6 @@ import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.cancelAttachmentTransfer
 import dev.ipf.whitenoise.android.state.hasAttachmentInstallerHandoff
 import dev.ipf.whitenoise.android.state.hasCachedAttachmentInMemory
-import dev.ipf.whitenoise.android.state.isUntrustedRemoteSender
 import dev.ipf.whitenoise.android.state.performAttachmentUserAction
 import dev.ipf.whitenoise.android.state.refreshAttachmentTransferState
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
@@ -95,12 +94,7 @@ internal fun MediaFileBubble(
     val lifecycleOwner = LocalLifecycleOwner.current
     val pillKey = "$messageIdHex#$attachmentIndex"
     var openRequested by remember(pillKey) { mutableStateOf(false) }
-    var readerOpen by rememberSaveable(
-        controller,
-        pillKey,
-        reference,
-        appState.runtimeGeneration,
-    ) {
+    var readerOpen by rememberSaveable(controller, pillKey, reference, appState.runtimeGeneration) {
         mutableStateOf(false)
     }
 
@@ -142,7 +136,6 @@ internal fun MediaFileBubble(
         }
     val noOpenAppMessage = stringResource(R.string.media_no_app_to_open)
     val couldntOpenMessage = stringResource(R.string.media_couldnt_open)
-    val couldntLoadMessage = stringResource(R.string.media_couldnt_load)
     val noInstallerMessage = stringResource(R.string.media_apk_no_installer)
     val installPermissionDeniedMessage = stringResource(R.string.media_apk_permission_denied)
     val installPermissionUnavailableMessage = stringResource(R.string.media_apk_permission_unavailable)
@@ -159,19 +152,16 @@ internal fun MediaFileBubble(
         }
     // A stale native failure must not flash Retry during the cache handoff.
     val observeNative = fileCardObservesNativeProgress(firstFrameCacheResolved, hostTransferState, awaitingDelivery)
-    val presentationProgress =
-        rememberFileCardNativeProgress(controller, messageIdHex, attachmentIndex, reference, observeNative)
+    val fileTarget = FileCardTarget(controller, messageIdHex, attachmentIndex, reference, mine, senderKey)
+    // The persisted Cancel keeps automatic work stopped across navigation. Only an accepted Retry clears it.
+    val cancelledByUser = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
+    val (presentationProgress, captureRetryProgress) =
+        rememberFileCardNativeProgress(fileTarget, observeNative, hostTransferState, cancelledByUser)
     val presentedState = attachmentFilePresentationState(hostTransferState, presentationProgress, cancellationState)
     val heldUntilDelivered = ownFileHeldUntilDelivered(presentedState, awaitingDelivery)
     val transferState = if (heldUntilDelivered) AttachmentTransferState.Resolving else presentedState
-    var reconciledCacheRevision by remember(controller, pillKey) { mutableStateOf(cacheRevision) }
-    // Later cache writes and evictions reconcile the controller-owned state without resetting first-frame
-    // readiness. This probe never owns or cancels a running transfer.
-    LaunchedEffect(pillKey, mine, cacheRevision, firstFrameCacheResolved) {
-        if (!firstFrameCacheResolved || cacheRevision == reconciledCacheRevision) return@LaunchedEffect
-        controller.refreshAttachmentTransferState(messageIdHex, attachmentIndex)
-        reconciledCacheRevision = cacheRevision
-    }
+    // Later cache writes and evictions still reconcile controller-owned state without re-hiding first-frame cards.
+    fileCardCacheReconciliationEffect(fileTarget, cacheRevision, firstFrameCacheResolved)
     // Auto-download gate (#407): local own sends stay available, while a
     // cache-missing own file bypasses the matrix only when the account backlog
     // has not been explicitly paused. Incoming documents honor the Documents row.
@@ -179,10 +169,6 @@ internal fun MediaFileBubble(
     // un-fetched file. A tap bypasses this gate entirely, so manual fetch/open
     // stays available regardless of the policy.
     val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(senderKey.ifBlank { null })
-    // A cancel is persisted per attachment, so recreating this card after
-    // navigation or process death cannot let the policy restart what the user
-    // stopped. Only an accepted deliberate retry clears it.
-    val cancelledByUser = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val installerHandoffPending =
         usesDurableInstallerHandoff &&
             controller.hasAttachmentInstallerHandoff(messageIdHex, attachmentIndex, reference.sourceEpoch)
@@ -198,20 +184,8 @@ internal fun MediaFileBubble(
                 automaticDownloadsPaused = automaticDownloadsPaused,
             )
 
-    // When the Documents policy allows auto-download, prefetch into encrypted
-    // L2. Notification receipt now schedules the same durable work; this
-    // composition trigger is kept as an immediate foreground fast path.
-    LaunchedEffect(pillKey, reference.sourceEpoch, autoDownloadAllowed, transferState) {
-        if (!shouldStartAttachmentDownload(transferState, autoDownloadAllowed, reference.sourceEpoch, mine)) {
-            return@LaunchedEffect
-        }
-        controller.requestAttachmentTransfer(
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            priority = AttachmentDownloadPriority.Automatic,
-        )
-    }
+    // When the Documents policy allows auto-download, prefetch into encrypted L2 and re-admit on newer permissions.
+    fileCardAutoDownloadEffect(fileTarget, autoDownloadAllowed, transferState)
 
     // A tap on a downloaded file is persisted as scheduling identity before work
     // starts. This effect is therefore re-created by rotation or process
@@ -269,10 +243,10 @@ internal fun MediaFileBubble(
                         // ripple but remain idempotent while the durable
                         // transfer/cache publication continues independently.
                     },
-                    onTerminalFailure = {
+                    onTerminalFailure = { storageFull ->
                         if (appState.attachmentOpens.consume(request)) {
-                            AttachmentOpenTrace.finish(request, "download_failed")
-                            appState.present(couldntLoadMessage)
+                            AttachmentOpenTrace.finish(request, if (storageFull) "storage_full" else "download_failed")
+                            presentUnavailableFile(appState, storageFull)
                         }
                     },
                 ) ?: return@LaunchedEffect
@@ -351,6 +325,7 @@ internal fun MediaFileBubble(
         }
     }
 
+    val policy = rememberFileCardPolicyState(fileTarget, transferState)
     val cardPress = remember { MutableInteractionSource() }
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -374,6 +349,7 @@ internal fun MediaFileBubble(
                         // or viewer opens only from a tap once it has arrived.
                         val origin = activationBounds[0].takeUnless { it.isEmpty }
                         val downloaded = transferState == AttachmentTransferState.Available
+                        captureRetryProgress(transferState)
                         controller.performAttachmentUserAction(
                             messageIdHex,
                             attachmentIndex,
@@ -415,7 +391,8 @@ internal fun MediaFileBubble(
                 openPending = opening && showTransferState,
                 nativeProgress = presentationProgress.takeUnless { heldUntilDelivered },
                 cancellationState = cancellationState,
-                untrustedSenderBlocked = controller.isUntrustedRemoteSender(mine, senderKey),
+                untrustedSenderBlocked = policy.untrustedSenderBlocked,
+                policyBlockReason = policy.retainedPolicyBlockReason,
                 onCancelTransfer = cancel.takeUnless { heldUntilDelivered },
             )
         }
@@ -438,6 +415,7 @@ internal fun MediaFileBubble(
                 source = "$pillKey:${reference.sourceEpoch}:${reference.ciphertextSha256}",
                 actions = actions,
                 loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+                retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
                 // The renderer reads a private copy that no FileProvider path exposes and is deleted on close.
                 withPdfFile = { use ->
                     check(actions.isCurrent())
@@ -475,17 +453,9 @@ internal fun MediaFileBubble(
             candidate = textCandidate,
             appState = appState,
             speechContext = TextAttachmentSpeechContext(senderKey, senderDisplayName, messageIdHex, attachmentIndex),
-            // One byte past the preview limit is enough to tell an over-limit file apart, so the reader never
-            // reads the rest of a large file onto the heap.
-            loadBytes = {
-                loadTextReaderBytes(
-                    controller = controller,
-                    messageIdHex = messageIdHex,
-                    attachmentIndex = attachmentIndex,
-                    reference = reference,
-                    mine = mine,
-                )
-            },
+            // Reading stops at the preview limit, so the reader never puts a large file on the heap.
+            loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+            retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
             onOpenExternal = openExternal@{
                 readerOpen = false
                 openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)

@@ -38,6 +38,14 @@
     ],
     "settings_controls": [
       {
+        "surface": "R.string.peer_key_pinned_missing_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_pinned_missing_body",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
         "surface": "R.string.peer_key_upgrade_state_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
         "anchor": "R.string.peer_key_upgrade_state_named",
@@ -49,46 +57,6 @@
         "surface": "R.string.peer_key_upgrade_state_unnamed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
         "anchor": "R.string.peer_key_upgrade_state_unnamed",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
-        "surface": "R.string.peer_key_upgrade_ask_named",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_upgrade_ask_named",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
-        "surface": "R.string.peer_key_upgrade_ask_unnamed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_upgrade_ask_unnamed",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
-        "surface": "R.string.peer_key_upgrade_ask_or_continue_named",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_upgrade_ask_or_continue_named",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
-        "surface": "R.string.peer_key_upgrade_ask_or_continue_unnamed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_upgrade_ask_or_continue_unnamed",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
-        "surface": "R.string.peer_key_upgrade_check",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
-        "anchor": "R.string.peer_key_upgrade_check",
         "test_ids": [
           "SEC-025"
         ]

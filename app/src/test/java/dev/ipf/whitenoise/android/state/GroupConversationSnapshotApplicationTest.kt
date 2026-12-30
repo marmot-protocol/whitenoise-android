@@ -103,23 +103,27 @@ class GroupConversationSnapshotApplicationTest {
         }
     }
 
-    /** A cancellation can commit even when MDK fails to write its membership projection. */
+    /** A committed cancellation can lose its response. A window from before it still says leaving. */
     @Test
     fun blockedLeaveReadsMembershipAfterNativeCancellationError() =
         runTest {
-            val joined = snapshot("Stayed", admin = true)
-            val blocked = joined.withBlockedLeave()
-            var current = blocked
-            val controller = controller(initialGroup = blocked.details.group) { current }
-            controller.installCancelLeaveStub { _, _ ->
-                current = joined
-                error("Native response lost after cancellation")
-            }
-            controller.clearedAfter {
-                assertTrue(controller.refreshManagementState())
-                assertTrue(controller.cancelBlockedLeave())
-                assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
-                assertTrue(controller.canSendMessages)
+            for (heldWindow in listOf(null, BlockedLeaveEngine(blocked = true).frame)) {
+                val joined = snapshot("Stayed", admin = true)
+                val blocked = joined.withBlockedLeave()
+                var current = blocked
+                val controller = controller(initialGroup = blocked.details.group) { current }
+                controller.installCancelLeaveStub { _, _ ->
+                    current = joined
+                    error("Native response lost after cancellation")
+                }
+                controller.clearedAfter {
+                    heldWindow?.let(controller.window::install)
+                    assertTrue(controller.refreshManagementState())
+                    assertTrue(controller.cancelBlockedLeave())
+                    assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
+                    assertTrue(controller.canSendMessages)
+                    assertNull(controller.lastMutationError)
+                }
             }
         }
 
@@ -326,11 +330,13 @@ class GroupConversationSnapshotApplicationTest {
             }
         }
 
-    /** A competing accepted snapshot must not credit this removal's rejected authority read. */
+    /** Competing accepted snapshots must not credit this removal's own reads when each of those is overtaken. */
     @Test
     fun supersededRemovalReadCannotBorrowAnotherSnapshotsAuthorityEpoch() =
         runTest {
-            var calls = 0
+            var removing = false
+            var overtaking = false
+            var ownReads = 0
             val initial = snapshot("Before", admin = true)
             val peer = peerOf(initial.details.members.single())
             initial.details.members = initial.details.members + peer
@@ -341,27 +347,31 @@ class GroupConversationSnapshotApplicationTest {
             lateinit var controller: ConversationController
             controller =
                 controller {
-                    when (calls++) {
-                        1 -> {
-                            assertTrue(controller.refreshManagementState())
-                            initial
-                        }
-                        2 -> newer
-                        else -> initial
+                    if (removing) {
+                        ownReads += 1
+                        removing = false
+                        overtaking = true
+                        assertTrue(controller.refreshManagementState())
+                        overtaking = false
+                        removing = true
+                        initial
+                    } else {
+                        if (overtaking) newer else initial
                     }
                 }
             controller.clearedAfter {
                 assertTrue(controller.refreshManagementState())
+                removing = true
                 assertFalse(
                     controller.removeMember(
                         controller.members.single { it.memberIdHex == peer.memberIdHex },
                         refreshAuthorityBeforeCommit = true,
                     ),
                 )
-                assertEquals(3, calls)
+                assertEquals(MAX_ROSTER_AUTHORITY_READS, ownReads)
                 assertEquals("Newer", controller.group.name)
                 assertTrue(controller.members.any { it.memberIdHex == peer.memberIdHex })
-                assertTrue(checkNotNull(controller.lastMutationError).report.contains("error=STALE_STATE"))
+                assertEquals(AppText.Resource(R.string.error_try_again), controller.lastMutationError?.message)
             }
         }
 
@@ -407,6 +417,7 @@ class GroupConversationSnapshotApplicationTest {
             }
         }
 
+    /** A replaced runtime ends the removal. A new generation of the same runtime does not, and only restarts it. */
     @Test
     fun retiredProfileRemovalCannotPresentAStaleRosterFailureToTheNewRuntime() =
         runTest {
@@ -419,10 +430,9 @@ class GroupConversationSnapshotApplicationTest {
             controller =
                 controller {
                     if (calls++ > 0) {
-                        val field = WhiteNoiseAppState::class.java.getDeclaredField("runtimeGeneration\$delegate")
-                        field.isAccessible = true
-                        val generation = field.get(controller.appState) as androidx.compose.runtime.MutableIntState
-                        generation.intValue++
+                        val marmot = invitationFailureRuntime(IllegalStateException("retired"), mutableListOf()).marmot
+                        controller.appState.wipeRuntimeState(restored = ACCOUNT)
+                        controller.appState.replaceRuntime(AppMarmotRuntime("replacement", marmot))
                     }
                     initial
                 }

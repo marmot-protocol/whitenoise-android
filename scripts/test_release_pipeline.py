@@ -1022,6 +1022,49 @@ class PublisherPolicyTests(unittest.TestCase):
         self.assertEqual(publisher.error_code(dict(error=dict(code='invalid_config'))), 'unclassified_failure')
 
 
+def starts_without_one_processor(files):
+    """List each start of ZSP, or of a Go tool with a go-nostr signer client, that does not set GOMAXPROCS=1.
+
+    `files` maps paths to text. The setting goes in front of the command in a script or workflow, or into the
+    environment that Go or Python passes to ZSP together with SIGN_WITH.
+    """
+    files = {name: re.sub(r'(?m)^\s*(#|//).*$', '', text) for name, text in files.items()}
+    clients = {Path(name).name for name, text in files.items() if name.endswith('.go') and 'nip46"' in text
+               and re.search(r'\.(ConnectBunker|NewBunker)\(', text)}
+    wrappers = {Path(name).name for name, text in files.items()
+                if name.endswith(('.go', '.py')) and 'SIGN_WITH=' in text}
+    problems = [name for name, text in files.items() if Path(name).name in wrappers
+                and text.count('SIGN_WITH=') > len(re.findall('"GOMAXPROCS=1"|GOMAXPROCS="1"', text))]
+    # A shell script that hands ZSP to one of those programs may receive ZSP itself.
+    wrappers |= {Path(name).name for name, text in files.items()
+                 if name.endswith('.sh') and any(wrapper in text for wrapper in wrappers)}
+    started = set()
+    for name, text in files.items():
+        if name.endswith(('.go', '.py')):
+            continue
+        programs = {}
+        for line in text.replace('\\\n', ' ').replace('"', '').splitlines():
+            client = next((tool for tool in clients if tool in line), None)
+            if installed := re.search(r'install-zsp\.sh (\S+)', line):
+                programs[installed[1]] = 'zsp'
+                continue
+            if client and (built := re.search(r'go build .*-o (\S+)|build-zsp-go-tool\.sh \S+ (\S+)', line)):
+                if (output := built[1] or built[2]) != '/dev/null':
+                    programs[output] = client
+                continue
+            starts = {program: tool for program, tool in programs.items()
+                      if re.search(re.escape(program) + r'(?![\w./-])', line)}
+            if client and 'go run' in line:
+                starts['go run'] = client
+            if re.match(r'\s*(- )?(run: *)?(\w+=\S* +)*zsp ', line):
+                starts['zsp '] = 'zsp'
+            started |= set(starts.values())
+            wrapped = set(starts.values()) == {'zsp'} and any(wrapper in line for wrapper in wrappers)
+            if starts and not wrapped and not re.search(r'\bGOMAXPROCS=1 ', line[:min(map(line.find, starts))]):
+                problems.append(f'{name}: {line.strip()}')
+    return problems + [f'{client}: no start found' for client in sorted(clients - started)]
+
+
 class ZapstoreIntegrationTests(unittest.TestCase):
     def publication_fixture(self, root, signer_matches=True, zsp_body='', readback_body='', producer_version=None):
         (root / 'scripts').mkdir()
@@ -1202,6 +1245,48 @@ class ZapstoreIntegrationTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode,0)
                     self.assertEqual(len(calls),1)
                     self.assertIn('signer differs',result.stderr)
+
+    def test_every_bunker_signing_call_runs_on_one_processor(self):
+        """ZSP's check and publish both get GOMAXPROCS=1, whatever the runner sets."""
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / 'processors'
+            body = (f'with open({str(log)!r}, "a") as out: '
+                    'out.write(f"{mode} {os.environ.get(\'GOMAXPROCS\')} {\'SIGN_WITH\' in os.environ}\\n")')
+            result, _ = self.publication_fixture(Path(directory), zsp_body=body)(GOMAXPROCS='8')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(['check 1 True', 'publish 1 True'], log.read_text().splitlines())
+
+    def test_every_zsp_and_signer_client_start_gets_one_processor(self):
+        """No script or workflow starts ZSP or a Go signer client without GOMAXPROCS=1, today or later."""
+        paths = [*ROOT.glob('scripts/**/*'), *ROOT.glob('.github/**/*.yml'), ROOT / 'justfile']
+        files = {str(path.relative_to(ROOT)): path.read_text() for path in paths
+                 if path.suffix in ('.sh', '.go', '.py', '.yml', '') and path.is_file()
+                 and not path.name.startswith('test_') and not path.name.endswith('_test.go')}
+        self.assertEqual([], starts_without_one_processor(files))
+        covered = [name for name, text in files.items() if re.search('GOMAXPROCS="?1', text)]
+        self.assertTrue(covered)
+        for name in covered:
+            with self.subTest(removed_from=name):
+                without = files | {name: re.sub('GOMAXPROCS(="?1)', r'OTHER\1', files[name])}
+                self.assertTrue(starts_without_one_processor(without))
+        tool = {'scripts/new.go': 'import "example/nip46"\nnip46.ConnectBunker(ctx)'}
+        build = 'bash scripts/build-zsp-go-tool.sh scripts/new.go "$out/new"\n'
+        install = 'bash scripts/install-zsp.sh "$out/zsp"\n'
+        for new, accepted in [
+            (tool, False),
+            (tool | {'scripts/new.sh': build + '"$out/new" relay'}, False),
+            (tool | {'scripts/new.sh': build + 'GOMAXPROCS=1 "$out/new" relay'}, True),
+            (tool | {'scripts/new.sh': 'go run scripts/new.go relay'}, False),
+            ({'scripts/new.sh': install + 'timeout 60 "$out/zsp" publish'}, False),
+            ({'scripts/new.sh': install + 'GOMAXPROCS=1 "$out/zsp" publish'}, True),
+            ({'scripts/new.sh': '# like rehearse-zsp.go\n"$1" publish',
+              'justfile': install + 'bash scripts/new.sh "$out/zsp"'}, False),
+            ({'.github/workflows/new.yml': '        run: zsp publish'}, False),
+            ({'scripts/new.go': 'cmd.Env = []string{"SIGN_WITH=" + bunker}'}, False),
+            ({'scripts/new.py': 'env.update(SIGN_WITH=bunker)'}, False),
+        ]:
+            with self.subTest(new=new):
+                self.assertEqual(accepted, not starts_without_one_processor(files | new))
 
     def test_proof_and_candidate_failures_stop_before_public_writes(self):
         for body in [
@@ -1580,11 +1665,12 @@ class BundleSignatureTests(unittest.TestCase):
 
 class WorkflowBoundaryTests(unittest.TestCase):
     def test_release_ci_checks_the_verified_tag_even_after_master_advances(self):
-        """A green tip cannot qualify a red tag, and a red tip cannot veto a green tag."""
+        """A green tip cannot qualify a red tag, and an unflagged historical four-shard tag passes after master moves to six shards."""
         workflow = (ROOT / '.github/workflows/android-github-release.yml').read_text()
         verify = workflow.split('- name: Verify pushed tag commit', 1)[1].split('run: |\n', 1)[1].split('\n      - name:', 1)[0]
         check = workflow.split('- name: Require green Android CI for the tagged release commit', 1)[1]
         command = check.split('run: ', 1)[1].splitlines()[0]
+        self.assertEqual(command, 'python3 scripts/require_green_android_ci.py master "$VERIFIED_TAG_COMMIT"')
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
 
@@ -1596,25 +1682,79 @@ class WorkflowBoundaryTests(unittest.TestCase):
                 ], cwd=root, text=True).strip()
 
             git('init', '-q', '-b', 'master')
-            git('commit', '--allow-empty', '-m', 'release')
+            ci_workflow = root / '.github/workflows/android-ci.yml'
+            ci_workflow.parent.mkdir(parents=True)
+            ci_workflow.write_text("      ORG_GRADLE_PROJECT_ciTestShardCount: '4'\n        shard: [0, 1, 2, 3]\n")
+            git('add', '.github/workflows/android-ci.yml')
+            git('commit', '-m', 'release')
             tag = 'v2026.9.9'
             git('tag', '-a', tag, '-m', 'reviewed')
             tagged = git('rev-parse', 'HEAD')
-            git('commit', '--allow-empty', '-m', 'later')
+            ci_workflow.write_text("      ORG_GRADLE_PROJECT_ciTestShardCount: '6'\n        shard: [0, 1, 2, 3, 4, 5]\n")
+            git('add', '.github/workflows/android-ci.yml')
+            git('commit', '-m', 'later')
             tip = git('rev-parse', 'HEAD')
+            tip_tag = 'v2026.9.10'
+            git('tag', '-a', tip_tag, '-m', 'six-shard release')
             git('update-ref', 'refs/remotes/origin/master', tip)
-            output = root / 'env'
-            output.touch()
-            env = dict(os.environ, TAG_NAME=tag, GITHUB_REF=f'refs/tags/{tag}',
-                       GITHUB_SHA=git('rev-parse', tag), GITHUB_ENV=str(output))
-            subprocess.run(['bash', '-c', verify], cwd=root, env=env, check=True)
-            env.update(line.split('=', 1) for line in output.read_text().splitlines())
-            # Stand in for GitHub CI. Only one of the two commits has a passing run.
-            stub = 'python3() { [[ "$*" == "scripts/require_green_android_ci.py master $GREEN" ]]; }\n'
-            for green, expected in ((tagged, 0), (tip, 1)):
-                with self.subTest(green=green):
-                    result = subprocess.run(['bash', '-c', stub + command], cwd=root, env=dict(env, GREEN=green))
-                    self.assertEqual(result.returncode, expected)
+            # Copy current master's gate into the fixture checkout so the original unflagged command runs it directly.
+            gate_copy = root / 'scripts/require_green_android_ci.py'
+            gate_copy.parent.mkdir(parents=True)
+            gate_copy.write_text((ROOT / 'scripts/require_green_android_ci.py').read_text())
+
+            # Fake gh CLI serving one master push run with a configurable shard count for GREEN_SHA.
+            stubs = root / 'bin'
+            stubs.mkdir()
+            (stubs / 'gh').write_text(
+                f'#!{sys.executable}\n'
+                'import json, os, sys\n'
+                'path = sys.argv[-1]\n'
+                'green = os.environ["GREEN"]\n'
+                'shards = int(os.environ["GREEN_SHARDS"])\n'
+                'if "workflow_runs" in path or "/runs?" in path:\n'
+                '    runs = []\n'
+                '    if f"head_sha={green}" in path:\n'
+                '        runs.append({"id": 77, "run_attempt": 1, "event": "push", "head_branch": "master",\n'
+                '                     "head_sha": green, "path": ".github/workflows/android-ci.yml",\n'
+                '                     "updated_at": "2026-12-28T00:00:00Z", "status": "completed",\n'
+                '                     "conclusion": "success",\n'
+                '                     "repository": {"full_name": "marmot-protocol/whitenoise-android"},\n'
+                '                     "head_repository": {"full_name": "marmot-protocol/whitenoise-android"}})\n'
+                '    print(json.dumps([{"workflow_runs": runs}]))\n'
+                'else:\n'
+                '    jobs = [{"name": "Compile, test, ktlint, detekt, Android lint", "status": "completed", "conclusion": "success"}]\n'
+                '    for flavor in ("Play", "Zapstore"):\n'
+                '        for shard in range(shards):\n'
+                '            jobs.append({"name": f"Unit tests and screenshots ({flavor}, shard {shard})",\n'
+                '                         "status": "completed", "conclusion": "success"})\n'
+                '    print(json.dumps([{"jobs": jobs}]))\n'
+            )
+            (stubs / 'gh').chmod(0o755)
+
+            run_command = command.replace('python3 ', f'{sys.executable} ', 1)
+            for case_tag, cases in (
+                # Historical 4-shard ancestor tag passes unflagged with 4-shard evidence; green tip cannot qualify it.
+                (tag, ((tagged, '4', 0), (tip, '6', 1))),
+                # Six-shard tip tag passes with 6-shard evidence and rejects partial 4-shard evidence.
+                (tip_tag, ((tip, '6', 0), (tip, '4', 1), (tagged, '4', 1))),
+            ):
+                output = root / f'env-{case_tag}'
+                output.write_text('')
+                env = dict(os.environ, TAG_NAME=case_tag, GITHUB_REF=f'refs/tags/{case_tag}',
+                           GITHUB_SHA=git('rev-parse', case_tag), GITHUB_ENV=str(output),
+                           PATH=f'{stubs}:{os.environ["PATH"]}')
+                subprocess.run(['bash', '-c', verify], cwd=root, env=env, check=True)
+                env.update(line.split('=', 1) for line in output.read_text().splitlines())
+                for green, shards, expected in cases:
+                    with self.subTest(tag=case_tag, green=green, shards=shards):
+                        result = subprocess.run(
+                            ['bash', '-c', run_command],
+                            cwd=root,
+                            env=dict(env, GREEN=green, GREEN_SHARDS=shards),
+                            capture_output=True,
+                            text=True,
+                        )
+                        self.assertEqual(result.returncode, expected, result.stderr)
 
     def test_hosted_release_leaves_live_promotion_validation_to_release_script(self):
         """Reject duplicate MDK API reads while keeping the early Stable pin check."""
@@ -1875,15 +2015,22 @@ class WorkflowBoundaryTests(unittest.TestCase):
 
         labels = step(guard)
         good = {'apk': f'whitenoise-staging-v8a-release-2026-12-15-{built[:7]}.apk',
-                'version': f'2026.12.15-staging-{built[:7]}', 'revision': built, 'revisions': 1}
+                'version': f'2026.12.15-staging-{built[:7]}', 'revision': built,
+                'format': 'properties', 'apk_revision': built}
         cases = (
             ({}, True),
             ({'version': f'2026.12.15-staging-{built[:7]}-startup-diagnostics'}, True),
+            # Historical develop ancestor still emitting AppRevision.kt without packaged properties.
+            ({'format': 'kotlin', 'apk_revision': None}, True),
+            ({'format': 'kotlin', 'apk_revision': None, 'revision': head}, False),
             ({'apk': f'whitenoise-staging-v8a-release-2026-12-15-{head[:7]}.apk'}, False),
             ({'version': f'2026.12.15-staging-{head[:7]}'}, False),
             ({'version': f'2026.12.15-staging-{built[:7]}0'}, False),
-            ({'revision': head}, False),
-            ({'revisions': 0}, False),
+            # Wrong full_sha inside the packaged APK fails even if app/build has the right generated file.
+            ({'apk_revision': head}, False),
+            # Missing packaged META-INF resource fails when properties were generated under app/build.
+            ({'apk_revision': None}, False),
+            ({'format': 'none', 'apk_revision': None}, False),
         )
         for overrides, allowed in cases:
             case = good | overrides
@@ -1891,12 +2038,23 @@ class WorkflowBoundaryTests(unittest.TestCase):
                 tree = Path(directory)
                 outputs = tree / 'app/build/outputs/apk/stagingZapstore/release'
                 outputs.mkdir(parents=True)
-                (outputs / case['apk']).write_bytes(b'apk')
+                with zipfile.ZipFile(outputs / case['apk'], 'w') as archive:
+                    archive.writestr('AndroidManifest.xml', b'manifest')
+                    if case['apk_revision'] is not None:
+                        archive.writestr(
+                            'META-INF/whitenoise-app-revision.properties',
+                            f'short_sha={case["apk_revision"][:7]}\nfull_sha={case["apk_revision"]}\nsource_pr=\n',
+                        )
                 stubs = tree / 'bin'
                 stubs.mkdir()
                 (stubs / 'apkanalyzer').write_text(f'#!/bin/sh\necho {case["version"]}\n')
                 (stubs / 'apkanalyzer').chmod(0o755)
-                if case['revisions']:
+                if case['format'] == 'properties':
+                    source = tree / 'app/build/generated/res/generateStagingZapstoreReleaseAppRevision'
+                    source = source / 'META-INF/whitenoise-app-revision.properties'
+                    source.parent.mkdir(parents=True)
+                    source.write_text(f'short_sha={case["revision"][:7]}\nfull_sha={case["revision"]}\nsource_pr=\n')
+                elif case['format'] == 'kotlin':
                     source = tree / 'app/build/generated/kotlin/generateStagingZapstoreReleaseAppRevision'
                     source = source / 'dev/ipf/whitenoise/android/AppRevision.kt'
                     source.parent.mkdir(parents=True)

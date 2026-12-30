@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
+import android.os.SystemClock
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -198,6 +199,7 @@ internal class NotificationBootstrapTestFixture(
     attachmentHistoryRestarts: Int = 0,
     private val profileImageDownload: ((url: String, maxBytes: ULong) -> ByteArray)? = null,
     notificationFirstPostTimingObserver: ((NotificationFirstPostTimingEvent) -> Unit)? = null,
+    keepFirstPostContentDeadline: Boolean = false,
     notificationDispatcher: CoroutineDispatcher = Dispatchers.IO,
     marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     marmotTransferDispatcher: CoroutineDispatcher = marmotIoDispatcher,
@@ -315,7 +317,7 @@ internal class NotificationBootstrapTestFixture(
     val notificationCardKey
         get() = LocalNotificationFormatter.conversationDismissalKey(update.accountRef, update.groupIdHex)
 
-    internal val marmot =
+    private val proxiedMarmot =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -491,7 +493,6 @@ internal class NotificationBootstrapTestFixture(
                 "readAvatarAssets" ->
                     onReadAvatarAssets?.invoke(arguments.str(0), arguments.strList(1)) ?: emptyList<AvatarBytesFfi>()
                 "requestAvatarAssets" -> emptyList<AvatarAssetFfi>()
-                "timelineMessages" -> handleTimelineMessages(arguments!!)
                 "messages" -> messageRecords.also { notificationMessageHistoryCalls.incrementAndGet() }
                 "parseMarkdown" -> {
                     markdownParseCalls.incrementAndGet()
@@ -565,6 +566,8 @@ internal class NotificationBootstrapTestFixture(
             }
         } as MarmotInterface
 
+    internal val marmot = proxiedMarmot.answeringTimelineReads(::handleTimelineMessages)
+
     val appState =
         WhiteNoiseAppState(
             context = appContext,
@@ -592,7 +595,7 @@ internal class NotificationBootstrapTestFixture(
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
             preferences = hostPreferences,
             messageDraftRepository = messageDraftRepository,
-        )
+        ).also { if (!keepFirstPostContentDeadline) it.liftFirstPostContentDeadline() }
 
     private fun handleSetNativePushEnabled(
         accountRef: String,
@@ -649,14 +652,13 @@ internal class NotificationBootstrapTestFixture(
         )
     }
 
-    private fun handleTimelineMessages(arguments: Array<Any?>): TimelinePageFfi {
+    private fun handleTimelineMessages(
+        accountRef: String,
+        query: TimelineMessageQueryFfi,
+    ): TimelinePageFfi {
         notificationTimelineCalls.incrementAndGet()
-        val query = arguments[1] as TimelineMessageQueryFfi
-        return onTimelineQuery?.invoke(arguments.str(0), query)
-            ?: onTimelineMessages?.invoke(arguments.str(0), query.groupIdHex.orEmpty())
-            ?: timelinePage
-            // An exhausted empty page, so recovery probes conclude NotCommitted.
-            ?: TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+        return onTimelineQuery?.invoke(accountRef, query)
+            ?: storedPage(query, onTimelineMessages?.invoke(accountRef, query.groupIdHex.orEmpty()) ?: timelinePage)
     }
 
     /** Records each identity page and lets [onIdentityPage] hold the read before the fixture returns profiles. */
@@ -1099,6 +1101,25 @@ internal fun bootstrapNotificationUpdate(
         previewText = previewText,
         timestampMs = 1_982L,
     )
+
+/**
+ * Lets the first card wait for its local content. The app gives that content 75 ms of real time and then posts a
+ * fallback card, so on a busy machine a test about the resolved card would see the fallback instead.
+ */
+private fun WhiteNoiseAppState.liftFirstPostContentDeadline() {
+    WhiteNoiseAppState::class.java
+        .getDeclaredField("notificationFirstPostContentCoordinator")
+        .apply { isAccessible = true }
+        .set(
+            this,
+            NotificationFirstPostContentCoordinator(
+                scope = notificationScope,
+                dispatcher = notificationDispatcher,
+                elapsedRealtimeMillis = SystemClock::elapsedRealtime,
+                timeoutMillis = FIXTURE_AWAIT_TIMEOUT_MS,
+            ),
+        )
+}
 
 /** Pumps Robolectric's paused main looper until [predicate] holds or [timeoutMillis] expires. */
 internal suspend fun awaitMainLooper(

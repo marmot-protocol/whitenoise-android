@@ -55,6 +55,22 @@
           "MED-003",
           "MED-008"
         ]
+      },
+      {
+        "surface": "LoadingContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "fun LoadingContent(",
+        "test_ids": [
+          "SET-068"
+        ]
+      },
+      {
+        "surface": "Modifier.announcedProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseButtons.kt",
+        "anchor": "fun Modifier.announcedProgress(",
+        "test_ids": [
+          "SET-068"
+        ]
       }
     ],
     "settings_controls": [

@@ -1,0 +1,50 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ComposerDictationRecovery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+        "anchor": "fun ComposerDictationRecovery(",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "ConversationDictationKeptRecordingNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+        "anchor": "fun ConversationDictationKeptRecordingNotice(",
+        "test_ids": [
+          "DIC-033"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:dictation_recovery_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+        "anchor": "R.string.dictation_recovery_title",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:discard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+        "anchor": "R.string.discard",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "DIC-033"
+        ]
+      }
+    ]
+  }
+}

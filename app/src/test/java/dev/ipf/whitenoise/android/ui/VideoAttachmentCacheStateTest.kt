@@ -322,7 +322,7 @@ class VideoAttachmentCacheStateTest {
         )
         assertTrue(
             "the probe forwards the same decision and bucket size to the isolated decoder while reading duration",
-            Regex("""IsolatedMediaDecoder\.probe\(\s*file,\s*maxEdgePx,\s*needsPoster,\s*domain\)""")
+            Regex("""IsolatedMediaDecoder\.probe\(\s*file,\s*maxEdgePx,\s*needsPoster,\s*domain\b""")
                 .containsMatchIn(posterProbe),
         )
     }

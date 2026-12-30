@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MemberMutePreferences
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.isRosterTargetBusy
 import dev.ipf.whitenoise.android.state.memberMutePreferences
 import dev.ipf.whitenoise.android.state.removeMember
@@ -411,6 +412,7 @@ internal fun ProfileSheetAdminActions(
     )
 }
 
+/** Shows the confirmation for the moderation action that is waiting for an answer. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 private fun ProfileSheetModerationDialogs(
@@ -434,6 +436,8 @@ private fun ProfileSheetModerationDialogs(
             groupAvatar.pictureUrl,
             groupAvatar.image,
             groupAnimation = groupAvatar.groupAnimation,
+            colorSeed = controller.avatarColorSeed,
+            permission = groupAvatar.permission,
         )
     val reviewMember =
         RecipientSearch.Candidate(

@@ -32,6 +32,7 @@ import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
@@ -71,18 +72,14 @@ internal fun StickerSheet(
 ) {
     var page by remember { mutableStateOf<StickerSheetPage>(StickerSheetPage.Picker) }
     val back = { page = if (page is StickerSheetPage.Detail) StickerSheetPage.Browser else StickerSheetPage.Picker }
-    BackHandler(enabled = page != StickerSheetPage.Picker, onBack = back)
     val windowHeight = LocalWindowInfo.current.containerSize.height
     val maxHeight = with(LocalDensity.current) { (windowHeight * SHEET_HEIGHT_SHARE).toDp() }
     val library = controller.stickerLibrary
     val cache = controller.stickerAssets
-    val reportFailure: StickerFailureReporter = { title, code, throwable ->
-        appState.presentFailure(title, code, throwable, stickerFailureDetail(throwable))
-    }
+    val reportFailure = stickerFailureReporter(appState, controller.conversationAccountRef)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal =
         rememberSheetTerminalMotion(sheet, Triple(controller, appState.activeAccountRef, appState.runtimeGeneration))
-    val scope = rememberCoroutineScope()
     val close = { terminal.close(onDismiss) }
     // Closing refuses further input, so a second tap never sends a second sticker.
     val send: (StickerFfi) -> Unit = { sticker ->
@@ -96,6 +93,8 @@ internal fun StickerSheet(
         sheetState = sheet,
         interactionEnabled = terminal.acceptsInput,
     ) {
+        // Declared inside the sheet because Back goes to the sheet's own window.
+        BackHandler(enabled = page != StickerSheetPage.Picker && terminal.acceptsInput, onBack = back)
         Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag("sticker.sheet")) {
             when (val current = page) {
                 StickerSheetPage.Picker ->
@@ -110,7 +109,7 @@ internal fun StickerSheet(
                     StickerBrowserPage(
                         library = library,
                         onFailure = reportFailure,
-                        onOpen = { page = StickerSheetPage.Detail(it) },
+                        onOpen = { if (terminal.opensPackFrom(page)) page = StickerSheetPage.Detail(it) },
                         onBack = back,
                         onClose = close,
                     )
@@ -120,10 +119,9 @@ internal fun StickerSheet(
                         library = library,
                         cache = cache,
                         authorName = appState.networkDisplayName(current.pack.authorPubkeyHex),
-                        onOpenAuthor = {
-                            openStickerPackAuthor(appState, current.pack.authorPubkeyHex, scope, terminal, onDismiss)
-                        },
+                        onOpenAuthor = packAuthorOpener(controller, current, terminal, onDismiss) { page === current },
                         onSend = send,
+                        launchChange = appState::launchMutation,
                         onFailure = reportFailure,
                         onBack = back,
                         onClose = close,
@@ -133,28 +131,64 @@ internal fun StickerSheet(
     }
 }
 
+/** Whether a pack may still open. The lookup of a pasted link can end after Back or Close, before [page] is gone. */
+private fun dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion.opensPackFrom(page: StickerSheetPage): Boolean =
+    acceptsPendingResult && page == StickerSheetPage.Browser
+
+/**
+ * Reports sticker failures for [account]. A pack change can outlive its sheet, so one that fails after the
+ * account signed out is not reported.
+ */
+private fun stickerFailureReporter(
+    appState: WhiteNoiseAppState,
+    account: String?,
+): StickerFailureReporter =
+    { title, code, throwable ->
+        if (account == null || appState.accounts.any { it.label == account && !it.signedOut }) {
+            appState.presentFailure(title, code, throwable, stickerFailureDetail(throwable))
+        }
+    }
+
+/**
+ * Opens the author of the pack on [detail]. A lookup still running ends with that page. [onPage] says at once
+ * whether Back has left it, before the page itself is gone.
+ */
+@Composable
+private fun packAuthorOpener(
+    controller: ConversationController,
+    detail: StickerSheetPage.Detail,
+    terminal: dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion,
+    onDismiss: () -> Unit,
+    onPage: () -> Boolean,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    return { openStickerPackAuthor(controller, detail.pack.authorPubkeyHex, scope, terminal, onDismiss, onPage) }
+}
+
 /** Opens the sticker pack author's profile, resolving an uncached npub off-main before dismissing the sheet. */
 private fun openStickerPackAuthor(
-    appState: WhiteNoiseAppState,
+    controller: ConversationController,
     authorHex: String,
     scope: kotlinx.coroutines.CoroutineScope,
     terminal: dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion,
     onDismiss: () -> Unit,
+    onPage: () -> Boolean,
 ) {
+    val appState = controller.appState
     val cached = appState.npubForDisplay(authorHex)
     if (cached.isNotBlank()) {
         terminal.close(cached) {
             onDismiss()
-            appState.presentProfile(it)
+            controller.openingProfile { appState.presentProfile(it) }
         }
         return
     }
     scope.launch {
         val npub = appState.resolveNpubForDisplay(authorHex)
-        if (npub.isNotBlank() && terminal.acceptsInput) {
+        if (npub.isNotBlank() && terminal.acceptsPendingResult && onPage()) {
             terminal.close(npub) {
                 onDismiss()
-                appState.presentProfile(it)
+                controller.openingProfile { appState.presentProfile(it) }
             }
         }
     }

@@ -221,11 +221,16 @@ internal class RelayOperationState {
 // Values contain no AppState reference, allowing a disposed application state to leave the weak registry.
 private val relayOperations = WeakHashMap<WhiteNoiseAppState, MutableMap<String?, RelayOperationState>>()
 
-/** Keeps the same gate across navigation/recomposition while keeping different accounts independent. */
-internal fun WhiteNoiseAppState.relayOperationState(account: String?): RelayOperationState =
-    synchronized(relayOperations) {
+/**
+ * Keeps the same gate across navigation/recomposition while keeping different accounts independent. Chats asks for it
+ * on every account it shows, which also lets go of the previous account's relay lists.
+ */
+internal fun WhiteNoiseAppState.relayOperationState(account: String?): RelayOperationState {
+    relayListSession()
+    return synchronized(relayOperations) {
         relayOperations.getOrPut(this) { mutableMapOf() }.getOrPut(account) { RelayOperationState() }
     }
+}
 
 /** A retry may add an existing URL to a missing selected role after a partial multi-list publication. */
 internal fun missingRelayRoles(

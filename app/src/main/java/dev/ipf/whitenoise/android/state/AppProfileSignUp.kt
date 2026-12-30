@@ -48,10 +48,14 @@ internal class AppProfileSignUp(
         return appState.runtimeGeneration == owner.epoch && appState.marmot() === owner.native
     }
 
-    /** Creates under the captured runtime and selection; a form [initialProfile] is the first published profile. */
+    /**
+     * Creates under the captured runtime and selection; a form [initialProfile] is the first published profile.
+     * [selectedRelaysOnly] is the person's choice to keep the new account off public indexers.
+     */
     private suspend fun createOwnedIdentity(
         expectedOwner: SignUpOwner,
         initialProfile: UserProfileMetadataFfi? = null,
+        selectedRelaysOnly: Boolean = false,
     ): AccountSummaryFfi {
         val owner = CreatingRuntime(appState.marmot(), appState.runtimeGeneration)
         return appState.withCurrentAccountLifetime {
@@ -64,8 +68,10 @@ internal class AppProfileSignUp(
                 throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
             }
             val knownAccounts = appState.accounts.mapTo(HashSet(), AccountSummaryFfi::label)
-            val receipt = initialProfile?.let { appState.marmotIo { createNamedIdentity(initialProfile) } }
-            val created = receipt?.account ?: appState.marmotIo { createIdentityWithBootstrapRelays() }
+            val receipt =
+                initialProfile?.let { appState.marmotIo { createNamedIdentity(initialProfile, selectedRelaysOnly) } }
+            val created =
+                receipt?.account ?: appState.marmotIo { createIdentityWithBootstrapRelays(selectedRelaysOnly) }
             created.requireNewAccount(knownAccounts).also {
                 creatingRuntimes[it] = owner.copy(initialProfile = receipt?.profile)
                 // Sign up made this key here and nowhere else, so Chats reminds the user to save it (#4279).
@@ -93,8 +99,11 @@ internal class AppProfileSignUp(
     val forPresentation: SignUpController?
         get() = pending?.takeIf { it.canPresent() }
 
-    /** Opens a draft without native work, preserving busy or still-owned existing attempts. */
-    fun begin() {
+    /**
+     * Opens a draft without native work, preserving busy or still-owned existing attempts. Every creation attempt the
+     * draft makes, retries included, carries [selectedRelaysOnly].
+     */
+    fun begin(selectedRelaysOnly: Boolean = false) {
         val existing = pending
         if (existing != null && (existing.stage.busy || existing.canPresent())) return
         pending =
@@ -111,7 +120,7 @@ internal class AppProfileSignUp(
                 create = { owner, profile ->
                     profileIdentityCoordinator.createOrReuse(owner) {
                         runCatchingCancellable {
-                            createOwnedIdentity(owner, profile)
+                            createOwnedIdentity(owner, profile, selectedRelaysOnly)
                         }.onFailure {
                             appState.presentFailure(R.string.toast_couldnt_create_identity, "IDENTITY_CREATE", it)
                         }.getOrThrow()
@@ -130,16 +139,19 @@ internal class AppProfileSignUp(
             )
     }
 
-    /** Creates a policy-qualified identity for the legacy no-profile action without duplicating a retained receipt. */
+    /**
+     * Creates a policy-qualified identity for the legacy no-profile action without duplicating a retained receipt.
+     * [selectedRelaysOnly] keeps the new account off public indexers.
+     */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun createIdentityWithoutProfile() {
+    suspend fun createIdentityWithoutProfile(selectedRelaysOnly: Boolean = false) {
         val requestedSelection = appState.accountSession.handoff.capture()
         val requestedOwner = SignUpOwner(appState.runtimeGeneration, appState.activeAccountRef, requestedSelection)
         val startedAt = SystemClock.elapsedRealtime()
         try {
             val summary =
                 directIdentityQualification.createQualifyAndAccept(
-                    create = { createOwnedIdentity(requestedOwner) },
+                    create = { createOwnedIdentity(requestedOwner, selectedRelaysOnly = selectedRelaysOnly) },
                     qualify = { account ->
                         qualifyOwnedIdentity(account)
                     },
@@ -160,14 +172,20 @@ internal class AppProfileSignUp(
         }
     }
 
-    /** Uses the same native setup boundary as sign-up, without opening the profile form. */
-    suspend fun createFirstRunIdentity(nickname: String) {
+    /**
+     * Uses the same native setup boundary as sign-up, without opening the profile form. [selectedRelaysOnly] keeps
+     * the new account off public indexers.
+     */
+    suspend fun createFirstRunIdentity(
+        nickname: String,
+        selectedRelaysOnly: Boolean = false,
+    ) {
         val selection = appState.accountSession.handoff.capture()
         val owner = SignUpOwner(appState.runtimeGeneration, null, selection)
         val profile = SignUpProfileDraft(name = nickname, about = "").profileMetadata(picture = null)
         val summary =
             firstRunIdentityQualification.createQualifyAndAccept(
-                create = { createOwnedIdentity(owner, profile) },
+                create = { createOwnedIdentity(owner, profile, selectedRelaysOnly) },
                 qualify = { account -> qualifyOwnedIdentity(account, nickname) },
                 accept = { account ->
                     if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {

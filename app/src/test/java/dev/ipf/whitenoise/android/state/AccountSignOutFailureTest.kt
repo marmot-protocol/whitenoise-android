@@ -470,15 +470,16 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             markReady(state)
             val departingDir = checkNotNull(departingFile.parentFile)
             assertTrue(departingDir.setWritable(false))
-            val completion =
+            val (completion, recorded) =
                 try {
-                    state.signOutActiveAccount()
+                    // Sign-out's refresh queued a retry: retire it, and let the read wait for one already running.
+                    val outcome = state.signOutActiveAccount().also { state.accountListLifetime.advance() }
+                    outcome to state.readAccountWipeCleanup { pendingFor(accountRef) }
                 } finally {
                     assertTrue(departingDir.setWritable(true))
                 }
             assertEquals(SignOutCompletion.SignedOutLocalCleanupIncomplete, completion)
             assertTrue(departingFile.isFile)
-            val recorded = state.readAccountWipeCleanup { pendingFor(accountRef) }
             assertNotNull("sign-out must persist a voice-only retry obligation", recorded)
             assertTrue(recorded?.voiceOnly == true)
             assertTrue(recorded?.removed == true)

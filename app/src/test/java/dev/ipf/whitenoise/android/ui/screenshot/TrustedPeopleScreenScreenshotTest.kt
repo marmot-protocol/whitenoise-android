@@ -77,16 +77,35 @@ class TrustedPeopleScreenScreenshotTest : ShotsComposeTest() {
             suggestions = listOf(MARMOT_PROTOCOL_HEX, ORDINARY_MARMOT_HEX),
         )
 
+    /** When the follows cannot be read, a message with Retry says that suggestions are missing. */
+    @Test fun trustedPeopleSuggestionsFailedLight() = captureFailedSuggestions("light", ShotsLook.Light)
+
+    /** The same message in the dark theme. */
+    @Test fun trustedPeopleSuggestionsFailedDark() = captureFailedSuggestions("dark", ShotsLook.Dark)
+
+    /** Draws one trusted person and a follows read that failed. */
+    private fun captureFailedSuggestions(
+        theme: String,
+        look: ShotsLook,
+    ) = capture(
+        name = "trusted_people_suggestions_failed_$theme",
+        look = look,
+        audience = AutoFetchSenderAudienceFfi.TRUSTED_ONLY,
+        trusted = setOf(ALICE_1_HEX),
+        suggestions = null,
+    )
+
+    /** Draws the screen; null [suggestions] make the follows read fail. */
     private fun capture(
         name: String,
         look: ShotsLook,
         audience: AutoFetchSenderAudienceFfi,
         trusted: Set<String>,
-        suggestions: List<String> = emptyList(),
+        suggestions: List<String>? = emptyList(),
     ) {
         val preferences = ShotsSettingsFixtures.clearedPrefs("trusted-people-screenshot-$name", context)
         val runtime =
-            if (suggestions.isEmpty()) {
+            if (suggestions?.isEmpty() == true) {
                 null
             } else {
                 AppMarmotRuntime("test", nativeProxy(audience, trusted, suggestions))
@@ -122,10 +141,12 @@ class TrustedPeopleScreenScreenshotTest : ShotsComposeTest() {
             }
         try {
             composeRule.setThemedContent(look) { TrustedPeopleScreen(appState = appState, onBack = {}) }
-            if (suggestions.isNotEmpty()) {
+            if (runtime != null) {
+                val section =
+                    if (suggestions == null) "trusted_people.suggestions_error" else "trusted_people.suggestions"
                 composeRule.waitUntil(5_000L) {
                     composeRule
-                        .onAllNodesWithTag("trusted_people.suggestions")
+                        .onAllNodesWithTag(section)
                         .fetchSemanticsNodes()
                         .isNotEmpty()
                 }
@@ -141,7 +162,7 @@ class TrustedPeopleScreenScreenshotTest : ShotsComposeTest() {
     private fun nativeProxy(
         audience: AutoFetchSenderAudienceFfi,
         trusted: Set<String>,
-        suggestions: List<String>,
+        suggestions: List<String>?,
     ): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -159,7 +180,7 @@ class TrustedPeopleScreenScreenshotTest : ShotsComposeTest() {
                         hostPolicy = AutoFetchHostPolicyFfi.TRUSTED_SERVERS_ONLY,
                     )
                 "trustedFetchSenders" -> trusted.toList()
-                "accountFollows" -> suggestions
+                "accountFollows" -> suggestions ?: error("follows unavailable")
                 "toString" -> "TrustedPeopleScreenshotProxy"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()

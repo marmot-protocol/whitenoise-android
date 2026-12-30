@@ -3,8 +3,8 @@ name: presentation-surface-rejoin-decline
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Restore offer from Fixture inviter
-- tapOn: Restore offer from Fixture inviter
+    text: Review restore from Fixture inviter
+- tapOn: Review restore from Fixture inviter
 - assertVisible:
     text: Restore this group\?
 - assertVisible:

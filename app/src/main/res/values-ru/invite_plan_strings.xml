@@ -37,6 +37,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s — приглашение слишком велико для реле этого пользователя</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — изменение группы слишком велико для реле</string>
     <string name="group_invite_plan_failed_upload">%1$s — не удалось загрузить данные приглашения</string>
+    <string name="error_invite_upload_failed">Не удалось загрузить данные приглашения, поэтому приглашение не отправлено. Попробуйте позже.</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — нет подходящего реле</string>
     <string name="group_invite_plan_failed_not_admin">%1$s — требуются права администратора</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — группа больше недоступна</string>

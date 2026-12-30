@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -52,6 +53,10 @@ internal class FakeAgentTimeline(
     @Volatile
     var failures = 0
         private set
+
+    /** Runs after each answered read, before its caller goes on. */
+    @Volatile
+    var afterRead: () -> Unit = {}
 
     /** Every query, in the order they arrived. */
     val queries = CopyOnWriteArrayList<TimelineMessageQueryFfi>()
@@ -143,7 +148,7 @@ internal class FakeAgentTimeline(
             page,
             hasMoreBefore = first > 0,
             hasMoreAfter = first + page.size < rows.size,
-        )
+        ).also { afterRead() }
     }
 
     /** Whether one of the failures above refuses [query]. */
@@ -201,6 +206,9 @@ internal fun agentProjectionEvent(
     ),
 )
 
+/** This agent row once its session or turn has finished. */
+internal fun TimelineMessageRecordFfi.finished() = copy(agentItem = agentItem?.copy(state = AgentItemStateFfi.DONE))
+
 /** Session, turn and message rows of one agent, for histories longer than a recording. */
 internal class AgentHistoryRows(
     val sender: String = AgentRecordingFixtures.AGENT_ID,
@@ -230,6 +238,12 @@ internal class AgentHistoryRows(
             timelineAt = at.toULong(),
             agentItem = item.copy(session = name, fieldsJson = fields.toString(), version = version.toULong()),
         )
+    }
+
+    /** The finished row, naming no session, that an agent sends at [at] to a chat it has no session in yet. */
+    fun placeholder(at: Int): TimelineMessageRecordFfi {
+        val row = session("placeholder", at).finished()
+        return row.copy(agentItem = row.agentItem?.copy(session = null))
     }
 
     /** The usable row of turn [name] in session [session], which landed at [at]. */

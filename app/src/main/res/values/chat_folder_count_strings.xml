@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Chat folders row, in place of "%1$d chats", for a folder the app can only check against the
+         chats it has loaded so far (a people or title folder on a long chat list). The real number may be higher. -->
+    <plurals name="chat_folder_chat_count_at_least">
+        <item quantity="one">At least %1$d chat</item>
+        <item quantity="other">At least %1$d chats</item>
+    </plurals>
+</resources>

@@ -222,6 +222,30 @@ func TestOfflineSignerDisconnectRemovesSubscription(t *testing.T) {
 	}
 }
 
+// TestOfflinePublisherEnvironment keeps ZSP on one processor and away from inherited credentials.
+func TestOfflinePublisherEnvironment(t *testing.T) {
+	t.Setenv("GOMAXPROCS", "8")
+	t.Setenv("SIGN_WITH", "inherited")
+	t.Setenv("HOME", "/fixture-home")
+	environment := offlinePublisherEnvironment("SIGN_WITH=fixture")
+	values := map[string]string{}
+	for _, entry := range environment {
+		name, value, _ := strings.Cut(entry, "=")
+		if _, duplicate := values[name]; duplicate {
+			t.Fatalf("%s is set twice", name)
+		}
+		values[name] = value
+		switch name {
+		case "GOMAXPROCS", "PATH", "HOME", "XDG_CONFIG_HOME", "TMPDIR", "SIGN_WITH":
+		default:
+			t.Fatalf("unexpected inherited variable %s", name)
+		}
+	}
+	if values["GOMAXPROCS"] != "1" || values["SIGN_WITH"] != "fixture" || values["HOME"] != "/fixture-home" {
+		t.Fatal("ZSP must run on one processor with only the fixture signer")
+	}
+}
+
 func assertOfflineSubscriptionID(t *testing.T, frame []json.RawMessage, expected string) {
 	t.Helper()
 	var actual string

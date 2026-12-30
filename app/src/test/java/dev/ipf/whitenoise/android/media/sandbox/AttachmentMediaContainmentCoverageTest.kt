@@ -30,7 +30,7 @@ class AttachmentMediaContainmentCoverageTest {
     fun receivedAttachmentUsesTheDecodedDurationAndBackpressureAwarePcmWriter() {
         val transcriber = source("audio/AttachmentTranscriber.kt").readText()
         val recognition = transcriber.functionBody("recognizeAttachment")
-        assertTrue("withTimeoutOrNull(attachmentRecognitionTimeoutMs(pcmFormat.durationUs))" in recognition)
+        assertTrue("limitMs = attachmentRecognitionTimeoutMs(pcmFormat.durationUs)" in recognition)
         val feed = transcriber.functionBody("feedAttachment")
         assertTrue("AttachmentPcmFormat(chunk.sampleRateHz, chunk.channelCount, chunk.durationUs)" in feed)
         assertTrue("writeAttachmentPcm(bytes.size, started)" in transcriber.functionBody("write"))

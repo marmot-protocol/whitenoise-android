@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /** The largest serialized journal record one operation may write. */
@@ -33,6 +34,7 @@ internal class AttachmentCollectionJournal(
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMs: Long = ATTACHMENT_COLLECTION_JOURNAL_TTL_MS,
     private val draftSources: CollectionDraftSourceFiles? = null,
+    private val unlinkMetadata: (File) -> Unit = { Files.deleteIfExists(it.toPath()) },
     private val readFileBytes: (File) -> ByteArray = File::readBytes,
 ) {
     private val root = File(noBackupDirectory, JOURNAL_DIRECTORY)
@@ -92,15 +94,13 @@ internal class AttachmentCollectionJournal(
             }.sortedBy { it.createdAtMs }
     }
 
-    /** Deletes one operation's record, after terminal success, discard or destination invalidation. */
+    /** Reports whether one operation's record is gone after terminal success, discard or invalidation. */
     @Synchronized
     fun delete(
         accountRef: String,
         groupIdHex: String,
         operationId: String,
-    ) {
-        deleteRecord(fileFor(accountRef, groupIdHex, operationId))
-    }
+    ): Boolean = deleteRecord(fileFor(accountRef, groupIdHex, operationId))
 
     /** Deletes every record of a conversation whose destination is gone. */
     @Synchronized
@@ -175,14 +175,15 @@ internal class AttachmentCollectionJournal(
     }
 
     /** Removes a metadata record and the corresponding operation's private plaintext sources. */
-    private fun deleteRecord(file: File) {
+    private fun deleteRecord(file: File): Boolean {
+        // A failed metadata unlink must not leave a discarded upload readable after restart.
         if (file.extension == "json") draftSources?.deleteKey(file.nameWithoutExtension)
-        file.delete()
+        return runCatching { unlinkMetadata(file) }.isSuccess
     }
 
     /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */
     private fun deleteRecordsUnder(directory: File) {
-        directory.walkBottomUp().filter(File::isFile).forEach(::deleteRecord)
+        directory.walkBottomUp().filter(File::isFile).forEach { deleteRecord(it) }
         directory.deleteRecursively()
     }
 
@@ -277,7 +278,11 @@ internal fun encodeCollectionOperation(
         .put("cleanupOnly", operation.cleanupOnly)
         .put("sentEarly", operation.sentEarly)
         .put("sentCaption", operation.sentCaption?.let(::encodeSentCaption))
-        .put("chunks", chunks)
+        .apply {
+            if (operation.followUpAgentMentions.isNotEmpty()) {
+                put("followUpMentions", JSONArray(operation.followUpAgentMentions))
+            }
+        }.put("chunks", chunks)
         .toString()
         .toByteArray(StandardCharsets.UTF_8)
 }
@@ -370,5 +375,11 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
         cleanupOnly = json.optBoolean("cleanupOnly"),
         sentEarly = json.optBoolean("sentEarly"),
         sentCaption = decodeSentCaption(json.optJSONObject("sentCaption")),
+        followUpAgentMentions =
+            json
+                .optJSONArray("followUpMentions")
+                ?.let { array ->
+                    List(array.length()) { array.optString(it) }.filter(String::isNotBlank)
+                }.orEmpty(),
     )
 }

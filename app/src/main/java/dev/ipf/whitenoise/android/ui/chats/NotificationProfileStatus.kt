@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.settings.notificationProfileActiveDetail
 import dev.ipf.whitenoise.android.ui.settings.notificationProfileActiveLabel
@@ -100,7 +101,7 @@ internal fun NotificationProfileBanner(
     active: ActiveNotificationProfile,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = rememberDisplayZone(),
 ) {
     val title = notificationProfileActiveLabel(active, zone)
     val detail = notificationProfileActiveDetail(active.profile)

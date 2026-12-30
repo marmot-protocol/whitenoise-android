@@ -1,8 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,11 +16,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Pins the retire, ownership and serialization contract of [RetirableAccountOwner] independently of its subclasses. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class RetirableAccountOwnerTest {
     /** Minimal owner that counts refreshes and exposes the protected helpers. */
     private class TestOwner(
+        actionScope: CoroutineScope? = null,
+        val unseen: MutableList<String> = mutableListOf(),
         owns: () -> Boolean = { true },
-    ) : RetirableAccountOwner<String, String>("account", owns) {
+    ) : RetirableAccountOwner<String, String>("account", owns, actionScope, { unseen += it }) {
         var refreshes = 0
 
         /** Counts a refresh. */
@@ -87,6 +95,109 @@ class RetirableAccountOwnerTest {
                 error("late")
             }
 
+            assertNull(owner.failure)
+        }
+
+    /** Cancelling the caller and retiring the owner leaves the action running; its failure is handed on once. */
+    @Test
+    fun anActionOutlivesItsCallerAndHandsOnItsFailure() =
+        runTest {
+            val owner = TestOwner(actionScope = backgroundScope)
+            val gate = CompletableDeferred<Unit>()
+            val caller =
+                launch {
+                    owner.perform("send") {
+                        gate.await()
+                        error("refused")
+                    }
+                }
+            runCurrent()
+
+            caller.cancel()
+            owner.retire()
+            runCurrent()
+            assertTrue(owner.unfinished)
+
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("send:refused"), owner.unseen)
+            assertNull(owner.failure)
+            assertEquals(0, owner.refreshes)
+            assertFalse(owner.unfinished)
+        }
+
+    /** A screen reopened during an action blocks a second one and gets the failure itself, then a refresh. */
+    @Test
+    fun aResumedOwnerShowsTheFailureItself() =
+        runTest {
+            val owner = TestOwner(actionScope = backgroundScope)
+            val gate = CompletableDeferred<Unit>()
+            val caller =
+                launch {
+                    owner.perform("send") {
+                        gate.await()
+                        error("refused")
+                    }
+                }
+            runCurrent()
+            caller.cancel()
+            owner.retire()
+
+            owner.resume()
+            owner.perform("again") { error("must not run") }
+            gate.complete(Unit)
+            runCurrent()
+
+            assertEquals("send:refused", owner.failure)
+            assertTrue(owner.unseen.isEmpty())
+            assertEquals(1, owner.refreshes)
+        }
+
+    /** A failure recorded just before the screen goes is handed on once, unless the screen already shows it. */
+    @Test
+    fun retiringHandsOnOnlyAnUnshownFailure() =
+        runBlocking {
+            val unshown = TestOwner()
+            unshown.perform("send") { error("boom") }
+            unshown.retire()
+            unshown.retire()
+            assertEquals(listOf("send:boom"), unshown.unseen)
+            assertNull(unshown.failure)
+
+            val showing = TestOwner()
+            showing.perform("send") { error("boom") }
+            showing.failureOnScreen = true
+            showing.retire()
+            assertTrue(showing.unseen.isEmpty())
+
+            val shown = TestOwner()
+            shown.perform("send") { error("boom") }
+            shown.failureShown()
+            shown.retire()
+            assertTrue(shown.unseen.isEmpty())
+        }
+
+    /** After an ownership change a retired owner is no longer unfinished and its late failure is dropped. */
+    @Test
+    fun aRetiredOwnersFailureIsDroppedAfterOwnershipLoss() =
+        runTest {
+            var live = true
+            val owner = TestOwner(actionScope = backgroundScope) { live }
+            val gate = CompletableDeferred<Unit>()
+            launch {
+                owner.perform("send") {
+                    gate.await()
+                    error("late")
+                }
+            }
+            runCurrent()
+            owner.retire()
+            live = false
+            assertFalse(owner.unfinished)
+
+            gate.complete(Unit)
+            runCurrent()
+            assertTrue(owner.unseen.isEmpty())
             assertNull(owner.failure)
         }
 

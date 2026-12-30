@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidedValue
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.ChatRelayNotices
 import dev.ipf.whitenoise.android.ui.chats.ChatRelayWarningBanner
+import dev.ipf.whitenoise.android.ui.chats.LocalChatRelayNotices
+import dev.ipf.whitenoise.android.ui.conversation.media.LocalPendingCameraCaptureFiles
 
 /** Retains account-owned UI state across selection changes and releases it on sign-out. */
 internal fun MainShellStateHolder.retainAccountUi(appState: WhiteNoiseAppState) {
@@ -16,6 +19,13 @@ internal fun MainShellStateHolder.retainAccountUi(appState: WhiteNoiseAppState) 
     val selectedRelayAccount = account?.takeUnless { selected -> accounts.any { it.label == selected && it.signedOut } }
     relayNotices.retainAccounts(selectedRelayAccount, signedInAccounts, runtime)
 }
+
+/** Supplies the account-owned state that [retainAccountUi] keeps to every route, including the first-run Settings. */
+internal fun MainShellStateHolder.accountUiLocals(): Array<ProvidedValue<*>> =
+    arrayOf(
+        LocalPendingCameraCaptureFiles provides pendingCameraCaptureFiles,
+        LocalChatRelayNotices provides relayNotices,
+    )
 
 /** The Chats notice can open Settings only while the same chat list still owns navigation. */
 @Composable

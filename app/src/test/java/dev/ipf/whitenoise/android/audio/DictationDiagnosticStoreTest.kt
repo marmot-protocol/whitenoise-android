@@ -150,6 +150,36 @@ class DictationDiagnosticStoreTest {
         }
     }
 
+    /** Readiness, failure causes and taken-back sends stay readable in an export, without any names or text. */
+    @Test
+    fun speechModelAndHandoverDecisionsSurviveTheClosedSchema() {
+        val events =
+            OfflineSpeechModelReadiness.entries.map { "event=model_readiness result=${it.name}" to it.name } +
+                OfflineSpeechFailureReason.entries.map { "event=failure_reason code=4 result=${it.name}" to it.name } +
+                ("event=failure_reason code=13 result=none" to "none")
+        for ((event, result) in events) {
+            val parsed = requireNotNull(DictationDiagnosticSchema.parse(event))
+            assertEquals(event, result, parsed.fields["result"])
+            assertEquals(event, 0L, parsed.filteredFields)
+        }
+        val unexpected = requireNotNull(DictationDiagnosticSchema.parse("event=failure_reason result=Ada_Lovelace"))
+        assertFalse(unexpected.fields.toString().contains("Ada"))
+    }
+
+    /** A service handed to a returned Send and a tap on older controls stay readable in an export. */
+    @Test
+    fun serviceHandoverAndStaleControlsSurviveTheClosedSchema() {
+        val handover = requireNotNull(DictationDiagnosticSchema.parse("event=foreground_service_handed_over"))
+        assertEquals("foreground_service_handed_over", handover.fields["event"])
+        val stale =
+            requireNotNull(
+                DictationDiagnosticSchema.parse("event=completion_action accepted=false reason=stale_controls"),
+            )
+        assertEquals("stale_controls", stale.fields["reason"])
+        assertEquals(false, stale.fields["accepted"])
+        assertEquals(0L, stale.filteredFields)
+    }
+
     @Test
     fun finalTailAndFocusDecisionsSurviveTheClosedSchema() {
         mapOf(

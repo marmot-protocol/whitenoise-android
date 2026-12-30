@@ -17,23 +17,19 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 
 /** Exact parent-owned source actions, revoked when their file row is replaced or detached. */
 internal class TextAttachmentNativeActions(
     private val sourceIsCurrent: () -> Boolean,
     val playbackSource: dev.ipf.whitenoise.android.audio.AttachmentSpeechOwner? = null,
     private val shareSource: (suspend () -> Unit)? = {},
-    private val saveSource: (suspend () -> Unit)?,
+    private val saveSource: (() -> Unit)?,
 ) {
     val canShare: Boolean get() = shareSource != null
     val canSave: Boolean get() = saveSource != null
 
     @Volatile
     private var attached = true
-    private var saving = false
 
     /** True while a share is being prepared, so the reader offers no second one meanwhile. */
     var sharing by mutableStateOf(false)
@@ -42,15 +38,9 @@ internal class TextAttachmentNativeActions(
     /** True while the actions are attached and their source message is still current. */
     fun isCurrent(): Boolean = attached && sourceIsCurrent()
 
-    /** Serializes explicit saves and keeps cancellation separate from native export failures. */
-    suspend fun save() {
-        if (!isCurrent() || saving || saveSource == null) return
-        saving = true
-        try {
-            saveSource()
-        } finally {
-            saving = false
-        }
+    /** Starts a Save, which goes on after the reader closes; [launchAttachmentSave] ignores a repeated tap. */
+    fun save() {
+        if (isCurrent()) saveSource?.invoke()
     }
 
     /** Serializes explicit shares: repeated taps while one is being prepared open a single share sheet. */
@@ -68,27 +58,6 @@ internal class TextAttachmentNativeActions(
     fun release() {
         attached = false
     }
-}
-
-/**
- * Prevents a suspended native download from publishing after its reader owner has changed. [publish] receives the
- * same owner check to run at the platform finalize boundary, so a save already writing cannot complete after the
- * owner changes.
- */
-internal suspend fun <T> saveOwnedTextAttachment(
-    isCurrent: () -> Boolean,
-    materialize: suspend () -> T,
-    publish: suspend (source: T, beforePublish: () -> Unit) -> Unit,
-) {
-    val publishContext = currentCoroutineContext()
-    val requireOwner = {
-        publishContext.ensureActive()
-        if (!isCurrent()) throw CancellationException("text reader owner changed")
-    }
-    requireOwner()
-    val source = materialize()
-    requireOwner()
-    publish(source, requireOwner)
 }
 
 /** Reuses the native Downloads publisher and cancellation-aware SAF fallback for this exact attachment index. */
@@ -154,26 +123,15 @@ internal fun rememberTextAttachmentNativeActions(
                         )
                     },
                 ) {
-                    val outcome =
-                        saveTextAttachmentOutcome(
-                            context = context,
-                            controller = controller,
-                            account = account,
-                            messageIdHex = messageIdHex,
-                            attachmentIndex = attachmentIndex,
-                            reference = reference,
-                            mine = mine,
-                            fallback = fallback,
-                            isCurrent = owned::isCurrent,
-                        )
-                    if (owned.isCurrent()) {
-                        appState.presentMediaSaveOutcome(
-                            outcome,
-                            R.string.shared_media_saved,
-                            R.string.shared_media_save_failed,
-                            "TEXT_READER_SAVE",
-                        )
-                    }
+                    saveReaderAttachment(
+                        context = context,
+                        controller = controller,
+                        messageIdHex = messageIdHex,
+                        attachmentIndex = attachmentIndex,
+                        reference = reference,
+                        mine = mine,
+                        fallback = fallback,
+                    )
                 }
             owned
         }
@@ -181,55 +139,54 @@ internal fun rememberTextAttachmentNativeActions(
     return actions
 }
 
+/**
+ * Saves the open document or text file. [launchAttachmentSave] owns the save, so it finishes and shows its one result
+ * after the reader closes. A destination picker needed only after that cannot open, which reports a failed save.
+ */
 @Suppress("LongParameterList")
-private suspend fun saveTextAttachmentOutcome(
+private fun saveReaderAttachment(
     context: Context,
     controller: ConversationController,
-    account: String?,
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
     fallback: DocumentSaveFallback,
-    isCurrent: () -> Boolean,
-): Result<Unit> =
-    try {
-        runCatchingCancellable {
-            trackAttachmentSave(account) {
-                saveOwnedTextAttachment(
-                    isCurrent = isCurrent,
-                    // Streams the original file, as the message Save does, so a document of any
-                    // size is never read into one array; a pending own send uses its retained bytes.
-                    materialize = {
-                        val retained = retainedMediaFileBytes(controller, messageIdHex, attachmentIndex, mine)
-                        materializeDocumentFile(
-                            context = context,
-                            controller = controller,
-                            messageIdHex = messageIdHex,
-                            attachmentIndex = attachmentIndex,
-                            reference = reference,
-                            retained = retained,
-                            requireVerification = false,
-                        )
-                    },
-                    publish = { file, beforePublish ->
-                        val saved =
-                            saveDocumentWithFallback(
-                                context,
-                                file,
-                                reference.fileName,
-                                reference.mediaType,
-                                fallback,
-                                beforePublish = beforePublish,
-                            )
-                        check(saved) { "MediaStore save returned false" }
-                    },
-                )
-            }
-        }
-    } catch (cancelled: DocumentDestinationCancelledException) {
-        Result.failure(cancelled)
-    }
+) = controller.launchAttachmentSave(
+    messageIdHex = messageIdHex,
+    attachmentIndex = attachmentIndex,
+    reference = reference,
+    save = { beforePublish ->
+        // Streams the original file, as the message Save does, so a document of any size is never read into one
+        // array; a pending own send uses its retained bytes.
+        val file =
+            materializeDocumentFile(
+                context = context,
+                controller = controller,
+                messageIdHex = messageIdHex,
+                attachmentIndex = attachmentIndex,
+                reference = reference,
+                retained = retainedMediaFileBytes(controller, messageIdHex, attachmentIndex, mine),
+                requireVerification = false,
+            )
+        saveDocumentWithFallback(
+            context = context,
+            source = file,
+            fileName = reference.fileName,
+            mediaType = reference.mediaType,
+            fallback = fallback,
+            beforePublish = beforePublish,
+        )
+    },
+    report = { outcome ->
+        controller.appState.presentMediaSaveOutcome(
+            outcome = outcome,
+            successTitleRes = R.string.shared_media_saved,
+            failureTitleRes = R.string.shared_media_save_failed,
+            operationCode = "TEXT_READER_SAVE",
+        )
+    },
+)
 
 /** Shares the original attachment file for the text reader while the reader still owns it. */
 @Suppress("LongParameterList")

@@ -11,6 +11,14 @@
           "CON-072",
           "CON-100"
         ]
+      },
+      {
+        "surface": "Antigravity's ACP server id gets the same mark as its product id",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLab.kt",
+        "anchor": "ANTIGRAVITY_ACP_HARNESS to AgentLab.Google",
+        "test_ids": [
+          "CON-100"
+        ]
       }
     ]
   },

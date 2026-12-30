@@ -1,5 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.whitenoise.android.ui.conversation.PollDraft
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -70,6 +76,61 @@ class RetainedConversationStatesTest {
         assertEquals(0L, states.nativeComposerCleanupRevision(ACCOUNT, "a"))
         assertNull(states.acceptedPendingTextOptimisticId(ACCOUNT, "a", "event"))
         assertNotSame(held.messages, states.optimisticMessages(ACCOUNT, "a"))
+    }
+
+    /** A delayed collection release wakes a retained chat without restoring an evicted one. */
+    @Test
+    fun lateCollectionReleaseDoesNotEvictAnotherChatsRetainedUploads() {
+        states.projectedMessageIds(ACCOUNT, "closed")
+        val other = fill("other")
+        states.projectedMessageIds(ACCOUNT, "mounted")
+        states.recordRetainedNativeComposerCleanup(ACCOUNT, "closed")
+        states.recordRetainedNativeComposerCleanup(ACCOUNT, "mounted")
+
+        assertEquals(0L, states.nativeComposerCleanupRevision(ACCOUNT, "closed"))
+        assertTrue(states.nativeComposerCleanupRevision(ACCOUNT, "mounted") > 0L)
+        assertFalse(other.sourceReleased)
+        assertSame(other.uploads, states.retainedMediaUploads(ACCOUNT, "other"))
+    }
+
+    /** Opening other chats keeps a conversation whose vote is still sending, and releases it afterwards. */
+    @Test
+    fun runningPollVoteKeepsItsConversationUntilItSettles() =
+        runTest {
+            val votes = states.pollVotes(ACCOUNT, "a")
+            val queue = PollVoteQueue().also { it.offer(listOf("first"), emptyList()) }
+            val outcome = CompletableDeferred<SendAcceptDispositionFfi?>()
+            val drain =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    votes.drain("poll", queue) { Result.success(outcome.await()) }
+                }
+            listOf("b", "c", "d").forEach { states.projectedMessageIds(ACCOUNT, it) }
+            assertSame(votes, states.pollVotes(ACCOUNT, "a"))
+            assertEquals(
+                setOf(RetainedConversationStates.key(ACCOUNT, "a")),
+                states.conversationsWhere { _, hasRetainedMutation -> hasRetainedMutation },
+            )
+
+            outcome.complete(SendAcceptDispositionFfi.PUBLISHED)
+            drain.join()
+            listOf("e", "f", "g").forEach { states.projectedMessageIds(ACCOUNT, it) }
+            assertNotSame(votes, states.pollVotes(ACCOUNT, "a"))
+        }
+
+    /** A poll the user can still reopen keeps its conversation, also across an account switch. */
+    @Test
+    fun unsentPollKeepsItsConversationUntilItIsForgotten() {
+        val votes = states.pollVotes(ACCOUNT, "a")
+        val unsent = UnsentPoll("token", PollDraft("Lunch?"))
+        votes.unsentPolls += unsent
+        listOf("b", "c", "d").forEach { states.projectedMessageIds(ACCOUNT, it) }
+        states.clearAllExcept(states.conversationsWhere { _, hasRetainedMutation -> hasRetainedMutation })
+        assertSame(votes, states.pollVotes(ACCOUNT, "a"))
+        assertEquals(listOf(unsent), votes.unsentPolls)
+
+        votes.unsentPolls.clear()
+        listOf("e", "f", "g").forEach { states.projectedMessageIds(ACCOUNT, it) }
+        assertNotSame(votes, states.pollVotes(ACCOUNT, "a"))
     }
 
     /** An account wipe empties all the account's conversations hold, except which waiting sends were deleted. */

@@ -131,6 +131,27 @@ internal fun messageDayLabel(
     }
 }
 
+/**
+ * The day heading above a row recorded at [recordedAt], or null when the row above it, recorded at [olderRecordedAt],
+ * is from the same day. A null [olderRecordedAt] means no row is loaded above. The label is relative to today, so it
+ * is worked out again after midnight and after a clock or time zone change, not on every scroll or minute.
+ */
+@Composable
+internal fun rememberDaySeparatorLabel(
+    olderRecordedAt: ULong?,
+    recordedAt: ULong,
+    locale: Locale,
+): String? {
+    val dateFormat = DateTimeFormatState.dateFormat
+    return remember(olderRecordedAt, recordedAt, locale, dateFormat, DateTimeFormatState.wallClockRevision) {
+        if (olderRecordedAt == null || differentDay(olderRecordedAt, recordedAt)) {
+            messageDayLabel(recordedAt, locale, dateFormat)
+        } else {
+            null
+        }
+    }
+}
+
 /** Localized native date, presented as the prototype's transparent inline heading. */
 @Composable
 internal fun DaySeparator(
@@ -292,7 +313,8 @@ internal fun BoxScope.StickyDayRibbon(
 
 /**
  * The sticky ribbon's label: the day of the oldest row on screen. Native scroll publishes new layout info every
- * frame, so the row's timestamp is derived first and the label is formatted only when that row changes.
+ * frame, so the row's timestamp is derived first and the label is formatted only when that row, the day or the time
+ * zone changes.
  */
 @Composable
 internal fun rememberStickyDayLabelState(
@@ -301,7 +323,7 @@ internal fun rememberStickyDayLabelState(
     transcriptLocale: Locale,
     trailingRowCount: Int,
 ): State<String> =
-    remember(listState, renderedTimeline, transcriptLocale, trailingRowCount) {
+    remember(listState, renderedTimeline, transcriptLocale, trailingRowCount, DateTimeFormatState.wallClockRevision) {
         val oldestVisibleRecordedAt =
             derivedStateOf {
                 // Reversed list: the oldest row on screen is the highest visible index.

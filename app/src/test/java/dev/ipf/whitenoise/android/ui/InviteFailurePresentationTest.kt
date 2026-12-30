@@ -274,6 +274,24 @@ class InviteFailurePresentationTest {
         assertEquals(AppText.Resource(R.string.error_storage_full), startProfileChatFailureDetail(full) { "Alice" })
     }
 
+    /** A failed upload of the invitation data is named, because the phone's own connection may be fine. */
+    @Test fun aFailedInvitationUploadIsNotReportedAsAConnectionProblem() {
+        val upload = MarmotKitException.RatchetTreeBlobUploadFailed()
+        assertEquals(
+            AppText.Resource(R.string.error_invite_upload_failed),
+            groupCreateFailureDetail(upload) { "Alice" },
+        )
+        assertEquals(
+            AppText.Resource(R.string.error_invite_upload_failed),
+            startProfileChatFailureDetail(upload) { "Alice" },
+        )
+        assertEquals(
+            "a person added to an existing group",
+            AppText.Resource(R.string.error_invite_upload_failed),
+            inviteFailureDetail(upload, { "Alice" }),
+        )
+    }
+
     /** A Welcome too large for every inbox relay says so instead of offering a retry that cannot succeed. */
     @Test fun anOversizedWelcomeSaysTheInvitationIsTooLarge() {
         val welcome = MarmotKitException.EventTooLarge(OversizedArtifactFfi.WELCOME, EventSizeClassFfi.FROM64_TO128_KIB)

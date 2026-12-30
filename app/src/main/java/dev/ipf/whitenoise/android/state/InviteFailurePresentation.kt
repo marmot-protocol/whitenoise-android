@@ -82,6 +82,8 @@ internal fun inviteFailureDetail(
         is MarmotKitException.GroupHydrationPending -> AppText.Resource(R.string.toast_chat_still_loading)
         // A full disk refuses the change before anything is written; freeing space makes Retry worthwhile.
         is MarmotKitException.StorageFull -> AppText.Resource(R.string.error_storage_full)
+        // No media server took the invitation data, so nothing was sent and no recipient or relay is at fault.
+        is MarmotKitException.RatchetTreeBlobUploadFailed -> AppText.Resource(R.string.error_invite_upload_failed)
         is MarmotKitException.EventTooLarge -> oversizedInviteDetail(throwable, fallbackResource)
         else -> skippedInviteFailureDetail(throwable, displayName, fallbackResource)
     }

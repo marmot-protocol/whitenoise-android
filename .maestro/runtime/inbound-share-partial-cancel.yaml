@@ -2,7 +2,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: inbound-share-partial-cancel
 ---
 - runFlow: ../fixtures/runtime-share-error-ready.yaml
-- assertVisible: Only content-provider files are supported.
+- assertVisible: The other app shared a file in a way White Noise cannot read. Save it to your device and attach it in a chat.
 - assertVisible: 'Files not imported: 1'
 - assertVisible: Share to
 - assertVisible: Cancel

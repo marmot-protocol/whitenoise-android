@@ -21,11 +21,15 @@ class ThumbnailSizingCoverageTest {
             assertTrue("$name must share the image load holder", "rememberImageLoadState(" in body)
         }
         val holder = source.functionBody("rememberImageLoadState")
+        val loadState = mediaSource("ImageLoadState.kt")
         assertTrue(
             "The holder must preserve request provenance",
             "presentationMaxEdgePx >= requestedMaxEdgePx" in holder,
         )
-        assertTrue("The holder must admit the requested decode", "staticMaxEdgePx = requestedMaxEdgePx" in holder)
+        assertTrue(
+            "The holder must admit the requested decode",
+            "decodeTargetImage(" in holder && "staticMaxEdgePx = requestedMaxEdgePx" in loadState,
+        )
         assertTrue("The holder must read compatible cache entries", "controller.thumbnailEntryFor(" in holder)
         assertFalse("The holder must not force the old maximum", "MediaPipeline.THUMBNAIL_MAX_EDGE_PX" in holder)
     }

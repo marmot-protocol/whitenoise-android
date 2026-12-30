@@ -206,6 +206,7 @@ class DialogWindowMotionFrameTest {
         rule.runOnIdle {
             val dialogWindow = checkNotNull(window)
             assertEquals(WindowManager.LayoutParams.MATCH_PARENT, dialogWindow.attributes.width)
+            assertEquals(WindowManager.LayoutParams.MATCH_PARENT, dialogWindow.attributes.height)
             val decor = dialogWindow.decorView
             decor.requestLayout()
             decor.measure(
@@ -221,7 +222,7 @@ class DialogWindowMotionFrameTest {
         rule.mainClock.advanceTimeBy(APP_MOTION_OPEN_MILLIS.toLong() + 64)
         rule.onNodeWithText("Cancel").assertIsEnabled()
         assertEquals(1f, presence, 0f)
-        assertEquals(WindowManager.LayoutParams.MATCH_PARENT, checkNotNull(window).attributes.width)
+        assertEquals(WindowManager.LayoutParams.MATCH_PARENT, checkNotNull(window).attributes.height)
 
         // Move the underlying source row while the dialog is settled without repositioning the dialog itself.
         rule.runOnIdle {
@@ -241,9 +242,9 @@ class DialogWindowMotionFrameTest {
         assertTrue("Dialog must still be fading out mid-exit (presence=$presence)", presence > 0f && presence < 1f)
         assertFalse("Stale source must not reclaim contour on dismiss", activation!!.ownsContour)
         assertNotEquals(
-            "Stale source dismiss must restore native dialog window size instead of morphing in MATCH_PARENT",
+            "Stale source dismiss must restore native dialog window height instead of staying MATCH_PARENT",
             WindowManager.LayoutParams.MATCH_PARENT,
-            checkNotNull(window).attributes.width,
+            checkNotNull(window).attributes.height,
         )
         rule.mainClock.advanceTimeBy(APP_MOTION_CLOSE_MILLIS.toLong() + 64)
         rule.onNode(isDialog()).assertDoesNotExist()

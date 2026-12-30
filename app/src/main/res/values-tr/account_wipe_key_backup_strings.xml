@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">Önce özel anahtarınızı kaydetmek ister misiniz?</string>
+    <string name="sign_out_and_wipe_backup_body">White Noise’ta bu hesabın özel anahtarının kaydedilmiş bir kopyasına dair kayıt yok. Silme işlemi bu cihazda saklanan anahtarı siler ve bir kopya olmadan bu hesaba tekrar giriş yapamazsınız.</string>
+    <string name="sign_out_and_wipe_backup_wipe">Kaydetmeden sil</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">White Noise’ta özel anahtarınızın kaydedilmiş bir kopyasına dair kayıt yok. Kopya olmadan bu hesaba tekrar giriş yapamazsınız ve önceki gruplar, mesajlar ve medya bu cihazdan silinir.</string>
+    <string name="sign_out_and_wipe_auth_title">Bu hesabı silmek için kimliğinizi doğrulayın</string>
+</resources>

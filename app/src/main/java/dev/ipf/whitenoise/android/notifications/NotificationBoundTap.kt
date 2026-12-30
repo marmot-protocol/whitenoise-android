@@ -101,7 +101,10 @@ internal class NotificationBoundTap(
             target.kind.name,
         )
 
-    /** Domain-separated action tuple so tap and action signatures can never collide. */
+    /**
+     * Domain-separated action tuple so tap and action signatures can never collide. The read-through message is
+     * signed only when there is one, so cards posted by earlier versions keep their signature.
+     */
     private fun actionFields(
         kind: NotificationActionKind,
         actionTarget: NotificationActionTarget,
@@ -121,7 +124,7 @@ internal class NotificationBoundTap(
             actionTarget.target.kind.name,
             acceptsInlineReactionChoices.toString(),
             directReaction.orEmpty(),
-        )
+        ) + listOfNotNull(actionTarget.readThroughMessageIdHex)
 
     /** Length prefixes prevent ambiguous field boundaries; reply plaintext is deliberately excluded. */
     private fun signature(

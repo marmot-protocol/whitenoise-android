@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatListStoredPictureWarm.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Stored contact pictures made ready for the next notification",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatListStoredPictureWarm.kt",
+        "anchor": "internal fun ChatsController.warmStoredNotificationPictures(",
+        "test_ids": [
+          "NTF-042"
+        ]
+      },
+      {
+        "surface": "Stored contact pictures made ready once App Lock opens or the block list loads",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatListStoredPictureWarm.kt",
+        "anchor": "internal fun WhiteNoiseAppState.warmStoredPicturesOfCurrentChats(",
+        "test_ids": [
+          "NTF-042"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

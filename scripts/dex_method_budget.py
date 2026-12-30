@@ -11,11 +11,14 @@ import sys
 import zipfile
 import zlib
 
-# ART's optimizing compiler, both dex2oat and the JIT, refuses any method whose
-# code_item instruction or register count reaches UINT16_MAX / 4, so that method
-# always runs in the interpreter.
+# The largest method, in instruction code units, that dex2oat and the JIT compile with any filter apps
+# get. A larger method always runs in the interpreter. See kDefaultHugeMethodThreshold in AOSP
+# art/compiler/driver/compiler_options.h and HGraphBuilder::SkipCompilation in compiler/optimizing/builder.cc.
+ART_MAX_INSNS = 10000
+# ART also refuses a method that needs UINT16_MAX / 4 registers.
 # See Compiler::IsPathologicalCase in AOSP art/compiler/compiler.cc.
-ART_PATHOLOGICAL_LIMIT = 0xFFFF // 4
+ART_MAX_REGISTERS = 0xFFFF // 4 - 1
+ART_LIMITS = {'max_insns_code_units': ART_MAX_INSNS, 'max_registers': ART_MAX_REGISTERS}
 SUPPORTED_DEX_VERSIONS = {b'035', b'037', b'038', b'039', b'040'}
 DEX_HEADER_SIZE = 0x70
 DEX_ENDIAN_CONSTANT = 0x12345678
@@ -450,11 +453,11 @@ def load_config(path, variant):
     if set(entry) != VARIANT_KEYS or entry['kind'] not in VARIANT_KINDS:
         raise BudgetInputError(f'{path}: {variant} must define exactly {sorted(VARIANT_KEYS)} '
                                f'with kind in {sorted(VARIANT_KINDS)}')
-    for key in ('max_insns_code_units', 'max_registers'):
+    for key, limit in ART_LIMITS.items():
         value = entry[key]
-        if type(value) is not int or not 0 < value < ART_PATHOLOGICAL_LIMIT:
-            raise BudgetInputError(f'{path}: {variant}.{key} must be a positive integer below '
-                                   f'ART\'s {ART_PATHOLOGICAL_LIMIT} limit')
+        if type(value) is not int or not 0 < value <= limit:
+            raise BudgetInputError(f'{path}: {variant}.{key} must be a positive integer up to '
+                                   f'ART\'s {limit} limit')
     basis = entry['basis']
     if (not isinstance(basis, dict) or set(basis) != BASIS_KEYS
             or not re.fullmatch(r'[0-9a-f]{40}', str(basis.get('source_sha')))):
@@ -512,7 +515,7 @@ def describe(method, identities, budget):
         'insns_code_units': method['insns_code_units'],
         'registers': method['registers'],
         'insns_budget_headroom': budget['max_insns_code_units'] - method['insns_code_units'],
-        'insns_art_headroom': ART_PATHOLOGICAL_LIMIT - method['insns_code_units'],
+        'insns_art_headroom': ART_MAX_INSNS - method['insns_code_units'],
     }
 
 
@@ -545,9 +548,10 @@ def build_report(args, budget, measured, header, identities):
         'github': {key.lower(): os.environ[key] for key in GITHUB_PROVENANCE if os.environ.get(key)},
     }
     return {
-        'schema': 1,
+        'schema': 2,
         'provenance': provenance,
-        'art_pathological_limit': ART_PATHOLOGICAL_LIMIT,
+        'art_max_insns_code_units': ART_MAX_INSNS,
+        'art_max_registers': ART_MAX_REGISTERS,
         'budget': budget,
         'methods_with_code': len(methods),
         'largest_by_insns': [describe(item, identities, budget) for item in by_insns[:args.top]],
@@ -565,7 +569,8 @@ def markdown_summary(report):
     lines = [f'### DEX method sizes: {provenance["variant"]} ({provenance["kind"]})', '',
              f'Source `{provenance["source_sha"]}`, APK sha256 `{provenance["apk"]["sha256"]}`, {compiler}.', '',
              f'Budget: {budget["max_insns_code_units"]} code units and {budget["max_registers"]} registers '
-             f'(ART skips compilation at {report["art_pathological_limit"]}).', '',
+             f'(ART compiles at most {report["art_max_insns_code_units"]} and '
+             f'{report["art_max_registers"]}).', '',
              '| Code units | Registers | Method | Residual | DEX |', '| ---: | ---: | --- | --- | --- |']
     for row in report['largest_by_insns'][:10]:
         # A merged R8 method lists its sources joined by " | ", which would split the table cell.
@@ -639,10 +644,10 @@ def run(args):
             stream.write(summary)
     print(summary)
     for row in report['violations']:
-        # A budget already at ART's limit cannot be raised, so splitting the method is the only remedy.
-        over = [key for key, size in (('max_insns_code_units', 'insns_code_units'), ('max_registers', 'registers'))
-                if row[size] > budget[key]]
-        raisable = any(budget[key] < ART_PATHOLOGICAL_LIMIT - 1 for key in over)
+        # A new budget only helps if every size above its budget is one that ART still compiles.
+        raisable = all(row[size] <= ART_LIMITS[key] for key, size in
+                       (('max_insns_code_units', 'insns_code_units'), ('max_registers', 'registers'))
+                       if row[size] > budget[key])
         print(f'error: {row["original"]} [{row["residual"]} in {row["dex"]}] has '
               f'{row["insns_code_units"]} code units / {row["registers"]} registers; budget '
               f'{budget["max_insns_code_units"]} / {budget["max_registers"]}. Split the method'

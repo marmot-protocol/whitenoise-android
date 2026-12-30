@@ -54,7 +54,6 @@
     <string name="learn_screen_privacy_block">&lt;b&gt;Birini profilinden engelleyin&lt;/b&gt; veya bir mesajın menüsünden &lt;b&gt;o mesajı bildirin&lt;/b&gt;.</string>
     <string name="learn_screen_account_title">Hesabınız</string>
     <string name="learn_screen_account_key">Anahtarınızı White Noise saklıyorsa &lt;b&gt;şifreli bir kopyasını kaydedin&lt;/b&gt; ve anahtarı kimseyle paylaşmayın.</string>
-    <string name="learn_screen_account_history">&lt;b&gt;Sohbet geçmişinizi yedekleyin&lt;/b&gt; ve daha sonra 12 kurtarma kelimesiyle geri yükleyin.</string>
     <string name="learn_screen_account_device">&lt;b&gt;Başka bir telefon kullanmak&lt;/b&gt; için o telefonda giriş yapın, “Bu cihazı bağla” seçeneğini seçin ve emojilerin iki telefonda da aynı olduğunu kontrol edin.</string>
     <string name="learn_screen_account_profiles">İş ve özel sohbetlerinizi ayrı tutmak için &lt;b&gt;başka bir profil ekleyin&lt;/b&gt;; her profilin kendi adı ve fotoğrafı olur.</string>
     <string name="learn_screen_yours_title">Kendinize göre ayarlayın</string>

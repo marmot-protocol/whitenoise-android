@@ -51,8 +51,8 @@ class AttachmentPolicyStartupOrderingTest {
     fun createdIdentitiesAreContainedBeforeActivation() {
         val adapter = source("AppProfileSignUp.kt").readText()
         val create = adapter.functionBody("createOwnedIdentity")
-        assertOrdered(create, "withCurrentAccountLifetime", "createIdentityWithBootstrapRelays()")
-        assertOrdered(create, "withCurrentAccountLifetime", "createNamedIdentity(initialProfile)")
+        assertOrdered(create, "withCurrentAccountLifetime", "createIdentityWithBootstrapRelays(selectedRelaysOnly)")
+        assertOrdered(create, "withCurrentAccountLifetime", "createNamedIdentity(initialProfile, selectedRelaysOnly)")
         val qualify = adapter.functionBody("qualifyOwnedIdentity")
         assertOrdered(qualify, "ownsCreatingRuntime(summary)", "enforceAppOwnedAttachmentAcquisitionPolicy")
         val profileSignUp = adapter.functionBody("begin")

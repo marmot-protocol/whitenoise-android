@@ -10,9 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
@@ -158,9 +156,8 @@ class OutgoingAttachmentPublicationIntegrationTest {
             } finally {
                 releaseWrite.countDown()
                 state.outgoingAttachmentCachePublications.await(request.cacheKey())
-                state.mutationsScope.cancel()
+                joinScopesAndResetMain(state)
                 directory.deleteRecursively()
-                Dispatchers.resetMain()
             }
         }
 

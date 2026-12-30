@@ -39,7 +39,6 @@ import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.withResumed
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.deliverDictationProviderActivityResult
@@ -59,12 +58,13 @@ import dev.ipf.whitenoise.android.state.diagnosticsInvitation
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.ui.common.AppLockScreen
+import dev.ipf.whitenoise.android.ui.common.AppUnlockRequestEffect
 import dev.ipf.whitenoise.android.ui.common.ExplanationSheetHost
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.RootToastSnackbarEffect
-import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
+import dev.ipf.whitenoise.android.ui.common.StartupFailureRoute
 import dev.ipf.whitenoise.android.ui.common.StartupLoadingScreen
 import dev.ipf.whitenoise.android.ui.common.StartupLocalProjectionScreen
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
@@ -74,9 +74,9 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeSnackbarTimeoutEffect
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
 import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
+import dev.ipf.whitenoise.android.ui.common.rememberOnScreen
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalExternalOpenSettings
-import dev.ipf.whitenoise.android.ui.conversation.media.LocalPendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
 import dev.ipf.whitenoise.android.ui.navigation.MainShell
@@ -86,6 +86,7 @@ import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteAppLockTrace
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteStartupSwapTrace
 import dev.ipf.whitenoise.android.ui.navigation.PrepareMainShellFirstFrame
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
+import dev.ipf.whitenoise.android.ui.navigation.accountUiLocals
 import dev.ipf.whitenoise.android.ui.navigation.isWhiteNoiseDiagnosticsRootUnobstructed
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import dev.ipf.whitenoise.android.ui.navigation.retainAccountUi
@@ -98,6 +99,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.AccountWipeChrome
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
 import dev.ipf.whitenoise.android.ui.settings.LocalKeyFileExportLauncher
+import dev.ipf.whitenoise.android.ui.settings.PendingAgentPromptGuard
 import dev.ipf.whitenoise.android.ui.settings.StartupUsageDiagnosticsPrompt
 import dev.ipf.whitenoise.android.ui.settings.rememberKeyFileExport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -201,7 +203,6 @@ internal fun WhiteNoiseApp(
                 present = { titleRes, kind -> appState.presentTransient(titleRes, kind = kind) },
             )
         }
-    val transientNotice = appState.transientNotice
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val shareImport =
@@ -381,7 +382,7 @@ internal fun WhiteNoiseApp(
         appState.enableDefaultNotificationsIfReady()
     }
     RootToastSnackbarEffect(appState, snackbarHostState, retryLabel = stringResource(R.string.retry))
-    TransientNoticeTimeoutEffect(transientNotice, appState::clearTransientNotice)
+    TransientNoticeTimeoutEffect(appState.transientNotice, rememberOnScreen(appState), appState::clearTransientNotice)
     // Snackbars time out here, at the root, so a slot that is hidden by app lock or replaced by a modal
     // cannot pause the clock and show a confirmation for its full length a second time.
     TopNoticeSnackbarTimeoutEffect(snackbarHostState)
@@ -428,13 +429,9 @@ internal fun WhiteNoiseApp(
             },
         )
     }
-    val appLock = appState.appLock
-    LaunchedEffect(lifecycleOwner, appLock.screenVisible, appLock.promptRequestId, appLock.evaluationPending) {
-        lifecycleOwner.lifecycle.withResumed {
-            if (appLock.screenVisible && !appLock.evaluationPending) onRequestAppUnlock()
-        }
-    }
+    AppUnlockRequestEffect(appState.appLock, onRequestAppUnlock)
     ConversationDictationMicrophoneEffects(appState, dictation, dictationState)
+    PendingAgentPromptGuard(appState, mainShellStateHolder.sectionState.navigator, visibleShareRequest != null)
     LaunchedEffect(dictationPermissionRequestId) {
         if (dictationPermissionRequestId > 0L && dictation.state is ConversationDictationState.PermissionRequired) {
             if (dictation.beginPermissionRequest(dictationPermissionRequestId)) {
@@ -449,9 +446,6 @@ internal fun WhiteNoiseApp(
     dictationProviderActivityLaunchEffect(dictation, dictationProviderActivityRequestId) {
         dictationProviderActivityLauncher.launch(it)
     }
-    LaunchedEffect(appState.appLock.screenVisible) {
-        if (appState.appLock.screenVisible) dictation.cancel()
-    }
     val explanationHost = rememberExplanationHostState()
     // Privacy hardening (#405): when "Force incognito keyboard" is on, wrap the
     // whole app UI so every descendant text field requests incognito mode from
@@ -459,7 +453,7 @@ internal fun WhiteNoiseApp(
     IncognitoKeyboardScope(enabled = appState.forceIncognitoKeyboard) {
         CompositionLocalProvider(
             LocalExternalOpenSettings provides appState.settings,
-            LocalPendingCameraCaptureFiles provides mainShellStateHolder.pendingCameraCaptureFiles,
+            *mainShellStateHolder.accountUiLocals(),
             LocalTopNoticeHost provides topNoticeHost,
             LocalKeyFileExportLauncher provides rememberKeyFileExport(appState),
             LocalCustomEmoji provides rememberCustomEmojiStore(context).emoji,
@@ -660,18 +654,18 @@ internal fun WhiteNoiseApp(
                                         WarmResumeRenderedSurface.Error,
                                     ) {
                                         WarmResumeUsefulSurface {
-                                            StartupFailureScreen(
+                                            StartupFailureRoute(
                                                 title = stringResource(R.string.white_noise_couldnt_start),
+                                                appState = appState,
                                                 error = phase.error,
+                                                retryScope = scope,
                                                 onShareDiagnostics =
                                                     if (StartupDiagnostics.enabled) {
                                                         {
                                                             scope.launch {
                                                                 shareStartupDiagnostics(context) {
-                                                                    val resumed =
-                                                                        lifecycleOwner.lifecycle.currentState
-                                                                            .isAtLeast(Lifecycle.State.RESUMED)
-                                                                    resumed &&
+                                                                    lifecycleOwner.lifecycle.currentState
+                                                                        .isAtLeast(Lifecycle.State.RESUMED) &&
                                                                         appState.phase == phase &&
                                                                         !appState.appLock.screenVisible
                                                                 }
@@ -680,7 +674,6 @@ internal fun WhiteNoiseApp(
                                                     } else {
                                                         null
                                                     },
-                                                onRetry = { scope.launch { appState.retryBootstrap() } },
                                             )
                                         }
                                     }

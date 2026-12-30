@@ -199,6 +199,14 @@
         "test_ids": [
           "ONB-013"
         ]
+      },
+      {
+        "surface": "R.string.setup_relay_retired_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupContent.kt",
+        "anchor": "R.string.setup_relay_retired_title",
+        "test_ids": [
+          "ONB-017"
+        ]
       }
     ],
     "composable_surfaces": [
@@ -340,6 +348,16 @@
         "anchor": "R.string.setup_repair_inconclusive_warning",
         "test_ids": [
           "ONB-017"
+        ]
+      },
+      {
+        "surface": "SetupDetailsDisclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupContent.kt",
+        "anchor": "fun SetupDetailsDisclosure(",
+        "test_ids": [
+          "ONB-013",
+          "ONB-017",
+          "ONB-020"
         ]
       }
     ],

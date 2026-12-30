@@ -95,6 +95,24 @@
           "GRP-034"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Step down and Transfer admin failures after returning to the account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoles.kt",
+        "anchor": "settleFailedTransfer(",
+        "test_ids": [
+          "GRP-070"
+        ]
+      },
+      {
+        "surface": "Role change that no relay has confirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoles.kt",
+        "anchor": "settleKeptRosterChange(",
+        "test_ids": [
+          "GRP-007"
+        ]
+      }
     ]
   }
 }

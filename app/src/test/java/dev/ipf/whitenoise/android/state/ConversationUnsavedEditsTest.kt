@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import org.junit.Assert.assertEquals
@@ -69,6 +70,32 @@ class ConversationUnsavedEditsTest {
         current.updateValueFromUser(TextFieldValue("First, revised"))
         assertTrue("the late send still owns its own composer", settleSend())
         assertEquals("First, revised", edits.messageRevision("one")?.text)
+    }
+
+    /** A finished send drops the edited translation it delivered, never one the person has changed since. */
+    @Test fun aFinishedSendDropsOnlyTheTranslationItDelivered() {
+        for (changedSince in listOf(false, true)) {
+            val composer = composer()
+            val sent = ComposerTranslationEdit(DRAFT.text, "de", "Edited")
+            edits.translation = sent
+            val settleSend = composer.captureCaptionSettlementOwnership()
+            if (changedSince) edits.translation = sent.copy(text = "Edited again")
+            assertTrue(settleSend())
+            assertEquals(if (changedSince) "Edited again" else null, edits.translation?.text)
+        }
+    }
+
+    /** A send accepted after the person changed the translation leaves the original and that change in place. */
+    @Test fun anAcceptedSendKeepsATranslationChangedSince() {
+        for (changedSince in listOf(true, false)) {
+            val composer = composer()
+            edits.changeTranslation(ComposerTranslationEdit(DRAFT.text, "de", "Edited"))
+            val sent = composer.acceptanceToken()
+            if (changedSince) edits.changeTranslation(ComposerTranslationEdit(DRAFT.text, "de", "Edited again"))
+            assertEquals(!changedSince, composer.clearAccepted(sent))
+            assertEquals(if (changedSince) DRAFT.text else "", composer.valueState.value.text)
+            assertEquals(if (changedSince) "Edited again" else null, edits.translation?.text)
+        }
     }
 
     /** A returning group editor keeps its opened values, so another admin's change does not look like an edit. */

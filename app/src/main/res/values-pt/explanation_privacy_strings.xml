@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">Abre a lista de pessoas que você bloqueou. O número mostra quantas são, e você pode desbloquear alguém por essa lista.</string>
     <string name="explanation_privacy_default_disappearing">Define o temporizador de mensagens temporárias para novos chats e grupos que este perfil iniciar. Você ainda pode mudá-lo em cada conversa.</string>
     <string name="explanation_privacy_diagnostics_link">Abre as opções para compartilhar dados de uso e logs de diagnóstico e para gerenciar os logs armazenados neste dispositivo. O valor mostra a configuração atual.</string>
-    <string name="explanation_privacy_data_media_type">Abre as opções de rede para baixar automaticamente este tipo de mídia. Toda regra de rede aplicável precisa permitir um download, e os downloads manuais sempre funcionam.</string>
+    <string name="explanation_privacy_data_media_type">Escolha as redes para downloads automáticos. Em roaming, vale a opção correspondente. Você sempre pode baixar manualmente.</string>
     <string name="explanation_privacy_data_reset">Restaura as regras padrão de download automático para todos os tipos de mídia. Só fica disponível depois que você as alterar.</string>
     <string name="explanation_privacy_data_queue_stop">Pede sua confirmação e depois limpa os downloads automáticos na fila deste perfil. Os downloads já em andamento e os manuais continuam.</string>
     <string name="explanation_privacy_data_queue_restart">Reativa os downloads automáticos para que voltem a seguir suas regras de rede.</string>
@@ -58,7 +58,7 @@
     <string name="explanation_privacy_audit_refresh">Verifica de novo o status atual da entrega dos logs de auditoria.</string>
     <string name="explanation_privacy_audit_retention">Escolhe por quanto tempo os logs de auditoria ficam neste dispositivo. Escolher um período mais curto pede confirmação e depois exclui os logs mais antigos neste dispositivo, inclusive os que ainda aguardam envio.</string>
     <string name="explanation_privacy_blocked_unblock">Desbloqueia esta pessoa. Tocar na linha inicia o desbloqueio apenas desta pessoa.</string>
-    <string name="explanation_privacy_conversation_mute">Silencia os alertas de mensagens comuns nesta conversa. Menções diretas ainda podem te avisar. Desative para voltar a receber alertas comuns.</string>
+    <string name="explanation_privacy_conversation_mute">Silencia todos os alertas desta conversa, incluindo menções. Desative para voltar a receber alertas. Para receber só menções, mantenha desativado e deixe apenas “Menções” ativado.</string>
     <string name="explanation_privacy_conversation_vibration">Abre as opções de padrão de vibração para novas mensagens nesta conversa. Você pode testar cada padrão uma vez antes de escolher.</string>
     <string name="explanation_privacy_conversation_alert">Ativa ou desativa esta categoria de alertas para esta conversa neste dispositivo. A linha abaixo informa quando o Android bloqueia a categoria ou o chat está silenciado.</string>
     <string name="explanation_privacy_conversation_category">Abre as configurações de som e notificação do Android desta categoria nesta conversa. A linha abaixo mostra se este chat tem configuração própria ou usa o padrão global.</string>

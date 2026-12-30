@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkCommandFailure
 import dev.ipf.whitenoise.android.state.DeviceLinkController
@@ -31,10 +32,12 @@ import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.DeviceRepairConfirmationRequired
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.decline
+import dev.ipf.whitenoise.android.state.deviceLinkRequestEventAccount
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.link
 import dev.ipf.whitenoise.android.state.onEvent
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -78,16 +81,20 @@ internal fun DeviceLinkRequestHost(
     val watcher = appState.deviceLinkRequests
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(watcher, lifecycle, accounts) {
-        appState.followEventsWhileStarted(lifecycle) { nextEvent ->
+        val watched = accounts.toSet()
+        val match: (MarmotEventFfi) -> Boolean = { deviceLinkRequestEventAccount(it, watched) != null }
+        appState.followEventsWhileStarted(lifecycle, matches = match) { nextEvent ->
             watcher.refresh(currentAccounts.value)
-            while (nextEvent != null) {
-                watcher.onEvent(nextEvent() ?: break, currentAccounts.value)
-            }
+            while (nextEvent != null) watcher.onEvent(nextEvent() ?: break, currentAccounts.value)
         }
     }
     SideEffect { watcher.blocked = blocked }
     LaunchedEffect(watcher, appState.activeAccountRef) { watcher.reoffer() }
     var devicesOpen by remember(appState.activeAccountRef, runtimeGeneration) { mutableStateOf(false) }
+    val signInAlerts = appState.signInAlerts
+    LaunchedEffect(signInAlerts.devicesRequest, signInAlerts.signInReviewRequest) {
+        if (signInAlerts.devicesRequest != null || signInAlerts.signInReviewRequest != null) devicesOpen = false
+    }
     val reporting = remember(watcher) { mutableStateOf(false) }
     if (devicesOpen && !blocked) DeviceLinkDevicesWindow(appState, onClose = { devicesOpen = false })
     // A request already on screen is taken down while the app is locked, so nothing can be answered until unlock.
@@ -104,22 +111,24 @@ internal fun DeviceLinkRequestHost(
         profileName = appState.profileName(request.accountRef),
         onReview = {
             appState.launchMutation {
-                if (appState.setActiveAccount(request.accountRef)) {
-                    watcher.refresh(currentAccounts.value)
-                }
+                reviewLinkRequestOnOtherProfile(
+                    watcher,
+                    request,
+                    { currentAccounts.value },
+                    appState::setActiveAccount,
+                )
             }
         },
     ) {
-        DeviceLinkApprovalGate(runtimeGeneration, request, blocked) { draft ->
+        DeviceLinkApprovalGate(runtimeGeneration, request, blocked) { draft, notes ->
             ActiveProfileLinkRequest(
                 appState = appState,
                 watcher = watcher,
                 request = request,
                 draft = draft,
+                notes = notes,
                 reporting = { reporting.value },
-                onReport = {
-                    launchLinkReport(appState, watcher, request, runtimeGeneration, reporting)
-                },
+                onReport = { launchLinkReport(appState, watcher, request, runtimeGeneration, reporting) },
                 onReviewDevices = showDevices,
             )
         }
@@ -181,17 +190,22 @@ internal fun DeviceLinkRequestPresentation(
     }
 }
 
-/** A lock hides the comparison. Only a different runtime, profile or prompt resets the entered choices. */
+/**
+ * A lock hides the comparison. Only a different runtime, profile or prompt resets the entered choices and the consent
+ * page's notes, so after App Lock the page still says why the last unlock did not go through, or that leaving the app
+ * locked it again. The unlock itself lives in the page, so approving after the lock always asks again (#6219).
+ */
 @Composable
 internal fun DeviceLinkApprovalGate(
     runtimeGeneration: Int,
     request: DeviceLinkRequest,
     blocked: Boolean,
-    content: @Composable (DeviceLinkApprovalDraft) -> Unit,
+    content: @Composable (DeviceLinkApprovalDraft, DeviceLinkConsentNotes) -> Unit,
 ) {
     key(runtimeGeneration, request.accountRef, request.promptId) {
         val draft = rememberApprovalDraft()
-        if (!blocked) content(draft)
+        val notes = rememberDeviceLinkConsentNotes(request.promptId)
+        if (!blocked) content(draft, notes)
     }
 }
 
@@ -205,7 +219,8 @@ internal fun WhiteNoiseAppState.profileName(accountRef: String): String {
  * The active profile's request over the whole window. Link device and Don't link go to MDK through a controller bound
  * to this profile and runtime; closing the window only returns the request to the chat list's notice. A failed
  * command is shown once and leaves the request, and the choices entered, in place. Touches that began before the
- * window appeared are ignored, and a repeated request's Review devices runs [onReviewDevices].
+ * window appeared are ignored, and a repeated request's Review devices runs [onReviewDevices]. The consent step
+ * explains its last unlock through the host's [notes], which outlast App Lock hiding the window.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -214,6 +229,7 @@ private fun ActiveProfileLinkRequest(
     watcher: DeviceLinkRequestWatcher,
     request: DeviceLinkRequest,
     draft: DeviceLinkApprovalDraft,
+    notes: DeviceLinkConsentNotes,
     reporting: () -> Boolean,
     onReport: () -> Unit,
     onReviewDevices: () -> Unit,
@@ -250,7 +266,7 @@ private fun ActiveProfileLinkRequest(
     val reportCurrent: () -> Unit = {
         if (canRespond() && controller.running == null) onReport()
     }
-    DeviceLinkConsentDialog(appState, watcher, request, prompt, ::canRespond, reportCurrent) { canApprove ->
+    DeviceLinkConsentDialog(appState, watcher, request, prompt, notes, ::canRespond, reportCurrent) { canApprove ->
         DeviceLinkRequestContent(
             state = prompt.state,
             running = controller.running,
@@ -329,7 +345,11 @@ internal fun DeviceLinkReviewPendingDialog(onNotNow: () -> Unit) {
         modifier = Modifier.testTag(DEVICE_LINK_REVIEW_PENDING_TAG),
         title = { Text(stringResource(R.string.link_request_title)) },
         text = { Text(stringResource(R.string.link_request_preparing)) },
-        confirmButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.link_request_not_now)) } },
+        confirmButton = {
+            TextButton(onClick = { closeNow(onNotNow) }, enabled = acceptsInput) {
+                Text(stringResource(R.string.link_request_not_now))
+            }
+        },
     )
 }
 
@@ -349,10 +369,18 @@ internal fun DeviceLinkOtherProfileDialog(
         title = { Text(stringResource(R.string.link_request_title)) },
         text = { Text(stringResource(R.string.link_request_other_profile, profileName)) },
         confirmButton = {
-            TextButton(onClick = onReview, modifier = Modifier.testTag(DEVICE_LINK_REVIEW_TAG)) {
+            TextButton(
+                onClick = onReview,
+                enabled = acceptsInput,
+                modifier = Modifier.testTag(DEVICE_LINK_REVIEW_TAG),
+            ) {
                 Text(stringResource(R.string.link_request_review))
             }
         },
-        dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.link_request_not_now)) } },
+        dismissButton = {
+            TextButton(onClick = { closeNow(onNotNow) }, enabled = acceptsInput) {
+                Text(stringResource(R.string.link_request_not_now))
+            }
+        },
     )
 }

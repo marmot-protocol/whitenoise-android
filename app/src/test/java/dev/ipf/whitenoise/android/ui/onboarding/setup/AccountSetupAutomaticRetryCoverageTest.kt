@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
@@ -15,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
 
 /** Network and foreground recovery use only the current failed check's native grant. */
 class AccountSetupAutomaticRetryCoverageTest {
@@ -246,6 +248,68 @@ class AccountSetupAutomaticRetryCoverageTest {
             controller.close()
         }
 
+    /**
+     * A restricted setup shows MDK's saved choice when it mounts, keeps it through an automatic retry, and reads it
+     * from MDK again when Resume or a restart mounts the setup, so Android never holds a copy of its own.
+     */
+    @Test fun restrictedSetupReadsMdksChoiceOnEveryMount() =
+        runTest {
+            val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot()).apply { savedSelectedRelaysOnly = true }
+            val restored = MutableSharedFlow<Long>(extraBufferCapacity = 8)
+            val controller = connectivityController(client, restored)
+            controller.reconnect()
+            runCurrent()
+            assertEquals(true, controller.state.value.selectedRelaysOnly)
+            restored.tryEmit(1L)
+            runCurrent()
+            assertEquals(OnboardingActionFfi.RETRY, client.requests.single().action)
+            assertEquals(true, controller.state.value.selectedRelaysOnly)
+            controller.reconnect()
+            runCurrent()
+            assertEquals(2, client.selectedRelaysOnlyReads)
+            controller.close()
+            val restarted = connectivityController(client, MutableSharedFlow())
+            restarted.reconnect()
+            runCurrent()
+            assertEquals(true, restarted.state.value.selectedRelaysOnly)
+            assertEquals(3, client.selectedRelaysOnlyReads)
+            restarted.close()
+        }
+
+    /** An unreadable choice shows as unknown, never as the ordinary setup, and the setup itself still loads. */
+    @Test fun unreadableChoiceStaysUnknown() =
+        runTest {
+            val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot()).apply { savedSelectedRelaysOnly = null }
+            val controller = connectivityController(client, MutableSharedFlow())
+            controller.reconnect()
+            runCurrent()
+            assertEquals(null, controller.state.value.selectedRelaysOnly)
+            assertEquals(1, client.selectedRelaysOnlyReads)
+            assertEquals(client.current, controller.state.value.snapshot)
+            assertFalse(controller.state.value.error)
+            controller.close()
+        }
+
+    /** The production client reads the choice MDK saved for its own account, away from the calling thread. */
+    @Test fun productionClientReadsMdksSavedChoice() =
+        runTest {
+            val caller = Thread.currentThread()
+            var readThread: Thread? = null
+            val native =
+                Proxy.newProxyInstance(
+                    MarmotInterface::class.java.classLoader,
+                    arrayOf(MarmotInterface::class.java),
+                ) { _, method, arguments ->
+                    check(method.name == "accountSelectedRelaysOnly") { "Unexpected native call: ${method.name}" }
+                    readThread = Thread.currentThread()
+                    arguments?.single() == SETUP_TEST_ACCOUNT
+                } as MarmotInterface
+            assertTrue(MarmotAccountSetupClient(native, SETUP_TEST_ACCOUNT).selectedRelaysOnly())
+            assertFalse(MarmotAccountSetupClient(native, "another-account").selectedRelaysOnly())
+            assertTrue(readThread != null && readThread !== caller)
+        }
+
+    /** Builds a controller over [client] whose connectivity recovery arrives through [restored]. */
     private fun TestScope.connectivityController(
         client: FakeSetupClient,
         restored: MutableSharedFlow<Long>,

@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountRelayLists
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.normalizeRelayUrls
+import dev.ipf.whitenoise.android.state.relayListRefreshBatches
 import dev.ipf.whitenoise.android.state.relayUrlPassesResolveTimeCheck
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState.Loaded
 import kotlinx.coroutines.CancellationException
@@ -451,7 +452,10 @@ private fun Loaded.carryingPresentationOf(previous: Loaded?): Loaded {
     }
 }
 
-/** The account relays an event card author refresh may query, validated and capped off the main thread. */
+/**
+ * The account relays an event card author refresh may query, validated and capped off the main thread. One relay
+ * MarmotKit refuses would fail the whole refresh, so those are left out before the cap.
+ */
 internal suspend fun WhiteNoiseAppState.publicEventCardRelays(): List<String> {
     val lists = accountRelayLists()
     val candidates =
@@ -460,8 +464,9 @@ internal suspend fun WhiteNoiseAppState.publicEventCardRelays(): List<String> {
         } else {
             lists.defaultRelays + lists.nip65.relays + lists.bootstrapRelays + MarmotClient.bootstrapRelays
         }
+    val allowed = marmotIo { relayListRefreshBatches(classifyRelayEndpoints(normalizeRelayUrls(candidates))).flatten() }
     return withContext(Dispatchers.IO) {
-        normalizeRelayUrls(candidates)
+        allowed
             .asSequence()
             .filter(::relayUrlPassesResolveTimeCheck)
             .take(MAX_PUBLIC_EVENT_RELAYS)

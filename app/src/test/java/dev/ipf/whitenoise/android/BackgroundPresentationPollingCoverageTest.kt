@@ -74,6 +74,30 @@ class BackgroundPresentationPollingCoverageTest {
         forwardClock.assertStartedWork("forwardEligibilityRefreshDelayMillis(")
     }
 
+    /** The Agent activity sheet's page and request streams close while the screen is stopped. */
+    @Test
+    fun agentActivityStreamsRunOnlyWhileStarted() {
+        val historySource = source("ui/conversation/agent/AgentActivityHistory.kt")
+        historySource.functionBody("collectWhileStarted").assertStartedWork("collect(open)")
+        assertTrue(
+            "the sheet's collector must follow the screen lifecycle",
+            "collectWhileStarted(lifecycle, open)" in historySource.functionBody("CollectWhileStarted"),
+        )
+        val pageOwners =
+            mapOf(
+                "AgentActivityHistory" to historySource.functionBody("AgentActivityHistory"),
+                "rememberAgentOverviews" to
+                    source("ui/conversation/agent/AgentOverviewLoader.kt").functionBody("rememberAgentOverviews"),
+            )
+        pageOwners.forEach { (name, body) ->
+            assertTrue("$name must collect its page only while started", "history.CollectWhileStarted {" in body)
+            assertFalse("$name must not collect its page outside STARTED", "history.collect {" in body)
+        }
+        source("ui/conversation/agent/AgentAnswerAttribution.kt")
+            .functionBody("rememberAgentAnswerAttribution")
+            .assertStartedWork("names.follow(")
+    }
+
     /** Requires a single timer call inside the matching STARTED block and catches a second call outside it. */
     private fun String.assertStartedWork(
         work: String,

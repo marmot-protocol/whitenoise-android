@@ -43,10 +43,17 @@ function declaresNoVisualChanges(body) {
   return NO_VISUAL_CHANGES_MARKER.test(visible)
 }
 
-function renderSection(pr, files) {
+/** Keep both the inline gallery and the complete report in the same order. */
+function baselineList(files) {
   const snapshots = files
     .filter(file => file.filename.startsWith(SNAPSHOT_PREFIX) && file.filename.endsWith('.png'))
     .sort((a, b) => a.filename.localeCompare(b.filename))
+  const names = snapshots.map(file => `- ${escapeCell(file.filename.slice(SNAPSHOT_PREFIX.length))} (${file.status})`).join('\n')
+  return { snapshots, names }
+}
+
+function renderSection(pr, files, beforeSha = pr.base.sha, summaryUrl = '') {
+  const { snapshots, names } = baselineList(files)
   const uiFiles = files.filter(file => isUiFile(file.filename))
   const lines = [START, '## Visual changes', '']
 
@@ -65,18 +72,22 @@ function renderSection(pr, files) {
     )
     if (snapshots.length > MAX_INLINE_SNAPSHOTS) {
       const gallery = `https://github.com/${pr.head.repo.full_name}/tree/${pr.head.sha}/${SNAPSHOT_PREFIX.slice(0, -1)}`
-      const names = snapshots.map(file => `- ${escapeCell(file.filename.slice(SNAPSHOT_PREFIX.length))} (${file.status})`).join('\n')
       lines.push(
-        `Showing ${MAX_INLINE_SNAPSHOTS} of ${snapshots.length} changed baselines below. [Browse all current baselines](${gallery}); the pull request's Files changed tab contains every comparison.`,
+        `Showing ${MAX_INLINE_SNAPSHOTS} of ${snapshots.length} changed baselines below. [Browse current baselines](${gallery}).`,
         '',
-        '<details>', '<summary>All changed baseline names</summary>', '',
-        names.length <= MAX_BASELINE_NAMES_LENGTH ? names : 'The complete list exceeds the description budget; see the Files changed tab for every baseline.',
-        '', '</details>', '',
       )
+      if (names.length <= MAX_BASELINE_NAMES_LENGTH) {
+        lines.push('<details>', '<summary>All changed baseline names</summary>', '', names, '', '</details>', '')
+      } else {
+        if (summaryUrl) lines.push(`[Full list of changed baselines, including removals](${summaryUrl})`, '')
+        lines.push('To list the baseline changes locally, run', '', '```sh',
+          `git diff --name-status --no-renames ${beforeSha}...${pr.head.sha} -- '${SNAPSHOT_PREFIX}*.png'`,
+          '```', '')
+      }
     }
     for (const file of snapshots.slice(0, MAX_INLINE_SNAPSHOTS)) {
       const title = escapeCell(file.filename.slice(SNAPSHOT_PREFIX.length))
-      const before = repoFileUrl(pr.base.repo.full_name, pr.base.sha, file.previous_filename || file.filename)
+      const before = repoFileUrl(pr.base.repo.full_name, beforeSha, file.previous_filename || file.filename)
       const after = repoFileUrl(pr.head.repo.full_name, pr.head.sha, file.filename)
 
       lines.push(`### ${title}`, '')
@@ -105,19 +116,78 @@ function replaceSection(body, section) {
   return `${current}${current.length ? '\n\n' : ''}${section}`
 }
 
+/**
+ * A release may hit the 3,000-path limit before the first snapshot. Compare
+ * immutable metadata without checking out PR code in pull_request_target.
+ */
+async function visualFiles(github, repo, pr) {
+  const large = pr.changed_files >= 3000
+  let files = []
+  if (!large) {
+    files = await github.paginate(github.rest.pulls.listFiles, {
+      ...repo,
+      pull_number: pr.number,
+      per_page: 100,
+    })
+    if (!files.some(file => file.filename.startsWith(SNAPSHOT_PREFIX) && file.filename.endsWith('.png'))) {
+      return { files }
+    }
+  }
+
+  const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
+    ...repo,
+    basehead: `${pr.base.sha}...${pr.head.sha}`,
+    per_page: 1,
+  })
+  const beforeSha = comparison.merge_base_commit.sha
+  if (!large) return { files, beforeSha }
+
+  const { data: head } = await github.rest.git.getCommit({ ...repo, commit_sha: pr.head.sha })
+
+  /** A partial tree could incorrectly report existing baselines as removed. */
+  async function index(treeSha) {
+    const { data } = await github.rest.git.getTree({ ...repo, tree_sha: treeSha, recursive: '1' })
+    if (data.truncated) throw new Error('GitHub truncated the tree used to check screenshot coverage')
+    return new Map(data.tree
+      .filter(entry => entry.type === 'blob' && isUiFile(entry.path))
+      .map(entry => [entry.path, entry.sha]))
+  }
+
+  const before = await index(comparison.merge_base_commit.commit.tree.sha)
+  const after = await index(head.tree.sha)
+  for (const [filename, sha] of after) {
+    if (before.get(filename) !== sha) {
+      files.push({ filename, status: before.has(filename) ? 'modified' : 'added' })
+    }
+  }
+  for (const filename of before.keys()) {
+    if (!after.has(filename)) files.push({ filename, status: 'removed' })
+  }
+  return { files, beforeSha }
+}
+
+/** Put long lists in the run summary, with filenames treated as literal text. */
+async function publishOverflow(files, context, core) {
+  const { names } = baselineList(files)
+  if (names.length <= MAX_BASELINE_NAMES_LENGTH) return ''
+  const text = '### Changed screenshot baselines\n\n' + names.split('\n').map(line => '    ' + line).join('\n')
+  // GitHub caps each step summary at 1 MiB. Keep the reproducible diff command
+  // in the description even when the full report exceeds that limit.
+  if (Buffer.byteLength(text) >= 1024 * 1024) return ''
+  await core.summary.addRaw(text).write()
+  const { owner, repo } = context.repo
+  return `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`
+}
+
 async function run({ github, context, core }) {
   const { data: pr } = await github.rest.pulls.get({
     owner: context.repo.owner,
     repo: context.repo.repo,
     pull_number: context.payload.pull_request.number,
   })
-  const files = await github.paginate(github.rest.pulls.listFiles, {
-    owner: context.repo.owner,
-    repo: context.repo.repo,
-    pull_number: pr.number,
-    per_page: 100,
-  })
-  const section = renderSection(pr, files)
+  const { files, beforeSha } = await visualFiles(github, context.repo, pr)
+  const summaryUrl = await publishOverflow(files, context, core)
+  const section = renderSection(pr, files, beforeSha, summaryUrl)
 
   try {
     await github.rest.pulls.update({

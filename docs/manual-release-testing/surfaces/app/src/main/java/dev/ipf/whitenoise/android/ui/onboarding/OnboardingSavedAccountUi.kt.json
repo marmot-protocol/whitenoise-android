@@ -21,6 +21,36 @@
         ]
       },
       {
+        "surface": "SavedProfileCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
+        "anchor": "fun SavedProfileCard(",
+        "test_ids": [
+          "ONB-001",
+          "ONB-009",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "SavedProfileRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
+        "anchor": "fun SavedProfileRow(",
+        "test_ids": [
+          "ONB-001",
+          "ONB-009",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "ChooseProfileRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
+        "anchor": "fun ChooseProfileRow(",
+        "test_ids": [
+          "ONB-001",
+          "ONB-009",
+          "ONB-024"
+        ]
+      },
+      {
         "surface": "RetainedProfilesSheet",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
         "anchor": "fun RetainedProfilesSheet(",
@@ -109,6 +139,33 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
         "anchor": "R.string.onboarding_continue_as",
         "test_ids": [
+          "ONB-009"
+        ]
+      },
+      {
+        "surface": "setting:onboarding_saved_profile_continue",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
+        "anchor": "R.string.onboarding_saved_profile_continue",
+        "test_ids": [
+          "ONB-001",
+          "ONB-009"
+        ]
+      },
+      {
+        "surface": "setting:onboarding_saved_profile_remove",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
+        "anchor": "R.string.onboarding_saved_profile_remove",
+        "test_ids": [
+          "ONB-001",
+          "SET-066"
+        ]
+      },
+      {
+        "surface": "setting:button_in_progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
+        "anchor": "R.string.button_in_progress",
+        "test_ids": [
+          "ONB-001",
           "ONB-009"
         ]
       },

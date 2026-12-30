@@ -53,13 +53,18 @@ internal data class ProfileEditDraft(
             lud16 = lud16.refreshIfUntouched(loadStartedWith.lud16, refreshed.lud16),
         )
 
-    /** The [latest] profile with only the fields this draft changed since [editedFrom]. */
+    /**
+     * The [latest] profile with only the fields this draft changed since [editedFrom]. Native code keeps the published
+     * banner when it gets none, so a removed one goes out as empty text; the other fields have no such rule.
+     */
     fun metadataOver(
         editedFrom: ProfileEditDraft,
         latest: UserProfileMetadataFfi,
     ): UserProfileMetadataFfi {
         val shown = profileEditDraft(latest)
-        val merged = mergeUntouchedFields(editedFrom, shown).metadata(shown)
+        val edited = mergeUntouchedFields(editedFrom, shown).metadata(shown)
+        val bannerRemoved = banner.isBlank() && editedFrom.banner.isNotBlank()
+        val merged = if (bannerRemoved) edited.copy(banner = "") else edited
         // The editor shows one name for both fields, so an untouched one must not overwrite either of them.
         val renamed = displayName != editedFrom.displayName
         return if (renamed) merged else merged.copy(name = latest.name, displayName = latest.displayName)

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import java.net.URI
 import java.util.Locale
 
@@ -18,9 +19,10 @@ internal data class SpeakableUrlOmission(
 /** URL-safe last-resort projection when legacy content has no usable Markdown AST. */
 internal fun legacyTextToSpeakableText(text: String): String = legacyTextToSpeakableProjection(text).text
 
+/** Every URL in [text] that speech omits, keeping an unmatched closing parenthesis after it as text to read. */
 internal fun speakableUrlOmissions(text: String): List<SpeakableUrlOmission> =
     speakableUrl
-        .findAll(text)
+        .scanAll(text)
         .map { match ->
             val end = match.range.last + 1
             val suffixLength = match.value.unmatchedClosingParenthesisSuffix().length

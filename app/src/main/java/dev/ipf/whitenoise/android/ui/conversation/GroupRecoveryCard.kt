@@ -146,7 +146,19 @@ internal fun GroupRecoveryCard(
 ) {
     if (!hasVisibleGroupRecoveryCard(status, readFailed, convergence.parked, refusal.refusedRelays.isNotEmpty())) return
     var selectedInvitation by remember(status?.groupIdHex) { mutableStateOf<GroupRejoinInvitationFfi?>(null) }
-    RecoveryNoticeSurface(modifier) {
+    val showRecoveryTitle =
+        readFailed ||
+            status != null &&
+            (
+                status.automaticRecoveryFailed ||
+                    status.pendingReinvites > 0u ||
+                    status.failedReinvites > 0u ||
+                    status.rejoinInvitations.isNotEmpty()
+            )
+    RecoveryNoticeSurface(
+        modifier = modifier,
+        title = stringResource(R.string.group_recovery_title).takeIf { showRecoveryTitle },
+    ) {
         GroupConvergenceParkedNotice(convergence, busy, onRetryConvergence)
         GroupCommitRefusalNotice(refusal, busy, onDismissCommitRefusal)
         RecoveryStatusLine(R.string.group_recovery_automatic_failed, status?.automaticRecoveryFailed == true)
@@ -263,21 +275,25 @@ private fun GroupHistoryNotice(
     }
 }
 
-/** Gives the callout the timeline's section spacing above and below adjacent rows. */
+/** Gives the callout the timeline's notice inset above and below adjacent rows. */
 @Composable
 @Suppress("FunctionNaming")
 private fun RecoveryNoticeSurface(
     modifier: Modifier,
+    title: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = WhiteNoiseSpacing.NoticeHorizontalInset, vertical = WhiteNoiseSpacing.Section),
+                .padding(
+                    horizontal = WhiteNoiseSpacing.NoticeHorizontalInset,
+                    vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+                ),
         contentAlignment = Alignment.Center,
     ) {
-        WhiteNoiseCallout(modifier = Modifier.widthIn(max = 440.dp), content = content)
+        WhiteNoiseCallout(modifier = Modifier.widthIn(max = 440.dp), title = title, content = content)
     }
 }
 

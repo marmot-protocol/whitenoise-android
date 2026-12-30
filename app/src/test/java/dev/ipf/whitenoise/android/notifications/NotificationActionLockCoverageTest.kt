@@ -128,6 +128,39 @@ class NotificationActionLockCoverageTest {
         )
     }
 
+    /** Either lock leaves its instruction on the live conversation card instead of a passing toast. */
+    @Test
+    fun blockedMarkReadPutsTheUnlockInstructionOnTheLiveCard() {
+        val manager = application.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("reply-lock-test", "Test", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        // Each lock gets its own chat, because the publisher remembers the payload it last wrote for one.
+        val chats =
+            mapOf(
+                NotificationMarkReadNotice.DEVICE_LOCK to "a1".repeat(32),
+                NotificationMarkReadNotice.APP_LOCK to "a2".repeat(32),
+            )
+        try {
+            chats.forEach { (notice, group) ->
+                val base = testNotificationAction(NotificationActionKind.MARK_READ, groupIdHex = group)
+                val key = LocalNotificationFormatter.conversationDismissalKey(base.target.accountRef, group)
+                val action = base.copy(notificationTag = key.tag, notificationId = key.id)
+                application.appState.setAppLockScreenVisibleForTest(notice == NotificationMarkReadNotice.APP_LOCK)
+                manager.notify(key.tag, key.id, repliableCard(action))
+
+                run(action, deviceLocked = notice == NotificationMarkReadNotice.DEVICE_LOCK)
+
+                val card = manager.activeNotifications.single { it.tag == key.tag && it.id == key.id }
+                assertEquals(notice, NotificationMarkReadNotice.read(card.notification))
+                assertNull(ShadowToast.getLatestToast())
+                assertEquals(0, receiverWorkCount())
+            }
+        } finally {
+            manager.cancelAll()
+        }
+    }
+
     /** A quick reaction on a locked device queues no work and shows the device lock message. */
     @Test
     fun lockedDeviceRefusesQuickReactionWithoutQueueingWork() {
@@ -420,17 +453,25 @@ class NotificationActionLockCoverageTest {
             ).build()
     }
 
+    /** Dispatches the default fixture action of [kind] through the receiver. */
     private fun run(
         kind: NotificationActionKind,
         deviceLocked: Boolean,
         reaction: String? = null,
         replyText: String? = null,
+    ): NotificationAction = run(testNotificationAction(kind), deviceLocked, reaction, replyText)
+
+    /** Dispatches [action] through the receiver and waits until its broadcast finishes. */
+    private fun run(
+        action: NotificationAction,
+        deviceLocked: Boolean,
+        reaction: String? = null,
+        replyText: String? = null,
     ): NotificationAction {
-        val action = testNotificationAction(kind)
         val intent = Intent()
         NotificationActions.applyToIntent(
             intent,
-            kind,
+            action.kind,
             NotificationActionTarget(action.target, action.notificationTag, action.notificationId),
         )
         intent.setClass(application, NotificationActionReceiver::class.java)

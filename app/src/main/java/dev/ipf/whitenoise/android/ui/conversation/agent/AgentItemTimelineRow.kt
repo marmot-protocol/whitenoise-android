@@ -23,8 +23,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -133,7 +133,6 @@ private fun rememberTimelineActions(
     context: AgentItemRowContext,
 ): AgentItemActions {
     val requests = rememberAgentRequestSender(agentItem, controller, appState)
-    val sessionCanSend = agentItem.state.isOpen && !agentItem.session.isNullOrBlank()
     val senderBlocked =
         appState.runtimeMirrors.blocks.isBlockedOrUnresolved(
             controller.conversationAccountRef,
@@ -141,7 +140,10 @@ private fun rememberTimelineActions(
         )
     return AgentItemActions(
         agentName = agentName,
-        enabled = !context.readOnly && !senderBlocked && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
+        enabled =
+            !context.readOnly &&
+                !senderBlocked &&
+                !controller.agentTimeline.sessionReads.mayHideRunningSession(agentItem),
         status = requests.status,
         noResponse = requests.noResponse,
         onSend = requests::send,
@@ -166,7 +168,7 @@ private fun AgentRowAvatar(
     controller: ConversationController,
 ) {
     val hex = agentItem.agentPubkeyHex
-    val allowRemoteFetch = !controller.automaticMediaBlockedFor(hex)
+    val allowRemoteFetch = !controller.remotePictureBlockedFor(hex)
     val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentRowAvatarSize)
     Avatar(
         title = agentName,

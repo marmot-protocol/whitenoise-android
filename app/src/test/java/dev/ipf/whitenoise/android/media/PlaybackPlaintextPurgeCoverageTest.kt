@@ -186,14 +186,17 @@ class PlaybackPlaintextPurgeCoverageTest {
         )
         val background =
             appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("runAdmittedRetentionSweep")
+        val backgroundAdmitted = background.substringAfter("withContext(NonCancellable)", missingDelimiterValue = "")
         assertTrue(
             "an admitted background sweep survives cancellation",
-            "withContext(NonCancellable) { runRetentionSweep(" in background,
+            "runRetentionSweep(" in backgroundAdmitted,
         )
 
-        val retention =
-            appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("processRetentionSweepOutcome")
-        assertTrue("closed-group retention sweep purges", "purgeRemovedMessagePlayback(" in retention)
+        val sweepSource = appModuleSource("$root/state/AppStateRetentionSweep.kt")
+        val outcomes = sweepSource.functionBody("applyRetentionSweepOutcomes")
+        assertTrue("closed-group retention sweep evicts expired media", "evictExpiredRetentionMedia(" in outcomes)
+        val eviction = sweepSource.functionBody("evictExpiredRetentionMedia")
+        assertTrue("closed-group retention sweep purges", "purgeRemovedMessagePlayback(" in eviction)
 
         val remoteDelete =
             appModuleSource("$root/state/AppStateNotificationContent.kt").functionBody("handleNotificationContentEvent")

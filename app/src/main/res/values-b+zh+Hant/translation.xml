@@ -20,6 +20,9 @@
     <string name="translation_install_open_failed">沒有應用程式能開啟 Offline Translator 或其下載頁面。請安裝網頁瀏覽器後重試。</string>
     <string name="translation_composer_toggle">翻譯</string>
     <string name="translation_composer_will_send">將傳送</string>
+    <string name="translation_composer_outdated">與原文不一致</string>
+    <string name="translation_composer_translate_again">重新翻譯</string>
+    <string name="translation_composer_keep_edit">保留修改</string>
     <string name="translation_composer_placeholder">譯文顯示在這裡</string>
     <string name="translation_composer_missing_engine">未安裝翻譯程式。</string>
     <string name="translation_composer_detection_failed">無法辨識語言，請再多輸入一些。</string>

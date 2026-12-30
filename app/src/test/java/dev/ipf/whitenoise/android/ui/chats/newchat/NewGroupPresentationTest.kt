@@ -123,10 +123,8 @@ class NewGroupPresentationTest {
                     query,
                     people,
                     selected.toList(),
-                    false,
-                    false,
-                    false,
-                    NewGroupRecipientActions({}, {}, {}, {}, {}, { toggle(it) }, { _, _ -> }),
+                    RecipientLookupFeedback(),
+                    NewGroupRecipientActions({}, {}, {}, {}, recipientLookupActions(), { toggle(it) }, { _, _ -> }),
                     isValidNpub = { true },
                 )
             }
@@ -145,19 +143,31 @@ class NewGroupPresentationTest {
     /** Partial network discovery keeps real available rows and exposes a retry action. */
     @Test fun partialDiscoveryKeepsPeopleAndRetry() {
         var retries = 0
-        picker(listOf(person), emptyList(), incomplete = true, retry = { retries++ })
+        picker(
+            listOf(person),
+            emptyList(),
+            query = "Ada",
+            lookup = RecipientLookupFeedback(directoryIncomplete = true),
+            lookupActions = recipientLookupActions(searchDirectory = { retries++ }),
+        )
         composeRule.onNodeWithTag("new_group.person.${person.candidate.accountIdHex}").assertIsDisplayed()
-        composeRule.onNodeWithTag("new_group.retry").performClick()
+        composeRule.onNodeWithTag("people.retry").performClick()
         assertEquals(1, retries)
     }
 
     /** HTTPS failure remains visible beside ordinary directory rows, with an independent retry action. */
     @Test fun failedAddressLookupKeepsPeopleAndRetry() {
         var retries = 0
-        picker(listOf(person), emptyList(), addressFailed = true, retry = { retries++ })
+        picker(
+            listOf(person),
+            emptyList(),
+            query = "ada@example.com",
+            lookup = RecipientLookupFeedback(addressFailed = true),
+            lookupActions = recipientLookupActions(lookUpAddress = { retries++ }),
+        )
         composeRule.onNodeWithTag("new_group.person.${person.candidate.accountIdHex}").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.user_search_address_unverified)).assertIsDisplayed()
-        composeRule.onNodeWithTag("address.retry").performClick()
+        composeRule.onNodeWithTag("people.retry_address").performClick()
         assertEquals(1, retries)
     }
 
@@ -561,28 +571,25 @@ class NewGroupPresentationTest {
     private fun picker(
         people: List<NewMessagePerson>,
         selected: List<NewMessagePerson>,
-        incomplete: Boolean = false,
         confirm: () -> Unit = {},
-        retry: () -> Unit = {},
+        query: String = "",
+        lookup: RecipientLookupFeedback = RecipientLookupFeedback(),
+        lookupActions: RecipientLookupActions = recipientLookupActions(),
         toggle: (RecipientSearch.Candidate) -> Unit = {},
         profile: (RecipientSearch.Candidate) -> Unit = {},
-        addressFailed: Boolean = false,
         profileOrigin: (Rect?) -> Unit = {},
     ) {
         composeRule.setUiOtherContent {
             NewGroupRecipientContent(
-                TextFieldState(),
+                TextFieldState(query),
                 people,
                 selected,
-                false,
-                false,
-                incomplete,
-                NewGroupRecipientActions({}, confirm, {}, {}, retry, toggle, { candidate, origin ->
+                lookup,
+                NewGroupRecipientActions({}, confirm, {}, {}, lookupActions, toggle, { candidate, origin ->
                     profile(candidate)
                     profileOrigin(origin)
                 }),
                 isValidNpub = { true },
-                addressLookupFailed = addressFailed,
             )
         }
     }

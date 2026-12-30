@@ -166,9 +166,9 @@ private fun ForwardOperationStatusIcon(snapshot: ForwardOperationSnapshot) {
     }
 }
 
-/** Summarizes the forwarding phase for the strip headline. */
+/** Summarizes the forwarding phase for the strip headline and the forward details sheet. */
 @Composable
-private fun forwardOperationSummary(snapshot: ForwardOperationSnapshot): String =
+internal fun forwardOperationSummary(snapshot: ForwardOperationSnapshot): String =
     when (snapshot.phase) {
         ForwardOperationPhase.Completed ->
             pluralStringResource(
@@ -177,8 +177,9 @@ private fun forwardOperationSummary(snapshot: ForwardOperationSnapshot): String 
                 snapshot.completedTargets,
             )
         ForwardOperationPhase.PartialFailure ->
-            stringResource(
-                R.string.forward_partial_summary,
+            pluralStringResource(
+                R.plurals.forward_partial_summary,
+                snapshot.targets.size,
                 snapshot.completedTargets,
                 snapshot.targets.size,
             )
@@ -189,6 +190,20 @@ private fun forwardOperationSummary(snapshot: ForwardOperationSnapshot): String 
         ForwardOperationPhase.Running,
         -> stringResource(R.string.forward_progress_title)
     }
+
+/** A destination's [reason] for stopping, followed by how many of its messages were sent before it stopped. */
+@Composable
+internal fun forwardFailedAfterPartial(
+    reason: String,
+    progress: ForwardTargetProgress,
+): String =
+    pluralStringResource(
+        R.plurals.forward_failed_after_partial,
+        progress.totalMessages,
+        reason,
+        progress.sentMessages,
+        progress.totalMessages,
+    )
 
 /** Computes bounded fractional progress across attachment preparation, uploads, and message sends. */
 private fun forwardOperationProgress(snapshot: ForwardOperationSnapshot): Float {

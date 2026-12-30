@@ -273,7 +273,6 @@ internal fun ForwardMessagePickerContent(
             mutableStateOf(ArrayList(if (seedIsSafe) initialSelectedGroupIds else emptyList()))
         }
     var selected by selectedState
-    var startFailed by remember(originGroupIdHex) { mutableStateOf(false) }
     var accountSelectorOpen by remember(originGroupIdHex) { mutableStateOf(false) }
     val (destination, selectedAccountRefState) =
         rememberForwardDestinationState(
@@ -283,6 +282,7 @@ internal fun ForwardMessagePickerContent(
             initialDestinationAccountRef = initialDestinationAccountRef,
             selectedGroups = selectedState,
         )
+    var startFailed by remember(originGroupIdHex, destination.selectedAccountRef) { mutableStateOf(false) }
     val dataSource =
         rememberShareChatPickerDataSource(appState, destination.selectedAccountRef, controllerFactory, controllerBinder)
     val targetLoading = dataSource.isLoading
@@ -294,7 +294,7 @@ internal fun ForwardMessagePickerContent(
                 .filterNot { it.group.groupIdHex.equals(originGroupIdHex, ignoreCase = true) }
         }
     val targetIds = remember(targets) { targets.mapTo(hashSetOf()) { it.group.groupIdHex.lowercase(Locale.ROOT) } }
-    val onSelectionMutated = LocalForwardOnSelectionMutated.current
+    val onSelectionMutated = forwardSelectionMutation { startFailed = false }
     LaunchedEffect(destination.selectedAccountRef, targetLoading, targetIds) {
         if (!targetLoading) {
             val filtered = selected.filter(targetIds::contains)
@@ -509,9 +509,9 @@ internal fun ForwardMessagePickerContent(
                     )
                 }
             }
-            if (startFailed || LocalForwardAsyncStartFailed.current) {
+            (LocalForwardStartFailure.current ?: R.string.forward_start_failed.takeIf { startFailed })?.let { failure ->
                 Text(
-                    text = stringResource(R.string.forward_start_failed),
+                    text = stringResource(failure),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier =

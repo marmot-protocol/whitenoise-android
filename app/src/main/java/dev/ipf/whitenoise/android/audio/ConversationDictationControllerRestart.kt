@@ -105,6 +105,14 @@ internal fun ConversationDictationController.recognitionPermissionFailure(): Con
         ConversationDictationFailure.Unknown
     }
 
+/** The failure [error] stands for: a refusal by its actual cause, and silence by an earlier unresolved failure. */
+internal fun ConversationDictationController.resolvedFailure(error: ConversationDictationFailure) =
+    when {
+        error == ConversationDictationFailure.PermissionDenied -> recognitionPermissionFailure()
+        error.isEmptyRecognition -> unresolvedRecognitionFailure ?: error
+        else -> error
+    }
+
 /** Retries provider disconnects with one logical-session-wide bounded backoff budget. */
 internal fun ConversationDictationController.recoverProviderDisconnect(
     sessionId: Long,

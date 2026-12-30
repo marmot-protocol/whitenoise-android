@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.state.appStateDebug
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.runCatchingException
 import dev.ipf.whitenoise.android.ui.common.ReadyPeopleSource
-import dev.ipf.whitenoise.android.ui.onboarding.setup.resolveBackupScheduleEligibility
+import dev.ipf.whitenoise.android.ui.onboarding.setup.resolveSetupEligibility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -85,7 +85,7 @@ internal class FriendsOnMarmotOwner(
             appState.authoritativeAccounts.value?.firstOrNull { it.label == key.label && it.accountIdHex == key.id }
                 ?: return false
         if (!account.isLinkedSigningAccount() || teardownBlocks(key)) return false
-        return appState.accountSetup.eligibilityState.backupScheduleEligibility(account)
+        return appState.accountSetup.eligibilityState.setupEligibility(account)
     }
 
     /** Also fences a screen callback whose discovery instance has been replaced. */
@@ -214,7 +214,7 @@ internal class FriendsOnMarmotOwner(
         if (!currentOwner()) return FriendsOnMarmotWorkResult.Retry
         if (setupEligibility(key) != null) return null
         val setupEpoch = appState.accountSetup.eligibilityState.invalidationEpoch
-        val resolved = appState.accountSetup.resolveBackupScheduleEligibility(account, stillCurrent = currentOwner)
+        val resolved = appState.accountSetup.resolveSetupEligibility(account, stillCurrent = currentOwner)
         if (!currentOwner()) return FriendsOnMarmotWorkResult.Retry
         if (resolved != null) return null
         return retryRecovery(key.scope, token) {

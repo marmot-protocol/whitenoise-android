@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.adoptActivatedMediaUploadSessionEpoch
 import dev.ipf.whitenoise.android.state.canQueueMediaForAccount
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.joinScopesAndResetMain
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.mediaUploadSessionEpoch
 import dev.ipf.whitenoise.android.state.mediaUploadSessionStillCurrent
@@ -24,7 +25,6 @@ import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
@@ -98,7 +98,7 @@ class ConversationMediaSessionRetentionTest {
                 try {
                     holder.release()
                 } finally {
-                    Dispatchers.resetMain()
+                    joinScopesAndResetMain(state)
                 }
             }
         }
@@ -148,7 +148,7 @@ class ConversationMediaSessionRetentionTest {
                 try {
                     process.release()
                 } finally {
-                    Dispatchers.resetMain()
+                    joinScopesAndResetMain(state)
                 }
             }
         }
@@ -213,7 +213,7 @@ class ConversationMediaSessionRetentionTest {
                 try {
                     process.release()
                 } finally {
-                    Dispatchers.resetMain()
+                    joinScopesAndResetMain(state)
                 }
             }
         }

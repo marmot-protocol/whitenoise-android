@@ -269,9 +269,8 @@ internal fun settingsDetailParent(detail: SettingsDetail): SettingsDetail? =
         SettingsDetail.NotificationSounds,
         SettingsDetail.NotificationDelivery,
         -> SettingsDetail.Notifications
-        SettingsDetail.DiagnosticsImprovements,
-        SettingsDetail.BlockedUsers,
-        -> SettingsDetail.DevicePrivacy
+        SettingsDetail.DiagnosticsImprovements, SettingsDetail.BlockedUsers, SettingsDetail.NetworkProxy ->
+            SettingsDetail.DevicePrivacy
         SettingsDetail.Help,
         SettingsDetail.LearnWhiteNoise,
         SettingsDetail.Support,
@@ -296,7 +295,7 @@ internal fun settingsDetailParent(detail: SettingsDetail): SettingsDetail? =
         SettingsDetail.Data,
         SettingsDetail.AiAgents,
         -> null
-        SettingsDetail.HistoryBackups, SettingsDetail.ManageStorage, SettingsDetail.TrustedPeople -> SettingsDetail.Data
+        SettingsDetail.ManageStorage, SettingsDetail.TrustedPeople -> SettingsDetail.Data
         SettingsDetail.Licenses -> SettingsDetail.About
         SettingsDetail.LicenseNotice -> SettingsDetail.Licenses
         SettingsDetail.LinkedDevices, SettingsDetail.ChatDefaults -> SettingsDetail.Account

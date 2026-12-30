@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -183,7 +182,7 @@ internal fun ContactPrivateDetailsRoot(
             } else {
                 appState.avatarUrl(contact)
             },
-        onPickPicture = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onPickPicture = { controller.choosePicture(picker) },
         onRepositionPicture = controller::reposition,
         onClearPicture = controller::clear,
     )

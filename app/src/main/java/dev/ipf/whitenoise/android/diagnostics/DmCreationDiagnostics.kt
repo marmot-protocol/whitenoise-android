@@ -33,6 +33,7 @@ internal enum class DmCreationFailure {
     OTHER_BINDING_ERROR,
     CREATED_PROJECTION_UNAVAILABLE,
     PUBLISH,
+    INVITE_UPLOAD,
     CANCELLED,
     OWNER_REPLACED,
     UNKNOWN,
@@ -42,13 +43,7 @@ internal enum class DmCreationFailure {
 internal fun dmCreationFailure(error: Throwable): DmCreationFailure =
     when (error) {
         is CancellationException -> DmCreationFailure.CANCELLED
-        // Obsolete-only KeyPackages arrived as InvalidKeyPackageEvent before MDK typed them (mdk#1975).
-        is MarmotKitException.MissingKeyPackage ->
-            if (error.reason == MissingKeyPackageReasonFfi.OBSOLETE_ONLY) {
-                DmCreationFailure.INVALID_KEY_PACKAGE
-            } else {
-                DmCreationFailure.MISSING_KEY_PACKAGE
-            }
+        is MarmotKitException.MissingKeyPackage -> missingKeyPackageFailure(error.reason)
         is MarmotKitException.DirectoryLookupIncomplete -> DmCreationFailure.LOOKUP_UNAVAILABLE
         is MarmotKitException.MissingMemberInboxRoute -> DmCreationFailure.MISSING_INBOX
         is MarmotKitException.InvalidKeyPackageEvent -> DmCreationFailure.INVALID_KEY_PACKAGE
@@ -59,8 +54,17 @@ internal fun dmCreationFailure(error: Throwable): DmCreationFailure =
         is MarmotKitException.CreatedGroupMemberReportUnavailable,
         -> DmCreationFailure.CREATED_PROJECTION_UNAVAILABLE
         is MarmotKitException.Publish, is MarmotKitException.NoUsableRelay -> DmCreationFailure.PUBLISH
+        is MarmotKitException.RatchetTreeBlobUploadFailed -> DmCreationFailure.INVITE_UPLOAD
         is MarmotKitException -> DmCreationFailure.OTHER_BINDING_ERROR
         else -> DmCreationFailure.UNKNOWN
+    }
+
+/** Obsolete-only KeyPackages arrived as InvalidKeyPackageEvent before MDK typed them (mdk#1975). */
+private fun missingKeyPackageFailure(reason: MissingKeyPackageReasonFfi): DmCreationFailure =
+    if (reason == MissingKeyPackageReasonFfi.OBSOLETE_ONLY) {
+        DmCreationFailure.INVALID_KEY_PACKAGE
+    } else {
+        DmCreationFailure.MISSING_KEY_PACKAGE
     }
 
 /** Closed Android-visible operation boundaries; native subphase distinctions remain unavailable. */

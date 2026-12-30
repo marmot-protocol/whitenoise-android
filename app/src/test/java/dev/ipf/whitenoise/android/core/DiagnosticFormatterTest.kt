@@ -389,6 +389,7 @@ class DiagnosticFormatterTest {
         val cases =
             listOf(
                 MarmotKitException.Publish("relay") to "CONNECTIVITY",
+                MarmotKitException.RatchetTreeBlobUploadFailed() to "CONNECTIVITY",
                 MarmotKitException.StorageBusy("locked") to "RESOURCE_BUSY",
                 MarmotKitException.InvalidIdentity("bad") to "INVALID_INPUT",
                 MarmotKitException.UnknownGroup("a".repeat(64)) to "NOT_FOUND",

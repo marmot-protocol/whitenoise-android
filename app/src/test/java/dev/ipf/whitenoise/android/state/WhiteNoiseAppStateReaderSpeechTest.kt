@@ -30,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -491,8 +492,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
 
     /** Waits for [tts] to receive a sentence, which each engine's hand-off worker submits off the caller's thread. */
     private fun awaitUtterance(tts: ConsentRecordingTts) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(UTTERANCE_TIMEOUT_SECONDS)
-        while (tts.utterances == 0 && System.nanoTime() < deadline) Thread.sleep(POLL_MILLIS)
+        assertTrue(tts.firstUtterance.await(UTTERANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS))
         assertTrue(tts.utterances > 0)
     }
 
@@ -505,6 +505,10 @@ class WhiteNoiseAppStateReaderSpeechTest {
         var stops = 0
             private set
 
+        /** Opens once this engine has received its first sentence. */
+        val firstUtterance = CountDownLatch(1)
+
+        /** Counts the sentence and opens [firstUtterance], so a waiter sees the count already incremented. */
         override fun speak(
             text: CharSequence?,
             queueMode: Int,
@@ -512,6 +516,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
             utteranceId: String?,
         ): Int {
             utterances++
+            firstUtterance.countDown()
             return SUCCESS
         }
 
@@ -644,4 +649,3 @@ class WhiteNoiseAppStateReaderSpeechTest {
 }
 
 private const val UTTERANCE_TIMEOUT_SECONDS = 5L
-private const val POLL_MILLIS = 5L

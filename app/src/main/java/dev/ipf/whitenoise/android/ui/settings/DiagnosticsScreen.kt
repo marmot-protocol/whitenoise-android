@@ -176,23 +176,18 @@ internal fun DiagnosticsScreen(
                     try {
                         runCatchingCancellable {
                             val groupId =
-                                appState.marmotIo {
-                                    createGroup(
-                                        account,
-                                        "diagnostic-${System.currentTimeMillis() / 1000L}",
-                                        emptyList(),
-                                        null,
-                                    ).requireCreatedGroupId()
-                                }
-                            appState.marmotIo {
-                                sendText(
-                                    account,
-                                    groupId,
-                                    "ping at ${System.currentTimeMillis() / 1000L}",
+                                pingThroughThrowawayChat(
+                                    create = {
+                                        appState.marmotIo {
+                                            createGroup(account, "diagnostic-${pingSeconds()}", emptyList(), null)
+                                                .requireCreatedGroupId()
+                                        }
+                                    },
+                                    send = { chat ->
+                                        appState.marmotIo { sendText(account, chat, "ping at ${pingSeconds()}") }
+                                    },
+                                    archive = { chat -> appState.marmotIo { setGroupArchived(account, chat, true) } },
                                 )
-                            }
-                            // Archive the throwaway group so the chat list doesn't accumulate orphans.
-                            appState.marmotIo { setGroupArchived(account, groupId, true) }
                             appendLog(String.format(sentPingFormat, IdentityFormatter.short(groupId)))
                         }.onFailure {
                             appendLog(String.format(sendToSelfFailedFormat, it.message ?: it.javaClass.simpleName))

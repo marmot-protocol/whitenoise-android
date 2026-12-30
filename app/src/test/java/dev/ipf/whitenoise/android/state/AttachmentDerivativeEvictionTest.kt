@@ -37,6 +37,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
+/** How long the lock test keeps the I/O lock. Only a blocked memory publication ever waits this long. */
+private const val IO_HOLD_SECONDS = 30L
+
 /** End-to-end eviction checks for post-reconciliation refresh, alias propagation, and fail-closed memory caches. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -345,11 +348,12 @@ class AttachmentDerivativeEvictionTest {
         val token = checkNotNull(AttachmentBodyFence.capture(account))
         val ioEntered = java.util.concurrent.CountDownLatch(1)
         val ioRelease = java.util.concurrent.CountDownLatch(1)
+        val releasedByTest = AtomicBoolean(false)
         val ioThread =
             Thread {
                 AttachmentBodyFence.publishFor(token, account) {
                     ioEntered.countDown()
-                    ioRelease.await(5, TimeUnit.SECONDS)
+                    releasedByTest.set(ioRelease.await(IO_HOLD_SECONDS, TimeUnit.SECONDS))
                 }
             }
         ioThread.start()
@@ -360,9 +364,10 @@ class AttachmentDerivativeEvictionTest {
             assertTrue(ran)
         } finally {
             ioRelease.countDown()
-            ioThread.join(5_000)
+            ioThread.join(TimeUnit.SECONDS.toMillis(IO_HOLD_SECONDS))
             assertFalse(ioThread.isAlive)
         }
+        assertTrue("Memory publication waited for the I/O lock", releasedByTest.get())
     }
 
     /** Executes an IO-launched suspending block while pumping the Robolectric Main looper for Main.immediate hops. */

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="chat_folder_chat_count_at_least">
+        <item quantity="one">Vähintään %1$d keskustelu</item>
+        <item quantity="other">Vähintään %1$d keskustelua</item>
+    </plurals>
+</resources>

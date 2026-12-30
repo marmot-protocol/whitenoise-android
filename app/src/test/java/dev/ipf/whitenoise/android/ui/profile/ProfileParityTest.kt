@@ -8,14 +8,8 @@ import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberAvatarUrl
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberDisplayName
 import dev.ipf.whitenoise.android.ui.settings.settingsRouteDirection
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -88,77 +82,26 @@ class ProfileParityTest {
         assertEquals("cached@example.com", resolved.lightningAddress)
     }
 
-    @Test fun followLoadFailureKeepsPreviousStateAndCancellationPropagates() =
-        runTest {
-            assertEquals(true, loadProfileFollowing(previous = true) { error("binding unavailable") })
-            // An initial read failure stays unknown: reporting "not following"
-            // would offer a follow to someone who may already be followed.
-            assertNull(loadProfileFollowing(previous = null) { error("binding unavailable") })
-            var failure: Throwable? = null
-            try {
-                loadProfileFollowing(previous = false) { throw CancellationException("closed") }
-            } catch (error: Throwable) {
-                failure = error
-            }
-            assertTrue(failure is CancellationException)
-        }
+    /** An unavailable relationship read leaves the action disabled after loading ends. */
+    @Test fun unknownFollowStatusDisablesTheRowWithoutSpinningOrPromisingAFollow() {
+        val row = profileFollowRowState(following = null, loading = false, busy = false, creatingChat = false)
+        assertFalse(row.enabled)
+        assertFalse(row.inProgress)
+        assertFalse(row.showsUnfollow)
+    }
 
-    /** A follow change that succeeds while an older confirmation read is out keeps its result when the read returns. */
-    @Test fun followChangeDuringTheConfirmationReadKeepsItsResult() =
-        runTest {
-            var revision = 0L
-            var following: Boolean? = true
-            val answer = CompletableDeferred<Boolean?>()
-            val confirmation =
-                launch { confirmFollowingRead(following, { revision }, { answer.await() }) { following = it } }
-            runCurrent()
-            // Remove contact succeeds while the read that began before it is still out.
-            following = false
-            revision += 1
-            answer.complete(true)
-            confirmation.join()
-            assertEquals(false, following)
-            // A read that fails after the change would fall back to the older answer; that is dropped too.
-            val failing = CompletableDeferred<Boolean?>()
-            val failed =
-                launch { confirmFollowingRead(true, { revision }, { failing.await() }) { following = it } }
-            runCurrent()
-            revision += 1
-            failing.completeExceptionally(IllegalStateException("binding unavailable"))
-            failed.join()
-            assertEquals(false, following)
-        }
+    /** A follow write allows reversal, while chat creation still disables the follow action. */
+    @Test fun pendingChoiceKeepsTheOppositeActionEnabledUntilTheWriteSettles() {
+        val pending = profileFollowRowState(following = true, loading = false, busy = true, creatingChat = false)
+        assertTrue(pending.enabled)
+        assertTrue(pending.inProgress)
+        assertTrue(pending.showsUnfollow)
 
-    /** With no follow change during the read, its answer applies, and a failed read keeps the current answer. */
-    @Test fun confirmationReadAppliesItsAnswerWhenNothingChanged() =
-        runTest {
-            var following: Boolean? = true
-            confirmFollowingRead(following, { 0L }, { false }) { following = it }
-            assertEquals(false, following)
-            confirmFollowingRead(following, { 0L }, { error("binding unavailable") }) { following = it }
-            assertEquals(false, following)
-        }
-
-    @Test fun noActiveAccountStaysUnknownRatherThanAssertingNotFollowing() =
-        runTest {
-            // The read returns null without an active account, matching the write
-            // side, which throws — a false would enable a follow that must fail.
-            assertNull(loadProfileFollowing(previous = null) { null })
-            assertNull(loadProfileFollowing(previous = true) { null })
-            val row = profileFollowRowState(following = null, loading = false, busy = false, creatingChat = false)
-            assertFalse(row.enabled)
-            assertFalse(row.inProgress)
-            assertFalse(row.showsUnfollow)
-        }
-
-    @Test fun unknownFollowStatusDisablesTheRowWithoutSpinningOrPromisingAFollow() =
-        runTest {
-            val unknown = loadProfileFollowing(previous = null) { error("binding unavailable") }
-            val row = profileFollowRowState(following = unknown, loading = false, busy = false, creatingChat = false)
-            assertFalse(row.enabled)
-            assertFalse(row.inProgress)
-            assertFalse(row.showsUnfollow)
-        }
+        val chatStarting = profileFollowRowState(following = false, loading = false, busy = true, creatingChat = true)
+        assertFalse(chatStarting.enabled)
+        assertTrue(chatStarting.inProgress)
+        assertFalse(chatStarting.showsUnfollow)
+    }
 
     @Test fun knownFollowStatusEnablesTheRowAndPicksTheOppositeAction() {
         val following =

@@ -46,7 +46,14 @@ internal fun MaestroBoundaryPresentation(fixture: MaestroPresentationFixture) {
         "group-large-cancel", "group-large-continue" ->
             GroupMembersReviewDialog(
                 appState = fixture.appState,
-                groups = listOf(MemberReviewGroup("fixture-large-group", "Fixture large group")),
+                groups =
+                    listOf(
+                        MemberReviewGroup(
+                            "fixture-large-group",
+                            "Fixture large group",
+                            colorSeed = "fixture-large-group",
+                        ),
+                    ),
                 members = listOf(RecipientSearch.Candidate("b".repeat(64), "Fixture member", "")),
                 busy = false,
                 onDismiss = { fixture.finish("dismiss") },

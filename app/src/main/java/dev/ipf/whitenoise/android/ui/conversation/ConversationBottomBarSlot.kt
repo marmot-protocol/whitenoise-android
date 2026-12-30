@@ -19,7 +19,6 @@ import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
@@ -115,17 +114,7 @@ internal fun ConversationBottomBarSlot(
                                         )
                                     },
                                 )
-                            appState.presentAttachmentSaveOutcome(
-                                context = context,
-                                summary = summary,
-                                conversation =
-                                    controller.boundAccountRef?.let { accountRef ->
-                                        ConversationNoticeDestination(
-                                            accountRef,
-                                            controller.group.groupIdHex,
-                                        )
-                                    },
-                            )
+                            appState.presentAttachmentSaveOutcome(context = context, summary = summary)
                         } finally {
                             batch.attachmentSaveInFlight = false
                         }
@@ -171,8 +160,7 @@ internal fun ConversationBottomBarSlot(
                     search.initialEntry.backfillStalled ||
                     search.transcriptPresentationNeedsRetry,
             composerGate = controller.shownComposerGate(input.presentation.gate),
-            blockedDmUnblockInFlight = input.presentation.unblockInFlight.value,
-            onUnblockBlockedDm = input.presentation.unblock,
+            presentation = input.presentation,
             controller = controller,
             appState = appState,
             agentActivity = input.agentActivity,
@@ -188,8 +176,7 @@ internal fun ConversationBottomBarSlot(
                 if (attachments.mediaSlots.isNotEmpty() || attachments.documentUris.isNotEmpty()) {
                     { agentLimits ->
                         CompositionLocalProvider(
-                            LocalPickMediaDomains provides
-                                controller::outgoingMediaTrustDomain,
+                            LocalPickMediaDomains provides controller::outgoingMediaTrustDomain,
                         ) {
                             dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
                                 mediaSlots = attachments.mediaSlots,
@@ -199,6 +186,7 @@ internal fun ConversationBottomBarSlot(
                                 preparedMedia = attachments.draftState.preparedPhotos,
                                 preparing = attachments.draftState.isPreparing,
                                 preparedDocuments = attachments.draftState.preparedDocuments,
+                                failedDocumentUris = attachments.draftState.timedOutUris,
                                 pdfChoices = attachments.sender.pdfChoices,
                                 agentLimits = agentLimits,
                                 onOpenDocument = attachments::openPreparedDocument,
@@ -300,9 +288,9 @@ internal fun ConversationBottomBarSlot(
                 } else {
                     null
                 },
-            onPasteImageUris = { uris ->
+            onPasteImages = { images ->
                 attachments.imageDropImport.import(
-                    uris = uris,
+                    offer = images,
                     maxItems = MEDIA_PICKER_MAX_ITEMS,
                     stagedCount = { attachments.mediaSlots.size + attachments.documentUris.size },
                     isCurrent = {

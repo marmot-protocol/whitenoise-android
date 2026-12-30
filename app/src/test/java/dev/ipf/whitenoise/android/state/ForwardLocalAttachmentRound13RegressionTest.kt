@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.verifyRestoredForward
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationBatchSelectionUiState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -127,7 +128,7 @@ class ForwardLocalAttachmentRound13RegressionTest {
                 Snapshot.sendApplyNotifications()
             }
             composeRule.mainClock.advanceTimeBy(80L)
-            composeRule.waitUntil(timeoutMillis = 5_000) { probeCalls.get() >= 2 }
+            waitOnPausedClock { probeCalls.get() >= 2 }
             composeRule.mainClock.autoAdvance = true
             composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null }
             assertEquals("unrelated timeline updates must not restart A's lookup", 1, aLookups.get())
@@ -403,6 +404,17 @@ class ForwardLocalAttachmentRound13RegressionTest {
         composeRule.waitForIdle()
         return requireNotNull(ref.get())
     }
+
+    /**
+     * Waits for [condition] without moving the paused test clock. [composeRule]'s `waitUntil` runs the scheduler only
+     * once before it polls, so a probe step returning later from a disk read would otherwise stay queued.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun waitOnPausedClock(condition: () -> Boolean) =
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.mainClock.scheduler.runCurrent()
+            condition()
+        }
 
     /** True when the picker's confirm button is currently enabled. */
     private fun isConfirmEnabled(): Boolean =

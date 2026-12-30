@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The timeline seam these helpers page; aliased so their signatures fit the column limit. */
-private typealias PagingHandle = ConversationTimelineSubscriptionHandle
+internal typealias PagingHandle = ConversationTimelineSubscriptionHandle
 
 /** Why a page was asked for; aliased for the same reason as [PagingHandle]. */
 internal typealias PagingOrigin = ConversationPagingOrigin
@@ -331,7 +331,8 @@ private fun ConversationController.progressPageLoad(priorMessageIds: Set<String>
 }
 
 /**
- * Reports the reader's oldest visible row, then pages older from the revision that report returns.
+ * Reports the reader's oldest visible row, then pages older from the revision that report returns. A window that no
+ * longer reaches the oldest row shown moves there instead, which brings the rows around it.
  *
  * Both calls stay inside the active-call mutex so a teardown cannot close the native handle between
  * them, and both re-check that this subscription is still the controller's.
@@ -344,6 +345,14 @@ private suspend fun ConversationController.pageOlderIfActive(
 ): TimelinePageOutcome? =
     timelineSubscriptionActiveCallMutex.withLock {
         if (!retainsSubscription(handle)) return@withLock null
+        val waitForNotReady = origin != PagingOrigin.AUTOMATIC
+        if (oldestShownRowOutsideWindow(handle) != null) {
+            val moved =
+                timedWindowCommand(trace) {
+                    pageWithRetryBudget(handle, waitForNotReady) { moveToOldestShownRow(handle) }
+                }
+            if (moved != null || !retainsSubscription(handle)) return@withLock moved
+        }
         if (anchorId != null && retainsTimelineRecord(anchorId)) {
             val anchorStartedMs = SystemClock.elapsedRealtime()
             val anchored = withContext(Dispatchers.IO) { handle.setVisibleAnchor(anchorId) }
@@ -378,7 +387,7 @@ private suspend fun ConversationController.pageOlderIfActive(
         // Time the window command from here, not from the caller's start: page_window is documented
         // as the engine answering, and anchoring is already its own phase.
         timedWindowCommand(trace) {
-            pageWithRetryBudget(handle, waitForNotReady = origin != PagingOrigin.AUTOMATIC) {
+            pageWithRetryBudget(handle, waitForNotReady) {
                 withContext(Dispatchers.IO) { handle.paginateBackwards(ConversationTimelinePageLimit) }
             }
         }

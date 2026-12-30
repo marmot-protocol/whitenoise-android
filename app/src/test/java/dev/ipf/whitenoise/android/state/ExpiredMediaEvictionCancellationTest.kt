@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
+import dev.ipf.whitenoise.android.notifications.ConversationCardScope
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationGroupChild
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
@@ -302,6 +303,52 @@ class ExpiredMediaEvictionCancellationTest {
                 prunedCopy.delete()
                 ConversationCardPostedRegistry.clearPosted(card.tag, card.id)
                 notifications.cancelAll()
+                controller.onCleared()
+                awaitOpenedTimelineSubscriptionsClosed(scripted)
+                io.close()
+            }
+        }
+
+    /** The open chat's sweep keeps a message waiting to be posted, but not a card whose content is being prepared. */
+    @Test
+    fun theOpenChatsSweepKeepsAWaitingMessage() =
+        runBlocking {
+            val sweeps = AtomicInteger(0)
+            val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val nowMillis = AtomicLong(NOW_MILLIS)
+            val runtime = AppMarmotRuntime("test", resumeSweepingMarmot(sweeps, nowMillis))
+            val scripted = expiringVoiceNoteSubscriptions()
+            val controller =
+                ConversationController(
+                    appState =
+                        conversationTimelineTestAppState(
+                            scripted.subscriptions,
+                            marmotRuntime = runtime,
+                            marmotIoDispatcher = io,
+                        ),
+                    initialGroup = conversationTimelineTestGroup(),
+                    initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                    groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                    clockMillis = nowMillis::get,
+                    startOnConstruction = true,
+                )
+            val chat =
+                ConversationCardScope(ConversationTimelineTestIds.ACCOUNT_REF, ConversationTimelineTestIds.GROUP_ID)
+            try {
+                awaitConversationCondition { controller.timeline.size == 1 && sweeps.get() == 1 }
+                watchingConversationOpen(chat.accountRef, chat.groupIdHex) { isUnopened ->
+                    ConversationCardPostSynchronizer.withRegisteredShow(card.tag, card.id, chat) { prepared ->
+                        nowMillis.set(NOW_MILLIS + 5_000L)
+                        controller.signalForegroundSweepScheduleChanged()
+                        awaitConversationCondition { sweeps.get() == 2 }
+                        assertTrue("the waiting message is kept", isUnopened())
+                        assertFalse(
+                            "a card prepared before the sweep is refused",
+                            ConversationCardPostSynchronizer.isShowNotDismissed(prepared),
+                        )
+                    }
+                }
+            } finally {
                 controller.onCleared()
                 awaitOpenedTimelineSubscriptionsClosed(scripted)
                 io.close()

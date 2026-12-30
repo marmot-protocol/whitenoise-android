@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts.speech
 
 import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
+import dev.ipf.whitenoise.android.ui.MARKDOWN_SPEAKABLE_MAX_LENGTH
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -294,6 +295,46 @@ class WaveBCodeAndTokenSpeechTest {
         assertTrue(SpokenForms.verbalize(longIdentifier, CORPUS_LEAF_ID, ctx).text.contains(longIdentifier))
     }
 
+    /** Verifies a padded base64 token is a whole base64-alphabet run, at any length up to the spoken-text cap. */
+    @Test
+    fun paddedBase64TokensSpanWholeBase64AlphabetRuns() {
+        val ctx = SpeechContext(Locale.US)
+        val longToken = "aB1+".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH / 4 - 1) + "aB=="
+        assertEquals("encoded token", SpokenForms.verbalize(longToken, CORPUS_LEAF_ID, ctx).text)
+        assertEquals("encoded token", narrateCode(longToken, "kotlin").text)
+        assertEquals("see encoded token now", spoken("see x+QUJDREVGR0hJSktMTU5PUFFS== now"))
+
+        // The whole run is not a padded token, so its tail is not one either: the word rules read the base64 body and
+        // the padding is spoken as written, where a match used to start after the slash and swallow it.
+        assertEquals("see note/encoded token= now", spoken("see note/QUJDREVGR0hJSktMTU5PUFFSU1Q= now"))
+        assertEquals(
+            "see note slash encoded token equals now",
+            narrateCode("see note/QUJDREVGR0hJSktMTU5PUFFSU1Q= now", "kotlin").text,
+        )
+    }
+
+    /** Verifies a long base64-alphabet run is verbalized in linear time, so an attachment reads at once (#6384). */
+    @Test
+    fun base64AlphabetRunsVerbalizeInLinearTime() {
+        val ctx = SpeechContext(Locale.US)
+        val short = "aB1+".repeat(SHORT_RUN_CHARS / 4)
+        val long = "aB1+".repeat(LONG_RUN_CHARS / 4)
+        val verbalizeBoth = { source: String ->
+            SpokenForms.verbalize(source, CORPUS_LEAF_ID, ctx)
+            narrateCode(source, "kotlin")
+        }
+        val shortNanos = fastestNanos(SHORT_RUN_REPEATS) { verbalizeBoth(short) }
+        val longNanos = fastestNanos(LONG_RUN_REPEATS) { verbalizeBoth(long) }
+        val growth = longNanos.toDouble() / shortNanos
+
+        assertTrue(
+            "a ${LONG_RUN_CHARS / SHORT_RUN_CHARS}x longer run took ${"%.1f".format(growth)}x as long; " +
+                "linear growth stays near ${LONG_RUN_CHARS / SHORT_RUN_CHARS}x, quadratic nears " +
+                "${(LONG_RUN_CHARS / SHORT_RUN_CHARS).let { it * it }}x",
+            growth < MAX_LINEAR_GROWTH,
+        )
+    }
+
     /** Verifies diff context block-comment opens, shell globs, Nix comments, and hash-language rules. */
     @Test
     fun diffContextBlockCommentsShellGlobsAndHashLanguageRulesStayHardened() {
@@ -422,4 +463,25 @@ class WaveBCodeAndTokenSpeechTest {
     }
 
     private fun String.slice(sentence: SpeechSentence): String = substring(sentence.source.start, sentence.source.end)
+
+    /** Runs [block] [repeats] times and returns the fastest run, which discards warm-up and pauses. */
+    private fun fastestNanos(
+        repeats: Int,
+        block: () -> Unit,
+    ): Long =
+        (1..repeats).minOf {
+            val started = System.nanoTime()
+            block()
+            System.nanoTime() - started
+        }
+
+    private companion object {
+        const val SHORT_RUN_CHARS = 1_000
+        const val LONG_RUN_CHARS = 16_000
+        const val SHORT_RUN_REPEATS = 5
+        const val LONG_RUN_REPEATS = 3
+
+        // A 16x longer run: linear scanning measures about 16x, the old quadratic scan over 200x.
+        const val MAX_LINEAR_GROWTH = 64.0
+    }
 }

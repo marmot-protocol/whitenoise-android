@@ -33,6 +33,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s — invitation trop volumineuse pour ses relais</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — modification du groupe trop volumineuse pour les relais</string>
     <string name="group_invite_plan_failed_upload">%1$s — impossible de téléverser les données d’invitation</string>
+    <string name="error_invite_upload_failed">Impossible de téléverser les données d’invitation. Aucune invitation n’a donc été envoyée. Réessayez plus tard.</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — aucun relais utilisable</string>
     <string name="group_invite_plan_failed_not_admin">%1$s — autorisation d’administrateur requise</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — groupe indisponible</string>

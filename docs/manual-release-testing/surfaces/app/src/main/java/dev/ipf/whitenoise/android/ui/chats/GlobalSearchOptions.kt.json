@@ -9,7 +9,8 @@
         "anchor": "fun rememberGlobalSearchFilterOptions(",
         "test_ids": [
           "FIND-008",
-          "FIND-016"
+          "FIND-016",
+          "PRO-024"
         ]
       },
       {

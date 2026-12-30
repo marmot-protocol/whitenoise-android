@@ -2,7 +2,7 @@
 <resources>
     <string name="notification_alerts_on_device">Alerts on this device</string>
     <string name="notification_system_blocked">Blocked in Android settings</string>
-    <string name="notification_alerts_detail">Choose alerts for this device. Pausing ordinary alerts still allows enabled mentions. Group membership notices use separate settings.</string>
-    <string name="notification_pause_ordinary_alerts">Pause ordinary alerts</string>
+    <string name="notification_alerts_detail">Choose alerts for this device. Muting this chat silences mentions too. To get only mentions, keep it unmuted and leave only Mentions on. Group membership notices use separate settings.</string>
+    <string name="notification_pause_ordinary_alerts">Mute this chat</string>
     <string name="notification_alert_paused">Paused while this chat is muted</string>
 </resources>

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.ContentResolver
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -27,9 +28,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentFilesIn
 import dev.ipf.whitenoise.android.media.DocumentImageSniff
 import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 
 /** An informational notice on the staged shelf. Attachment admission and Send use their normal gates. */
 @Composable
@@ -101,17 +101,30 @@ private fun rememberUnpreparedNonImages(pending: List<Uri>): Set<Uri> {
     val resolver = LocalContext.current.contentResolver
     if (pending.isEmpty()) return emptySet()
     val nonImages by produceState<Set<Uri>>(emptySet(), pending, resolver) {
-        value =
-            withContext(Dispatchers.IO) {
-                pending.filterTo(mutableSetOf()) { uri ->
-                    ensureActive()
-                    val mime = normalizeDocumentMime(safeGetType(resolver, uri))
-                    DocumentImageSniff.route(mime, resolver, uri) == DocumentImageSniff.Route.RAW
-                }
-            }
+        value = unpreparedNonImages(resolver, pending)
     }
     return nonImages
 }
+
+/**
+ * The [pending] documents that the send path's sniff routes as plain files. Each type lookup and header read runs
+ * behind the provider watchdog, so a stalled provider leaves its document unclassified instead of keeping a worker
+ * thread for good (#6385).
+ */
+internal suspend fun unpreparedNonImages(
+    resolver: ContentResolver,
+    pending: List<Uri>,
+    timeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+): Set<Uri> =
+    pending.filterTo(mutableSetOf()) { uri ->
+        currentCoroutineContext().ensureActive()
+        val read =
+            runBoundedProviderRead(timeoutMs, authority = uri.authority) {
+                val mime = normalizeDocumentMime(safeGetType(resolver, uri))
+                DocumentImageSniff.route(mime, resolver, uri) == DocumentImageSniff.Route.RAW
+            }
+        read == ProviderReadResult.Completed(true)
+    }
 
 /** One polite live-region row with the info icon and the notice text. */
 @Composable

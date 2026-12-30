@@ -473,6 +473,7 @@ class LocalNotificationGroupSummaryTest : LocalNotificationPresenterConversation
         )
     }
 
+    /** Swipes the group away while a second message waits for its write slot; returns the outcome and the live card. */
     private suspend fun TestScope.runPacedShowAcrossGroupSwipe(silentUpdate: Boolean): Pair<Boolean, Notification> {
         val fixture = GroupFixture(context, backgroundScope)
         fixture.send("account-a", "group-a", "shown")
@@ -480,10 +481,12 @@ class LocalNotificationGroupSummaryTest : LocalNotificationPresenterConversation
         val intent = shadowOf(requireNotNull(fixture.summary()).deleteIntent).savedIntent
         val waiting = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
+        var pacerNow = 0L
         val paced =
-            NotificationPostPacer(burstCapacity = 1, nowMillis = { 0L }, sleep = {
+            NotificationPostPacer(burstCapacity = 1, nowMillis = { pacerNow }, sleep = {
                 waiting.complete(Unit)
                 release.await()
+                pacerNow += it
             })
         paced.awaitSlot()
         val pacedPresenter =

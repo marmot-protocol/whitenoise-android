@@ -140,6 +140,117 @@ class MediaPipelineSniffImageMediaTypeResolverTest {
         )
     }
 
+    /** A long color profile, text or provenance chunk must not hide that the picture is a still one. */
+    @Test
+    fun stillPngWithLongChunksBeforeItsPixelsIsStatic() {
+        val starts =
+            listOf(
+                pngChunk("iCCP", ByteArray(5_000)),
+                pngChunk("iTXt", ByteArray(300_000)),
+                pngChunk("sRGB", ByteArray(1)) + pngChunk("iCCP", ByteArray(3_000)) +
+                    pngChunk("eXIf", ByteArray(9_000)),
+            )
+        starts.forEach { start ->
+            val png = PNG_START + start + pngChunk("IDAT", ByteArray(20_000))
+            assertEquals(ImageAnimationStatus.STATIC, animationStatusOf { ByteArrayInputStream(png) })
+        }
+    }
+
+    /** The first pixel or animation chunk is found wherever it falls around the end of the short prefix. */
+    @Test
+    fun pngChunksAroundTheEndOfThePrefixAreFollowed() {
+        val chunkOverhead = 12
+        for (nextChunkOffset in PREFIX_BYTES - 9..PREFIX_BYTES + 9) {
+            val filler = ByteArray(nextChunkOffset - PNG_START.size - chunkOverhead)
+            val start = PNG_START + pngChunk("iCCP", filler)
+            val still = start + pngChunk("IDAT", ByteArray(100))
+            val animated = start + pngChunk("acTL", ByteArray(8)) + pngChunk("IDAT", ByteArray(100))
+            assertEquals(
+                "still image data at $nextChunkOffset",
+                ImageAnimationStatus.STATIC,
+                animationStatusOf { ByteArrayInputStream(still) },
+            )
+            assertEquals(
+                "animation control at $nextChunkOffset",
+                ImageAnimationStatus.ANIMATED,
+                animationStatusOf { ByteArrayInputStream(animated) },
+            )
+        }
+    }
+
+    /** Reading on must find the animation control chunk, so an animated PNG is never flattened. */
+    @Test
+    fun animatedPngWithALongColorProfileStaysAnimated() {
+        val png =
+            PNG_START + pngChunk("iCCP", ByteArray(5_000)) + pngChunk("acTL", ByteArray(8)) +
+                pngChunk("IDAT", ByteArray(100))
+
+        assertEquals(ImageAnimationStatus.ANIMATED, animationStatusOf { ByteArrayInputStream(png) })
+    }
+
+    /** Providers may hand out a single byte per read; chunk positions must not drift. */
+    @Test
+    fun pngFromAProviderWithShortReadsIsFollowed() {
+        val png = PNG_START + pngChunk("iCCP", ByteArray(5_000)) + pngChunk("IDAT", ByteArray(100))
+        val oneByteReads = {
+            object : ByteArrayInputStream(png) {
+                override fun read(
+                    target: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int = super.read(target, offset, minOf(length, 1))
+            }
+        }
+
+        assertEquals(ImageAnimationStatus.STATIC, animationStatusOf(oneByteReads))
+    }
+
+    /** A chunk that claims more than the file holds leaves the answer open, whatever follows inside it. */
+    @Test
+    fun pngWithAFalseOrCutOffChunkLengthStaysIndeterminate() {
+        val hugeLength = ByteBuffer.allocate(Int.SIZE_BYTES).putInt(-1).array()
+        val falseLength =
+            PNG_START + hugeLength + "iCCP".toByteArray(Charsets.US_ASCII) + ByteArray(5_000) +
+                pngChunk("IDAT", ByteArray(100))
+        val cutOff = (PNG_START + pngChunk("iCCP", ByteArray(50_000))).copyOf(20_000)
+
+        listOf(falseLength, cutOff).forEach { png ->
+            assertEquals(ImageAnimationStatus.INDETERMINATE, animationStatusOf { ByteArrayInputStream(png) })
+        }
+    }
+
+    /** A file made of chunks without end is given up on at a fixed point instead of being read forever. */
+    @Test
+    fun endlessPngChunksAreGivenUpOnAtAFixedPoint() {
+        val chunk = pngChunk("tEXt", ByteArray(60_000))
+        var served = 0L
+        val endless =
+            object : InputStream() {
+                override fun read(): Int {
+                    val offset = served++
+                    // The check catches exceptions, so only an error makes a missing limit fail here and not hang.
+                    if (offset > READ_LIMIT_BYTES) throw AssertionError("read past the limit")
+                    return if (offset < PNG_START.size) {
+                        PNG_START[offset.toInt()].toInt() and 0xff
+                    } else {
+                        chunk[((offset - PNG_START.size) % chunk.size).toInt()].toInt() and 0xff
+                    }
+                }
+            }
+
+        assertEquals(ImageAnimationStatus.INDETERMINATE, animationStatusOf { endless })
+        assertTrue("read $served bytes", served <= READ_LIMIT_BYTES)
+    }
+
+    /** Classifies the stream that [open] returns through the same provider entry the send path uses. */
+    private fun animationStatusOf(open: () -> InputStream): ImageAnimationStatus {
+        val context = RuntimeEnvironment.getApplication()
+        val uri = Uri.parse("content://$AUTHORITY/picked.png")
+        ShadowContentResolver.registerProviderInternal(AUTHORITY, GhostProvider())
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { open() }
+        return MediaPipeline.imageAnimationStatus(context.contentResolver, uri)
+    }
+
     @Test
     fun staticAndAnimatedIsoBmffBrandsAreDistinguished() {
         val context = RuntimeEnvironment.getApplication()
@@ -251,5 +362,14 @@ class MediaPipelineSniffImageMediaTypeResolverTest {
     private companion object {
         const val AUTHORITY = "dev.ipf.whitenoise.android.media.sniff-image-test"
         val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+
+        /** The signature and an empty 13-byte header chunk, with its length, type and checksum. */
+        val PNG_START = PNG_SIGNATURE + byteArrayOf(0, 0, 0, 13) + "IHDR".toByteArray(Charsets.US_ASCII) + ByteArray(17)
+
+        /** Where the short prefix used for the other formats ends. */
+        const val PREFIX_BYTES = 4096
+
+        /** The 8 MiB chunk limit plus room for one read-ahead buffer. */
+        const val READ_LIMIT_BYTES = 8L * 1024 * 1024 + 64 * 1024
     }
 }

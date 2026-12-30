@@ -218,9 +218,19 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             assertNull(state.accountSetup.controller)
         }
 
+    /**
+     * A completed external-signer sign-out takes the normal path: it drops the account's composer geometry and keeps
+     * its private contact pictures for signing back in (#6382).
+     */
     @Test
     fun successfulExternalSignerSignOutUsesTheNormalCompletionPath() =
         runMainLooperTest {
+            // Listed as signed out, so reconciliation keeps its picture and it cannot succeed the departing account.
+            additionalAccounts =
+                listOf(
+                    externalSignerAccount(signedOut = true)
+                        .copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
+                )
             val appState = appState()
             retainContactPictures(appState)
             retainComposerExpansion(appState)
@@ -234,7 +244,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
                 appState.composerExpansionStateRetention.preferenceFor(otherAccountRef, groupId),
             )
             assertNull(appState.activeAccountRef)
-            assertContactPicturesRemovedOnlyForThisAccount(appState)
+            assertContactPicturesKept(appState)
             assertTrue(appState.phase is AppPhase.Onboarding)
         }
 

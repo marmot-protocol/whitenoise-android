@@ -155,7 +155,8 @@ internal fun DiagnosticsImprovementsScreen(
                     settings = auditDiagnostics,
                     consentBusy = auditLogsBusy,
                     onRefresh = { scope.launch { auditDiagnostics.refreshDelivery() } },
-                    onResume = { scope.launch { auditDiagnostics.resumeDelivery() } },
+                    // The app owns both changes: each may still wait for a read when the page closes.
+                    onResume = { appState.launchMutation { auditDiagnostics.resumeDelivery() } },
                 )
             }
             item(key = "search.DiagnosticsImprovements.3") {
@@ -169,7 +170,7 @@ internal fun DiagnosticsImprovementsScreen(
                             settings = auditDiagnostics,
                             onRefresh = { scope.launch { auditDiagnostics.refreshRetention() } },
                             onChoose = { days, confirmed ->
-                                scope.launch { auditDiagnostics.chooseRetention(days, confirmed) }
+                                appState.launchMutation { auditDiagnostics.chooseRetention(days, confirmed) }
                             },
                         )
                     }

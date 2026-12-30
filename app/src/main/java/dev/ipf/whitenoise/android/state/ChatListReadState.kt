@@ -53,17 +53,18 @@ internal sealed interface MarkReadChatListRowMerge {
     ) : MarkReadChatListRowMerge
 
     /**
-     * Ordering between the live row and a cross-epoch unread mark-read row is ambiguous from
+     * Ordering between the live row and a cross-epoch mark-read result is ambiguous from
      * timestamps alone; refresh via MarmotKit's keyed lookup before replacing [fallback].
      */
     data class RefreshRequired(
         val fallback: ChatListRowFfi,
+        val holdVisibleReadUntilFresh: Boolean = false,
     ) : MarkReadChatListRowMerge
 }
 
 /**
- * Reconciles a mark-read return row with the in-memory row, rejecting a
- * projection whose read cursor is strictly older than the current cursor.
+ * Reconciles a mark-read return row with the in-memory row, retaining the current row
+ * when wall time alone cannot establish that the result still applies.
  */
 internal fun mergeMarkReadChatListRow(
     current: ChatListRowFfi,
@@ -91,7 +92,21 @@ internal fun reconcileMarkReadChatListRow(
             current.lastReadTimelineAt,
             current.lastReadMessageIdHex,
         )
-    if (readCompare != null && readCompare < 0) return MarkReadChatListRowMerge.Rejected
+    if (readCompare != null && readCompare < 0) {
+        val differentWallTimeAndCursor =
+            incoming.lastReadTimelineAt != current.lastReadTimelineAt &&
+                !incoming.lastReadMessageIdHex.equals(current.lastReadMessageIdHex, ignoreCase = true)
+        val coversSameTail =
+            readWatermarkCoversLastMessage(incoming) &&
+                incoming.lastMessage?.messageIdHex.equals(current.lastMessage?.messageIdHex, ignoreCase = true)
+        val clearsUnread = !hasReadDerivedUnread(incoming) && !incoming.manuallyMarkedUnread
+        return if (differentWallTimeAndCursor && coversSameTail && clearsUnread) {
+            // Native read order can advance to an earlier wall time. Check the current row before replacing it.
+            MarkReadChatListRowMerge.RefreshRequired(current, holdVisibleReadUntilFresh = true)
+        } else {
+            MarkReadChatListRowMerge.Rejected
+        }
+    }
     return mergeMarkReadWithAcceptedCursor(current, incoming, readCompare)
 }
 

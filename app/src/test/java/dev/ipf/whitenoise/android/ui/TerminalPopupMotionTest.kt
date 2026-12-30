@@ -232,7 +232,7 @@ class TerminalPopupMotionTest {
         }
         exercise(
             name,
-            { rule.onNodeWithText("Restore offer from Marmot Friend").performClick() },
+            { rule.onNodeWithText("Review restore from Marmot Friend").performClick() },
             { rule.onNodeWithText(label).performClick() },
             if (cancelForBusy) {
                 { busy.value = true }

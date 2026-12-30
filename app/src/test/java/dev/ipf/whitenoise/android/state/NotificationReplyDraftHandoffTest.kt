@@ -371,6 +371,31 @@ class NotificationReplyDraftHandoffTest {
             assertEquals("partial", fixture.store.get("account-b", "group-b"))
         }
 
+    /** A start that fails leaves the held reply for the next time its chat opens. */
+    @Test
+    fun replyHeldThroughAFailedStartIsRecoveredWhenItsChatOpens() =
+        runTest {
+            val fixture = fixture()
+            val start = runCatching { fixture.handoff.stageWhenReady(target("partial"), 1_000L) { error("no start") } }
+            assertTrue(start.isFailure)
+            assertEquals(0, fixture.gateway.attempts)
+            fixture.handoff.retryPending("account-b", "group-b")
+            advanceUntilIdle()
+            assertEquals("partial", fixture.store.get("account-b", "group-b"))
+        }
+
+    /** The fixture's account stays usable, like one signed in again, and still must not get the old reply. */
+    @Test
+    fun accountRemovalDuringTheStartDropsTheHeldReply() =
+        runTest {
+            val fixture = fixture()
+            val removeAccount: suspend () -> Unit = { fixture.handoff.removeAccount("account-b") }
+            assertFalse(fixture.handoff.stageWhenReady(target("private"), 1_000L, removeAccount))
+            fixture.handoff.retryPending("account-b", "group-b")
+            advanceUntilIdle()
+            assertEquals(0, fixture.gateway.attempts)
+        }
+
     @Test
     fun retainedFailedComposerEditBlocksStaleNativeHydrationUntilMergeRecoversIt() =
         runTest {

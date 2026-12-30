@@ -128,16 +128,25 @@ internal class ConversationAttachmentPresentation(
         val canEnqueueDurable = retainedPlaintext == null && reference.sourceEpoch != 0uL && account != null
         val automaticAllowed =
             priority != AttachmentDownloadPriority.Automatic || automaticNetworkHold(messageIdHex) == null
-        if (canEnqueueDurable && automaticAllowed) {
+        if (priority == AttachmentDownloadPriority.Interactive) {
+            val running = transfers.markTapped(key)
+            if (canEnqueueDurable) {
+                appState.enqueueAttachmentDownload(
+                    attachmentRequest(account, messageIdHex, attachmentIndex),
+                    priority,
+                )
+                if (running) promoteRunningDownload(messageIdHex, attachmentIndex)
+            }
+        } else if (canEnqueueDurable && automaticAllowed) {
             appState.enqueueAttachmentDownload(
                 attachmentRequest(account, messageIdHex, attachmentIndex),
                 priority,
             )
-            val running = priority == AttachmentDownloadPriority.Interactive && transfers.markTapped(key)
-            if (running) promoteRunningDownload(account, messageIdHex, attachmentIndex)
         }
         return transfers.request(
             key = key,
+            automatic = priority == AttachmentDownloadPriority.Automatic,
+            referenceKey = "${reference.sourceEpoch}:${reference.ciphertextSha256}",
             load = {
                 retainedPlaintext
                     ?: downloadAttachment(messageIdHex, attachmentIndex, reference, priority) {
@@ -157,11 +166,11 @@ internal class ConversationAttachmentPresentation(
      * the app's scope, so it survives leaving the chat, and its native request runs in the attachment's Cancel/Retry
      * lane, so a Cancel either drops it or waits for it. A transfer still probing its caches acquires as the tap's.
      */
-    private fun promoteRunningDownload(
-        account: String,
+    internal fun promoteRunningDownload(
         messageIdHex: String,
         attachmentIndex: Int,
     ) {
+        val account = accountRef ?: return
         val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
         if (!appState.hasActiveAttachmentAcquisition(cacheKey)) return
         val request = attachmentRequest(account, messageIdHex, attachmentIndex)
@@ -267,6 +276,7 @@ internal class ConversationAttachmentPresentation(
     ): ByteArray {
         val account = accountRef ?: error("no active account")
         val request = attachmentRequest(account, messageIdHex, attachmentIndex)
+        transfers.supersedeNativeOutcomeRead(attachmentTransferSlotKey(messageIdHex, attachmentIndex))
         // A tap that joins this load while it probes the caches makes the acquisition the tap's own.
         return withContext(AttachmentTapSignal(tapped)) {
             appState.downloadAttachmentPlaintext(

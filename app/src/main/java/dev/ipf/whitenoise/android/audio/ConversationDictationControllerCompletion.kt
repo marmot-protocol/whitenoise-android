@@ -11,6 +11,8 @@ internal fun ConversationDictationController.validateAndDeliverTranscript(
     transcript: String,
 ) {
     completion.recordTranscript(transcript)
+    // Decided before the membership check, which Paste into an open draft does not need.
+    keepForEditedTranslation(target)
     if (usesLocalDraftOnlyDelivery(target)) {
         conversationDictationDiagnostic(
             "event=target_validation phase=delivery result=Available source=draft_only",
@@ -34,12 +36,15 @@ internal fun ConversationDictationController.validateAndDeliverTranscript(
     // probe runs; session-id ownership still rejects replacement/stale work.
     clearRecognitionSession(cancel = false, releaseDurableSession = false)
     state = ConversationDictationState.Processing(sessionId, target)
-    val request = completion.validation.beginValidation(sessionId) ?: return
+    // The check belongs to this session, also once its Send has stepped aside and the slot has a new owner.
+    val validating = completion.validation
+    val request = validating.beginValidation(sessionId) ?: return
     validationScope.launch {
-        val validation = completion.validation.validate(PROCESSING_TIMEOUT_MILLIS, validator, target)
-        if (!completion.validation.finishValidation(request)) return@launch
+        val validation = validating.validate(PROCESSING_TIMEOUT_MILLIS, validator, target)
+        if (!validating.finishValidation(request)) return@launch
         finishValidatedTranscript(sessionId, target, transcript, validation)
     }
+    stepAsideForWaitingRecording()
 }
 
 /** A finished membership probe must still match the session and immutable send origin. */
@@ -50,7 +55,11 @@ internal fun ConversationDictationController.finishValidatedTranscript(
     validation: ConversationDictationTargetValidation,
 ) {
     conversationDictationDiagnostic("event=target_validation phase=delivery result=${validation.name}")
-    if (state.sessionId != sessionId || state !is ConversationDictationState.Processing) return
+    val aside = asideDeliveries.of(sessionId)
+    if (aside != null || state.sessionId != sessionId || state !is ConversationDictationState.Processing) {
+        aside?.let { finishAsideValidation(it, transcript, validation) }
+        return
+    }
     val localValidation = completedTargetValidation(target)
     if (validation == ConversationDictationTargetValidation.DefinitelyRemoved ||
         completedTargetValidation(target, includeReply = false) ==
@@ -112,8 +121,7 @@ internal fun ConversationDictationController.complete(target: ConversationDictat
                 recognitionIncomplete = true,
                 draftRecovered = true,
             )
-        val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
-        completionRevisions[key] = (completionRevisions[key] ?: 0) + 1
+        publishDraftRevision(target)
         state = failed
         notificationActionGeneration += 1L
         protectRetainedRecovery(failed)
@@ -124,8 +132,7 @@ internal fun ConversationDictationController.complete(target: ConversationDictat
     clearRecognitionSession(cancel = false)
     completion.draftRecovery.reset()
     resetTranscriptSession()
-    val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
-    completionRevisions[key] = (completionRevisions[key] ?: 0) + 1
+    publishDraftRevision(target)
     state = ConversationDictationState.Idle
     if (sent) clearConsumedFollowUpReply(target)
     promoteFollowUp(previousDelivered = true)
@@ -139,6 +146,10 @@ internal fun ConversationDictationController.recoverRecognizedDraft(
     options: ConversationDictationDraftRecovery.Options = ConversationDictationDraftRecovery.Options(),
 ): Boolean = recoverRecognizedDraftResult(sessionId, target, transcript, options).draftRecovered
 
+/**
+ * Puts recognized text of [sessionId] into its target and reports what was recovered. The session has the slot, or its
+ * Send went on beside the slot and ended there.
+ */
 @Suppress("ReturnCount")
 internal fun ConversationDictationController.recoverRecognizedDraftResult(
     sessionId: Long,
@@ -146,15 +157,16 @@ internal fun ConversationDictationController.recoverRecognizedDraftResult(
     transcript: String?,
     options: ConversationDictationDraftRecovery.Options = ConversationDictationDraftRecovery.Options(),
 ): ConversationDictationDraftRecovery.Result {
-    if (transcript.isNullOrBlank() || draftTargetRemoved || state.sessionId != sessionId) {
+    val removed = deliveryTargetRemoved(sessionId)
+    if (transcript.isNullOrBlank() || removed || !ownsDelivery(sessionId)) {
         return ConversationDictationDraftRecovery.Result.Unavailable
     }
     val available =
-        completedTargetValidation(target, includeReply = false) !=
+        completedTargetValidation(target, includeReply = false, removed = removed) !=
             ConversationDictationTargetValidation.DefinitelyRemoved
     val result =
         if (available) {
-            completion.draftRecovery.recoverWithResult(
+            completionOf(sessionId).draftRecovery.recoverWithResult(
                 sessionId,
                 target,
                 transcript,
@@ -163,11 +175,10 @@ internal fun ConversationDictationController.recoverRecognizedDraftResult(
         } else {
             ConversationDictationDraftRecovery.Result.Unavailable
         }
-    if (state.sessionId != sessionId) return ConversationDictationDraftRecovery.Result.Unavailable
+    if (!ownsDelivery(sessionId)) return ConversationDictationDraftRecovery.Result.Unavailable
     val published = result == ConversationDictationDraftRecovery.Result.Written
     if (published) {
-        val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
-        completionRevisions[key] = (completionRevisions[key] ?: 0) + 1
+        publishDraftRevision(target)
     }
     val recovered = result.draftRecovered
     conversationDictationDiagnostic(

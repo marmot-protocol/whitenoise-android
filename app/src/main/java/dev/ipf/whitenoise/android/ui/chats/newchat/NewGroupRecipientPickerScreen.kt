@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,11 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.forEachKnownPerson
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
@@ -47,11 +47,20 @@ internal fun NewGroupRecipientPickerScreen(
         QrScannerDialog(onDismiss = dismiss, onScan = scan)
     },
     onMemberRemoved: (String) -> Unit = {},
+    suggestions: RecipientSuggestions? = null,
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
         ProvideLookalikeRows(appState) {
-            NewGroupRecipientAccountScreen(appState, selected, onBack, onConfirm, scannerContent, onMemberRemoved)
+            NewGroupRecipientAccountScreen(
+                appState,
+                selected,
+                onBack,
+                onConfirm,
+                scannerContent,
+                onMemberRemoved,
+                suggestions,
+            )
         }
     }
 }
@@ -66,6 +75,7 @@ private fun NewGroupRecipientAccountScreen(
     onConfirm: () -> Unit,
     scannerContent: @Composable (onDismiss: () -> Unit, onScan: (String) -> Unit) -> Unit,
     onMemberRemoved: (String) -> Unit,
+    suggestions: RecipientSuggestions?,
 ) {
     val followedLabel = stringResource(R.string.user_search_you_follow)
     val resultLabel = stringResource(R.string.user_search_result)
@@ -77,22 +87,17 @@ private fun NewGroupRecipientAccountScreen(
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     val selectedFilter = rememberSelectedFilterState(selectedCount = selected.size, query = query)
-    var retry by remember { mutableIntStateOf(0) }
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember { mutableLongStateOf(0L) }
     var scanRequestToken by remember { mutableLongStateOf(0L) }
-    val resolution = rememberRecipientResolution(query, appState, retry)
-    val addressFallback =
-        ChatListIdentifierSearch.classify(query) is ChatListIdentifierSearch.Identifier.Nip05 &&
-            resolution.resolvedHex == null
+    val lookup = rememberRecipientLookup(query, appState)
+    val resolution = lookup.resolution
+    val search = lookup.search
+    val addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null
     val addressResultLabel = stringResource(R.string.user_search_address_result)
-    val directoryQuery = query.takeIf { resolution.resolvedHex == null }.orEmpty()
-    val search by rememberRecipientUserSearchState(directoryQuery, appState, retry)
     val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
-    val candidates =
-        remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
-            deriveRecipientCandidates(appState, activeHex)
-        }
+    val recipients = suggestions ?: rememberNewGroupPickerSuggestions(appState, activeHex, selected)
+    val (candidates, suggestionPictures) = recipients
     val profileRevision = appState.profileRevisionForCompose
     val matches =
         rememberNewGroupPickerMatches(
@@ -113,12 +118,9 @@ private fun NewGroupRecipientAccountScreen(
             followedLabel = followedLabel,
             resultLabel = resultLabel,
             profileRevision = profileRevision,
+            suggestionPictures = suggestionPictures,
         )
-    val selectedSnapshot = selected.toList()
-    val selectedPeople =
-        remember(selectedSnapshot, profileRevision) {
-            selectedSnapshot.asReversed().map { groupPickerPerson(appState, it) }
-        }
+    val selectedPeople = rememberNewGroupSelectedPeople(appState, selected, recipients.selectedPictures)
 
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
@@ -147,9 +149,7 @@ private fun NewGroupRecipientAccountScreen(
         listState = listState,
         selectedFilter = selectedFilter,
         startingAs = startingAccount(appState, account, runtime),
-        searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
-        failed = search.failed,
-        incomplete = search.isIncomplete,
+        lookup = lookup.feedback,
         actions =
             NewGroupRecipientActions(
                 back = { leave(onBack) },
@@ -163,14 +163,13 @@ private fun NewGroupRecipientAccountScreen(
                 pasteRejected = {
                     if (owner.isCurrent()) appState.present(R.string.error_invalid_identity_reference)
                 },
-                retry = { if (owner.isCurrent()) retry++ },
+                lookup = lookup.actions.guardedBy { owner.isCurrent() && queryState.text.toString() == query },
                 toggle = ::toggle,
                 profile = { candidate, origin ->
                     appState.presentCandidateProfile(candidate, origin, owner::isCurrent)
                 },
             ),
         isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },
-        addressLookupFailed = recipientAddressLookupFailed(query, resolution.state),
     )
     val scanScope = rememberCoroutineScope()
     scannerSession?.takeIf { owner.isCurrent() }?.let { token ->
@@ -233,7 +232,8 @@ private fun rememberNewGroupPickerMatches(
         if (identifier && resolutionHex != null) {
             resolvedHex
                 ?.let { hex ->
-                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), appState.npubForDisplay(hex)))
+                    val npub = appState.npubForDisplay(hex)
+                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), npub, isLookedUp = true))
                 }.orEmpty()
         } else {
             recipientDirectoryMatches(
@@ -249,6 +249,31 @@ private fun rememberNewGroupPickerMatches(
     }
 }
 
+/** Keeps selected recipients in the publication scope when this picker owns its suggestions. */
+@Composable
+private fun rememberNewGroupPickerSuggestions(
+    appState: WhiteNoiseAppState,
+    activeHex: String?,
+    selected: List<RecipientSearch.Candidate>,
+): RecipientSuggestions {
+    val selectedIds = selected.mapTo(mutableSetOf()) { it.accountIdHex }
+    return rememberRecipientSuggestions(appState, activeHex, selectedIds)
+}
+
+/** Remaps the selected rows when the current profile or permission changes. */
+@Composable
+private fun rememberNewGroupSelectedPeople(
+    appState: WhiteNoiseAppState,
+    selected: SnapshotStateList<RecipientSearch.Candidate>,
+    selectedPictures: SelectedRecipientPictures,
+): List<NewMessagePerson> {
+    val picked = selected.toList()
+    val profileRevision = appState.profileRevisionForCompose
+    return remember(picked, profileRevision, selectedPictures) {
+        picked.asReversed().map { selectedGroupPickerPerson(appState, it, selectedPictures) }
+    }
+}
+
 /** Memoizes [NewMessagePerson] rows for [matches] so selection changes skip full directory re-mapping. */
 @Composable
 private fun rememberNewGroupPickerPeople(
@@ -259,17 +284,32 @@ private fun rememberNewGroupPickerPeople(
     followedLabel: String,
     resultLabel: String,
     profileRevision: Any,
+    suggestionPictures: PicturePermission,
 ): List<NewMessagePerson> =
-    remember(matches, addressFallback, addressResultLabel, followedLabel, resultLabel, profileRevision) {
+    remember(
+        matches,
+        addressFallback,
+        addressResultLabel,
+        followedLabel,
+        resultLabel,
+        profileRevision,
+        suggestionPictures,
+    ) {
         matches.map { candidate ->
             val subtitle =
                 when {
                     addressFallback -> addressResultLabel
                     candidate.isFollowing -> followedLabel
                     candidate.searchProfile != null -> resultLabel
-                    else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
+                    else -> candidate.npub.shortRecipientKey()
                 }
-            groupPickerPerson(appState, candidate, subtitle)
+            groupPickerPerson(
+                appState,
+                candidate,
+                subtitle,
+                refreshOnMiss = false,
+                suggestionPictures = suggestionPictures,
+            )
         }
     }
 
@@ -319,20 +359,12 @@ private class RecipientCandidateAccumulator(
     private val inDmGroupIdByHex = HashMap<String, String>()
     private val groupIdsByHex = HashMap<String, MutableSet<String>>()
 
+    /** Adds everyone [item] makes known, with what kind of chat it is. */
     fun absorb(item: ChatListItem) {
         val dm = item.isDm()
         val dmGroupIdHex = item.id.takeIf { dm }
         val groupId = item.id.takeUnless { dm }
-        // Group rosters give the members. A DM's roster, though, often holds only
-        // the active account — the counterpart isn't an enumerable member — so
-        // also take the resolved DM counterpart and the latest message's sender
-        // (the recent-sender source) to surface DM partners.
-        item.memberSnapshot?.members?.forEach { member ->
-            note(member.memberIdHex, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
-        }
-        note(item.otherMemberAccount, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
-        note(item.latest?.sender, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
-        note(item.group.welcomerAccountIdHex, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
+        item.forEachKnownPerson { note(it, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId) }
     }
 
     fun toCandidates(
@@ -354,14 +386,15 @@ private class RecipientCandidateAccumulator(
             )
         }
 
+    /** Notes one person of a chat, unless it is the active account. */
     private fun note(
-        rawHex: String?,
+        rawHex: String,
         dm: Boolean,
         dmGroupIdHex: String?,
         groupId: String?,
     ) {
-        val hex = rawHex?.trim()?.lowercase(Locale.ROOT)
-        if (hex.isNullOrEmpty() || hex == activeNormalized) return
+        val hex = rawHex.trim().lowercase(Locale.ROOT)
+        if (hex.isEmpty() || hex == activeNormalized) return
         order.add(hex)
         if (dm) {
             inDm.add(hex)

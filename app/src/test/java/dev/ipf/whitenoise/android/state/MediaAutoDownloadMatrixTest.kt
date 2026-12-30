@@ -52,9 +52,9 @@ class MediaAutoDownloadMatrixTest {
         assertFalse(m.shouldAutoDownload(MediaAutoDownloadType.Video, emptySet()))
     }
 
-    /** One OFF cell among the matching networks denies the fetch, including every metered shape. */
+    /** A metered hotspot and a VPN with mixed upstreams cannot borrow the mobile allowance. */
     @Test
-    fun mostRestrictiveRuleAppliesAcrossMatchingNetworks() {
+    fun meteredCellularAndWifiUseIndependentRows() {
         val m = MediaAutoDownloadMatrix.DEFAULT
         // {WiFi, Metered}: Video is ON@WiFi but OFF@Metered -> no.
         assertFalse(
@@ -70,8 +70,8 @@ class MediaAutoDownloadMatrixTest {
                 setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered),
             ),
         )
-        // {Mobile, Metered}, the ordinary cellular shape, denies it for the same reason.
-        assertFalse(
+        // Ordinary cellular is controlled by Mobile alone.
+        assertTrue(
             m.shouldAutoDownload(
                 MediaAutoDownloadType.Image,
                 setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered),
@@ -93,6 +93,33 @@ class MediaAutoDownloadMatrixTest {
                     setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered),
                 ),
         )
+    }
+
+    /** Each transport uses one switch, with no implicit dependency on another enabled row. */
+    @Test
+    fun independentRowsCoverRoamingHotspotsAndCellular() {
+        val image = MediaAutoDownloadType.Image
+        val mobile = MediaAutoDownloadNetwork.Mobile
+        val wifi = MediaAutoDownloadNetwork.WiFi
+        val cost = MediaAutoDownloadNetwork.Metered
+        val roaming = MediaAutoDownloadNetwork.Roaming
+        val routes =
+            mapOf(
+                setOf(mobile) to mobile,
+                setOf(mobile, cost) to mobile,
+                setOf(mobile, roaming, cost) to roaming,
+                setOf(mobile, roaming) to roaming,
+                setOf(wifi, cost) to cost,
+                setOf(cost) to cost,
+                setOf(wifi) to wifi,
+            )
+        for (row in MediaAutoDownloadNetwork.entries) {
+            val matrix = MediaAutoDownloadMatrix(setOf(image to row))
+            routes.forEach { (flags, expected) ->
+                assertEquals(row == expected, matrix.shouldAutoDownload(image, flags))
+            }
+            assertFalse(matrix.shouldAutoDownload(image, emptySet()))
+        }
     }
 
     @Test

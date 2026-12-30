@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import android.content.Context
+import android.os.Looper
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
@@ -25,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
@@ -35,6 +37,7 @@ class AddProfileNativeEntryTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val shown = mutableStateOf(true)
+    private val entered = CompletableDeferred<Unit>()
     private val release = CompletableDeferred<Unit>()
     private val secret = "nsec1" + "q".repeat(58)
     private var dismissals = 0
@@ -55,7 +58,7 @@ class AddProfileNativeEntryTest {
                 click()
                 click()
             }
-            composeRule.waitUntil { engine.setupBegins.isNotEmpty() }
+            awaitNativeEntry()
             assertEquals(listOf(secret), engine.setupBegins)
             assertTrue(engine.logins.isEmpty())
         } finally {
@@ -70,7 +73,7 @@ class AddProfileNativeEntryTest {
         try {
             enterKey(secret)
             composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
-            composeRule.waitUntil { engine.setupBegins.isNotEmpty() }
+            awaitNativeEntry()
             composeRule.runOnIdle {
                 (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
             }
@@ -140,10 +143,19 @@ class AddProfileNativeEntryTest {
         RecordingIdentityLoginCalls(
             loginFails = { error("unexpected legacy login") },
             beginFails = {
+                entered.complete(Unit)
                 release.await()
                 MarmotKitException.Runtime("controlled preflight failure")
             },
         )
+
+    /** Drains the main continuation after the account wipe journal check runs on Dispatchers.IO. */
+    private fun awaitNativeEntry() {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            shadowOf(Looper.getMainLooper()).idle()
+            entered.isCompleted
+        }
+    }
 
     /** Opens the actual shared Sign In form and fills only its masked native text field. */
     private fun enterKey(value: String) {

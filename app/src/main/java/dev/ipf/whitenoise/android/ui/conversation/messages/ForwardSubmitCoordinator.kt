@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -8,7 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
+import dev.ipf.whitenoise.android.core.isSourceExpiredAt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_NATIVE_FRESHNESS_INTERVAL_MS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -52,7 +56,8 @@ internal class ForwardSheetSubmitCoordinator(
     var verifying by mutableStateOf(false)
         private set
 
-    var startFailed by mutableStateOf(false)
+    @get:StringRes
+    var startFailure by mutableStateOf<Int?>(null)
         private set
 
     private var verifyJob: Job? = null
@@ -69,9 +74,16 @@ internal class ForwardSheetSubmitCoordinator(
     ): Boolean {
         val verifier = verifySubmit
         return when {
-            dismissStarted || verifying || sourceAccountRef == null || !canSubmit() -> false
+            dismissStarted || verifying || sourceAccountRef == null -> false
+            sourceExpired() -> {
+                // Any picker, restored or open, refuses a source past its disappearing deadline and says why (#6383).
+                startFailure = R.string.forward_failed_expired
+                failedSelection = destinationAccountRef to targetGroupIds
+                false
+            }
+            !canSubmit() -> false
             verifier == null -> {
-                startFailed = false
+                startFailure = null
                 failedSelection = null
                 startForward(destinationAccountRef, targetGroupIds, targetTitles).also { started ->
                     if (started) appState.forwardRequestPersistence.discard(requestId)
@@ -94,7 +106,7 @@ internal class ForwardSheetSubmitCoordinator(
         val token = ++submissionToken
         val selection = destinationAccountRef to targetGroupIds
         inFlightSelection = selection
-        startFailed = false
+        startFailure = null
         failedSelection = null
         verifying = true
         verifyJob?.cancel()
@@ -103,13 +115,13 @@ internal class ForwardSheetSubmitCoordinator(
                 try {
                     val verified = runCatchingCancellable { verifier() }.getOrDefault(false)
                     val stillActive = !dismissStarted && token == submissionToken
-                    if (stillActive && verified && canSubmit()) {
+                    if (stillActive && verified && submittable()) {
                         val started = startForward(destinationAccountRef, targetGroupIds, targetTitles)
                         if (started) {
                             appState.forwardRequestPersistence.discard(requestId)
                             onDismiss()
                         } else {
-                            startFailed = true
+                            if (startFailure == null) startFailure = R.string.forward_start_failed
                             failedSelection = selection
                         }
                     }
@@ -121,6 +133,12 @@ internal class ForwardSheetSubmitCoordinator(
                 }
             }
     }
+
+    /** True once any payload's source has reached its disappearing deadline, so it must not be forwarded (#6383). */
+    private fun sourceExpired(): Boolean = payloads.any { it.isSourceExpiredAt(forwardEpochSecondsNow()) }
+
+    /** True when no source has expired and the host's own checks still pass. */
+    private fun submittable(): Boolean = !sourceExpired() && canSubmit()
 
     /** Synchronously invalidates and cancels in-flight verification the moment picker dismissal begins. */
     fun onDismissStart() {
@@ -135,8 +153,8 @@ internal class ForwardSheetSubmitCoordinator(
             submissionToken += 1L
             cancel()
         }
-        if (startFailed) {
-            startFailed = false
+        if (startFailure != null) {
+            startFailure = null
             failedSelection = null
         }
     }
@@ -152,8 +170,8 @@ internal class ForwardSheetSubmitCoordinator(
             submissionToken += 1L
             cancel()
         }
-        if (startFailed && normalized != failedSelection) {
-            startFailed = false
+        if (startFailure != null && normalized != failedSelection) {
+            startFailure = null
             failedSelection = null
         }
     }
@@ -186,6 +204,10 @@ internal class ForwardSheetSubmitCoordinator(
             sourceAccountRef = source,
             destinationAccountRef = destinationAccountRef,
             targetTitles = targetTitles,
+            onSecretRefused = {
+                startFailure = R.string.forward_private_key_blocked
+                failedSelection = destinationAccountRef to targetGroupIds
+            },
         )
     }
 }

@@ -277,3 +277,15 @@ internal fun profilePresentationIdsNeedingWarm(
         .distinct()
         .filter { id -> !hasCachedPresentation(id) || hasMaterialization(id) }
         .toList()
+
+/** Same authored-name precedence as a member row, without starting an individual relay lookup. */
+internal fun WhiteNoiseAppState.cachedRosterNameOrNull(
+    accountRef: String?,
+    id: String,
+): String? = contactNicknameFor(accountRef, id) ?: profiles.accountDisplayNameCachedOrNull(id)
+
+/** Preserve the row's pseudonym and short-key fallbacks while the batch fills its cache. */
+internal fun WhiteNoiseAppState.cachedRosterTitle(
+    accountRef: String?,
+    id: String,
+): String = cachedRosterNameOrNull(accountRef, id) ?: defaultPseudonymOrNull(id) ?: shortNpub(id)

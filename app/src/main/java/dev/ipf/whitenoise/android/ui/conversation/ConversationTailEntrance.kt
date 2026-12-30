@@ -126,6 +126,11 @@ internal class ConversationTailEntrance internal constructor(
         pendingDistancePx = 0f
     }
 
+    /** Keeps a row that was shown while motion was off in its slot, so motion turning on cannot make it enter late. */
+    internal fun keepInPlace(itemId: String) {
+        startedForItemId = itemId
+    }
+
     /** How far below its laid-out slot every row is drawn right now, in pixels. */
     val shiftPx: Float
         get() =
@@ -327,6 +332,12 @@ internal fun rememberConversationTailEntrance(
         }
     val hold = remember(ownerKey) { TailEntranceHold() }
     SideEffect {
+        if (!motionEnabled) {
+            (candidate ?: hold.itemId)?.let(entrance::keepInPlace)
+            hold.release?.cancel()
+            hold.itemId = null
+            return@SideEffect
+        }
         if (candidate == null || hold.itemId == candidate) return@SideEffect
         hold.itemId = candidate
         hold.release?.cancel()

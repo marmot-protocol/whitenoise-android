@@ -56,6 +56,7 @@ import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
 import java.net.URI
+import java.time.ZoneId
 
 /** Links tab of the library. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -87,10 +88,11 @@ internal fun UrlLibraryTab(
                 keyOf = { "${it.index}#${it.value.messageIdHex}#${it.value.url}" },
                 messageIdOf = { row -> row.value.messageIdHex.takeIf { row.value.hasTranscriptDestination } },
                 onJumpToMessage = onJumpToMessage,
-            ) { indexed ->
+            ) { indexed, zone ->
                 val entry = indexed.value
                 UrlLibraryRow(
                     entry = entry,
+                    zone = zone,
                     appState = appState,
                     onOpen = { openLink(entry) },
                     onCopy = {
@@ -167,11 +169,12 @@ private fun rememberLibraryLinkOpener(
 private fun List<MediaInventory.UrlEntry>.findLibraryLink(link: Pair<String, String>): MediaInventory.UrlEntry? =
     firstOrNull { it.messageIdHex == link.first && it.url == link.second }
 
-/** One link row. */
+/** One link row, dated in [zone]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UrlLibraryRow(
     entry: MediaInventory.UrlEntry,
+    zone: ZoneId,
     appState: WhiteNoiseAppState,
     onOpen: () -> Unit,
     onCopy: () -> Unit,
@@ -183,7 +186,7 @@ private fun UrlLibraryRow(
     // from it opportunistically; any Android-owned favicon/metadata fetch must
     // use SafeHttpsGet so safety is enforced at the network boundary.
     val host = remember(entry.url) { libraryUrlTitle(entry.url) }
-    val recordedAtLabel = rememberRelativeTimestamp(entry.recordedAt)
+    val recordedAtLabel = rememberRelativeTimestamp(entry.recordedAt, zone)
     Row(
         modifier =
             Modifier

@@ -70,7 +70,11 @@ internal suspend fun ConversationController.runStart(account: String) {
                     conversationHostStarted.collectLatest { hostState ->
                         if (hostState.started) {
                             if (resumedFromStop) groupRecovery.requestGroupConvergenceRead()
-                            groupRecovery.runGroupConvergenceEventLoop(account)
+                            // Scoped to this foreground period, so both stop when the conversation does.
+                            coroutineScope {
+                                launch { groupRecovery.recheckRecordedStalls(account) }
+                                groupRecovery.runGroupConvergenceEventLoop(account)
+                            }
                         } else {
                             resumedFromStop = true
                         }
@@ -436,11 +440,8 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
     val description = localGroupDescriptions.reconcile(named.groupIdHex, named.description)
     val update = if (description == named.description) named else named.copy(description = description)
     val previousGroup = group
-    if (update.leaveBlocked) observedBlockedLeave = true
-    if (update.selfMembership.isGroupEviction()) {
-        observedBlockedLeave = false
-        cancelledLeaveAwaitingRoster = false
-    }
+    blockedLeave = blockedLeave.reportedBy(update)
+    selfMembership.stays = blockedLeave != BlockedLeave.NONE && update.isJoinedAfterLeave()
     groupRecovery.advanceLifetime()
     val previousRetention = group.disappearingMessageSecs
     mutationPresentation.authoritativeGroupApplied()
@@ -510,7 +511,7 @@ private suspend fun ConversationController.refreshRecoveryAndMembers(roster: Def
 /** The first snapshot and live updates both require full readback after a blocked leave clears. */
 @VisibleForTesting
 internal suspend fun ConversationController.refreshMembersAfterGroupState(prefetchedRoster: Deferred<Result<GroupRosterFfi>>? = null) {
-    if (!observedBlockedLeave || group.leaveRequestPending || !refreshManagementState()) {
+    if (blockedLeave == BlockedLeave.NONE || group.leaveRequestPending || !refreshManagementState()) {
         refreshMembers(prefetchedRoster = prefetchedRoster)
     }
 }

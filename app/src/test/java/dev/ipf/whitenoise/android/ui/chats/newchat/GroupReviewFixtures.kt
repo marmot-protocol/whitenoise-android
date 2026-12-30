@@ -81,7 +81,7 @@ internal fun ComposeContentTestRule.showGroupMembersReview(
                     onBack = {},
                     onConfirm = onConfirm,
                     confirmLabel = "Add member",
-                    reviewGroup = MemberReviewGroup("garden", "Garden club", image = groupImage),
+                    reviewGroup = MemberReviewGroup("garden", "Garden club", image = groupImage, colorSeed = "garden"),
                     initialAdminIds = admins.toSet(),
                     onInitialAdminChange = { person, admin ->
                         if (admin) admins.add(person.accountIdHex) else admins.remove(person.accountIdHex)
@@ -100,6 +100,7 @@ private fun groupReviewMember(rtl: Boolean): RecipientSearch.Candidate {
         REVIEW_SECOND_MEMBER_HEX,
         "Private Alice",
         REVIEW_SECOND_MEMBER_NPUB,
+        isLookedUp = true,
         searchProfile =
             UserProfileMetadataFfi(
                 if (rtl) "Alice Public with a long profile name" else "alice",

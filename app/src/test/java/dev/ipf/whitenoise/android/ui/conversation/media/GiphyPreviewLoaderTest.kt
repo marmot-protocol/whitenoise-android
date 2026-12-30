@@ -28,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.ref.WeakReference
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -99,6 +100,22 @@ class GiphyPreviewLoaderTest {
                 }
             assertTrue(preview.fullLoop)
             assertEquals(listOf(Color.RED, Color.BLUE), preview.colors())
+        }
+
+    /** The drawable holds its callback weakly, so a collection must not end the loop at the frames already seen. */
+    @Test
+    fun aGarbageCollectionDoesNotCutTheLoopShort() =
+        runTest {
+            val loop = loopAcrossACollection(Color.BLUE, Color.GREEN)
+            assertEquals(listOf(Color.RED, Color.BLUE, Color.GREEN), loop?.colors())
+        }
+
+    /** The same collection before the first change must not leave the tile on its two-frame proof. */
+    @Test
+    fun aGarbageCollectionBeforeTheFirstChangeStillGivesALoop() =
+        runTest {
+            val loop = loopAcrossACollection(Color.RED, Color.BLUE)
+            assertEquals(listOf(Color.RED, Color.RED, Color.BLUE), loop?.colors())
         }
 
     /** A proof needs a frame that looks different, not only a second frame, and keeps just those two. */
@@ -341,6 +358,30 @@ class GiphyPreviewLoaderTest {
         }
     }
 
+    /** Records a loop of red, [first] and [second], with a garbage collection just before [second] arrives. */
+    private suspend fun TestScope.loopAcrossACollection(
+        first: Int,
+        second: Int,
+    ): GiphyPreview? {
+        val drawable = fixture(first, second, beforeLaterFrame = ::collectGarbage)
+        return try {
+            captureGiphyPreview(drawable)
+        } finally {
+            drawable.close()
+        }
+    }
+
+    /** Collects until an object that nothing holds is gone. */
+    private fun collectGarbage() {
+        val probe = WeakReference(Any())
+        repeat(MAX_COLLECTIONS) {
+            System.gc()
+            if (probe.get() == null) return
+            Thread.sleep(1)
+        }
+        error("Nothing was collected")
+    }
+
     /** The nth GIF of a result page. */
     private fun media(tile: Int) = RemoteGiphyMedia("https://media.giphy.com/media/cat$tile/giphy.gif", null)
 
@@ -359,10 +400,12 @@ class GiphyPreviewLoaderTest {
     /**
      * Supplies the real drawable with a red opening frame, then one worker-shaped frame per color in [later]. Each
      * arrives [frameMs] after the previous one, by default once the sampler of a loop has read that one.
+     * [beforeLaterFrame] runs just before each of them except the first, which arrives as soon as playback starts.
      */
     private fun TestScope.fixture(
         vararg later: Int,
         frameMs: Long = FRAME_MS,
+        beforeLaterFrame: () -> Unit = {},
     ): IsolatedAnimationDrawable {
         lateinit var drawable: IsolatedAnimationDrawable
         val session =
@@ -373,6 +416,7 @@ class GiphyPreviewLoaderTest {
                     backgroundScope.launch {
                         later.drop(1).forEach {
                             delay(frameMs)
+                            beforeLaterFrame()
                             drawable.accept(pixels(it))
                         }
                     }
@@ -400,6 +444,7 @@ class GiphyPreviewLoaderTest {
         const val RECORDING_MS = 100L
         const val LOOP_MS = 1_500L
         const val FRAME_MS = 100L
+        const val MAX_COLLECTIONS = 1_000
 
         /** Far shorter than the pause between two samples of a loop. */
         const val BRIEF_FRAME_MS = 10L

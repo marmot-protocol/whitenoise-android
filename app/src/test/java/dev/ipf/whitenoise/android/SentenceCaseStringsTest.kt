@@ -43,6 +43,8 @@ class SentenceCaseStringsTest {
         assertEquals(emptyList<String>(), titleCaseWords("Edit folder"))
         assertEquals(emptyList<String>(), titleCaseWords("Invite to White Noise"))
         assertEquals(emptyList<String>(), titleCaseWords("Scan QR code"))
+        assertEquals(emptyList<String>(), titleCaseWords("Metered Wi-Fi"))
+        assertEquals(listOf("Settings"), titleCaseWords("Metered Wi-Fi Settings"))
         assertEquals(emptyList<String>(), titleCaseWords("Profile ready · Optional details available"))
         assertEquals(emptyList<String>(), titleCaseWords("Use default (Off)"))
         assertEquals(emptyList<String>(), titleCaseWords("This is a sentence. It Can Say Anything."))
@@ -70,16 +72,21 @@ class SentenceCaseStringsTest {
             setOf(
                 "Amber",
                 "Android",
+                "Apple",
                 "GitHub",
                 "Google",
                 "Lightning",
+                "Linux",
+                "Mac",
                 "Markdown",
                 "Marmot",
                 "Noise",
                 "Nostr",
+                "Orbot",
                 "TeX",
                 "Tor",
                 "White",
+                "Wi-Fi",
                 "Zapstore",
             )
 
@@ -89,6 +96,7 @@ class SentenceCaseStringsTest {
                 "add_conversation_to_home_screen",
                 "allow_chat_screenshots_subtitle",
                 "audio_transcription_provider_unavailable",
+                "device_repair_confirm_in_screen",
                 "dictation_finish_manual",
                 "dictation_notification_text",
                 "dictation_ostt_recommendation_title",
@@ -97,6 +105,7 @@ class SentenceCaseStringsTest {
                 "explanation_message_action_share",
                 "explanation_settings_profile_row",
                 "group_image_search_preview_subtitle_ready",
+                "hidden_list_clear_title",
                 "key_export_expired_body",
                 "learn_open_setting",
                 "learn_screen_marmot_help",
@@ -111,8 +120,6 @@ class SentenceCaseStringsTest {
                 "notification_tone_pulse",
                 "photo_editor_original_edited",
                 "pinned_shortcut_failed",
-                "relay_health_posting_not_allowed_title",
-                "relay_health_posting_offline_title",
                 "settings_open_share_connect_for",
                 "sign_in_link_here",
                 "smart_folder_unread_hint",

@@ -60,17 +60,27 @@
         ]
       },
       {
-        "surface": "Received contact save cancelled",
+        "surface": "Received contact cannot be read because storage is full",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactActions.kt",
-        "anchor": "R.string.document_save_cancelled",
+        "anchor": "R.string.error_storage_full",
         "test_ids": [
-          "MED-080"
+          "MED-111"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Contact card Save outlives its card",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactActions.kt",
+        "anchor": ") = controller.launchAttachmentSave(",
+        "test_ids": [
+          "MED-108"
         ]
       },
       {
-        "surface": "Received contact saved folder unavailable",
+        "surface": "Received contact save cancelled or folder unavailable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactActions.kt",
-        "anchor": "R.string.document_save_folder_unavailable",
+        "anchor": "presentMediaSaveOutcome(",
         "test_ids": [
           "MED-080"
         ]

@@ -204,7 +204,7 @@ object DiagnosticFormatter {
         marmotBusyCode(causeChain(throwable).filterIsInstance<MarmotKitException>().firstOrNull())
             ?.let { "contention=$it" }
 
-    /** Native refusals that wait on relays, delivery or catch-up rather than on the request itself. */
+    /** Native refusals that wait on relays, media servers, delivery or catch-up rather than on the request itself. */
     private fun isConnectivityError(error: MarmotKitException?): Boolean =
         error is MarmotKitException.Publish ||
             error is MarmotKitException.NoUsableRelay ||
@@ -215,7 +215,8 @@ object DiagnosticFormatter {
             error is MarmotKitException.GroupCommitUndelivered ||
             error is MarmotKitException.GroupCommitPending ||
             error is MarmotKitException.FollowListUnavailable ||
-            error is MarmotKitException.BlockPublicationUncertain
+            error is MarmotKitException.BlockPublicationUncertain ||
+            error is MarmotKitException.RatchetTreeBlobUploadFailed
 
     /** Classifies the first known native cause without copying private exception messages into a report. */
     @Suppress("CyclomaticComplexMethod") // One ordered taxonomy prevents error-code precedence from drifting.
@@ -232,18 +233,7 @@ object DiagnosticFormatter {
             marmotError is MarmotKitException.ExternalSignerUnanswered -> "TIMEOUT"
             marmotError is MarmotKitException.PeerPqKeyUnconfirmed -> "PERMISSION_DENIED"
             marmotError is MarmotKitException.DuplicateIdentity -> "ALREADY_EXISTS"
-            marmotError is MarmotKitException.InvalidChatPin ||
-                marmotError is MarmotKitException.InvalidMessageDraft ||
-                marmotError.isMediaReferenceRefusal() ||
-                marmotError is MarmotKitException.MediaAttachmentRejected ||
-                marmotError is MarmotKitException.InvalidHex ||
-                marmotError is MarmotKitException.InvalidIdentity ||
-                marmotError is MarmotKitException.InvalidKeyPackageEvent ||
-                marmotError is MarmotKitException.InvalidEditTarget ||
-                marmotError is MarmotKitException.InvalidPublicEventReferences ||
-                marmotError is MarmotKitException.RelayWarningNotDismissible ||
-                marmotError is MarmotKitException.StaleRelayRepairProposal ||
-                marmotError is MarmotKitException.EmptyPassphrase -> "INVALID_INPUT"
+            isInvalidInputError(marmotError) -> "INVALID_INPUT"
             marmotError is MarmotKitException.UnknownAccount ||
                 marmotError is MarmotKitException.UnknownGroup ||
                 marmotError is MarmotKitException.MissingKeyPackage ||
@@ -261,6 +251,7 @@ object DiagnosticFormatter {
             isConnectivityError(marmotError) -> "CONNECTIVITY"
             marmotError is MarmotKitException.KeystoreUnavailable ||
                 marmotError is MarmotKitException.ExternalSignerUnavailable ||
+                marmotError is MarmotKitException.NetworkPolicyUnavailable ||
                 marmotError is MarmotKitException.BlockListUnavailable -> "PLATFORM_UNAVAILABLE"
             marmotError is MarmotKitException.EncryptionFailed ||
                 marmotError is MarmotKitException.ExternalSignerMismatch -> "CRYPTO_FAILURE"
@@ -346,6 +337,22 @@ internal fun Throwable?.isMediaReferenceRefusal(): Boolean =
     this is MarmotKitException.InvalidMediaReference ||
         this is MarmotKitException.MediaReferenceStaleEpoch ||
         this is MarmotKitException.MediaReferenceEpochUnsettled
+
+/** Native refusals caused by malformed or unsupported caller input. */
+private fun isInvalidInputError(error: MarmotKitException?): Boolean =
+    error is MarmotKitException.InvalidChatPin ||
+        error is MarmotKitException.InvalidMessageDraft ||
+        error.isMediaReferenceRefusal() ||
+        error is MarmotKitException.MediaAttachmentRejected ||
+        error is MarmotKitException.InvalidHex ||
+        error is MarmotKitException.InvalidIdentity ||
+        error is MarmotKitException.InvalidKeyPackageEvent ||
+        error is MarmotKitException.InvalidEditTarget ||
+        error is MarmotKitException.InvalidPublicEventReferences ||
+        error is MarmotKitException.RelayWarningNotDismissible ||
+        error is MarmotKitException.StaleRelayRepairProposal ||
+        error is MarmotKitException.InvalidNetworkPolicy ||
+        error is MarmotKitException.EmptyPassphrase
 
 /** Terminal group changes temporarily block publishing just like other busy native workers. */
 private fun isBusy(error: MarmotKitException?): Boolean =

@@ -595,6 +595,28 @@ class ConversationTailEntranceTest {
         assertEquals("a kept row moves with the new owner's entrance", rowHeightPx, seenTop("m5") - seenTop("m4"), 1f)
     }
 
+    /**
+     * A message sent while its chat still slides in is drawn in its slot at once, because motion is off until the chat
+     * has settled. Motion turning on right after that must not take the message away again to let it enter late.
+     */
+    @Test
+    fun aRowShownBeforeMotionIsAllowedNeverEntersLate() {
+        val harness = TailHarness().apply { motionEnabled = false }
+        setTailContent(harness)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.waitForIdle()
+        val slot = seenTop("m3")
+        appendTailRow(harness, "m4", claimed = false)
+        assertEquals("the sent row is in its slot", slot, seenTop("m4"), 1f)
+
+        composeRule.runOnIdle { harness.motionEnabled = true }
+        repeat(20) { frame ->
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("the sent row stays in its slot, frame $frame", slot, seenTop("m4"), 1f)
+            assertEquals("the sent row stays drawn, frame $frame", null, harness.entrance.waitingForTravelId)
+        }
+    }
+
     /** A row that is not entering never starts the motion, so paging and keyboard tracking stay untouched. */
     @Test
     fun rowsThatAreNotEnteringNeverShift() {

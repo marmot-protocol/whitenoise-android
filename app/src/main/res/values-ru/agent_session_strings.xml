@@ -25,7 +25,12 @@
     <string name="agent_tool_exit_code">Код выхода %1$d</string>
     <string name="agent_item_running">Выполняется</string>
     <string name="agent_tool_cwd">В %1$s</string>
-    <string name="agent_tool_output_cut">Вывод сокращён. Полная длина: %1$d символов.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Вывод сокращён. Полная длина: %1$d символ.</item>
+        <item quantity="few">Вывод сокращён. Полная длина: %1$d символа.</item>
+        <item quantity="many">Вывод сокращён. Полная длина: %1$d символов.</item>
+        <item quantity="other">Вывод сокращён. Полная длина: %1$d символа.</item>
+    </plurals>
     <string name="agent_tool_input">Входные данные</string>
     <string name="agent_tool_output">Вывод</string>
     <string name="agent_approval_answered">Ответ: %1$s</string>

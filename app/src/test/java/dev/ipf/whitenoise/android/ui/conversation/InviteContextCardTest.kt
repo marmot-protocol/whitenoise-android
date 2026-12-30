@@ -46,6 +46,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex, aliceHex, aliceHex.uppercase(), bobHex, carolHex, daveHex),
                     totalMemberCount = 5,
                     activeChats = activeChats,
+                    activeChatsSettled = true,
                     isAccountFollowed = { it == aliceHex },
                 ),
             )
@@ -79,6 +80,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex, aliceHex),
                     totalMemberCount = 2,
                     activeChats = emptyList(),
+                    activeChatsSettled = true,
                     isAccountFollowed = { false },
                 ),
             )
@@ -102,6 +104,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex, aliceHex),
                     totalMemberCount = 2,
                     activeChats = emptyList(),
+                    activeChatsSettled = true,
                     isAccountFollowed = { false },
                 ),
             )
@@ -129,6 +132,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex),
                     totalMemberCount = 1,
                     activeChats = emptyList(),
+                    activeChatsSettled = true,
                     isAccountFollowed = { false },
                 ),
             )
@@ -151,6 +155,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex, aliceHex),
                     totalMemberCount = 2,
                     activeChats = emptyList(),
+                    activeChatsSettled = true,
                     isAccountFollowed = { false },
                 ),
             )
@@ -163,6 +168,34 @@ class InviteContextCardTest {
         assertNull(resolvedSharedGroupCount(PersonSharedGroups(emptyList(), emptySet(), readFailed = true)))
         assertEquals(0, resolvedSharedGroupCount(PersonSharedGroups(emptyList(), emptySet())))
         assertEquals(1, resolvedSharedGroupCount(PersonSharedGroups(listOf(sharedRow), setOf("unresolved"))))
+    }
+
+    /** Until every chat is read, the group row stays off instead of claiming that nobody is known. */
+    @Test fun unsettledChatsHideTheKnownMemberSignal() {
+        val inputs =
+            InviteTrustInputs(
+                inviterAccountIdHex = aliceHex,
+                inviterName = "Alice",
+                inviterShortNpub = null,
+                inviterNip05 = null,
+                inviterNip05ResolvedHex = null,
+                isInviterFollowed = false,
+                sharedGroupCount = null,
+                isGroupInvite = true,
+                selfAccountIdHex = selfHex,
+                currentGroupIdHex = "grp-new",
+                memberAccountIdsHex = listOf(selfHex, aliceHex, bobHex),
+                totalMemberCount = 3,
+                activeChats = emptyList(),
+                activeChatsSettled = true,
+                isAccountFollowed = { false },
+            )
+        val pending = buildInviteTrustContext(inputs.copy(activeChatsSettled = false))
+        assertNull(pending.knownMemberCount)
+        assertFalse(pending.showsGroupRosterSignal)
+        val settled = buildInviteTrustContext(inputs)
+        assertEquals(0, settled.knownMemberCount)
+        assertTrue(settled.showsGroupRosterSignal)
     }
 
     /** NIP-05 emphasis isolates only the registrable root domain and never bolds leading subdomains. */

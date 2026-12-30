@@ -11,6 +11,30 @@
           "MED-018",
           "MED-089"
         ]
+      },
+      {
+        "surface": "Downloaded file cannot be opened because storage is full",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentHandoffAcquisition.kt",
+        "anchor": "R.string.error_storage_full",
+        "test_ids": [
+          "MED-111"
+        ]
+      },
+      {
+        "surface": "Title of a file refused for full storage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentHandoffAcquisition.kt",
+        "anchor": "R.string.media_couldnt_open",
+        "test_ids": [
+          "MED-111"
+        ]
+      },
+      {
+        "surface": "File that could not be fetched for opening",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentHandoffAcquisition.kt",
+        "anchor": "R.string.media_couldnt_load",
+        "test_ids": [
+          "MED-018"
+        ]
       }
     ]
   },

@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesHealth
 import dev.ipf.whitenoise.android.ui.devices.MissingOlderChatsBanner
 import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
+import dev.ipf.whitenoise.android.ui.devices.groupClosedChatsForDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -62,12 +63,14 @@ class LinkedDevicePromptsScreenshotTest : ShotsRobolectricTest() {
         compose.onNodeWithText("3 chats can’t add your other devices.").assertExists()
     }
 
-    /** A newly linked device says why older chats may be missing; Why? and Dismiss each do their one thing. */
+    /** A newly linked device says why older chats may be missing; Learn more and Dismiss each do their one thing. */
     @Test fun missingOlderChatsLight() {
         var why = 0
         var dismissed = 0
         show(dark = false) { MissingOlderChatsBanner(onWhy = { why++ }, onDismiss = { dismissed++ }) }
-        compose.onNodeWithText("Missing older chats?").assertExists()
+        compose.onNodeWithText("Some older chats may not be here").assertExists()
+        compose.onNodeWithText("Someone in those chats may need to update White Noise first.").assertExists()
+        compose.onNodeWithText("Learn more").assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chats_missing_light.png")
         compose.onNodeWithTag(LINKED_CHATS_MISSING_WHY_TAG).performClick()
         compose.onNodeWithTag(LINKED_CHATS_MISSING_DISMISS_TAG).performClick()
@@ -75,6 +78,16 @@ class LinkedDevicePromptsScreenshotTest : ShotsRobolectricTest() {
             assertEquals(1, why)
             assertEquals(1, dismissed)
         }
+    }
+
+    /** Pure-black AMOLED rendering of the missing older chats banner. */
+    @Test fun missingOlderChatsAmoled() {
+        compose.setContent {
+            ShotsScaledTheme(darkTheme = true, amoled = true) {
+                MissingOlderChatsBanner(onWhy = {}, onDismiss = {})
+            }
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/linked_chats_missing_amoled.png")
     }
 
     /** The approving device's count stays visible in dark theme, right-to-left and large text. */
@@ -113,6 +126,26 @@ class LinkedDevicePromptsScreenshotTest : ShotsRobolectricTest() {
             .assertExists()
         compose.onNodeWithText("Allow linked devices").assertDoesNotExist()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_closed_light.png")
+    }
+
+    /** Consecutive non-activatable chats group into one connected card while activatable chats stay separate. */
+    @Test fun consecutiveNonActivatableClosedChatsShareOneGroup() {
+        val passiveA =
+            ChatClosedToLinkedDevicesFfi(
+                "a",
+                ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF,
+                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+            )
+        val passiveB = passiveA.copy(groupIdHex = "b")
+        val eligible =
+            ChatClosedToLinkedDevicesFfi(
+                "c",
+                ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF,
+                AccountDevicesActivationFfi.ELIGIBLE,
+            )
+        val passiveD = passiveA.copy(groupIdHex = "d")
+        val grouped = groupClosedChatsForDisplay(listOf(passiveA, passiveB, eligible, passiveD))
+        assertEquals(listOf(listOf("a", "b"), listOf("c"), listOf("d")), grouped.map { g -> g.map { it.groupIdHex } })
     }
 
     /** The admin shortcut and conversation row target the eligible chat independently. */

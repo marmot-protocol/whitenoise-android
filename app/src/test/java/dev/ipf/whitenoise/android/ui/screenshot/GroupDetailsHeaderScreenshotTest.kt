@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -33,12 +32,15 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.accountDevicesReadinessTestController
 import dev.ipf.whitenoise.android.ui.group.BlockedLeaveCancelNotice
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsHeader
-import dev.ipf.whitenoise.android.ui.group.rememberAccountDevicesRead
+import dev.ipf.whitenoise.android.ui.group.observeGroupAccountDevicesReadiness
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,33 +95,33 @@ class GroupDetailsHeaderScreenshotTest : ShotsComposeTest() {
 
     /** Changing groups clears the cached status while the new group's activation is checked. */
     @Test fun linkedDevicesStatusClearsBeforeAnotherGroupsResultAndStaysHiddenWhenEligible() {
-        val group = mutableStateOf("hikers")
-        val otherGroupResult = CompletableDeferred<AccountDevicesActivationFfi>()
-        composeRule.setThemedSurface(ShotsLook.Amoled) {
-            val currentGroup = group.value
-            val activation =
-                rememberAccountDevicesRead(owner = currentGroup, enabled = true, revision = Unit) {
-                    if (currentGroup == "hikers") {
-                        AccountDevicesActivationFfi.ALREADY_ENABLED
-                    } else {
-                        otherGroupResult.await()
-                    }
-                }
-            GroupDetailsHeader(
-                title = currentGroup,
-                subtitle = "",
-                description = "",
-                seed = currentGroup,
-                pictureUrl = null,
-                archived = false,
-                accountDevicesActivation = activation,
-            )
+        val enabled = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
+        val otherGroupResult = CompletableDeferred<AccountDevicesReadinessFfi>()
+        val replies = mutableListOf(CompletableDeferred(enabled), otherGroupResult)
+        val controller = accountDevicesReadinessTestController(Dispatchers.Unconfined) { replies.removeAt(0).await() }
+        try {
+            composeRule.setThemedSurface(ShotsLook.Amoled) {
+                val group = controller.group
+                GroupDetailsHeader(
+                    title = group.name,
+                    subtitle = "",
+                    description = "",
+                    seed = group.groupIdHex,
+                    pictureUrl = null,
+                    archived = false,
+                    accountDevicesActivation = observeGroupAccountDevicesReadiness(controller) {}?.activation,
+                )
+            }
+            composeRule.onNodeWithTag(LINKED_DEVICES_STATUS).assertExists()
+            composeRule.runOnIdle { controller.group = controller.group.copy(groupIdHex = "ab".repeat(32)) }
+            composeRule.onNodeWithTag(LINKED_DEVICES_STATUS).assertDoesNotExist()
+            composeRule.runOnIdle {
+                otherGroupResult.complete(enabled.copy(activation = AccountDevicesActivationFfi.ELIGIBLE))
+            }
+            composeRule.onNodeWithTag(LINKED_DEVICES_STATUS).assertDoesNotExist()
+        } finally {
+            composeRule.runOnIdle { controller.onCleared() }
         }
-        composeRule.onNodeWithTag(LINKED_DEVICES_STATUS).assertExists()
-        composeRule.runOnIdle { group.value = "runners" }
-        composeRule.onNodeWithTag(LINKED_DEVICES_STATUS).assertDoesNotExist()
-        composeRule.runOnIdle { otherGroupResult.complete(AccountDevicesActivationFfi.ELIGIBLE) }
-        composeRule.onNodeWithTag(LINKED_DEVICES_STATUS).assertDoesNotExist()
     }
 
     /** Renders the real header with an already-enabled group and a normal description. */

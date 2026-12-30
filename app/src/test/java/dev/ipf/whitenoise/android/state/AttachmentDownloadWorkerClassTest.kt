@@ -40,6 +40,15 @@ private typealias DownloadOverride = PerformDurableAttachmentDownload
 @Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentDownloadWorkerClassTest {
+    /** A full or unreadable filesystem leaves the transfer to constrained work. */
+    @Test
+    fun receiptRequiresAStorageReserve() {
+        assertFalse(receiptStorageAvailable(0, 0))
+        assertFalse(receiptStorageAvailable(100, 10))
+        assertTrue(receiptStorageAvailable(100, 11))
+        assertTrue(receiptStorageAvailable(Long.MAX_VALUE, 512L * 1024 * 1024))
+    }
+
     private lateinit var application: WhiteNoiseApplication
     private lateinit var appContext: Context
 
@@ -395,7 +404,26 @@ class AttachmentDownloadWorkerClassTest {
             assertEquals("a cancelled attachment must not be downloaded by a queued worker", 0, downloads)
         }
 
-    /** Only a reader-requested transfer is elevated; automatic work stays ordinary on every API level. */
+    /** Only new receipts get quota and only where no download notification is needed. */
+    @Test
+    fun newReceiptCanExpediteWithoutBecomingUserInitiated() {
+        val automatic = AttachmentDownloadPriority.Automatic
+        assertEquals(
+            AttachmentExecutionClass.OrdinaryWork,
+            attachmentExecutionClass(automatic, false, 30, receipt = true),
+        )
+        assertEquals(
+            AttachmentExecutionClass.ExpeditedWork,
+            attachmentExecutionClass(automatic, true, 31, receipt = true),
+        )
+        val work = AttachmentDownloadWorker.buildRequest(testRequest(), automatic, receipt = true).workSpec
+        assertTrue(work.expedited)
+        assertEquals(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST, work.outOfQuotaPolicy)
+        assertTrue(work.constraints.requiresStorageNotLow())
+        assertFalse(work.constraints.requiresBatteryNotLow())
+    }
+
+    /** Reader actions are distinct from automatic retries on every API level. */
     @Test
     fun onlyInteractiveTransfersLeaveOrdinaryBackgroundWork() {
         for (sdk in listOf(30, 33, 34, 36)) {

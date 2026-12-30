@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">先儲存你的私鑰？</string>
+    <string name="sign_out_and_wipe_backup_body">White Noise 沒有此帳號私鑰已儲存副本的紀錄。清除會刪除此裝置上儲存的金鑰，沒有副本你將無法再登入此帳號。</string>
+    <string name="sign_out_and_wipe_backup_wipe">不儲存直接清除</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">White Noise 沒有你的私鑰已儲存副本的紀錄。沒有副本你將無法再登入此帳號，過往群組、訊息和媒體也將從此裝置消失。</string>
+    <string name="sign_out_and_wipe_auth_title">驗證身分以清除此帳號</string>
+</resources>

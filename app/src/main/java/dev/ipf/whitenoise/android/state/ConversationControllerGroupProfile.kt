@@ -54,6 +54,26 @@ internal suspend fun ConversationController.runLocalGroupRemoval(
     }
 
 /**
+ * Runs [save] while marking edited profile fields in flight so a stale details read cannot drop a
+ * live-stream delivery that arrives before the save returns.
+ */
+internal suspend fun ConversationController.withLocalGroupProfileEdit(
+    updatedName: String?,
+    updatedDescription: String?,
+    save: suspend () -> Unit,
+) {
+    val groupId = group.groupIdHex
+    if (updatedName != null) localGroupNames.beginEdit(groupId)
+    if (updatedDescription != null) localGroupDescriptions.beginEdit(groupId)
+    try {
+        save()
+    } finally {
+        if (updatedName != null) localGroupNames.endEdit(groupId)
+        if (updatedDescription != null) localGroupDescriptions.endEdit(groupId)
+    }
+}
+
+/**
  * Installs a just-committed group profile locally and hands it to the chat list (#2696).
  *
  * [LocalGroupFieldAuthority] then retains the new name and description against a pre-edit
@@ -66,16 +86,16 @@ internal fun ConversationController.applyLocalGroupProfile(
     account: String,
 ) {
     // [before] is the record the edit was made against: the subscription may already have applied
-    // the committed profile, and the fences still need the values it replaced. Only the fields
+    // the committed profile, which the fences then take into account. Only the fields
     // this save changed are fenced; the other one keeps whatever the subscription last applied.
     val newName = updatedName?.takeIf { it != before.name }
     val newDescription = updatedDescription?.takeIf { it != before.description }
     if (newName == null && newDescription == null) return
     newName?.let {
-        localGroupNames.record(group.groupIdHex, before.name, it)
+        localGroupNames.recordAfterStream(group.groupIdHex, before.name, it)
         recordSavedGroupName(it, previous = before.name)
     }
-    newDescription?.let { localGroupDescriptions.record(group.groupIdHex, before.description, it) }
+    newDescription?.let { localGroupDescriptions.recordAfterStream(group.groupIdHex, before.description, it) }
     val clearedName = before.name.takeIf { newName?.isBlank() == true && it.isNotBlank() }
     group =
         group.copy(

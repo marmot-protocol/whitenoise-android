@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.Immutable
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
+import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 
 enum class MessageStatus {
@@ -77,7 +78,12 @@ data class TimelineMessage(
     val bridgedClientToken: String? = null,
     /** This optimistic text send has custom emoji artwork or still needs to resolve its shortcodes. */
     internal val mayHaveEmojiArtwork: Boolean = false,
+    /** The poll this local send draws until MDK's own row replaces it. It has no option ids to vote for yet. */
+    internal val localPoll: PollProjectionFfi? = null,
 ) {
+    /** MDK's poll, or the local one while MDK has no row for this send. */
+    internal val poll: PollProjectionFfi? get() = if (projected != null) projected.poll else localPoll
+
     /** A local send that is still unconfirmed, as opposed to a sent message whose edit is pending. */
     val isPendingSend: Boolean get() = status == MessageStatus.Pending && !statusFromEdit
 }

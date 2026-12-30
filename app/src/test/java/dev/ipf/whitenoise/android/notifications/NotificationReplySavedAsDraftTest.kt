@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -26,12 +29,14 @@ import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.awaitCondition
 import dev.ipf.whitenoise.android.audio.awaitSignal
+import dev.ipf.whitenoise.android.audio.opensWithinHangGuard
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_STATUS_POLL_MILLIS
 import dev.ipf.whitenoise.android.state.HandoffDraftGateway
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
 import dev.ipf.whitenoise.android.state.handoffDraftRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -44,12 +49,15 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * A notification reply that will not be sent ends in its chat's draft, and only the user can send it (#5977).
@@ -64,6 +72,8 @@ class NotificationReplySavedAsDraftTest {
     private val drafts = HandoffDraftGateway()
     private val action = testNotificationAction(NotificationActionKind.REPLY)
     private val chat = action.target.accountRef to action.target.groupIdHex
+    private val notifications: NotificationManager
+        get() = context.getSystemService(NotificationManager::class.java)
 
     @Volatile
     private var sendFailure: Throwable? = null
@@ -74,6 +84,9 @@ class NotificationReplySavedAsDraftTest {
     @Volatile
     private var onSent: () -> Unit = {}
 
+    @Volatile
+    private var onRuntimeStart: () -> Unit = {}
+
     /** Runs queued work against the fixture app, with shade waits and handoff polls shortened. */
     @Before
     fun setUp() {
@@ -81,6 +94,7 @@ class NotificationReplySavedAsDraftTest {
         NotificationReplyDismissTiming.settleMillis = 1L
         NotificationReplyHandoffTiming.pollMillis = 1L
         ShadowToast.reset()
+        ConversationCardPostedRegistry.resetForTests()
         context = ApplicationProvider.getApplicationContext()
         seedNotificationReplyCipherForTests()
         fixture = appFixture()
@@ -110,6 +124,9 @@ class NotificationReplySavedAsDraftTest {
         NotificationReplyHandoffTiming.pollMillis = FORWARD_PUBLISH_STATUS_POLL_MILLIS
         NotificationReplyHandoffTiming.timeoutMillis = FORWARD_PUBLISH_ADMISSION_MILLIS
         fixture.close()
+        seedNotificationReplyCipherForTests()
+        notifications.cancelAll()
+        ConversationCardPostedRegistry.resetForTests()
         WorkManager.getInstance(context).cancelAllWork()
     }
 
@@ -301,6 +318,79 @@ class NotificationReplySavedAsDraftTest {
             assertNotice(R.string.toast_send_failed)
         }
 
+    /** A reply that cannot be queued goes to the draft at once, and its card can be replied to again. */
+    @Test
+    fun unqueuedReplyMovesToTheDraftAndRestoresTheCard() =
+        runTest {
+            fixture.bootstrap()
+            postRepliableCard()
+            rejectQueueing()
+
+            submitReply("never queued")
+
+            assertTrue(queuedReplies().isEmpty())
+            assertEquals("never queued", drafts.drafts[chat]?.content)
+            assertEquals(0, fixture.sendTextCalls.get())
+            assertCardFailed(R.string.notification_reply_saved_as_draft)
+        }
+
+    /** When the draft cannot be saved either, the card says so, and opening the chat tries the save again. */
+    @Test
+    fun unqueuedReplyThatCannotBeSavedRestoresTheCard() =
+        runTest {
+            fixture.bootstrap()
+            drafts.failBeforeSaveCount = Int.MAX_VALUE
+            postRepliableCard()
+            rejectQueueing()
+
+            submitReply("kept for later")
+
+            assertTrue(drafts.drafts.isEmpty())
+            assertCardFailed(R.string.toast_send_failed)
+
+            drafts.failBeforeSaveCount = 0
+            fixture.appState.loadDraft(chat.first, chat.second)
+            awaitWorkerCondition("the kept reply must reach the draft") {
+                drafts.drafts[chat]?.content == "kept for later"
+            }
+        }
+
+    /** The broadcast's deadline can pass during a slow save. The card must not keep looking sent then. */
+    @Test
+    fun broadcastDeadlineDuringTheSaveStillRestoresTheCard() =
+        runTest {
+            fixture.bootstrap()
+            assertDeadlineRestoresTheCard("slow") { hold -> drafts.onSaved = hold }
+        }
+
+    /** On a cold start the save can outlast the broadcast before it reaches the draft. It must still finish. */
+    @Test
+    fun replyOutlivesABroadcastThatEndsDuringASlowStart() =
+        runTest {
+            assertDeadlineRestoresTheCard("typed before the start") { hold -> onRuntimeStart = hold }
+
+            awaitWorkerCondition("the reply must reach the draft") {
+                drafts.drafts[chat]?.content == "typed before the start"
+            }
+            assertEquals(0, fixture.sendTextCalls.get())
+        }
+
+    /** A reply that App Lock refuses reaches the draft without the queue too, and is not sent. */
+    @Test
+    fun unqueuedReplyRefusedByAppLockMovesToTheDraft() =
+        runTest {
+            fixture.bootstrap()
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+            postRepliableCard()
+            rejectQueueing()
+
+            submitReply("typed while locked")
+
+            assertEquals("typed while locked", drafts.drafts[chat]?.content)
+            assertEquals(0, fixture.sendTextCalls.get())
+            assertCardFailed(R.string.notification_reply_saved_as_draft)
+        }
+
     /** One app process over the shared draft store. */
     private fun appFixture() =
         NotificationBootstrapTestFixture(
@@ -318,6 +408,7 @@ class NotificationReplySavedAsDraftTest {
                     ),
                 ),
             emitStartupNotification = false,
+            onRuntimeStart = { onRuntimeStart() },
             onSendTextWithClientToken = { _, _, _, token ->
                 sendFailure?.let { throw it }
                 onSent()
@@ -327,8 +418,56 @@ class NotificationReplySavedAsDraftTest {
             messageDraftRepository = handoffDraftRepository(drafts),
         )
 
-    /** Delivers a direct reply from an unlocked phone through the production receiver. */
-    private fun submitReply(text: String) {
+    /** Shows the card that the reply was typed on. */
+    private fun postRepliableCard() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        notifications.createNotificationChannel(
+            NotificationChannel(CARD_CHANNEL, "Test", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val card = repliableConversationCard(context, CARD_CHANNEL, action.target.messageIdHex.orEmpty())
+        notifications.notify(action.notificationTag, action.notificationId, card)
+    }
+
+    /** Ends the broadcast while the hook that [install] places holds the save. The card must then look failed. */
+    private suspend fun assertDeadlineRestoresTheCard(
+        text: String,
+        install: (() -> Unit) -> Unit,
+    ) {
+        val reached = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        install {
+            reached.countDown()
+            release.awaitSignal()
+        }
+        postRepliableCard()
+        rejectQueueing()
+        try {
+            submitReplyUntilDeadlineIn(reached, text)
+            assertEquals("the save must be running when the broadcast ends", 0L, reached.count)
+            val notice = context.getString(R.string.toast_send_failed)
+            awaitWorkerCondition("the card must be restored") { ShadowToast.getTextOfLatestToast() == notice }
+            assertCardFailed(R.string.toast_send_failed)
+        } finally {
+            reached.countDown()
+            release.countDown()
+        }
+    }
+
+    /** Makes every reply fail to be sealed for the queue, like a broken keystore. */
+    private fun rejectQueueing() = cacheNotificationReplyCipherForTests(SecretKeySpec(ByteArray(1), "AES"))
+
+    /** The card shows [notice] and still takes a reply, and the user was told the same. */
+    private fun assertCardFailed(
+        @StringRes notice: Int,
+    ) {
+        val card = notifications.activeNotifications.single { it.tag == action.notificationTag }.notification
+        assertEquals(listOf(context.getString(notice)), remoteInputHistoryTexts(card))
+        assertEquals(1, card.actions.orEmpty().size)
+        assertNotice(notice)
+    }
+
+    /** The intent that the shade sends for a direct reply of [text]. */
+    private fun replyIntent(text: String): Intent {
         val intent = Intent(context, NotificationActionReceiver::class.java)
         NotificationActions.applyToIntent(
             intent,
@@ -341,18 +480,53 @@ class NotificationReplySavedAsDraftTest {
             intent,
             Bundle().apply { putCharSequence(key, text) },
         )
-        val finishes = AtomicInteger(0)
+        return intent
+    }
+
+    /** Delivers a direct reply from an unlocked phone through the production receiver. */
+    private suspend fun submitReply(text: String) {
+        val finished = CompletableDeferred<Unit>()
         NotificationActionReceiver().launchActionOrchestration(
             appContext = host,
             action = action,
-            intent = intent,
-            finish = { finishes.incrementAndGet() },
+            intent = replyIntent(text),
+            finish = { finished.complete(Unit) },
             deviceLocked = { false },
         )
-        awaitCondition {
-            shadowOf(Looper.getMainLooper()).idle()
-            finishes.get() == 1
-        }
+        pumpingMainLooper { finished.await() }
+    }
+
+    /**
+     * Like [submitReply], but the broadcast's deadline passes as soon as [saving] opens, however slow the machine is.
+     * The action is held back until the deadline watcher has read the clock, so that read is always the second one.
+     */
+    private suspend fun submitReplyUntilDeadlineIn(
+        saving: CountDownLatch,
+        text: String,
+    ) {
+        val finished = CompletableDeferred<Unit>()
+        val watching = CountDownLatch(1)
+        val clockReads = AtomicInteger()
+        NotificationActionReceiver().launchInboundActionOrchestration(
+            appContext = host,
+            intent = replyIntent(text),
+            finish = { finished.complete(Unit) },
+            parseAction = { _, _ ->
+                watching.awaitSignal()
+                action
+            },
+            deviceLocked = { false },
+            monotonicClockNanos = {
+                if (clockReads.incrementAndGet() == WATCHER_CLOCK_READ) {
+                    watching.countDown()
+                    saving.opensWithinHangGuard()
+                    TimeUnit.DAYS.toNanos(1)
+                } else {
+                    0L
+                }
+            },
+        )
+        pumpingMainLooper { finished.await() }
     }
 
     /** Waits for the single queued reply to end. */
@@ -416,5 +590,9 @@ class NotificationReplySavedAsDraftTest {
     private companion object {
         /** Writes the handoff tries before one attempt fails. */
         const val SAVES_PER_ATTEMPT = 3
+        const val CARD_CHANNEL = "unqueued-reply-test"
+
+        /** The receiver reads the clock once to set the deadline; its deadline watcher makes the next read. */
+        const val WATCHER_CLOCK_READ = 2
     }
 }

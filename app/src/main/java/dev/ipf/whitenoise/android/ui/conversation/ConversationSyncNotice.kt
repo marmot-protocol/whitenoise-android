@@ -92,7 +92,7 @@ internal fun conversationSyncNotice(
     }
 }
 
-/** The chat's lasting notice under the top bar: its sync line. */
+/** The chat's lasting notices under the top bar: an unreadable hide list, then its sync line. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatTopNotices(
@@ -101,6 +101,7 @@ internal fun ChatTopNotices(
     navigationState: ConversationNavigationState,
     renderedTimeline: List<TimelineMessage>,
 ) {
+    HiddenListNoticeHost(controller, appState)
     val searchOpen = navigationState.searchOpen
     val sync = appState.runtimeMirrors.groupSync
     val accountRef = controller.conversationAccountRef
@@ -149,25 +150,40 @@ internal fun ConversationSyncStrip(
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    ConversationNoticeStrip(
+        message = stringResource(notice.message),
+        modifier = modifier.testTag("conversation.sync.notice"),
+        glyph = { GroupSyncGlyph(notice.indicator) },
+        onDetails = onDetails.takeIf { notice.hasDetails },
+        detailsTag = "conversation.sync.details",
+    )
+}
+
+/** The shared line for a lasting chat notice. Its Details action shows only with something to open. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ConversationNoticeStrip(
+    message: String,
+    onDetails: (() -> Unit)?,
+    detailsTag: String,
+    modifier: Modifier = Modifier,
+    glyph: @Composable () -> Unit,
+) {
     Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .testTag("conversation.sync.notice"),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.medium,
         border = amoledOutlineBorder(),
     ) {
         Row(
-            Modifier.padding(start = 12.dp, end = if (notice.hasDetails) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.padding(start = 12.dp, end = if (onDetails != null) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GroupSyncGlyph(notice.indicator)
+            glyph()
             Text(
-                stringResource(notice.message),
+                message,
                 style = MaterialTheme.typography.bodyMedium,
                 // Announced when the state changes, without moving focus.
                 modifier =
@@ -176,8 +192,8 @@ internal fun ConversationSyncStrip(
                         .padding(vertical = 4.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
             )
-            if (notice.hasDetails) {
-                TextButton(onClick = onDetails, modifier = Modifier.testTag("conversation.sync.details")) {
+            if (onDetails != null) {
+                TextButton(onClick = onDetails, modifier = Modifier.testTag(detailsTag)) {
                     Text(stringResource(R.string.details))
                 }
             }

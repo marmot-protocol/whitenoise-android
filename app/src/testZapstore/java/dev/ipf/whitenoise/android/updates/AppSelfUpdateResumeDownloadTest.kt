@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.updates
 
 import dev.ipf.whitenoise.android.core.nostr.sha256
 import dev.ipf.whitenoise.android.core.nostr.toHex
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -193,18 +195,34 @@ class AppSelfUpdateResumeDownloadTest {
     @Test
     fun steadySlowDownloadOutlastsManyProgressWindows() =
         runBlocking {
-            server.enqueue(
-                MockResponse()
-                    .setBody(Buffer().write(body))
-                    .throttleBody(STEADY_CHUNK_BYTES, STEADY_CHUNK_DELAY_MS, TimeUnit.MILLISECONDS),
-            )
-            val started = System.nanoTime()
+            val largeBody = ByteArray(DEFAULT_BUFFER_SIZE * WINDOWS_CROSSED) { (it * 7).toByte() }
+            val largeAsset =
+                asset.copy(sha256Hex = sha256(largeBody).toHex(), sizeBytes = largeBody.size.toLong())
+            server.enqueue(MockResponse().setBody(Buffer().write(largeBody)))
+            val windowOpened = Channel<Unit>()
+            val windowEnded = Channel<Unit>()
+            val downloader =
+                AppSelfUpdateDownloader(
+                    httpClient,
+                    awaitProgressWindow = {
+                        windowOpened.send(Unit)
+                        windowEnded.receive()
+                    },
+                    minimumBytesPerWindow = 1L,
+                )
+            var windows = 0
+            // Every read ends one window and waits for the next, so no clock decides the result.
+            val endWindow: suspend (Long, Long?) -> Unit = { _, _ ->
+                if (windows == 0) windowOpened.receive()
+                windowEnded.send(Unit)
+                windowOpened.receive()
+                windows += 1
+            }
 
-            val result = download(downloader = windowedDownloader())
+            val result = downloader.downloadVerifiedApk(largeAsset, destination, onProgress = endWindow)
 
             assertTrue(result.isSuccess)
-            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
-            assertTrue("elapsed $elapsedMs ms", elapsedMs > TEST_WINDOW_MS * MINIMUM_WINDOWS_CROSSED)
+            assertTrue("$windows windows", windows >= WINDOWS_CROSSED)
         }
 
     /** A server that trickles fewer bytes than the minimum per window is cut off and keeps what arrived. */
@@ -261,7 +279,7 @@ class AppSelfUpdateResumeDownloadTest {
     private fun windowedDownloader() =
         AppSelfUpdateDownloader(
             httpClient,
-            progressWindowMillis = TEST_WINDOW_MS,
+            awaitProgressWindow = { delay(TEST_WINDOW_MS) },
             minimumBytesPerWindow = TEST_MINIMUM_BYTES,
         )
 
@@ -291,10 +309,8 @@ class AppSelfUpdateResumeDownloadTest {
         private const val HTTP_RANGE_NOT_SATISFIABLE = 416
         private const val TEST_WINDOW_MS = 150L
         private const val TEST_MINIMUM_BYTES = 32L
-        private const val STEADY_CHUNK_BYTES = 100L
-        private const val STEADY_CHUNK_DELAY_MS = 60L
         private const val TRICKLE_DELAY_MS = 400L
         private const val INTERRUPTED_THEN_RANGE_THEN_FULL_REQUESTS = 3
-        private const val MINIMUM_WINDOWS_CROSSED = 3
+        private const val WINDOWS_CROSSED = 5
     }
 }

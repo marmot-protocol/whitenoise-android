@@ -42,7 +42,7 @@ class EarlyPhotoReadinessTest {
             state.stage(slots)
             awaitUntil("photos known") { !state.blocksSend(slots, emptyList(), isReply = false) }
             assertTrue(state.isPreparing)
-            assertEquals(slots.map { it.id }, state.unpreparedPhotoIds(slots).toList())
+            assertEquals(slots.associate { it.id to "image/png" }, state.unpreparedPhotos(slots))
             assertTrue("a reply waits", state.blocksSend(slots, emptyList(), isReply = true))
         }
 
@@ -66,11 +66,11 @@ class EarlyPhotoReadinessTest {
             val slots = listOf(PendingMediaSlot("gone", picker.add("gone")))
             PickedPhotoProvider.refused += "gone"
             state.stage(slots)
-            awaitUntil("photo known") { state.unpreparedPhotoIds(slots).isNotEmpty() }
+            awaitUntil("photo known") { state.unpreparedPhotos(slots).isNotEmpty() }
             PickedPhotoProvider.releaseReads()
             awaitUntil("preparation over") { !state.isPreparing && !state.early.passRunning }
             assertFalse(state.blocksSend(slots, emptyList(), isReply = false))
-            assertEquals(emptySet<String>(), state.unpreparedPhotoIds(slots))
+            assertEquals(emptyMap<String, String>(), state.unpreparedPhotos(slots))
         }
 
     /** Puts the picks on the shelf and starts preparing them. */

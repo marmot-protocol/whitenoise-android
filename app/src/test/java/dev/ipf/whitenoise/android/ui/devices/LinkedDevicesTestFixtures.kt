@@ -1,9 +1,13 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import dev.ipf.marmotkit.DeviceLinkEmojiFfi
+import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.LinkedDeviceFfi
 import dev.ipf.marmotkit.LinkedDeviceStatusFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
+import dev.ipf.whitenoise.android.state.DeviceLinkChoices
+import dev.ipf.whitenoise.android.state.DeviceLinkNative
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
 import dev.ipf.whitenoise.android.state.LinkedDeviceRow
@@ -94,3 +98,73 @@ internal fun signIn(
     previouslyLinkedHere = false,
     otherPqKey = false,
 )
+
+/** MDK's description of one of the account's devices, for a native fake's roster. */
+internal fun ffiLinkedDevice(
+    slot: String,
+    isThisDevice: Boolean,
+) = LinkedDeviceFfi(
+    slotIdHex = slot,
+    isThisDevice = isThisDevice,
+    label = if (isThisDevice) "Pixel" else "Tablet",
+    client = "White Noise",
+    platform = "Android",
+    linkedAt = 1u,
+    linkedBySlotIdHex = null,
+    status = LinkedDeviceStatusFfi.ACTIVE,
+    addToAllChats = true,
+    bringHistory = true,
+    keepWhileInactive = false,
+    lastActiveAt = null,
+    inactive = false,
+    removalPending = false,
+)
+
+/**
+ * A linking native that answers every read and command with the [snapshot] a test sets, and counts starts. While
+ * [readFailure] is set, every link read fails with it.
+ */
+internal class ScriptedDeviceLinkNative : DeviceLinkNative {
+    var startCalls = 0
+    var snapshot = DeviceLinkSnapshotFfi(null, emptyList(), emptyList(), false)
+    var devices = listOf(ffiLinkedDevice("self", isThisDevice = true))
+    var readFailure: Throwable? = null
+
+    /** Reads the scripted [snapshot], or fails with [readFailure] while it is set. */
+    override suspend fun deviceLinkSnapshot(accountRef: String) = readFailure?.let { throw it } ?: snapshot
+
+    /** Reads the scripted roster. */
+    override suspend fun linkedDevices(accountRef: String) = devices
+
+    /** Counts the start, then answers with [snapshot]. */
+    override suspend fun startDeviceLink(accountRef: String): DeviceLinkSnapshotFfi {
+        startCalls++
+        return snapshot
+    }
+
+    /** Confirms nothing and answers with [snapshot]. */
+    override suspend fun confirmDeviceLinkMatch(accountRef: String) = snapshot
+
+    /** Leaves [snapshot] as the test set it, so a test decides what a cancel leaves behind. */
+    override suspend fun cancelDeviceLink(accountRef: String) = snapshot
+
+    /** Approves nothing and answers with [snapshot]. */
+    override suspend fun linkDevice(
+        accountRef: String,
+        promptId: String,
+        choices: DeviceLinkChoices,
+    ) = snapshot
+
+    /** Declines nothing and answers with [snapshot]. */
+    override suspend fun declineDeviceLink(
+        accountRef: String,
+        promptId: String,
+    ) = snapshot
+
+    /** Dismisses nothing and answers with [snapshot]. */
+    override suspend fun dismissDeviceGroupMoveSibling(
+        accountRef: String,
+        moveId: String,
+        slotIdHex: String,
+    ) = snapshot
+}

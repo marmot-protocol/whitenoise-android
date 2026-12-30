@@ -74,7 +74,7 @@ internal fun restrictNotificationAvatarSource(
 internal fun WhiteNoiseAppState.cachedGroupUrlNotificationBitmap(group: AppGroupRecordFfi): Bitmap? =
     ProfileSanitizer
         .protocolImageUrl(group.avatarUrl)
-        ?.takeUnless { appLock.screenVisible }
+        ?.takeUnless { appLock.coversApp }
         ?.let(AvatarImageLoader::peekBitmap)
 
 /** Constructs the process notification presenter with contact-avatar overrides and lock-gated remote avatar loads. */

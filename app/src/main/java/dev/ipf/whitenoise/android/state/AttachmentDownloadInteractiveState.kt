@@ -48,6 +48,7 @@ internal fun AttachmentDownloadIntentStore.setInteractiveState(
  */
 internal fun AttachmentDownloadIntentStore.armInteractive(request: AttachmentTransferRequest): Long =
     synchronized(AttachmentDownloadIntentStore.LOCK) {
+        stampArmLocked(request)
         val token = requestToken(request)
         val wasInteractive = token in readSet(AttachmentDownloadIntentStore.INTERACTIVE_IDENTITIES)
         val editor = preferences.edit()

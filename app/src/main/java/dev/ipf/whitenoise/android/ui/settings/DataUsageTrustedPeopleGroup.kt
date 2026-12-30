@@ -37,7 +37,6 @@ internal fun DataUsageDetailRoute(
 ) = DataUsageScreen(
     appState = appState,
     onBack = onBack,
-    onOpenHistoryBackups = { onDetailChange(SettingsDetail.HistoryBackups) },
     onOpenManageStorage = { onDetailChange(SettingsDetail.ManageStorage) },
     onOpenTrustedPeople = { onDetailChange(SettingsDetail.TrustedPeople) },
 )

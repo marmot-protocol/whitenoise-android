@@ -73,6 +73,7 @@ internal class PendingChatDeparture(
                 chatListItemDisplayTitle(it, appState, titleCopy),
                 it.isDm(),
                 forgetsDm = !keepHistory && it.isDm() && it.offersLocalAbandonment(),
+                colorSeed = it.avatarColorSeed,
             )
         }
     val allReportedTargets: List<ChatDepartureTarget> = targets + preExcludedTargets
@@ -394,7 +395,12 @@ internal fun ChatDepartureSuccessor(
                 GroupActingAccountIdentity(appState, actingAccountRef)
                 GroupMemberReviewPair(
                     appState = appState,
-                    group = MemberReviewGroup(decision.target.groupId, decision.target.title),
+                    group =
+                        MemberReviewGroup(
+                            decision.target.groupId,
+                            decision.target.title,
+                            colorSeed = decision.target.colorSeed,
+                        ),
                     member = RecipientSearch.Candidate(hex, name, appState.npubForDisplay(hex)),
                 )
             },
@@ -483,6 +489,7 @@ private fun departureOutcomeDetail(
         else -> R.string.toast_leave_not_confirmed_history_kept
     }
 
+/** Names the chats a batch action applies to, each with the picture its own membership allows. */
 @Composable
 private fun ChatDepartureReviewTargets(
     request: PendingChatDeparture,
@@ -498,6 +505,8 @@ private fun ChatDepartureReviewTargets(
                 avatar.pictureUrl,
                 avatar.image,
                 groupAnimation = avatar.groupAnimation,
+                colorSeed = target.colorSeed,
+                permission = avatar.permission,
             ),
             actionLabel =
                 stringResource(

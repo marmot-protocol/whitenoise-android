@@ -10,10 +10,12 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.core.scheduleNostrEventReferenceWarms
+import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 
 /**
  * Remembers the [LinkInteractionListener] that routes Markdown link taps to confirmation dialogs,
- * in-app profile sheets, in-app chat links, or external URL launchers.
+ * in-app profile sheets, in-app chat links, or external URL launchers. A relay address never opens or connects:
+ * a tap copies it through [onCopyLink], or the shared clipboard when the caller has no copy path.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -25,8 +27,12 @@ internal fun rememberMarkdownLinkListener(
     onWebLinkActivated: ((String) -> Boolean)?,
     inAppLinks: InAppLinkHandler?,
     onConfirmLink: (LinkAnnotation.Clickable) -> Unit,
-): LinkInteractionListener =
-    remember(document, context, onNostrProfileTap, deferLinkActivation, onWebLinkActivated, inAppLinks) {
+    onCopyLink: ((String) -> Unit)? = null,
+): LinkInteractionListener {
+    val clipboard = rememberClipboardCopier()
+    val copyToClipboard: (String) -> Unit = remember(clipboard) { { url -> clipboard.copy(url) } }
+    val copy = onCopyLink ?: copyToClipboard
+    return remember(document, context, onNostrProfileTap, deferLinkActivation, onWebLinkActivated, inAppLinks, copy) {
         LinkInteractionListener { annotation ->
             val activate: () -> Unit = {
                 when (annotation) {
@@ -38,6 +44,8 @@ internal fun rememberMarkdownLinkListener(
                                 onNostrProfileTap?.invoke(annotation.tag.removePrefix(NOSTR_PROFILE_LINK_TAG_PREFIX))
                             annotation.tag.startsWith(APP_LINK_TAG_PREFIX) ->
                                 inAppLinks?.open?.invoke(annotation.tag.removePrefix(APP_LINK_TAG_PREFIX))
+                            annotation.tag.startsWith(RELAY_LINK_TAG_PREFIX) ->
+                                markdownLinkDestination(annotation)?.let(copy)
                             else -> Unit
                         }
                     else -> Unit
@@ -46,6 +54,7 @@ internal fun rememberMarkdownLinkListener(
             if (deferLinkActivation != null) deferLinkActivation(activate) else activate()
         }
     }
+}
 
 /** Per-document inputs threaded through every block view. */
 internal data class MarkdownBodyContext(

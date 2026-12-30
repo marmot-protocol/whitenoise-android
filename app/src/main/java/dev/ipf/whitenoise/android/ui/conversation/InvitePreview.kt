@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.decliningInvite
 import dev.ipf.whitenoise.android.state.signedInSigningAccountIds
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -170,7 +171,7 @@ internal fun ConversationInviteActions(
                 ),
             )
         }
-    InviteDeclineGate(appState, controller, onDeclined = onBack) { onDecline ->
+    InviteDeclineGate(appState, controller, onAnswered = onBack) { onDecline ->
         InvitationActions(
             inviterName = inviterName,
             receivingAccount = inviteReceivingAccount(appState, controller),
@@ -192,11 +193,15 @@ internal fun ConversationInviteActions(
                 },
             onAccept = onAccept,
             onDecline = onDecline,
+            declining = controller.decliningInvite,
         )
     }
 }
 
-/** Shows the inviter, trust status, receiving account when needed, and the consent actions. */
+/**
+ * Shows the inviter, trust status, receiving account when needed, and the consent actions. While [declining], Decline
+ * shows the progress and Accept waits without any.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun InvitationActions(
@@ -212,6 +217,7 @@ internal fun InvitationActions(
     inviterPublishedName: String? = null,
     inviterNip05: String? = null,
     warningBanner: (@Composable () -> Unit)? = null,
+    declining: Boolean = false,
 ) {
     val density = LocalDensity.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -255,7 +261,7 @@ internal fun InvitationActions(
                         retryKeys,
                     )
                 },
-                actions = { InvitationActionButtons(keyCheck, mutationInFlight, onAccept, onDecline) },
+                actions = { InvitationActionButtons(keyCheck, mutationInFlight, declining, onAccept, onDecline) },
             )
         }
     }
@@ -332,16 +338,19 @@ private fun PinnedBottomActionLayout(
     }
 }
 
-/** Decline and Accept consent buttons for pending conversation invitations. */
+/** Decline and Accept for a pending invitation. Only the one that was tapped shows progress. */
 @Suppress("FunctionNaming")
 @Composable
 private fun InvitationActionButtons(
     keyCheck: InviteKeyCheck,
     mutationInFlight: Boolean,
+    declining: Boolean,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
 ) {
     val acceptLabel = stringResource(R.string.accept)
+    val declineLabel = stringResource(R.string.decline)
+    val accepting = mutationInFlight && !declining
     val acceptState = inviteAcceptStateDescription(keyCheck)
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -352,7 +361,7 @@ private fun InvitationActionButtons(
                 .weight(1f)
                 .performanceTestTag(PerformanceTestTags.JOIN_INVITE)
                 .then(
-                    if (!mutationInFlight && acceptState != null) {
+                    if (!accepting && acceptState != null) {
                         Modifier.semantics { stateDescription = acceptState }
                     } else {
                         Modifier
@@ -362,14 +371,16 @@ private fun InvitationActionButtons(
             onClick = onDecline,
             modifier = Modifier.weight(1f),
             enabled = !mutationInFlight,
+            loading = declining,
+            loadingLabel = declineLabel,
         ) {
-            Text(stringResource(R.string.decline), color = MaterialTheme.colorScheme.error)
+            Text(declineLabel, color = MaterialTheme.colorScheme.error)
         }
         WhiteNoiseButton(
             onClick = onAccept,
-            enabled = keyCheck == InviteKeyCheck.CLEAR,
+            enabled = keyCheck == InviteKeyCheck.CLEAR && !declining,
             modifier = acceptModifier,
-            loading = mutationInFlight,
+            loading = accepting,
             loadingLabel = acceptLabel,
         ) {
             Text(acceptLabel)

@@ -225,6 +225,14 @@
         "test_ids": [
           "CON-064"
         ]
+      },
+      {
+        "surface": "Keep New session available when the session has closed or not started",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+        "anchor": "canStartSession = rights.allowsPrompt(viewer) && actions.canSend",
+        "test_ids": [
+          "CON-064"
+        ]
       }
     ]
   },

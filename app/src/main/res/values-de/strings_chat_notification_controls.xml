@@ -2,7 +2,7 @@
 <resources>
     <string name="notification_alerts_on_device">Hinweise auf diesem Gerät</string>
     <string name="notification_system_blocked">In den Android-Einstellungen blockiert</string>
-    <string name="notification_alerts_detail">Wähle Hinweise für dieses Gerät. Beim Pausieren gewöhnlicher Hinweise bleiben aktivierte Erwähnungen möglich. Gruppenmitgliedschaftshinweise haben eigene Einstellungen.</string>
-    <string name="notification_pause_ordinary_alerts">Gewöhnliche Hinweise pausieren</string>
+    <string name="notification_alerts_detail">Wähle Hinweise für dieses Gerät. Die Stummschaltung gilt auch für Erwähnungen. Wenn du nur Erwähnungen möchtest, schalte den Chat nicht stumm und lass nur „Erwähnungen“ eingeschaltet. Gruppenmitgliedschaftshinweise haben eigene Einstellungen.</string>
+    <string name="notification_pause_ordinary_alerts">Diesen Chat stummschalten</string>
     <string name="notification_alert_paused">Während der Stummschaltung pausiert</string>
 </resources>

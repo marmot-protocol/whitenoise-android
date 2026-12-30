@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -103,6 +104,8 @@ class GroupInviteRetrySelectionTest {
                 releaseLock.complete(Unit)
             }
             awaitController { fixture.calls.size == 1 }
+            // MDK now holds the call itself, and the next member change can still start.
+            composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsEnabled()
             composeRule.runOnIdle { fixture.reply.complete(Unit) }
             awaitController { !fixture.controller.mutationInFlight }
             retryStagedAdminFromDetails(fixture, peerName)
@@ -158,11 +161,8 @@ class GroupInviteRetrySelectionTest {
     /** Checks the mounted route and recipient while the prior change still owns the lock. */
     private fun assertPendingMembersBeforeNative(fixture: Fixture) {
         composeRule.onNodeWithTag("chat_info.members_screen").assertIsDisplayed()
-        val npub =
-            dev.ipf.whitenoise.android.core.IdentityFormatter
-                .short(REVIEW_FIRST_MEMBER_NPUB)
-        val pending = context.getString(R.string.invite_pending, npub)
-        composeRule.onNode(hasText(pending)).assertIsDisplayed()
+        val pending = context.getString(R.string.invite_pending_plain)
+        composeRule.onNode(hasText("Retry peer") and hasText(pending)).assertIsDisplayed()
         composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(listOf(PEER), fixture.controller.pendingInviteMemberRefs)
@@ -370,6 +370,9 @@ class GroupInviteRetrySelectionTest {
     /** Selects the named candidate and marks the retained invitation role as admin. */
     private fun selectAdmin(publicPeerName: String) {
         composeRule.onNode(hasSetTextAction()).performTextInput(PEER)
+        // The typed key is looked up before its person is selected, and Confirm ignores taps until then.
+        val confirmReady = hasTestTag(CONTACT_PICKER_CONFIRM_TAG) and isEnabled()
+        awaitController { composeRule.onAllNodes(confirmReady).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNodeWithTag("group.members.review.dialog").assertExists()
         composeRule

@@ -2,9 +2,10 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import androidx.compose.material3.Surface
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -194,18 +195,15 @@ class KeyPackagePublicationAccountIsolationTest {
         composeRule.waitForIdle()
     }
 
+    /** Both buttons stay disabled until the screen's first load ends, and `waitForIdle` does not cover its IO read. */
     private fun triggerPublicationAction(republish: Boolean) {
-        if (republish) {
-            composeRule
-                .onNodeWithText(context.getString(R.string.republish))
-                .performScrollTo()
-                .performClick()
-        } else {
-            composeRule
-                .onNodeWithTag("key_packages.publish")
-                .performScrollTo()
-                .performClick()
+        val button =
+            if (republish) hasText(context.getString(R.string.republish)) else hasTestTag("key_packages.publish")
+        composeRule.waitUntil(5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeRule.onAllNodes(button and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNode(button).performScrollTo().performClick()
     }
 
     private fun keyPackageAppState(

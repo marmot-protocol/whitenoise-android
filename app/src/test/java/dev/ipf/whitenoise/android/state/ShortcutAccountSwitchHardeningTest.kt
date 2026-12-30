@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
@@ -53,10 +54,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -392,6 +395,7 @@ class ShortcutAccountSwitchHardeningTest {
                 app.setAppInForeground(true)
                 awaitMainLooper { app.shortcutSwitchWarmCache.sizeForTest() == 1 }
 
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(SHORTCUT_CHANGE_READ_GAP_MS))
                 val updated = inactiveRow.updateAndGet { it.copy(row = it.row.copy(unreadCount = 3uL)) }
                 app.invalidateShortcutWarmCacheForEvent(
                     MarmotEventFfi.GroupStateUpdated(

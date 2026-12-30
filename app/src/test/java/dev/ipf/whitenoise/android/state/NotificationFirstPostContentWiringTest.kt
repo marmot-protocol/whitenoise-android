@@ -23,7 +23,7 @@ class NotificationFirstPostContentWiringTest {
         val show =
             source
                 .substringAfter("private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate")
-                .substringBefore("private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate")
+                .substringBefore("internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate")
         assertTrue(
             "the first draw must put the complete local projection under one deadline",
             "resolveNotificationFirstPost(" in process &&
@@ -169,7 +169,7 @@ class NotificationFirstPostContentWiringTest {
         val firstPost =
             source
                 .substringAfter("private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate")
-                .substringBefore("private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate")
+                .substringBefore("internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate")
         val latePost = source.functionBody("postNotificationLateCorrection")
         for (post in listOf(firstPost, latePost)) {
             assertTrue("conversationAvatarBitmap = firstPost.avatars.conversationBitmap(useDirectLayout)" in post)

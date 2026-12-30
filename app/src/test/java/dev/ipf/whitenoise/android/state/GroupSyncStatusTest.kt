@@ -210,6 +210,66 @@ class GroupSyncStatusTest {
         assertNull(activity())
     }
 
+    /** A rejoin can install a local copy whose epoch is behind the one the previous copy confirmed. */
+    @Test
+    fun rejoinRetiresThePreviousCopysProgressAndInFlightRead() {
+        status.confirmGroupProgress(status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0), 4uL)
+        val previousCopyRead = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
+        val otherChatRead = status.captureGroupProgressRead(ALICE, OTHER_GROUP, runtimeGeneration = 0)
+        val otherAccountRead = status.captureGroupProgressRead(BOB, GROUP, runtimeGeneration = 0)
+
+        status.onRuntimeEvent(MarmotEventFfi.GroupJoined(ACCOUNT_ID, ALICE, GROUP.uppercase()))
+        status.confirmGroupProgress(previousCopyRead, 4uL)
+        status.confirmGroupProgress(otherChatRead, 4uL)
+        status.confirmGroupProgress(otherAccountRead, 4uL)
+        status.onRuntimeEvent(stalled(epoch = 3uL))
+        status.onRuntimeEvent(stalled(group = OTHER_GROUP, epoch = 3uL))
+        status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 3uL, 3u))
+
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+        assertNull(status.factsFor(ALICE).activity(OTHER_GROUP, time))
+        assertNull(status.factsFor(BOB).activity(GROUP, time))
+    }
+
+    /** The previous copy's stall neither outlives a rejoin nor raises the epoch that clears the new copy's stall. */
+    @Test
+    fun rejoinDropsThePreviousCopysStall() {
+        status.onRuntimeEvent(stalled(epoch = 7uL))
+        status.onRuntimeEvent(stalled(group = OTHER_GROUP))
+        status.onRuntimeEvent(MarmotEventFfi.GroupJoined(ACCOUNT_ID, ALICE, GROUP))
+        assertNull(activity())
+        assertEquals(GroupSyncIndicator.Stalled, status.factsFor(ALICE).activity(OTHER_GROUP, time))
+
+        status.onRuntimeEvent(stalled(epoch = 3uL))
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+        status.onRuntimeEvent(epochChanged(from = 3uL, to = 4uL))
+        assertNull(activity())
+    }
+
+    /** After a rollback, the higher epoch confirmed before it cannot hide a stall at the restored epoch. */
+    @Test
+    fun rollbackRetiresConfirmedProgressAndInFlightRead() {
+        status.confirmGroupProgress(status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0), 9uL)
+        val readBeforeRollback = status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0)
+
+        status.onRuntimeEvent(epochChanged(from = 9uL, to = 8uL))
+        status.confirmGroupProgress(readBeforeRollback, 9uL)
+        status.onRuntimeEvent(stalled(epoch = 8uL))
+
+        assertEquals(GroupSyncIndicator.Stalled, activity())
+    }
+
+    /** A queued forward change that a read has already passed is not a rollback. */
+    @Test
+    fun lateForwardChangeKeepsNewerConfirmedProgress() {
+        status.confirmGroupProgress(status.captureGroupProgressRead(ALICE, GROUP, runtimeGeneration = 0), 9uL)
+
+        status.onRuntimeEvent(epochChanged(from = 7uL, to = 8uL))
+        status.onRuntimeEvent(stalled(epoch = 8uL))
+
+        assertNull(activity())
+    }
+
     /** A newly captured warning needs a current read before the warning can be dismissed. */
     @Test
     fun escalationDuringReadRequestsFreshConfirmationOnlyAfterAdvancement() {
@@ -536,6 +596,12 @@ class GroupSyncStatusTest {
         group: String = GROUP,
         epoch: ULong = 7uL,
     ) = MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, ALICE, group, epoch, 3u)
+
+    /** Reports that the default account's chat moved between two epochs. */
+    private fun epochChanged(
+        from: ULong,
+        to: ULong,
+    ) = MarmotEventFfi.GroupEvent(ACCOUNT_ID, ALICE, GROUP, GroupEventKindFfi.EpochChanged(from, to))
 
     /** Reports a delivery refusal without evidence that the epoch is stalled. */
     private fun refused(resource: String) =

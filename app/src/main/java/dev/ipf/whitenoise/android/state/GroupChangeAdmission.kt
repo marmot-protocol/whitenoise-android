@@ -44,18 +44,21 @@ internal fun Throwable.groupChangeCaution(): GroupChangeCaution? =
     }
 
 /**
- * The user chose to wait instead of overriding [refusal]. It is a cancellation, so a change that has done nothing yet
- * stays quiet, and failure presentation ignores it too. A flow whose earlier step already committed reports [refusal]
- * instead, so its partial state is never hidden.
+ * The user chose to wait instead of overriding [refusal], or, when [withdrawn], never got to decide because the change
+ * stopped applying first. It is a cancellation, so a change that has done nothing yet stays quiet, and failure
+ * presentation ignores it too. A flow whose earlier step already committed reports [refusal] instead, so its partial
+ * state is never hidden.
  */
 internal class GroupChangeDeclinedException(
     val refusal: MarmotKitException,
+    val withdrawn: Boolean = false,
 ) : CancellationException("the group change waits for the group")
 
 /**
  * The change a question is about: [accountRef]'s group [groupIdHex] in runtime [runtimeGeneration], named [title]
  * when the chat list knows it. A question belongs to that account and runtime only. [commitRefused] says a relay
- * refused an earlier confirmed change for good, so waiting cannot resolve the undelivered caution.
+ * refused an earlier confirmed change for good, so waiting cannot resolve the undelivered caution. [colorSeed] gives
+ * the chat's initials the color of its chat row.
  */
 internal data class GroupChangeTarget(
     val accountRef: String,
@@ -67,6 +70,8 @@ internal data class GroupChangeTarget(
     val initialAdminIds: Set<String> = emptySet(),
     val retentionSeconds: ULong? = null,
     val commitRefused: Boolean = false,
+    val colorSeed: String = groupIdHex,
+    val switchGeneration: Long? = null,
 )
 
 /** One question to the user: wait, or let this one group change to [target] through despite [caution]. */
@@ -76,10 +81,45 @@ internal class GroupChangeConfirmation(
     val target: GroupChangeTarget,
     private val decision: CompletableDeferred<Boolean>,
 ) {
+    private var resolution: GroupChangeAnswer? = null
+
+    /** Whether the user has chosen to wait, true from the tap on and before the asking coroutine has resumed. */
+    val waitChosen: Boolean get() = synchronized(this) { resolution == GroupChangeAnswer.Wait }
+
     /** Records the user's answer; only the first answer counts. */
     fun answer(proceed: Boolean) {
-        decision.complete(proceed)
+        val next = if (proceed) GroupChangeAnswer.Continue else GroupChangeAnswer.Wait
+        val won =
+            synchronized(this) {
+                if (resolution == null) {
+                    resolution = next
+                    true
+                } else {
+                    false
+                }
+            }
+        if (won) decision.complete(proceed)
     }
+
+    /** Withdraws the question without counting as a user Wait so callers end or re-ask cleanly. */
+    fun withdraw() {
+        val won =
+            synchronized(this) {
+                if (resolution == null) {
+                    resolution = GroupChangeAnswer.Withdrawn
+                    true
+                } else {
+                    false
+                }
+            }
+        if (won) decision.complete(false)
+    }
+
+    /** Returns the recorded resolution once [decision] has completed. */
+    internal fun resolvedAnswer(proceed: Boolean): GroupChangeAnswer =
+        synchronized(this) {
+            resolution ?: if (proceed) GroupChangeAnswer.Continue else GroupChangeAnswer.Wait
+        }
 }
 
 /**
@@ -109,19 +149,52 @@ internal class GroupChangeConfirmations {
         cautions: List<GroupChangeCaution>,
         invite: Boolean,
         target: GroupChangeTarget,
-    ): Boolean = questions.withLock { cautions.all { show(it, invite, target) } }
+    ): Boolean = askAllAnswers(cautions, invite, target) == GroupChangeAnswer.Continue
 
-    /** Puts one question on screen until it is answered or its change is cancelled. */
+    /**
+     * Shows each of [cautions] in turn while [wanted] holds, and distinguishes a user Wait from a withdrawal. A Wait
+     * that was chosen in time stands, even if [wanted] ends before the asking coroutine has resumed with it.
+     */
+    internal suspend fun askAllWhileWanted(
+        wanted: () -> Boolean,
+        cautions: List<GroupChangeCaution>,
+        invite: Boolean,
+        target: GroupChangeTarget,
+    ): GroupChangeAnswer {
+        var shown: GroupChangeConfirmation? = null
+        return askWhileWanted({ shown?.waitChosen == true || wanted() }) {
+            askAllAnswers(cautions, invite, target) { shown = it }
+        }
+    }
+
+    /** Shows each of [cautions] in turn, telling [onShown] about each question, until one is not continued past. */
+    private suspend fun askAllAnswers(
+        cautions: List<GroupChangeCaution>,
+        invite: Boolean,
+        target: GroupChangeTarget,
+        onShown: (GroupChangeConfirmation) -> Unit = {},
+    ): GroupChangeAnswer =
+        questions.withLock {
+            for (caution in cautions) {
+                val answer = show(caution, invite, target, onShown)
+                if (answer != GroupChangeAnswer.Continue) return@withLock answer
+            }
+            GroupChangeAnswer.Continue
+        }
+
+    /** Puts one question on screen until it is answered, withdrawn, or its change is cancelled. */
     private suspend fun show(
         caution: GroupChangeCaution,
         invite: Boolean,
         target: GroupChangeTarget,
-    ): Boolean {
+        onShown: (GroupChangeConfirmation) -> Unit,
+    ): GroupChangeAnswer {
         val decision = CompletableDeferred<Boolean>()
         val question = GroupChangeConfirmation(caution, invite, target, decision)
+        onShown(question)
         pending = question
         try {
-            return decision.await()
+            return question.resolvedAnswer(decision.await())
         } finally {
             if (pending === question) pending = null
         }
@@ -130,7 +203,8 @@ internal class GroupChangeConfirmations {
 
 /**
  * Runs one group [change] for [groupIdHex]. MDK refuses a change, advisorily, while the group may have moved past this
- * device or the group's last change has not reached every relay. The user is asked whether to wait or continue, and
+ * device or the group's last change has not reached every relay. For an interactive change, give MDK one chance
+ * to close a gap before asking the user. If still refused, the user is asked whether to wait or continue, and
  * continuing acknowledges that refusal for one attempt and retries. [invite] selects the stronger wording MDK asks for
  * when inviting. See [admitGroupChange] for the retry rules.
  *
@@ -139,11 +213,12 @@ internal class GroupChangeConfirmations {
  * again before the acknowledgement, so no other change can spend that one-attempt acknowledgement before the retry.
  * MDK checks the retried change against the group as it is then.
  *
- * The question belongs to [accountRef] in the current runtime. When that account is not the active one, or when
- * [askUser] is false for a change the user never asked for, nothing is shown and the refusal is reported as an
- * ordinary failure. The question is withdrawn as soon as its account, runtime or [stillWanted] no longer holds, and
- * all three are checked again just before acknowledging, so an answer given after switching accounts, or after the
- * change stopped applying, never acknowledges anything.
+ * The question belongs to [accountRef] in the current runtime. When that account is not the active one, when
+ * a switch away from it is under way, or when [askUser] is false for a change the user never asked for, nothing is
+ * shown and the refusal is reported as an ordinary failure. The question is withdrawn as soon as its account,
+ * runtime or [stillWanted] no longer holds, and all three are checked again just before acknowledging, so an answer
+ * given after switching accounts, or after the change stopped applying, never acknowledges anything. A Wait chosen
+ * before that stays the user's own answer.
  */
 internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     accountRef: String,
@@ -159,16 +234,22 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     change: suspend () -> T,
 ): T {
     val generation = runtimeGeneration
+    val turn = accountSwitchHandoff.capture()
     val runtime = marmotOrNull()
     val reviewedMembers = affectedMemberIds.map { resolveReviewedMemberRef(it) }
     val reviewedAdmins = initialAdminIds.map { resolveReviewedMemberRef(it) }.toSet()
+    // The caller's check comes first: it may pause the change for a teardown that also ends the other conditions.
     val wanted = {
-        activeAccountRef == accountRef && runtimeGeneration == generation && marmotOrNull() === runtime && stillWanted()
+        stillWanted() && activeAccountRef == accountRef && runtimeGeneration == generation && marmotOrNull() === runtime
     }
     return withGroupCommitLockHeld(accountRef, groupIdHex) {
         admitGroupChange(
+            catchUp = { refusal ->
+                askUser && catchUpForChange(accountRef, groupIdHex, turn, refusal, wanted, recheckBeforeAcknowledgement)
+            },
             ask = { cautions ->
                 val refused = GroupChangeCaution.Undelivered in cautions && groupCommitRefused(accountRef, groupIdHex)
+                val switchGeneration = accountSwitchHandoff.capture()
                 val target =
                     GroupChangeTarget(
                         accountRef,
@@ -180,16 +261,10 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                         reviewedAdmins,
                         retentionSeconds,
                         refused,
+                        chatItem(accountRef, groupIdHex)?.avatarColorSeed ?: groupIdHex,
+                        switchGeneration,
                     )
-                when {
-                    !askUser || !ownsGroupChange(target) -> GroupChangeAnswer.Unavailable
-                    !wanted() -> GroupChangeAnswer.Wait
-                    !outsideGroupCommitLock(accountRef, groupIdHex) {
-                        askWhileWanted(wanted) { groupChangeConfirmations.askAll(cautions, invite, target) }
-                    } -> GroupChangeAnswer.Wait
-                    !wanted() -> GroupChangeAnswer.Wait
-                    else -> GroupChangeAnswer.Continue
-                }
+                askAboutChange(target, cautions, invite, askUser, wanted)
             },
             acknowledge = { cautions ->
                 recheckBeforeAcknowledgement() &&
@@ -234,12 +309,12 @@ private suspend fun WhiteNoiseAppState.resolveReviewedMemberRef(reference: Strin
 
 /**
  * Runs [question] while [wanted] holds, rechecking it every [GROUP_CHANGE_RECHECK_MILLIS], and withdraws the question
- * as a Wait as soon as it no longer does, so nobody answers for a change that stopped applying.
+ * as soon as it no longer does, so nobody answers for a change that stopped applying.
  */
-internal suspend fun askWhileWanted(
+private suspend fun askWhileWanted(
     wanted: () -> Boolean,
-    question: suspend () -> Boolean,
-): Boolean =
+    question: suspend () -> GroupChangeAnswer,
+): GroupChangeAnswer =
     coroutineScope {
         val answer = async { question() }
         while (!answer.isCompleted && wanted()) {
@@ -249,11 +324,11 @@ internal suspend fun askWhileWanted(
             answer.await()
         } else {
             answer.cancelAndJoin()
-            false
+            GroupChangeAnswer.Withdrawn
         }
     }
 
-private const val GROUP_CHANGE_RECHECK_MILLIS = 250L
+internal const val GROUP_CHANGE_RECHECK_MILLIS = 250L
 
 /** True while [target]'s account is still the active one in the runtime the question was asked in. */
 internal fun WhiteNoiseAppState.ownsGroupChange(target: GroupChangeTarget): Boolean =
@@ -264,15 +339,19 @@ internal enum class GroupChangeAnswer {
     /** The user accepted the risk for this one attempt. */
     Continue,
 
-    /** The user chose to wait, or the change stopped applying; nothing is acknowledged. */
+    /** The user chose to wait; nothing is acknowledged. */
     Wait,
+
+    /** The change stopped applying before the user's answer could be used; nothing is acknowledged. */
+    Withdrawn,
 
     /** The question cannot be asked, for another account or a change the user never asked for: an ordinary failure. */
     Unavailable,
 }
 
 /**
- * Runs [change], and after each overridable refusal [ask]s the user and, if they continue, [acknowledge]s that caution
+ * On a first catching-up refusal, [catchUp] can request one ordinary retry of [change] without consent.
+ * After any remaining overridable refusal, [ask]s the user and, if they continue, [acknowledge]s that caution
  * and retries. A change can need both acknowledgements, and each is asked at most once per run, so the same refusal
  * again is rethrown as an ordinary failure. Waiting ends the change with a [GroupChangeDeclinedException] carrying
  * the refusal; a question that could not be asked rethrows the refusal; any other failure is rethrown unchanged.
@@ -292,10 +371,11 @@ internal suspend fun <T> admitGroupChange(
     hiddenBehind: suspend (GroupChangeCaution) -> List<GroupChangeCaution> = { emptyList() },
     stillWanted: () -> Boolean = { true },
     runtime: MarmotInterface? = null,
+    catchUp: suspend (MarmotKitException.GroupCatchingUp) -> Boolean = { false },
     change: suspend () -> T,
 ): T {
     val asked = mutableSetOf<GroupChangeCaution>()
-    var attempt = change
+    var attempt: suspend () -> T = { attemptWithGroupCatchUp(change, catchUp) }
     while (true) {
         val refusal =
             try {
@@ -308,7 +388,9 @@ internal suspend fun <T> admitGroupChange(
         val consented = consentToEvery(listOf(caution), refusal, asked, ask, hiddenBehind)
         attempt = {
             withContext(NonCancellable) {
-                if (!stillWanted() || !acknowledge(consented)) throw GroupChangeDeclinedException(refusal)
+                if (!stillWanted() || !acknowledge(consented)) {
+                    throw GroupChangeDeclinedException(refusal, withdrawn = true)
+                }
                 withContext(AdmittedGroupChange(runtime)) { change() }
             }
         }
@@ -336,11 +418,12 @@ private suspend fun consentToEvery(
     return consented
 }
 
-/** Lets the change go on after Continue, or ends it: quietly for Wait, as [refusal] when nobody could be asked. */
+/** Lets the change go on after Continue, or ends it: as [refusal] when nobody could be asked, otherwise quietly. */
 private fun GroupChangeAnswer.requireContinue(refusal: MarmotKitException) {
     when (this) {
         GroupChangeAnswer.Continue -> Unit
-        GroupChangeAnswer.Wait -> throw GroupChangeDeclinedException(refusal)
+        GroupChangeAnswer.Wait, GroupChangeAnswer.Withdrawn ->
+            throw GroupChangeDeclinedException(refusal, withdrawn = this == GroupChangeAnswer.Withdrawn)
         GroupChangeAnswer.Unavailable -> throw refusal
     }
 }

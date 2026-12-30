@@ -7,7 +7,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
         "anchor": "fun ActivityPagingControls(",
         "test_ids": [
-          "CON-060"
+          "CON-060",
+          "CON-113"
         ]
       },
       {
@@ -16,7 +17,8 @@
         "anchor": "fun AgentActivityHistory(",
         "test_ids": [
           "CON-060",
-          "CON-090"
+          "CON-090",
+          "CON-113"
         ]
       },
       {
@@ -24,7 +26,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
         "anchor": "fun AgentActivityHistoryState(",
         "test_ids": [
-          "CON-060"
+          "CON-060",
+          "CON-113"
+        ]
+      },
+      {
+        "surface": "ActivityHistoryWindow.CollectWhileStarted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
+        "anchor": "fun ActivityHistoryWindow.CollectWhileStarted(",
+        "test_ids": [
+          "CON-060",
+          "CON-113"
         ]
       },
       {
@@ -47,14 +59,6 @@
         "surface": "R.string.agent_activity_older",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
         "anchor": "R.string.agent_activity_older",
-        "test_ids": [
-          "CON-060"
-        ]
-      },
-      {
-        "surface": "R.string.agent_activity_page_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
-        "anchor": "R.string.agent_activity_page_failed",
         "test_ids": [
           "CON-060"
         ]

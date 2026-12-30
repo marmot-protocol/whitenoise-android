@@ -20,6 +20,7 @@ import kotlinx.coroutines.awaitCancellation
 internal fun ComposerEditorInputHost(
     allowKeyboardInput: Boolean,
     imeSelection: ComposerImeSelection,
+    imageReceiver: ComposerImageReceiver,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
@@ -28,7 +29,7 @@ internal fun ComposerEditorInputHost(
         InterceptPlatformTextInput(
             interceptor = { request, nextHandler ->
                 if (!allowKeyboardInput) awaitCancellation()
-                nextHandler.startInputMethod(composerInputMethodRequest(request, imeSelection))
+                nextHandler.startInputMethod(composerInputMethodRequest(request, imeSelection, imageReceiver))
             },
             content = content,
         )

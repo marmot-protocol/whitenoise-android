@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">由於無法開啟你的「僅為我刪除」清單，部分訊息未顯示。</string>
+    <string name="hidden_list_clear_title">清除「僅為我刪除」清單？</string>
+    <string name="hidden_list_clear_body">你僅為自己刪除的訊息會在此裝置上的所有聊天和個人檔案中重新出現。此操作無法復原。\n\nWhite Noise 無法開啟此清單，因此不會顯示無法核對的訊息。重新啟動裝置也許可以解決問題，無需清除清單。</string>
+    <string name="hidden_list_clear">清除清單</string>
+    <string name="hidden_list_clear_failed">無法清除清單。請重試。</string>
+</resources>

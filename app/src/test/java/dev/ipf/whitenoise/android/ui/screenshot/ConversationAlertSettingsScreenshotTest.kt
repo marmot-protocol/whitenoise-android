@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.ui.group.ConversationAlertSetting
 import dev.ipf.whitenoise.android.ui.group.ConversationAlertSettingsRows
@@ -66,9 +67,10 @@ class ConversationAlertSettingsScreenshotTest : ShotsComposeTest() {
         onChange: (NotificationChannelSpec, Boolean) -> Unit = { _, _ -> },
     ) {
         val primary = if (isDm) NotificationChannelSpec.DIRECT_MESSAGES else NotificationChannelSpec.GROUP_MESSAGES
+        val stopped = R.string.notification_system_blocked.takeIf { blocked }
         val settings =
             listOf(primary, NotificationChannelSpec.MENTIONS, NotificationChannelSpec.REACTIONS)
-                .map { ConversationAlertSetting(it, it == NotificationChannelSpec.MENTIONS, blocked) }
+                .map { ConversationAlertSetting(it, it == NotificationChannelSpec.MENTIONS, stopped) }
         composeRule.setScaledSurface(
             look = ShotsLook(darkTheme = dark, fontScale = fontScale, rtl = rtl),
             modifier = Modifier.width(360.dp).testTag("alerts"),

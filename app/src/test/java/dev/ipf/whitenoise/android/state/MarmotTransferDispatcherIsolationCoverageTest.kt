@@ -41,7 +41,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -76,6 +75,7 @@ import kotlin.coroutines.CoroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class MarmotTransferDispatcherIsolationCoverageTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val createdStates = mutableListOf<WhiteNoiseAppState>()
 
     /** Binds Main to Robolectric's Looper and resets shared group avatar state before each test. */
     @Before
@@ -85,11 +85,11 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
     }
 
-    /** Restores Main dispatcher and clears avatar caches after each test. */
+    /** Joins each state's scopes while the looper still runs, then restores Main and clears avatar caches. */
     @After
     fun tearDown() {
         GroupAvatarImageLoader.clear()
-        Dispatchers.resetMain()
+        runBlocking { completeWithMainLooper { joinScopesAndResetMain(*createdStates.toTypedArray()) } }
     }
 
     /**
@@ -297,6 +297,29 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         assertShortCallsRemainOnMarmotIo()
     }
 
+    /** A single-group fetch must never occupy the short local lane, even through an optional-runtime helper. */
+    @Test
+    fun scannerRoutesGroupCatchUpToTransfersOnly() {
+        val fetch = "{ if (current()) catchUpGroup(accountRef, groupIdHex, null) else null }"
+        val helper = "fun scoped(block: Action) = appState.marmotIoIfAvailable { block() }"
+        for (lane in listOf("marmotIo", "marmotIoIfAvailable", "scoped")) {
+            for (argument in listOf(" $fetch", "($fetch)", "(block = $fetch)")) {
+                val source = "$helper\nfun change() = $lane$argument"
+                assertEquals(
+                    source,
+                    listOf("Gap.kt:2 calls catchUpGroup inside $lane"),
+                    MarmotTransferIsolationScanner.findForbiddenCalls("Gap.kt", source),
+                )
+            }
+        }
+        val traced = "marmotIo(MarmotTraceSection.CATCH_UP, $fetch)"
+        assertTrue(MarmotTransferIsolationScanner.findForbiddenCalls("Gap.kt", traced).isNotEmpty())
+        for (argument in listOf(" $fetch", "($fetch)", "(block = $fetch)")) {
+            val allowed = "marmotIoIfAvailable { marmotTransfer$argument }"
+            assertTrue(MarmotTransferIsolationScanner.findForbiddenCalls("Gap.kt", allowed).isEmpty())
+        }
+    }
+
     /** Negative self-tests proving the scanner catches direct, qualified, indirected, and reversed regressions. */
     @Test
     fun scannerCatchesDirectQualifiedIndirectedAndReversedViolations() {
@@ -471,7 +494,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
             marmotIoDispatcher = marmotIoDispatcher,
             marmotTransferDispatcher = marmotTransferDispatcher,
             preferences = prefs,
-        )
+        ).also { createdStates += it }
     }
 
     /** Runs [block] off `runBlocking`'s children and idles Robolectric's Main looper until it finishes. */
@@ -509,6 +532,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                 "parseMarkdown",
                 "sendTextWithClientToken",
                 "markTimelineMessageRead",
+                "chatListRow",
                 "groupDetails",
                 "localSendStatus",
                 "sendPreparedMediaWithClientToken",
@@ -539,12 +563,12 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                     ),
                 "state/AppStatePushWakeRecovery.kt" to
                     listOf("marmotTransfer(MarmotTraceSection.CATCH_UP)", "catchUpAccountsWithId()"),
+                "state/GroupChangePrompt.kt" to listOf("marmotTransfer {", "catchUpGroup("),
                 "state/GroupLocalRemoval.kt" to listOf("marmotTransfer { catchUpAccounts() }"),
                 "state/AppReviewDemoNative.kt" to
                     listOf("appState.marmotTransfer(MarmotTraceSection.CATCH_UP) { catchUpAccounts() }"),
-                "state/AppStateNotificationContent.kt" to listOf("marmotTransfer {"),
-                "ui/common/GroupAvatar.kt" to
-                    listOf("appState.marmotTransfer { downloadGroupBlossomImage(", "appState.marmotTransfer {"),
+                "state/GroupPictureDownload.kt" to
+                    listOf("marmotTransfer {", "if (mayStart()) downloadGroupBlossomImage("),
                 "state/ViewerGroupImageCommit.kt" to
                     listOf("appState.marmotTransfer { downloadGroupBlossomImage("),
                 "state/AppProfileSignUp.kt" to listOf("appState.marmotTransfer { uploadProfileImage("),

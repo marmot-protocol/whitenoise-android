@@ -3,17 +3,10 @@ package dev.ipf.whitenoise.android.state
 import android.os.SystemClock
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.Marmot
-import dev.ipf.marmotkit.MarmotAndroid
-import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.MarmotOptions
-import dev.ipf.marmotkit.RelayPolicyFfi
-import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
@@ -33,16 +26,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.UUID
-import kotlin.io.path.createTempDirectory
 
 /** Real Android MarmotKit, two isolated group members and a loopback relay. */
 @RunWith(AndroidJUnit4::class)
@@ -393,82 +383,6 @@ class AgentActivityRelayDeviceTest {
         }
     }
 
-    /** Creates disposable native runtimes and a real isolated MLS group for both relay scenarios. */
-    private suspend fun withAgentGroup(
-        groupName: String,
-        run: suspend (AgentRelayGroup) -> Unit,
-    ) {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        MarmotAndroid.initialize(context)
-        val root = context.cacheDir.resolve("agent-activity").apply { mkdirs() }
-        val fixture = createTempDirectory(root.toPath()).toFile()
-        try {
-            LoopbackNostrRelay().use { relay ->
-                val viewerRuntime = runtime(fixture, "viewer", relay)
-                try {
-                    val agentRuntime = runtime(fixture, "agent", relay)
-                    try {
-                        withTimeout(120_000L) {
-                            viewerRuntime.start()
-                            agentRuntime.start()
-                            val relays = listOf(relay.url)
-                            val viewer = viewerRuntime.createIdentity(relays, relays)
-                            val agent = agentRuntime.createIdentity(relays, relays)
-                            val created =
-                                viewerRuntime.createGroup(viewer.label, groupName, listOf(agent.accountIdHex), null)
-                            val group = created.requireCreatedGroupId()
-                            awaitInvite(agentRuntime, agent.label, group)
-                            val viewerStore = File(fixture, "viewer")
-                            run(AgentRelayGroup(viewerRuntime, agentRuntime, viewer, agent, group, viewerStore))
-                        }
-                    } finally {
-                        agentRuntime.shutdownAndClose()
-                    }
-                } finally {
-                    viewerRuntime.shutdownAndClose()
-                }
-            }
-        } finally {
-            check(fixture.deleteRecursively())
-        }
-    }
-
-    private class AgentRelayGroup(
-        val viewerRuntime: Marmot,
-        val agentRuntime: Marmot,
-        val viewer: AccountSummaryFfi,
-        val agent: AccountSummaryFfi,
-        val group: String,
-        val viewerStore: File,
-    ) {
-        /** Binds the production app state to the disposable viewer's native runtime. */
-        fun newAppState(): WhiteNoiseAppState =
-            WhiteNoiseAppState(
-                context = InstrumentationRegistry.getInstrumentation().targetContext,
-                draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                accounts = listOf(viewer),
-                activeAccountRef = viewer.label,
-                accountIdHexResolver = { viewer.accountIdHex },
-                initialMarmotRuntime = AppMarmotRuntime(viewerStore.path, viewerRuntime),
-            )
-    }
-
-    /** Retries accepting the group invite until it has arrived. */
-    private suspend fun awaitInvite(
-        native: Marmot,
-        account: String,
-        group: String,
-    ) {
-        while (true) {
-            try {
-                native.acceptGroupInvite(account, group)
-                return
-            } catch (_: MarmotKitException) {
-                delay(150)
-            }
-        }
-    }
-
     /** Waits for the activity window to list the row with [id]. */
     private suspend fun awaitTurn(
         window: ConversationTimelineSubscriptionHandle,
@@ -495,21 +409,6 @@ class AgentActivityRelayDeviceTest {
             delay(150)
         }
     }
-
-    /** Creates a MarmotKit runtime in its own directory that allows the loopback relay. */
-    private suspend fun runtime(
-        root: File,
-        name: String,
-        relay: LoopbackNostrRelay,
-    ): Marmot =
-        Marmot.newWithConfiguration(
-            File(root, name).path,
-            listOf(relay.url),
-            MarmotOptions(
-                relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                deployment = marmotDeploymentWhiteNoise(),
-            ),
-        )
 
     private val turnTags =
         listOf(

@@ -563,7 +563,7 @@ class ForwardLocalAttachmentRound10RegressionTest {
                 deferConfirmDismiss = true,
                 onDismissStart = coordinator::onDismissStart,
                 onSelectionMutated = coordinator::onSelectionMutated,
-                asyncStartFailed = coordinator.startFailed,
+                startFailure = coordinator.startFailure,
             ) {
                 ForwardMessagePickerFullScreen(
                     appState = conversation.appState,

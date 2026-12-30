@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">打开你已屏蔽的人员列表。数字表示人数，你可以在该列表中取消屏蔽某人。</string>
     <string name="explanation_privacy_default_disappearing">为此个人资料新建的聊天和群组设置阅后即焚计时器。你仍可在每个对话中更改。</string>
     <string name="explanation_privacy_diagnostics_link">打开共享使用数据和诊断日志的选项，以及管理此设备上所存日志的选项。该值显示当前设置。</string>
-    <string name="explanation_privacy_data_media_type">打开自动下载此类媒体的网络选项。每条匹配的网络规则都必须允许下载，手动下载始终可用。</string>
+    <string name="explanation_privacy_data_media_type">选择自动下载所用的网络。漫游时使用单独的漫游设置。你随时可以手动下载。</string>
     <string name="explanation_privacy_data_reset">将所有媒体类型的自动下载规则恢复为默认值。仅在你更改过规则后可用。</string>
     <string name="explanation_privacy_data_queue_stop">先请你确认，然后清空此个人资料中排队的自动下载。已在进行的下载和手动下载会继续。</string>
     <string name="explanation_privacy_data_queue_restart">重新开启自动下载，使其再次遵循你的网络规则。</string>
@@ -58,7 +58,7 @@
     <string name="explanation_privacy_audit_refresh">重新检查审计日志投递的当前状态。</string>
     <string name="explanation_privacy_audit_retention">选择审计日志在此设备上保留多久。选择更短的期限会先请你确认，然后删除此设备上更早的日志，包括仍在等待上传的日志。</string>
     <string name="explanation_privacy_blocked_unblock">取消屏蔽此人。点按该行只会取消屏蔽这一个人。</string>
-    <string name="explanation_privacy_conversation_mute">将此对话中的普通消息提醒静音。直接提及仍可能通知你。关闭后会再次收到普通提醒。</string>
+    <string name="explanation_privacy_conversation_mute">将此对话的所有提醒静音，包括提及。关闭后会再次收到提醒。如果只想收到提及提醒，请保持关闭，并只开启“提及”。</string>
     <string name="explanation_privacy_conversation_vibration">打开此对话中新消息的振动模式选项。选择之前，你可以先试用每种模式一次。</string>
     <string name="explanation_privacy_conversation_alert">在此设备上为此对话开启或关闭这一提醒类别。下方一行会说明 Android 何时阻止该类别，或聊天已静音。</string>
     <string name="explanation_privacy_conversation_category">打开 Android 中此对话里该类别的声音和通知设置。下方一行显示此聊天有自己的设置还是使用全局默认值。</string>

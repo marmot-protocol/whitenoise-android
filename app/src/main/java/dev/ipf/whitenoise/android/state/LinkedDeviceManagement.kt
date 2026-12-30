@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.withLock
 
 /** MDK's device-management reads and edits for one runtime, so tests can stand in for the native library. */
@@ -94,17 +95,11 @@ internal sealed interface LinkedDeviceActionFailure {
     ) : LinkedDeviceActionFailure
 }
 
-private const val DEVICE_GROUP_REFUSED_PREFIX = "device group refused: "
-
 /**
- * MDK's reason for refusing a device-group change, or null when [error] is some other failure. MDK reports the
- * refusal as its runtime error with details `device group refused: <reason>`; this is the one place that reads it.
+ * MDK's reason for refusing a device-group change, or null when [error] is some other failure. This is the one
+ * place that reads it.
  */
-internal fun deviceGroupRefusal(error: Throwable): String? =
-    (error as? MarmotKitException.Runtime)
-        ?.details
-        ?.takeIf { it.startsWith(DEVICE_GROUP_REFUSED_PREFIX) }
-        ?.removePrefix(DEVICE_GROUP_REFUSED_PREFIX)
+internal fun deviceGroupRefusal(error: Throwable): String? = (error as? MarmotKitException.Refused)?.code
 
 /** Sorts a failed [action] into the advice the screen gives for it. */
 internal fun linkedDeviceActionFailure(
@@ -123,15 +118,22 @@ internal fun linkedDeviceActionFailure(
  * rule: this controller sends what the user chose and reports what MDK answered. The roster itself is re-read by
  * [DeviceLinkController] when MDK announces the change, so nothing here predicts the result of an edit.
  *
- * One action runs at a time; a second tap while one runs is dropped. Results that arrive after [retire], or after
- * the account or runtime changed, are dropped too.
+ * One action runs at a time; a second tap while one runs is dropped. An action started before [retire] still
+ * finishes, and its failure is handed on; results that arrive after the account or runtime changed are dropped.
  */
 @Stable
 internal class LinkedDeviceManagementController(
     accountRef: String,
     private val native: LinkedDeviceManagementNative,
     owns: () -> Boolean = { true },
-) : RetirableAccountOwner<LinkedDeviceAction, LinkedDeviceActionFailure>(accountRef, owns) {
+    actionScope: CoroutineScope? = null,
+    onUnseenFailure: (LinkedDeviceActionFailure) -> Unit = {},
+) : RetirableAccountOwner<LinkedDeviceAction, LinkedDeviceActionFailure>(
+        accountRef,
+        owns,
+        actionScope,
+        onUnseenFailure,
+    ) {
     var closedChats by mutableStateOf<List<ChatClosedToLinkedDevicesFfi>?>(null)
         private set
 
@@ -170,17 +172,19 @@ internal class LinkedDeviceManagementController(
         }
     }
 
+    /** Whether [event] can change this account's roster, overdue-refresh flag, or closed-chat counts. */
+    fun matchesEvent(event: MarmotEventFfi): Boolean =
+        when (event) {
+            is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
+            is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
+            is MarmotEventFfi.GroupEvent ->
+                event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
+            else -> false
+        }
+
     /** Re-reads for this account's roster, overdue flag or group epoch changes that can change the closed chats. */
     suspend fun onEvent(event: MarmotEventFfi) {
-        val mine =
-            when (event) {
-                is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.GroupEvent ->
-                    event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
-                else -> false
-            }
-        if (mine) refresh()
+        if (matchesEvent(event)) refresh()
     }
 
     /** Renames a device. The name shown afterwards is the one MDK's roster returns, not the one typed. */

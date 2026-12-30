@@ -212,7 +212,7 @@ class ChatListColdStartDirectPeerPresentationFfiIntegrationTest {
         val COPY =
             GroupTitleCopy(
                 inviteFromFormat = "Invite from %1\$s",
-                groupOfPeopleFormat = "Group of %1\$d people",
+                peopleCount = { count -> "Group of $count people" },
                 unknownTitle = UNKNOWN,
             )
     }

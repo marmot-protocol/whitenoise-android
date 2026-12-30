@@ -42,6 +42,17 @@ internal class UsageDiagnosticsController(
     private var foreground = false
     private var pendingChoice by mutableStateOf<Boolean?>(null)
     private val backgroundFlusher = BackgroundAnalyticsFlusher(flushTimeoutMs, ioDispatcher)
+    private var auditSettingsEntry: Pair<Int, AuditDiagnosticsSettings>? = null
+
+    /** Returns the audit settings controller for [generation], creating one via [create] when the runtime changes. */
+    @Synchronized
+    fun auditDiagnosticsSettings(
+        generation: Int,
+        create: () -> AuditDiagnosticsSettings,
+    ): AuditDiagnosticsSettings {
+        auditSettingsEntry?.takeIf { it.first == generation }?.let { return it.second }
+        return create().also { auditSettingsEntry = generation to it }
+    }
 
     /**
      * Whether the row must present work in place of a settled control.

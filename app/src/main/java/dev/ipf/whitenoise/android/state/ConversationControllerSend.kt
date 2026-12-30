@@ -342,11 +342,10 @@ internal suspend fun ConversationController.publishTextWithRetry(
     // Resolve inside the ordered retry so later sends cannot overtake the lookup.
     val artwork = composerArtworkForPendingSend(account, trimmed, optimisticKey)
     return appState.withConversationTextSendOrder(account, group.groupIdHex) {
-        val expectedModelChoices = admissionDraft?.releasedModelChoices
         var admittedModels = emptyList<AgentModelChange>()
         val checkModel: (suspend () -> Unit)? =
-            if (expectedModelChoices != null || retrying) {
-                { admittedModels = admitComposerTextModel(account, trimmed, replyTarget, expectedModelChoices) }
+            if (retrying) {
+                { admittedModels = admitComposerTextModel(account, trimmed, replyTarget) }
             } else {
                 null
             }

@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -141,6 +142,46 @@ class HiddenMessageStoreUnreadableTest {
             }
         }
 
+    /** A window that changes no row still notices an unreadable list, starts its recovery and applies the result. */
+    @Test
+    fun unchangedWindowStillStartsRecoveryOfAnUnreadableList() =
+        runBlocking {
+            val page = TimelinePageFfi(listOf(visible, hidden), hasMoreBefore = false, hasMoreAfter = false)
+            withSeededController(page.messages) { controller ->
+                controller.appState.attachConversationController(controller)
+                assertEquals(listOf(visible.messageIdHex, hidden.messageIdHex), controller.timelineIds())
+                // A fresh ciphertext the decrypted cache has never seen, so the next read must reach the locked key.
+                store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+                store.locked.set(true)
+
+                controller.applyTimelinePage(page, replaceWindow = false, updatePagination = true)
+                assertTrue(controller.isWithheld)
+
+                store.locked.set(false)
+                advanceUntil("the list applies") { controller.timelineIds() == listOf(visible.messageIdHex) }
+                assertFalse(controller.isWithheld)
+            }
+        }
+
+    /** Once the list opens and hides nothing here, a window that changes no row still ends the withholding. */
+    @Test
+    fun unchangedWindowEndsWithholdingOnceTheListOpens() =
+        runBlocking {
+            val page = TimelinePageFfi(listOf(visible, hidden), hasMoreBefore = false, hasMoreAfter = false)
+            withSeededController(page.messages) { controller ->
+                store.seal(ACCOUNT, hexId(9), setOf(hidden.messageIdHex))
+                store.locked.set(true)
+                controller.applyTimelinePage(page, replaceWindow = false, updatePagination = true)
+                assertTrue(controller.isWithheld)
+
+                store.locked.set(false)
+                controller.applyTimelinePage(page, replaceWindow = false, updatePagination = true)
+
+                assertFalse(controller.isWithheld)
+                assertEquals(listOf(visible.messageIdHex, hidden.messageIdHex), controller.timelineIds())
+            }
+        }
+
     /** With nothing stored, a locked Keystore is never consulted, so the chat opens at once. */
     @Test
     fun emptyStoreOpensTimelineWithoutKeystore() =
@@ -150,6 +191,106 @@ class HiddenMessageStoreUnreadableTest {
                 assertEquals(listOf(visible.messageIdHex, hidden.messageIdHex), controller.timelineIds())
             }
         }
+
+    /** A lost key can never open the list again, so the first reread already asks for the person's attention. */
+    @Test
+    fun lostKeyNeedsAttentionAfterTheFirstReread() =
+        runBlocking {
+            store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.keyLost.set(true)
+            withSeededController(listOf(visible, hidden)) { controller ->
+                controller.appState.attachConversationController(controller)
+                assertTrue(controller.isWithheld)
+                assertFalse(controller.asksForAttention())
+
+                awaitRereads(1)
+                advanceUntil("the lost key is reported") { controller.asksForAttention() }
+
+                assertTrue("within the first round", store.backgroundKeyReads.get() < RETRY_ROUND)
+                assertTrue(controller.timelineIds().isEmpty())
+            }
+        }
+
+    /** An outage that may still heal stays quiet for a whole retry round, and recovery withdraws the notice. */
+    @Test
+    fun lockedStoreNeedsAttentionOnlyAfterAWholeRoundAndUntilItOpens() =
+        runBlocking {
+            store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.locked.set(true)
+            withSeededController(listOf(visible, hidden)) { controller ->
+                controller.appState.attachConversationController(controller)
+                awaitRereads(RETRY_ROUND - 1)
+                assertFalse(controller.asksForAttention())
+
+                advanceUntil("the outage is reported") { controller.asksForAttention() }
+
+                store.locked.set(false)
+                advanceUntil("the notice leaves") { !controller.asksForAttention() }
+                assertFalse(controller.isWithheld)
+                assertEquals(listOf(visible.messageIdHex), controller.timelineIds())
+            }
+        }
+
+    /** Clearing a lost list brings back everything it hid, and "Delete for me" works again afterwards. */
+    @Test
+    fun clearingALostListShowsItsMessagesAndAcceptsNewHides() =
+        runBlocking {
+            store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.keyLost.set(true)
+            withSeededController(listOf(visible, hidden)) { controller ->
+                val appState = controller.appState
+                appState.attachConversationController(controller)
+                advanceUntil("the lost key is reported") { controller.asksForAttention() }
+                assertFalse(appState.hideMessageForMe(ACCOUNT, groupId, visible.messageIdHex))
+
+                assertTrue(appState.clearUnreadableHiddenMessageStore())
+
+                assertFalse(controller.asksForAttention())
+                assertEquals(listOf(visible.messageIdHex, hidden.messageIdHex), controller.timelineIds())
+                assertNull(store.payload())
+                assertTrue(appState.hideMessageForMe(ACCOUNT, groupId, visible.messageIdHex))
+                assertEquals(setOf(visible.messageIdHex), appState.hiddenMessageIdsInGroupOrNull(ACCOUNT, groupId))
+            }
+        }
+
+    /** A list that opens again before the person confirms is applied, not thrown away. */
+    @Test
+    fun clearingKeepsAListThatOpensAfterAll() =
+        runBlocking {
+            val payload = store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.locked.set(true)
+            withSeededController(listOf(visible, hidden)) { controller ->
+                controller.appState.attachConversationController(controller)
+                assertTrue(controller.isWithheld)
+
+                store.locked.set(false)
+                assertTrue(controller.appState.clearUnreadableHiddenMessageStore())
+
+                assertEquals(listOf(visible.messageIdHex), controller.timelineIds())
+                assertEquals(payload, store.payload())
+            }
+        }
+
+    /** Clearing also drops entries from before the store was encrypted, which it would otherwise import again. */
+    @Test
+    fun clearingDropsHidesThatWereNeverMigrated() =
+        runBlocking {
+            store.leaveUnmigrated(ACCOUNT, groupId, setOf(visible.messageIdHex))
+            store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.keyLost.set(true)
+            withSeededController(listOf(visible, hidden)) { controller ->
+                controller.appState.attachConversationController(controller)
+                assertTrue(controller.isWithheld)
+
+                assertTrue(controller.appState.clearUnreadableHiddenMessageStore())
+
+                assertEquals(listOf(visible.messageIdHex, hidden.messageIdHex), controller.timelineIds())
+                assertNull(store.payload())
+            }
+        }
+
+    /** Whether this conversation would show the unreadable-list notice. */
+    private fun ConversationController.asksForAttention() = appState.hiddenMessageStoreNeedsAttention(ACCOUNT, groupId)
 
     /** The published timeline's message ids in display order. */
     private fun ConversationController.timelineIds(): List<String> = timeline.map { it.record.messageIdHex }
@@ -223,6 +364,7 @@ class HiddenMessageStoreUnreadableTest {
     private companion object {
         const val ACCOUNT = ConversationTimelineTestIds.ACCOUNT_REF
         const val WAIT_MILLIS = 20_000L
+        val RETRY_ROUND = HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.size
         const val POLL_MILLIS = 5L
         const val STEP_MILLIS = 500L
 

@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.state.canQueueMediaForAccount
 import dev.ipf.whitenoise.android.state.consumeStartupNotificationRowPrefetch
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.ensureNotificationActionRuntimeReady
+import dev.ipf.whitenoise.android.state.joinScopesAndResetMain
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.mediaUploadSessionEpoch
 import dev.ipf.whitenoise.android.state.mediaUploadSessionStillCurrent
@@ -54,7 +55,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.currentTime
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
@@ -174,7 +174,7 @@ class NotificationOpenAndActionPerfCoverageTest {
                 try {
                     process.release()
                 } finally {
-                    Dispatchers.resetMain()
+                    joinScopesAndResetMain(state)
                 }
             }
         }
@@ -512,7 +512,7 @@ class NotificationOpenAndActionPerfCoverageTest {
                 try {
                     process.release()
                 } finally {
-                    Dispatchers.resetMain()
+                    joinScopesAndResetMain(state)
                 }
             }
         }

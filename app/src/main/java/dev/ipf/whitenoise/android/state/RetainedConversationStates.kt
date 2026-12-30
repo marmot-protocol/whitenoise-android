@@ -30,6 +30,7 @@ internal class RetainedConversationStates(
     private val retention =
         ConversationStateRetention(maxRetained) { key ->
             isProtected(key) ||
+                states[key]?.holdsPolls() == true ||
                 states[key]
                     ?.batchDeletePresentation
                     ?.existing
@@ -88,6 +89,12 @@ internal class RetainedConversationStates(
         accountRef: String?,
         groupIdHex: String,
     ): BatchDeletePresentation = retained(accountRef, groupIdHex) { batchDeletePresentation }
+
+    /** Retains in-flight poll votes and unsent polls for the same account and chat across controller replacement. */
+    fun pollVotes(
+        accountRef: String?,
+        groupIdHex: String,
+    ): ConversationPollVotes = retained(accountRef, groupIdHex) { pollVotes }
 
     fun projectedMessageIds(
         accountRef: String?,
@@ -178,10 +185,24 @@ internal class RetainedConversationStates(
         groupIdHex: String,
     ) {
         synchronized(lock) {
-            val key = retain(accountRef, groupIdHex)
-            nativeComposerCleanupSequence += 1
-            nativeComposerCleanupRevisions[key] = nativeComposerCleanupSequence
+            advanceNativeComposerCleanup(retain(accountRef, groupIdHex))
         }
+    }
+
+    /** Wakes a retained composer without evicting an unrelated chat for an owner that has left. */
+    fun recordRetainedNativeComposerCleanup(
+        accountRef: String,
+        groupIdHex: String,
+    ) {
+        synchronized(lock) {
+            val key = key(accountRef, groupIdHex)
+            if (retention.contains(key)) advanceNativeComposerCleanup(key)
+        }
+    }
+
+    private fun advanceNativeComposerCleanup(key: String) {
+        nativeComposerCleanupSequence += 1
+        nativeComposerCleanupRevisions[key] = nativeComposerCleanupSequence
     }
 
     /** Retains an accepted reply's staging fingerprints when CAS contention deferred its sent-row cleanup. */
@@ -255,6 +276,7 @@ internal class RetainedConversationStates(
                     key,
                     state?.hasMediaSend() == true ||
                         key in pendingAcceptedReplyCleanups ||
+                        state?.holdsPolls() == true ||
                         batch?.inFlight?.value == true ||
                         batch?.retryState?.value != null,
                 )
@@ -330,6 +352,7 @@ internal class RetainedConversationStates(
         val agentRequests = unguarded { AgentRequestProgress() }
         val agentHistory = unguarded { AgentHistory() }
         val answerWrites = unguarded { AgentAnswerWrites() }
+        val pollVotes = unguarded { ConversationPollVotes() }
         val projectedMessageIds = unguarded { mutableSetOf<String>() }
         val timelineOrderOverrides = unguarded { mutableMapOf<String, ULong>() }
         val timelineTimestampOverrides = unguarded { mutableMapOf<String, ULong>() }
@@ -368,6 +391,14 @@ internal class RetainedConversationStates(
         val activeUploadKeys = unguarded { mutableSetOf<String>() }
         val pendingProjectionsAwaitingBridge = unguarded { linkedMapOf<String, TimelineMessageRecordFfi>() }
 
+        /**
+         * Whether votes or polls need this state. A pending poll row stays until MDK's row replaces it, also when its
+         * delivery is unknown, because a chat that lost it would invite the user to post the poll again.
+         */
+        fun holdsPolls(): Boolean =
+            pollVotes.existing?.mustBeRetained() == true ||
+                optimisticMessages.existing?.values?.any { it.isPendingSend && it.localPoll != null } == true
+
         /** Keeps queued, uploading and failed emoji sends through an account switch. */
         fun hasMediaSend(): Boolean =
             (retainedMediaUploads.existing?.size() ?: 0) > 0 ||
@@ -401,6 +432,7 @@ internal class RetainedConversationStates(
             agentRequests.existing?.clear()
             batchDeletePresentation.existing?.clear()
             agentHistory.existing?.clear()
+            pollVotes.existing?.clear()
             projectedMessageIds.existing?.clear()
             timelineOrderOverrides.existing?.clear()
             timelineTimestampOverrides.existing?.clear()

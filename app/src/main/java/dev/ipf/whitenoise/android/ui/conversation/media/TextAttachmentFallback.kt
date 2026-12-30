@@ -19,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 
+internal const val TEXT_ATTACHMENT_READER_RETRY_TAG = "text-attachment-reader-retry"
+
 @Composable
 internal fun TextAttachmentUnavailable(
     reason: TextAttachmentUnavailableReason,

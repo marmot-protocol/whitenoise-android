@@ -22,7 +22,6 @@ internal data class NewMessageRecipientPreparationKey(
     val runtimeGeneration: Int,
     val query: String,
     val targetReference: String,
-    val retryKey: Int,
     val chatRevision: Long = 0L,
 )
 

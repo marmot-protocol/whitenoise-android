@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
@@ -18,10 +19,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationComposerAccess
 import dev.ipf.whitenoise.android.audio.ConversationDictationComposerPhase
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
+import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationBinding
 import dev.ipf.whitenoise.android.audio.queueDictation
+import dev.ipf.whitenoise.android.audio.requestFreshComposerStart
+import dev.ipf.whitenoise.android.state.dictationFailureLabelResource
 
 /** Dictate starts a fresh attempt after safe local settlement, with no recovery decision pop-ups. */
 @Composable
@@ -32,11 +36,16 @@ internal fun rememberComposerDictationAction(
     groupIdHex: String,
     draft: () -> TextFieldValue,
     replyToMessageIdHex: String?,
+    editingMessageId: String? = null,
     translation: () -> ConversationDictationTranslation? = { null },
 ): () -> Unit {
     val binding = remember(controller, accountRef, groupIdHex) { ConversationDictationPanelBinding() }
     val currentTranslation = rememberUpdatedState(translation)
-    DisposableEffect(binding) {
+    DisposableEffect(binding) { onDispose(binding::dispose) }
+    // An edit is dictated as spoken, and opening one must not look like a changed choice to a dictation for the draft.
+    val translates = editingMessageId == null
+    DisposableEffect(binding, translates) {
+        if (!translates) return@DisposableEffect onDispose {}
         val origin = ConversationDictationKey.from(accountRef, groupIdHex)
         val translationBinding = ConversationDictationTranslationBinding(origin) { currentTranslation.value() }
         controller.composerTranslationBinding = translationBinding
@@ -44,20 +53,22 @@ internal fun rememberComposerDictationAction(
             if (controller.composerTranslationBinding === translationBinding) {
                 controller.composerTranslationBinding = null
             }
-            binding.dispose()
         }
     }
     return {
+        val reply = replyToMessageIdHex.takeIf { translates }
+        val choice = if (translates) currentTranslation.value()?.choice else null
         if (binding.active && controller.queuesFromComposer(accountRef, groupIdHex)) {
             // Another chat's dictation is still being transcribed; this recording waits its turn.
-            controller.queueDictation(accountRef, groupIdHex, replyToMessageIdHex, currentTranslation.value()?.choice)
+            controller.queueDictation(accountRef, groupIdHex, reply, choice, editingMessageId)
         } else if (binding.active) {
             controller.requestFreshComposerStart(
                 accountRef,
                 groupIdHex,
                 draft(),
-                replyToMessageIdHex,
-                outgoingTranslation = currentTranslation.value()?.choice,
+                reply,
+                outgoingTranslation = choice,
+                editingMessageId = editingMessageId,
             )
         }
     }
@@ -74,6 +85,7 @@ internal fun ConversationDictationRecoveryStatus(access: ConversationDictationCo
     )
 }
 
+/** Says in one line what the dictation of this chat is doing or waiting for. */
 @Composable
 private fun recoveryPhaseLabel(access: ConversationDictationComposerAccess): String =
     when (access.phase) {
@@ -88,3 +100,10 @@ private fun recoveryPhaseLabel(access: ConversationDictationComposerAccess): Str
         ConversationDictationComposerPhase.Protected ->
             access.failure?.let { dictationFailureLabel(it) } ?: stringResource(R.string.dictation_preparing)
     }
+
+/** Resolves the shared failure label using the current composition resources. */
+@Composable
+internal fun dictationFailureLabel(reason: ConversationDictationFailure): String {
+    val context = LocalContext.current
+    return stringResource(dictationFailureLabelResource(context, reason))
+}

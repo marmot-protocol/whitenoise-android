@@ -28,11 +28,10 @@ internal suspend fun WhiteNoiseAppState.saveUnsentNotificationReply(
     text: String,
 ): Boolean =
     withContext(Dispatchers.Main.immediate) {
-        ensureNotificationActionRuntimeReady()
-        notificationReplyDraftHandoff.stage(
+        notificationReplyDraftHandoff.stageWhenReady(
             target.copy(replyDraft = NotificationReplyDraft(requestKey, text)),
             waitMillis = UNSENT_REPLY_SAVE_WAIT_MILLIS,
-        )
+        ) { ensureNotificationActionRuntimeReady() }
     }
 
 /** Background work has no navigation to hold up, so it outwaits a cold start's slow first writes. */
@@ -62,7 +61,7 @@ internal class NotificationReplyDraftHandoff(
         waitMillis: Long? = null,
     ): Boolean {
         val draft = target.replyDraft ?: return true
-        val intake = pending.getOrPut(draft.id) { PendingReply(target, nowMillis() + HANDOFF_WAIT_MILLIS) }
+        val intake = pending.getOrPut(draft.id) { pendingReply(target) }
         val previous = deliveries[draft.id]?.result
         previous?.let { cached ->
             val retryable = cached.isCancelled || (cached.isCompleted && !awaitDelivery(cached))
@@ -79,6 +78,20 @@ internal class NotificationReplyDraftHandoff(
         if (!applied && delivery.isCompleted) deliveries.remove(draft.id, record)
         pruneReceipts()
         return applied
+    }
+
+    /**
+     * Holds the target's reply while [ready] runs, then stages it. If [ready] fails, the reply stays for
+     * [retryPending]. Signing out or wiping the account during [ready] drops it, even when the account comes back.
+     */
+    suspend fun stageWhenReady(
+        target: NotificationTarget,
+        waitMillis: Long,
+        ready: suspend () -> Unit,
+    ): Boolean {
+        val held = target.replyDraft?.let { pending.getOrPut(it.id) { pendingReply(target) } }
+        ready()
+        return held?.retired != true && stage(target, waitMillis)
     }
 
     /** Recovery changes only a draft, never navigation; the original tap is already consumed. */
@@ -99,10 +112,13 @@ internal class NotificationReplyDraftHandoff(
         val deliveryIds = deliveries.filterValues { it.accountRef == accountRef }.keys
         val ids = pendingIds + deliveryIds
         ids.forEach { id ->
-            pending.remove(id)
+            pending.remove(id)?.retired = true
             deliveries.remove(id)?.result?.cancel()
         }
     }
+
+    /** Starts the one navigation deadline that later calls for this reply share. */
+    private fun pendingReply(target: NotificationTarget) = PendingReply(target, nowMillis() + HANDOFF_WAIT_MILLIS)
 
     /** Retire late successes before receipt eviction; report an actual failure only once, never on wait timeout. */
     private suspend fun deliver(intake: PendingReply): Boolean {
@@ -170,6 +186,7 @@ internal class NotificationReplyDraftHandoff(
     ) {
         val receipt = MessageDraftMergeReceipt()
         var failureReported = false
+        var retired = false
     }
 
     private class Delivery(

@@ -78,7 +78,7 @@ internal fun ConversationDictationController.startRecognition(
             "event=recognizer_start_timeout generation=$generationId " +
                 "elapsed_ms=${elapsedRealtime() - generationStartedAtElapsedMillis}",
         )
-        failOrRetainTranscript(sessionId, target, ConversationDictationFailure.TimedOut)
+        expireRecognition(sessionId, target)
     }
     val listener =
         object : ConversationDictationRecognitionListener {
@@ -234,14 +234,7 @@ internal fun ConversationDictationController.startRecognition(
                 if (!owns(sessionId, generationId, callback = true)) return
                 finishProviderOwnedCapture(sessionId)
                 val readyAt = generation.readyAtElapsedMillis
-                val failure =
-                    if (error == ConversationDictationFailure.PermissionDenied) {
-                        recognitionPermissionFailure()
-                    } else if (error.isEmptyRecognition) {
-                        unresolvedRecognitionFailure ?: error
-                    } else {
-                        error
-                    }
+                val failure = resolvedFailure(error)
                 if (!owns(sessionId, generationId)) return
                 val elapsedMillis = elapsedRealtime() - generationStartedAtElapsedMillis
                 if (recycleIdleCallerAudioGeneration(sessionId, target, error, elapsedMillis)) return
@@ -261,6 +254,7 @@ internal fun ConversationDictationController.startRecognition(
                         ConversationDictationRecognitionCoordinator.FailureInput(
                             session = currentSession,
                             empty = error.isEmptyRecognition,
+                            recordingOpen = !finishRequested,
                             callerAudioPending = callerAudioPending,
                             countInputRetry =
                                 (finishRequested || error.isEmptyRecognition) &&
@@ -271,12 +265,8 @@ internal fun ConversationDictationController.startRecognition(
                         ),
                     )
                 if (resolution ==
-                    ConversationDictationRecognitionCoordinator.FailureResolution.ConfirmedDigitalSilence
+                    ConversationDictationRecognitionCoordinator.FailureResolution.ConfirmedSilence
                 ) {
-                    if (unresolvedRecognitionFailure?.isEmptyRecognition == true) {
-                        unresolvedRecognitionFailure = null
-                    }
-                    clearRecognitionGeneration(cancel = false)
                     advancePastConfirmedSilentCallerAudio(sessionId, target)
                     return
                 }
@@ -320,7 +310,7 @@ internal fun ConversationDictationController.startRecognition(
             }
         }
     runCatching {
-        val session = platform.createSession(listener).also(generation::attach)
+        val session = platform.createSession(target, listener).also(generation::attach)
         if (finishRequested && platform.followUpCaptureSupported()) {
             session.startWithCallerAudio()
         } else {
@@ -381,11 +371,13 @@ internal fun ConversationDictationController.deferRecognitionUntilTeardownSettle
     return true
 }
 
-/** Advances after acknowledging one fully supplied, digitally silent chunk. */
+/** Retires the generation whose silent chunk was released, then goes on with the audio recorded after it. */
 internal fun ConversationDictationController.advancePastConfirmedSilentCallerAudio(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
+    if (unresolvedRecognitionFailure?.isEmptyRecognition == true) unresolvedRecognitionFailure = null
+    clearRecognitionGeneration(cancel = false)
     conversationDictationDiagnostic("event=caller_audio_silence_acknowledged action=advance")
     recognition.resetFailure()
     when {
@@ -416,7 +408,6 @@ internal fun ConversationDictationController.dropSilentFinalTail(
     if (!runCatching(session::acknowledgeCallerAudio).getOrDefault(false)) return false
     conversationDictationDiagnostic("event=caller_audio_tail_dropped failure=${failure.name} reason=silence")
     unresolvedRecognitionFailure = null
-    clearRecognitionGeneration(cancel = false)
     advancePastConfirmedSilentCallerAudio(sessionId, target)
     return true
 }

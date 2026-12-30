@@ -1,0 +1,155 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PeerKeyChangedInlineNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "fun PeerKeyChangedInlineNotice(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "PeerKeyChangedInlineRowBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "fun PeerKeyChangedInlineRowBody(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "PeerKeyChangedInfoDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "fun PeerKeyChangedInfoDialog(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "PeerKeyChangedConfirmDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "fun PeerKeyChangedConfirmDialog(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "PeerKeyCardReview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "fun PeerKeyCardReview(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SEC-025"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.peer_key_changed_inline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_changed_inline",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_changed_inline_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_changed_inline_named",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_changed_dialog_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_changed_dialog_title",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_changed_info_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_changed_info_named",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_changed_info_unnamed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_changed_info_unnamed",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_changed_confirm_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_changed_confirm_named",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_changed_confirm_unnamed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_changed_confirm_unnamed",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_confirm",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_notice_update_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_notice_update_failed",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_try_again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_try_again",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_hide_notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.peer_key_hide_notice",
+        "test_ids": [
+          "SEC-025"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

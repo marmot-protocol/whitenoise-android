@@ -232,8 +232,8 @@ private fun AppSelfUpdateRunningDialog(
 /**
  * Names the real operation and exposes bounded or indeterminate progress with optional cancellation.
  * With [onHide], Back and a tap outside only hide the window, and Cancel stays the one action that stops it.
- * Without it, Back and a tap outside call [onDismiss], which keeps a kept download part, while the Cancel
- * button calls [onCancel], which deletes it.
+ * Without it, Back and a tap outside call [onDismiss] at once, which keeps a kept download part, while the
+ * Cancel button calls [onCancel], which deletes it.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -252,12 +252,9 @@ private fun AppSelfUpdateProgressDialog(
 ) {
     WhiteNoiseAlertDialog(
         modifier = Modifier.testTag(APP_UPDATE_DIALOG_TAG).semantics { stateDescription = title },
-        onDismissRequest = {
-            when {
-                onHide != null -> onHide()
-                cancellable -> onDismiss()
-            }
-        },
+        onDismissRequest = { onHide?.invoke() },
+        // Acting at the tap stops the check before a late answer can replace this window and drop its close.
+        onDismissStart = { if (onHide == null && cancellable) onDismiss() },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

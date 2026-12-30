@@ -10,6 +10,14 @@
         "test_ids": [
           "ONB-003"
         ]
+      },
+      {
+        "surface": "A failed read keeps the relay warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaySetupWait.kt",
+        "anchor": "fun SupportRelayState.needsAnotherRead(",
+        "test_ids": [
+          "ONB-003"
+        ]
       }
     ]
   },

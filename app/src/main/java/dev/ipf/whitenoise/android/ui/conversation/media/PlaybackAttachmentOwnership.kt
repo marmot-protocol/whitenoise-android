@@ -7,7 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
+import dev.ipf.whitenoise.android.media.AttachmentLoadTarget
 import dev.ipf.whitenoise.android.media.PlaybackAttachmentOwner
+import dev.ipf.whitenoise.android.media.retryAfterAttachmentCleanup
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.nativeAttachmentSourceId
 import kotlinx.coroutines.Job
@@ -22,10 +25,30 @@ internal fun ConversationController.capturePlaybackAttachment(
     attachmentIndex: Int,
 ): Pair<PlaybackAttachmentOwner, AttachmentBodyFence.Token> {
     val account = boundAccountRef?.takeIf(String::isNotBlank) ?: playbackUnavailable("Playback account unavailable")
-    val token = AttachmentBodyFence.capture(account) ?: playbackUnavailable("Attachment cleanup in progress")
+    val token =
+        AttachmentBodyFence.capture(account) ?: throw AttachmentBodyRetiredException("Attachment cleanup in progress")
     val source = nativeAttachmentSourceId(messageIdHex) ?: messageIdHex
-    if (!AttachmentBodyFence.isCurrent(token)) playbackUnavailable("Attachment body retired")
+    if (!AttachmentBodyFence.isCurrent(token)) throw AttachmentBodyRetiredException("Attachment body retired")
     return PlaybackAttachmentOwner(account, group.groupIdHex, messageIdHex, source, attachmentIndex) to token
+}
+
+/**
+ * Runs one playback load with its owner and body token, and once more if a cleanup that did not remove this
+ * attachment interrupted it. Both runs belong to the account bound at the start.
+ */
+internal suspend fun ConversationController.loadPlaybackAttachment(
+    messageIdHex: String,
+    attachmentIndex: Int,
+    ciphertextSha256: String?,
+    load: suspend (PlaybackAttachmentOwner, AttachmentBodyFence.Token) -> File,
+): File {
+    val account = boundAccountRef?.takeIf(String::isNotBlank) ?: playbackUnavailable("Playback account unavailable")
+    val source = nativeAttachmentSourceId(messageIdHex) ?: messageIdHex
+    val target = PlaybackAttachmentOwner(account, group.groupIdHex, messageIdHex, source, attachmentIndex)
+    return retryAfterAttachmentCleanup(account, listOf(AttachmentLoadTarget(target, ciphertextSha256))) {
+        val (owner, token) = capturePlaybackAttachment(messageIdHex, attachmentIndex)
+        load(owner, token)
+    }
 }
 
 /** Resolves a cached video copy scoped to this controller's active account and chat. */

@@ -5,6 +5,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -13,6 +15,7 @@ import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitNextForwardFreshnessCheck
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.forwardNativeOnlyCandidateIndices
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWithStatus
@@ -179,6 +182,7 @@ internal class MediaViewerForwardNativeCache(
     ) {
         if (item == null || accountRef == null) return
         val freshnessIntervalMs = LocalForwardNativeFreshnessIntervalMs.current
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
         val messageIdHex = item.record.messageIdHex
         DisposableEffect(messageIdHex) {
             activeMountCounts[messageIdHex] = (activeMountCounts[messageIdHex] ?: 0) + 1
@@ -197,8 +201,8 @@ internal class MediaViewerForwardNativeCache(
         val missing = missingHostIndicesFor(item)
         if (missing.isEmpty()) return
         val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
-        LaunchedEffect(messageIdHex, key, nativeOnly, freshnessIntervalMs) {
-            runViewerProbeLifecycle(messageIdHex, key, nativeOnly, freshnessIntervalMs)
+        LaunchedEffect(messageIdHex, key, nativeOnly, freshnessIntervalMs, lifecycle) {
+            runViewerProbeLifecycle(messageIdHex, key, nativeOnly, freshnessIntervalMs, lifecycle)
         }
     }
 
@@ -208,6 +212,7 @@ internal class MediaViewerForwardNativeCache(
         key: NativeProbeKey,
         nativeOnly: Set<Int>,
         freshnessIntervalMs: Long,
+        lifecycle: Lifecycle,
     ) {
         val sameContext = {
             controller.appState.activeAccountRef == key.accountRef &&
@@ -220,7 +225,7 @@ internal class MediaViewerForwardNativeCache(
         publishProbeOutcome(messageIdHex, initialSeq, key, initialOutcome)
         var keepRefreshing = freshnessIntervalMs > 0L
         while (keepRefreshing) {
-            delay(freshnessIntervalMs)
+            awaitNextForwardFreshnessCheck(freshnessIntervalMs, lifecycle)
             if (sameContext()) {
                 val seq = ++nextProbeSeq
                 val outcome = probeWithRetry(messageIdHex, key, nativeOnly, sameContext)

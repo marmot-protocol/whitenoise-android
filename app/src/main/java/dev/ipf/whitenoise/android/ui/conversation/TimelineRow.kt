@@ -11,7 +11,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.core.AgentOperationProjector
-import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.MessageDebugClassifier
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.TimelineRowKind
@@ -88,18 +87,12 @@ internal fun TimelineRow(
     modifier: Modifier = Modifier,
     senderGapMeasurements: ConversationSenderGapMeasurements? = null,
     tailEntrance: ConversationTailEntrance? = null,
+    acceptsSecondaryClick: () -> Boolean = { true },
 ) = traceConversationUiSection(ConversationUiTrace.ROW) {
     val reactionMotion = rememberTimelineReactionMotion(item, controller, appState, composerGate, selectionMode)
     ReactionMotionRow(reactionMotion, modifier, reactionViewport) {
-        val dateFormat = DateTimeFormatState.dateFormat
         val daySeparatorLabel =
-            remember(older?.record?.recordedAt, item.record.recordedAt, transcriptLocale, dateFormat) {
-                if (older == null || differentDay(older.record.recordedAt, item.record.recordedAt)) {
-                    messageDayLabel(item.record.recordedAt, transcriptLocale, dateFormat)
-                } else {
-                    null
-                }
-            }
+            rememberDaySeparatorLabel(older?.record?.recordedAt, item.record.recordedAt, transcriptLocale)
         val followsGroupEvent = older?.record?.let { MessageProjector.isGroupSystem(it) } == true
         val showUnreadDivider =
             shouldShowConversationEntryUnreadDivider(
@@ -242,10 +235,7 @@ internal fun TimelineRow(
                     sameSenderAsOlderBubble,
                     sameSenderAsNewerBubble(),
                 )
-            DismissMessageActionMenuOnDispose(
-                messageId = item.presentationId,
-                isOpen = isActionMenuOpen,
-            ) {
+            DismissMessageActionMenuOnDispose(messageId = item.presentationId, isOpen = isActionMenuOpen) {
                 onActionMenuOpenChange(false)
             }
             key(controller.boundAccountRef, controller.group.groupIdHex, item.presentationId) {
@@ -273,6 +263,7 @@ internal fun TimelineRow(
                     quickReactionEmojis = quickReactionEmojis,
                     recentEmojis = recentEmojis,
                     onEmojiUsed = onEmojiUsed,
+                    acceptsSecondaryClick = acceptsSecondaryClick,
                     isActionMenuOpen = isActionMenuOpen,
                     onActionMenuOpenChange = onActionMenuOpenChange,
                     onForwardMenuHandoff = onForwardMenuHandoff,

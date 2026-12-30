@@ -33,13 +33,14 @@
           "CON-043",
           "CON-047",
           "DIC-020",
-          "CON-074"
+          "CON-074",
+          "DIC-030"
         ]
       },
       {
         "surface": "Composer IME Send after a text commit",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "val submit: (HeldAgentModelPrompt?) -> Unit = submit@{ released ->",
+        "anchor": "val submitMessage: () -> Unit = submit@{",
         "test_ids": [
           "CON-007",
           "CON-009",
@@ -97,14 +98,6 @@
         "anchor": "rememberComposerDictationAction(",
         "test_ids": [
           "DIC-002"
-        ]
-      },
-      {
-        "surface": "Idle private dictation audio leaves ordinary composing unchanged, with no recovery banner",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "val showDictationRecovery =",
-        "test_ids": [
-          "DIC-009"
         ]
       },
       {
@@ -196,6 +189,15 @@
         "anchor": "val bottomInset by rememberComposerBottomInset(",
         "test_ids": [
           "MSG-007"
+        ]
+      },
+      {
+        "surface": "A kept dictation recording waits above an ordinary composer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "ComposerDictationRecovery(",
+        "test_ids": [
+          "DIC-009",
+          "DIC-033"
         ]
       }
     ]

@@ -244,7 +244,9 @@ pages and lists (#4095), destructive confirmation (#4097), action menus (#4098)
 and viewers (attachment viewer chrome). Actions on several selected items use a
 selection bar in place of the top bar (`ChatListSelectionBar`,
 `MessageSelectionBar`), or in place of the filter chips in shared media
-(`SharedPhotoSelectionBar`). Media, emoji, GIF and sticker pickers
+(`SharedPhotoSelectionBar`). Members keeps its page top bar, with the count as
+its title and Close as its navigation, and pins Remove below the list as the
+chat list does (`GroupMemberSelectionBar`). Media, emoji, GIF and sticker pickers
 are sheets over the draft or field they fill (#4096), and Gallery opens the
 system photo picker. Gallery and Files (the system document picker) stage
 attachments for Send. Contact opens the system contact picker, then a preview

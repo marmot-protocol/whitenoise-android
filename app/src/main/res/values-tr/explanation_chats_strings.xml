@@ -5,7 +5,7 @@
     <string name="explanation_chat_actions_delete">Bu sohbeti ve mesajlarını yalnızca bu cihazdan kaldırır. Sohbetteki diğer kişiler için hiçbir şey değişmez.</string>
     <string name="explanation_chat_actions_abandon_dm">Bu doğrudan mesajdan vazgeçer ve onu bu cihazdan kaldırır. Karşı taraf bilgilendirilmez.</string>
     <string name="explanation_chat_actions_abandon_group">Bu gruptan vazgeçer ve onu bu cihazdan kaldırır. Diğer üyeler grupta kalır.</string>
-    <string name="explanation_chat_info_mute">Bu sohbetteki sıradan mesaj uyarılarını sessize alır. Doğrudan bahsetmeler yine de seni uyarabilir ve tüm mesajları almaya devam edersin.</string>
+    <string name="explanation_chat_info_mute">Bahsetmeler dahil bu sohbetin tüm bildirimlerini susturur. Tüm mesajları almaya devam edersiniz. Yalnızca bahsetmeleri almak için sohbeti sessize almayın ve “Sesler ve bildirimler” bölümünde yalnızca “Bahsetmeler” seçeneğini açık bırakın.</string>
     <string name="explanation_chat_info_copy_peer_public_key">Bu kişinin genel anahtarını panoya kopyalar. Genel anahtarı, diğer kişilerin onu bulmak ve onunla bağlantı kurmak için kullandığı adrestir; bu yüzden paylaşmak güvenlidir. Özel anahtarını asla içermez.</string>
     <string name="explanation_chat_info_unmute">Bu sohbetin bildirimlerini yeniden açar.</string>
     <string name="explanation_chat_info_add_members">Bu gruba kişi davet edebilmen için üye seçiciyi açar.</string>

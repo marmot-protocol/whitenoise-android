@@ -131,6 +131,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             val appState = appState()
             retainContactPictures(appState)
             retainComposerExpansion(appState)
+            appState.privateKeyReminders.recordSignUp(accountHex)
             val outcome = appState.signOutAndWipeActiveAccount()
             assertEquals(wipeOutcome, outcome?.native)
             assertEquals(1, wipeCalls.get())
@@ -143,6 +144,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             )
             assertNull(appState.activeAccountRef)
             assertContactPicturesRemovedOnlyForThisAccount(appState)
+            assertNull("only a wipe forgets the key-backup stage", appState.privateKeyReminders.stage(accountHex))
             assertTrue(appState.phase is AppPhase.Onboarding)
             assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).none { it.id == shortcutId })
         }

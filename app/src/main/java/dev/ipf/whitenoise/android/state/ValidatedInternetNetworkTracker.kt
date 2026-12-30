@@ -35,7 +35,7 @@ internal fun defaultNetworkCapabilitiesFor(caps: NetworkCapabilities): DefaultNe
         isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
     )
 
-/** Classifies the default network for media downloads and backup admission. */
+/** Classifies the default network for media downloads. */
 internal fun networkTypesFor(caps: NetworkCapabilities): Set<MediaAutoDownloadNetwork> =
     MediaAutoDownloadNetwork.matching(
         hasWifiTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),

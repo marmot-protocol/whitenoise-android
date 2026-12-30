@@ -49,6 +49,16 @@ class ErrorPresentationTest {
         assertEquals(contactBlocked, failureDetail(unconfirmed, contactBlocked))
     }
 
+    /** A full disk replaces a bare retry, which cannot succeed, but never a caller's more specific detail. */
+    @Test
+    fun aFullDiskReplacesOnlyTheGenericRetryDetail() {
+        val full = MarmotKitException.StorageFull("synthetic native reserve")
+        val storageFull = AppText.Resource(R.string.error_storage_full)
+        assertEquals(storageFull, failureDetail(full, AppText.Resource(R.string.error_try_again)))
+        val specific = AppText.Resource(R.string.peer_key_contact_blocked)
+        assertEquals(specific, failureDetail(full, specific))
+    }
+
     /** An unrelated signer failure keeps the generic visible retry detail. */
     @Test
     fun unrelatedAmberFailureKeepsGenericErrorPresentation() {

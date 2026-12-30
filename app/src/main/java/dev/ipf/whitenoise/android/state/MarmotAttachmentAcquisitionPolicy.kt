@@ -264,21 +264,30 @@ internal suspend fun MarmotInterface.listAccountsWithAppAttachmentPolicy(): List
 
 /**
  * Creates an identity and returns its durable native receipt. Its NIP-65 list declares [whiteNoiseNip65Relays] and
- * its Inbox list [whiteNoiseInboxRelays], while publication uses the full bootstrap relay set.
+ * its Inbox list [whiteNoiseInboxRelays], while publication uses the full bootstrap relay set. [selectedRelaysOnly]
+ * keeps the account off public indexers, and MDK saves that choice with the account.
  */
-internal suspend fun MarmotInterface.createIdentityWithBootstrapRelays(): AccountSummaryFfi {
-    val relays = MarmotClient.bootstrapRelays
-    return createIdentity(whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays)
-}
+internal suspend fun MarmotInterface.createIdentityWithBootstrapRelays(selectedRelaysOnly: Boolean = false) =
+    createIdentity(whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays, selectedRelaysOnly)
 
 /**
  * Creates an identity on the same relays whose first public kind-0 is [profile], so contacts never see the
  * key-derived default name before the chosen one (mdk#2216). Unlike [createIdentityWithBootstrapRelays] it
  * returns at local readiness, so the caller retains the receipt before [awaitAccountNetworkReady].
+ * [selectedRelaysOnly] keeps the account off public indexers, and MDK saves that choice with the account.
  */
-internal suspend fun MarmotInterface.createNamedIdentity(profile: UserProfileMetadataFfi): IdentityCreationResultFfi {
+internal suspend fun MarmotInterface.createNamedIdentity(
+    profile: UserProfileMetadataFfi,
+    selectedRelaysOnly: Boolean = false,
+): IdentityCreationResultFfi {
     val relays = MarmotClient.bootstrapRelays
-    return createIdentityWithInitialProfile(profile, whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays)
+    return createIdentityWithInitialProfile(
+        profile,
+        whiteNoiseNip65Relays,
+        relays,
+        whiteNoiseInboxRelays,
+        selectedRelaysOnly,
+    )
 }
 
 /**

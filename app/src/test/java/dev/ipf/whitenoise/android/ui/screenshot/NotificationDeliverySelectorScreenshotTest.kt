@@ -41,6 +41,25 @@ class NotificationDeliverySelectorScreenshotTest : ShotsComposeV2Test() {
         capture("notification_delivery_local_unavailable_dark_large_rtl.png")
     }
 
+    /** Says on the chosen local row that the connection is down, in light. */
+    @Test fun localConnectionDownLight() {
+        render(NotificationDeliveryMode.Local, NativePushCapability.Available, localStalled = true)
+        capture("notification_delivery_local_stalled_light.png")
+    }
+
+    /** Keeps the connection-down text readable in dark large RTL. */
+    @Test fun localConnectionDownDarkLargeRtl() {
+        render(
+            selectedMode = NotificationDeliveryMode.Local,
+            capability = NativePushCapability.Available,
+            darkTheme = true,
+            rtl = true,
+            fontScale = 1.4f,
+            localStalled = true,
+        )
+        capture("notification_delivery_local_stalled_dark_large_rtl.png")
+    }
+
     /** Keeps transient storage failure readable without exposing sensitive saved values. */
     @Test fun retainedPushStorageUnavailableLight() {
         renderRecovery(PushStorageRecovery.StorageUnavailable)
@@ -67,12 +86,14 @@ class NotificationDeliverySelectorScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
+    /** Shows the selector in one state and theme. */
     private fun render(
         selectedMode: NotificationDeliveryMode,
         capability: NativePushCapability,
         darkTheme: Boolean = false,
         rtl: Boolean = false,
         fontScale: Float = 1f,
+        localStalled: Boolean = false,
     ) {
         composeRule.setContent {
             ShotsScaledTheme(darkTheme, fontScale = fontScale, layoutDirection = layoutDirection(rtl)) {
@@ -82,6 +103,7 @@ class NotificationDeliverySelectorScreenshotTest : ShotsComposeV2Test() {
                         capability = capability,
                         enabled = true,
                         onSelect = {},
+                        localStalled = localStalled,
                     )
                 }
             }

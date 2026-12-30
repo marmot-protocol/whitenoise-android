@@ -29,6 +29,7 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentBodies(
     requireRemovalSession(current)
     check(AttachmentBodyFence.beginReconciliation(account)) { "attachment cleanup already running" }
     try {
+        baseIdentities?.forEach(AttachmentRemovalIdentity::recordRemoval)
         val matchedSources =
             if (baseIdentities == null) {
                 emptySet()
@@ -41,6 +42,8 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentBodies(
                 }
             }
         val identities = baseIdentities?.map { it.withMatchedSources(matchedSources) }
+        // A display alias found only in thumbnail provenance is removed too, so it must not be loaded again either.
+        identities?.filterNot(baseIdentities.orEmpty()::contains)?.forEach(AttachmentRemovalIdentity::recordRemoval)
         stopRemovalProducers(account, identities, current)
         clearRemovalMemory(account, identities, matchedSources, current)
         withContext(Dispatchers.IO) {

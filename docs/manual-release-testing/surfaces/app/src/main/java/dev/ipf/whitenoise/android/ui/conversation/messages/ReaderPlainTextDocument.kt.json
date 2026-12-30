@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderPlainTextDocument.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ReaderPlainTextDocument",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderPlainTextDocument.kt",
+        "anchor": "fun ReaderPlainTextDocument(",
+        "test_ids": [
+          "MED-010"
+        ]
+      },
+      {
+        "surface": "ReaderPlainTextSlice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderPlainTextDocument.kt",
+        "anchor": "fun ReaderPlainTextSlice(",
+        "test_ids": [
+          "MED-010"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Long plain text laid out one slice per frame",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReaderPlainTextDocument.kt",
+        "anchor": "fun rememberShownSliceCount(",
+        "test_ids": [
+          "MED-010"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

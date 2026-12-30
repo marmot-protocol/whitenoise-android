@@ -12,6 +12,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
@@ -24,6 +26,7 @@ import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.attachmentTransferSlotKey
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -149,6 +152,7 @@ internal suspend fun publishEphemeralPlaybackSource(
                 attachmentKey = attachmentKey,
                 ciphertextSha256 = ciphertextSha256,
             ) ?: throw staleOrBackgroundFencedException(
+                slot,
                 allowWhileBackgrounded,
                 expectedBackgroundGeneration,
                 "stale playback attachment publication",
@@ -168,6 +172,7 @@ internal suspend fun publishEphemeralPlaybackSource(
                         EphemeralPlaybackStore.commitPublication(entry)
                 if (!published) {
                     throw staleOrBackgroundFencedException(
+                        slot,
                         allowWhileBackgrounded,
                         expectedBackgroundGeneration,
                         "attachment cache publication aborted",
@@ -182,16 +187,20 @@ internal suspend fun publishEphemeralPlaybackSource(
     }
 }
 
-/** Returns a background-fenced exception when a background sweep superseded this publication. */
+/** Tells a publication superseded by a background sweep or retired by a cleanup from one that failed. */
 private fun staleOrBackgroundFencedException(
+    slot: EphemeralPlaybackSlot,
     allowWhileBackgrounded: Boolean,
     expectedBackgroundGeneration: Long,
     fallbackMessage: String,
 ): IOException {
-    val fenced =
-        !allowWhileBackgrounded &&
-            EphemeralPlaybackStore.currentBackgroundGeneration() != expectedBackgroundGeneration
-    return if (fenced) EphemeralPlaybackBackgroundFencedException() else IOException(fallbackMessage)
+    val sweepGeneration = EphemeralPlaybackStore.currentBackgroundGeneration()
+    return when {
+        !allowWhileBackgrounded && sweepGeneration != expectedBackgroundGeneration ->
+            EphemeralPlaybackBackgroundFencedException()
+        slot.isBodyRetired() -> AttachmentBodyRetiredException(fallbackMessage)
+        else -> IOException(fallbackMessage)
+    }
 }
 
 /** Stable duration-cache key scoped to account, attachment slot/epoch, and ciphertext hash. */
@@ -356,14 +365,18 @@ internal fun voiceAutoMaterializationEffect(
     onLoadingChanged: (Boolean) -> Unit,
     onSucceeded: () -> Unit,
     onFailed: (Throwable) -> Unit,
+    onPolicyBlocked: (PolicyBlockReasonFfi?, AutomaticRefusalMarker) -> Unit = { _, _ -> },
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleStarted = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     val backgroundRetry = rememberBackgroundFenceRetry(pillKey, epoch)
     val intent = intentState.value
     LaunchedEffect(
+        request.controller,
+        request.controller.appState.runtimeGeneration,
         pillKey,
         epoch,
+        request.reference.ciphertextSha256,
         intent,
         reloadToken,
         runtime,
@@ -374,6 +387,9 @@ internal fun voiceAutoMaterializationEffect(
         if (!lifecycleStarted || localFileState.value != null || !intent.shouldMaterialize) return@LaunchedEffect
         if (deferLocalMaterialization) return@LaunchedEffect
         if (!request.mine && request.reference.sourceEpoch == 0uL) return@LaunchedEffect
+        val appState = request.controller.appState
+        val accountRef = request.controller.boundAccountRef ?: appState.activeAccountRef
+        val startRevision = accountRef?.let(appState.attachmentPermissionRefresh.permissions::appliedRevision)
         val instant =
             retainedPlaintextOnEntry ||
                 request.controller.hasCachedAttachment(request.messageIdHex, request.attachmentIndex)
@@ -394,7 +410,17 @@ internal fun voiceAutoMaterializationEffect(
         } catch (
             @Suppress("TooGenericExceptionCaught") cause: Throwable,
         ) {
-            intentState.value = intentState.value.afterMaterializationFailure(cause, onFailed)
+            intentState.value =
+                intent.afterMaterializationFailure(
+                    cause = cause,
+                    onPolicyBlocked = { reason ->
+                        val slotKey = attachmentTransferSlotKey(request.messageIdHex, request.attachmentIndex)
+                        request.controller.attachmentTransfers.supersedeNativeOutcomeRead(slotKey)
+                        onPolicyBlocked(reason, cause.automaticRefusalMarker(startRevision))
+                    },
+                    currentIntent = intentState.value,
+                    onFailure = onFailed,
+                )
         } finally {
             onLoadingChanged(false)
         }

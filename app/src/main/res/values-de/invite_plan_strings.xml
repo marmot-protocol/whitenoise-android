@@ -29,6 +29,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s – Einladung zu groß für deren Relays</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s – Gruppenänderung zu groß für Relays</string>
     <string name="group_invite_plan_failed_upload">%1$s – Einladungsdaten konnten nicht hochgeladen werden</string>
+    <string name="error_invite_upload_failed">Einladungsdaten konnten nicht hochgeladen werden, daher wurde keine Einladung gesendet. Versuche es später erneut.</string>
     <string name="group_invite_plan_failed_no_relay">%1$s – kein nutzbares Relay</string>
     <string name="group_invite_plan_failed_not_admin">%1$s – Admin-Berechtigung erforderlich</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s – Gruppe nicht mehr verfügbar</string>

@@ -25,7 +25,10 @@
     <string name="agent_tool_exit_code">Poistumiskoodi %1$d</string>
     <string name="agent_item_running">Käynnissä</string>
     <string name="agent_tool_cwd">Hakemistossa %1$s</string>
-    <string name="agent_tool_output_cut">Tuloste lyhennetty. Koko pituus: %1$d merkkiä.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Tuloste lyhennetty. Koko pituus: %1$d merkki.</item>
+        <item quantity="other">Tuloste lyhennetty. Koko pituus: %1$d merkkiä.</item>
+    </plurals>
     <plurals name="agent_tool_diffs_cut">
         <item quantity="one">Vielä %1$d tiedosto jätetty pois</item>
         <item quantity="other">Vielä %1$d tiedostoa jätetty pois</item>

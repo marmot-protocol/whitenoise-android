@@ -8,13 +8,15 @@ import dev.ipf.whitenoise.android.R
 /**
  * An agent harness the setup prompt works with. [name] is a product name and stays untranslated; [iconRes] is the
  * project's own one-colour mark, or a neutral monogram where no clean official vector exists. [markInset] pads a
- * mark drawn edge to edge in its viewport so it looks as large as the marks that carry their own margin.
+ * mark drawn edge to edge in its viewport so it looks as large as the marks that carry their own margin. [reportedId]
+ * is the id its agents report when that differs from [id].
  */
 internal data class AgentHarness(
     val id: String,
     val name: String,
     @DrawableRes val iconRes: Int,
     val markInset: Dp = 0.dp,
+    val reportedId: String = id,
 )
 
 // The Claude and OpenAI marks fill their whole viewport; this brings them to the other marks' roughly 24dp of 28dp.
@@ -31,11 +33,19 @@ internal val agentHarnesses =
         AgentHarness("openclaw", "OpenClaw", R.drawable.ic_harness_openclaw),
         AgentHarness("goose", "Goose", R.drawable.ic_harness_goose),
         AgentHarness("pi", "Pi", R.drawable.ic_harness_pi),
-        AgentHarness("antigravity", "Antigravity", R.drawable.ic_agent_lab_gemini),
+        AgentHarness(
+            id = "antigravity",
+            name = "Antigravity",
+            iconRes = R.drawable.ic_agent_lab_gemini,
+            reportedId = "antigravity-acp-server",
+        ),
     )
 
 /** The harness's display name for an agent-reported [id], or null when the app does not know it. */
 internal fun agentHarnessName(id: String): String? {
-    val harness = agentHarnesses.firstOrNull { it.id.equals(id, ignoreCase = true) }
+    val harness =
+        agentHarnesses.firstOrNull { known ->
+            known.id.equals(id, ignoreCase = true) || known.reportedId.equals(id, ignoreCase = true)
+        }
     return harness?.name
 }

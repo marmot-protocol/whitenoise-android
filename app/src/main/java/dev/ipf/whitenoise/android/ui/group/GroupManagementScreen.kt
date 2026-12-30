@@ -12,10 +12,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.DisbandRequestFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.disbandGroup
 import dev.ipf.whitenoise.android.state.enableAccountDevices
 import dev.ipf.whitenoise.android.state.enableGroupDisbanding
@@ -29,7 +31,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
-import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsValue
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -61,13 +62,14 @@ internal fun GroupManagementScreen(
             management.disbandingEnabled &&
             management.canDisband
     val showResetDanger = controller.group.offersLocalAbandonment()
+    val pendingInvites = rememberManagementPendingInvites(inputs)
     val titleRes = if (showAdminSection) R.string.group_management_title else R.string.group_policy_section
     SettingsScaffold(
         title = stringResource(titleRes),
         onBack = onBack,
         modifier = Modifier.testTag(GROUP_MANAGEMENT_SCREEN_TAG),
     ) {
-        SettingsList {
+        GroupManagementList(pendingInvites) {
             item(key = "feedback") { feedback() }
             item(key = "policy_group") { GroupPolicySectionGroup(inputs, onOpenRelays, onOpenMediaServers) }
             if (!showAdminSection) {
@@ -78,6 +80,7 @@ internal fun GroupManagementScreen(
             if (showAdminSection) {
                 item(key = "admin_group") { GroupAdministrationSectionGroup(inputs, actions, selfMember) }
             }
+            groupManagementPendingInvites(inputs, pendingInvites)
             if (showResetDanger || showDisbandDanger) {
                 item(key = "management_danger") {
                     GroupManagementDangerGroup(
@@ -147,11 +150,41 @@ private fun GroupPolicySectionGroup(
             )
         }
         groupMediaServersRow(controller, onOpenMediaServers)
-        if (controller.isSelfMember) {
-            groupAccountDevicesRows(inputs.accountDevicesReadiness, controller.waitingNames(), !mutationsBlocked) {
-                accountDevicesConfirmOpen = true
-            }
+        groupPolicyAccountDevicesRows(controller, inputs.accountDevicesReadiness, mutationsBlocked) {
+            accountDevicesConfirmOpen = true
         }
+    }
+}
+
+/**
+ * The linked-devices rows for a member. Cached status stays visible, but only an answer read during this visit
+ * opens the confirmation. If the read fails, Retry requests a new answer.
+ */
+private fun SettingsGroupScope.groupPolicyAccountDevicesRows(
+    controller: ConversationController,
+    readiness: AccountDevicesReadinessFfi?,
+    mutationsBlocked: Boolean,
+    onEnableRequested: () -> Unit,
+) {
+    if (!controller.isSelfMember) return
+    val devices = controller.accountDevices
+    val confirmed = devices.confirmedForVisit
+    val readFailed = devices.freshReadFailed
+    val cachedStatus =
+        devices.lastAnswer?.readiness?.takeUnless { it.activation == AccountDevicesActivationFfi.ELIGIBLE }
+    groupAccountDevicesRows(readiness ?: cachedStatus, controller.waitingNames(), !mutationsBlocked && confirmed) {
+        if (devices.confirmedForVisit) onEnableRequested()
+    }
+    if (readFailed) {
+        actionRow(
+            "retry_account_devices_readiness",
+            R.string.retry,
+            { devices.revision?.let(devices::request) },
+            iconRes = R.drawable.ic_device,
+            subtitleRes = R.string.group_account_devices_title,
+            modifier = Modifier.testTag(GROUP_ACCOUNT_DEVICES_RETRY_TAG),
+            enabled = !mutationsBlocked,
+        )
     }
 }
 
@@ -355,6 +388,7 @@ private fun GroupManagementDialogs(
                 !mutationsBlocked &&
                     actingMemberHex != null &&
                     controller.isSelfAdmin &&
+                    controller.accountDevices.confirmedForVisit &&
                     inputs.accountDevicesReadiness?.activation == AccountDevicesActivationFfi.ELIGIBLE,
             onConfirm = {
                 accountDevicesConfirmOpen = false

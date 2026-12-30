@@ -95,6 +95,8 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
                 .onFailure { onFailure("display avatar cache", it) }
             runCatching { forwardRequestPersistence.removeForAccount(wipedAccountRef) }
                 .onFailure { onFailure("pending forward request", it) }
+            // Ends the links first: the wipe record that refuses them until now is cleared by the next step.
+            attachmentHandoffs.retireAccount(wipedAccountRef)
             wipeSharedPlaintext(appContext, wipedAccountRef, retireSession, onFailure)
             attachmentHandoffs.retireAccountAndAwait(wipedAccountRef, onFailure)
             val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)
@@ -147,7 +149,7 @@ internal suspend fun WhiteNoiseAppState.purgeWipedAccountSources(
     wipedShareAccount?.let { id ->
         publicJpegPreviewPreferences.removeAccount(id)
         remoteGiphyAutoLoadPreferences.removeAccount(id)
-        forgetAccountLeftovers(id)
+        forgetWipedAccountLeftovers(id)
         publicJpegPreviewLoader.clearPixels(id)
     }
     dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession

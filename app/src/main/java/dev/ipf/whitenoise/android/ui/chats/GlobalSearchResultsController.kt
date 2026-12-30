@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.ContinuationInterceptor
+import kotlin.time.TimeSource
 
 /** The one MDK read global message results make: a typed timeline page for the bound account. */
 internal fun interface GlobalSearchTimelineReader {
@@ -36,6 +38,7 @@ internal class GlobalSearchResultsEnvironment(
     val isCurrent: () -> Boolean = { true },
     val nowMillis: () -> Long = System::currentTimeMillis,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    val clock: TimeSource = TimeSource.Monotonic,
 )
 
 /**
@@ -63,6 +66,7 @@ internal class GlobalSearchResultsController(
 
     private var job: Job? = null
     private var closed = false
+    private val typingPause = SearchTypingPause(environment.clock)
 
     // Only the live query on an open, current session may change [state].
     private val accepts: (GlobalSearchResultsQuery) -> Boolean =
@@ -103,21 +107,21 @@ internal class GlobalSearchResultsController(
     )
 
     /**
-     * Starts a generation for [next] unless it is already the current query. [debounceMillis] delays only the
-     * first read, and not the first one after a blank needle, so typing does not read a page per keystroke.
+     * Starts a generation for [next] unless it is already the current query. A keystroke waits at most
+     * [longestPauseMillis] before its first read, less while searches are quick, and the first one after a blank
+     * needle does not wait ([SearchTypingPause]).
      * When only the text changed, the rows on screen stay listed until the first batch lands ([keepsShownRows]).
      */
     fun search(
         next: GlobalSearchResultsQuery,
-        debounceMillis: Long = 0L,
+        longestPauseMillis: Long = 0L,
     ) {
         if (closed || (next == query && state.generation > 0)) return
         // Typed text reaches the field through the IME, not a recorded key event, so the probe starts here. Later
         // keystrokes join the open probe, which then times the first keystroke of a burst to its results.
         InteractionPerformance.begin(PerformanceInteraction.SEARCH_RESULTS, fromInput = false)
-        // Leading edge: the first character after a blank needle (or the first query) reads at once; only later
-        // keystrokes wait, so a fast typist still does not read a page per keystroke.
-        val leadingEdge = query?.needle.isNullOrBlank()
+        if (query == null) typingPause.forgetText()
+        val pauseMillis = typingPause.millisBefore(next.needle, longestPauseMillis)
         val keepRows = !stale && !recheckFailed && keepsShownRows(query, next)
         job?.cancel()
         refreshPending = false
@@ -133,7 +137,7 @@ internal class GlobalSearchResultsController(
         // Withdrawn keys and changes still queued carry over, so a removal the store has not caught up with never
         // lists for this query.
         state = applyQueued(opened)
-        loadMore(if (leadingEdge) 0L else debounceMillis)
+        loadMore(pauseMillis)
     }
 
     /**
@@ -211,7 +215,7 @@ internal class GlobalSearchResultsController(
             GlobalSearchResultsReducer.beginRefresh(state, verifying = stale, continuing = continuing) ?: return
         val budget = refreshBatchBudget(state.results.size)
         state = next
-        launch(current, request, debounceMillis = 0L, refreshBudget = budget)
+        launch(current, request, pauseMillis = 0L, refreshBudget = budget)
     }
 
     /**
@@ -250,16 +254,16 @@ internal class GlobalSearchResultsController(
     }
 
     /**
-     * Reads the next bounded batch unless one is in flight or MDK reported the end. [debounceMillis] delays only
+     * Reads the next bounded batch unless one is in flight or MDK reported the end. [pauseMillis] delays only
      * this read.
      */
-    fun loadMore(debounceMillis: Long = 0L) {
+    fun loadMore(pauseMillis: Long = 0L) {
         val current = query?.takeUnless { closed } ?: return
         // A page or Retry asked for during a background refresh runs once the refresh lands, never dropped.
         if (state.inFlight?.refresh == true) loadPending = true
         val (next, request) = GlobalSearchResultsReducer.begin(state) ?: return
         state = next
-        launch(current, request, debounceMillis, refreshBudget = 0)
+        launch(current, request, pauseMillis, refreshBudget = 0)
     }
 
     /** Runs one request and applies it only while it is still current; a failed refresh keeps the rows. */
@@ -267,13 +271,13 @@ internal class GlobalSearchResultsController(
     private fun launch(
         current: GlobalSearchResultsQuery,
         request: GlobalSearchPageRequest,
-        debounceMillis: Long,
+        pauseMillis: Long,
         refreshBudget: Int,
     ) {
         job =
             scope.launch {
                 try {
-                    if (debounceMillis > 0L) delay(debounceMillis)
+                    if (pauseMillis > 0L) delay(pauseMillis)
                     val next = readRequest(current, request, refreshBudget)
                     if (accepts(current)) {
                         val applies = state.inFlight == request
@@ -306,7 +310,8 @@ internal class GlobalSearchResultsController(
     ): (GlobalSearchResultsState) -> GlobalSearchResultsState {
         val controllerDispatcher = currentCoroutineContext()[ContinuationInterceptor] ?: Dispatchers.Default
         return withContext(environment.ioDispatcher) {
-            reader.completeGlobalSearchRequest(environment, current, request, refreshBudget) { matches ->
+            val pacedReader = reader.pacedBy(typingPause, current, showsTextMatchesFirst = true)
+            pacedReader.completeGlobalSearchRequest(environment, current, request, refreshBudget) { matches ->
                 withContext(controllerDispatcher) { showFirstBodyMatches(current, request, matches) }
             }
         }

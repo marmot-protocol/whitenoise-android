@@ -35,7 +35,6 @@ internal class AppNetworkConnectivity(
     private val host: AppNetworkConnectivityHost,
     private val recoveryScope: CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default + appStateScopeExceptionHandler()),
-    private val reportHistoryBackupConditions: () -> Unit = HistoryBackupConditions::report,
     private val monotonicClock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     /**
@@ -363,6 +362,7 @@ internal class AppNetworkConnectivity(
         val filter =
             IntentFilter().apply {
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
                 addAction(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED)
                 addAction(Intent.ACTION_BATTERY_LOW)
                 addAction(Intent.ACTION_BATTERY_OKAY)
@@ -374,6 +374,10 @@ internal class AppNetworkConnectivity(
                     intent: Intent?,
                 ) {
                     when (intent?.action) {
+                        PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED ->
+                            if (context.getSystemService(PowerManager::class.java)?.isDeviceIdleMode == false) {
+                                host.onDeviceIdleExit()
+                            }
                         Intent.ACTION_BATTERY_LOW -> noteBatteryLow(true)
                         Intent.ACTION_BATTERY_OKAY -> noteBatteryLow(false)
                         else -> refreshSystemSaverFromLiveState()
@@ -413,10 +417,8 @@ internal class AppNetworkConnectivity(
     }
 
     /**
-     * Track validated physical upstreams independently from the app-default
-     * network. A VPN is allowed to remain the default network, but it cannot by
-     * itself prove that packets can leave the device: a stranded tunnel may
-     * keep stale INTERNET/VALIDATED capabilities after losing its upstream.
+     * Track physical upstreams separately. A default VPN can retain stale INTERNET/VALIDATED
+     * capabilities even when its last upstream disappears.
      *
      * VALIDATED is mutable, so it is inspected in capability callbacks instead
      * of being placed in the request. NOT_VPN selects the Wi-Fi/cellular/etc.
@@ -515,7 +517,6 @@ internal class AppNetworkConnectivity(
                 if (identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
                 hasActiveNetworkSnapshot = isOnline
                 activeNetworkTypesSnapshot = types
-                if (backupNetworkInputsChanged(previousTypes, types)) reportHistoryBackupConditions()
                 noteUsableValidatedInternetSnapshot()
                 // A reachable route can drain pending pushes even if it never remains OS-validated.
                 val routeRestoredOrChanged = isOnline && (!wasOnline || identityChanged)

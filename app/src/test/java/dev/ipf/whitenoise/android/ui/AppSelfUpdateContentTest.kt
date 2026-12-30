@@ -165,6 +165,16 @@ class AppSelfUpdateContentTest {
     /** Back on the checking window, shown again by Retry, dismisses without deleting a kept part (#5978). */
     @Test fun backWhileResolvingDismissesWithoutCancelling() = assertBackDismisses(AppSelfUpdateState.Resolving)
 
+    /** An answer that arrives while the closed checking window exits cannot drop that close. */
+    @Test fun closeOfCheckingWindowSurvivesTheSwitchToConfirmation() {
+        assertCheckingCloseSurvives(AppSelfUpdateState.Confirming(updateTestAsset()))
+    }
+
+    /** A retry that goes straight to the download while the checking window exits cannot drop its close either. */
+    @Test fun closeOfCheckingWindowSurvivesTheSwitchToDownload() {
+        assertCheckingCloseSurvives(AppSelfUpdateState.Downloading(updateTestAsset(), 0, 100))
+    }
+
     /** Back on the confirmation window dismisses without the explicit cancel (#5978). */
     @Test fun backOnConfirmationDismissesWithoutCancelling() {
         assertBackDismisses(AppSelfUpdateState.Confirming(updateTestAsset()))
@@ -325,6 +335,17 @@ class AppSelfUpdateContentTest {
         composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertIsDisplayed()
         Espresso.pressBack()
         composeRule.waitForIdle()
+        assertEquals(listOf("dismiss"), calls)
+    }
+
+    /** Presses Back on the checking window, publishes [next] before its exit ends and expects one dismiss. */
+    private fun assertCheckingCloseSurvives(next: AppSelfUpdateState) {
+        state.value = AppSelfUpdateState.Resolving
+        render(animated = true)
+        composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertIsDisplayed()
+        Espresso.pressBack()
+        composeRule.runOnIdle { state.value = next }
+        composeRule.mainClock.advanceTimeBy(EXIT_SETTLE_MILLIS)
         assertEquals(listOf("dismiss"), calls)
     }
 

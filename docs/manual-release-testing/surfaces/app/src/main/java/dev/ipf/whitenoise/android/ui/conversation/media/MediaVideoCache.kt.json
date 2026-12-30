@@ -30,6 +30,14 @@
         "test_ids": [
           "MED-030"
         ]
+      },
+      {
+        "surface": "A video load starts over once when the removal of another attachment interrupts it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoCache.kt",
+        "anchor": "loadPlaybackAttachment(",
+        "test_ids": [
+          "MED-112"
+        ]
       }
     ]
   },

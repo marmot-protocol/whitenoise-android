@@ -61,7 +61,16 @@ fun WhiteNoiseAppState.muteConversationUntil(
     if (expiryMillis > System.currentTimeMillis()) submitMuteCommand(accountRef, groupIdHex, true, expiryMillis)
 }
 
-/** Sends the command to MDK; UI changes only after MDK returns its authoritative settings. */
+/** Whether [accountRef] is signed in and not being signed out or wiped, whatever account is active meanwhile. */
+private fun WhiteNoiseAppState.canStillSendMute(accountRef: String): Boolean =
+    accounts.any { it.label == accountRef && !it.signedOut } &&
+        !accountSession.teardownSuppression.isSuppressed(accountRef)
+
+/**
+ * Sends the command to MDK; UI changes only after MDK returns its authoritative settings. A command waiting for its
+ * turn is still sent after the user switches account or another account is signed out or wiped, because the user
+ * already chose it. Only its own account ending drops it. The result is shown only while its session is still active.
+ */
 @Suppress("LongParameterList") // Admission and committed-result ownership differ after presentation retires.
 private fun WhiteNoiseAppState.submitMuteCommand(
     accountRef: String,
@@ -74,11 +83,12 @@ private fun WhiteNoiseAppState.submitMuteCommand(
 ) {
     val runtime = runtimeGeneration
     val ownsSession = { activeAccountRef == accountRef && runtimeGeneration == runtime }
+    val maySend = { canStillSendMute(accountRef) && isCurrent() }
     val command = chatMuteOwner.admit(ChatMutePreferences.compositeKey(accountRef, groupIdHex))
     mutationsScope.launch {
         command.execute<Unit> {
-            if (!ownsSession() || !isCurrent()) return@execute
-            muteRepositoryCommand(accountRef, groupIdHex, muted, mutedUntilMs) { ownsSession() && isCurrent() }
+            if (!maySend()) return@execute
+            muteRepositoryCommand(accountRef, groupIdHex, muted, mutedUntilMs, maySend)
                 .onSuccess {
                     if (ownsSession() && completionIsCurrent()) {
                         commit(it)

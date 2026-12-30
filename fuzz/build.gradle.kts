@@ -226,11 +226,10 @@ fun Test.configureFuzzReplay(
     }
     timeout.set(Duration.ofMinutes(5))
     if (!targetedReplay) {
+        val junitXmlOutput = reports.junitXml.outputLocation
+        val overlayProbe = fuzzReplayOverlayProbe
         doLast {
-            val xmlDir =
-                reports.junitXml.outputLocation
-                    .get()
-                    .asFile
+            val xmlDir = junitXmlOutput.get().asFile
             val zapstoreReports =
                 xmlDir
                     .walkTopDown()
@@ -251,7 +250,7 @@ fun Test.configureFuzzReplay(
             if (!overlayProbeListed) {
                 error(
                     "replayFuzzRegression did not execute regression overlay probe " +
-                        fuzzReplayOverlayProbe,
+                        overlayProbe,
                 )
             }
         }
@@ -322,28 +321,38 @@ fun org.gradle.api.tasks.JavaExec.configureFuzzCampaign(target: FuzzCampaignTarg
             .dir("cifuzz-corpus/${target.taskName}")
     val seedCorpusDir = layout.projectDirectory.dir(target.seedCorpusPath).asFile
     workingDir = corpusDir.get().asFile
-    val maxHeap = project.findProperty("fuzzMaxHeap")?.toString() ?: "2g"
+    val maxHeap = providers.gradleProperty("fuzzMaxHeap").orNull ?: "2g"
     jvmArgs = listOf("-Xmx$maxHeap")
+    val targetClass = target.testClass
+    val targetMethod = target.methodName
+    val maxLen = fuzzMaxLen
+    val jobsArg = fuzzJobsApplied
+    val workersArg = fuzzWorkersApplied
+    val totalRuns = providers.gradleProperty("fuzzRuns").orNull?.takeIf { it.isNotBlank() }
+    val maxDurationSeconds =
+        if (totalRuns == null) {
+            durationToSeconds(providers.gradleProperty("fuzzMaxDuration").orNull ?: "3m")
+        } else {
+            0
+        }
     doFirst {
         val corpusRoot = corpusDir.get().asFile
         corpusRoot.mkdirs()
         val evolvingCorpusDir = corpusRoot.resolve("generated").apply { mkdirs() }
-        val totalRuns = project.findProperty("fuzzRuns")?.toString()?.takeIf { it.isNotBlank() }
         val jazzerArgs =
             mutableListOf(
-                "--target_class=${target.testClass}",
-                "--target_method=${target.methodName}",
-                "-max_len=$fuzzMaxLen",
-                fuzzJobsApplied,
-                fuzzWorkersApplied,
+                "--target_class=$targetClass",
+                "--target_method=$targetMethod",
+                "-max_len=$maxLen",
+                jobsArg,
+                workersArg,
                 evolvingCorpusDir.absolutePath,
                 seedCorpusDir.absolutePath,
             )
         if (totalRuns != null) {
             jazzerArgs += "-runs=$totalRuns"
         } else {
-            val maxDuration = project.findProperty("fuzzMaxDuration")?.toString() ?: "3m"
-            jazzerArgs += "-max_total_time=${durationToSeconds(maxDuration)}"
+            jazzerArgs += "-max_total_time=$maxDurationSeconds"
         }
         args = jazzerArgs
     }
@@ -371,37 +380,37 @@ tasks.register<JavaExec>("fuzzMinimizeCrash") {
     dependsOn(tasks.testClasses)
     mainClass.set("com.code_intelligence.jazzer.Jazzer")
     classpath = sourceSets.test.get().runtimeClasspath
-    val maxHeap = project.findProperty("fuzzMaxHeap")?.toString() ?: "2g"
+    val maxHeap = providers.gradleProperty("fuzzMaxHeap").orNull ?: "2g"
     jvmArgs = listOf("-Xmx$maxHeap")
+    val minimizeTask = providers.gradleProperty("fuzzMinimizeTask").orNull
+    val minimizeInput = providers.gradleProperty("fuzzMinimizeInput").orNull
+    val minimizeOutputDir = providers.gradleProperty("fuzzMinimizeOutputDir").orNull
+    val rootDirFile = rootProject.layout.projectDirectory.asFile
+    val targetsByName =
+        (listOf(fuzzTriageSelfCheckTarget) + fuzzCampaignTargets)
+            .associate { it.taskName to (it.testClass to it.methodName) }
+    val maxLen = fuzzMaxLen
     doFirst {
-        val minimizeTask =
-            project.findProperty("fuzzMinimizeTask")?.toString()
+        val requestedTask =
+            minimizeTask
                 ?: error("Set -PfuzzMinimizeTask to a :fuzz JavaExec task name (for example fuzzIdentityReference)")
-        val minimizeInput =
-            project.findProperty("fuzzMinimizeInput")?.toString()
+        val requestedInput =
+            minimizeInput
                 ?: error("Set -PfuzzMinimizeInput to the crash artifact path")
-        val minimizeOutputDir =
-            project.findProperty("fuzzMinimizeOutputDir")?.toString()
+        val requestedOutputDir =
+            minimizeOutputDir
                 ?: error("Set -PfuzzMinimizeOutputDir to the minimization output directory")
-        val target =
-            (listOf(fuzzTriageSelfCheckTarget) + fuzzCampaignTargets)
-                .firstOrNull { it.taskName == minimizeTask }
-                ?: error("Unknown fuzz minimize task: $minimizeTask")
-        val minimizeInputFile =
-            rootProject
-                .file(minimizeInput)
-                .absoluteFile
-        val outputDir =
-            rootProject
-                .file(minimizeOutputDir)
-                .absoluteFile
-                .apply { mkdirs() }
+        val (targetClass, targetMethod) =
+            targetsByName[requestedTask]
+                ?: error("Unknown fuzz minimize task: $requestedTask")
+        val minimizeInputFile = rootDirFile.resolve(requestedInput).absoluteFile
+        val outputDir = rootDirFile.resolve(requestedOutputDir).absoluteFile.apply { mkdirs() }
         workingDir = outputDir
         args =
             listOf(
-                "--target_class=${target.testClass}",
-                "--target_method=${target.methodName}",
-                "-max_len=$fuzzMaxLen",
+                "--target_class=$targetClass",
+                "--target_method=$targetMethod",
+                "-max_len=$maxLen",
                 "-max_total_time=30",
                 "-minimize_crash=1",
                 "-exact_artifact_path=${outputDir.resolve("minimized-crash")}",

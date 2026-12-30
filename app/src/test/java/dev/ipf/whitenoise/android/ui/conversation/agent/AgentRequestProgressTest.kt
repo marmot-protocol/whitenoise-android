@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AGENT_REPLY_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
+import dev.ipf.whitenoise.android.state.AgentModelSession
 import dev.ipf.whitenoise.android.state.AgentNativeRequestHistory
 import dev.ipf.whitenoise.android.state.AgentRequestAdmission
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
@@ -124,7 +125,7 @@ class AgentRequestProgressTest {
         progress.completeAdmission("question", AgentRequestAdmission("answer", recordedAt = 1uL))
         assertTrue(progress.noResponse("question"))
         assertTrue(progress.hasPendingDeliveries)
-        assertEquals(setOf("request"), progress.requestReplay().recentOnly)
+        assertEquals(setOf("request", "answer"), progress.requestReplay().recentOnly)
 
         progress.observeModelSettlements(chat.receipt.agentModelSettlements())
         progress.confirm(chat.agent, sequenceOf("request"))
@@ -181,6 +182,7 @@ class AgentRequestProgressTest {
     /** A visible session with a request, a backdated edit and a more recent generic acknowledgement. */
     internal class ModelChat(
         withAcknowledgement: Boolean = false,
+        val progress: AgentRequestProgress = AgentRequestProgress(),
     ) {
         val row = AgentRecordingFixtures.load("codex_approval_allowed", events = 1).single()
         private val session = requireNotNull(row.projected)
@@ -189,7 +191,6 @@ class AgentRequestProgressTest {
         val agent = session.sender
         val target = AgentRequestTarget(session.messageIdHex, agent, isSession = true)
         val limits = mutableListOf<UInt>()
-        val progress = AgentRequestProgress()
         val request =
             row.record.copy(
                 messageIdHex = "request",
@@ -569,6 +570,39 @@ class AgentRequestProgressTest {
         assertTrue(failed)
         assertFalse(progress.reject(setOf(request.messageIdHex)))
         assertEquals(AgentRequestStatus.Idle, progress.status(target.rowId))
+    }
+
+    /** Adopting the current session model preserves its published display label alongside the wire model id. */
+    @Test
+    fun useCurrentModelCarriesPublishedModelLabel() {
+        val progress = AgentRequestProgress { 0L }
+        val agent = "aa".repeat(32)
+        val change =
+            AgentModelChange(
+                target = AgentRequestTarget("row-1", agent, isSession = true),
+                session = "sess-1",
+                value = "gpt-6.2-sol",
+                token = "tok-1",
+                expiresAt = 10_000L,
+                displayValue = "Sol 6.2",
+            )
+        progress.beginModelChange(change)
+        progress.observeModelSession(change, null, now = 0L)
+        val unconfirmed = requireNotNull(progress.modelChange(agent))
+        val reported =
+            AgentModelSession(
+                rowId = "row-1",
+                session = "sess-1",
+                model = "gpt-6.2-astra",
+                foldsPromptsIntoActiveTurn = false,
+                activeTurnRowId = null,
+                version = 2L,
+                modelLabel = "Astra 6.2",
+            )
+        progress.useCurrentModel(unconfirmed, reported)
+        val updated = requireNotNull(progress.modelChange(agent))
+        assertEquals("gpt-6.2-astra", updated.value)
+        assertEquals("Astra 6.2", updated.displayValue)
     }
 
     /** A native approval and the viewer’s answer, with a controllable send time. */

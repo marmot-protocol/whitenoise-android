@@ -12,16 +12,30 @@ import kotlinx.coroutines.launch
 /** One admitted dictation send; true once the transport accepts it. */
 internal typealias ConversationDictationSend = suspend (ConversationDictationSendRequest) -> Boolean
 
-/** Owns the immutable send claim until admission, rejection or pending transport. */
+/**
+ * Owns the immutable send claim until admission, rejection or pending transport.
+ *
+ * A launched Send stays recallable: it may reserve the captured draft, but only the handover — the frame the
+ * pending message is added, or the first MDK send call without a mounted chat — makes it final.
+ */
 internal class ConversationDictationCompletionDispatchOwner(
     private val recovery: () -> ConversationDictationDraftRecovery,
 ) {
+    /** The session whose message has been handed over, so nothing can recall it any more. */
     var dispatchedSessionId by mutableStateOf<Long?>(null)
         private set
     private var sendJob: Job? = null
     private var dispatchClaim: ConversationDictationDispatchClaim? = null
     private var blockedNoticeAttemptedSession: Long? = null
     private var blockedNoticePublishedSession: Long? = null
+
+    /** True from the start of a Send until its outcome, whether or not it has been handed over. */
+    val launched: Boolean
+        get() = dispatchClaim != null
+
+    /** True while a launched Send holds the captured draft, so the draft store no longer shows that text. */
+    val holdsDraft: Boolean
+        get() = dispatchClaim?.emptiedRevision != null
 
     /** Clears the publication outcome before a new Send. */
     fun resetBlockedNotice() {
@@ -75,6 +89,7 @@ internal class ConversationDictationCompletionDispatchOwner(
     )
 
     internal data class DispatchOutcomes(
+        val onHandedOver: () -> Unit = {},
         val onPending: (ConversationDictationDispatchClaim) -> Unit,
         val onAccepted: (ConversationDictationDispatchClaim) -> Unit,
         val onRetained: (ConversationDictationDispatchClaim, Boolean?) -> Unit,
@@ -84,6 +99,13 @@ internal class ConversationDictationCompletionDispatchOwner(
         val guards: DispatchGuards,
         val outcomes: DispatchOutcomes,
     )
+
+    /** Withdraws a Send that was not handed over and returns the claim whose captured draft is still owed. */
+    fun recall(): ConversationDictationDispatchClaim? {
+        val claim = dispatchClaim?.takeIf { dispatchedSessionId == null }
+        if (claim != null) cancelBeforeTransport()
+        return claim
+    }
 
     fun cancelBeforeTransport() {
         dispatchClaim = null
@@ -105,14 +127,14 @@ internal class ConversationDictationCompletionDispatchOwner(
         transport: Transport,
         callbacks: DispatchCallbacks,
     ) {
-        val claim = ConversationDictationDispatchClaim()
+        val claim = ConversationDictationDispatchClaim(context.admissionTarget)
         dispatchClaim = claim
         val guardedRequest = guardedRequest(context, callbacks.guards, callbacks.outcomes, claim)
         sendJob =
             scope.launch(start = CoroutineStart.LAZY) {
                 if (callbacks.guards.currentSessionId() != context.sessionId) return@launch
                 try {
-                    val send = prepareDispatch(transport, guardedRequest)
+                    val send = transport.prepareOrNull(guardedRequest)
                     // A handoff timeout stays null (unknown); only a prepare that admits nothing is a plain refusal.
                     val accepted =
                         if (send == null) {
@@ -143,67 +165,38 @@ internal class ConversationDictationCompletionDispatchOwner(
         sendJob?.start()
     }
 
-    /** Prepares the send through [transport]; null when preparation fails. */
-    private suspend fun prepareDispatch(
-        transport: Transport,
-        request: ConversationDictationSendRequest,
-    ): ConversationDictationSend? =
-        runCatchingCancellable {
-            transport.prepare(request)
-        }.getOrNull()
-
+    /** Binds [context]'s request to [claim], so a recalled or replaced Send can neither reserve nor hand over. */
     private fun guardedRequest(
         context: DispatchContext,
         guards: DispatchGuards,
         outcomes: DispatchOutcomes,
         claim: ConversationDictationDispatchClaim,
     ): ConversationDictationSendRequest {
-        val (sessionId, target, request) = context
-        val admissionTarget = context.admissionTarget
-        return request.copy(
+        val sessionId = context.sessionId
+        val claimIsCurrent = { dispatchClaim === claim && guards.currentSessionId() == sessionId }
+        val reserve = { claimIsCurrent() && dispatchedSessionId == null && reserveDraft(context, guards, claim) }
+        return context.request.copy(
             onTextSendSettled = { durablyAccepted ->
                 val outcome = if (durablyAccepted) "durably_accepted" else "terminal_failure"
                 // The next dictation may already be active when this transport finishes.
                 conversationDictationDiagnostic("event=send_outcome outcome=$outcome session=$sessionId")
             },
+            reserveDispatch = reserve,
             beginDispatch = {
-                if (dispatchClaim !== claim ||
-                    guards.currentSessionId() != sessionId ||
-                    dispatchedSessionId != null
-                ) {
-                    false
-                } else {
-                    dispatchedSessionId = sessionId
-                    claim.emptiedRevision = guards.emptyDraft(admissionTarget)
-                    if (claim.emptiedRevision == null) {
-                        dispatchedSessionId = null
-                        false
-                    } else {
-                        recovery().updateDispatch(sessionId, target, clearedRevision = claim.emptiedRevision)
-                        true
+                reserve().also { handedOver ->
+                    if (handedOver) {
+                        dispatchedSessionId = sessionId
+                        outcomes.onHandedOver()
                     }
                 }
             },
             onDispatchRejectedBeforeTransport = {
-                if (dispatchClaim === claim &&
-                    guards.currentSessionId() == sessionId &&
-                    dispatchedSessionId == sessionId
-                ) {
-                    conversationDictationDiagnostic("event=send_outcome outcome=rejected_before_transport")
-                    val emptied = claim.emptiedRevision
-                    dispatchedSessionId = null
-                    claim.restoredRevision = guards.restoreDraft(admissionTarget, emptied)
-                    // A temporarily unavailable host write still owes restoration of this exact clear.
-                    // Retained completion transfers the revision into the existing recovery owner.
-                    if (claim.restoredRevision != null) claim.emptiedRevision = null
-                    recovery().updateDispatch(sessionId, target, restoredRevision = claim.restoredRevision)
-                }
+                // After the handover MDK may already own the message, so the send can only end as unconfirmed.
+                val nothingSent = claimIsCurrent() && dispatchedSessionId == null
+                if (nothingSent && claim.emptiedRevision != null) rejectBeforeTransport(context, guards, claim)
             },
             onPendingShown = {
-                if (dispatchClaim === claim &&
-                    guards.currentSessionId() == sessionId &&
-                    dispatchedSessionId == sessionId
-                ) {
+                if (claimIsCurrent() && dispatchedSessionId == sessionId) {
                     // Pending transport outlives dictation teardown.
                     sendJob = null
                     outcomes.onPending(claim)
@@ -211,10 +204,47 @@ internal class ConversationDictationCompletionDispatchOwner(
             },
         )
     }
+
+    /** Empties the captured draft once for [claim]; a draft that changed first refuses the send. */
+    private fun reserveDraft(
+        context: DispatchContext,
+        guards: DispatchGuards,
+        claim: ConversationDictationDispatchClaim,
+    ): Boolean {
+        if (claim.emptiedRevision != null) return true
+        claim.emptiedRevision = guards.emptyDraft(context.admissionTarget)
+        claim.emptiedRevision?.let {
+            recovery().updateDispatch(context.sessionId, context.target, clearedRevision = it)
+        }
+        return claim.emptiedRevision != null
+    }
+
+    /** Gives the captured draft back because nothing reached the transport. */
+    private fun rejectBeforeTransport(
+        context: DispatchContext,
+        guards: DispatchGuards,
+        claim: ConversationDictationDispatchClaim,
+    ) {
+        conversationDictationDiagnostic("event=send_outcome outcome=rejected_before_transport")
+        claim.restoredRevision = guards.restoreDraft(context.admissionTarget, claim.emptiedRevision)
+        // A temporarily unavailable host write still owes restoration of this exact clear.
+        // Retained completion transfers the revision into the existing recovery owner.
+        if (claim.restoredRevision != null) claim.emptiedRevision = null
+        recovery().updateDispatch(context.sessionId, context.target, restoredRevision = claim.restoredRevision)
+    }
 }
 
-/** Conditional composer-empty write and its reversible pre-transport restoration. */
+/** Prepares the send for [request]; null when preparation fails. */
+private suspend fun ConversationDictationCompletionDispatchOwner.Transport.prepareOrNull(
+    request: ConversationDictationSendRequest,
+): ConversationDictationSend? =
+    runCatchingCancellable {
+        prepare(request)
+    }.getOrNull()
+
+/** Conditional empty write of [admissionTarget]'s draft and its reversible pre-transport restoration. */
 internal class ConversationDictationDispatchClaim(
+    val admissionTarget: ConversationDictationTarget,
     var emptiedRevision: Long? = null,
     var restoredRevision: Long? = null,
 ) {

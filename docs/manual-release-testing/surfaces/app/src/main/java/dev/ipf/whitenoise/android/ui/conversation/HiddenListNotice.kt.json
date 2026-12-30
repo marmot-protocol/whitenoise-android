@@ -1,0 +1,66 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "HiddenListNoticeHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+        "anchor": "fun HiddenListNoticeHost(",
+        "test_ids": [
+          "MSG-057"
+        ]
+      },
+      {
+        "surface": "HiddenListNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+        "anchor": "fun HiddenListNotice(",
+        "test_ids": [
+          "MSG-057"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Unreadable Delete for me list line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+        "anchor": "R.string.hidden_list_unreadable",
+        "test_ids": [
+          "MSG-057"
+        ]
+      },
+      {
+        "surface": "Clear the unreadable Delete for me list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+        "anchor": "R.string.hidden_list_clear",
+        "test_ids": [
+          "MSG-057"
+        ]
+      },
+      {
+        "surface": "Clear list confirmation title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+        "anchor": "R.string.hidden_list_clear_title",
+        "test_ids": [
+          "MSG-057"
+        ]
+      },
+      {
+        "surface": "Clear list confirmation consequence",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+        "anchor": "R.string.hidden_list_clear_body",
+        "test_ids": [
+          "MSG-057"
+        ]
+      },
+      {
+        "surface": "Failed Delete for me list clear",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+        "anchor": "R.string.hidden_list_clear_failed",
+        "test_ids": [
+          "MSG-057"
+        ]
+      }
+    ]
+  }
+}

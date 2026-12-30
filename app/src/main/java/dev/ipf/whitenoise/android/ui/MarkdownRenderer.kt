@@ -158,6 +158,7 @@ internal fun MarkdownMessageBody(
             onWebLinkActivated = onWebLinkActivated,
             inAppLinks = inAppLinks,
             onConfirmLink = { pendingLink = it },
+            onCopyLink = onCopyLink,
         )
     val bodyContext =
         rememberMarkdownBodyContext(
@@ -449,20 +450,6 @@ internal fun markdownCopyLinkLabels(
         label
     }
 }
-
-internal fun markdownLinkDestination(annotation: LinkAnnotation): String? =
-    when (annotation) {
-        is LinkAnnotation.Url -> parsedOpenableMarkdownLink(annotation.url)?.destination
-        is LinkAnnotation.Clickable ->
-            when {
-                annotation.tag.startsWith(CONFIRM_LINK_TAG_PREFIX) ->
-                    parsedOpenableMarkdownLink(annotation.tag.removePrefix(CONFIRM_LINK_TAG_PREFIX))?.destination
-                annotation.tag.startsWith(APP_LINK_TAG_PREFIX) ->
-                    inAppMarkdownLink(annotation.tag.removePrefix(APP_LINK_TAG_PREFIX))
-                else -> null
-            }
-        else -> null
-    }
 
 /**
  * Lays out sibling [blocks] with paragraph spacing and authored blank lines, eliding past the sibling cap and
@@ -1287,8 +1274,8 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                         markdownAutolinkAnnotation(parsedLink, inline.url, verdict, ctx.linkStyle, ctx.linkListener)
                     withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
-                    // Non-allowlisted or misclassified URIs stay visible but inert.
-                    append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
+                    // Other URIs stay visible but never open; a relay address copies when tapped.
+                    appendRelayAutolinkOrText(inline, ctx.linkStyle, ctx.linkListener)
                 }
             }
             is MarkdownInlineFfi.Timestamp -> appendMarkdownTimestamp(inline)
@@ -1458,11 +1445,15 @@ private fun AnnotatedString.Builder.appendMarkdownLink(
     // A web link labelled with a carded reference keeps its label, or it would vanish from the prose (#3317).
     val ctx = linkCtx.withoutHiding()
     // Images have no verdict. A Link, including one with a blocked destination, always has one.
-    val visible = children.ifEmpty { listOf(MarkdownInlineFfi.Text(dest.trim())) }
-    if (verdict == MarkdownLinkVerdictFfi.Inert) {
-        append(markdownSafeDisplayText(markdownInlinePlainText(visible), Int.MAX_VALUE))
+    val labelled = children.ifEmpty { listOf(MarkdownInlineFfi.Text(dest.trim())) }
+    val inert = verdict == MarkdownLinkVerdictFfi.Inert
+    val relay = inert && markdownRelayAddress(dest, classification) != null
+    if (inert && !relay) {
+        append(markdownSafeDisplayText(markdownInlinePlainText(labelled), Int.MAX_VALUE))
         return
     }
+    // A relay label is plain text, so an image or link inside it adds no second copy or open target.
+    val visible = if (relay) listOf(MarkdownInlineFfi.Text(markdownInlinePlainText(labelled))) else labelled
     val annotation =
         markdownLabeledLinkAnnotation(dest, classification, verdict, visible, ctx.linkStyle, ctx.linkListener)
     if (annotation != null) {

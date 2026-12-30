@@ -91,6 +91,53 @@ class ChatPaneSplitTest {
         assertEquals(ChatPaneSplit(325, 326), split(975, *creases.toTypedArray(), direction = LayoutDirection.Rtl))
     }
 
+    /** The divider rests off screen at both ends and on the split between them (#6449). */
+    @Test fun theDividerHasThreeStops() {
+        val track = ChatPaneTrack(960, split(960, short = true))
+        assertEquals(960, track.listEnd(ChatPaneStop.ListOnly))
+        assertEquals(480, track.listEnd(ChatPaneStop.Both))
+        assertEquals(-1, track.listEnd(ChatPaneStop.ConversationOnly))
+        // The conversation then starts past the end, after the divider, and exactly at the start.
+        assertEquals(listOf(961, 481, 0), ChatPaneStop.entries.map { track.conversationStart(track.listEnd(it)) })
+    }
+
+    /** The middle stop is wherever the split is: beside a cutout, on a crease, and right to left. */
+    @Test fun theMiddleStopFollowsTheSplit() {
+        fun middle(split: ChatPaneSplit) = ChatPaneTrack(WIDTH, split).listEnd(ChatPaneStop.Both)
+        assertEquals(529, middle(split(WIDTH, short = true, listInset = 59)))
+        assertEquals(400, middle(split(WIDTH, fold(400, 400, separating = false))))
+        val rtl = split(WIDTH, fold(400, 400, separating = false), direction = LayoutDirection.Rtl)
+        // The crease leaves a 515dp list on the right, too wide for a flat fold, so the 45% share wins.
+        assertEquals(411, middle(rtl))
+        // A hinge with a gap keeps the gap between the panes at every stop.
+        val hinge = ChatPaneTrack(800, split(800, fold(390, 410, separating = true)))
+        assertEquals(-20, hinge.listEnd(ChatPaneStop.ConversationOnly))
+        assertEquals(0, hinge.conversationStart(-20))
+    }
+
+    /** Letting go settles on the nearest stop, and never on one that is not offered. */
+    @Test fun releaseSettlesOnTheNearestOfferedStop() {
+        val track = ChatPaneTrack(960, split(960, short = true))
+        val all = ChatPaneStop.entries
+        assertEquals(ChatPaneStop.ConversationOnly, track.nearest(200f, all))
+        assertEquals(ChatPaneStop.Both, track.nearest(300f, all))
+        assertEquals(ChatPaneStop.Both, track.nearest(700f, all))
+        assertEquals(ChatPaneStop.ListOnly, track.nearest(740f, all))
+        assertEquals(ChatPaneStop.Both, track.nearest(0f, listOf(ChatPaneStop.ListOnly, ChatPaneStop.Both)))
+    }
+
+    /** The handle is centred on the divider, and whole inside the cutout and the navigation bar at both ends. */
+    @Test fun theHandleStaysInsideTheSafeWindow() {
+        val track = ChatPaneTrack(960, split(960, short = true))
+
+        fun start(stop: ChatPaneStop) = track.controlStart(track.listEnd(stop), 48, startInset = 59, endInset = 24)
+        assertEquals(59, start(ChatPaneStop.ConversationOnly))
+        assertEquals(457, start(ChatPaneStop.Both))
+        assertEquals(960 - 24 - 48, start(ChatPaneStop.ListOnly))
+        // The mark keeps a further margin from the edge.
+        assertEquals(960 - 24 - 8 - 4, track.controlStart(960, 4, startInset = 59, endInset = 24, margin = 8))
+    }
+
     private fun fold(
         start: Int,
         end: Int,
@@ -113,4 +160,9 @@ class ChatPaneSplitTest {
             folds = folds.toList(),
             layoutDirection = direction,
         )
+
+    private companion object {
+        /** A phone held horizontally, in dp. */
+        const val WIDTH = 915
+    }
 }

@@ -11,23 +11,24 @@ object LocalNotificationPolicy {
     /**
      * Applies local conversation and sender policy to one MDK-classified update.
      *
-     * A durable whole-chat mute admits only a direct mention; app lock, active
-     * conversation, and member mute can still suppress it. Android permission
-     * and channel eligibility remain the notification presenter's decision.
+     * A durable whole-chat mute admits only a direct mention; an active
+     * conversation and member mute can still suppress it. App Lock never drops
+     * an update: while it covers the app, the open conversation is not being
+     * viewed, and the caller posts the card without its content (#6351). Android
+     * permission and channel eligibility remain the notification presenter's decision.
      */
     fun shouldPost(
         update: NotificationUpdateFfi,
         appInForeground: Boolean,
         activeConversationGroupIdHex: String?,
         activeConversationAccountRef: String?,
-        appLockScreenVisible: Boolean,
+        appLockCoversApp: Boolean,
         conversationNotifyMode: (accountRef: String, groupIdHex: String) -> ChatNotifyMode = { _, _ -> ChatNotifyMode.ALL },
         engineMuted: Boolean = false,
         senderMutedInGroup: GroupSenderMutePredicate = { _, _, _ -> false },
         categoryEnabled: (String, String, NotificationChannelSpec) -> Boolean? = { _, _, _ -> null },
         profileMuted: (accountRef: String, author: String) -> Boolean = { _, _ -> false },
     ): Boolean {
-        if (appLockScreenVisible) return false
         if (
             update.isDm &&
             (
@@ -56,6 +57,7 @@ object LocalNotificationPolicy {
         // open. Both the account and the group must match to suppress.
         return !(
             appInForeground &&
+                !appLockCoversApp &&
                 activeConversationAccountRef == update.accountRef &&
                 activeConversationGroupIdHex == update.groupIdHex
         )

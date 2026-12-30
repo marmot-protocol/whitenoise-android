@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.reconcilePendingAcceptedReplyCleanups
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendOwnedDraftIds
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
@@ -33,6 +34,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+
+/** Reopens the persisted shelf when resuming an operation that still belongs to the composer. */
+internal fun WhiteNoiseAppState.discardReconciledComposerCollection(paused: AttachmentCollectionOperation) {
+    if (!attachmentCollections.discard(paused.id)) {
+        retainedConversationStates.recordNativeComposerCleanup(paused.accountRef, paused.groupIdHex)
+    }
+}
 
 /**
  * Records accepted ownership before removing stored originals and the accepted caption. A failed draft read or write
@@ -86,7 +94,8 @@ internal enum class CollectionAdmissionResult {
 /**
  * Journals [operation] on IO while keeping Main-confined [canQueue] rechecks on the caller's thread.
  * If the route or caption changed during the IO handoff, the unstarted operation is discarded before
- * settlement so no stale-route send begins and no Compose state is read off-Main.
+ * settlement so no stale-route send begins and no Compose state is read off-Main. [claimHandover] is asked last,
+ * so a send taken back during the journal write is discarded the same way.
  */
 @Suppress("LongParameterList") // Account, upload epoch, operation, admission fence, and Main route guard.
 internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
@@ -95,6 +104,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     operation: AttachmentCollectionOperation,
     admission: CollectionAdmission,
     canQueue: () -> Boolean,
+    claimHandover: () -> Boolean = { true },
 ): CollectionAdmissionResult {
     if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
     val canStart = {
@@ -104,7 +114,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     val started = withContext(Dispatchers.IO) { attachmentCollections.start(operation, admission, canStart) }
     return when {
         !started -> CollectionAdmissionResult.STORAGE_FAILED
-        canQueue() -> CollectionAdmissionResult.ADMITTED
+        canQueue() && claimHandover() -> CollectionAdmissionResult.ADMITTED
         else -> {
             attachmentCollections.discard(operation.id)
             CollectionAdmissionResult.ROUTE_CHANGED
@@ -116,18 +126,24 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
 internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
     account: String,
     controller: ConversationController,
+    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
 ) {
     val group = controller.group
     if (!group.isRetired && !group.unrecoverable) {
         reconcilePendingAcceptedReplyCleanups(account, group.groupIdHex)
-        restoreCollectionOperations(account, group.groupIdHex, readable = { canReadCollectionUri(appContext, it) })
+        restoreCollectionOperations(
+            account,
+            group.groupIdHex,
+            readable = { canReadCollectionUri(appContext, it) },
+            providerReadTimeoutMs = providerReadTimeoutMs,
+        )
         dropEarlySendRows(account, group.groupIdHex)
     }
 }
 
 /**
- * Original draft IDs the composer shelf must not offer: those covered by a collection or awaiting a single-send
- * acceptance lookup, and those a send of this chat still owns in this process. A reply keeps its picks on the shelf
+ * Original draft IDs the composer shelf must not offer: those covered by a collection, held until a journal release
+ * succeeds, or still owned by a send of this chat. A reply keeps its picks on the shelf
  * until acceptance, so its cleanup record hides only originals MDK accepted and Android has not yet removed. A send
  * that took photos early may have no draft row for one, so it hides that photo's pick by the pick's own id.
  */
@@ -148,24 +164,7 @@ internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
                     }
                 }
             }
-        } + sendOwnedDraftIds(account, group)
-
-/**
- * Lets the composer read its native draft again once [operation] stops hiding originals from the shelf: a discarded or
- * cancelled collection keeps its unsent originals in the draft, and nothing else tells a mounted shelf to show them.
- */
-internal fun WhiteNoiseAppState.showReleasedCollectionOriginals(operation: AttachmentCollectionOperation) {
-    if (operation.items.any { it.storedDraft?.consumed == false }) {
-        retainedConversationStates.recordNativeComposerCleanup(operation.accountRef, operation.groupIdHex)
-    }
-}
-
-/** Discards [operationId] at the user's request and returns the originals it was hiding to the shelf. */
-internal fun WhiteNoiseAppState.discardCollection(operationId: String) {
-    val operation = attachmentCollections.operations.value[operationId] ?: return
-    attachmentCollections.discard(operationId)
-    showReleasedCollectionOriginals(operation)
-}
+        } + attachmentCollections.draftReleaseJournal.ownedOriginals(account, group) + sendOwnedDraftIds(account, group)
 
 /** Copies stored bodies from their selected native revision before the collection accepts the composer shelf. */
 internal suspend fun WhiteNoiseAppState.copyStoredCollectionSources(
@@ -239,3 +238,19 @@ private suspend fun copyStoredCollectionItem(
     }
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target, name).toString()
 }
+
+/** Journals [operation] for [request], whose owner can take the send back until this admission succeeds. */
+internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
+    request: CollectionSendRequest,
+    operation: AttachmentCollectionOperation,
+    sessionEpoch: Long,
+    admission: CollectionAdmission,
+): CollectionAdmissionResult =
+    admitCollectionOperation(
+        operation.accountRef,
+        sessionEpoch,
+        operation,
+        admission,
+        request.sendAdmission.canQueue,
+        request.sendAdmission.handover::claim,
+    )

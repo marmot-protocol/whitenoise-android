@@ -412,7 +412,10 @@ internal fun AgentActivitySheet(
     }
 }
 
-/** Opens at the latest loaded turn, with older retained events above it. */
+/**
+ * Opens at the latest loaded turn, with older retained events above it, and reveals the rows an Older page loads
+ * above the top row through [olderReveal].
+ */
 @Composable
 internal fun AgentActivityList(
     rows: List<TimelineMessage>,
@@ -420,18 +423,20 @@ internal fun AgentActivityList(
     controller: ConversationController,
     readOnly: Boolean,
     activeSessions: Map<String, String> = emptyMap(),
+    olderReveal: OlderPageReveal? = null,
 ) {
     val account = controller.conversationAccountRef
     val latestTurn = rows.indexOfLast { it.projected?.agentItem?.itemType == "turn" }
     val answeredBy = rememberAgentAnswerAttribution(controller, rows)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = latestTurn.coerceAtLeast(0))
+    olderReveal?.let { RevealOlderRows(state, it) }
     WhiteNoiseLazyColumn(
         state = state,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = LocalWindowInfo.current.containerDpSize.height * SHEET_LIST_HEIGHT_SHARE),
-        contentPadding = PaddingValues(horizontal = WhiteNoiseSpacing.Section, vertical = WhiteNoiseSpacing.Related),
+        contentPadding = agentActivityListPadding,
     ) {
         itemsIndexed(rows, key = { _, row -> row.presentationId }) { index, row ->
             val input = AgentItemReader.input(row.record, row.projected)
@@ -462,6 +467,10 @@ internal fun AgentActivityList(
 }
 
 internal const val SHEET_LIST_HEIGHT_SHARE = 0.7f
+
+/** The activity list's content padding. Its top padding can hold part of the row above the first visible one. */
+internal val agentActivityListPadding =
+    PaddingValues(horizontal = WhiteNoiseSpacing.Section, vertical = WhiteNoiseSpacing.Related)
 
 internal const val AGENT_ACTIVITY_DETAILS_ROW_TAG = "chat_info.agent_activity"
 

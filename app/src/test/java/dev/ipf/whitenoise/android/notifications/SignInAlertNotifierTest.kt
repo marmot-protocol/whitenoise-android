@@ -126,18 +126,25 @@ class SignInAlertNotifierTest {
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
-    /** A tap names its account; any other intent is not a sign-in tap. */
+    /** A tap names its account and notification kind; any other intent is not a sign-in tap. */
     @Test
     fun aTapNamesItsAccount() {
         val tokens = NotificationTapTokens.create(context)
         val id = SignInAlertNotifier.REVIEW_ID
         val intent = SignInAlertNavigation.intent(context, ACCOUNT, id)
         assertEquals(ACCOUNT, SignInAlertNavigation.accountRef(intent, tokens))
+        assertEquals(SignInAlertNavigation.Tap(ACCOUNT, openReview = true), SignInAlertNavigation.tap(intent, tokens))
+        val compromise = SignInAlertNavigation.intent(context, ACCOUNT, SignInAlertNotifier.COMPROMISE_ID)
+        assertEquals(
+            SignInAlertNavigation.Tap(ACCOUNT, openReview = false),
+            SignInAlertNavigation.tap(compromise, tokens),
+        )
         assertNull(SignInAlertNavigation.accountRef(Intent(SignInAlertNavigation.ACTION_OPEN), tokens))
         assertNull(SignInAlertNavigation.accountRef(Intent(Intent.ACTION_VIEW), tokens))
         assertNull(SignInAlertNavigation.accountRef(null, tokens))
         tokens.remove(SignInAlertNavigation.tapKey(ACCOUNT, id))
         assertNull(SignInAlertNavigation.accountRef(intent, tokens))
+        assertNull(SignInAlertNavigation.tap(intent, tokens))
     }
 
     /** Neither the account nor any sign-in's app name appears anywhere in [notification]'s text. */

@@ -3,10 +3,8 @@ package dev.ipf.whitenoise.android.ui.group
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.marmotkit.AppGroupRecordFfi
@@ -55,6 +51,7 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.ScopedGroupImageMutation
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.openGroupEdit
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.saveGroupEdit
@@ -67,11 +64,14 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
 import dev.ipf.whitenoise.android.ui.common.insertTextEntryEmoji
+import dev.ipf.whitenoise.android.ui.common.openDocumentOrNotify
+import dev.ipf.whitenoise.android.ui.common.pickImageOrNotify
 import dev.ipf.whitenoise.android.ui.common.rememberAvatarPreparationRecovery
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberEmojiSheetFieldAnchor
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
+import dev.ipf.whitenoise.android.ui.common.viewPictureButton
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.composer.insertEmojiAtSelection
@@ -92,12 +92,6 @@ import kotlinx.coroutines.launch
 internal fun safeAvatarUploadUrl(url: String): String =
     ProfileSanitizer.androidOwnedHttpsImageUrl(url)
         ?: error("unsafe upload URL")
-
-/** The name field accepts emoji only for an admin while no group change runs. */
-internal fun groupNameEmojiEditable(
-    canEdit: Boolean,
-    mutationInFlight: Boolean,
-): Boolean = canEdit && !mutationInFlight
 
 /** Edit Group: photo with its sources, name and description, Save in the bottom bar. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -533,15 +527,11 @@ internal fun GroupEditScreen(
                             modifier =
                                 Modifier
                                     .clip(CircleShape)
-                                    .clickable(
-                                        enabled = groupAvatarImageAvailable,
-                                        onClickLabel = stringResource(R.string.profile_view_picture),
-                                        role = Role.Button,
-                                    ) { avatarViewerOpen = true },
+                                    .viewPictureButton(groupAvatarImageAvailable) { avatarViewerOpen = true },
                         ) {
                             Avatar(
                                 title = controller.title(groupTitleCopy),
-                                seed = controller.group.groupIdHex,
+                                seed = controller.avatarColorSeed,
                                 size = avatarSize,
                                 pictureUrl = groupAvatarUrl.takeIf { encryptedGroupAvatar == null },
                                 picture = encryptedGroupAvatar,
@@ -574,13 +564,11 @@ internal fun GroupEditScreen(
                             },
                             onChoosePhoto = {
                                 imageFailureScope.clear()
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
+                                photoPicker.pickImageOrNotify(appState)
                             },
                             onChooseFile = {
                                 imageFailureScope.clear()
-                                filePicker.launch(IMAGE_DOCUMENT_MIME_TYPES)
+                                filePicker.openDocumentOrNotify(IMAGE_DOCUMENT_MIME_TYPES, appState)
                             },
                             onFindWebImage = {
                                 imageFailureScope.clear()
@@ -608,7 +596,7 @@ internal fun GroupEditScreen(
         if (avatarViewerOpen && groupAvatarImageAvailable) {
             AvatarFullScreenViewer(
                 title = controller.title(groupTitleCopy),
-                seed = controller.group.groupIdHex,
+                seed = controller.avatarColorSeed,
                 pictureUrl = groupAvatarUrl,
                 picture = encryptedGroupAvatar,
                 onDismiss = { avatarViewerOpen = false },
@@ -616,17 +604,14 @@ internal fun GroupEditScreen(
                 publicUrl = groupAvatar.legacyPublicUrl,
                 profileOwner = groupAvatar.profileOwner,
                 domain = groupAvatar.pictureDomain,
+                appState = appState,
                 editActionLabel = if (canEdit) stringResource(R.string.group_image_search_edit) else null,
                 onEditPicture =
-                    if (canEdit) {
-                        {
-                            avatarViewerOpen = false
-                            imageFailureScope.clear()
-                            showImageSearch = true
-                        }
-                    } else {
-                        null
-                    },
+                    {
+                        avatarViewerOpen = false
+                        imageFailureScope.clear()
+                        showImageSearch = true
+                    }.takeIf { canEdit },
             )
         }
 
@@ -638,7 +623,7 @@ internal fun GroupEditScreen(
                 hasCurrentImage = hasGroupImage,
                 header = stringResource(R.string.group_image_search_title),
                 title = controller.title(groupTitleCopy),
-                seed = controller.group.groupIdHex,
+                seed = controller.avatarColorSeed,
                 urlLabel = stringResource(R.string.group_avatar_url),
                 applyInFlight = imageSaving || controller.mutationInFlight,
                 onApply = { picked ->

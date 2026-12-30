@@ -31,7 +31,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
@@ -111,7 +111,7 @@ internal fun AgentOverviews(
     AgentOverviewLayout(onOpenActivity) {
         val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
         val pictureOf: (String) -> String? = { conversationSenderAvatarUrl(it, controller, appState) }
-        val allowFetchOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }
+        val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }
         val storedPictures =
             rememberAgentAvatarPictures(overviews, unavailableHex, controller, appState, AgentOverviewAvatarSize)
         if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
@@ -135,7 +135,9 @@ internal fun AgentOverviews(
                     val actions =
                         AgentItemActions(
                             agentName = agentName,
-                            enabled = !readOnly && overview.sessionCanSend,
+                            enabled =
+                                !readOnly &&
+                                    !controller.agentTimeline.sessionReads.mayHideRunningSession(overview.session),
                             status = requests.status,
                             onSend = requests::send,
                             noResponse = requests.noResponse,
@@ -229,7 +231,9 @@ internal const val AGENT_OVERVIEW_RETRY_TAG = "agent.overview.retry"
 
 /**
  * One agent: who it is, what it runs, what it is doing and who may act; then its settings, its actions and its
- * commands. Each setting and action is read-only when the agent does not list the viewer for the right it needs.
+ * commands. Each setting and action is read-only when the agent does not list the viewer for the right it needs; own
+ * actions also need an open named session, while settings and New session act on the current session item whatever its
+ * state (D-175, D-190).
  */
 @Composable
 internal fun AgentOverviewSection(
@@ -250,8 +254,15 @@ internal fun AgentOverviewSection(
             AgentRequestStatusLabel(actions)
             overview.refusal?.let { AgentActivityLine(it) }
         }
+        val sessionActions = actions.copy(enabled = actions.enabled && overview.sessionCanSend)
         AgentSettingsGroup(body.settings, rights, viewer, actions)
-        AgentActionsGroup(body.actions, rights.allowsPrompt(viewer) && actions.canSend, actions, rename)
+        AgentActionsGroup(
+            ownActions = body.actions,
+            canStartSession = rights.allowsPrompt(viewer) && actions.canSend,
+            canRunOwnActions = rights.allowsPrompt(viewer) && sessionActions.canSend,
+            actions = actions,
+            rename = rename,
+        )
         if (body.commands.isNotEmpty()) {
             SettingsSection(stringResource(R.string.agent_overview_commands))
             SettingsGroup {
@@ -288,13 +299,14 @@ private fun AgentSettingsGroup(
 }
 
 /**
- * The New session action and the agent's own actions, enabled only when the viewer may prompt, then naming the group
- * after the session's title when [rename] offers it.
+ * The New session action, enabled with [canStartSession], and the agent's own actions, enabled with
+ * [canRunOwnActions], then naming the group after the session's title when [rename] offers it.
  */
 @Composable
 private fun AgentActionsGroup(
     ownActions: List<AgentSessionAction>,
-    canPrompt: Boolean,
+    canStartSession: Boolean,
+    canRunOwnActions: Boolean,
     actions: AgentItemActions,
     rename: AgentGroupRename?,
 ) {
@@ -305,7 +317,7 @@ private fun AgentActionsGroup(
             SettingsAction(
                 context = context,
                 title = newSession,
-                enabled = canPrompt,
+                enabled = canStartSession,
                 onClick = { actions.onSend(AgentRequest.NewSession(newSession)) },
                 leading = null,
             )
@@ -316,7 +328,7 @@ private fun AgentActionsGroup(
                     context = context,
                     title = action.label,
                     subtitle = action.description,
-                    enabled = canPrompt,
+                    enabled = canRunOwnActions,
                     onClick = { actions.onSend(AgentRequest.Own(action.id, action.label)) },
                     leading = null,
                 )

@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityName
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.viewPictureButton
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
 import dev.ipf.whitenoise.android.ui.profile.rememberAvatarImageAvailable
 import dev.ipf.whitenoise.android.ui.settings.CopyablePublicKey
@@ -78,6 +79,8 @@ internal fun GroupDetailsHeader(
     legacyPublicUrl: Boolean = false,
     profileOwner: String? = followedAccount,
     accountDevicesActivation: AccountDevicesActivationFfi? = null,
+    // Owns a Save from the full picture viewer; see AvatarFullScreenViewer.
+    appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState? = null,
 ) {
     val (editOrigin, editClick) =
         dev.ipf.whitenoise.android.ui.settings
@@ -105,11 +108,7 @@ internal fun GroupDetailsHeader(
                         Modifier
                             .testTag("chat_info.avatar")
                             .clip(CircleShape)
-                            .clickable(
-                                enabled = avatarImageAvailable,
-                                onClickLabel = stringResource(R.string.profile_view_picture),
-                                role = Role.Button,
-                            ) { viewerOpen = true },
+                            .viewPictureButton(avatarImageAvailable) { viewerOpen = true },
                 ) {
                     Avatar(
                         title = title,
@@ -152,12 +151,7 @@ internal fun GroupDetailsHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IdentityName(title, Modifier.weight(1f, fill = false))
-                Icon(
-                    painterResource(R.drawable.ic_edit),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+                GroupHeaderEditIcon()
             }
         }
         if (accountDevicesActivation == AccountDevicesActivationFfi.ALREADY_ENABLED) {
@@ -182,8 +176,21 @@ internal fun GroupDetailsHeader(
             publicUrl = legacyPublicUrl,
             profileOwner = profileOwner,
             domain = pictureDomain,
+            appState = appState,
         )
     }
+}
+
+/** The pencil beside an editable group name; the row around it carries the action's label. */
+@Composable
+@Suppress("FunctionNaming")
+private fun GroupHeaderEditIcon() {
+    Icon(
+        painterResource(R.drawable.ic_edit),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(18.dp),
+    )
 }
 
 /** Shows the group description, its edit affordance, or the copyable peer key for a direct chat. */

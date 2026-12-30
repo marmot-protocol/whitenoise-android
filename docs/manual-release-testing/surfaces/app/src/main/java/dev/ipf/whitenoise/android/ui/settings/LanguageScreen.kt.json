@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-008"
         ]
+      },
+      {
+        "surface": "Language choice also applies to notifications",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LanguageScreen.kt",
+        "anchor": "fun LanguageScreen(",
+        "test_ids": [
+          "SET-129"
+        ]
       }
     ],
     "settings_controls": [

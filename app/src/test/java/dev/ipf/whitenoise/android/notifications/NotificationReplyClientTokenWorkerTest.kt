@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.NotificationReplyHandoffTiming
 import dev.ipf.whitenoise.android.state.handoffDraftRepository
 import dev.ipf.whitenoise.android.state.sendNotificationReply
 import dev.ipf.whitenoise.android.state.stateBTimelineRecord
+import dev.ipf.whitenoise.android.state.wholeHistory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -333,22 +334,20 @@ class NotificationReplyClientTokenWorkerTest {
             checkNotNull(store.markStarted(completionKey, "legacy-scope", boundary))
             val newerToken = notificationReplyClientToken("newer-attempt-key")
             onTimelineMessagesOverride = { _, group ->
-                TimelinePageFfi(
-                    messages =
-                        listOf(
-                            stateBTimelineRecord().copy(
-                                messageIdHex = "cd".repeat(32),
-                                sourceMessageIdHex = "cd".repeat(32),
-                                direction = "sent",
-                                groupIdHex = group,
-                                plaintext = "hello",
-                                timelineAt = 11uL,
-                                receivedAt = 11uL,
-                                clientToken = newerToken,
-                            ),
-                        ),
-                    hasMoreBefore = false,
-                    hasMoreAfter = false,
+                // Recovery pages from the message replied to, so the stored history must still have it.
+                val replied = stateBTimelineRecord().copy(messageIdHex = boundary.messageIdHex, groupIdHex = group)
+                wholeHistory(
+                    replied.copy(timelineAt = boundary.timelineAt),
+                    stateBTimelineRecord().copy(
+                        messageIdHex = "cd".repeat(32),
+                        sourceMessageIdHex = "cd".repeat(32),
+                        direction = "sent",
+                        groupIdHex = group,
+                        plaintext = "hello",
+                        timelineAt = 11uL,
+                        receivedAt = 11uL,
+                        clientToken = newerToken,
+                    ),
                 )
             }
 

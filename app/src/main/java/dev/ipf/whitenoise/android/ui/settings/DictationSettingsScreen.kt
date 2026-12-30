@@ -13,10 +13,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
@@ -63,26 +65,22 @@ internal fun DictationSettingsScreen(
     var providerSheetOpen by remember { mutableStateOf(false) }
     var settingsFailed by remember { mutableStateOf(false) }
     var osttOpenFailed by remember { mutableStateOf(false) }
-    var osttInstalled by remember { mutableStateOf(true) }
-    var verifiedOfflineProvider by remember { mutableStateOf<Boolean?>(null) }
-    var providerResolved by remember { mutableStateOf(false) }
+    val speechApps = remember { DictationSpeechAppStatus() }
 
     observeLifecycleEvent(Lifecycle.Event.ON_RESUME, skipInitialReplay = true) { refreshToken++ }
     LaunchedEffect(appState, context, refreshToken, preferences.providerSelection, isOfflineSpeechToTextInstalled) {
-        providerResolved = false
-        val (installed, offlineProvider) =
-            loadDictationScreenStatus(context, appState, isOfflineSpeechToTextInstalled, resolveOfflineProvider)
-        osttInstalled = installed
-        verifiedOfflineProvider = offlineProvider
-        providerResolved = true
+        speechApps.refresh(
+            isOsttInstalled = { isOfflineSpeechToTextInstalled(context) },
+            resolveOfflineProvider = { resolveOfflineProvider(context, appState) },
+        )
     }
 
     SettingsScaffold(title = stringResource(R.string.dictation_settings_title), onBack = onBack) {
         SettingsList {
             item(key = "search.DictationSettings.1") {
-                DictationProviderExplainer(providerResolved, verifiedOfflineProvider)
+                DictationProviderExplainer(speechApps.providerResolved, speechApps.verifiedOfflineProvider)
             }
-            if (!osttInstalled) {
+            if (!speechApps.osttInstalled) {
                 item(key = "search.DictationSettings.2") {
                     SettingsGroup(modifier = Modifier.testTag("dictation.ostt_recommendation.group")) {
                         actionRow(
@@ -238,20 +236,25 @@ internal fun DictationSettingsScreen(
     }
 }
 
-/** Shows provider-specific privacy copy only after the effective provider is known. */
+/**
+ * Shows provider-specific privacy copy only after the effective provider is known. Until then the last known copy
+ * takes up its space, unseen and unannounced, so the rows below keep their place.
+ */
 @Composable
 private fun DictationProviderExplainer(
     providerResolved: Boolean,
     verifiedOfflineProvider: Boolean?,
 ) {
-    if (!providerResolved) return
     val message =
         if (verifiedOfflineProvider == true) {
             R.string.dictation_settings_explainer_offline
         } else {
             R.string.dictation_settings_explainer
         }
-    SettingsExplainer(stringResource(message))
+    SettingsExplainer(
+        text = stringResource(message),
+        modifier = if (providerResolved) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+    )
 }
 
 /** "Finish manually", or the silence threshold in whole seconds. */
@@ -284,21 +287,36 @@ private fun openVoiceInputSettings(context: Context): Boolean =
         .recoverCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
         .isSuccess
 
-/** Resolves OSTT package verification off-main concurrently with dictation provider resolution. */
-private suspend fun loadDictationScreenStatus(
-    context: Context,
-    appState: WhiteNoiseAppState,
-    isOfflineSpeechToTextInstalled: (Context) -> Boolean,
-    resolveOfflineProvider: suspend (Context, WhiteNoiseAppState) -> Boolean?,
-): Pair<Boolean, Boolean?> =
-    coroutineScope {
-        val installed =
-            async(Dispatchers.IO) {
-                runCatchingCancellable { isOfflineSpeechToTextInstalled(context) }.getOrDefault(true)
-            }
-        val provider = async { runCatchingCancellable { resolveOfflineProvider(context, appState) }.getOrNull() }
-        installed.await() to provider.await()
+/** The last finished checks of this device's speech apps. They hold no account data; read and written on Main. */
+private var lastOsttInstalled = true
+private var lastVerifiedOfflineProvider: Boolean? = null
+
+/** What the page knows about this device's speech apps, starting from what the last visit found. */
+private class DictationSpeechAppStatus {
+    var osttInstalled by mutableStateOf(lastOsttInstalled)
+        private set
+    var verifiedOfflineProvider by mutableStateOf(lastVerifiedOfflineProvider)
+        private set
+
+    /** Whether [verifiedOfflineProvider] was checked for this visit rather than carried over from the last one. */
+    var providerResolved by mutableStateOf(false)
+        private set
+
+    /** Runs both checks at once and publishes the quick package check without waiting for provider discovery. */
+    suspend fun refresh(
+        isOsttInstalled: () -> Boolean,
+        resolveOfflineProvider: suspend () -> Boolean?,
+    ) = coroutineScope {
+        providerResolved = false
+        val provider = async { runCatchingCancellable { resolveOfflineProvider() }.getOrNull() }
+        osttInstalled =
+            withContext(Dispatchers.IO) { runCatchingCancellable { isOsttInstalled() }.getOrDefault(true) }
+        lastOsttInstalled = osttInstalled
+        verifiedOfflineProvider = provider.await()
+        lastVerifiedOfflineProvider = verifiedOfflineProvider
+        providerResolved = true
     }
+}
 
 /** Package visibility is declared in the manifest so this is deterministic on Android 11+. */
 internal fun offlineSpeechToTextInstalled(ctx: Context): Boolean = ctx.packageManager.hasVerifiedOfflineSpeechProvider()

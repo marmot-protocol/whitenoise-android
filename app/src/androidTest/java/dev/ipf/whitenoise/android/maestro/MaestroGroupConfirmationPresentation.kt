@@ -23,6 +23,13 @@ import dev.ipf.whitenoise.android.ui.group.GroupDetailsConfirmationState
 import dev.ipf.whitenoise.android.ui.group.groupActionMemberHex
 import kotlinx.coroutines.CompletableDeferred
 
+private val confirmationGroup =
+    MemberReviewGroup(
+        "fixture-confirmation-group",
+        "Fixture confirmation group",
+        colorSeed = "fixture-confirmation-group",
+    )
+
 /** All production group-detail confirmation shapes; bounded callbacks never alter group membership. */
 @Composable
 @Suppress("FunctionNaming")
@@ -60,7 +67,7 @@ internal fun MaestroGroupConfirmationPresentation(fixture: MaestroPresentationFi
             identity = {
                 GroupMemberReviewPair(
                     appState = fixture.appState,
-                    group = MemberReviewGroup("fixture-confirmation-group", "Fixture confirmation group"),
+                    group = confirmationGroup,
                     member =
                         RecipientSearch.Candidate(
                             memberHex,

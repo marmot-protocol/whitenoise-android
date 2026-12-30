@@ -11,7 +11,7 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from scripts.dex_method_budget import (ART_PATHOLOGICAL_LIMIT, BudgetInputError, DexFile, load_config, main,
+from scripts.dex_method_budget import (ART_MAX_INSNS, ART_MAX_REGISTERS, BudgetInputError, DexFile, load_config, main,
                                        markdown_summary, original_identity, read_mapping, read_uleb128)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -217,9 +217,9 @@ def budget(kind, insns, registers):
 class DexParsingTest(unittest.TestCase):
     """The parser reads code_item sizes exactly and rejects malformed DEX bytes."""
 
-    def test_art_limit_is_a_quarter_of_uint16(self):
-        """ART skips compilation at UINT16_MAX / 4 = 16383 code units or registers."""
-        self.assertEqual(16383, ART_PATHOLOGICAL_LIMIT)
+    def test_art_limits_match_its_source(self):
+        """ART compiles up to 10,000 code units, and fewer than UINT16_MAX / 4 = 16383 registers."""
+        self.assertEqual((10000, 16382), (ART_MAX_INSNS, ART_MAX_REGISTERS))
 
     def test_uleb128_decodes_multibyte_values_and_rejects_overlong_or_truncated_input(self):
         """LEB128 values follow the DEX encoding and never read past five bytes or the buffer."""
@@ -337,7 +337,7 @@ class BudgetCommandTest(unittest.TestCase):
         self.assertEqual(['classes.dex'], [item['name'] for item in provenance['dex_files']])
         self.assertEqual([900, 300, 120], [row['insns_code_units'] for row in report['largest_by_insns']])
         self.assertEqual(100, report['largest_by_insns'][0]['insns_budget_headroom'])
-        self.assertEqual(16383 - 900, report['largest_by_insns'][0]['insns_art_headroom'])
+        self.assertEqual(10000 - 900, report['largest_by_insns'][0]['insns_art_headroom'])
         self.assertEqual([], report['violations'])
         self.assertIn('| 900 | 40 | `dev.example.ui.ContentKt.Screen', stdout)
 
@@ -417,13 +417,24 @@ class BudgetCommandTest(unittest.TestCase):
         """At ART's limit the only remedy is a split; below it, a reviewed budget change is possible."""
         fixture = DexFixture(self.root, variants={'productionZapstoreRelease': budget('shipping', 899, 100)})
         self.assertIn('Split the method or review a new budget', fixture.run()[2])
-        classes = [('La;', [('a', [], 'V', ART_PATHOLOGICAL_LIMIT, 1, False)])]
-        variants = {'devZapstoreBenchmarkRelease': budget('benchmark', ART_PATHOLOGICAL_LIMIT - 1, 100)}
+        classes = [('La;', [('a', [], 'V', ART_MAX_INSNS + 1, 1, False)])]
+        variants = {'devZapstoreBenchmarkRelease': budget('benchmark', ART_MAX_INSNS, 100)}
         fixture = DexFixture(self.root, classes=classes, marker=D8_MARKER, variants=variants)
         code, _stdout, stderr = fixture.run('devZapstoreBenchmarkRelease', with_mapping=False)
         self.assertEqual(1, code)
         self.assertIn('Split the method (docs/performance.md', stderr)
         self.assertNotIn('review a new budget', stderr)
+
+    def test_failure_text_needs_every_exceeded_size_to_be_raisable(self):
+        """Raising the registers budget does not help a method with too many code units for ART."""
+        variants = {'devZapstoreBenchmarkRelease': budget('benchmark', ART_MAX_INSNS, 100)}
+        for units, offered in ((ART_MAX_INSNS, True), (ART_MAX_INSNS + 1, False)):
+            with self.subTest(units=units):
+                classes = [('La;', [('a', [], 'V', units, 101, False)])]
+                fixture = DexFixture(self.root, classes=classes, marker=D8_MARKER, variants=variants)
+                code, _stdout, stderr = fixture.run('devZapstoreBenchmarkRelease', with_mapping=False)
+                self.assertEqual(1, code)
+                self.assertEqual(offered, 'review a new budget' in stderr)
 
     def test_variant_flag_is_checked_against_output_metadata(self):
         """AGP's output-metadata.json beside the APK must name the budgeted variant and list the APK."""
@@ -488,12 +499,13 @@ class BudgetCommandTest(unittest.TestCase):
         self.assertIn('min_api', stderr)
 
     def test_incomplete_or_unsafe_budget_configs_fail(self):
-        """Unknown variants, extra keys, budgets at ART's limit and unbound bases are rejected."""
+        """Unknown variants, extra keys, budgets over ART's limits and unbound bases are rejected."""
         fixture = DexFixture(self.root)
         self.assertEqual(2, fixture.run('stagingZapstoreRelease')[0])
         entries = [
             {**budget('shipping', 1000, 100), 'note': 'x'},
-            budget('shipping', ART_PATHOLOGICAL_LIMIT, 100),
+            budget('shipping', ART_MAX_INSNS + 1, 100),
+            budget('shipping', 1000, ART_MAX_REGISTERS + 1),
             budget('shipping', 1000, 0),
             budget('release', 1000, 100),
             {**budget('shipping', 1000, 100), 'basis': {**budget('shipping', 1, 1)['basis'], 'source_sha': 'HEAD'}},
@@ -538,7 +550,7 @@ class CommittedBudgetTest(unittest.TestCase):
         config = json.loads((REPO_ROOT / 'config/dex-method-budgets.json').read_text(encoding='utf-8'))
         shipping = {name for name, entry in config['variants'].items() if entry['kind'] == 'shipping'}
         self.assertEqual(shipping, {phase for phase in phases if phase.endswith('ZapstoreRelease')})
-        self.assertEqual(['tooling', 'baseline'], phases[:2])
+        self.assertEqual(['tooling', 'contracts', 'baseline'], phases[:3])
 
     def test_every_measured_variant_has_a_reviewed_budget_of_the_right_kind(self):
         """Workflow --variant arguments and config entries match, and kinds follow the build type."""
@@ -553,7 +565,10 @@ class CommittedBudgetTest(unittest.TestCase):
             entry = load_config(REPO_ROOT / 'config/dex-method-budgets.json', variant)
             expected = 'benchmark' if variant.endswith('BenchmarkRelease') else 'shipping'
             self.assertEqual(expected, entry['kind'], variant)
-            self.assertLess(entry['basis']['largest_insns_code_units'], entry['max_insns_code_units'], variant)
+            # The benchmark build is not minified and only warns, so its largest method may be over the limit.
+            if expected == 'shipping':
+                self.assertLessEqual(entry['basis']['largest_insns_code_units'], entry['max_insns_code_units'],
+                                     variant)
             self.assertLess(entry['basis']['largest_registers'], entry['max_registers'], variant)
 
 

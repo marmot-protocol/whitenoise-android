@@ -15,9 +15,20 @@ class AppForegroundOwnershipCoverageTest {
         assertTrue("registerActivityLifecycleCallbacks(foregroundActivities)" in application.functionBody("onCreate"))
         assertTrue("it is MainActivity || it is ConversationCameraActivity" in owner)
         assertTrue("state.setAppInForeground(" in owner)
+        assertTrue("VoicePlaybackController.appVisible.value = foreground" in owner)
         assertTrue("hostsConversation = { it is MainActivity }" in owner)
         assertTrue("initializedAppState()?.setConversationHostVisible(visible)" in owner)
         assertFalse("setAppInForeground(" in activity.functionBody("onStop"))
+    }
+
+    /** Without this call no screen class is prepared, and every other test of the preloader still passes. */
+    @Test
+    fun appVisibilityStartsAndStopsTheScreenClassPreloader() {
+        val application = source("WhiteNoiseApplication.kt")
+        val owner = application.propertyInitializerCall("foregroundActivities")
+        assertTrue("private val screenClassPreloader = screenClassPreloader(this)" in application)
+        val change = "screenClassPreloader.onForegroundChanged(foreground, activity.isChangingConfigurations)"
+        assertTrue(change in owner)
     }
 
     /** Main restores an edge lost before AppState exists and makes its lock decision before releasing FLAG_SECURE. */

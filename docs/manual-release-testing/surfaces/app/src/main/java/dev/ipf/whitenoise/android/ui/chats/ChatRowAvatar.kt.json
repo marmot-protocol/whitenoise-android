@@ -8,6 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowAvatar.kt",
         "anchor": "fun ChatRowAvatar(",
         "test_ids": [
+          "AXY-030",
           "CHL-006",
           "CHL-017",
           "PRO-012"
@@ -31,7 +32,9 @@
           "CHL-017",
           "FIND-021",
           "PRO-012",
-          "SEC-014"
+          "SEC-014",
+          "PRO-022",
+          "PRO-024"
         ]
       },
       {

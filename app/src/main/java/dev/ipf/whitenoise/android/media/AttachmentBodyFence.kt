@@ -60,6 +60,14 @@ internal object AttachmentBodyFence {
         account: String,
     ): Boolean = token != null && token.accountRef == account && isCurrent(token)
 
+    /** Orders loads and removals for [AttachmentRemovals]; a cleanup that is still running counts as later. */
+    fun removalPosition(account: String): Long {
+        val state = accounts.getOrPut(account) { Account(account) }
+        return synchronized(state.memoryLock) {
+            if (state.reconciling.get()) state.generation.get() - 1L else state.generation.get()
+        }
+    }
+
     /** Retires existing IO and memory producers atomically with respect to their final publication. */
     fun advance(account: String) {
         val state = accounts.getOrPut(account) { Account(account) }

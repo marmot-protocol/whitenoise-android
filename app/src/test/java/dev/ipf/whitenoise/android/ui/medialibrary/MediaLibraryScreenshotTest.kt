@@ -142,7 +142,7 @@ class MediaLibraryScreenshotTest : ShotsComposeTest() {
                             keyOf = { it.slotKey() },
                             messageIdOf = { it.messageIdHex },
                             onJumpToMessage = {},
-                        ) { androidx.compose.material3.Text("photo-1.png") }
+                        ) { _, _ -> androidx.compose.material3.Text("photo-1.png") }
                     }
                 }
             }

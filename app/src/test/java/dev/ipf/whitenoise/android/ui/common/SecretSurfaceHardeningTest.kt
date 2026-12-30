@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -39,13 +38,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.state.HistoryBackupsState
-import dev.ipf.whitenoise.android.state.RecoveryWordsSetup
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentQuestionCard
-import dev.ipf.whitenoise.android.ui.settings.HistoryBackupsActions
-import dev.ipf.whitenoise.android.ui.settings.RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS
-import dev.ipf.whitenoise.android.ui.settings.RecoveryWordsSetupContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,7 +55,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Verifies secret-surface protections: reference-counted autofill/accessibility hiding, activity-window obscured-touch
- * rejection, recovery-word auto-hide on stop and timeout, and secret-surface / release-log coverage invariants.
+ * rejection, and secret-surface / release-log coverage invariants.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -302,46 +296,6 @@ class SecretSurfaceHardeningTest {
         }
     }
 
-    /** Revealed recovery words hide automatically on Lifecycle.Event.ON_STOP and after the inactivity timeout. */
-    @Test
-    fun revealedRecoveryWordsAutoHideOnStopAndAfterInactivityTimeout() {
-        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
-        val setup =
-            RecoveryWordsSetup(
-                words = List(12) { index -> "secretword${index + 1}" },
-                confirmPositions = listOf(1, 2),
-                confirming = false,
-            )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                    RecoveryWordsSetupContent(
-                        setup = setup,
-                        state = HistoryBackupsState(),
-                        actions = HistoryBackupsActions(onRevealWords = { it() }),
-                    )
-                }
-            }
-        }
-
-        composeRule.onNodeWithText("secretword1").assertDoesNotExist()
-        composeRule.onNodeWithTag("history_backups.reveal_words").performClick()
-        composeRule.onNodeWithText("secretword1").assertIsDisplayed()
-
-        // Backgrounding immediately hides revealed recovery words.
-        composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_STOP) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("secretword1").assertDoesNotExist()
-
-        // Re-revealing hides automatically once the inactivity timeout elapses.
-        composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME) }
-        composeRule.onNodeWithTag("history_backups.reveal_words").performClick()
-        composeRule.onNodeWithText("secretword1").assertIsDisplayed()
-        composeRule.mainClock.advanceTimeBy(RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS + 100L)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("secretword1").assertDoesNotExist()
-    }
-
     /** Secret-bearing screens and dialogs keep window-secure, secret-surface, and input protections. */
     @Test
     fun secretSurfacesRetainRequiredHardeningProtections() {
@@ -359,9 +313,6 @@ class SecretSurfaceHardeningTest {
         val signInBody = appModuleSource(SIGN_IN).functionBody("SignInContent")
         assertTrue("SecureSecretSurface()" in signInBody)
         assertTrue("ProtectDialogInput" in signInBody)
-        val historyBackups = appModuleSource(HISTORY_BACKUPS)
-        assertTrue("ProtectDialogInput" in historyBackups.functionBody("HistoryBackupsScreen"))
-        assertTrue("ProtectDialogInput" in historyBackups.functionBody("HistoryBackupsContent"))
         assertTrue("SecureSecretSurface()" in appModuleSource(REMOTE_SIGNER).functionBody("RemoteSignerScreen"))
         assertTrue("SecureSecretSurface()" in appModuleSource(ADD_IDENTITY).functionBody("AddIdentitySheet"))
         val addContent = appModuleSource(ADD_ACCOUNT_CONTENT).functionBody("AddAccountSheetContent")
@@ -583,7 +534,6 @@ class SecretSurfaceHardeningTest {
         const val LINKED_DEVICES_ROUTE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt"
         const val ACCOUNT_KEYS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt"
         const val ACCOUNT_KEYS_DIALOGS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt"
-        const val HISTORY_BACKUPS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt"
         const val SIGN_IN = "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt"
         const val REMOTE_SIGNER =
             "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt"

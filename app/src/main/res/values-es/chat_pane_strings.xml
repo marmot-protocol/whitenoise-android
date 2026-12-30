@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pane_handle">Separador entre la lista de chats y el chat</string>
+    <string name="chat_pane_show_list">Mostrar solo la lista de chats</string>
+    <string name="chat_pane_show_both">Mostrar la lista de chats y el chat</string>
+    <string name="chat_pane_show_chat">Mostrar solo el chat</string>
+</resources>

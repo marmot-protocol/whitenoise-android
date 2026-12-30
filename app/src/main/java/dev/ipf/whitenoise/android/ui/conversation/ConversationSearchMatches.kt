@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
+import dev.ipf.whitenoise.android.core.LoadedBodySearch
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -16,6 +17,7 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchLookupResult
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.messageSearchConstraintsFor
 import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchLookup
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 
 /**
  * The in-chat search match set the toolbar counts and steps through: [matches] in timeline order, their [matchIds],
@@ -79,6 +81,7 @@ internal fun rememberConversationSearchMatches(
     // edges/size) so a kind-1009 edit — which changes the body returned by
     // `controller.displayedText(...)` without altering the rendered timeline's
     // first/last id or size — re-runs the derivation and keeps matches fresh.
+    val loadedBodies = remember(controller) { LoadedBodySearch() }
     val searchWindowMatches =
         remember(
             navigationState.searchQuery,
@@ -88,11 +91,13 @@ internal fun rememberConversationSearchMatches(
             controller.deletedMessageIds,
             renderedTimeline,
         ) {
-            if (!hasSearchRequest || !searchControls.includesConversation) {
-                emptyList()
-            } else {
-                loadedWindowSearchMatches(controller, renderedTimeline, navigationState.searchQuery, searchConstraints)
-            }
+            loadedWindowSearchMatches(
+                controller = controller,
+                renderedTimeline = renderedTimeline,
+                query = navigationState.searchQuery.takeIf { hasSearchRequest && searchControls.includesConversation },
+                searchConstraints = searchConstraints,
+                loadedBodies = loadedBodies,
+            )
         }
     return rememberEffectiveSearchMatches(
         navigationState = navigationState,
@@ -132,11 +137,15 @@ private fun rememberConversationHistoryScan(
             hiddenIds,
             hideListRecoveries,
         ) { Any() }
+    val typingPause = remember(controller) { SearchTypingPause(firstTextSettles = false) }
     return rememberGlobalSearchLookup(
         historySearchRequest,
         navigationState.searchOpen && hasSearchRequest,
         "CONVERSATION_FILTER_SEARCH",
-        debounceMillis = HISTORY_SEARCH_DEBOUNCE_MILLIS,
+        pauseMillis = {
+            val wait = typingPause.millisBefore(navigationState.searchQuery, HISTORY_SEARCH_LONGEST_PAUSE_MILLIS)
+            if (navigationState.searchQuery.isBlank()) HISTORY_SEARCH_LONGEST_PAUSE_MILLIS else wait
+        },
     ) {
         if (!searchControls.includesConversation) {
             emptyList()
@@ -147,35 +156,38 @@ private fun rememberConversationHistoryScan(
                 groupIdHex = controller.group.groupIdHex,
                 query = conversationSearchState.query,
                 constraints = searchConstraints,
+                typingPause = typingPause,
             )
         }
     }
 }
 
-/** Apply the same body, filename and content filters to the loaded rows, using their displayed edits. */
-private fun loadedWindowSearchMatches(
+/**
+ * Apply the same body, filename and content filters to the loaded rows, using their displayed edits. Nothing
+ * is searched without a [query]. [loadedBodies] keeps only rows that search can still find, so it drops the text of a
+ * deleted or expired message, and all text once the word is cleared, even while a filter still finds rows.
+ */
+internal fun loadedWindowSearchMatches(
     controller: ConversationController,
     renderedTimeline: List<TimelineMessage>,
-    query: String,
+    query: String?,
     searchConstraints: MessageSearchConstraints?,
-): List<ConversationSearchMatch> =
-    renderedTimeline.mapNotNull { item ->
-        val record = conversationSearchRecord(controller, item, System.currentTimeMillis())
-        if (ChatListMessageSearch.isEligibleMatch(
-                record,
-                MessageSearch.normalize(query),
-                searchConstraints,
-                normalizeBodyWhitespace = true,
-            )
-        ) {
-            ConversationSearchMatch(
-                messageIdHex = item.record.messageIdHex,
-                timelineAt = item.projected?.timelineAt ?: item.record.recordedAt,
-            )
-        } else {
-            null
-        }
+    loadedBodies: LoadedBodySearch,
+): List<ConversationSearchMatch> {
+    if (query == null) {
+        loadedBodies.clear()
+        return emptyList()
     }
+    val ciNeedle = MessageSearch.normalize(query)
+    if (ciNeedle.isEmpty()) loadedBodies.clear()
+    val nowMillis = System.currentTimeMillis()
+    val records = renderedTimeline.map { conversationSearchRecord(controller, it, nowMillis, loadedBodies) }
+    loadedBodies.retain(records.filterNot { it.deleted }.mapTo(HashSet(records.size)) { it.messageIdHex })
+    return records
+        .filter {
+            ChatListMessageSearch.isEligibleMatch(it, ciNeedle, searchConstraints, normalizeBodyWhitespace = true)
+        }.map { ConversationSearchMatch(messageIdHex = it.messageIdHex, timelineAt = it.timelineAt) }
+}
 
 /** Prefers the history scan's matches once it lands and resolves the pinned match's position among them. */
 @Composable

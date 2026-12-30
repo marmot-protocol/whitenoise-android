@@ -50,13 +50,18 @@ import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
-/** Frozen destination identity for reviewing a group action. */
+/**
+ * Frozen destination identity for reviewing a group action; [colorSeed] gives its initials its chat row's color, and a
+ * download of [pictureUrl] asks that chat's own [permission].
+ */
 internal data class MemberReviewGroup(
     val id: String,
     val name: String,
     val pictureUrl: String? = null,
     val image: ImageBitmap? = null,
     val groupAnimation: dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation? = null,
+    val colorSeed: String,
+    val permission: dev.ipf.whitenoise.android.core.PicturePermission? = null,
 )
 
 /** Initial Admin choices for one invited person, keyed by destination. */
@@ -86,6 +91,7 @@ internal fun GroupMembersReviewDialog(
     showProgress: Boolean = busy,
     destructive: Boolean = false,
     destinationRoles: GroupReviewDestinationRoles? = null,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ) {
     val actingAccount = remember(appState) { appState.activeAccountRef }
     val runtime = remember(appState) { appState.runtimeGeneration }
@@ -99,15 +105,9 @@ internal fun GroupMembersReviewDialog(
     DisposableEffect(ticket) { onDispose { ticket.invalidate() } }
     val current = groupMembersReviewOwnerCurrent(appState, actingAccount, runtime)
 
-    LaunchedEffect(current) {
-        if (!current) {
-            ticket.invalidate()
-            onDismiss()
-        }
-    }
     val selectionCurrent = sameReviewSelection(reviewedMembers, reviewedGroups, members, groups)
-    LaunchedEffect(selectionCurrent) {
-        if (!selectionCurrent) {
+    LaunchedEffect(current, selectionCurrent) {
+        if (!current || !selectionCurrent) {
             ticket.invalidate()
             onDismiss()
         }
@@ -182,6 +182,7 @@ internal fun GroupMembersReviewDialog(
                 initialAdminIds = initialAdminIds,
                 onInitialAdminChange = onInitialAdminChange,
                 destinationRoles = destinationRoles,
+                suggestionPictures = suggestionPictures,
             )
         },
     )

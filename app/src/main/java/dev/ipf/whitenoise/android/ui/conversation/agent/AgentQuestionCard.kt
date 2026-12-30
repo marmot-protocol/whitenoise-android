@@ -67,11 +67,13 @@ internal fun AgentQuestionCard(
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
     val words = rememberAnswerWords()
-    val send = { given: List<AgentQuestionAnswer> ->
+    val sendNow = { given: List<AgentQuestionAnswer> ->
         val sent = sendAnswers(question, given, words, actions, fields)
         val secretQuestion = question.questions.any { it.secret }
         secretRefused = secretQuestion && !sent && validQuestionAnswers(question.questions, given)
     }
+    val owner = listOf(item.rowId, item.version, actions.viewerPubkeyHex, mode.answerable && actions.canSend)
+    val send = confirmSecretKeyBeforeSend(owner, question, selections, fields, sendNow)
     AgentWaitingCard(modifier) {
         AgentCutNoteLines(item)
         question.questions.forEach { asked ->

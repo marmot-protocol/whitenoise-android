@@ -18,79 +18,21 @@ import org.junit.Test
 /** Verifies reader adapters without exporting a real document or starting a speech engine. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TextAttachmentNativeActionsTest {
-    /** An accepted download cannot publish once its source owner is gone, and repeated clicks stay single flight. */
+    /** The launched save outlives the reader, but a released or replaced reader starts none. */
     @Test
-    fun saveRejectsDuplicateClicksAndOwnerLossDuringMaterialization() =
-        runTest {
-            val materialized = CompletableDeferred<String>()
-            var downloads = 0
-            var published = 0
-            lateinit var actions: TextAttachmentNativeActions
-            actions =
-                TextAttachmentNativeActions({ true }) {
-                    saveOwnedTextAttachment(
-                        actions::isCurrent,
-                        {
-                            downloads += 1
-                            materialized.await()
-                        },
-                        { _, _ -> published += 1 },
-                    )
-                }
-            val save = launch { actions.save() }
-            runCurrent()
-            actions.save()
-            assertEquals(1, downloads)
-            actions.release()
-            materialized.complete("owned-native-cache-file")
-            save.join()
-            assertTrue(save.isCancelled)
-            assertEquals(0, published)
-            actions.save()
-            assertEquals(1, downloads)
-        }
-
-    @Test
-    fun ownerLossDuringPublishFailsTheFinalizeCheck() =
-        runTest {
-            var current = true
-            var finalized = false
-            val failure =
-                runCatching {
-                    saveOwnedTextAttachment(
-                        isCurrent = { current },
-                        materialize = { "owned-native-cache-file" },
-                        publish = { _, beforePublish ->
-                            current = false
-                            beforePublish()
-                            finalized = true
-                        },
-                    )
-                }.exceptionOrNull()
-
-            assertTrue(failure is CancellationException)
-            assertFalse(finalized)
-        }
-
-    /**
-     * User destination cancellation is propagated without a success/error callback and permits a later explicit
-     * retry.
-     */
-    @Test
-    fun cancelledDestinationDoesNotStickTheSaveAdmission() =
-        runTest {
-            var calls = 0
-            val actions =
-                TextAttachmentNativeActions({ true }) {
-                    calls += 1
-                    if (calls == 1) throw CancellationException("destination cancelled")
-                }
-            val first = launch { actions.save() }
-            first.join()
-            assertTrue(first.isCancelled)
-            actions.save()
-            assertEquals(2, calls)
-        }
+    fun aReleasedOrReplacedReaderStartsNoSave() {
+        var current = true
+        var saves = 0
+        val actions = TextAttachmentNativeActions({ current }) { saves += 1 }
+        actions.save()
+        assertEquals(1, saves)
+        current = false
+        actions.save()
+        current = true
+        actions.release()
+        actions.save()
+        assertEquals(1, saves)
+    }
 
     @Test
     fun shareIsSingleFlightAndExposesItsBusyState() =

@@ -284,7 +284,8 @@ class GroupDepartureQuestionTest {
                         accountRef: String,
                         groupIdHex: String,
                     ): GroupDetailsFfi {
-                        val updated = replacement.copy(admins = listOf(OTHER_ADMIN))
+                        val updated =
+                            if (demoted.isCompleted) replacement.copy(admins = listOf(OTHER_ADMIN)) else invite
                         return testGroupMutationResult(roster().map { it.memberIdHex }, updated.admins)
                             .details
                             .copy(group = updated)
@@ -320,6 +321,24 @@ class GroupDepartureQuestionTest {
                 release.complete(Unit)
                 decline.cancel()
             }
+        }
+
+    /** Once the page has closed only MDK can show a new invitation, which then stays pending after the step-down. */
+    @Test
+    fun newerInvitationSurvivesAStepDownAfterThePageClosed() =
+        runBlocking {
+            val invite =
+                conversationTimelineTestGroup().copy(
+                    pendingConfirmation = true,
+                    admins = listOf(SELF, OTHER_ADMIN),
+                    viaWelcomeMessageIdHex = "f1".repeat(32),
+                )
+            val native = inviteRuntime(invite, welcomeAfterStepDown = "f2".repeat(32))
+            val controller = ConversationController(appState = appState(native), initialGroup = invite)
+            assertFalse(controller.declineInviteWithConsent(null))
+            assertFalse(controller.confirmInviteDeclineStepDown(close = controller::onCleared))
+            assertTrue("selfDemoteAdminDetailed" in calls)
+            assertEquals(2, calls.count { it == "declineGroupInvite" })
         }
 
     /** A sole admin keeps the pending invite with Leave's guidance, without a step-down question. */
@@ -446,6 +465,7 @@ class GroupDepartureQuestionTest {
         declineRefusal: MarmotKitException? = null,
         requiresSeparateStepDown: Boolean = SELF in invite.admins,
         lastAdmin: Boolean = invite.admins == listOf(SELF),
+        welcomeAfterStepDown: String? = invite.viaWelcomeMessageIdHex,
     ): MarmotInterface {
         var needsDemotion = requiresSeparateStepDown
         val steppedDown = invite.copy(admins = listOf(OTHER_ADMIN))
@@ -461,6 +481,11 @@ class GroupDepartureQuestionTest {
                 "npub" -> null
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "groupCommitDelivery" -> null
+                "groupDetails" -> {
+                    val current = steppedDown.copy(viaWelcomeMessageIdHex = welcomeAfterStepDown)
+                    val steppedAside = "selfDemoteAdminDetailed" in calls
+                    mutation.details.copy(group = if (steppedAside) current else invite)
+                }
                 "declineGroupInvite" ->
                     if (declineRefusal != null) {
                         failSuspendedNativeCall(arguments, declineRefusal)
@@ -481,7 +506,8 @@ class GroupDepartureQuestionTest {
                             failSuspendedNativeCall(arguments, MarmotKitException.GroupCatchingUp(GROUP))
                         else -> {
                             needsDemotion = false
-                            mutation.copy(details = mutation.details.copy(group = steppedDown))
+                            val current = steppedDown.copy(viaWelcomeMessageIdHex = welcomeAfterStepDown)
+                            mutation.copy(details = mutation.details.copy(group = current))
                         }
                     }
                 }

@@ -69,7 +69,7 @@ private const val ACTION_SYNC_NATIVE_PUSH =
  * Ensures [MarmotFirebaseMessagingService.onNewToken] never lazily initializes a cold [WhiteNoiseAppState],
  * atomically persists the rotated token and pending marker, confirms a durable WorkManager backup alongside
  * foreground-service sync, recovers warm failures including after concurrent delivery-mode transactions, and
- * guards passive process-start recovery against active, exhausted, or permission-blocked work.
+ * guards passive process-start recovery against active or permission-blocked work.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -432,9 +432,9 @@ class PushTokenRotationCoverageTest {
             }
         }
 
-    /** Passive process-start recovery enqueues pending sync and skips exhausted or permission-denied work. */
+    /** Passive process-start recovery enqueues pending sync after earlier failures, never without permission. */
     @Test
-    fun processStartRecoverySchedulesPendingSyncAndRespectsPermissionAndBudget() =
+    fun processStartRecoverySchedulesPendingSyncAndRespectsPermission() =
         runBlocking {
             initTestWorkManager()
             val store = PushTokenStore.create(app)
@@ -456,9 +456,10 @@ class PushTokenRotationCoverageTest {
             assertFalse(hasEnqueuedSyncWork())
 
             shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            repeat(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS) { store.recordNativePushRegistrationSyncAttempt() }
-            assertFalse(NativePushRegistrationSyncScheduler.schedule(app, passiveRecovery = true))
-            assertFalse(hasEnqueuedSyncWork())
+            // Earlier failures never stop recovery; a process start picks the pending token up again (#6353).
+            repeat(4) { store.recordNativePushRegistrationSyncAttempt() }
+            assertTrue(NativePushRegistrationSyncScheduler.schedule(app, passiveRecovery = true))
+            assertTrue(hasEnqueuedSyncWork())
 
             val fixture = pushFixture(sdkToken = { "cold-startup-pending-token" })
             try {

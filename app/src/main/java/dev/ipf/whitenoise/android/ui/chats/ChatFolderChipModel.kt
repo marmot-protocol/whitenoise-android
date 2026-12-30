@@ -1,18 +1,21 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatFolderSort
-import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.FolderField
-import dev.ipf.whitenoise.android.state.NativeFolderMembership
-import dev.ipf.whitenoise.android.state.SmartFolderCodec
+import dev.ipf.whitenoise.android.state.LoadedFolderCount
+import dev.ipf.whitenoise.android.state.LoadedFolderRows
 import dev.ipf.whitenoise.android.state.SystemFolderKind
-import dev.ipf.whitenoise.android.state.chatFolderSource
-import dev.ipf.whitenoise.android.state.references
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.heldRowsPartial
+import dev.ipf.whitenoise.android.state.loadedRowFolderIds
 import dev.ipf.whitenoise.android.state.returnChatListToTop
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 
 /** Restore the newest plain windows before an advanced folder pages its own windows instead of these. */
 internal suspend fun ChatsController.returnSmartFolderWindowsToTop() {
@@ -37,94 +40,104 @@ internal data class ChatFolderChipModel(
 )
 
 /**
- * Derives the visible chip row from the folder store: the user's configured
- * order, hiding empty folders unless their settings opt in to keeping them visible.
- * The selected folder stays represented while empty so its filter remains
- * visible and explicit. Membership, source list, and the unread badge all
- * come from each folder's own rule (via [membershipOf], which must evaluate
- * against the matching source), so an edited default behaves exactly like a
- * custom folder.
+ * The chat list's folder chips for the active account. A member-rule folder whose rosters are still resolving shows
+ * as pending, and a folder that only filters held rows stays visible while those rows may be missing chats (#6387).
+ * Counts MarmotKit does not answer are evaluated on a worker (#6474), so the chips keep their previous counts until a
+ * round ends, and the caller recomposes only when a chip changes.
+ */
+@Composable
+internal fun rememberChatFolderChipModels(
+    appState: WhiteNoiseAppState,
+    controller: ChatsController,
+    folderContext: SearchFolderContext,
+    folderStoreState: Any,
+    selectedFolderId: String?,
+): List<ChatFolderChipModel> {
+    val accountFolders = folderContext.folders
+    val accountRef = appState.activeAccountRef
+    val matched = folderContext.rows ?: return emptyList()
+    val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
+    val loadedRowFolderIds =
+        remember(folderStoreState, accountRef, smartFolderFacts) {
+            accountRef?.let { appState.chatFolderPreferences.loadedRowFolderIds(it, smartFolderFacts) }.orEmpty()
+        }
+    val activeItems = controller.items
+    val archivedItems = controller.archivedItems
+    val accountIdHex = appState.activeAccount?.accountIdHex
+    // Not remembered by the lists: comparing two of them would walk their rows here.
+    val rows = LoadedFolderRows(matched.active, matched.archived, accountIdHex, activeItems, archivedItems)
+    val counts =
+        rememberChatFolderCounts(
+            appState,
+            controller,
+            accountRef,
+            accountFolders,
+            folderStoreState,
+            rows,
+            loadedRowFolderIds,
+            matched.titles,
+        )
+    val heldRowsPartial = controller.heldRowsPartial()
+    val activeChatsHeld = activeItems.isNotEmpty()
+    val chips =
+        remember(accountFolders, folderStoreState, counts, selectedFolderId, heldRowsPartial, activeChatsHeld) {
+            val preferences = appState.chatFolderPreferences
+            derivedStateOf {
+                chatFolderChipModels(
+                    folders = accountFolders,
+                    activeChatsHeld = activeChatsHeld,
+                    ruleOf = { id -> accountRef?.let { preferences.folderRule(it, id) } },
+                    countOf = counts::count,
+                    excludedOf = { id -> accountRef?.let { preferences.excludedChats(it, id) }.orEmpty() },
+                    selectedFolderId = selectedFolderId,
+                    partialFolderIds = if (heldRowsPartial) loadedRowFolderIds else emptySet(),
+                )
+            }
+        }
+    return chips.value
+}
+
+/**
+ * Derives the visible chip row from the folder store: the user's configured order, hiding empty folders unless their
+ * settings opt in to keeping them visible. The selected folder stays represented while empty so its filter remains
+ * visible and explicit, and so does each of [partialFolderIds], whose loaded rows may be missing the chats it holds.
+ * Each folder's chats, unread badge and pending rosters come from [countOf]. A folder with only its first page counted
+ * stays until the rest proves it empty. A folder not counted at all stays out rather than showing and then leaving,
+ * except the unfiltered Chats folder, which holds every active chat.
  */
 internal fun chatFolderChipModels(
     folders: List<ChatFolder>,
-    activeItems: List<ChatListItem>,
-    archivedItems: List<ChatListItem>,
-    activeAccountIdHex: String?,
+    activeChatsHeld: Boolean,
     ruleOf: (folderId: String) -> ChatFolderRule?,
-    membershipOf: (folderId: String) -> Set<String>,
-    pendingFolderIds: Set<String> = emptySet(),
+    countOf: (folderId: String) -> LoadedFolderCount?,
     selectedFolderId: String? = null,
     excludedOf: (String) -> Set<String> = { emptySet() },
-    nativeOf: (folderId: String) -> NativeFolderMembership? = { null },
+    partialFolderIds: Set<String> = emptySet(),
 ): List<ChatFolderChipModel> =
     folders
         .sortedBy { it.order }
         .mapNotNull { folder ->
-            // MarmotKit counts every chat in the folder, including those beyond the loaded rows.
-            val (memberCount, unreadCount) =
-                nativeOf(folder.id)?.let { it.ids.size to it.unreadCount }
-                    ?: loadedFolderCounts(
-                        chatFolderSource(ruleOf(folder.id), activeItems, archivedItems),
-                        membershipOf(folder.id),
-                        activeAccountIdHex,
-                    )
-            val pending = folder.id in pendingFolderIds
-            val hiddenWhenEmpty = memberCount == 0 && !folder.showWhenEmpty
-            if (hiddenWhenEmpty && folder.id != selectedFolderId && !pending) {
+            val count = countOf(folder.id)
+            val pending = count?.pending == true
+            val unfilteredScope =
+                folder.systemKind == SystemFolderKind.CHATS &&
+                    ruleOf(folder.id) == ChatFolderRule(includeAll = true, includeMuted = true) &&
+                    excludedOf(folder.id).isEmpty()
+            val holdsChats = count?.let { it.chats > 0 } ?: (unfilteredScope && activeChatsHeld)
+            // Rows that are not loaded (#6387) or not counted yet may hold the folder's chats.
+            val mayHoldMore = folder.id in partialFolderIds || count?.firstPageOnly == true
+            val shownWhenEmpty = folder.showWhenEmpty || mayHoldMore || folder.id == selectedFolderId
+            if (!holdsChats && !shownWhenEmpty && !pending) {
                 null
             } else {
                 ChatFolderChipModel(
                     folderId = folder.id,
                     systemKind = folder.systemKind,
                     customLabel = folder.name,
-                    trailingCount = unreadCount,
+                    trailingCount = count?.unread ?: 0,
                     pending = pending,
-                    unfilteredHome =
-                        folder.systemKind == SystemFolderKind.CHATS &&
-                            ruleOf(folder.id) == ChatFolderRule(includeAll = true, includeMuted = true) &&
-                            folder.sort == dev.ipf.whitenoise.android.state.ChatFolderSort.RECENT &&
-                            excludedOf(folder.id).isEmpty(),
-                    unfilteredScope =
-                        folder.systemKind == SystemFolderKind.CHATS &&
-                            ruleOf(folder.id) == ChatFolderRule(includeAll = true, includeMuted = true) &&
-                            excludedOf(folder.id).isEmpty(),
+                    unfilteredHome = unfilteredScope && folder.sort == ChatFolderSort.RECENT,
+                    unfilteredScope = unfilteredScope,
                 )
             }
         }
-
-/**
- * A folder's member and unread counts over loaded rows, in one pass: the chip needs only "does anything match" and
- * the matched unread count, so neither the intermediate member list nor a per-row lowercase id copy is needed.
- */
-private fun loadedFolderCounts(
-    source: List<ChatListItem>,
-    ids: Set<String>,
-    activeAccountIdHex: String?,
-): Pair<Int, Int> {
-    var memberCount = 0
-    var unreadCount = 0
-    source.forEach { item ->
-        if (item.foldedId in ids) {
-            memberCount++
-            if (item.effectiveHasUnread(activeAccountIdHex)) unreadCount++
-        }
-    }
-    return memberCount to unreadCount
-}
-
-/** An unresolved roster is not an authoritative empty member-rule answer. */
-internal fun memberBasedFolderPending(
-    rule: ChatFolderRule?,
-    items: Iterable<ChatListItem>,
-): Boolean {
-    val participants =
-        if (rule?.smartFilter != null) {
-            SmartFolderCodec
-                .decode(rule.smartFilter)
-                ?.takeIf(SmartFolderCodec::valid)
-                ?.references(FolderField.PARTICIPANTS) == true
-        } else {
-            rule?.includeMemberPubkeys?.isNotEmpty() == true
-        }
-    return participants && items.any { it.memberSnapshot == null }
-}

@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "rememberSharedLinkHistory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedLinkHistory.kt",
+        "anchor": "fun rememberSharedLinkHistory(",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
         "surface": "rememberUnexpiredSharedLinkRows",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedLinkHistory.kt",
         "anchor": "fun rememberUnexpiredSharedLinkRows(",

@@ -21,12 +21,14 @@ sealed interface AgentRequest {
      * Answers a question item, one entry per question. [secret] marks an answer to a secret question, which may go
      * only to a chat of the viewer and the asking agent. The send checks MDK's roster again under the group's commit
      * lock. A member who joins after admission could still receive a send MDK encrypts later; only a member-restricted
-     * send in MDK closes that.
+     * send in MDK closes that. [secretQuestionIds] names the questions that asked for a secret as they stood when
+     * the answer was built, because a later version of the item can change which ones do.
      */
     data class Questions(
         val answers: List<AgentQuestionAnswer>,
         override val words: String,
         val secret: Boolean = false,
+        val secretQuestionIds: kotlin.collections.Set<String> = emptySet(),
     ) : AgentRequest {
         override fun toString(): String {
             val safeAnswers = if (secret) "<redacted>" else answers

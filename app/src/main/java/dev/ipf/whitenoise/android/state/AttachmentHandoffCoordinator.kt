@@ -221,36 +221,31 @@ internal class AttachmentHandoffCoordinator(
         )
     }
 
-    /** Retires active leases and awaits matching in-flight opens, async releases, and pending retries. */
+    /** Ends matching links, then settles opens, releases, and retries; without [awaitSettlement] in the background. */
     suspend fun retireMessages(
         accountRef: String,
         messageIdsHex: Set<String>,
         ciphertextSha256: Set<String> = emptySet(),
+        awaitSettlement: Boolean = true,
         onFailure: (String, Throwable) -> Unit = { _, _ -> },
     ): Boolean {
         if (messageIdsHex.isEmpty() && ciphertextSha256.isEmpty()) return true
         val normalizedIds = messageIdsHex.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
         val normalizedHashes = ciphertextSha256.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
+        var fence = 0L
         return retireScopeAndAwait(
-            fenceLocked = { fences.recordRemoval(accountRef, normalizedIds, normalizedHashes) },
+            fenceLocked = { fence = fences.recordRemoval(accountRef, normalizedIds, normalizedHashes) },
             matchOpen = { it.releaseIdentity().matchesMessage(accountRef, normalizedIds, normalizedHashes) },
             snapshotReleasesLocked = {
                 settlement.snapshotMatchingInFlightReleasesLocked(accountRef, normalizedIds, normalizedHashes)
             },
+            // The late sweep runs after the native releases, so it must spare a handoff opened since the removal.
             removeHandlesLocked = {
-                removeLocked { entry ->
-                    entry.accountRef == accountRef &&
-                        matchesRemovedHandoffTarget(
-                            entry.messageIdHex,
-                            entry.sourceMessageIdHex,
-                            entry.ciphertextSha256,
-                            normalizedIds,
-                            normalizedHashes,
-                        )
-                }
+                removeLocked(openedBefore = fence) { it.isRemovedFrom(accountRef, normalizedIds, normalizedHashes) }
             },
             matchesPending = { it.matchesMessage(accountRef, normalizedIds, normalizedHashes) },
             onFailure = onFailure,
+            awaitSettlement = awaitSettlement,
         )
     }
 
@@ -324,6 +319,7 @@ internal class AttachmentHandoffCoordinator(
         removeHandlesLocked: () -> List<RegisteredAttachmentHandoff>,
         matchesPending: (HandoffReleaseIdentity) -> Boolean,
         onFailure: (String, Throwable) -> Unit,
+        awaitSettlement: Boolean = true,
     ): Boolean =
         withContext(NonCancellable + ioDispatcher) {
             val (opens, existingReleases, ownReleases) =
@@ -335,16 +331,20 @@ internal class AttachmentHandoffCoordinator(
                     val created = settlement.enqueueAsyncReleasesLocked(removeHandlesLocked())
                     Triple(matchingOpens, activeReleases, created)
                 }
-            settlement.finishAwaitedRetirement(
-                opens = opens,
-                existingReleases = existingReleases,
-                ownReleases = ownReleases,
-                snapshotLateLocked = {
-                    snapshotReleasesLocked() to settlement.enqueueAsyncReleasesLocked(removeHandlesLocked())
-                },
-                matchesPending = matchesPending,
-                onFailure = onFailure,
-            )
+            val settle =
+                coordinatorScope.async(NonCancellable) {
+                    settlement.finishAwaitedRetirement(
+                        opens = opens,
+                        existingReleases = existingReleases,
+                        ownReleases = ownReleases,
+                        snapshotLateLocked = {
+                            snapshotReleasesLocked() to settlement.enqueueAsyncReleasesLocked(removeHandlesLocked())
+                        },
+                        matchesPending = matchesPending,
+                        onFailure = onFailure,
+                    )
+                }
+            !awaitSettlement || settle.await()
         }
 
     /** Atomically captures fences, publishes a lazy job into [inFlightAcquisitions], and runs [open] shielded. */
@@ -536,7 +536,7 @@ internal class AttachmentHandoffCoordinator(
                     allowedRoot = allowedRoot(),
                 ),
             )
-        trackedHandles[entry.token] = TrackedHandoff(entry = entry)
+        trackedHandles[entry.token] = TrackedHandoff(entry, context.coordinatorRemovalGeneration)
         return entry
     }
 
@@ -549,8 +549,10 @@ internal class AttachmentHandoffCoordinator(
     }
 
     /** Removes and unregisters every tracked handle matching [match] while holding [stateLock]. */
-    private fun removeLocked(match: (RegisteredAttachmentHandoff) -> Boolean): List<RegisteredAttachmentHandoff> =
-        removeTrackedHandlesLocked(trackedHandles, registry, match)
+    private fun removeLocked(
+        openedBefore: Long = Long.MAX_VALUE,
+        match: (RegisteredAttachmentHandoff) -> Boolean,
+    ): List<RegisteredAttachmentHandoff> = removeTrackedHandlesLocked(trackedHandles, registry, openedBefore, match)
 
     /** Returns the current invalidation generation for [accountRef]. */
     private fun accountGeneration(accountRef: String): Long = accountGenerations[accountRef]?.get() ?: 0L

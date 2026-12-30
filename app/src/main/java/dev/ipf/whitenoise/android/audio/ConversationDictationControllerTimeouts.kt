@@ -34,6 +34,27 @@ internal fun ConversationDictationController.armGenerationTimeout(
     }
 }
 
+/**
+ * Ends an attempt whose time is up, without another automatic retry.
+ *
+ * A failure the provider already reported stays the reason, and the lookup for its cause may still refine it within
+ * its own limit. Only a provider that has reported nothing timed out.
+ */
+internal fun ConversationDictationController.expireRecognition(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    val generationId = generation.activeId
+    val reported =
+        generation.session?.takeReportedFailure { failure ->
+            val reason = resolvedFailure(failure)
+            if (generationId != null && owns(sessionId, generationId)) {
+                failOrRetainTranscript(sessionId, target, reason)
+            }
+        }
+    if (reported != true) failOrRetainTranscript(sessionId, target, ConversationDictationFailure.TimedOut)
+}
+
 /** Arms the logical-session safety bound independently of provider generation churn. */
 internal fun ConversationDictationController.armSessionTimeout(
     sessionId: Long,

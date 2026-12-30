@@ -294,7 +294,7 @@ class AddMemberPickerScreenshotTest : ShotsComposeV2Test() {
                     confirmIcon = ImageVector.vectorResource(R.drawable.ic_check),
                     confirmLabel = stringResource(R.string.add_member),
                     autoSelectResolvedIdentifier = true,
-                    reviewGroup = MemberReviewGroup("garden", "Garden club"),
+                    reviewGroup = MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
                     onInitialAdminChange = { _, _ -> },
                 )
             }

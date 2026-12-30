@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -54,22 +55,93 @@ internal const val INLINE_ANIMATION_MAX_EDGE_PX = 512
 /** A partially clipped row keeps its grant only while at least one percent remains visible. */
 private const val INLINE_ANIMATION_VISIBLE_FRACTION = 0.01f
 
+/** Tracks a row's file state. The row keeps this state across compositions that each build a new source. */
+internal class InlineFileState {
+    var missing by mutableStateOf(false)
+    var started by mutableStateOf(false)
+    var lostAgain by mutableStateOf(false)
+    var autoReloadEpoch by mutableIntStateOf(0)
+
+    /** Whether the file was present after playback last missed it. */
+    var arrived by mutableStateOf(false)
+}
+
 /** A row-owned, local-only source. Holding this capability never grants permission to download bytes. */
 internal class InlineAnimationSource(
     val identity: Any,
     val enabled: Boolean,
-    private val missing: MutableState<Boolean> = mutableStateOf(false),
+    val motionAllowed: Boolean = enabled,
+    private val file: InlineFileState = InlineFileState(),
     val readLocalBytes: suspend () -> ByteArray?,
 ) {
     /**
      * Whether playback found no local bytes. The row then loads its file once more, under its own consent rules. It
      * stays set for the life of the row, so a file that keeps disappearing is not fetched in a loop.
      */
-    val fileMissing: Boolean get() = missing.value
+    val fileMissing: Boolean get() = file.missing
+
+    /** Whether the file was loaded after playback last missed it. */
+    val fileArrived: Boolean get() = file.arrived
+
+    /** Whether playback missed the file again after the row reloaded it. When true, only a tap loads the file. */
+    val lostAgain: Boolean get() = file.lostAgain
+
+    /** Increments only on the first missing-file discovery, so repeated evictions never restart automatic loads. */
+    val autoReloadEpoch: Int get() = file.autoReloadEpoch
+
+    /**
+     * Whether playback has started and found its file every time since. The row's own load may have failed all the
+     * same, because the viewer can bring the file.
+     */
+    val playbackStarted: Boolean get() = file.started
+
+    /** Whether [shown] is a picture of an animated file that is not playing. */
+    fun keepsStill(shown: DecodedAttachmentPresentation?): Boolean =
+        !playbackStarted && (shown as? DecodedAttachmentPresentation.Static)?.animationDeferred == true
 
     /** Tells the row that the file it believed to be on this device could not be read. */
     fun reportMissingFile() {
-        missing.value = true
+        val firstMiss = !file.missing
+        if (file.missing && file.arrived) file.lostAgain = true
+        file.missing = true
+        file.arrived = false
+        file.started = false
+        if (firstMiss && !file.lostAgain) file.autoReloadEpoch++
+    }
+
+    /** Clears missing-file and repeat-eviction holds after verified bytes return on this device. */
+    fun fileRestored() {
+        file.missing = false
+        file.lostAgain = false
+        file.arrived = true
+    }
+
+    /** Lets a tap load the file for the [shown] picture immediately, even if playback has not looked for it yet. */
+    fun requestFile(shown: DecodedAttachmentPresentation?) {
+        if (keepsStill(shown)) file.missing = true
+        file.lostAgain = false
+    }
+
+    /** Records that the row loaded the file and returns the [picture] decoded from it. */
+    fun loaded(
+        picture: DecodedAttachmentPresentation,
+        replacedMissingStill: Boolean = false,
+    ): DecodedAttachmentPresentation {
+        if (replacedMissingStill) file.missing = true
+        file.arrived = true
+        file.lostAgain = false
+        return picture
+    }
+
+    /** Tells the row that its picture moves. */
+    fun reportStarted() {
+        file.started = true
+        file.arrived = true
+    }
+
+    /** Tells the row that its inline drawable stopped playing and the static picture is shown again. */
+    fun reportStopped() {
+        file.started = false
     }
 }
 
@@ -84,15 +156,17 @@ internal fun rememberInlineAnimationSource(
 ): InlineAnimationSource {
     val account = remember(identity) { accountRef }
     val runtime = remember(identity) { appState.runtimeGeneration }
-    val missing = remember(identity) { mutableStateOf(false) }
+    val file = remember(identity) { InlineFileState() }
     val sameOwner = account != null && account == appState.activeAccountRef && runtime == appState.runtimeGeneration
     val visibleOwner =
         account?.let { appState.isConversationReadVisible(it, groupIdHex) } == true &&
             appState.pendingProfileNpub == null
+    val motionAllowed = rememberSystemAnimationsEnabled() && !appState.automaticAttachmentDownloadsPaused()
     return InlineAnimationSource(
         identity = identity,
-        enabled = sameOwner && visibleOwner && !appState.automaticAttachmentDownloadsPaused(),
-        missing = missing,
+        enabled = sameOwner && visibleOwner && motionAllowed,
+        motionAllowed = motionAllowed,
+        file = file,
         readLocalBytes = readLocalBytes,
     )
 }
@@ -164,7 +238,7 @@ internal fun InlineAttachmentImage(
             val generation = admission.availabilityGeneration.value
             val outcome =
                 inlineAnimationSlot.withPermit {
-                    attemptInlineAnimation(admission, { latestSource.readOrReport() }, decode, drawableState)
+                    attemptInlineAnimation(admission, latestSource, decode, drawableState)
                 }
             when (outcome) {
                 InlineAttempt.Stopped -> return@LaunchedEffect
@@ -245,20 +319,23 @@ internal fun ThumbhashBackdrop(thumbhash: String?) {
 @Suppress("TooGenericExceptionCaught")
 private suspend fun attemptInlineAnimation(
     admission: InlineAnimationAdmission,
-    read: suspend () -> ByteArray?,
+    source: InlineAnimationSource,
     decode: suspend (ByteArray) -> Drawable?,
     drawableState: MutableState<Drawable?>,
 ): InlineAttempt {
     val deferrals = admission.inlineDeferrals
     var owned: Drawable? = null
     return try {
-        val bytes = read() ?: return InlineAttempt.Stopped
+        val bytes = source.readOrReport() ?: return InlineAttempt.Stopped
         currentCoroutineContext().ensureActive()
         owned = decode(bytes)
         currentCoroutineContext().ensureActive()
         // staleness-exempt: row/eligibility owns this state; cancellation fences publication.
         drawableState.value = owned
-        if (owned != null) awaitCancellation()
+        if (owned != null) {
+            source.reportStarted()
+            awaitCancellation()
+        }
         if (admission.inlineDeferrals != deferrals) InlineAttempt.Deferred else InlineAttempt.Failed
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -266,6 +343,7 @@ private suspend fun attemptInlineAnimation(
         // The worker may fail, and the admitted still remains usable.
         InlineAttempt.Stopped
     } finally {
+        if (owned != null) source.reportStopped()
         drawableState.value = null
         (owned as? java.io.Closeable)?.close()
     }

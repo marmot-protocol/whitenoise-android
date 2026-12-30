@@ -31,10 +31,12 @@ If `python3` on your path is older, `uv run --no-project --python 3.12 just prec
 selects a supported version.
 
 Before pushing a change to a call listed in
-`config/detekt/detekt-type-resolved-baseline.xml`, run
-`./gradlew :app:detektDevZapstoreDebug`. The baseline matches the call text,
-including its arguments. If a call changes, verify that its owner still closes
-the resource before replacing the old ID. Keep one entry per finding.
+`config/detekt/detekt-type-resolved-baseline.xml`, or one that adds or edits a
+`CancellationException` catch in a suspend function, run
+`./gradlew :app:detektDevZapstoreDebug`. `just precommit` does not run it.
+The baseline matches the call text, including its arguments. If a call changes,
+verify that its owner still closes the resource before replacing the old ID.
+Keep one entry per finding.
 
 For behavior changes, run the affected tests. Pass named JVM tests to the recipe
 or run the focused command for the affected tooling or test suite. The Gradle
@@ -118,15 +120,24 @@ detekt, and Kotlin and Java compilation for both distributions' app, unit-test,
 and instrumented-test sources. The existing per-flavor compile jobs also run
 added or edited JVM test classes and require a passing result for each selected
 class. Common tests run on both distributions, and flavor-specific tests run on
-their own distribution. Shared test fixtures, deleted test sources and test files
-whose classes cannot be identified select the full matrix. This includes shared
-declarations removed by the PR and test classes referenced by other source files.
-The full unit suite and Android lint also run after merge. Shipping R8 builds
-run on full PRs and master merge groups.
-Docs-only changes run the tooling and documentation
-checks. Set the repository variable `ANDROID_DEVELOP_CI_MODE=full` to run the
-full matrix before merging every `develop` PR. Clear it or set it to
-`compile` to restore the lighter policy. Unrecognized values select full CI.
+their own distribution. The Zapstore compile job also runs up to 25 unchanged
+JVM test classes with the strongest link to the changed production Kotlin
+(`app/src/main` and the Zapstore source set) and lists them in its log.
+Unchanged classes may be skipped, but any failure fails the job. If the failing
+test is already broken or flaky on `develop`, repair `develop` first. Only
+`*ScreenshotTest.kt` files are excluded from this selection and left to the
+screenshot precheck. Other test files that capture images (`captureRoboImage`)
+can still be selected because many also contain behavior tests. The selection
+reads only the diff and the source text, so it misses indirect breaks that the
+full unit suite finds after merge. Shared test fixtures, deleted test sources
+and test files whose classes cannot be identified select the full matrix. This
+includes shared declarations removed by the PR and test classes referenced by
+other source files. The full unit suite and Android lint also run after merge.
+Shipping R8 builds run on full PRs and master merge groups. Docs-only changes
+run the tooling and documentation checks. Set the repository variable
+`ANDROID_DEVELOP_CI_MODE=full` to run the full matrix before merging every
+`develop` PR. Clear it or set it to `compile` to restore the lighter policy.
+Unrecognized values select full CI.
 
 Changes to UI and widget sources, translation and share surfaces, notifications,
 activity entry points, app resources, registered screenshot owners, or baseline
@@ -227,7 +238,7 @@ compiles and runs the Play flavor-sensitive path
 tests). `compile-tests` passes the build-cache entries written or read
 (`FROM-CACHE`) during compilation to that flavor's unit shards, which reuse them
 instead of recompiling; prechecks pass only Zapstore's. In addition to targeted tests in the `develop` compile
-jobs, PR prechecks, including drafts, run the four Zapstore unit shards with the golden-owning tests from
+jobs, PR prechecks, including drafts, run the six Zapstore unit shards with the golden-owning tests from
 `config/screenshot-baseline-owners.txt`, along with
 `InvariantGateRegistryTest` and `SourceFileSizeRatchetTest`.
 `-Proborazzi.test.verify=true` makes screenshot mismatches fail the PR. The
@@ -241,16 +252,22 @@ the distinct draft aggregate context. The `master` queue requires ready PRs.
 
 For saved-state bugs after Android stops the process, exercise restoration through the production route container with changed ancestor keys, or record a background process stop and same-task return.
 
-Only `develop` and `master` write Gradle home cache entries. The writers are
-Zapstore unit shard 0 (a single writer across both flavors' shards), the tooling
-and baseline `build-contracts` phases (with `cache-cleanup: always` so
-intentional negative Gradle fixture checks still prune unused entries; the
-shipping phases never run on `develop` or `master`), each `static-analysis`
-flavor, the Zapstore attachment fixture, connected shard 0 and the Maestro
-runtime build. `compile-tests`, the other unit shards (including Play shard 0),
-`compose-compiler`, `secondary-variant`, `coverage`, CodeQL, dependency
-submission, release verification, staging APK, fuzz and release preparation jobs
-restore the newest shared entry without saving.
+Only non-schedule runs on `develop` and `master` (pushes and `workflow_dispatch`;
+scheduled runs, PRs, and merge groups remain read-only) write Gradle home cache
+entries. The writers are each `compile-tests` flavor (with `cache-cleanup: always`,
+so unchanged Play main/test and both flavors' `androidTest` compile tasks can reuse
+`FROM-CACHE` outputs when inputs match and the shared entry has not been evicted;
+verified `master` push reuse skips `compile-tests` entirely), Zapstore unit shard 0
+(a single writer across both flavors' shards), the `tooling` `build-contracts` phase
+(with `cache-cleanup: always` so setup-gradle always prunes unused entries; the
+read-only `contracts` phase runs the intentional negative Gradle fixtures,
+`baseline` stays read-only, and the shipping phases never run on `develop` or
+`master`), each `static-analysis` flavor, the Zapstore attachment fixture,
+connected shard 0 and the Maestro runtime build. The other unit shards (including
+Play shard 0), `build-contracts` `contracts`/`baseline`, `compose-compiler`,
+`secondary-variant`, `coverage`, CodeQL, dependency submission, release
+verification, staging APK, fuzz and release preparation jobs restore the newest
+shared entry without saving.
 Each writer adds a few hundred MB per push; fewer writers and guaranteed cleanup
 keep shared generations within the repository's 10 GB cache limit so PR runs
 still find them without eviction thrashing.
@@ -286,7 +303,7 @@ after the slowest job, and it also stops when the queue drops its group. The
 `merge-group-fail-fast` job holds `actions: write` for that, runs no repository
 code and is not one of the aggregate's needs; the aggregate still runs, sees the
 cancelled jobs and fails.
-Unit execution has a 30-minute step budget within the 40-minute job budget,
+Unit execution has a 30-minute step budget (clamped to a 43-minute pre-checkout job deadline) within the 48-minute job budget,
 leaving time to retain failure reports and timing evidence. A timeout fails the gate; every retry requires a retained diagnosis.
 
 The aggregate validates the explicit `compile-pr`, `precheck`, `full` or `legacy-pr` mode and
@@ -386,7 +403,7 @@ and running the unit tests that read `BuildConfig.SELF_UPDATE_ENABLED`. Play's
 complete unit suite and lint run in the full core matrix. Every complete unit suite
 also verifies every committed
 screenshot golden in the same execution; there are no separate screenshot test
-runners. Each suite runs as four parallel shards packed by measured class duration
+runners. Each suite runs as six parallel shards packed by measured class duration
 (`config/unit-test-shard-weights.tsv`; unlisted classes fall back to a name hash),
 and the `coverage` job merges the Zapstore shards' Kover reports and checks that the shards together
 compared every golden. PR, merge-group and branch-push lint checks main sources;

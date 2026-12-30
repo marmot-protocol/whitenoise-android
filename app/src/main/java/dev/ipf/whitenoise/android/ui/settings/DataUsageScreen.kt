@@ -88,7 +88,6 @@ internal fun DataUsageScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
     onOpenManageStorage: () -> Unit = {},
-    onOpenHistoryBackups: () -> Unit = {},
     onOpenTrustedPeople: () -> Unit = {},
 ) {
     var picker by rememberSaveable { mutableStateOf<MediaAutoDownloadType?>(null) }
@@ -99,7 +98,7 @@ internal fun DataUsageScreen(
     val matrix = appState.mediaAutoDownloadMatrix
     val lowDataMode = appState.lowDataMode
     val paused = appState.automaticAttachmentDownloadsPaused()
-    val networkLabels = MediaAutoDownloadNetwork.entries.associateWith { stringResource(it.labelRes) }
+    val networkLabels = matrix.downloadNetworkLabels()
     val qualityLabels = MediaQuality.entries.associateWith { stringResource(it.labelRes) }
     val qualityDetails = MediaQuality.entries.associateWith { stringResource(it.subtitleRes) }
     SettingsScaffold(title = stringResource(R.string.data_usage_title), onBack = onBack) {
@@ -110,16 +109,6 @@ internal fun DataUsageScreen(
                     destination = SettingsDetail.Data,
                     surface = "data-storage",
                 ) {
-                    row("history_backups") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.history_backups),
-                            routeKey = SettingsDetail.HistoryBackups,
-                            explanation = stringResource(R.string.explanation_organize_hub_history_backups),
-                            onClick = onOpenHistoryBackups,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_history) },
-                        )
-                    }
                     row("manage_storage") { context ->
                         SettingsLink(
                             context = context,
@@ -146,7 +135,7 @@ internal fun DataUsageScreen(
                                 onClick = { picker = type },
                                 value =
                                     allowed
-                                        .map(networkLabels::getValue)
+                                        .map(networkLabels.getValue(type)::getValue)
                                         .joinToString()
                                         .ifEmpty { stringResource(R.string.download_never) },
                                 explanation = stringResource(R.string.explanation_privacy_data_media_type),
@@ -209,8 +198,8 @@ internal fun DataUsageScreen(
                     row("erase_all_app_data") { context ->
                         EraseAllAppDataAction(
                             context = context,
-                            enabled = appState.canStartEraseAllAppData,
-                            onClick = { if (appState.canStartEraseAllAppData) eraseAll.open() },
+                            enabled = appState.canStartDestructiveWipe,
+                            onClick = { if (appState.canStartDestructiveWipe) eraseAll.open() },
                         )
                     }
                 }
@@ -252,7 +241,8 @@ private fun DataUsageDialogs(
             text = {
                 Column(Modifier.fadingVerticalScroll(rememberScrollState()).testTag("download.network.options")) {
                     DownloadNetworkOptions(
-                        networks = MediaAutoDownloadNetwork.entries.filter { matrix.isEnabled(type, it) }.toSet(),
+                        matrix = matrix,
+                        type = type,
                         onChange = { network, enabled -> appState.setMediaAutoDownload(type, network, enabled) },
                     )
                     Text(
@@ -289,14 +279,15 @@ private fun DataUsageDialogs(
 /** One switch per network condition; each change is one validated write to the account's matrix. */
 @Composable
 internal fun DownloadNetworkOptions(
-    networks: Set<MediaAutoDownloadNetwork>,
+    matrix: MediaAutoDownloadMatrix,
+    type: MediaAutoDownloadType,
     enabled: Boolean = true,
     onChange: (MediaAutoDownloadNetwork, Boolean) -> Unit,
 ) {
     MediaAutoDownloadNetwork.entries.forEach { network ->
         DownloadSwitch(
-            title = stringResource(network.labelRes),
-            checked = network in networks,
+            title = matrix.downloadNetworkLabel(type, network),
+            checked = matrix.isEnabled(type, network),
             tag = "download.network.${network.name}",
             enabled = enabled,
             explanation = stringResource(R.string.explanation_data_usage_download_switch),

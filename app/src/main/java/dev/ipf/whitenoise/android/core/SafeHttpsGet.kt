@@ -49,16 +49,24 @@ internal class ActiveConnectionCancellation(
 ) {
     private val cancelled = AtomicBoolean(false)
     private val activeConnection = AtomicReference<HttpURLConnection?>(null)
+    private val activeAbort = AtomicReference<(() -> Unit)?>(null)
 
     init {
         registerCancellation {
             cancelled.set(true)
+            activeAbort.getAndSet(null)?.invoke()
             activeConnection.getAndSet(null)?.disconnect()
         }
     }
 
     /** Whether cancellation has already been requested. */
     fun isCancelled(): Boolean = cancelled.get()
+
+    /** Registers or clears a lookup abort callback, invoking it immediately if already cancelled. */
+    fun setAbort(abort: (() -> Unit)?) {
+        activeAbort.set(abort)
+        if (abort != null && cancelled.get()) activeAbort.getAndSet(null)?.invoke()
+    }
 
     /** Publishes a hop atomically, disconnecting it if cancellation won the race. */
     fun activate(connection: HttpURLConnection): Boolean {
@@ -111,27 +119,21 @@ internal class ActiveConnectionCancellation(
 object SafeHttpsGet {
     const val DEFAULT_MAX_REDIRECT_HOPS = 5
 
-    private val SENSITIVE_REDIRECT_HEADERS =
-        setOf(
-            "authorization",
-            "cookie",
-            "proxy-authorization",
-        )
+    private val SENSITIVE_REDIRECT_HEADERS = setOf("authorization", "cookie", "proxy-authorization")
 
     internal val defaultDependencies =
         SafeHttpsGetDependencies(
-            resolve = { host -> InetAddress.getAllByName(host) },
+            resolve = { host -> AppNetworkTransport.resolveHost(host) },
             openPinnedConnection = { request -> openPinnedConnection(request) },
         )
 
     internal fun requestDeadlineMillis(
         connectTimeoutMillis: Int,
         readTimeoutMillis: Int,
-    ): Long =
-        maxOf(
-            connectTimeoutMillis.toLong() + readTimeoutMillis.toLong(),
-            readTimeoutMillis.toLong() * 2L,
-        ).coerceAtLeast(1L)
+    ): Long {
+        val total = connectTimeoutMillis.toLong() + readTimeoutMillis.toLong()
+        return maxOf(total, readTimeoutMillis.toLong() * 2L).coerceAtLeast(1L)
+    }
 
     /**
      * Executes a bounded request and exposes one cancellation callback that
@@ -196,7 +198,7 @@ object SafeHttpsGet {
             if (parsed.port != -1 && parsed.port != 443) return null
             if (HostSafety.isPrivateOrLoopbackHost(host)) return null
             if (!hostAllowed(parsed)) return null
-            val resolved = runCatching { dependencies.resolve(host) }.getOrNull()
+            val resolved = cancellation.resolve(host, requestDeadlineNanos, now, dependencies.resolve)
             if (resolved.isNullOrEmpty() || resolved.any { HostSafety.isPrivateOrLoopbackAddress(it) }) return null
 
             val connection =
@@ -335,7 +337,7 @@ object SafeHttpsGet {
     ): HttpsURLConnection? =
         parsed.host?.let { host ->
             pinnedUrl(parsed, address)
-                ?.let { runCatching { it.openConnection() }.getOrNull() as? HttpsURLConnection }
+                ?.let { runCatching { AppNetworkTransport.openHttpsConnection(it) }.getOrNull() }
                 ?.apply {
                     connectTimeout = connectTimeoutMillis
                     readTimeout = readTimeoutMillis
@@ -402,15 +404,8 @@ object SafeHttpsGet {
         maxRedirectHops: Int = DEFAULT_MAX_REDIRECT_HOPS,
         hostAllowed: (URL) -> Boolean = { true },
     ): String? =
-        get(
-            url = url,
-            maxBodyBytes = maxBodyBytes,
-            connectTimeoutMillis = connectTimeoutMillis,
-            readTimeoutMillis = readTimeoutMillis,
-            requestHeaders = requestHeaders,
-            maxRedirectHops = maxRedirectHops,
-            hostAllowed = hostAllowed,
-        )?.toString(Charsets.UTF_8)
+        get(url, maxBodyBytes, connectTimeoutMillis, readTimeoutMillis, requestHeaders, maxRedirectHops, hostAllowed)
+            ?.toString(Charsets.UTF_8)
 }
 
 /**
@@ -421,6 +416,7 @@ object SafeHttpsGet {
  * result is wrapped in [SniPinnedSslSocket] because the platform HTTP stack
  * re-labels the socket with the URL host after this factory returns.
  */
+@Suppress("MissingUseCall") // Plain sockets transfer ownership to delegate.createSocket(..., autoClose = true).
 internal class SniPinningSslSocketFactory(
     private val delegate: SSLSocketFactory,
     private val hostname: String,
@@ -436,33 +432,30 @@ internal class SniPinningSslSocketFactory(
         autoClose: Boolean,
     ): Socket = pinned(delegate.createSocket(socket, hostname, port, autoClose))
 
-    // The host argument on the non-layering variants is the pinned URL's
-    // authority — the vetted IP literal, which the Socket constructors parse
-    // without a DNS query — so connect the plain socket there and layer TLS
-    // labeled with the real hostname on top.
+    // Non-layering variants route through AppProxySocketFactory so they honor MDK's proxy policy.
     override fun createSocket(
         host: String?,
         port: Int,
-    ): Socket = layered(Socket(host, port), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         host: String?,
         port: Int,
         localHost: InetAddress?,
         localPort: Int,
-    ): Socket = layered(Socket(host, port, localHost, localPort), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         host: InetAddress?,
         port: Int,
-    ): Socket = layered(Socket(host, port), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         address: InetAddress?,
         port: Int,
         localAddress: InetAddress?,
         localPort: Int,
-    ): Socket = layered(Socket(address, port, localAddress, localPort), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(address), port), port)
 
     private fun layered(
         plain: Socket,

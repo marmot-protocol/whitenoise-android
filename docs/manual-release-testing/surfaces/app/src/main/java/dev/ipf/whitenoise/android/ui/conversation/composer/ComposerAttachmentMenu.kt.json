@@ -78,6 +78,15 @@
           "MED-001",
           "CON-106"
         ]
+      },
+      {
+        "surface": "Modifier.attachmentMenuSemantics",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "anchor": "fun Modifier.attachmentMenuSemantics(",
+        "test_ids": [
+          "MED-001",
+          "AXY-025"
+        ]
       }
     ],
     "settings_controls": [
@@ -185,6 +194,14 @@
         "test_ids": [
           "CON-048",
           "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.attach_options",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "anchor": "R.string.attach_options",
+        "test_ids": [
+          "AXY-025"
         ]
       }
     ],

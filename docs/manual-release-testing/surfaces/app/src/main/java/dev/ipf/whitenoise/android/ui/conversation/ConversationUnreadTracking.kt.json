@@ -19,7 +19,8 @@
         "anchor": "fun ConversationReadAnchorEffect(",
         "test_ids": [
           "CON-025",
-          "CON-027"
+          "CON-027",
+          "FIND-019"
         ]
       }
     ]

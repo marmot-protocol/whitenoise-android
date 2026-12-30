@@ -32,11 +32,13 @@ internal fun RootToastSnackbarEffect(
     appState: WhiteNoiseAppState,
     snackbarHostState: SnackbarHostState,
     retryLabel: String,
-    onScreen: Flow<Boolean> = rememberAppOnScreen(appState),
+    onScreen: Flow<Boolean> = rememberOnScreen(appState),
 ) {
     val toast = appState.toast
+    val raisedToasts = appState.raisedToasts
+    val queuedToastSequence = appState.hiddenToastQueue.shownSequence
     val context = LocalContext.current
-    LaunchedEffect(toast, retryLabel) {
+    LaunchedEffect(toast, raisedToasts, queuedToastSequence, retryLabel) {
         toast ?: return@LaunchedEffect
         // A plain confirmation shows as a transient notice instead, so the screen under it stays steady.
         if (toast.tier == NoticeTier.Confirmation && toast.localDeleteNotice == null && !toast.copyable) {
@@ -88,7 +90,7 @@ private fun toastSnackbarVisuals(
 
 /** Whether the app is on screen for the user: started, and neither locked nor deciding whether to lock. */
 @Composable
-private fun rememberAppOnScreen(appState: WhiteNoiseAppState): Flow<Boolean> {
+internal fun rememberOnScreen(appState: WhiteNoiseAppState): Flow<Boolean> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     return remember(lifecycle, appState) {
         combine(

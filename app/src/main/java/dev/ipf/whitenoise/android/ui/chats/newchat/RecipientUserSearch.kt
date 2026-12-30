@@ -1,15 +1,5 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProduceStateScope
 import androidx.compose.runtime.State
@@ -17,20 +7,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.SearchUpdateTriggerFfi
 import dev.ipf.marmotkit.UserDirectorySearchResultFfi
-import dev.ipf.marmotkit.UserSearchSubscription
 import dev.ipf.marmotkit.UserSearchUpdateFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.core.withLocalRecipientDisplayNames
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.marmotIoOwned
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
-import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -39,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.time.TimeSource
 
 internal data class RecipientUserSearchState(
     val candidates: List<RecipientSearch.Candidate> = emptyList(),
@@ -147,28 +131,6 @@ internal suspend fun <T : AutoCloseable, R> withClosedRecipientSearchSubscriptio
     return consumption.getOrThrow()
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun UserSearchStatusRow(
-    @StringRes messageRes: Int,
-    showProgress: Boolean = false,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceMd),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showProgress) {
-            LoadingIndicator(modifier = Modifier.size(18.dp))
-        }
-        Text(
-            stringResource(messageRes),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
 /** Tags a produced search state with its [requestKey] so keystroke transitions never expose stale candidates. */
 internal data class OwnedRecipientSearchState(
     val requestKey: RecipientSearchRequestKey? = null,
@@ -213,15 +175,16 @@ internal fun carriedFollowedAccountIds(
 }
 
 /**
- * Runs one lifecycle-bound Marmot user search for a name or NIP-05 query.
- * Replacing the query or leaving the screen cancels the traversal and closes
- * its native subscription; no discovered people are persisted by Android.
+ * Searches the public profiles already on this device for a name or NIP-05 query. It runs while the person
+ * types, so it must never reach the network; [rememberRecipientDirectorySearchState] does that on request.
+ * Replacing the query, account or runtime rejects a late result, and Android persists nothing it finds.
  */
 @Composable
 internal fun rememberRecipientUserSearchState(
     query: String,
     appState: WhiteNoiseAppState,
     retryKey: Int = 0,
+    clock: TimeSource = TimeSource.Monotonic,
 ): State<RecipientUserSearchState> {
     val trimmed = query.trim()
     val activeAccountRef = appState.activeAccountRef
@@ -235,6 +198,7 @@ internal fun rememberRecipientUserSearchState(
             retryKey = retryKey,
             runtimeGeneration = appState.runtimeGeneration,
         )
+    val source = rememberRecipientSearchSource(appState)
     val follows = rememberRecipientSearchFollows(appState)
     val activeSearch =
         trimmed.isNotEmpty() &&
@@ -242,45 +206,35 @@ internal fun rememberRecipientUserSearchState(
             activeAccountRef != null &&
             activeAccountIdHex != null &&
             follows != null
-    val lastQuery = remember(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration) { arrayOf("") }
+    val typingPause =
+        remember(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration, clock) { SearchTypingPause(clock) }
     val rawState =
         key(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration) {
             produceState(initialValue = OwnedRecipientSearchState(), key1 = requestKey) {
-                runRecipientUserSearch(appState, requestKey, activeSearch, activeAccountIdHex, follows, lastQuery)
+                runRecipientUserSearch(source, requestKey, activeSearch, follows, typingPause)
             }
         }
-    val presentationRevision = appState.profileRevisionForCompose
-    return remember(rawState, requestKey, activeSearch, activeAccountRef, presentationRevision) {
-        derivedStateOf {
-            val current = resolveRecipientSearchState(rawState.value, requestKey, activeSearch)
-            current.copy(
-                candidates =
-                    withLocalRecipientDisplayNames(current.candidates) { accountIdHex ->
-                        appState.contactNicknameFor(activeAccountRef, accountIdHex)
-                    },
-            )
-        }
+    return remember(rawState, requestKey, activeSearch) {
+        derivedStateOf { resolveRecipientSearchState(rawState.value, requestKey, activeSearch) }
     }
 }
 
-/** Executes one debounced, request-tagged directory search inside [ProduceStateScope]. */
-@Suppress("LongParameterList")
+/** Executes one debounced, request-tagged on-device search inside [ProduceStateScope]. */
 private suspend fun ProduceStateScope<OwnedRecipientSearchState>.runRecipientUserSearch(
-    appState: WhiteNoiseAppState,
+    source: RecipientSearchSource,
     requestKey: RecipientSearchRequestKey,
     activeSearch: Boolean,
-    activeAccountIdHex: String?,
     follows: RecipientSearchFollows?,
-    lastQuery: Array<String>,
+    typingPause: SearchTypingPause,
 ) {
     val trimmed = requestKey.query
-    val previousQuery = lastQuery[0]
-    lastQuery[0] = trimmed
+    val activeAccountIdHex = requestKey.activeAccountIdHex
+    val pauseMillis = typingPause.recipientMillisBefore(trimmed)
     if (!activeSearch || activeAccountIdHex == null || follows == null) {
         value = OwnedRecipientSearchState(requestKey, RecipientUserSearchState())
         return
     }
-    // Pending before the debounce elapses, not after — otherwise a query with
+    // Pending before the pause elapses, not after — otherwise a query with
     // no local matches reads as a completed empty search while it waits.
     val pending =
         RecipientUserSearchState(
@@ -289,53 +243,24 @@ private suspend fun ProduceStateScope<OwnedRecipientSearchState>.runRecipientUse
         )
     value = OwnedRecipientSearchState(requestKey, pending)
     follows.prefetch()
-    delay(recipientSearchDebounceMillis(previousQuery, trimmed))
+    delay(pauseMillis)
     try {
         val followedIds = awaitCurrentRecipientSearchValue { follows.await() }
         value = OwnedRecipientSearchState(requestKey, value.state.copy(followedAccountIds = followedIds))
-        consumeRecipientSearch(appState, activeAccountIdHex, trimmed, followedIds) {
-            value = OwnedRecipientSearchState(requestKey, it)
-        }
-        currentCoroutineContext().ensureActive()
-        if (value.state.isSearching) {
-            value = OwnedRecipientSearchState(requestKey, value.state.copy(isSearching = false))
-        }
+        val rows =
+            awaitCurrentRecipientSearchValue {
+                typingPause.measureDeviceSearch { source.searchDevice(activeAccountIdHex, trimmed) }
+            }
+        val candidates = withContext(Dispatchers.Default) { RecipientSearch.discoveredCandidates(rows) }
+        value =
+            OwnedRecipientSearchState(
+                requestKey,
+                RecipientUserSearchState(candidates = candidates, followedAccountIds = followedIds),
+            )
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
         value = OwnedRecipientSearchState(requestKey, value.state.copy(isSearching = false, failed = true))
     }
 }
-
-/** Open and close one native search subscription while forwarding its ordered aggregate updates. */
-private suspend fun consumeRecipientSearch(
-    appState: WhiteNoiseAppState,
-    activeAccountIdHex: String,
-    query: String,
-    followedIds: Set<String>,
-    emit: (RecipientUserSearchState) -> Unit,
-) {
-    withClosedRecipientSearchSubscription(
-        open = {
-            // A cancellation as marmotIo returns would otherwise drop the opened search unclosed (#3718).
-            appState.marmotIoOwned(UserSearchSubscription::close) {
-                searchUsers(
-                    accountIdHex = activeAccountIdHex,
-                    query = query,
-                    radiusStart = USER_SEARCH_RADIUS_START,
-                    radiusEnd = USER_SEARCH_RADIUS_END,
-                )
-            }
-        },
-        consume = { activeSubscription ->
-            aggregateRecipientSearchUpdates(
-                nextUpdate = { appState.marmotIo { activeSubscription.nextUpdate() } },
-                followedAccountIds = followedIds,
-                emit = emit,
-            )
-        },
-    )
-}
-
-private const val USER_SEARCH_RADIUS_START: UByte = 1u
-private const val USER_SEARCH_RADIUS_END: UByte = 2u

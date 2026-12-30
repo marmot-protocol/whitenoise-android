@@ -9,7 +9,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupHydrationQuarantineReasonFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.QuarantineRecoveryOutcome
@@ -21,6 +23,8 @@ import dev.ipf.whitenoise.android.ui.navigation.settingsChain
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -157,6 +161,37 @@ class QuarantinedGroupsScreenTest {
         compose.onNodeWithTag("quarantine.outcome").assertIsDisplayed()
         compose.onNodeWithTag("quarantine.error").assertIsDisplayed()
         compose.onNodeWithTag("quarantine.empty").assertDoesNotExist()
+    }
+
+    /** Refresh uses an in-place SettingsAction (no navigation chevron) and quarantine copy uses plain English. */
+    @Test fun refreshActionOmitsNavigationChevronAndCopyAvoidsEngineeringJargon() {
+        val screenSource = mainSource("ui/settings/QuarantinedGroupsScreen.kt")
+        assertFalse("Refresh must not use SettingsLink with a chevron", "SettingsLink(" in screenSource)
+        assertTrue("Refresh must use in-place SettingsAction", "SettingsAction(" in screenSource)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val explanation = context.getString(R.string.quarantine_explanation)
+        val reasons =
+            listOf(
+                R.string.quarantine_stored_state,
+                R.string.quarantine_missing_state,
+                R.string.quarantine_member_validation,
+                R.string.quarantine_pending_commit,
+                R.string.quarantine_rewind_restore,
+                R.string.quarantine_still_quarantined,
+            ).map(context::getString)
+        (listOf(explanation) + reasons).forEach { copy ->
+            assertFalse("Avoid 'shared engine' jargon in: $copy", "shared engine" in copy.lowercase())
+            assertFalse("Avoid 'encryption-state' jargon in: $copy", "encryption-state" in copy.lowercase())
+            assertFalse("Avoid 'encryption state' jargon in: $copy", "encryption state" in copy.lowercase())
+        }
+
+        val row = QuarantinedGroupRow("d".repeat(64), AppGroupHydrationQuarantineReasonFfi.MEMBER_VALIDATION_FAILED)
+        content(QuarantinedGroupsUiState(loaded = true, rows = listOf(row)))
+        compose.onNodeWithText(explanation).assertIsDisplayed()
+        compose
+            .onNodeWithText(context.getString(R.string.quarantine_member_validation), substring = true)
+            .assertIsDisplayed()
     }
 
     private fun content(

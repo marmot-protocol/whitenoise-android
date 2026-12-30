@@ -281,6 +281,7 @@ class ProfileAddToGroupsBackgroundFlowTest {
             attachEligibleGroups(state, chats, listOf(plainGroup))
             state.profileGroupInvites.start(
                 account = ACTIVE_ACCOUNT_REF,
+                recipientIdHex = "existing",
                 recipientName = "Existing person",
                 targets = listOf(ProfileGroupInviteTarget("other", "Other group")),
                 stillOwned = { true },
@@ -484,7 +485,6 @@ private class BackgroundInviteRuntimeFixture(
                 "listGroupChats",
                 "listChats",
                 "timelineMessages",
-                "backupHistoryAvailability",
                 -> emptyList<Any>()
                 "sharedMediaCounts",
                 "groupDisappearingTimer",
@@ -494,7 +494,7 @@ private class BackgroundInviteRuntimeFixture(
                 -> null
                 "attachmentHistoryVersion" -> 0uL
                 "subscribeEvents" -> Unit
-                else -> reject("Unexpected native method $name")
+                else -> emptyInviteRosterReply(name, args, selfRef, ::reject)
             }
         } as MarmotInterface
 

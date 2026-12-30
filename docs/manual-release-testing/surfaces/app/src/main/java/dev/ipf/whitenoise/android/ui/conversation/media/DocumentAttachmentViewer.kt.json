@@ -68,14 +68,6 @@
         ]
       },
       {
-        "surface": "R.string.document_html_unavailable",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
-        "anchor": "R.string.document_html_unavailable",
-        "test_ids": [
-          "MED-056"
-        ]
-      },
-      {
         "surface": "R.string.document_rendered",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
         "anchor": "R.string.document_rendered",
@@ -129,6 +121,16 @@
         "anchor": "R.string.text_attachment_open_external",
         "test_ids": [
           "MED-056"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Document viewer Save finishes after the viewer closes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
+        "anchor": "actions::save",
+        "test_ids": [
+          "MED-108"
         ]
       }
     ]

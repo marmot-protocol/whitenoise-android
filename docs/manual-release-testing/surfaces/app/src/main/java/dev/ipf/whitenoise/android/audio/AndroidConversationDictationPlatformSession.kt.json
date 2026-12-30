@@ -6,7 +6,7 @@
       {
         "surface": "Dictation platform-error cause mapping",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatformSession.kt",
-        "anchor": "val mapped = error.toConversationDictationFailure()",
+        "anchor": "internal fun Int.toConversationDictationFailure()",
         "test_ids": [
           "DIC-003",
           "DIC-012"

@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorInspectResult
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderResult
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderer
+import dev.ipf.whitenoise.android.media.editor.minimumCropPixels
 import dev.ipf.whitenoise.android.state.MediaQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,6 +19,21 @@ internal enum class IdentityImageCropShape { Circle, RoundedSquare }
 
 /** How far an identity image may be enlarged before the crop stops shrinking. */
 internal const val IDENTITY_IMAGE_MAX_ZOOM = 8f
+
+/**
+ * Keeps the smallest square a hair above the renderer's minimum, so float rounding in the normalized rectangle cannot
+ * take a crop at the limit just under it.
+ */
+private const val MIN_CROP_HEADROOM = 0.999f
+
+/**
+ * How far a source of [oriented] pixels may be enlarged: [IDENTITY_IMAGE_MAX_ZOOM], or less on a small picture, where
+ * a smaller square would fall below [minimumCropPixels] and could not be published.
+ */
+internal fun identityImageMaxZoom(oriented: EditorPixelSize): Float {
+    val shortEdgePx = min(oriented.width, oriented.height).toFloat()
+    return (shortEdgePx / minimumCropPixels(oriented) * MIN_CROP_HEADROOM).coerceIn(1f, IDENTITY_IMAGE_MAX_ZOOM)
+}
 
 /** The largest source this crop will read; the renderer applies its own pixel limits after that. */
 internal const val IDENTITY_IMAGE_SOURCE_MAX_BYTES = 16 * 1024 * 1024
@@ -67,7 +83,7 @@ internal data class IdentityImageCrop(
 
     /** Half the selected square, as a share of each source edge. */
     fun halfExtents(oriented: EditorPixelSize): Pair<Float, Float> {
-        val effectiveZoom = zoom.coerceIn(1f, IDENTITY_IMAGE_MAX_ZOOM)
+        val effectiveZoom = zoom.coerceIn(1f, identityImageMaxZoom(oriented))
         val sidePx = min(oriented.width, oriented.height) / effectiveZoom
         val halfSidePx = sidePx * HALF_EXTENT_CEILING
         return Pair(
@@ -132,10 +148,13 @@ internal data class IdentityImageCrop(
             else -> dragYPx
         }
 
-    /** The same crop after a pinch of [factor], held inside the supported zoom range. */
-    fun zoomedBy(factor: Float): IdentityImageCrop {
+    /** The same crop after a pinch of [factor], held inside the zoom range a source of [oriented] pixels allows. */
+    fun zoomedBy(
+        factor: Float,
+        oriented: EditorPixelSize,
+    ): IdentityImageCrop {
         if (!factor.isFinite() || factor <= 0f) return this
-        return copy(zoom = (zoom * factor).coerceIn(1f, IDENTITY_IMAGE_MAX_ZOOM))
+        return copy(zoom = (zoom * factor).coerceIn(1f, identityImageMaxZoom(oriented)))
     }
 
     /** The same crop turned a quarter turn clockwise. */

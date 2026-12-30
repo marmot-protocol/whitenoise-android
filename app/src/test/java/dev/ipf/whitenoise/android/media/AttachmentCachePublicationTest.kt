@@ -24,12 +24,11 @@ import java.util.concurrent.atomic.AtomicReference
 class AttachmentCachePublicationTest {
     private lateinit var dir: File
 
-    /** Resets global test seams and removes every publication artifact. */
+    /** Resets the remaining global test seams and removes every publication artifact. */
     @After
     fun tearDown() {
         AttachmentCachePublication.commitAwaiterForTests = null
         AttachmentCachePublication.renameFileForTests = null
-        AttachmentCachePublication.deleteFileForTests = null
         if (::dir.isInitialized) dir.deleteRecursively()
     }
 
@@ -288,22 +287,26 @@ class AttachmentCachePublicationTest {
         }
     }
 
+    /** A final-file delete parked inside one stripe's lock leaves permit capture on another stripe unblocked. */
     @Test
     fun deleteIoOnOneStripeDoesNotBlockPermitCaptureOnAnotherStripe() {
         dir = Files.createTempDirectory("attachment-cache-delete-stripe").toFile()
         val attachmentKey = AttachmentCachePublication.attachmentKey("delete-source", 0, 1uL)
         val unrelatedKey = keyOnDifferentStripe(attachmentKey, "delete-other")
-        val finalFile = File(dir, "delete-source.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         val deleteEntered = CountDownLatch(1)
         val releaseDelete = CountDownLatch(1)
         val deleteCalls = AtomicInteger()
-        AttachmentCachePublication.deleteFileForTests = { file ->
-            if (deleteCalls.incrementAndGet() == 1) {
-                deleteEntered.countDown()
-                check(releaseDelete.await(5, TimeUnit.SECONDS))
-            }
-            file.delete()
-        }
+        val finalFile =
+            object : File(dir, "delete-source.mp4") {
+                /** Parks the first delete until the test releases it, then deletes for real. */
+                override fun delete(): Boolean {
+                    if (deleteCalls.incrementAndGet() == 1) {
+                        deleteEntered.countDown()
+                        check(releaseDelete.await(5, TimeUnit.SECONDS))
+                    }
+                    return super.delete()
+                }
+            }.apply { writeBytes(byteArrayOf(1, 2, 3)) }
         val executor = Executors.newFixedThreadPool(2)
         try {
             val invalidation =
@@ -592,19 +595,22 @@ class AttachmentCachePublicationTest {
         )
     }
 
+    /** Cancellation thrown by eviction propagates even when the second final-file delete fails. */
     @Test
     fun cancellationDuringEvictionIsNotMaskedByAFinalDeleteFailure() {
         dir = Files.createTempDirectory("attachment-cache-cancel-eviction").toFile()
-        val finalFile = File(dir, "cancel.mp4").apply { writeBytes(byteArrayOf(1)) }
         val attachmentKey = AttachmentCachePublication.attachmentKey("msg-cancel", 0, 1uL)
         val deleteCalls = AtomicInteger()
-        AttachmentCachePublication.deleteFileForTests = {
-            if (deleteCalls.incrementAndGet() == 1) {
-                true
-            } else {
-                throw IOException("final delete failed")
-            }
-        }
+        val finalFile =
+            object : File(dir, "cancel.mp4") {
+                /** Reports success for the first delete, then fails the final delete with an IO error. */
+                override fun delete(): Boolean =
+                    if (deleteCalls.incrementAndGet() == 1) {
+                        true
+                    } else {
+                        throw IOException("final delete failed")
+                    }
+            }.apply { writeBytes(byteArrayOf(1)) }
 
         val failure =
             runCatching {

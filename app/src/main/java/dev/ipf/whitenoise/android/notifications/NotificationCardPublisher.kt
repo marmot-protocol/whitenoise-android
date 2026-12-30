@@ -44,7 +44,10 @@ internal class NotificationCardPublisher
                     .extractMessagingStyleFromNotification(notification)
                     ?.messages
                     ?.takeUnless { redacted || it.isEmpty() }
-            if (messages != null) return notificationLogicalMessageGroups(messages)
+            if (messages != null) {
+                val original = messages.map { NotificationMarkReadNotice.originalMessage(it) }
+                return notificationLogicalMessageGroups(original)
+            }
             val single =
                 cardContent.expandedSingleMessage(notification.extras)?.firstOrNull()
                     ?: NotificationCompat.MessagingStyle.Message(
@@ -79,6 +82,32 @@ internal class NotificationCardPublisher
             }
 
         /**
+         * Waits for a slot to update a card, and only counts the write when the card is new. Android sheds updates
+         * above its rate limit, never a first card.
+         */
+        suspend fun takePostSlot(
+            pacer: NotificationPostPacer,
+            tag: String,
+            id: Int,
+        ) {
+            if (isFirstCard(tag, id)) pacer.recordUnpaced() else pacer.awaitSlot()
+        }
+
+        /**
+         * True only when the tray was read without this card and the app holds no accepted write for it. An accepted
+         * write may not be visible yet, and Android 16 can still treat a card the user swiped away as an update.
+         */
+        private fun isFirstCard(
+            tag: String,
+            id: Int,
+        ): Boolean {
+            if (ConversationCardPostedRegistry.hasPostedAfter(tag, id, cutoffMs = Long.MIN_VALUE)) return false
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val active = manager?.let(::readActiveNotifications) ?: return false
+            return active.none { it.tag == tag && it.id == id }
+        }
+
+        /**
          * Writes one card and reports success without allowing observer failures to alter delivery.
          * The existing write fences stay explicit named arguments at every call.
          */
@@ -91,8 +120,10 @@ internal class NotificationCardPublisher
             onNotificationWritten: (() -> Unit)? = null,
             recordedAtMs: Long? = null,
             mustBeLive: Boolean = false,
+            allowPendingRewriteRetry: Boolean = false,
             finalPostAllowed: (() -> Boolean)? = null,
             hiddenShortcut: (() -> ShortcutInfoCompat)? = null,
+            onOutgoingBuilt: ((Notification) -> Unit)? = null,
         ): NotificationCardWriteResult =
             try {
                 if (finalPostAllowed != null) {
@@ -103,12 +134,23 @@ internal class NotificationCardPublisher
                         id,
                     )
                 }
+                val replacedRevision =
+                    if (allowPendingRewriteRetry) notification.extras.getString(EXTRA_PAYLOAD_REVISION) else null
                 val written =
                     NotificationGroupReconciler.postChild(
                         context,
                         notification,
                         request = groupReconciliation,
-                        isLive = { notificationWriteIsLive(notification, tag, id, mustBeLive, finalPostAllowed) },
+                        isLive = {
+                            notificationWriteIsLive(
+                                notification,
+                                tag,
+                                id,
+                                mustBeLive,
+                                allowPendingRewriteRetry,
+                                finalPostAllowed,
+                            )
+                        },
                     ) {
                         val payload =
                             previewPayload(
@@ -124,8 +166,9 @@ internal class NotificationCardPublisher
                         // A recovery builder can discard custom views and group alert behavior. Stamp a copy of
                         // the final platform payload so the revision describes exactly the card Android receives.
                         val outgoing = standard.clone().apply { extras.putString(EXTRA_PAYLOAD_REVISION, revision) }
+                        onOutgoingBuilt?.invoke(outgoing)
                         notificationPoster(manager, tag, id, outgoing)
-                        recordAcceptedPayload(tag, id, outgoing, recordedAtMs)
+                        recordAcceptedPayload(tag, id, outgoing, recordedAtMs, replacedRevision)
                     }
                 if (written) {
                     runCatching { onNotificationWritten?.invoke() }
@@ -147,6 +190,7 @@ internal class NotificationCardPublisher
             id: Int,
             payload: Notification,
             recordedAtMs: Long?,
+            supersedesRevision: String? = null,
         ) {
             ConversationCardPostedRegistry.markPosted(
                 tag,
@@ -157,16 +201,19 @@ internal class NotificationCardPublisher
                     ConversationCardPostedRegistry.PayloadSnapshot(
                         requireNotNull(payload.extras.getString(EXTRA_PAYLOAD_REVISION)),
                         retainedEntryGroups(payload).mapNotNull(::entryMessageId).toSet(),
+                        supersedesRevision = supersedesRevision,
                     ),
             )
         }
 
         /** The caller's final fence still holds and, for a live-only write, the tray still shows this generation. */
+        @Suppress("LongParameterList")
         private fun notificationWriteIsLive(
             notification: Notification,
             tag: String,
             id: Int,
             mustBeLive: Boolean,
+            allowPendingRewriteRetry: Boolean,
             finalPostAllowed: (() -> Boolean)?,
         ): Boolean =
             if (!ConversationCardPostedRegistry.canAcceptPost(tag, id) || finalPostAllowed?.invoke() == false) {
@@ -179,15 +226,22 @@ internal class NotificationCardPublisher
                         activeNotification(it, tag, id)
                     }
                 val candidateRevision = notification.extras.getString(EXTRA_PAYLOAD_REVISION)
+                val currentRevision = current?.notification?.extras?.getString(EXTRA_PAYLOAD_REVISION)
                 current != null &&
                     ConversationCardPostedRegistry.isCurrentPayload(
                         tag,
                         id,
-                        current.notification.extras.getString(EXTRA_PAYLOAD_REVISION),
+                        currentRevision,
+                        allowPendingRewriteRetry,
                     ) &&
                     (
                         candidateRevision == null ||
-                            ConversationCardPostedRegistry.isCurrentPayload(tag, id, candidateRevision)
+                            ConversationCardPostedRegistry.isCurrentPayload(
+                                tag,
+                                id,
+                                candidateRevision,
+                                allowPendingRewriteRetry,
+                            )
                     ) &&
                     current.notification.extras.getString(EXTRA_GENERATION) ==
                     notification.extras.getString(EXTRA_GENERATION)
@@ -221,7 +275,7 @@ internal class NotificationCardPublisher
                     !NotificationPreviewPreferences.hasCurrentProvenance(context, notification)
             val current = if (needsLiveProof) activeConversationCard(tag, id) else null
             return if (NotificationPreviewPreferences.canExpose(context, notification, current)) {
-                notification
+                NotificationMarkReadNotice.render(context, notification, NotificationMarkReadNotice.read(notification))
             } else {
                 // A hidden card leaves its conversation shortcut generic, so the next rich post must publish it again.
                 notification.shortcutId?.let(conversationShortcuts::forgetShortcutSnapshot)
@@ -237,14 +291,28 @@ internal class NotificationCardPublisher
             NotificationGroupReconciler.mutate(context, groupReconciliation) { notificationCanceller(manager, tag, id) }
         }
 
-        /** Cancels a completed write when its conversation was dismissed during the platform call. */
+        /**
+         * Cancels a completed write of [posted] when its conversation was dismissed during the platform call. A sweep
+         * of expired messages in that moment leaves a card whose messages can all be looked up: the sweep checks them
+         * one by one after this write, so the unread ones stay notified.
+         */
         fun retainPostedCardUnlessDismissed(
             showToken: ConversationCardShowToken,
             manager: NotificationManagerCompat,
-            tag: String,
-            id: Int,
+            posted: Notification,
         ): Boolean {
-            if (ConversationCardPostSynchronizer.isShowNotDismissed(showToken)) return true
+            val tag = showToken.notificationTag
+            val id = showToken.notificationId
+            val checkedBySweep =
+                NotificationDismissalKey(tag, id).listsMessages &&
+                    LocalNotificationFormatter.conversationScopeOfCard(tag, id) != null &&
+                    retainedEntryGroups(posted).all { entryMessageId(it) != null }
+            if (
+                ConversationCardPostSynchronizer.isShowNotDismissed(showToken) ||
+                (checkedBySweep && ConversationCardPostSynchronizer.isShowOnlySwept(showToken))
+            ) {
+                return true
+            }
             ConversationCardPostedRegistry.clearPosted(tag, id)
             cancelNotification(manager, tag, id)
             NotificationTapTokens.create(context).removeAction(tag)
@@ -291,6 +359,7 @@ internal class NotificationCardPublisher
                     ?.notification
             }.getOrNull()
 
+        /** Returns the live card's retained messages with their original text, or null when none may be carried. */
         fun existingConversationMessages(
             tag: String,
             id: Int,
@@ -305,6 +374,7 @@ internal class NotificationCardPublisher
                 NotificationCompat.MessagingStyle
                     .extractMessagingStyleFromNotification(existing)
                     ?.messages
+                    ?.map { NotificationMarkReadNotice.originalMessage(it) }
                     ?: cardContent.expandedSingleMessage(existing.extras)
             val retained =
                 messages

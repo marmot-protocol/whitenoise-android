@@ -3,22 +3,32 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,7 +50,12 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPrompt
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPromptBody
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.openRemoteSignerApproval
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import kotlinx.coroutines.flow.first
+
+private val DisclosureMinTouchHeight = 48.dp
+private val DisclosureChevronSize = 18.dp
+private const val EXPANDED_CHEVRON_ROTATION = 180f
 
 /** Lifecycle-aware route; the process-owned controller survives Activity recreation and signer handoff. */
 @Composable
@@ -157,25 +172,59 @@ internal fun AccountSetupContent(
         SetupErrors(state, onReconnect)
         if (signerApproval != null && snapshot?.ready != true) RemoteSignerApprovalPromptBody(signerApproval)
         SetupSurfaceBody(state, snapshot, step, fields, randomName)
-        if (snapshot != null && !state.busy && !snapshot.ready) {
-            val detailStateId =
-                if (state.detailsExpanded) {
-                    R.string.onboarding_details_expanded
-                } else {
-                    R.string.onboarding_details_collapsed
-                }
-            val detailState = stringResource(detailStateId)
-            TextButton(
-                onClick = onToggleDetails,
-                modifier = Modifier.testTag("setup-details").semantics { stateDescription = detailState },
-            ) {
-                Text(stringResource(if (state.detailsExpanded) R.string.setup_hide_details else R.string.setup_details))
-            }
-            if (state.detailsExpanded) {
-                SetupDetails(state, onAction, onEdit)
-                SetupAlternativeActions(state, onAction, onEdit)
-            }
-        }
+        SetupDetailsDisclosure(state, snapshot, step, onToggleDetails, onAction, onEdit)
+    }
+}
+
+/** Left-aligned Details toggle and expanded diagnostics; hidden on Stage 1 when no findings or options exist. */
+@Composable
+private fun SetupDetailsDisclosure(
+    state: AccountSetupState,
+    snapshot: OnboardingSnapshotFfi?,
+    step: OnboardingStepStateFfi?,
+    onToggleDetails: () -> Unit,
+    onAction: (SetupRequest) -> Unit,
+    onEdit: (OnboardingStepFfi, OnboardingActionFfi, ULong) -> Unit,
+) {
+    val isEmptyProfileStage =
+        step?.step == OnboardingStepFfi.PROFILE &&
+            snapshot?.proposal?.step != step.step &&
+            step.findings.isEmpty()
+    val hideStageOneEmptyDetails =
+        isEmptyProfileStage && !state.hasAlternativeActions && !state.detailsExpanded
+    val hideDetails = snapshot == null || state.busy || snapshot.ready
+    if (hideDetails || hideStageOneEmptyDetails) return
+    val detailStateId =
+        if (state.detailsExpanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed
+    val detailState = stringResource(detailStateId)
+    Row(
+        modifier =
+            Modifier
+                .defaultMinSize(minHeight = DisclosureMinTouchHeight)
+                .clickable(role = Role.Button, onClick = onToggleDetails)
+                .testTag("setup-details")
+                .semantics { stateDescription = detailState },
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(if (state.detailsExpanded) R.string.setup_hide_details else R.string.setup_details),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Icon(
+            painterResource(R.drawable.ic_expand_more),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier =
+                Modifier
+                    .size(DisclosureChevronSize)
+                    .rotate(if (state.detailsExpanded) EXPANDED_CHEVRON_ROTATION else 0f),
+        )
+    }
+    if (state.detailsExpanded) {
+        SetupDetails(state, onAction, onEdit)
+        SetupAlternativeActions(state, onAction, onEdit)
     }
 }
 
@@ -247,7 +296,17 @@ private fun SetupDirectRelayRemoval(state: AccountSetupState) {
     val step = state.currentStep
     val endpoint = state.directRemovalEndpoint()
     if (state.snapshot == null || step == null || endpoint == null) return
-    Text(endpoint, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
+    val displayLabels = setupRelayDisplayLabels(step.findings.mapNotNull { it.endpoint })
+    Text(
+        displayLabels[endpoint] ?: setupRelayDisplayName(endpoint),
+        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+    )
+    if (setupDecisionHeadingTitleRes(state) != R.string.setup_relay_retired_title) {
+        Text(
+            stringResource(setupFindingTitle(OnboardingIssueFfi.RETIRED_RELAY)),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     step.findings
         .filter { it.issue == OnboardingIssueFfi.RETIRED_RELAY && it.endpoint == endpoint }
         .distinct()
@@ -303,11 +362,14 @@ private fun SetupDecisionContent(state: AccountSetupState) {
         snapshot.proposal?.takeIf { it.step == step.step }?.let { proposal ->
             if (OnboardingActionFfi.APPROVE_REPAIR !in step.actions) {
                 val publicationExplained = state.stepGuidance()?.problem == R.string.setup_problem_publication_failed
+                val displayLabels = setupRelayDisplayLabels(step.findings.mapNotNull { it.endpoint })
                 step.findings.distinct().forEach { finding ->
                     val summarized = publicationExplained && finding.issue == OnboardingIssueFfi.PUBLICATION_FAILED
                     SetupFindingContent(
                         finding,
                         showTitle = !summarized && !snapshot.deviceNoticeCovers(step.step, finding),
+                        step = step.step,
+                        displayLabels = displayLabels,
                     )
                 }
             }
@@ -327,7 +389,11 @@ private fun SetupStepFindings(
     val directRemovalEndpoint = state.directRemovalEndpoint()
     val deviceStep = step.step == OnboardingStepFfi.SINGLE_DEVICE
     val focusedTimeout = state.focusesRelayTimeout()
+    val singleRetiredHeading =
+        setupDecisionHeadingTitleRes(state) == R.string.setup_relay_retired_title &&
+            step.hasSingleRetiredEndpointOnly()
     if (focusedTimeout) SetupRelayTimeoutHosts(step.findings)
+    val displayLabels = setupRelayDisplayLabels(step.findings.mapNotNull { it.endpoint })
     step.findings
         .distinct()
         .filterNot { finding ->
@@ -339,7 +405,13 @@ private fun SetupStepFindings(
             val summarizedTimeout = focusedTimeout && finding.issue == OnboardingIssueFfi.TIMED_OUT
             routineDeviceNotice || directRemovalFinding || summarizedTimeout
         }.forEach { finding ->
-            SetupFindingContent(finding, showTitle = !snapshot.deviceNoticeCovers(step.step, finding))
+            val repeatedRetiredTitle = singleRetiredHeading && finding.issue == OnboardingIssueFfi.RETIRED_RELAY
+            SetupFindingContent(
+                finding,
+                showTitle = !repeatedRetiredTitle && !snapshot.deviceNoticeCovers(step.step, finding),
+                step = step.step,
+                displayLabels = displayLabels,
+            )
         }
 }
 
@@ -393,11 +465,20 @@ private fun SetupProposalContent(
             } else {
                 R.string.setup_read_list
             }
+        val displayLabels = setupRelayDisplayLabels(proposal.readRelays + proposal.writeRelays)
         Text(stringResource(listTitle), style = MaterialTheme.typography.labelLarge)
-        SetupNotice(proposal.readRelays.joinToString("\n").ifEmpty { stringResource(R.string.setup_empty_list) })
+        SetupNotice(
+            proposal.readRelays
+                .joinToString("\n") { displayLabels[it] ?: setupRelayDisplayName(it) }
+                .ifEmpty { stringResource(R.string.setup_empty_list) },
+        )
         if (proposal.step == OnboardingStepFfi.RELAYS) {
             Text(stringResource(R.string.setup_write_list), style = MaterialTheme.typography.labelLarge)
-            SetupNotice(proposal.writeRelays.joinToString("\n").ifEmpty { stringResource(R.string.setup_empty_list) })
+            SetupNotice(
+                proposal.writeRelays
+                    .joinToString("\n") { displayLabels[it] ?: setupRelayDisplayName(it) }
+                    .ifEmpty { stringResource(R.string.setup_empty_list) },
+            )
         }
     }
 }

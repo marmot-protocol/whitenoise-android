@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -104,6 +105,8 @@ class SettingsSearchRankingTest {
         assertEquals("Appearance.font_size", entry.entry.id)
         assertEquals("Tamaño de fuente", entry.title)
         assertEquals("Appearance.font_size", searchSettings(documents, "TAMAÑO DE FUENTE").first().entry.id)
+        val share = context.createConfigurationContext(configuration).getString(R.string.ai_agents_share_setup_prompt)
+        assertEquals("AiAgents.setup_prompt", searchSettings(documents, share).first().entry.id)
         assertTrue(searchSettings(documents, "sonido de notificacion").any { it.entry.id == "Notifications.sound" })
     }
 

@@ -22,7 +22,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
  * projection, and control-plane request/response calls (including short local admission calls under a group commit
  * lock) and never parks on a stream or slow network transfer. [marmotTransfer] isolates long-running media uploads,
  * Blossom downloads, sticker/emoji-set network transfers, full relay `catchUpAccounts()` calls, and per-account
- * maintenance pause/resume or backup passes in their own bounded lane so stalled transfers or queued account workers
+ * maintenance pause/resume in their own bounded lane so stalled transfers or queued account workers
  * cannot head-of-line block [marmotIo].
  *
  * Lock ordering: short admission steps under a group commit lock run on [marmotIo], never [marmotTransfer]. When an

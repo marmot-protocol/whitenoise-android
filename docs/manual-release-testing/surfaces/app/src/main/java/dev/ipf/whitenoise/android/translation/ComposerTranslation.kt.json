@@ -87,14 +87,6 @@
         ]
       },
       {
-        "surface": "R.string.translation_composer_will_send",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslation.kt",
-        "anchor": "R.string.translation_composer_will_send",
-        "test_ids": [
-          "CON-045"
-        ]
-      },
-      {
         "surface": "R.string.translation_loading",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslation.kt",
         "anchor": "R.string.translation_loading",

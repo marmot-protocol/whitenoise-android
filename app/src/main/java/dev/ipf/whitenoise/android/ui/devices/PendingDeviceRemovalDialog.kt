@@ -62,7 +62,7 @@ internal fun PendingDeviceRemovalDialog(
         title = { Text(stringResource(R.string.device_action_link_pending)) },
         text = {
             Text(
-                text = advice.joinToString("\n") { it.resolve(context) },
+                text = advice.joinToString("\n\n") { it.resolve(context) },
                 modifier =
                     Modifier
                         .fadingVerticalScroll()

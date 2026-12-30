@@ -44,6 +44,26 @@ class PickerSearchTest {
         }
     }
 
+    /** Share, Forward and folder pickers find a name typed with or without its accent (#6200). */
+    @Test fun accentsDoNotHideNamesAcrossPickers() {
+        for ((name, text) in listOf("José" to "jose", "Jose" to "José")) {
+            val chat =
+                ChatListItem(
+                    group = group(hex).copy(name = name),
+                    latest = null,
+                    otherMemberAccount = null,
+                    memberCount = 3,
+                    memberSnapshot = null,
+                )
+            val share = shareTargetPresentation(chat, emptyMap(), GroupTitleCopy.Default)
+            val person = alice.copy(title = name)
+            val query = PickerQuery(text)
+            assertTrue(share.matches(query))
+            assertTrue(query.matchesChatTitle(chat, share.title))
+            assertEquals(listOf(person), entityPickerRows(listOf(person, other), query))
+        }
+    }
+
     /** A shared display name or avatar seed cannot identify a person. */
     @Test fun keyMatchesOnlyItsPersonEvenWithDuplicateNamesAndAnIdenticalFolderSeed() {
         val rows = listOf(alice, other, WhiteNoisePickerItem(hex, "Family"))

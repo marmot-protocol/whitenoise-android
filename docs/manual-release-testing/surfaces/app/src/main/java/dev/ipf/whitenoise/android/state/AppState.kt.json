@@ -148,14 +148,6 @@
         ]
       },
       {
-        "surface": "Blocked dictation send notice delegation",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "transientNotices.publishDictationSendBlocked(cause)",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "R.string.toast_identity_imported",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "R.string.toast_identity_imported",
@@ -194,14 +186,6 @@
         "anchor": "R.string.toast_message_too_long",
         "test_ids": [
           "MSG-048"
-        ]
-      },
-      {
-        "surface": "Bind audit status and retention to the current runtime and acknowledged consent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal fun auditDiagnosticsSettings(",
-        "test_ids": [
-          "SEC-018"
         ]
       },
       {
@@ -268,6 +252,14 @@
         "anchor": "fun chatMemberTitle(",
         "test_ids": [
           "PRO-019"
+        ]
+      },
+      {
+        "surface": "Account setup state exists before background work or a screen uses it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "internal val accountSetup =",
+        "test_ids": [
+          "CHL-058"
         ]
       }
     ]

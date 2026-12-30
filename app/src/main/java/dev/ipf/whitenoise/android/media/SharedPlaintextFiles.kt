@@ -12,7 +12,6 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-private const val MAX_SHARE_EXTENSION_LENGTH = 12
 private const val ACCOUNT_ONLY = "owner:"
 private val sessionGeneration = AtomicLong()
 private val accountGenerations = ConcurrentHashMap<String, AtomicLong>()
@@ -20,15 +19,6 @@ internal val sharedPlaintextMutex = Mutex()
 private val pendingLiveWipes = mutableSetOf<String>()
 internal const val WIPE_PREFERENCES = "shared_plaintext_wipe"
 private const val PENDING_WIPES = "pending_account_prefixes"
-
-/** Keeps staging names below the filesystem limit while FileProvider supplies the original display name. */
-internal fun sharedPlaintextSuffix(displayName: String): String {
-    val extension = displayName.substringAfterLast('.', "")
-    val safeExtension =
-        extension.length in 1..MAX_SHARE_EXTENSION_LENGTH &&
-            extension.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
-    return if (safeExtension) ".$extension" else ".bin"
-}
 
 /** Binds a pending export to its account and to the session that admitted it. */
 internal data class SharedPlaintextWrite(
@@ -157,6 +147,20 @@ private fun finishSharedPlaintextWipe(
         onFailure(WIPE_PREFERENCES, IOException("could not record shared plaintext cleanup"))
     }
 }
+
+/**
+ * True when a recorded account wipe has not yet deleted the account-scoped copy called [fileName]. A new process
+ * finishes such a wipe in the background, so the copy can still be on disk. Call from disk IO.
+ */
+internal fun isSharedPlaintextWipePending(
+    context: Context,
+    fileName: String,
+): Boolean =
+    context
+        .getSharedPreferences(WIPE_PREFERENCES, Context.MODE_PRIVATE)
+        .getStringSet(PENDING_WIPES, emptySet())
+        .orEmpty()
+        .any { fileName.startsWith(it.removePrefix(ACCOUNT_ONLY)) }
 
 /** Updates the durable cleanup set while holding the share mutex. */
 private fun removePendingWipe(

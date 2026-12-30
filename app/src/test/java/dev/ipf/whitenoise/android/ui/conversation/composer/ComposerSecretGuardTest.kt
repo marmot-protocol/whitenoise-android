@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.OutgoingSecretKind
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
+import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -80,6 +81,19 @@ class ComposerSecretGuardTest {
         assertNull(guard.pendingSend)
         assertEquals("Help please", textState.valueState.value.text)
         assertEquals(listOf("Help please" to true), draftUpdates)
+    }
+
+    /** Verifies Remove key also strips a secret that only the edited translation carries, which Send would deliver. */
+    @Test
+    fun removeKeyStripsTheEditedTranslation() {
+        val textState = ComposerTextState(TextFieldValue("Help"))
+        textState.unsavedEdits.translation = ComposerTranslationEdit("Help", "de", "Hilfe $sampleNsec bitte")
+        val guard = ComposerSecretGuard("chat", textState, isEditing = { false }, onDraftChange = { _, _ -> })
+
+        guard.removeKeyFromDraft()
+
+        assertEquals("Hilfe bitte", textState.unsavedEdits.translation?.text)
+        assertEquals("Help", textState.valueState.value.text)
     }
 
     /** Verifies Remove key during an in-place message edit does not overwrite the persisted draft. */

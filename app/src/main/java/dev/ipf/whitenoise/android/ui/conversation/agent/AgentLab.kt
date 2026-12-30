@@ -34,10 +34,13 @@ internal fun agentLabForModel(model: String?): AgentLab? {
 /** The harness id an Antigravity agent reports. */
 internal const val ANTIGRAVITY_HARNESS = "antigravity"
 
+/** The harness id Antigravity's own ACP server gives, which its connector sends on unchanged. */
+internal const val ANTIGRAVITY_ACP_HARNESS = "antigravity-acp-server"
+
 /**
  * The mark for an agent running [harness] with these session [settings]. A recognised model decides the mark on any
  * harness; before a session names one (or when the model name is not recognised), default-lab harnesses
- * (`claude-code`, `claude`, `codex`, `antigravity`) fall back to their own lab mark.
+ * (`claude-code`, `claude`, `codex`, and `antigravity` by either of its ids) fall back to their own lab mark.
  */
 internal fun agentLabFor(
     harness: String,
@@ -56,9 +59,11 @@ internal fun agentMarkFor(
     settings: List<AgentSessionSetting>,
     seen: SeenAgentMark? = null,
 ): SeenAgentMark {
-    val model = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value?.takeIf { it.isNotBlank() }
+    val setting = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }
+    val model = setting?.value?.takeIf { it.isNotBlank() }
+    val modelLabel = setting?.displayValue?.takeIf { it.isNotBlank() } ?: model
     val kept = seen?.takeIf { model == null && session != null && it.session == session }
-    return kept ?: SeenAgentMark(session, agentLabFor(harness, settings), model)
+    return kept ?: SeenAgentMark(session, agentLabFor(harness, settings), model, modelLabel)
 }
 
 /** The lab behind the model these session [settings] name. */
@@ -71,6 +76,7 @@ private val harnessDefaultLabs =
         "claude" to AgentLab.Anthropic,
         "codex" to AgentLab.OpenAi,
         ANTIGRAVITY_HARNESS to AgentLab.Google,
+        ANTIGRAVITY_ACP_HARNESS to AgentLab.Google,
     )
 
 private val providerLabs =

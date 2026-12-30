@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -86,6 +87,9 @@ object VoicePlaybackController {
 
     private val _failures = MutableSharedFlow<PlaybackFailure>(extraBufferCapacity = 8)
     val failures: SharedFlow<PlaybackFailure> = _failures.asSharedFlow()
+
+    /** Whether the app is on screen. Only the displayed position waits for it, playback never does. */
+    internal val appVisible = MutableStateFlow(true)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -714,22 +718,18 @@ object VoicePlaybackController {
         abandonFocus()
     }
 
+    /** Keeps the displayed position current while the clip plays and the app is visible. */
     private fun startTicker() {
         stopTicker()
         tickerJob =
             scope.launch {
                 while (true) {
+                    appVisible.first { it }
                     val mp = player ?: break
                     if (!mp.isPlaying) break
-                    // Only positionMs advances per tick. durationMs is constant
-                    // for a clip and was set (with the >0 guard) at start(); re-reading
-                    // mp.duration each tick is a needless JNI call and a non-positive
+                    // Only positionMs advances per tick. durationMs was set at start(), and a non-positive
                     // mid-stream report would clobber the cached value (#275 family, #470).
-                    _state.value =
-                        _state.value.copy(
-                            isPlaying = true,
-                            positionMs = mp.currentPosition,
-                        )
+                    _state.value = _state.value.copy(isPlaying = true, positionMs = mp.currentPosition)
                     delay(TICK_INTERVAL_MS)
                 }
             }

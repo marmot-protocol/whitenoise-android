@@ -10,6 +10,14 @@
         "test_ids": [
           "TTS-002"
         ]
+      },
+      {
+        "surface": "A tap on Speak searches again after a failed engine search",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppReadAloudEngineSearch.kt",
+        "anchor": "internal suspend fun AppReadAloud.confirmTappedTtsPlayback(",
+        "test_ids": [
+          "TTS-002"
+        ]
       }
     ]
   },

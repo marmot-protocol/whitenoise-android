@@ -9,4 +9,5 @@
     <string name="group_photo_upload_title">將此照片用於群組？</string>
     <string name="group_photo_upload_notice">照片將上傳至公開的圖片伺服器。任何擁有連結的人都可以檢視。</string>
     <string name="group_photo_upload_confirm">繼續</string>
+    <string name="group_image_emoji_remove">移除 %1$s</string>
 </resources>

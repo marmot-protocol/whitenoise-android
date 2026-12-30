@@ -297,15 +297,20 @@ class RelaysContentTest {
         composeRule.onNodeWithText(app.getString(R.string.relay_restore_help)).assertExists()
     }
 
-    /** Refreshing disables every path to an edit, including opening a relay's role switches. */
-    @Test fun refreshDisablesAddRestoreAndRelayDetails() {
+    /** Refreshing disables Add and Restore, while a relay can still be opened. */
+    @Test fun refreshDisablesAddAndRestoreButOpensRelayDetails() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
             refresh = RelayListRefresh.Running,
         )
         composeRule.onNodeWithText(app.getString(R.string.add_relay)).performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("relays.restore").performScrollTo().assertIsNotEnabled()
-        composeRule.onNodeWithTag("relays.row.$POST").performScrollTo().assertIsNotEnabled()
+        composeRule
+            .onNodeWithTag("relays.row.$POST")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.runOnIdle { assertEquals(POST, opened) }
     }
 
     /** An in-flight edit disables refresh until the updated list can be read. */

@@ -3,9 +3,21 @@ package dev.ipf.whitenoise.android.audio
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Companion.MAX_QUEUED
 import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner.Phase
 
-/** True while a follow-up exists beside a previous dictation that is still being transcribed. */
+/**
+ * The waiting recording that the controls show and that Cancel, Paste and Send act on: the newest one, as long as it
+ * was started after the dictation in the session slot. A recording that waits for an earlier message of its own chat
+ * can be older than the slot's dictation, which went ahead of it. The controls then belong to the slot's dictation.
+ */
+internal val ConversationDictationController.controlledFollowUp: ConversationDictationFollowUpOwner.Pending?
+    get() = followUp.pending?.takeIf { pending -> state.sessionId?.let { pending.sessionId > it } != false }
+
+/** True while a follow-up that owns the controls exists beside a dictation that is still being transcribed. */
 internal val ConversationDictationController.followUpAwaitingPrevious: Boolean
-    get() = followUp.pending != null && inActiveRecognitionState
+    get() = controlledFollowUp != null && inActiveRecognitionState
+
+/** Whether the follow-up that owns the controls still records, or null when the slot's dictation owns them. */
+internal val ConversationDictationController.followUpAcceptsCompletion: Boolean?
+    get() = controlledFollowUp?.let { it.phase == Phase.Capturing }
 
 /** The session a Dictate gesture started; a waiting recording keeps its id when it is promoted. */
 internal val ConversationDictationController.gestureSessionId: Long?
@@ -52,7 +64,6 @@ internal fun ConversationDictationController.canQueueDictation(
         !recoveryHandedToComposer &&
         retainedAudioFailure == null &&
         state.target?.mode == ConversationDictationMode.InApp &&
-        !hasParkedComposerAudio(accountRef, groupIdHex) &&
         supportsFollowUpCapture &&
         runCatching { targetAvailable(accountRef, groupIdHex) }.getOrDefault(false)
 
@@ -61,12 +72,16 @@ internal fun ConversationDictationController.continueDictation(): Boolean {
     val target = continueTarget ?: return rejectFollowUp()
     val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
     val replyOwner = followUp.queue.lastOrNull { it.key == key }?.target ?: target
-    return queueDictation(
-        target.accountRef,
-        target.groupIdHex,
-        replyOwner.replyToMessageIdHex,
-        replyOwner.outgoingTranslation,
-    )
+    val queued =
+        queueDictation(
+            target.accountRef,
+            target.groupIdHex,
+            replyOwner.replyToMessageIdHex,
+            replyOwner.outgoingTranslation,
+            replyOwner.editingMessageId,
+        )
+    if (queued && replyOwner.translationEditedSince) keepQueuedWordsInDraft(target.accountRef, target.groupIdHex)
+    return queued
 }
 
 /**
@@ -79,6 +94,7 @@ internal fun ConversationDictationController.queueDictation(
     groupIdHex: String,
     replyToMessageIdHex: String?,
     outgoingTranslation: ConversationDictationTranslationChoice? = null,
+    editingMessageId: String? = null,
 ): Boolean {
     val previous = followUp.pending?.target ?: state.target
     if (previous == null || !canQueueDictation(accountRef, groupIdHex)) return rejectFollowUp()
@@ -88,6 +104,8 @@ internal fun ConversationDictationController.queueDictation(
             groupIdHex = groupIdHex,
             replyToMessageIdHex = replyToMessageIdHex,
             outgoingTranslation = outgoingTranslation,
+            editingMessageId = editingMessageId,
+            translationEditedSince = false,
         )
     if (followUp.queue.isEmpty()) {
         followUp.resetChain()
@@ -121,6 +139,8 @@ internal fun ConversationDictationController.armFollowUpCapture() {
     conversationDictationDiagnostic("event=follow_up action=capture started=$started")
     if (started) {
         followUp.replaceNewest(pending.copy(phase = Phase.Capturing))
+        // A dictation that only has its Send left does not make this recording wait for it.
+        stepAsideForWaitingRecording()
     } else {
         followUp.removeNewest()
         finishPlaybackInterruption(pending.sessionId)
@@ -128,8 +148,9 @@ internal fun ConversationDictationController.armFollowUpCapture() {
 }
 
 /** Ends follow-up recording and keeps what was said; a recording that never opened is dropped. */
-internal fun ConversationDictationController.sealFollowUp(mode: ConversationDictationDeliveryMode? = null) {
+internal fun ConversationDictationController.sealFollowUp(requested: ConversationDictationDeliveryMode? = null) {
     val pending = followUp.pending ?: return
+    val mode = pending.target.deliveryMode(requested)
     when (pending.phase) {
         Phase.Sealed -> Unit
         Phase.Arming -> followUp.removeNewest()
@@ -151,6 +172,6 @@ internal fun ConversationDictationController.followUpTakesCompletion(
     automatic: Boolean,
 ): Boolean {
     if (mode == null || automatic || !followUpAwaitingPrevious) return false
-    if (followUp.acceptsCompletion == true) sealFollowUp(mode)
+    if (followUpAcceptsCompletion == true) sealFollowUp(mode)
     return true
 }

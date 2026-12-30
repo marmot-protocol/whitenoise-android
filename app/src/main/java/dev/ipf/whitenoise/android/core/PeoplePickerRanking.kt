@@ -77,16 +77,18 @@ internal object PeoplePickerRanking {
      * The rows of [items] that [tierOf] places in a tier, strongest tier first.
      * Rows keep their input order within a tier, so the caller's recency or
      * follow ordering still breaks ties. Rows with a null tier are dropped.
+     *
+     * [isPreferred] rows come before every other row that matched on more than a
+     * key. A [Tier.KeyOnly] match stays below all of those, whoever it is.
      */
     fun <T> ranked(
         items: List<T>,
+        isPreferred: (T) -> Boolean = { false },
         tierOf: (T) -> Tier?,
     ): List<T> {
-        val buckets = Array(Tier.entries.size) { ArrayList<T>() }
-        for (item in items) {
-            val tier = tierOf(item) ?: continue
-            buckets[tier.ordinal].add(item)
-        }
-        return buckets.flatMap { it }
+        val matched = items.mapNotNull { item -> tierOf(item)?.let { tier -> tier to item } }
+        val order =
+            compareBy<Pair<Tier, T>>({ it.first == Tier.KeyOnly }, { !isPreferred(it.second) }, { it.first })
+        return matched.sortedWith(order).map { it.second }
     }
 }

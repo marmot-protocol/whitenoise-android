@@ -75,11 +75,6 @@
       "meaning": "The first key is the action that hides a chat from the main list; the second is the noun for an archive file type."
     },
     {
-      "term": "history backups / recovery words",
-      "keys": ["history_backups", "history_backups_restore_words"],
-      "meaning": "Encrypted chat-history backups, and the word list that restores them."
-    },
-    {
       "term": "push notifications",
       "keys": ["native_push"],
       "meaning": "Notifications delivered while the app is closed."

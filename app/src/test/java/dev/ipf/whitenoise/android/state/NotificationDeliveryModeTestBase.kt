@@ -25,9 +25,11 @@ internal abstract class NotificationDeliveryModeTestBase {
     protected val context: Context
         get() = RuntimeEnvironment.getApplication().applicationContext
 
+    /** Starts each test without a stored delivery choice. */
     @Before
     fun resetDeliveryState() {
         BackgroundConnectionPreferences.setEnabledDurably(context, false)
+        BackgroundConnectionPreferences.setReplacedPushAccounts(context, emptySet())
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
@@ -47,6 +49,7 @@ internal abstract class NotificationDeliveryModeTestBase {
         fcmAvailable = true,
     )
 
+    /** Builds an app on [appContext] with [platform] as its background connection. */
     protected fun fixture(
         platform: NativePushFallbackPlatform,
         nativeEnabled: Boolean,
@@ -58,8 +61,9 @@ internal abstract class NotificationDeliveryModeTestBase {
         onSetNative: ((String, Boolean) -> NotificationSettingsFfi)? = null,
         onClear: ((String) -> PushRegistrationShareOutcomeFfi)? = null,
         onNotificationSettings: ((String) -> NotificationSettingsFfi)? = null,
+        appContext: Context = context,
     ) = NotificationBootstrapTestFixture(
-        context = context,
+        context = appContext,
         accounts = accounts,
         initialNotificationSettings = settings(ACCOUNT_A, nativeEnabled, localEnabled = initialLocalEnabled),
         nativePushFallbackPlatform = platform,

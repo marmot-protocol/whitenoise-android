@@ -37,7 +37,21 @@ internal data class EraseAllOutcome(
 /** App-root state of Erase all app data: whether it runs, and the outcome its sheet still has to show. */
 internal class EraseAllAppDataState {
     var running by mutableStateOf(false)
-    var outcome by mutableStateOf<EraseAllOutcome?>(null)
+    private var shownOutcome by mutableStateOf<EraseAllOutcome?>(null)
+
+    /** The outcome the app-root sheet shows. Replacing or clearing it drops [retryUnlockFailure]. */
+    var outcome: EraseAllOutcome?
+        get() = shownOutcome
+        set(value) {
+            if (value !== shownOutcome) retryUnlockFailure = null
+            shownOutcome = value
+        }
+
+    /**
+     * Why the last Retry from the kept-accounts report did not unlock, shown in that report (#6219). It belongs to the
+     * report, so it outlives App Lock hiding the sheet and a recreated activity, and goes when the report does.
+     */
+    var retryUnlockFailure by mutableStateOf<Int?>(null)
     var cleanupFinishUnconfirmed by mutableStateOf(false)
     var cleanupFinishAwaitingWindow by mutableStateOf(false)
     var deviceClearRequested = false

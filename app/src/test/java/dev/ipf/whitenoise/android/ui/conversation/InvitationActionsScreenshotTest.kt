@@ -112,6 +112,21 @@ class InvitationActionsScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("Accept").assertIsNotEnabled()
     }
 
+    /** While declining, Decline alone shows the progress and Accept waits. */
+    @Test fun decliningLight() {
+        capture("declining_light", null, declining = true)
+        composeRule.onNodeWithText("Decline").assertIsNotEnabled()
+        composeRule.onNodeWithText("Accept").assertIsNotEnabled()
+    }
+
+    /** AMOLED keeps the busy Decline outlined and readable. */
+    @Test fun decliningAmoled() = capture("declining_amoled", null, dark = true, amoled = true, declining = true)
+
+    /** The progress and both labels fit at 200% text in RTL. */
+    @Test fun decliningDarkLargeRtl() {
+        capture("declining_dark_large_rtl", null, dark = true, rtl = true, fontScale = 2f, declining = true)
+    }
+
     /** Captures [InvitationActions] in a narrow 320 dp pane with deterministic theme, direction, and text scale. */
     @Suppress("LongParameterList")
     private fun capture(
@@ -122,6 +137,7 @@ class InvitationActionsScreenshotTest : ShotsComposeV2Test() {
         rtl: Boolean = false,
         fontScale: Float = 1f,
         keyCheck: InviteKeyCheck = InviteKeyCheck.CLEAR,
+        declining: Boolean = false,
     ) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
@@ -132,13 +148,14 @@ class InvitationActionsScreenshotTest : ShotsComposeV2Test() {
                     Box(Modifier.width(320.dp)) {
                         InvitationActions(
                             inviterName = "Alice",
-                            mutationInFlight = false,
+                            mutationInFlight = declining,
                             onAccept = {},
                             onDecline = {},
                             keyCheck = keyCheck,
                             retryKeys = {},
                             modifier = Modifier.testTag("invite-actions"),
                             receivingAccount = account,
+                            declining = declining,
                         )
                     }
                 }

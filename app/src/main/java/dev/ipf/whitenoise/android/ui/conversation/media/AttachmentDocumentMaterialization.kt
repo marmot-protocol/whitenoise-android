@@ -5,13 +5,17 @@ import androidx.annotation.VisibleForTesting
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.SharedAttachmentLinks
 import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.loadTarget
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
+import dev.ipf.whitenoise.android.media.retryAfterAttachmentCleanup
 import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
@@ -44,7 +48,10 @@ internal suspend fun materializeDocumentAttachment(
         AttachmentPlaintext.Bytes(resolveBytes())
     }
 
-/** Publishes a closeable document source and reuses a complete stable viewer file. */
+/**
+ * Publishes a closeable document source and reuses a complete stable viewer file. A cleanup that did not remove this
+ * attachment restarts the load once; without [ownership] that cannot be told, so the load fails.
+ */
 @Suppress("LongParameterList")
 internal suspend fun materializeDocumentAttachmentSource(
     context: Context,
@@ -57,8 +64,42 @@ internal suspend fun materializeDocumentAttachmentSource(
     ownership: SharedMediaOwnership? = null,
     resolveSource: suspend () -> AttachmentPlaintext,
 ): File {
-    val bodyToken = AttachmentBodyFence.capture(accountRef) ?: documentIo("attachment cleanup is in progress")
+    // Captured once, so an account wipe while a cleanup is awaited still ends the load.
     val writeGeneration = captureSharedPlaintextWrite(accountRef)
+    val targets = listOfNotNull(ownership?.loadTarget(messageIdHex, attachmentIndex, reference.ciphertextSha256))
+    return retryAfterAttachmentCleanup(accountRef, targets) {
+        materializeCurrentDocument(
+            context = context,
+            accountRef = accountRef,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            requireVerification = requireVerification,
+            resolveVerification = resolveVerification,
+            ownership = ownership,
+            writeGeneration = writeGeneration,
+            resolveSource = resolveSource,
+        )
+    }
+}
+
+/** Loads the document under the body token that is current now. */
+@Suppress("LongParameterList")
+private suspend fun materializeCurrentDocument(
+    context: Context,
+    accountRef: String,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    requireVerification: Boolean,
+    resolveVerification: (suspend () -> AttachmentLocalAssetFfi?)?,
+    ownership: SharedMediaOwnership?,
+    writeGeneration: SharedPlaintextWrite,
+    resolveSource: suspend () -> AttachmentPlaintext,
+): File {
+    val bodyToken =
+        AttachmentBodyFence.capture(accountRef)
+            ?: throw AttachmentBodyRetiredException("attachment cleanup is in progress")
     val file =
         withContext(Dispatchers.IO) {
             documentAttachmentCacheFile(
@@ -136,6 +177,7 @@ private suspend fun publishNewDocumentArtifact(
             validatedAttachmentCacheFile(artifact)?.takeIf { it.length() == source.size }?.let {
                 return@withSharedPlaintextWrite it
             }
+            SharedAttachmentLinks.forget(artifact)
             val published =
                 AttachmentCachePublication.publishSourceWithPermit(
                     attachmentKey,
@@ -145,7 +187,10 @@ private suspend fun publishNewDocumentArtifact(
                     bodyToken,
                     ownership?.accountRef,
                 )
-            if (!published) documentIo("attachment cache publication aborted")
+            if (!published) {
+                requireCurrentDocumentBody(bodyToken)
+                documentIo("attachment cache publication aborted")
+            }
             recordSharedMediaMessageFile(
                 context = context,
                 file = artifact,
@@ -206,7 +251,7 @@ private fun documentAttachmentExtension(
 
 /** Rejects an admitted document reader after body eviction, before it can reuse or publish a viewer copy. */
 private fun requireCurrentDocumentBody(token: AttachmentBodyFence.Token) {
-    if (!AttachmentBodyFence.isCurrent(token)) documentIo("attachment body was removed")
+    if (!AttachmentBodyFence.isCurrent(token)) throw AttachmentBodyRetiredException("attachment body was removed")
 }
 
 /** Raises a document materialization I/O error. */

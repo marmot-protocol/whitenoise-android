@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unlock_cancelled">Das Entsperren wurde abgebrochen. Es wurde nichts geändert.</string>
+    <string name="device_unlock_interrupted">Das Entsperren wurde unterbrochen. Versuche es erneut.</string>
+    <string name="device_unlock_failed">Das Entsperren konnte nicht bestätigt werden. Versuche es erneut.</string>
+</resources>

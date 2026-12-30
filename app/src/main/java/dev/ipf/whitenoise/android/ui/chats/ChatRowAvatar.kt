@@ -11,11 +11,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -24,7 +27,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListAvatarFetchEligibility
 import dev.ipf.whitenoise.android.state.isPeerSourced
-import dev.ipf.whitenoise.android.state.openAccountProfileWith
+import dev.ipf.whitenoise.android.state.openChatRowProfile
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonBadge
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
@@ -46,6 +49,7 @@ internal fun ChatRowAvatar(
     profileTapEnabled: Boolean,
     interactionsEnabled: Boolean,
     pinned: Boolean,
+    acceptsInput: () -> Boolean = { true },
     onOpenProfile: (String) -> Unit,
 ) {
     // Follows belong to the active account; a row listed for another account (the forward picker) gets no badge.
@@ -54,12 +58,15 @@ internal fun ChatRowAvatar(
         Box(
             modifier =
                 if (profileTapEnabled && openableDmAvatarAccount != null) {
-                    // The row offers Open profile to the screen reader; a separate unlabelled stop would not.
+                    // The row offers Open profile to screen readers and is the keyboard stop for this chat.
                     Modifier
                         .clip(CircleShape)
                         .clearAndSetSemantics {}
+                        .focusProperties { canFocus = false }
                         .clickable(enabled = interactionsEnabled, role = Role.Button) {
-                            appState.openAccountProfileWith(openableDmAvatarAccount, onOpenProfile)
+                            if (acceptsInput()) {
+                                appState.openChatRowProfile(item, accountRef, openableDmAvatarAccount, onOpenProfile)
+                            }
                         }
                 } else {
                     Modifier
@@ -104,6 +111,24 @@ internal fun ChatRowAvatarMarkers(
     }
 }
 
+/** Offers [open] to the screen reader as the row's Open profile action while [acceptsInput] holds. */
+internal fun Modifier.chatRowProfileAction(
+    label: String,
+    acceptsInput: () -> Boolean,
+    open: () -> Unit,
+): Modifier =
+    semantics {
+        if (acceptsInput()) {
+            customActions =
+                listOf(
+                    CustomAccessibilityAction(label) {
+                        open()
+                        true
+                    },
+                )
+        }
+    }
+
 internal val CHAT_ROW_AVATAR_SIZE = 52.dp
 
 /**
@@ -121,7 +146,7 @@ internal fun ChatListItemAvatar(
 ) {
     val avatarAccount = chatListItemAvatarAccount(item)
     val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
-    val pendingInvite = eligibility.pendingInvite
+    val picturesWithheld = eligibility.picturesWithheld
     val blockRemoteFetch = !eligibility.allowConversationRemoteFetch
     val fallbackPictureUrl =
         avatarAccount?.let {
@@ -138,21 +163,22 @@ internal fun ChatListItemAvatar(
         appState = appState,
         group = item.group,
         title = title,
-        seed = item.selectedAvatarSeed ?: avatarAccount ?: item.group.groupIdHex,
+        seed = item.avatarColorSeed,
         size = size,
         // A group without its own image shows its monogram, never a
         // member's photo; only direct chats borrow the peer's picture.
         // Only the account the projector names (the peer of an unnamed pair, an inviter)
         // lends its picture; MDK's selected avatar for a named group is ignored, as the
-        // conversation header does. Pending/unresolved invites and blocked DMs never fetch remotely.
+        // conversation header does. Pending/unresolved invites, left chats and blocked DMs never
+        // fetch remotely.
         accountRef = accountRef,
         fallbackPictureUrl = fallbackPictureUrl,
         openedPeerPicture =
             if (blockRemoteFetch) null else appState.openedPeerPicture(item, accountRef, fallbackPictureUrl),
-        firstFrameAvatar = item.firstFrameAvatar.takeUnless { pendingInvite },
-        durableAvatar = item.selectedAvatarAsset.takeUnless { pendingInvite },
+        firstFrameAvatar = item.firstFrameAvatar.takeUnless { picturesWithheld },
+        durableAvatar = item.selectedAvatarAsset.takeUnless { picturesWithheld },
         durableAvatarIsPersonPicture =
-            !pendingInvite && item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
+            !picturesWithheld && item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
         retainCompatibility = true,
         followedAccount = followedAccount,
         profileOwner = avatarAccount,

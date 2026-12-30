@@ -106,7 +106,7 @@ internal fun recordSharedMediaMessageFile(
         }
     if (!published) {
         rejectStagedSharedMedia(context, file, entry, messageFenceGeneration)
-        throw IOException("shared attachment body was removed")
+        throw AttachmentBodyRetiredException("shared attachment body was removed")
     }
 }
 
@@ -507,19 +507,41 @@ internal suspend fun purgeMessageSharedPlaintext(
     }
 }
 
+/**
+ * The temporary ids of the just-sent messages among [messageIdsHex] or [ciphertextSha256]. The index is rewritten
+ * after the send is confirmed, so until then it lists a copy shared while sending under its temporary id only.
+ */
+private fun pendingIdsOf(
+    messageIdsHex: Set<String>,
+    ciphertextSha256: Set<String>,
+): Set<String> {
+    val ids = messageIdsHex.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
+    val hashes = ciphertextSha256.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
+    return pendingMessageRebinds
+        .filterValues { target ->
+            target.confirmedMessageIdHex.lowercase(Locale.ROOT) in ids ||
+                target.ciphertextSha256ByIndex.any { it.trim().lowercase(Locale.ROOT) in hashes }
+        }.keys
+}
+
 private fun purgeTrackedSharedMediaLocked(
     context: Context,
     messageIdsHex: Set<String>,
     ciphertextSha256: Set<String>,
     onFailure: (String, Throwable) -> Unit,
 ): Set<String> {
-    val wantedMessageTags = computeTags(context, MESSAGE_TAG_DOMAIN, messageIdsHex)
+    val messageIds = messageIdsHex + pendingIdsOf(messageIdsHex, ciphertextSha256)
+    val wantedMessageTags = computeTags(context, MESSAGE_TAG_DOMAIN, messageIds)
     val wantedCiphertextTags = computeTags(context, CIPHERTEXT_TAG_DOMAIN, ciphertextSha256)
-    if (wantedMessageTags.isEmpty() && wantedCiphertextTags.isEmpty()) return emptySet()
     val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
     val purged = HashSet<String>()
     synchronized(sharedMediaIndexLock) {
         val existing = readTrackedEntries(context)
+        if (wantedMessageTags.isEmpty() && wantedCiphertextTags.isEmpty()) {
+            if (existing.isEmpty()) return emptySet()
+            // Tags need the installation key, so a damaged key hides which copies are these messages'.
+            throw IOException("staged attachment copies cannot be matched to their messages")
+        }
         if (existing.isNotEmpty()) {
             val remaining = mutableListOf<TrackedSharedMediaEntry>()
             for (entry in existing) {

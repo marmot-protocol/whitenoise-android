@@ -143,7 +143,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "fadingVerticalScroll": 3
       },
       "family": "chats",
       "policy": "Keep the reminder actions reachable in a short window while reserving space for chat rows.",
@@ -762,6 +762,28 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "Only the reason scrolls when very large text or a short window bounds it; Discard and Retry stay outside the mask.",
+      "test_ids": [
+        "DIC-033"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "Only the dictated words scroll once they pass 240 dp; the explanation, Copy and Close stay outside the mask.",
+      "test_ids": [
+        "DIC-033"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
@@ -1206,6 +1228,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "group",
+      "policy": "Scroll the names of everyone selected on their own above a fixed height, so the question, Cancel and Remove stay in view.",
+      "test_ids": [
+        "GRP-072",
+        "SCR-001",
+        "SCR-002"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1,
@@ -1249,7 +1284,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MonthSectionedColumn.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
       },
@@ -1289,6 +1324,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunAgentPage.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "onboarding",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "ONB-034"
       ]
     },
     {
@@ -1553,6 +1603,20 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "calls": {
         "fadingVerticalScroll": 2
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
       },
       "family": "settings",
       "policy": "ordinary",
@@ -2005,6 +2069,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SEC-031"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditContent.kt",
       "calls": {
         "SettingsList": 1
@@ -2061,34 +2140,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
-      "calls": {
-        "SettingsList": 1
-      },
-      "family": "settings",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsSetup.kt",
-      "calls": {
-        "SettingsList": 1
-      },
-      "family": "settings",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreen.kt",
       "calls": {
         "SettingsList": 1
@@ -2114,6 +2165,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-130"
       ]
     },
     {
@@ -2534,6 +2600,21 @@
       }
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-133"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
       "calls": {
         "whiteNoiseVerticalScroll": 1
@@ -2548,7 +2629,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsentPage.kt",
       "calls": {
         "whiteNoiseVerticalScroll": 1
       },
@@ -2621,6 +2702,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "Scroll recovery guidance when it exceeds the dialog viewport. Keep the title and actions outside the viewport.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SET-065"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
       "calls": {
         "SettingsList": 1
@@ -2644,6 +2738,21 @@
       "test_ids": [
         "SCR-001",
         "SCR-002",
+        "SET-064"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
         "SET-064"
       ]
     },
@@ -2734,7 +2843,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementPendingInvites.kt",
       "calls": {
         "SettingsList": 1
       },

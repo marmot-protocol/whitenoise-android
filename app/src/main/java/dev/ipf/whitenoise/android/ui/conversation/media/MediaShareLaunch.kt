@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
@@ -13,12 +14,11 @@ import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
+import dev.ipf.whitenoise.android.media.loadTarget
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.retainUnlinkedSharedMediaFile
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
 import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
-import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
-import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
@@ -54,13 +54,14 @@ internal suspend fun shareVideo(
     bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(accountRef),
 ): Result<Unit> =
     runCatchingCancellable {
-        val token = bodyToken ?: throw CancellationException("shared attachment cleanup is in progress")
+        val token = bodyToken ?: throw AttachmentBodyRetiredException("shared attachment cleanup is in progress")
+        val shareType = mediaType.ifBlank { "video/mp4" }
         var stagedFile: java.io.File? = null
         try {
             val uri =
                 withSharedPlaintextWrite(writePermit) {
                     if (!AttachmentBodyFence.isCurrent(token)) {
-                        throw CancellationException("shared attachment was removed")
+                        throw AttachmentBodyRetiredException("shared attachment cleanup retired this read")
                     }
                     requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
                     val (file, providerUri) =
@@ -68,6 +69,7 @@ internal suspend fun shareVideo(
                             context,
                             source,
                             fileName,
+                            shareType,
                             accountRef,
                             messageIdHex,
                             ciphertextSha256,
@@ -84,7 +86,7 @@ internal suspend fun shareVideo(
             requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
             launchOutboundShare(
                 context,
-                outboundShareIntent(null, listOf(OutboundShareStream(uri, mediaType.ifBlank { "video/mp4" }))),
+                outboundShareIntent(null, listOf(OutboundShareStream(uri, shareType))),
                 chooserTitle,
             ).getOrThrow()
         } catch (failure: Throwable) {
@@ -112,6 +114,7 @@ private fun stageSharedVideoFile(
     context: android.content.Context,
     source: java.io.File,
     fileName: String,
+    mediaType: String,
     accountRef: String,
     messageIdHex: String?,
     ciphertextSha256: String?,
@@ -120,14 +123,8 @@ private fun stageSharedVideoFile(
     attachmentIndex: Int,
     bodyToken: AttachmentBodyFence.Token,
 ): Pair<java.io.File, Uri> {
-    val dir = java.io.File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
     val safeName = MediaPipeline.safeDisplayName(fileName)
-    val file =
-        java.io.File.createTempFile(
-            "${sharedPlaintextPrefix(context, accountRef)}share_",
-            sharedPlaintextSuffix(safeName),
-            dir,
-        )
+    val file = createSharedAttachmentFile(context, accountRef, "share", safeName)
     try {
         writeSharedMediaFile(file, source)
         recordSharedMediaMessageFile(
@@ -155,14 +152,7 @@ private fun stageSharedVideoFile(
         }
         throw failure
     }
-    val uri =
-        androidx.core.content.FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file,
-            safeName,
-        )
-    return file to uri
+    return file to sharedAttachmentUri(context, file, safeName, mediaType)
 }
 
 internal fun launchImageShare(
@@ -239,36 +229,38 @@ private suspend fun shareRetainedMediaViewerVideo(
     chooserTitle: String,
     requireOwner: () -> Unit,
 ) {
-    val bodyToken =
-        AttachmentBodyFence.capture(accountRef)
-            ?: throw CancellationException("shared attachment cleanup is in progress")
     val ownership = controller.sharedAttachmentOwnership(request.messageIdHex)
     val messageFence = AttachmentCachePublication.captureMessageFence()
     val writePermit = captureSharedPlaintextWrite(accountRef)
-    withMaterializedVideoFile(
-        context,
-        controller,
-        request.messageIdHex,
-        request.attachmentIndex,
-        request.reference,
-        request.mine,
-    ) { video ->
-        shareVideo(
-            context = context,
-            source = video.file,
-            fileName = video.fileName,
-            mediaType = video.mediaType,
-            chooserTitle = chooserTitle,
-            accountRef = accountRef,
-            messageIdHex = request.messageIdHex,
-            ciphertextSha256 = request.reference.ciphertextSha256,
-            messageFence = messageFence,
-            writePermit = writePermit,
-            beforeLaunch = video.publishGate(requireOwner),
-            ownership = ownership,
-            attachmentIndex = request.attachmentIndex,
-            bodyToken = bodyToken,
-        ).getOrThrow()
+    val target =
+        ownership.loadTarget(request.messageIdHex, request.attachmentIndex, request.reference.ciphertextSha256)
+    // A cleanup may also delete the materialized file, so a second pass resolves it again.
+    stageShareAcrossCleanup(accountRef, listOf(target)) { bodyToken ->
+        withMaterializedVideoFile(
+            context,
+            controller,
+            request.messageIdHex,
+            request.attachmentIndex,
+            request.reference,
+            request.mine,
+        ) { video ->
+            shareVideo(
+                context = context,
+                source = video.file,
+                fileName = video.fileName,
+                mediaType = video.mediaType,
+                chooserTitle = chooserTitle,
+                accountRef = accountRef,
+                messageIdHex = request.messageIdHex,
+                ciphertextSha256 = request.reference.ciphertextSha256,
+                messageFence = messageFence,
+                writePermit = writePermit,
+                beforeLaunch = video.publishGate(requireOwner),
+                ownership = ownership,
+                attachmentIndex = request.attachmentIndex,
+                bodyToken = bodyToken,
+            ).getOrThrow()
+        }
     }
 }
 

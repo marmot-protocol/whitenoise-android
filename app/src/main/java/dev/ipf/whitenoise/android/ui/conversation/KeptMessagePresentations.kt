@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -14,6 +13,7 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessageEntry
 import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessageKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessagePresentation
@@ -21,7 +21,6 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessagesControlle
 import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessagesOverlay
 import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessagesOverlayState
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessageEntries
-import java.time.ZoneId
 
 /** Keeps cache revision observation inside the overlay, and only while there are cards to refresh. */
 @Composable
@@ -79,7 +78,7 @@ internal fun keptMessagePresentations(
 ): Map<KeptMessageKey, KeptMessagePresentation> {
     val locale = LocalConfiguration.current.locales[0]
     val use24Hour = currentDateTimeDisplay().use24Hour
-    val zone = remember { ZoneId.systemDefault() }
+    val zone = rememberDisplayZone()
     return entries.associate { entry ->
         key(entry.key) {
             val record = entry.message.record

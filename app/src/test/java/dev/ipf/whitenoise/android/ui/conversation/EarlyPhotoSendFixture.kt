@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
@@ -19,6 +20,7 @@ import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
@@ -35,6 +37,7 @@ import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.collectionLifecycleController
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,6 +77,19 @@ internal class EarlyPhotoFixture(
             state.attachmentCollections.operations.value.values
                 .singleOrNull()
 
+    /** Whether a send was accepted and its operation has nothing left to do, sent or held. */
+    val hasEnded: Boolean
+        get() =
+            events.any { it.startsWith("accepted") } &&
+                (operation == null || operation?.phase == CollectionOperationPhase.BLOCKED)
+
+    @Volatile
+    private var opensBeforeAcceptance = Int.MAX_VALUE
+
+    /** Whether the accepted send is waiting in a read of its own, not in one Send gave up on before. */
+    val readsAfterAcceptance: Boolean
+        get() = PickedPhotoProvider.opens.get() > opensBeforeAcceptance && PickedPhotoProvider.readsHeld
+
     /** The operation's private copies still on disk. */
     val copies: List<String>
         get() {
@@ -112,14 +128,26 @@ internal class EarlyPhotoFixture(
     /** Writes the record an early send of [slots] leaves on disk when the process ends before it is prepared. */
     suspend fun journalEarlySend(slots: List<PendingMediaSlot>) {
         val context = state.appContext
-        val request = CollectionSendRequest(slots, emptyList(), null, unpreparedPhotoIds = slots.map { it.id }.toSet())
+        val request = CollectionSendRequest(slots, emptyList(), null, unpreparedPhotos = declaredTypes(slots))
         val plan = planCollectionOperation(context, account, group, request, System.currentTimeMillis())
-        val held = holdEarlyPhotos(context, plan, request, captureSharedPlaintextWrite(account))
+        val shared = SharedReadDeadline(sender.providerReadTimeoutMs)
+        val held = holdEarlyPhotos(context, plan, request, captureSharedPlaintextWrite(account), shared)
         check(AttachmentCollectionJournal(context.noBackupFilesDir).write(held))
+    }
+
+    /** Makes [accountRef] the active account the way a switch does, without the native work around it. */
+    @Suppress("UNCHECKED_CAST")
+    fun activateAccount(accountRef: String) {
+        val delegate = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
+        delegate.isAccessible = true
+        (delegate.get(state) as MutableState<String?>).value = accountRef
     }
 
     /** Stages a photo whose width tells it apart in the upload. */
     fun photo(index: Int) = PendingMediaSlot("slot-$index", picker.add("$index", width = PICKED_WIDTH + index))
+
+    /** The type the picker declares for each of [slots], as the composer passes it to Send. */
+    private fun declaredTypes(slots: List<PendingMediaSlot>) = slots.associate { it.id to "${picker.getType(it.uri)}" }
 
     /** Sends [slots] while [prepared] holds the only ones the composer finished. */
     fun send(
@@ -131,8 +159,11 @@ internal class EarlyPhotoFixture(
         documentUris = emptyList(),
         caption = caption,
         preparedImageAttachments = prepared,
-        unpreparedPhotoIds = slots.map { it.id }.toSet() - prepared.keys,
-        onAccepted = { events += "accepted" },
+        unpreparedPhotos = declaredTypes(slots) - prepared.keys,
+        onAccepted = {
+            opensBeforeAcceptance = PickedPhotoProvider.opens.get()
+            events += "accepted"
+        },
         onRejected = { events += "rejected" },
     )
 
@@ -165,54 +196,67 @@ internal class EarlyPhotoFixture(
     }
 }
 
-/** Runs [block] with Main on the test scheduler, a working picker, and everything cleaned up afterwards. */
+/**
+ * Runs [block] with Main on the test scheduler, a working picker, and everything cleaned up afterwards. The sender's
+ * provider reads use [providerReadTimeoutMs] as their idle limit.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun earlyPhotoConversation(block: suspend TestScope.(EarlyPhotoFixture) -> Unit) =
-    runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        PickedPhotoProvider.reset()
-        val picker =
-            Robolectric.buildContentProvider(PickedPhotoProvider::class.java).create(PickedPhotoProvider.AUTHORITY)
-        val draft = InMemoryMessageDraftGateway()
-        val sessions = EditorSessionStore(NoOpEditorStringStore)
-        val state =
-            WhiteNoiseAppState(
-                context = ApplicationProvider.getApplicationContext(),
-                draftStore = DraftStore(NoOpDraftPersistence),
-                accountIdHexResolver = { ACCOUNT_ID },
-                accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
-                activeAccountRef = ACCOUNT_REF,
-                messageDraftRepository = MessageDraftRepository(draft, sessions),
-            )
-        val events = Collections.synchronizedList(mutableListOf<String>())
-        val uploads = Mutex()
-        val controller =
-            collectionLifecycleController(
+internal fun earlyPhotoConversation(
+    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    block: suspend TestScope.(EarlyPhotoFixture) -> Unit,
+) = runTest {
+    Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+    PickedPhotoProvider.reset()
+    val picker =
+        Robolectric.buildContentProvider(PickedPhotoProvider::class.java).create(PickedPhotoProvider.AUTHORITY)
+    val draft = InMemoryMessageDraftGateway()
+    val sessions = EditorSessionStore(NoOpEditorStringStore)
+    val state =
+        WhiteNoiseAppState(
+            context = ApplicationProvider.getApplicationContext(),
+            draftStore = DraftStore(NoOpDraftPersistence),
+            accountIdHexResolver = { ACCOUNT_ID },
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
+            activeAccountRef = ACCOUNT_REF,
+            messageDraftRepository = MessageDraftRepository(draft, sessions),
+        )
+    val events = Collections.synchronizedList(mutableListOf<String>())
+    val uploads = Mutex()
+    val controller =
+        collectionLifecycleController(
+            state,
+            upload = { request ->
+                uploads.withLock { events += "upload " + request.attachments.joinToString { "${it.dim}" } }
+            },
+            publish = { caption -> events += "publish $caption" },
+        )
+    try {
+        controller.retryMembers()
+        val context = state.appContext
+        val sender =
+            ConversationMediaSender(
                 state,
-                upload = { request ->
-                    uploads.withLock { events += "upload " + request.attachments.joinToString { "${it.dim}" } }
-                },
-                publish = { caption -> events += "publish $caption" },
-            )
-        try {
-            controller.retryMembers()
-            val context = state.appContext
-            val sender = ConversationMediaSender(state, controller, context, fileBackedLimits = { null }) {}
-            block(EarlyPhotoFixture(state, controller, sender, picker.get(), draft, events, uploads, sessions))
-        } finally {
-            PickedPhotoProvider.reset()
-            finishMediaFixture(controller, state)
-            Dispatchers.resetMain()
-        }
+                controller,
+                context,
+                fileBackedLimits = { null },
+                providerReadTimeoutMs = providerReadTimeoutMs,
+            ) {}
+        block(EarlyPhotoFixture(state, controller, sender, picker.get(), draft, events, uploads, sessions))
+    } finally {
+        PickedPhotoProvider.reset()
+        finishMediaFixture(controller, state)
+        Dispatchers.resetMain()
     }
+}
 
 /** Advances Main and the snapshot system until [condition] holds, with real time for IO hops. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun TestScope.awaitUntil(
     description: String,
+    rounds: Int = AWAIT_ROUNDS,
     condition: () -> Boolean,
 ) {
-    repeat(AWAIT_ROUNDS) {
+    repeat(rounds) {
         Snapshot.sendApplyNotifications()
         testScheduler.advanceUntilIdle()
         if (condition()) return

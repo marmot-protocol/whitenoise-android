@@ -10,6 +10,14 @@
         "test_ids": [
           "PRO-019"
         ]
+      },
+      {
+        "surface": "Recipient ranking lists people the user knows above strangers an earlier directory search stored",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/RecipientSearch.kt",
+        "anchor": "internal val isKnownPerson",
+        "test_ids": [
+          "NCH-016"
+        ]
       }
     ]
   },

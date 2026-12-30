@@ -49,17 +49,19 @@
         "test_ids": [
           "SEC-028"
         ]
+      },
+      {
+        "surface": "On-device search with explicit lookups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "val lookup =",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-003"
+        ]
       }
     ],
     "settings_controls": [
-      {
-        "surface": "setting:user_search_address_result",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "R.string.user_search_address_result",
-        "test_ids": [
-          "NCH-003"
-        ]
-      },
       {
         "surface": "Shared top bar: contact picker",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
@@ -75,34 +77,6 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
         "anchor": "R.string.recipient_search_empty_hint",
         "test_ids": [
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "string:user_search_searching",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "R.string.user_search_searching",
-        "test_ids": [
-          "NCH-001"
-        ]
-      },
-      {
-        "surface": "string:user_search_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "R.string.user_search_failed",
-        "test_ids": [
-          "NCH-001",
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "string:user_search_incomplete",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "R.string.user_search_incomplete",
-        "test_ids": [
-          "NCH-001",
           "NCH-002",
           "ACC-017"
         ]
@@ -130,24 +104,6 @@
         "anchor": "R.string.add_member_already_in_group",
         "test_ids": [
           "GRP-005"
-        ]
-      },
-      {
-        "surface": "setting:user_search_result",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "R.string.user_search_result",
-        "test_ids": [
-          "GRP-005",
-          "MED-013"
-        ]
-      },
-      {
-        "surface": "setting:user_search_you_follow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "R.string.user_search_you_follow",
-        "test_ids": [
-          "GRP-005",
-          "MED-013"
         ]
       }
     ],
@@ -199,7 +155,7 @@
       {
         "surface": "Checked group invitees appear above contacts with their review identity",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)",
+        "anchor": "pickedContactRows(appState, selection, addingMembers, reviewPictures, if (busy) null else ::toggle)",
         "test_ids": [
           "GRP-005"
         ]

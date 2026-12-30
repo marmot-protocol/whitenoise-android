@@ -116,8 +116,11 @@ internal class ForwardTestMessageWindow : ConversationWindowSubscription(NoPoint
     lateinit var closeCount: AtomicInteger
     lateinit var draftRevision: ForwardTestDraftRevision
 
-    /** Returns the scripted single-message snapshot. */
-    override fun snapshot(): ConversationWindowSnapshotFfi? = scriptedSnapshot
+    /** When set, [snapshot] throws it, as an opened window that cannot be read does. */
+    @Volatile var snapshotFailure: MarmotKitException? = null
+
+    /** Returns the scripted single-message snapshot, or throws [snapshotFailure]. */
+    override fun snapshot(): ConversationWindowSnapshotFfi? = snapshotFailure?.let { throw it } ?: scriptedSnapshot
 
     /** Records explicit subscription cancellation. */
     override suspend fun cancel() {
@@ -325,7 +328,11 @@ internal fun cleanupForwardProbeTempDirs() {
     trackedForwardTestTempDirs.keys.toList().forEach(::cleanupForwardProbeTempDir)
 }
 
-/** Creates a conversation controller backed by a clean disk cache and a proxy MarmotInterface. */
+/**
+ * Creates a conversation controller backed by a clean disk cache and a proxy MarmotInterface. Without
+ * [onOpenMessageWindow], MDK's one-message lookup serves the chat's own rows, which Confirm asks about for every
+ * captured text (#6383), and any other id fails as an unexpected lookup.
+ */
 @Suppress("LongParameterList")
 internal fun createForwardLocalProbeController(
     controllers: MutableList<ConversationController>,
@@ -369,7 +376,9 @@ internal fun createForwardLocalProbeController(
     val boundary =
         overrideMarmot ?: buildForwardProbeMarmotBoundary(
             allMethods,
-            onOpenMessageWindow,
+            onOpenMessageWindow ?: { id ->
+                allRecords.firstOrNull { it.messageIdHex == id } ?: error("Unexpected openConversationWindow($id)")
+            },
             onWindowAllocated,
             onAttachmentHistoryPage,
             onLocalAssets,

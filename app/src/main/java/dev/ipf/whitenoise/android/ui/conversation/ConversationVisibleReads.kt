@@ -11,16 +11,20 @@ import androidx.lifecycle.LifecycleOwner
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.enqueueVisibleReadUpTo
 import dev.ipf.whitenoise.android.state.isConversationReadVisible
 import dev.ipf.whitenoise.android.state.reportVisibleMessage
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 /**
  * Submits settled anchors only from a resumed, unlocked screen that owns the visible account and group.
  * Visibility reentry and native manual-reminder changes retry reads without scrolling.
- * Reports each changed visible message ID once per ready subscription, independently of manual-reminder transitions.
+ * Lets the next visible read start while native writes and window-anchor reports are still settling.
  */
 @Composable
 internal fun observeConversationVisibleReads(
@@ -38,12 +42,11 @@ internal fun observeConversationVisibleReads(
     val currentResumed by rememberUpdatedState(resumed)
     val currentReadAnchor by rememberUpdatedState(readAnchor)
     LaunchedEffect(controller, lifecycleOwner) {
-        var lastReportedMessageId: String? = null
-        var lastReportedSubscription: ConversationTimelineSubscriptionHandle? = null
+        val windowAnchors = Channel<VisibleRead>(Channel.CONFLATED)
+        launch { controller.reportVisibleReads(windowAnchors) }
         // Whether the row is still the newest travels with a read but never starts another. Nulls stay in the
-        // comparison, so hiding and showing the conversation still retries the same read. Conflating after
-        // distinctUntilChanged keeps snapshot observation running while slow read/dismissal/anchor IO is in flight so
-        // intermediate visibility or reminder transitions are never collapsed before deduplication.
+        // comparison so hiding and showing the conversation still retries the same read. Conflate after comparing
+        // so snapshot observation can retain the latest read while the visit-start cursor is being initialized.
         snapshotFlow {
             val visible =
                 appState.isConversationReadVisible(controller.boundAccountRef.orEmpty(), controller.group.groupIdHex)
@@ -62,18 +65,28 @@ internal fun observeConversationVisibleReads(
             .conflate()
             .filterNotNull()
             .collect { read ->
-                val (messageId, _, subscription) = read.key
+                val messageId = read.key.first
                 if (messageId.isNotBlank()) {
-                    controller.markReadUpTo(messageId)
-                    if (
-                        (messageId != lastReportedMessageId || subscription !== lastReportedSubscription) &&
-                        controller.reportVisibleMessage(messageId, subscription, newestWhenSeen = read.newest)
-                    ) {
-                        lastReportedMessageId = messageId
-                        lastReportedSubscription = subscription
-                    }
+                    controller.enqueueVisibleReadUpTo(messageId)
+                    windowAnchors.trySend(read)
                 }
             }
+    }
+}
+
+/** Reports each changed anchor once per ready subscription, even if a manual reminder caused another read. */
+private suspend fun ConversationController.reportVisibleReads(windowAnchors: ReceiveChannel<VisibleRead>) {
+    var lastReportedMessageId: String? = null
+    var lastReportedSubscription: ConversationTimelineSubscriptionHandle? = null
+    for (read in windowAnchors) {
+        val (messageId, _, subscription) = read.key
+        if (
+            (messageId != lastReportedMessageId || subscription !== lastReportedSubscription) &&
+            reportVisibleMessage(messageId, subscription, newestWhenSeen = read.newest)
+        ) {
+            lastReportedMessageId = messageId
+            lastReportedSubscription = subscription
+        }
     }
 }
 

@@ -29,6 +29,14 @@
         "test_ids": [
           "SET-093"
         ]
+      },
+      {
+        "surface": "NewRelayListConfirmDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "fun NewRelayListConfirmDialog(",
+        "test_ids": [
+          "SYS-021"
+        ]
       }
     ],
     "settings_controls": [
@@ -118,6 +126,22 @@
         "anchor": "R.string.toast_relay_update_failed",
         "test_ids": [
           "SET-093"
+        ]
+      },
+      {
+        "surface": "string:relay_new_list_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_new_list_title",
+        "test_ids": [
+          "SYS-021"
+        ]
+      },
+      {
+        "surface": "string:relay_new_list_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+        "anchor": "R.string.relay_new_list_detail",
+        "test_ids": [
+          "SYS-021"
         ]
       }
     ],

@@ -137,7 +137,7 @@ class AddMemberPickerAndroidTest {
                             onBack = {},
                             onConfirm = { error("Review must not submit an invitation") },
                             autoSelectResolvedIdentifier = true,
-                            reviewGroup = MemberReviewGroup("garden", "Garden club"),
+                            reviewGroup = MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
                         )
                     }
                 }

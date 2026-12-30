@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">Сначала сохранить закрытый ключ?</string>
+    <string name="sign_out_and_wipe_backup_body">У White Noise нет отметки о сохранённой копии закрытого ключа этого аккаунта. Стирание удалит ключ, хранящийся на этом устройстве, и без копии вы не сможете снова войти в этот аккаунт.</string>
+    <string name="sign_out_and_wipe_backup_wipe">Стереть без сохранения</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">У White Noise нет отметки о сохранённой копии вашего закрытого ключа. Без копии вы не сможете снова войти в этот аккаунт, а прежние группы, сообщения и медиа исчезнут с устройства.</string>
+    <string name="sign_out_and_wipe_auth_title">Подтвердите личность, чтобы стереть этот аккаунт</string>
+</resources>

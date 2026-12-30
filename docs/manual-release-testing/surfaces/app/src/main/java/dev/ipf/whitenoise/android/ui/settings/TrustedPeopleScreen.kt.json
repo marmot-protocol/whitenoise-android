@@ -206,6 +206,14 @@
         "test_ids": [
           "SET-101"
         ]
+      },
+      {
+        "surface": "Trusted people search ignores accents in names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "private val plainName by lazy { withoutAccents(displayName) }",
+        "test_ids": [
+          "SET-101"
+        ]
       }
     ]
   },

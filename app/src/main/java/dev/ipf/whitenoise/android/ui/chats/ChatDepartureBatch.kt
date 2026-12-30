@@ -19,6 +19,8 @@ internal data class ChatDepartureTarget(
     val isDm: Boolean,
     /** A direct chat this account still receives is forgotten, so a later message cannot bring it back. */
     val forgetsDm: Boolean = false,
+    /** Gives the chat's initials the color of its chat row. */
+    val colorSeed: String = groupId,
 )
 
 internal enum class ChatDepartureOutcome { COMPLETED, PENDING, BLOCKED, FAILED, SKIPPED, NOT_STARTED }

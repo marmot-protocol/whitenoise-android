@@ -1,0 +1,14 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-extra-relay-new-list
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    text: "Publish a new relay list\\?"
+- assertVisible:
+    text: "No published list was found. Adding the relay publishes a new one, which replaces any list on relays this device couldn’t reach."
+- assertVisible:
+    id: confirmation.confirm
+- tapOn:
+    id: confirmation.confirm
+- assertVisible:
+    id: presentation.complete

@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
 import kotlinx.coroutines.CompletableDeferred
 
 /** Draft-generation and UI-revision fence for one optimistic composer send gesture. */
@@ -18,6 +19,8 @@ internal data class DraftSendClearToken(
     val recoveryDraft: ComposerDraftSnapshot?,
     val composerExpansionRevision: Long?,
     val keepAttachments: Boolean = false,
+    /** The edited translation that belonged to the draft, which the send delivered in its place. */
+    val translationEdit: ComposerTranslationEdit? = null,
 )
 
 internal class StartProfileChatNoActiveAccountException : IllegalStateException("No active account")
@@ -118,6 +121,12 @@ data class ToastMessage(
     val unlinkedAccount: String? = null,
 )
 
+/** This notice with a blank report dropped, offering Copy only when a report is left to copy. */
+internal fun ToastMessage.withSafeReport(): ToastMessage {
+    val safeReport = diagnosticReport?.trim()?.takeIf(String::isNotEmpty)
+    return copy(copyable = copyable && safeReport != null, diagnosticReport = safeReport)
+}
+
 enum class TransientNoticeKind {
     Confirmation,
     Information,
@@ -150,6 +159,7 @@ internal fun TransientNotice.isForConversation(
 internal data class ProfilePresentation(
     val displayName: String?,
     val avatarUrl: String?,
+    val avatarExplicitlyAbsent: Boolean = false,
 ) {
     companion object {
         val Empty = ProfilePresentation(displayName = null, avatarUrl = null)
@@ -169,15 +179,14 @@ internal fun refreshedProfilePresentation(
     rawDisplayName: String?,
 ): ProfilePresentation =
     if (profile != null) {
+        val avatar = ProfileSanitizer.protocolImageUrl(profile.picture)
         ProfilePresentation(
             displayName = ProfileSanitizer.displayName(profile.displayName ?: profile.name),
-            avatarUrl = ProfileSanitizer.protocolImageUrl(profile.picture),
+            avatarUrl = avatar,
+            avatarExplicitlyAbsent = avatar == null,
         )
     } else {
-        ProfilePresentation(
-            displayName = mdkFallbackDisplayName(rawDisplayName) ?: current.displayName,
-            avatarUrl = current.avatarUrl,
-        )
+        current.copy(displayName = mdkFallbackDisplayName(rawDisplayName) ?: current.displayName)
     }
 
 internal data class ProfileMaterializationReservation(

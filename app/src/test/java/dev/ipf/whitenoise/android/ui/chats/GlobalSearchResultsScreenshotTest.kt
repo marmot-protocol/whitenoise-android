@@ -12,10 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.ChatListMessageSearch
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
@@ -71,11 +73,32 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
 
     /** A short match stays whole at every row width, including where the second line would cut through it. */
     @Test
-    fun relabeledShortMatchStaysWholeAtEveryWidth() = assertShortMatchWholeAtEveryWidth(largeRtl = false)
+    fun relabeledShortMatchStaysWholeAtEveryWidth() = assertShortMatchWholeAtEveryWidth(wideMention(SHORT_MATCH))
 
     /** The same widths at double font scale, right-to-left. */
     @Test
-    fun relabeledShortMatchStaysWholeAtEveryWidthLargeRtl() = assertShortMatchWholeAtEveryWidth(largeRtl = true)
+    fun relabeledShortMatchStaysWholeAtEveryWidthLargeRtl() {
+        assertShortMatchWholeAtEveryWidth(wideMention(SHORT_MATCH), largeRtl = true)
+    }
+
+    /** The last word of a long message without a mention stays whole at the same widths. */
+    @Test
+    fun plainShortMatchStaysWholeAtEveryWidth() = assertShortMatchWholeAtEveryWidth(plainMatchAtTheEnd())
+
+    /** The same message at double font scale, right-to-left. */
+    @Test
+    fun plainShortMatchStaysWholeAtEveryWidthLargeRtl() {
+        assertShortMatchWholeAtEveryWidth(plainMatchAtTheEnd(), largeRtl = true)
+    }
+
+    /** The whole result row for that message shows the match on the compact, large-text RTL screen. */
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    fun plainMatchAtTheEndLargeRtlRow() {
+        val rows = listOf(row("m5", "Alice", "Hiking crew", "10:42", plainMatchAtTheEnd()))
+        capture("plain_match_at_the_end_large_rtl", ended(), rows = rows, largeRtl = true)
+        assertTrue("The whole match must be visible", matchIsVisible(SHORT_MATCH))
+    }
 
     /** A short match the second line would cut through gets that line to itself. */
     @Test
@@ -166,9 +189,12 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         )
 
     /** Sweeps the production snippet across narrow widths and checks the laid-out text, not its semantics string. */
-    private fun assertShortMatchWholeAtEveryWidth(largeRtl: Boolean) {
+    private fun assertShortMatchWholeAtEveryWidth(
+        snippet: SnippetHighlight,
+        largeRtl: Boolean = false,
+    ) {
         var width by mutableStateOf(MIN_SNIPPET_WIDTH)
-        composeRule.setContent { SnippetFixture(wideMention(SHORT_MATCH), width, largeRtl = largeRtl) }
+        composeRule.setContent { SnippetFixture(snippet, width, largeRtl = largeRtl) }
         val cut =
             (MIN_SNIPPET_WIDTH..MAX_SNIPPET_WIDTH).filterNot {
                 width = it
@@ -190,7 +216,7 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("results").captureRoboImage("src/test/snapshots/global_search_results_$name.png")
     }
 
-    /** Renders one relabeled snippet at [width] with the production renderer. */
+    /** Renders one snippet at [width] with the production renderer. */
     @Composable
     private fun SnippetFixture(
         snippet: SnippetHighlight,
@@ -204,7 +230,7 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
             layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         ) {
             Surface(modifier = Modifier.width(width.dp).testTag("results")) {
-                GlobalSearchResultSnippet(snippet, mentionRelabeled = true)
+                GlobalSearchResultSnippet(snippet)
             }
         }
     }
@@ -216,6 +242,9 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         return SnippetHighlight(text, start, start + needle.length)
     }
 
+    /** The snippet search builds for a long message without a mention whose last word is the match. */
+    private fun plainMatchAtTheEnd() = checkNotNull(ChatListMessageSearch.buildSnippet(PLAIN_MESSAGE, SHORT_MATCH))
+
     /** Whether the laid-out lines of the node holding [needle] reach the end of its bold range. */
     private fun matchIsVisible(needle: String): Boolean {
         val layout = layoutOf(needle)
@@ -224,12 +253,16 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         return layout.getLineEnd(layout.lineCount - 1, visibleEnd = true) >= emphasis.end
     }
 
-    /** The text layout of the node whose text contains [needle]. */
+    /** The drawn text containing [needle], not the whole snippet that a match on its own line gives TalkBack. */
+    private fun drawnText(needle: String): SemanticsNodeInteraction {
+        val isDrawn = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        return composeRule.onNode(hasText(needle, substring = true) and isDrawn, useUnmergedTree = true)
+    }
+
+    /** The text layout of the drawn text containing [needle]. */
     private fun layoutOf(needle: String): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
-        composeRule
-            .onNodeWithText(needle, substring = true, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        drawnText(needle).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         return layouts.single()
     }
 
@@ -287,8 +320,7 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         val visibleEnd = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
         assertTrue("The full matched phrase must be visible", visibleEnd >= emphasis.end)
         val results = composeRule.onNodeWithTag("results")
-        val match = composeRule.onNodeWithText(needle, substring = true, useUnmergedTree = true)
-        val matchBottom = match.getUnclippedBoundsInRoot().bottom
+        val matchBottom = drawnText(needle).getUnclippedBoundsInRoot().bottom
         assertTrue("The capture includes the full text node", matchBottom <= results.getUnclippedBoundsInRoot().bottom)
         results.captureRoboImage("src/test/snapshots/global_search_results_$name.png")
     }
@@ -376,6 +408,8 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
     private companion object {
         const val FRAME_MILLIS = 32L
         const val SHORT_MATCH = "trail"
+        const val PLAIN_MESSAGE =
+            "We can meet at the station in the morning, walk over the bridge by the mill and then follow the river trail"
         const val MIN_SNIPPET_WIDTH = 100
         const val MAX_SNIPPET_WIDTH = 260
         const val PARTIAL_WORD_WIDTH = 140

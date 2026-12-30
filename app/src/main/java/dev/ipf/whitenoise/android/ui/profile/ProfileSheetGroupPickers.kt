@@ -34,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -50,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
@@ -297,10 +299,9 @@ private fun profileGroupRows(
     query: String,
     onlyIds: Set<String>?,
 ): List<Pair<ChatListItem, String>> {
-    val needle = query.trim()
+    val search = PickerQuery(query)
     return titledGroups.filter { (item, title) ->
-        (onlyIds == null || item.group.groupIdHex in onlyIds) &&
-            (needle.isEmpty() || title.contains(needle, ignoreCase = true))
+        (onlyIds == null || item.group.groupIdHex in onlyIds) && search.matchesName(title)
     }
 }
 
@@ -372,12 +373,8 @@ internal fun ProfileMakeAdminContent(
         }
     val filteredGroups =
         remember(titledGroups, query) {
-            val needle = query.trim()
-            if (needle.isEmpty()) {
-                titledGroups
-            } else {
-                titledGroups.filter { (_, title) -> title.contains(needle, ignoreCase = true) }
-            }
+            val search = PickerQuery(query)
+            titledGroups.filter { (_, title) -> search.matchesName(title) }
         }
     LaunchedEffect(groups) {
         if (groups.none { it.group.groupIdHex == selectedGroupId }) selectedGroupId = null
@@ -477,19 +474,9 @@ internal fun ProfileMakeAdminContent(
         }
     }
     groups.firstOrNull { it.group.groupIdHex == confirmGroupId }?.let { group ->
-        val avatar = rememberChatListGroupAvatar(appState, group)
         GroupMembersReviewDialog(
             appState = appState,
-            groups =
-                listOf(
-                    MemberReviewGroup(
-                        group.group.groupIdHex,
-                        chatListItemDisplayTitle(group, appState, groupTitleCopy),
-                        avatar.pictureUrl,
-                        avatar.image,
-                        groupAnimation = avatar.groupAnimation,
-                    ),
-                ),
+            groups = listOf(rememberMakeAdminReviewGroup(appState, group, groupTitleCopy)),
             members = listOf(target),
             busy = busy,
             title = stringResource(R.string.make_admin),
@@ -503,6 +490,25 @@ internal fun ProfileMakeAdminContent(
             onDismiss = { confirmGroupId = null },
         )
     }
+}
+
+/** The chat shown in the question before making someone an admin, in the same color as its row. */
+@Composable
+private fun rememberMakeAdminReviewGroup(
+    appState: WhiteNoiseAppState,
+    group: ChatListItem,
+    groupTitleCopy: GroupTitleCopy,
+): MemberReviewGroup {
+    val avatar = rememberChatListGroupAvatar(appState, group)
+    return MemberReviewGroup(
+        group.group.groupIdHex,
+        chatListItemDisplayTitle(group, appState, groupTitleCopy),
+        avatar.pictureUrl,
+        avatar.image,
+        groupAnimation = avatar.groupAnimation,
+        colorSeed = group.avatarColorSeed,
+        permission = avatar.permission,
+    )
 }
 
 /** Loading row, or a failure row with a retry button, shown while the group picker list is unavailable. */

@@ -42,7 +42,8 @@
           "SET-009",
           "FLD-001",
           "FLD-002",
-          "ACC-017"
+          "ACC-017",
+          "FLD-019"
         ]
       },
       {
@@ -57,6 +58,15 @@
         ]
       },
       {
+        "surface": "ChatFolderManageItem.chatCountText",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFoldersScreen.kt",
+        "anchor": "fun ChatFolderManageItem.chatCountText(",
+        "test_ids": [
+          "SET-009",
+          "FLD-019"
+        ]
+      },
+      {
         "surface": "FolderManageRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFoldersScreen.kt",
         "anchor": "fun FolderManageRow(",
@@ -65,7 +75,8 @@
           "FLD-001",
           "FLD-002",
           "ACC-017",
-          "FLD-011"
+          "FLD-011",
+          "FLD-019"
         ]
       },
       {

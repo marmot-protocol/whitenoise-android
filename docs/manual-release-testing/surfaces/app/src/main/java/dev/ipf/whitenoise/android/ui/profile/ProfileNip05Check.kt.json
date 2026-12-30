@@ -1,0 +1,53 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNip05Check.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProfileNip05LookupAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNip05Check.kt",
+        "anchor": "fun ProfileNip05LookupAction(",
+        "test_ids": [
+          "PRO-020"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.button_in_progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNip05Check.kt",
+        "anchor": "R.string.button_in_progress",
+        "test_ids": [
+          "PRO-020"
+        ]
+      },
+      {
+        "surface": "R.string.user_search_address_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNip05Check.kt",
+        "anchor": "R.string.user_search_address_action",
+        "test_ids": [
+          "PRO-020"
+        ]
+      },
+      {
+        "surface": "R.string.user_search_address_unverified",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNip05Check.kt",
+        "anchor": "R.string.user_search_address_unverified",
+        "test_ids": [
+          "PRO-020"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Non-contact address lookup waits for a tap",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNip05Check.kt",
+        "anchor": "fun profileNip05Status(",
+        "test_ids": [
+          "PRO-020"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

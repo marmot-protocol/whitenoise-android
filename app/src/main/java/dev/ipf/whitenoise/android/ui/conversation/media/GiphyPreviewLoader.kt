@@ -240,17 +240,18 @@ private suspend fun captureProof(drawable: IsolatedAnimationDrawable): GiphyPrev
 /** Samples frames for a loop that looks like the GIF, a few times a second so that it stays small. */
 private suspend fun captureLoop(drawable: IsolatedAnimationDrawable): GiphyPreview? {
     val frames = mutableListOf<CapturedFrame>()
-    val updates = Channel<Unit>(Channel.CONFLATED)
+    // The drawable holds its callback weakly, so the loop waits on the callback itself to keep it.
+    val callback = GiphyPreviewFrameCallback()
     var handedOff = false
     drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
-    drawable.callback = GiphyPreviewFrameCallback(updates)
+    drawable.callback = callback
     try {
         frames += drawable.captureFrame()
         var frameNumber = drawable.presentedFrame
         drawable.start()
         withTimeoutOrNull(PREVIEW_CAPTURE_MS) {
             while (frames.size < PREVIEW_MAX_FRAMES) {
-                updates.receive()
+                callback.updates.receive()
                 val earliestSample = frames.last().receivedAtMs + PREVIEW_MIN_FRAME_MS
                 delay((earliestSample - SystemClock.uptimeMillis()).coerceAtLeast(0L))
                 val latestFrame = drawable.presentedFrame
@@ -266,7 +267,7 @@ private suspend fun captureLoop(drawable: IsolatedAnimationDrawable): GiphyPrevi
         return GiphyPreview(frames.toPreviewFrames())
     } finally {
         drawable.callback = null
-        updates.close()
+        callback.updates.close()
         if (!handedOff) frames.forEach { it.recycle() }
     }
 }
@@ -299,10 +300,11 @@ private fun List<CapturedFrame>.toPreviewFrames(): List<GiphyPreviewFrame> {
 }
 
 /** Wakes the sampler of a loop after the worker replaces its last frame. */
-private class GiphyPreviewFrameCallback(
-    private val updates: Channel<Unit>,
-) : GiphyFrameCallback() {
+private class GiphyPreviewFrameCallback : GiphyFrameCallback() {
     /** Frames that arrive before the sampler looks count as one. */
+    val updates = Channel<Unit>(Channel.CONFLATED)
+
+    /** Reports the new frame to the sampler. */
     override fun invalidateDrawable(who: Drawable) {
         updates.trySend(Unit)
     }

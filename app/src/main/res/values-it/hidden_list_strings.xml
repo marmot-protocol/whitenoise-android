@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Alcuni messaggi non vengono mostrati perché non è possibile aprire il tuo elenco «Elimina per me».</string>
+    <string name="hidden_list_clear_title">Cancellare il tuo elenco «Elimina per me»?</string>
+    <string name="hidden_list_clear_body">I messaggi che hai eliminato per te torneranno visibili in tutte le chat e in tutti i profili su questo dispositivo. L’operazione non può essere annullata.\n\nWhite Noise non riesce ad aprire l’elenco, quindi trattiene i messaggi che non può verificare. Riavviare il dispositivo potrebbe risolvere il problema senza cancellarlo.</string>
+    <string name="hidden_list_clear">Cancella elenco</string>
+    <string name="hidden_list_clear_failed">Impossibile cancellare l’elenco. Riprova.</string>
+</resources>

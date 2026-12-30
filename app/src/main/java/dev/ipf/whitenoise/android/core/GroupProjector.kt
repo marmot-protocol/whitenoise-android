@@ -9,7 +9,8 @@ import dev.ipf.whitenoise.android.state.isPeerSourced
 
 data class GroupTitleCopy(
     val inviteFromFormat: String,
-    val groupOfPeopleFormat: String,
+    /** Titles an unnamed group by its headcount, such as "Group of 3 people", in the locale's plural form. */
+    val peopleCount: CountCopy,
     val unknownTitle: String,
     val soleMemberTitle: String = "Just you",
     val unnamedGroupTitle: String = "Unnamed group",
@@ -17,13 +18,14 @@ data class GroupTitleCopy(
 ) {
     fun inviteFrom(name: String): String = String.format(inviteFromFormat, name)
 
-    fun groupOfPeople(count: Int): String = String.format(groupOfPeopleFormat, count)
+    /** The unnamed-group title for [count] people. */
+    fun groupOfPeople(count: Int): String = peopleCount.format(count)
 
     companion object {
         val Default =
             GroupTitleCopy(
                 inviteFromFormat = "Invite from %1\$s",
-                groupOfPeopleFormat = "Group of %1\$d people",
+                peopleCount = { count -> "Group of $count people" },
                 unknownTitle = "Unknown",
             )
     }
@@ -358,16 +360,14 @@ object GroupProjector {
 
     /** One display/action row per proven identity; blank identities remain distinct. */
     fun identityDistinctMembers(members: List<AppGroupMemberRecordFfi>): List<AppGroupMemberRecordFfi> {
-        val identityIndexes = HashMap<String, Int>()
+        val memberIndexes = HashMap<String, Int>()
+        val accountIndexes = HashMap<String, Int>()
         val distinct = ArrayList<AppGroupMemberRecordFfi>(members.size)
         members.forEach { member ->
-            val identity =
-                member.memberIdHex
-                    .takeIf { it.isNotBlank() }
-                    ?.let { "member:${it.lowercase()}" }
-                    ?: member.account
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { "account:${it.lowercase()}" }
+            val memberId = member.memberIdHex.takeIf { it.isNotBlank() }
+            // A member ID and an account label with the same text are different identities, so each has its own index.
+            val identityIndexes = if (memberId != null) memberIndexes else accountIndexes
+            val identity = (memberId ?: member.account?.takeIf { it.isNotBlank() })?.lowercase()
             val existingIndex = identity?.let(identityIndexes::get)
             if (existingIndex == null) {
                 if (identity != null) identityIndexes[identity] = distinct.size

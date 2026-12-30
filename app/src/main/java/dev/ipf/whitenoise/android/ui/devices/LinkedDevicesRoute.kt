@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
@@ -27,6 +28,7 @@ import dev.ipf.whitenoise.android.state.cancel
 import dev.ipf.whitenoise.android.state.confirmMatch
 import dev.ipf.whitenoise.android.state.deviceLinkActivityView
 import dev.ipf.whitenoise.android.state.dismissMoveSibling
+import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.state.signInsMarkedMine
 import dev.ipf.whitenoise.android.state.withChatProgress
 import dev.ipf.whitenoise.android.ui.common.LocalDialogInputSnackbar
@@ -44,7 +46,26 @@ internal data class LinkedDevicesPage(
     val deviceSlot: String? = null,
     val rejectingSlot: String? = null,
     val repairing: Boolean = false,
+    val showClosed: Boolean = false,
+    val showSignInReview: Boolean = false,
 )
+
+private val LinkedDevicesPageSaver =
+    listSaver<LinkedDevicesPage, Any?>(
+        save = {
+            listOf(it.linking, it.deviceSlot, it.rejectingSlot, it.repairing, it.showClosed, it.showSignInReview)
+        },
+        restore = {
+            LinkedDevicesPage(
+                linking = it[0] as Boolean,
+                deviceSlot = it[1] as String?,
+                rejectingSlot = it[2] as String?,
+                repairing = it[3] as Boolean,
+                showClosed = it[4] as Boolean,
+                showSignInReview = it[5] as Boolean,
+            )
+        },
+    )
 
 /**
  * Settings → Devices for the active account: the roster, a device's page, this device's own link, and the
@@ -56,13 +77,14 @@ internal fun LinkedDevicesScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
     onOpenChat: ((ChatListItem) -> Unit)? = null,
+    consumeSignInReviewRequest: Boolean = true,
 ) {
     val controller = rememberDeviceLinkController(appState)
     val management = rememberDeviceManagement(appState)
     if (controller == null || management == null) {
         LinkedDevicesContent(LinkedDeviceRosterState(), onBack)
     } else {
-        LinkedDevicesPages(appState, controller, management, onBack, onOpenChat)
+        LinkedDevicesPages(appState, controller, management, onBack, onOpenChat, consumeSignInReviewRequest)
     }
 }
 
@@ -71,68 +93,82 @@ internal fun LinkedDevicesScreen(
  * opened for one profile reopens over another. Leaving the link step with Back only closes it; only Cancel cancels.
  */
 @Composable
-private fun LinkedDevicesPages(
+internal fun LinkedDevicesPages(
     appState: WhiteNoiseAppState,
     controller: DeviceLinkController,
     management: DeviceManagement,
     onBack: () -> Unit,
     onOpenChat: ((ChatListItem) -> Unit)?,
+    consumeSignInReviewRequest: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val key = controller.accountRef to appState.runtimeGeneration
     val auth = rememberLinkedDevicesAuth(appState, controller, key)
     val activity = rememberDeviceLinkActivity(appState, controller.accountRef)
-    var linking by rememberSaveable(key) { mutableStateOf(false) }
-    var deviceSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
-    var rejectingSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
-    var repairing by rememberSaveable(key) { mutableStateOf(false) }
-    var showClosed by rememberSaveable(key) { mutableStateOf(false) }
+    var page by rememberSaveable(key, stateSaver = LinkedDevicesPageSaver) { mutableStateOf(LinkedDevicesPage()) }
+    LaunchedEffect(key, consumeSignInReviewRequest, appState.signInAlerts.signInReviewRequest) {
+        if (!consumeSignInReviewRequest) return@LaunchedEffect
+        val open = appState.signInAlerts.consumeSignInReview(controller.accountRef, appState.runtimeGeneration)
+        if (open) page = LinkedDevicesPage(showSignInReview = true)
+    }
     // Read before the notice below clears the failure, so the step itself also says a link action failed.
     val stepFailureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkFailureEffect(appState, controller)
     DeviceLinkOfferSettled(appState, controller)
-    val roster = controller.roster
-    DeviceManagementFailureEffect(appState, management, roster.roster)
+    DeviceManagementFailureEffect(appState, management, controller.roster.roster)
+    ReopenedRepairEffect(controller, management)
     val progress = controller.link?.chatProgress.orEmpty()
-    val visibleRoster = remember(roster, progress) { roster.copy(roster = roster.roster?.withChatProgress(progress)) }
-    val openDevice = deviceSlot?.let { visibleRoster.roster?.device(it) }
+    val visibleRoster =
+        remember(controller.roster, progress) {
+            controller.roster.copy(roster = controller.roster.roster?.withChatProgress(progress))
+        }
+    val openDevice = page.deviceSlot?.let { visibleRoster.roster?.device(it) }
+    val health = linkedDevicesHealthWithMissed(appState, controller, management, activity)
+    val external = appState.signsExternally(controller.accountRef)
+    val actions =
+        linkedDevicesActions(scope, controller, management, auth) { next ->
+            page = if (next.rejectingSlot != null) page.copy(rejectingSlot = next.rejectingSlot) else next
+        }
+    val closeClosed = { page = page.copy(showClosed = false) }
     when {
-        linking ->
-            LinkThisDeviceRoute(
-                controller = controller,
-                onClose = { linking = false },
-                failureMessage = stepFailureMessage,
-                externalSigner = appState.signsExternally(controller.accountRef),
-            ) { authorizeDeviceLinkStart(scope, controller, auth) }
-        openDevice != null -> LinkedDeviceDetailRoute(openDevice, management, scope, auth) { deviceSlot = null }
-        showClosed -> LinkedDevicesClosedChatsRoute(appState, management.devices, { showClosed = false }, onOpenChat)
+        page.linking ->
+            LinkThisDeviceRoute(controller, { page = page.copy(linking = false) }, stepFailureMessage, external) {
+                authorizeDeviceLinkStart(scope, controller, auth)
+            }
+        openDevice != null ->
+            LinkedDeviceDetailRoute(openDevice, management, scope, auth) { page = page.copy(deviceSlot = null) }
+        page.showClosed -> LinkedDevicesClosedChatsRoute(appState, management.devices, closeClosed, onOpenChat)
+        page.showSignInReview ->
+            SignInReviewPage(health.review, actions.review) { page = page.copy(showSignInReview = false) }
         !linkedDevicesFirstRead(controller, management) ->
-            LinkedDevicesContent(LinkedDeviceRosterState(), onBack, showLoading = false)
+            LinkedDevicesContent(LinkedDeviceRosterState(), onBack, showLoading = false, dialogScopeKey = key)
         else ->
             LinkedDevicesContent(
-                state = visibleRoster,
-                onBack = onBack,
-                linking = linkedDevicesLinking(controller, management),
-                actions =
-                    linkedDevicesActions(scope, controller, management, auth) { page ->
-                        linking = page.linking
-                        deviceSlot = page.deviceSlot
-                        rejectingSlot = page.rejectingSlot
-                        repairing = page.repairing
-                    },
-                onShowChatSyncInfo = chatSyncInfoEntry(management.devices.closedChats?.size) { showClosed = true },
-                health = linkedDevicesHealthWithMissed(appState, controller, management, activity),
+                visibleRoster,
+                onBack,
+                linkedDevicesLinking(controller, management),
+                actions,
+                health,
+                onShowChatSyncInfo =
+                    chatSyncInfoEntry(management.devices.closedChats?.size) { page = page.copy(showClosed = true) },
+                onOpenSignInReview = { page = page.copy(showSignInReview = true) },
+                dialogScopeKey = key,
             )
     }
-    val onRepaired: () -> Unit = {
-        appState.presentTransient(R.string.device_repair_done)
-        scope.launch { controller.refreshLink() }
-        scope.launch { controller.refreshRoster() }
+    val onRepaired = { onRepairComplete(appState, scope, controller) }
+    LinkedDevicesDialogs(management, auth, page.rejectingSlot, page.repairing, onRepaired) {
+        page = page.copy(rejectingSlot = null, repairing = false)
     }
-    LinkedDevicesDialogs(management, auth, rejectingSlot, repairing, onRepaired) {
-        rejectingSlot = null
-        repairing = false
-    }
+}
+
+private fun onRepairComplete(
+    appState: WhiteNoiseAppState,
+    scope: CoroutineScope,
+    controller: DeviceLinkController,
+) {
+    appState.presentTransient(R.string.device_repair_done)
+    scope.launch { controller.refreshLink() }
+    scope.launch { controller.refreshRoster() }
 }
 
 /** Reads Compose-backed missed history during composition so live timeouts immediately deduplicate activity. */
@@ -148,8 +184,25 @@ private fun linkedDevicesHealthWithMissed(
             .orEmpty()
     val mine = appState.signInsMarkedMine(controller.accountRef)
     val linkHere = controller.roster.showsLinkThisDevice(controller.link?.newDevice)
-    return linkedDevicesHealth(controller, management, mine, linkHere)
-        .copy(missedLinks = missed, linkActivity = deviceLinkActivityView(activity.attempts, missed))
+    val busy = controller.running != null || management.devices.running != null || management.signIns.running != null
+    return LinkedDevicesHealth(
+        counts = management.devices.counts,
+        keyPackageRefreshOverdue = management.devices.keyPackageRefreshOverdue,
+        stalled = controller.link?.deviceGroupStalled == true,
+        repairNeedsConfirmation = management.devices.repairNeedsConfirmation,
+        busy = busy,
+        review =
+            SignInReviewState(
+                list = management.signIns.list,
+                warning = management.signIns.warning,
+                startedFresh = management.signIns.startedFresh,
+                busy = busy,
+                mine = mine,
+                linkHere = linkHere,
+            ),
+        missedLinks = missed,
+        linkActivity = deviceLinkActivityView(activity.attempts, missed),
+    )
 }
 
 /**
@@ -226,32 +279,6 @@ private fun linkedDevicesLinking(
         busy = controller.running != null || management.devices.running != null,
     )
 
-/** What the roster shows about this device's standing and the sign-ins under review. */
-private fun linkedDevicesHealth(
-    controller: DeviceLinkController,
-    management: DeviceManagement,
-    mine: Set<String>,
-    linkHere: Boolean,
-): LinkedDevicesHealth {
-    val busy = controller.running != null || management.devices.running != null || management.signIns.running != null
-    return LinkedDevicesHealth(
-        counts = management.devices.counts,
-        keyPackageRefreshOverdue = management.devices.keyPackageRefreshOverdue,
-        stalled = controller.link?.deviceGroupStalled == true,
-        repairNeedsConfirmation = management.devices.repairNeedsConfirmation,
-        busy = busy,
-        review =
-            SignInReviewState(
-                list = management.signIns.list,
-                warning = management.signIns.warning,
-                startedFresh = management.signIns.startedFresh,
-                busy = busy,
-                mine = mine,
-                linkHere = linkHere,
-            ),
-    )
-}
-
 /** The roster's actions, each sent to the controller that owns it or to the page it opens. */
 internal fun linkedDevicesActions(
     scope: CoroutineScope,
@@ -327,6 +354,9 @@ internal fun LinkedDeviceDetailRoute(
 /**
  * This device's own link, shown in place of the roster. Back only closes it: the link carries on in MDK and the
  * roster offers the way back in. Only Cancel cancels, and Try again routes through the caller's gated [onStartNewLink].
+ * A link that disappears before it joins is reported as interrupted, not as one that never started, but only after a
+ * read succeeds. Until then a failed read says so and Retry reads again, as the page cannot tell a link under way from
+ * none (#6219).
  */
 @Composable
 internal fun LinkThisDeviceRoute(
@@ -334,6 +364,7 @@ internal fun LinkThisDeviceRoute(
     onClose: () -> Unit,
     failureMessage: Int? = null,
     externalSigner: Boolean = false,
+    closeNavigation: Boolean = false,
     onStartNewLink: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -341,20 +372,29 @@ internal fun LinkThisDeviceRoute(
     // Waiting is shown only while a start is running or before MDK has been read, never for a link that isn't there.
     val unread = controller.link == null && !controller.linkReadFailed
     val starting = unread || controller.running == DeviceLinkCommand.Start
+    // Whether the last link this page saw could be lost, kept across a recreated activity.
+    var underWay by rememberSaveable(controller.accountRef) { mutableStateOf(false) }
+    LaunchedEffect(state) { if (state != null) underWay = state.canBeLost() }
     SecureSecretSurface()
     val content: @Composable () -> Unit = {
         BackHandler(onBack = onClose)
         LinkThisDeviceContent(
-            step = state?.let(::newDeviceLinkStep) ?: notStartedLinkStep(starting),
+            step = linkThisDeviceStep(controller.link, starting, underWay),
             running = controller.running,
             onBack = onClose,
             failureMessage = failureMessage,
             externalSigner = externalSigner,
+            closeNavigation = closeNavigation,
             onAction = { action ->
                 when (action) {
                     DeviceLinkAction.ConfirmMatch -> scope.launch { controller.confirmMatch() }
-                    DeviceLinkAction.Cancel -> scope.launch { controller.cancel() }
+                    DeviceLinkAction.Cancel -> {
+                        // A link cancelled here is expected to go away, so it is not reported as interrupted.
+                        underWay = false
+                        scope.launch { controller.cancel() }
+                    }
                     DeviceLinkAction.TryAgain -> onStartNewLink()
+                    DeviceLinkAction.Retry -> scope.launch { controller.refreshLink() }
                     else -> onClose()
                 }
             },

@@ -148,7 +148,8 @@ internal object EphemeralPlaybackStore {
 
     /**
      * Tracks an in-flight ephemeral publication before commit so a concurrent purge or sweep can fence and reap it.
-     * Throws [EphemeralPlaybackBackgroundFencedException] when the app is backgrounded (unless
+     * Throws [AttachmentBodyRetiredException] when a cleanup retired the slot's body, and
+     * [EphemeralPlaybackBackgroundFencedException] when the app is backgrounded (unless
      * [allowWhileBackgrounded]) or [expectedBackgroundGeneration] has already been superseded by a background sweep.
      */
     fun beginPublication(
@@ -158,8 +159,7 @@ internal object EphemeralPlaybackStore {
         allowWhileBackgrounded: Boolean = false,
     ): EphemeralPlaybackEntry =
         synchronized(lock) {
-            val bodyCurrent = slot.owner == null || AttachmentBodyFence.isCurrentFor(slot.bodyToken, slot.owner.account)
-            check(bodyCurrent) { "Attachment body retired" }
+            if (slot.isBodyRetired()) throw AttachmentBodyRetiredException("Attachment body retired")
             val blockedByBg = !allowWhileBackgrounded && appBackgrounded
             val staleGen = expectedBackgroundGeneration != null && expectedBackgroundGeneration != backgroundGeneration
             if (blockedByBg || staleGen) {
@@ -407,10 +407,14 @@ internal object EphemeralPlaybackStore {
         return shouldDelete
     }
 
-    /** Retires the committed ephemeral copy for [slot] if no consumer has adopted or looked it up yet. */
+    /**
+     * Retires the committed ephemeral copy for [slot] if no consumer has adopted or looked it up yet. A copy that
+     * another body generation committed belongs to a newer load and stays.
+     */
     fun retireIfUnadopted(slot: EphemeralPlaybackSlot): Boolean {
-        val file = synchronized(lock) { committedByKey[slot.key]?.takeIf { it.lookupCount == 0 }?.file } ?: return false
-        return retireIfUnadopted(file)
+        val entry = synchronized(lock) { committedByKey[slot.key]?.takeIf { it.lookupCount == 0 } } ?: return false
+        if (entry.bodyToken?.generation != slot.bodyToken?.generation) return false
+        return retireIfUnadopted(entry.file)
     }
 
     /**

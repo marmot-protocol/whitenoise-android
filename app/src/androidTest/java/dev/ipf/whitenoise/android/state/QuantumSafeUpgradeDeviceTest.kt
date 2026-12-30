@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotKitException
@@ -12,7 +13,6 @@ import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.MdkAdoptionDeviceAcceptance
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
-import dev.ipf.whitenoise.android.ui.group.GROUP_REINIT_COMPONENT_ID
 import dev.ipf.whitenoise.android.ui.group.formatMlsRequiredComponent
 import dev.ipf.whitenoise.android.ui.group.resolveChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.settings.KeyPackageKind
@@ -25,7 +25,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,8 +32,9 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Verifies real MarmotKit 0.24.0-rc.2 quantum-safe readiness, loopback-relay KeyPackage slot
- * deduplication, MLS required-component decoding, and simulated on-device chat upgrade migration
+ * Verifies real MarmotKit quantum-safe readiness, the encryption status of a freshly created chat,
+ * loopback-relay KeyPackage slot deduplication, MLS required-component decoding, and simulated on-device
+ * chat upgrade migration
  * (release bindings cannot force ReInit, so [verifyChatUpgradeOnDevice] exercises the Android
  * store/channel/shortcut migration against a real joined group).
  */
@@ -70,7 +70,10 @@ class QuantumSafeUpgradeDeviceTest {
             }
         }
 
-    /** Confirms live MLS state formats cleanly, newly created groups omit `0x8010`, and device migration succeeds. */
+    /**
+     * Confirms live MLS state formats cleanly, a chat created between two upgraded accounts reports post-quantum
+     * encryption without the ReInit component and shows the badge, and device migration succeeds.
+     */
     @Test
     fun liveGroupResolvesMlsComponentsAndSimulatedUpgradeCarriesDeviceState() =
         runBlocking {
@@ -90,15 +93,14 @@ class QuantumSafeUpgradeDeviceTest {
                 }
 
                 val joined = alice.native.groupDetails(alice.account.label, group).group
-                assertNull(
-                    "freshly founded group without 0x8010 must not claim upgraded status",
-                    resolveChatEncryptionStatus(joined, isSelfMember = true, mlsState = mlsState),
+                assertEquals(GroupEncryptionStatusFfi.POST_QUANTUM, mlsState.encryptionStatus)
+                assertFalse(
+                    "a freshly founded chat is quantum-safe without being an upgrade successor",
+                    mlsState.requiredAppComponents.contains(GROUP_REINIT_COMPONENT_ID),
                 )
-                val upgradedMls =
-                    mlsState.copy(requiredAppComponents = mlsState.requiredAppComponents + GROUP_REINIT_COMPONENT_ID)
                 assertEquals(
                     ChatEncryptionStatus.QUANTUM_SAFE,
-                    resolveChatEncryptionStatus(joined, isSelfMember = true, mlsState = upgradedMls),
+                    resolveChatEncryptionStatus(joined, isSelfMember = true, mlsState = mlsState),
                 )
 
                 verifyChatUpgradeOnDevice(alice.state, joined)
@@ -218,5 +220,8 @@ class QuantumSafeUpgradeDeviceTest {
         const val POLL_DELAY_MS = 100L
         const val BUSY_RETRIES = 20
         const val BUSY_RETRY_DELAY_MS = 250L
+
+        /** MLS `GroupReInitOriginV1`, which only an upgrade successor requires. */
+        const val GROUP_REINIT_COMPONENT_ID: UShort = 0x8010u
     }
 }

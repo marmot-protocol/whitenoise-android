@@ -503,7 +503,7 @@ internal fun viewerPlayerView(
     context: Context,
     player: Player,
 ): PlayerView =
-    PlayerView(context).apply {
+    ScreenAwakePlayerView(context).apply {
         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         useController = false
         setShutterBackgroundColor(android.graphics.Color.BLACK)

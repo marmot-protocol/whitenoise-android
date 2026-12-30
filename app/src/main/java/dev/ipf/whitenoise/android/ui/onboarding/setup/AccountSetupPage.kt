@@ -55,7 +55,7 @@ internal fun AccountSetupState.setupSurface(): SetupSurface {
     return when {
         editor != null -> SetupSurface.Editor
         snapshot?.ready == true -> SetupSurface.Ready
-        busy || awaitingNativeResult -> SetupSurface.Progress
+        busy || awaitingNativeResult || autoAcknowledgeSingleDevice -> SetupSurface.Progress
         else -> SetupSurface.Decision
     }
 }

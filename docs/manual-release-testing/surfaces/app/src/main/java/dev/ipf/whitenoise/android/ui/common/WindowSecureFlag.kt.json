@@ -16,7 +16,6 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt",
         "anchor": "fun SecretSurfaceProtection(",
         "test_ids": [
-          "SET-074",
           "ACC-010",
           "ACC-011"
         ]
@@ -26,7 +25,6 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt",
         "anchor": "fun SecureSecretSurface(",
         "test_ids": [
-          "SET-074",
           "ACC-010",
           "ACC-011"
         ]

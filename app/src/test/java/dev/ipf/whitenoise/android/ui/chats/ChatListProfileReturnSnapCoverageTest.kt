@@ -72,13 +72,16 @@ class ChatListProfileReturnSnapCoverageTest {
                 .substringBefore("fun rememberChatListNewChatFlowHead(")
         assertTrue("chat opens read the head through that shared function", sharedHeadRead in openHolder)
         assertTrue("the New Message head reads it through the same function", sharedHeadRead in newChatFlowHolder)
-        val openHolderKeys =
-            "remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, onOpenGroup)"
         val newChatFlowHolderKeys =
             "remember(newChatFlowOriginHeadState, SameInstanceKey(visibleItems), showArchived, advancedFolder)"
         assertTrue(
-            "both holders renew on a new visible-row instance, as lambdas capturing the unstable list did",
-            openHolderKeys in chatsScreen && newChatFlowHolderKeys in chatsScreen,
+            "the New Message head renews on a new visible-row instance, as a lambda capturing the unstable list did",
+            newChatFlowHolderKeys in chatsScreen,
+        )
+        assertTrue(
+            "a chat open reads the newest rows when it runs, from one holder every row shares",
+            "val inputs = latest.value" in openHolder &&
+                "remember(latest) { ChatListNavigation(latest) }" in chatsScreen,
         )
     }
 
@@ -236,17 +239,21 @@ class ChatListProfileReturnSnapCoverageTest {
     /** The published return head lives only in the shell's single return state machine. */
     @Test fun returnHeadPublishWiringUsesSingleStateMachine() {
         val mainShell = mainShellSource().readText()
+        assertTrue(
+            "the shell must hand its one return state to the visibility effects",
+            "returnHead = chatListReturnHeadSnapState," in mainShell,
+        )
         val visibilityEffect =
-            mainShell.requiredSection(
-                start = "LaunchedEffect(chatsController, selectedChat == null || twoPane) {",
-                end = "\n    }\n\n    LaunchedEffect(appState.pendingProfileNpub) {",
+            visibilityEffectsSource().readText().requiredSection(
+                start = "LaunchedEffect(chats, listVisible) {",
+                end = "\n    LaunchedEffect(chats, conversationReturned) {",
             )
         val setVisibleIndex = visibilityEffect.indexOf("setChatListVisible")
         val publishIndex = visibilityEffect.indexOf("onChatListBecameVisible")
         assertTrue("chat list visibility must be set before publishing return head", setVisibleIndex >= 0)
         assertTrue("return head must publish after list becomes visible", publishIndex >= 0)
         assertTrue("setChatListVisible(true) must run before onChatListBecameVisible", setVisibleIndex < publishIndex)
-        val returnIndex = visibilityEffect.indexOf("onConversationReturned")
+        val returnIndex = visibilityEffect.indexOf("onReturned()")
         assertTrue(
             "search focus must return after the list is visible and before the return head snaps",
             returnIndex in (setVisibleIndex + 1) until publishIndex,
@@ -281,6 +288,9 @@ class ChatListProfileReturnSnapCoverageTest {
     private fun chatRowSource(): File = mainSourceFile("ui/chats/ChatRow.kt")
 
     private fun mainShellSource(): File = mainSourceFile("ui/navigation/MainShell.kt")
+
+    /** The effects that tell the chat list whether it is on screen and publish the return head. */
+    private fun visibilityEffectsSource(): File = mainSourceFile("ui/navigation/ChatListVisibilityEffects.kt")
 
     /** The notification-open router that owns the routed open's commit (#3309). */
     private fun notificationOpenRouterSource(): File = mainSourceFile("ui/navigation/NotificationOpenRouter.kt")

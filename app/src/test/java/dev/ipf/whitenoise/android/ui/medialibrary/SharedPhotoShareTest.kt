@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
@@ -207,6 +208,26 @@ class SharedPhotoShareTest {
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
             assertTrue(failure.unreadable)
+            assertNoShare()
+        }
+
+    /** A full disk is the phone's problem, so the share fails with it instead of deselecting a photo as unreadable. */
+    @Test fun aFullDiskIsNotBlamedOnAPhoto() =
+        runTest {
+            clearSharedFiles()
+            registerShareTarget()
+            val failure =
+                runCatching {
+                    shareSelectedPhotos(
+                        context = context,
+                        accountRef = "account",
+                        photos = listOf(beach, harbour),
+                        chooserTitle = "Share",
+                        currentPhotos = { gallery },
+                        acquireHandoff = { throw MarmotKitException.StorageFull("synthetic native reserve") },
+                    ) { photo -> AttachmentPlaintext.Bytes(bytesOf(photo)) }
+                }.exceptionOrNull()
+            assertTrue("$failure", failure is MarmotKitException.StorageFull)
             assertNoShare()
         }
 

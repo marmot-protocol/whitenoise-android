@@ -496,6 +496,19 @@ internal class ConversationGroupRecovery(
         }
     }
 
+    /**
+     * Reads the epoch again for each stall recorded for this chat. A rejoin or rollback retires what earlier reads
+     * confirmed, so a stall the chat has already passed would otherwise stay until the next group update.
+     */
+    @VisibleForTesting
+    suspend fun recheckRecordedStalls(
+        account: String,
+        awaitOpen: suspend () -> Unit = { groupConvergenceOpenSettled.await() },
+    ) {
+        awaitOpen()
+        host.groupSync.recordedStalls(account, host.groupIdHex).collect { requestGroupConvergenceRead() }
+    }
+
     /** Checks ownership again after each native read before applying any group capability change. */
     private suspend fun watchGroupConvergenceEvents(
         stream: RuntimeEventStream,

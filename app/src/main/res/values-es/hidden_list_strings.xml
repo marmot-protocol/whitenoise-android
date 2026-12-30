@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Algunos mensajes no se muestran porque no se puede abrir tu lista de «Eliminar para mí».</string>
+    <string name="hidden_list_clear_title">¿Borrar tu lista de «Eliminar para mí»?</string>
+    <string name="hidden_list_clear_body">Los mensajes que eliminaste para ti volverán a aparecer en todos los chats y perfiles de este dispositivo. Esta acción no se puede deshacer.\n\nWhite Noise no puede abrir la lista, así que retiene los mensajes que no puede comprobar. Puede que reiniciar el dispositivo lo solucione sin borrarla.</string>
+    <string name="hidden_list_clear">Borrar lista</string>
+    <string name="hidden_list_clear_failed">No se pudo borrar la lista. Inténtalo de nuevo.</string>
+</resources>

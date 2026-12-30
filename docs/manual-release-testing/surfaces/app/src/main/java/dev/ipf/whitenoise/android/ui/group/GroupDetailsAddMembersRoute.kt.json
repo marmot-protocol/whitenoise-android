@@ -63,6 +63,14 @@
         "test_ids": [
           "GRP-066"
         ]
+      },
+      {
+        "surface": "Questions opened from chat details show the initials color of the chat's row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAddMembersRoute.kt",
+        "anchor": "fun rememberConversationReviewGroup(",
+        "test_ids": [
+          "CHL-017"
+        ]
       }
     ]
   },

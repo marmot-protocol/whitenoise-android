@@ -84,7 +84,7 @@ class MediaLibrarySemanticsTest {
         val replacementProjection = CompletableDeferred<Unit>()
         var rendering = emptySharedMediaTiles()
         composeRule.setUiOtherContent {
-            val projection by rememberGroupAttachmentTiles(state, null) { entries, id ->
+            val projection by rememberGroupAttachmentTiles(state, null) { entries, id, zone ->
                 when (entries.size) {
                     3 -> firstProjection.await()
                     2 -> {
@@ -92,7 +92,7 @@ class MediaLibrarySemanticsTest {
                         replacementProjection.await()
                     }
                 }
-                attachmentLibraryTiles(entries, id)
+                attachmentLibraryTiles(entries, id, zone)
             }
             val pages = projection.tiles.visuals.toGalleryViewerPages()
             val rangeLoading = projection.isRangeLoading(state)
@@ -140,7 +140,7 @@ class MediaLibrarySemanticsTest {
         val appendStarted = CompletableDeferred<Unit>()
         val replacementStarted = CompletableDeferred<Unit>()
         composeRule.setUiOtherContent {
-            val projection by rememberGroupAttachmentTiles(state, null) { entries, accountId ->
+            val projection by rememberGroupAttachmentTiles(state, null) { entries, accountId, zone ->
                 when (entries.lastOrNull()) {
                     next -> {
                         appendStarted.complete(Unit)
@@ -151,7 +151,7 @@ class MediaLibrarySemanticsTest {
                         releaseReplacement.await()
                     }
                 }
-                attachmentLibraryTiles(entries, accountId)
+                attachmentLibraryTiles(entries, accountId, zone)
             }
             val tiles = projection.tiles
             SharedContentScaffold(SharedContentCategory.Media, SharedVisualFilter.All, {}, {}, tiles.isLoading) {

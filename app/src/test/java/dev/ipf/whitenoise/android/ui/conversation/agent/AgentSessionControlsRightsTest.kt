@@ -129,6 +129,31 @@ class AgentSessionControlsRightsTest {
         assertParityWithSelector(rights = rights, viewer = VIEWER, readOnly = true)
     }
 
+    /** A joined or ended current session allows authorized settings and New session, while own actions stay gated. */
+    @Test
+    fun closedSessionAllowsAuthorizedSettingsAndNewSessionButNotOwnActions() {
+        val rights =
+            AgentSessionRights(
+                prompt = AgentRightHolders.Members(listOf(VIEWER)),
+                approve = AgentRightHolders.Members(listOf(OTHER)),
+            )
+        val joined = sessionItem(rights).copy(state = AgentItemState.Done, session = null)
+        val sent = renderAndExpandControls(joined, viewer = VIEWER, enabled = true)
+
+        composeRule.onNodeWithText("Model").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("gpt-fast").performClick()
+        composeRule.onNodeWithText("Sandbox").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText("Compact").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText(newSessionLabel()).assertIsEnabled().performClick()
+        assertEquals(
+            listOf(
+                AgentRequest.Set("model", "gpt-fast", "Model · gpt-fast"),
+                AgentRequest.NewSession(newSessionLabel()),
+            ),
+            sent,
+        )
+    }
+
     /** Revoking rights while a setting disclosure is already open immediately disables its choices. */
     @Test
     fun revokingRightsDisablesAlreadyExpandedSettingChoices() {
@@ -170,8 +195,16 @@ class AgentSessionControlsRightsTest {
         assertTrue("viewerPubkeyHex = controller.conversationAccountIdHex" in actionsFn)
     }
 
+    /** Shows a running session that declares [rights], opens its controls and returns the requests it sends. */
     private fun renderAndExpandControls(
         rights: AgentSessionRights?,
+        viewer: String?,
+        enabled: Boolean,
+    ): MutableList<AgentRequest> = renderAndExpandControls(sessionItem(rights), viewer, enabled)
+
+    /** Shows [item] as [viewer], opens its controls and returns the requests it sends. */
+    private fun renderAndExpandControls(
+        item: AgentItem,
         viewer: String?,
         enabled: Boolean,
     ): MutableList<AgentRequest> {
@@ -179,7 +212,7 @@ class AgentSessionControlsRightsTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 AgentSessionContent(
-                    item = sessionItem(rights),
+                    item = item,
                     actions =
                         AgentItemActions(
                             agentName = "Codex",

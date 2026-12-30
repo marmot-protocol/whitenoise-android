@@ -48,6 +48,14 @@
           "SYS-008",
           "SYS-009"
         ]
+      },
+      {
+        "surface": "R.string.error_storage_full",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+        "anchor": "R.string.error_storage_full",
+        "test_ids": [
+          "SYS-019"
+        ]
       }
     ],
     "source_coverage": [
@@ -55,6 +63,14 @@
         "surface": "Retry continues an interrupted, confirmed update download from its kept bytes",
         "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
         "anchor": "reuseConfirmation: ZapstoreApkAsset?",
+        "test_ids": [
+          "SYS-019"
+        ]
+      },
+      {
+        "surface": "A download publishes one progress state per whole percent, or per mebibyte without a known size",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+        "anchor": "private fun progressStep(",
         "test_ids": [
           "SYS-019"
         ]

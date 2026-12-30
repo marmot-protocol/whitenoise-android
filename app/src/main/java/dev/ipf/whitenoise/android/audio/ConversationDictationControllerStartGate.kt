@@ -38,17 +38,21 @@ internal fun ConversationDictationController.rejectsExistingSession(
 internal fun ConversationDictationController.canBeginCapture(
     accountRef: String,
     groupIdHex: String,
+    editingMessageId: String? = null,
 ): Boolean {
     val reason =
         when {
-            ConversationDictationKey.from(accountRef, groupIdHex) in parkedRecoveries -> "retained_audio"
             foregroundLease.releaseDeferred ||
                 (state is ConversationDictationState.Failed && foregroundMicrophoneRequired) -> "capture_closing"
             state is ConversationDictationState.Failed && callerAudioHasPendingOr(true) -> "retained_audio"
             hasUnrecoveredTranscript -> "unsaved_transcript"
             (state as? ConversationDictationState.Failed)?.reason == ConversationDictationFailure.DeliveryUnknown ->
                 "delivery_unknown"
+            // Its earlier message is still on its way beside the slot, and has to arrive first.
+            sendBesideSlotFor(accountRef, groupIdHex) -> "delivery_in_progress"
             !targetAvailable(accountRef, groupIdHex) -> "target_unavailable"
+            editingMessageId != null && readOriginDraft(accountRef, groupIdHex, editingMessageId) == null ->
+                "edit_unavailable"
             else -> null
         }
     if (reason == null) return true
@@ -81,12 +85,18 @@ internal fun ConversationDictationController.hasSameTarget(
             target.mode == mode
     } == true
 
-/** A completed transcript treats a failed local check as indeterminate, never as permission to erase text. */
+/**
+ * A completed transcript treats a failed local check as indeterminate, never as permission to erase text. A chat that
+ * was [removed] stays removed, because its account alone says nothing about it. A send beside the session slot passes
+ * what it knows about its own chat.
+ */
 internal fun ConversationDictationController.completedTargetValidation(
     target: ConversationDictationTarget,
     includeReply: Boolean = true,
-): ConversationDictationTargetValidation =
-    try {
+    removed: Boolean = draftTargetRemoved,
+): ConversationDictationTargetValidation {
+    if (removed) return ConversationDictationTargetValidation.DefinitelyRemoved
+    return try {
         val allowDetachedReply = requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish
         val available =
             if (includeReply) {
@@ -102,6 +112,7 @@ internal fun ConversationDictationController.completedTargetValidation(
     } catch (_: RuntimeException) {
         ConversationDictationTargetValidation.Indeterminate
     }
+}
 
 /**
  * Returns a [ConversationDictationState.DisclosureRequired] gate when the resolved provider is not

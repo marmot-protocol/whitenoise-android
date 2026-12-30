@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.first
 /** Test seam for the existing account sweep. */
 internal typealias PerformDisappearingMessageSweep = suspend (WhiteNoiseApplication) -> Unit
 
-/** Background account work (expiry sweeps, history backups) runs only for a locally signed-in signing identity. */
+/** Background account work (expiry sweeps) runs only for a locally signed-in signing identity. */
 internal fun hasSignedInAccount(rows: List<AccountSummaryFfi>): Boolean = rows.any { it.isSignedInSigningAccount() }
 
 /**

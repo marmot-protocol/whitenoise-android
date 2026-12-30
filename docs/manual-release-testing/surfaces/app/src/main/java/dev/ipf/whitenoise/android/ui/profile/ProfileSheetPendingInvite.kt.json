@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetPendingInvite.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProfileSheetPendingInvite",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetPendingInvite.kt",
+        "anchor": "fun ProfileSheetPendingInvite(",
+        "test_ids": [
+          "GRP-055"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Profile says an invitation is pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetPendingInvite.kt",
+        "anchor": "R.string.invitation_pending",
+        "test_ids": [
+          "GRP-055"
+        ]
+      },
+      {
+        "surface": "Profile says an invitation is queued",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetPendingInvite.kt",
+        "anchor": "R.string.toast_invitation_queued",
+        "test_ids": [
+          "GRP-055"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

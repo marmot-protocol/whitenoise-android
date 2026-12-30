@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,6 +38,8 @@ internal class ChatListArchiveActions(
     private val onSuccess: (Boolean) -> Unit,
 ) {
     private val intentsByGroup = mutableMapOf<String, OptimisticArchiveIntent>()
+
+    val committedArchives = CommittedChatArchives()
 
     /** Moves the whole eligible selection before I/O and settles each intent independently. */
     suspend fun setArchived(
@@ -202,6 +207,36 @@ internal class ChatListArchiveActions(
     /** Drops presentation intents when the controller resets its account binding or is cleared. */
     fun clear() {
         intentsByGroup.clear()
+        committedArchives.clear()
+    }
+}
+
+/** Archive commits this binding can use to reject an older picker snapshot. */
+internal class CommittedChatArchives {
+    private data class ArchiveMarks(
+        val revision: Long = 0,
+        val archivedAt: Map<String, Long> = emptyMap(),
+    )
+
+    private var marks by mutableStateOf(ArchiveMarks())
+    val revision: Long get() = marks.revision
+
+    fun record(record: AppGroupRecordFfi) {
+        val previous = marks
+        val next = previous.revision + 1
+        val key = record.groupIdHex.lowercase()
+        val archivedAt = if (record.archived) previous.archivedAt + (key to next) else previous.archivedAt - key
+        marks = ArchiveMarks(next, archivedAt)
+    }
+
+    /** A snapshot opened after the commit can trust its own archive flags. */
+    fun archivedSince(
+        groupIdHex: String,
+        snapshotRevision: Long,
+    ): Boolean = (marks.archivedAt[groupIdHex] ?: 0L) > snapshotRevision
+
+    fun clear() {
+        marks = marks.copy(archivedAt = emptyMap())
     }
 }
 

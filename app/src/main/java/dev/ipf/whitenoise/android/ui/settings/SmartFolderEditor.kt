@@ -103,7 +103,7 @@ internal fun SmartFolderEditor(
         root,
         emptyList(),
         root,
-        people.rows,
+        people.named(root.participants()),
         onChange,
         presets = presets,
         onEdit = { path, add ->

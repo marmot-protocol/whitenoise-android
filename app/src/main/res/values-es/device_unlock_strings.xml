@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unlock_cancelled">Se canceló el desbloqueo. No se cambió nada.</string>
+    <string name="device_unlock_interrupted">Se interrumpió el desbloqueo. Inténtalo de nuevo.</string>
+    <string name="device_unlock_failed">No se pudo confirmar el desbloqueo. Inténtalo de nuevo.</string>
+</resources>

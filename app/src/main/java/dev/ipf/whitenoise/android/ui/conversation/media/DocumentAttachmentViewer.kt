@@ -65,6 +65,7 @@ internal fun DocumentAttachmentViewer(
     source: String,
     actions: TextAttachmentNativeActions,
     loadBytes: suspend () -> ByteArray,
+    retryLoad: ReaderLoadRetry,
     withPdfFile: suspend (suspend (File) -> Unit) -> Unit,
     onOpenExternal: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -75,19 +76,16 @@ internal fun DocumentAttachmentViewer(
     val scope = rememberCoroutineScope()
     var original by remember(actions) { mutableStateOf<String?>(null) }
     var html by remember(actions) { mutableStateOf<LocalHtmlDocument?>(null) }
-    var error by remember(actions) { mutableStateOf(false) }
-    var retryable by remember(actions) { mutableStateOf(false) }
+    var error by remember(actions) { mutableStateOf<HtmlReaderError?>(null) }
     var sourceTab by remember(actions) { mutableStateOf(false) }
     var pendingLink by remember(actions) { mutableStateOf<String?>(null) }
     var generation by remember(actions) { mutableIntStateOf(0) }
     val context = LocalContext.current
     LaunchedEffect(actions, generation) {
         if (kind != DocumentAttachmentKind.Html) return@LaunchedEffect
-        error = false
-        retryable = false
+        error = null
         html = null
         original = null
-        // Only a failed load can succeed on retry; size, encoding and sanitizer limits are deterministic.
         val bytes = runCatchingCancellable { loadBytes() }
         val decoded =
             bytes.getOrNull()?.let {
@@ -95,8 +93,7 @@ internal fun DocumentAttachmentViewer(
             }
         if (!actions.isCurrent()) return@LaunchedEffect
         if (decoded == null) {
-            error = true
-            retryable = bytes.isFailure
+            error = htmlReaderError(bytes.exceptionOrNull())
             return@LaunchedEffect
         }
         // Source stays readable even when the sender markup exceeds the sanitizer's structure limits.
@@ -105,7 +102,7 @@ internal fun DocumentAttachmentViewer(
             runCatchingCancellable {
                 withContext(Dispatchers.Default) { LocalHtmlPolicy.sanitize(decoded.text) }
             }
-        if (actions.isCurrent()) sanitized.onSuccess { html = it }.onFailure { error = true }
+        if (actions.isCurrent()) sanitized.onSuccess { html = it }.onFailure { error = HtmlReaderError.Unavailable }
     }
     PlaybackDialog(
         onDismissRequest = onDismiss,
@@ -122,18 +119,18 @@ internal fun DocumentAttachmentViewer(
             actions.sharing,
             onDismiss,
             onShare = if (actions.canShare) ({ scope.launch { actions.share() } }) else null,
-            onSave = if (actions.canSave) ({ scope.launch { actions.save() } }) else null,
+            onSave = if (actions.canSave) actions::save else null,
             onOpenExternal = onOpenExternal,
             onSourceTab = { sourceTab = it },
         ) {
             if (kind == DocumentAttachmentKind.Pdf) {
-                PdfDocumentPages(account, source, actions, withPdfFile, onOpenExternal)
+                PdfDocumentPages(account, source, actions, withPdfFile, retryLoad, onOpenExternal)
             } else if (sourceTab && original != null) {
                 DocumentSource(original!!, name)
-            } else if (error) {
+            } else if (error != null) {
                 DocumentViewerError(
-                    R.string.document_html_unavailable,
-                    if (retryable) ({ generation++ }) else null,
+                    error!!.message,
+                    if (error!!.retryable) ({ retryLoad { generation++ } }) else null,
                     onOpenExternal,
                 )
             } else {
@@ -156,7 +153,7 @@ internal fun DocumentAttachmentViewer(
                             if (actions.isCurrent()) pendingLink = it
                         },
                         onUnavailable = {
-                            error = true
+                            error = HtmlReaderError.Unavailable
                         },
                     )
                 }

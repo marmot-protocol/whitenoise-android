@@ -9,15 +9,18 @@ import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.isRenderable
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
+import dev.ipf.whitenoise.android.state.withholdsPictures
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.rememberChatPictures
 import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 
 /**
- * Decoded sender picture MarmotKit stores for [sender]; remote fetches stay off for blocked or pending senders. A
- * [size] no larger than a chat row draws the row-sized copy while the full pixels load.
+ * Decoded sender picture MarmotKit stores for [sender]; remote fetches stay off for blocked or pending senders, and a
+ * conversation that withholds its pictures draws none, so the whole chat changes to initials together. A [size] no
+ * larger than a chat row draws the row-sized copy while the full pixels load.
  */
 @Composable
 internal fun rememberConversationSenderAvatarPicture(
@@ -29,19 +32,17 @@ internal fun rememberConversationSenderAvatarPicture(
 ): ImageBitmap? =
     rememberDurableAvatar(
         appState,
-        controller.storedSenderAvatar(sender),
+        controller.storedSenderAvatar(sender).takeUnless { controller.withholdsPictures },
         accountRef = controller.boundAccountRef,
         domain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
         acquireMissing = allowRemoteFetch,
         rowCopyEdgePx = size?.let { with(LocalDensity.current) { it.roundToPx() } },
+        permission = rememberChatPictures(appState, controller.boundAccountRef, controller.group.groupIdHex),
+        pictureOwner = sender,
     )
 
 /** The durable avatar selected by the conversation window for this sender. */
-private fun ConversationController.storedSenderAvatar(sender: String): AvatarAssetFfi? =
-    window.frame
-        ?.identities
-        ?.get(sender)
-        ?.avatarAsset
+private fun ConversationController.storedSenderAvatar(id: String): AvatarAssetFfi? = window.identities[id]?.avatarAsset
 
 /** Resolves the bound account's URL when local bytes are unavailable, preserving private contact pictures. */
 internal fun conversationSenderAvatarUrl(
@@ -84,7 +85,7 @@ private fun ConversationSenderInlinePhoto(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ) {
-    val allowRemoteFetch = !controller.automaticMediaBlockedFor(sender)
+    val allowRemoteFetch = !controller.remotePictureBlockedFor(sender)
     val picture = rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch, size)
     Avatar(
         title = appState.displayName(sender),

@@ -64,6 +64,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
+import dev.ipf.whitenoise.android.ui.common.viewPictureName
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.settings.CopyablePublicKey
 import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
@@ -235,7 +236,7 @@ private fun PersonProfileIdentity(
         avatar = { avatarSize ->
             val avatarPress = remember { MutableInteractionSource() }
             Box(
-                Modifier.size(avatarSize).testTag("person_profile.avatar").shapedTouchTarget(
+                Modifier.size(avatarSize).testTag("person_profile.avatar").viewPictureName().shapedTouchTarget(
                     avatarPress,
                     enabled = person.avatarClickable,
                     onClickLabel = stringResource(R.string.profile_view_picture),

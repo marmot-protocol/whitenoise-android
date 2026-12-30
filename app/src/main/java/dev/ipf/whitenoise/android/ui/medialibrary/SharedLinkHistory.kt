@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,6 +44,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 import java.util.Locale
 
 internal data class SharedLinkStatus(
@@ -99,7 +101,7 @@ private fun rememberSharedLinks(
     val invalidation by invalidations.collectAsState()
     // Keep observing across Details and Shared so presenting probe rows does not leave an observation gap.
     val wakeups = rememberSharedLinkWakeups(owner, appState, account, group, invalidations)
-    var history by remember(owner) { mutableStateOf(SharedLinkRows()) }
+    var history by rememberSharedLinkHistory(owner)
     var startedReading by remember(owner) { mutableStateOf(false) }
     var pendingInitialRead by remember(readOwner) { mutableStateOf(true) }
     var failed by remember(readOwner) { mutableStateOf(false) }
@@ -153,6 +155,23 @@ private fun rememberSharedLinks(
     val visible = remember(rows, invalidation) { invalidation.visibleRows(rows) }
     val status = SharedLinkStatus(invalidation.isLoading(visible, pendingInitialRead), retry)
     return (visible ?: SharedLinkRows()) to status
+}
+
+/**
+ * The link rows read for [owner]. A new time zone groups them again from memory: the earlier months stay until the new
+ * ones are ready, and a grouping for an earlier zone or for rows that a read has replaced is dropped.
+ */
+@Composable
+private fun rememberSharedLinkHistory(owner: Any): MutableState<SharedLinkRows> {
+    val history = remember(owner) { mutableStateOf(SharedLinkRows()) }
+    val zone = rememberSharedMediaZone()
+    val rows = history.value
+    LaunchedEffect(SameInstanceKey(rows), zone) {
+        if (rows.isGroupedIn(zone)) return@LaunchedEffect
+        val regrouped = withContext(Dispatchers.Default) { rows.groupedIn(zone) }
+        if (history.value === rows) history.value = regrouped
+    }
+    return history
 }
 
 private data class SharedLinkInvalidation(
@@ -258,22 +277,31 @@ private data class SharedLinkRows(
             entry.messageIdHex !in invalidatedIds && (expiries[entry.messageIdHex]?.let { it > now } != false)
         }
     }
-}
 
-/** Withdraw rows by message ID while retaining the other rows in their existing sections. */
-private fun SharedLinkRows.excluding(ids: Set<String>): SharedLinkRows =
-    if (ids.isEmpty()) {
-        this
-    } else {
-        SharedLinkRows(
-            urls = urls.filterNot { it.messageIdHex in ids },
-            sections =
-                sections.mapNotNull { section ->
-                    val items = section.items.filterNot { it.value.messageIdHex in ids }
-                    section.copy(items = items).takeIf { items.isNotEmpty() }
-                },
-        )
+    /** Whether every row is already under its month in [zone]. */
+    fun isGroupedIn(zone: ZoneId): Boolean = sections.all { it.zone == zone }
+
+    /** The same rows under their months in [zone]. */
+    fun groupedIn(zone: ZoneId): SharedLinkRows {
+        val months = groupIntoMonthSections(urls.withIndex().toList(), zone) { it.value.recordedAt }
+        return copy(sections = months)
     }
+
+    /** Withdraw rows by message ID while retaining the other rows in their existing sections. */
+    fun excluding(ids: Set<String>): SharedLinkRows =
+        if (ids.isEmpty()) {
+            this
+        } else {
+            SharedLinkRows(
+                urls = urls.filterNot { it.messageIdHex in ids },
+                sections =
+                    sections.mapNotNull { section ->
+                        val items = section.items.filterNot { it.value.messageIdHex in ids }
+                        section.copy(items = items).takeIf { items.isNotEmpty() }
+                    },
+            )
+        }
+}
 
 /** Remove expired rows without clearing unrelated links during a refresh. */
 @Composable
@@ -340,7 +368,7 @@ private fun List<SharedHistoryLink>.toSharedLinkRows(): SharedLinkRows {
         buildMap {
             for (link in this@toSharedLinkRows) link.expiresAt?.let { put(link.entry.messageIdHex, it) }
         }
-    return SharedLinkRows(urls, groupIntoMonthSections(urls.withIndex().toList()) { it.value.recordedAt }, expiries)
+    return SharedLinkRows(urls, expiries = expiries).groupedIn(ZoneId.systemDefault())
 }
 
 /**

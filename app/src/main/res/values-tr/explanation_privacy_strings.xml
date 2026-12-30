@@ -23,7 +23,7 @@
     <string name="explanation_privacy_blocked_users">Engellediğin kişilerin listesini açar. Sayı kaç kişi olduğunu gösterir ve o listeden birinin engelini kaldırabilirsin.</string>
     <string name="explanation_privacy_default_disappearing">Bu profilin başlattığı yeni sohbetler ve gruplar için kaybolan mesaj zamanlayıcısını ayarlar. Yine de her sohbette değiştirebilirsin.</string>
     <string name="explanation_privacy_diagnostics_link">Kullanım verilerini ve tanılama günlüklerini paylaşma seçeneklerini ve bu cihazda saklanan günlükleri yönetmeyi açar. Değer geçerli ayarı gösterir.</string>
-    <string name="explanation_privacy_data_media_type">Bu tür medyanın otomatik indirilmesi için ağ seçeneklerini açar. Eşleşen her ağ kuralı bir indirmeye izin vermelidir; elle yapılan indirmeler her zaman çalışır.</string>
+    <string name="explanation_privacy_data_media_type">Otomatik indirme için ağları seçin. Dolaşımdayken dolaşım ayarı geçerlidir. Her zaman elle indirebilirsiniz.</string>
     <string name="explanation_privacy_data_reset">Tüm medya türleri için varsayılan otomatik indirme kurallarını geri yükler. Yalnızca bunları değiştirdikten sonra kullanılabilir.</string>
     <string name="explanation_privacy_data_queue_stop">Onayını ister, sonra bu profilin kuyruktaki otomatik indirmelerini temizler. Zaten süren indirmeler ve elle yapılanlar devam eder.</string>
     <string name="explanation_privacy_data_queue_restart">Otomatik indirmeleri yeniden açar; böylece yeniden ağ kurallarını izlerler.</string>
@@ -58,7 +58,7 @@
     <string name="explanation_privacy_audit_refresh">Denetim günlüğü teslimatının geçerli durumunu yeniden kontrol eder.</string>
     <string name="explanation_privacy_audit_retention">Denetim günlüklerinin bu cihazda ne kadar kalacağını seçer. Daha kısa bir süre seçmek onayını ister, sonra bu cihazdaki daha eski günlükleri, yüklenmeyi bekleyenler dahil siler.</string>
     <string name="explanation_privacy_blocked_unblock">Bu kişinin engelini kaldırır. Satıra dokunmak, engel kaldırmayı yalnızca bu kişi için başlatır.</string>
-    <string name="explanation_privacy_conversation_mute">Bu sohbette sıradan mesaj uyarılarını sessize alır. Doğrudan bahsetmeler yine de seni uyarabilir. Sıradan uyarıları yeniden almak için kapat.</string>
+    <string name="explanation_privacy_conversation_mute">Bahsetmeler dahil bu sohbetin tüm bildirimlerini susturur. Yeniden bildirim almak için kapatın. Yalnızca bahsetmeleri almak için bunu kapalı tutun ve yalnızca “Bahsetmeler” seçeneğini açık bırakın.</string>
     <string name="explanation_privacy_conversation_vibration">Bu sohbetteki yeni mesajlar için titreşim desenlerini açar. Seçmeden önce her deseni bir kez deneyebilirsin.</string>
     <string name="explanation_privacy_conversation_alert">Bu uyarı kategorisini bu cihazda bu sohbet için açar veya kapatır. Aşağıdaki satır, Android\'in kategoriyi engellediğini veya sohbetin sessize alındığını söyler.</string>
     <string name="explanation_privacy_conversation_category">Bu sohbetteki bu kategori için Android ses ve bildirim ayarlarını açar. Aşağıdaki satır, bu sohbetin kendi ayarı mı olduğunu yoksa genel varsayılanı mı kullandığını gösterir.</string>

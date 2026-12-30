@@ -21,6 +21,9 @@ internal class RecordingNativePushFallbackPlatform(
     private val firstStart = CompletableDeferred<Unit>()
     val stops = AtomicInteger()
 
+    /** Every service start and stop, in call order. */
+    val connectionEvents = CopyOnWriteArrayList<String>()
+
     /** Every Firebase auto-init write, in call order. */
     val autoInitWrites = CopyOnWriteArrayList<Boolean>()
 
@@ -65,12 +68,14 @@ internal class RecordingNativePushFallbackPlatform(
     override fun startBackgroundConnection(requestGeneration: Long): Boolean {
         val accepted = startResults.removeFirstOrNull() ?: true
         starts += requestGeneration
+        connectionEvents += CONNECTION_START
         firstStart.complete(Unit)
         return accepted
     }
 
     override fun stopBackgroundConnection(): Boolean {
         stops.incrementAndGet()
+        connectionEvents += CONNECTION_STOP
         return stopResults.removeFirstOrNull() ?: true
     }
 
@@ -104,3 +109,9 @@ internal class RecordingNativePushFallbackPlatform(
         return !failFcmTokenDeletes
     }
 }
+
+/** A [RecordingNativePushFallbackPlatform.connectionEvents] entry for a service start. */
+internal const val CONNECTION_START = "start"
+
+/** A [RecordingNativePushFallbackPlatform.connectionEvents] entry for a service stop. */
+internal const val CONNECTION_STOP = "stop"

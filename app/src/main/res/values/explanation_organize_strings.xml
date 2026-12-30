@@ -70,7 +70,7 @@
     <string name="explanation_organize_hub_dictation">Opens the dictation settings. Dictation turns your speech into text in the message box, and you choose which speech provider does that here.</string>
     <string name="explanation_organize_hub_translation">Opens the translation settings. You choose how messages are translated into the language you read.</string>
     <string name="explanation_organize_hub_help">Opens the help pages, with guides about using the app and information about it.</string>
-    <string name="explanation_organize_hub_support">Opens a way to start a chat with the support team from your active account. Starting a new support chat needs a receiving relay (a server that delivers messages to you).</string>
+    <string name="explanation_organize_hub_support">Opens a way to start a chat with the support team from your active account. Starting a new support chat needs an inbox relay (a server that delivers messages to you).</string>
     <string name="explanation_organize_hub_donate">Opens the donation page. Donating is optional and helps fund the development of the app.</string>
     <string name="explanation_organize_hub_developer">Opens tools meant for developers and testing, such as key package and diagnostic screens. You do not need these for everyday use.</string>
     <string name="explanation_organize_emoji_find">Searches your relays (servers that pass messages along) for emoji sets that match what you typed. If you pasted a set link, it opens that set directly. Nothing is installed until you choose to install a set.</string>
@@ -92,9 +92,9 @@
     <string name="explanation_organize_help_developer">Opens the developer tools. They are meant for testing and troubleshooting, and they appear here because developer mode is on.</string>
     <string name="explanation_organize_help_licenses">Opens the list of open source software that White Noise includes, with each project\'s license notice. It is shown inside the app.</string>
     <string name="explanation_organize_help_privacy">Opens the White Noise privacy policy in your browser. It describes how the app handles your data.</string>
-    <string name="explanation_organize_support_relays">Opens your relay settings. Relays are servers that pass messages along, and support needs at least one receiving relay so replies can reach you. Review them here, then come back to start the chat.</string>
-    <string name="explanation_organize_support_retry">Checks your relay setup again after it could not be read. If a receiving relay is found, you can start the support chat.</string>
-    <string name="explanation_organize_support_start">Starts a chat with support from your active account, or opens the one you already have. If you have no support chat yet, it first shows the support profile for you to review. It is unavailable until a receiving relay is set up.</string>
+    <string name="explanation_organize_support_relays">Opens your relay settings. Relays are servers that pass messages along, and support needs at least one inbox relay so replies can reach you. Review them here, then come back to start the chat.</string>
+    <string name="explanation_organize_support_retry">Checks your relay setup again after it could not be read. If an inbox relay is found, you can start the support chat.</string>
+    <string name="explanation_organize_support_start">Starts a chat with support from your active account, or opens the one you already have. If you have no support chat yet, it first shows the support profile for you to review. It is unavailable until an inbox relay is set up.</string>
     <string name="explanation_organize_license_notice">Opens the license notice for this piece of software. You can select and copy the text. Go back to return to the list.</string>
     <string name="explanation_organize_donate_open">Opens the donation page in your browser. Donating is optional, and nothing in the app depends on it. The app does not send any of your data to the page.</string>
     <string name="explanation_organize_share_menu">Opens a menu with ways to send your profile to someone: a link, a profile card image, or saving the card to your gallery. Nothing is shared until you pick one.</string>
@@ -104,6 +104,9 @@
     <string name="explanation_organize_share_scan">Opens the camera to scan another person\'s profile QR code, so you can connect with them. Camera access is only used while the scanner is open.</string>
     <string name="explanation_organize_copy_public_key">Copies your public key to the clipboard. Your public key is the address other people use to find and connect with you, so it is safe to share. It never includes your private key.</string>
     <string name="explanation_organize_ai_setup_prompt">Copies a setup prompt for your AI agent. It contains only your public key and tells the agent to explain its plan and wait for your approval before changing anything. Copying changes nothing in the app.</string>
+    <string name="explanation_first_start_ai_setup_prompt">Creates your account under the name from the first screen, which others can see, and then copies the setup prompt.</string>
+    <string name="explanation_organize_ai_setup_share">Shares a setup prompt for your AI agent with another app. It contains only your public key and tells the agent to explain its plan and wait for your approval before changing anything. Sharing changes nothing in the app.</string>
+    <string name="explanation_first_start_ai_setup_share">Creates your account under the name from the first screen, which others can see, and then lets you share the setup prompt with another app.</string>
     <string name="explanation_organize_ai_copy_public_key">Copies your public key so you can give it to an agent or tool by hand. It is public information and never includes your private key. It is unavailable if no public key is available.</string>
     <string name="explanation_organize_ai_setup_guide">Opens the setup guide in your browser. If no browser can open it, the screen tells you.</string>
     <string name="explanation_organize_dev_mode">Turns on extra developer information, such as diagnostics and MLS internals (the encryption protocol used for groups). It changes only what this app shows on this device. Turn it off to hide them again.</string>

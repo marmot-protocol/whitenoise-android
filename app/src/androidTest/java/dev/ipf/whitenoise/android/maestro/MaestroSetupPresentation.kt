@@ -90,6 +90,9 @@ private class PresentationSetupClient(
 
     override suspend fun snapshot() = current
 
+    /** Presentation scenarios set up an ordinary account, which keeps public indexers. */
+    override suspend fun selectedRelaysOnly() = false
+
     override suspend fun subscribe(): AccountSetupSubscription =
         object : AccountSetupSubscription {
             override fun snapshot() = current

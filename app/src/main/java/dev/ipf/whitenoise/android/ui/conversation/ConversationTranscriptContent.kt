@@ -47,8 +47,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.LocalKeptMessages
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionArtworkSource
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionDetailsBottomEdge
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsBottomEdge
-import dev.ipf.whitenoise.android.ui.conversation.reactions.conversationReactionArtwork
 import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionDetailsBottomEdge
+import dev.ipf.whitenoise.android.ui.conversation.reactions.rememberConversationReactionArtwork
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
 import kotlinx.coroutines.launch
 
@@ -81,7 +81,6 @@ internal fun ConversationTranscriptContent(
     val timelineUnderlayEnabled = transcript.timelineUnderlayEnabled
     val conversationAccountRef = transcript.accountRef
     val messageNavigator = transcript.list.rows.messageNavigator
-    val reactionArtwork = remember(appState, controller) { conversationReactionArtwork(appState, controller) }
     ProvideUnsupportedEventDetailsHost(controller, appState, conversationAccountRef) {
         CompositionLocalProvider(
             LocalConversationTranslation provides transcript.chrome.translator,
@@ -89,9 +88,10 @@ internal fun ConversationTranscriptContent(
             LocalVoiceTranscription provides rememberVoiceTranscription(appState, controller),
             LocalPollVotesHost provides transcript.pollVotesHost,
             LocalKeptMessages provides transcript.keptMessagesController,
-            LocalReactionArtworkSource provides reactionArtwork,
+            LocalReactionArtworkSource provides rememberConversationReactionArtwork(appState, controller),
             LocalReactionDetailsBottomEdge provides remember { ReactionDetailsBottomEdge() },
             *agentActivity.transcriptLocals(),
+            *profileOpeningLocals(controller),
             provideAgentDraftInsert(transcript.input.textState, transcript.input.draftWriter),
             // Bubbles mark their own matches while search is open, so a hit is obvious on any
             // bubble colour rather than only on the one the jump happened to land on.
@@ -169,7 +169,6 @@ private fun ConversationTranscriptBody(
         renderedTimeline.isEmpty() &&
             transcript.list.collectionTimeline.pendingRows
                 .isEmpty()
-    val transcriptReadyToReveal = transcript.list.transcriptReadyToReveal
     val notificationOpenRequestId = transcript.notificationOpenRequestId
     val routeTransitionInProgress = transcript.routeTransitionInProgress
     var openAddMemberOnDetails by transcript.openAddMemberOnDetailsState
@@ -203,12 +202,7 @@ private fun ConversationTranscriptBody(
                 error = controller.rosterBlockReason.transcriptRosterError(),
                 onRetry = { scope.launch { controller.retryMembers() } },
             )
-        renderedTimeline.isEmpty() &&
-            notificationOpenRequestId != 0L &&
-            !controller.terminalConversationUnavailable &&
-            !transcriptReadyToReveal ->
-            // Hold empty-state copy and unverified sender chrome without flashing a spinner (#2231, #5229).
-            Box(modifier = Modifier.fillMaxSize())
+        renderedTimeline.isEmpty() && transcript.holdsBlankTranscript() -> Box(modifier = Modifier.fillMaxSize())
         // Chat-list and notification opens stay blank until group state settles, never a spinner (#4688, #5229).
         renderedTimeline.isEmpty() && controller.isLoading ->
             ConversationInitialLoadingOverlay(

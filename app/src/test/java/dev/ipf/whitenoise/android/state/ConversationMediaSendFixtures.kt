@@ -96,13 +96,10 @@ internal suspend fun finishMediaFixture(
     state: WhiteNoiseAppState,
 ) = withContext(NonCancellable) {
     val chats = state.chatsController
-    val controllerScopes = controller?.let(::fixtureScopes).orEmpty()
-    val scopes = controllerScopes + fixtureScopes(state) + chats?.let(::fixtureScopes).orEmpty()
+    val controllerScopes = listOfNotNull<Any>(controller, chats).flatMap(::fixtureScopes)
     controller?.onCleared()
     chats?.onCleared()
-    val jobs = (listOf(state.ttsAutoReadWatcher) + scopes.map { it.coroutineContext.job }).distinct()
-    jobs.forEach { it.cancel() }
-    jobs.forEach { it.join() }
+    cancelAndJoinOwnedScopes(listOf(state), controllerScopes.map { it.coroutineContext.job })
 }
 
 /** Builds a single account owner with process-local drafts and no real relay connection. */

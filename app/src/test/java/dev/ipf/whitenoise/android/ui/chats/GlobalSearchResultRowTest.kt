@@ -2,18 +2,22 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -22,8 +26,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.VerbatimTtsAnnotation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -37,6 +44,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -54,6 +63,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GlobalSearchResultRowTest {
     @get:Rule val composeRule = createComposeRule()
+
+    /** Width in dp that [renderNarrow] leaves for the snippet. */
+    private var textWidth by mutableStateOf(NARROW_TEXT_WIDTH)
 
     /** The row names the sender, chat, time, snippet and attachment, and tapping it opens that message. */
     @Test fun rowShowsItsContextAndOpensTheMessage() {
@@ -181,6 +193,51 @@ class GlobalSearchResultRowTest {
                 .onAllNodes(hasText("Hi @Morgan meet soon"), useUnmergedTree = true)
                 .fetchSemanticsNodes()
                 .isNotEmpty()
+        }
+    }
+
+    /** A match inside a word gets a line of its own, yet TalkBack still hears the word and the message whole. */
+    @Test fun splitMatchInsideAWordIsReadAsOneText() {
+        val row = searchRow(PLAIN_MESSAGE, "ail")
+        renderNarrow(row)
+        assertReadOnce(row, lastLine = "ail")
+    }
+
+    /** The text after a match that leaves no room for an ellipsis is not drawn, but TalkBack still reads it. */
+    @Test fun textDroppedAfterATightMatchIsStillRead() {
+        val row = searchRow("Wren Willow x interpretation at dawn", "interpretation")
+        textWidth = TIGHT_TEXT_WIDTH
+        renderNarrow(row)
+        assertReadOnce(row, lastLine = "interpretation")
+    }
+
+    /** A split mention row reads the member's name inside the whole message, never the raw key. */
+    @Test fun splitMentionRowIsReadAsOneTextWithTheName() {
+        val state = ChatRowPortFixtures.draftMentionState(ApplicationProvider.getApplicationContext())
+        state.setContactNickname(ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX, "Wren Willow Winters Withington")
+        val row = searchRow("Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB} trail by the stream", "trail")
+        renderNarrow(row, state)
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodes(hasText("@Wren", substring = true), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        val spoken = "\u2026@Wren Willow Winters Withington trail by the stream"
+        assertReadOnce(row, lastLine = "trail by the stream", spoken = spoken)
+    }
+
+    /** A right-to-left row reads an emoji by its name, both split and once the match fits the normal paragraph. */
+    @Test fun emojiRowIsReadAsOneTextWithTheEmojiName() {
+        val message = "Say hello to :marmot: before we follow the river trail"
+        val row = searchRow(message, "trail")
+        renderNarrow(row, direction = LayoutDirection.Rtl)
+        for (lastLine in listOf("trail", message)) {
+            val spoken = assertReadOnce(row, lastLine)
+            val name = spoken.getTtsAnnotations(0, spoken.length).single()
+            assertEquals(VerbatimTtsAnnotation("Marmot"), name.item)
+            assertEquals(":marmot:", spoken.text.substring(name.start, name.end))
+            textWidth = WIDE_TEXT_WIDTH
         }
     }
 
@@ -313,6 +370,52 @@ class GlobalSearchResultRowTest {
             .fetchSemanticsNode()
             .config
             .getOrNull(SemanticsProperties.LiveRegion)
+
+    /** Renders [row] with [textWidth] left for its snippet, as in a split-screen window. */
+    private fun renderNarrow(
+        row: GlobalSearchResultPresentation,
+        appState: WhiteNoiseAppState? = null,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+    ) {
+        val frame =
+            WhiteNoiseSpacing.CompactScreenMargin * 2 + WhiteNoiseSizes.AvatarCompact + WhiteNoiseSpacing.FormField
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    GlobalSearchResultRow(row, {}, Modifier.width(frame + textWidth.dp), appState = appState)
+                }
+            }
+        }
+    }
+
+    /**
+     * Requires that the last text [row] draws is [lastLine], which shows the layout in use, and that the merged row
+     * holds [spoken] exactly once and no pieces of it. Returns that text.
+     */
+    private fun assertReadOnce(
+        row: GlobalSearchResultPresentation,
+        lastLine: String,
+        spoken: String = row.result.snippet.text,
+    ): AnnotatedString {
+        val isDrawn = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        val drawn = composeRule.onAllNodes(isDrawn, useUnmergedTree = true).fetchSemanticsNodes()
+        val lastDrawn = drawn.last().config[SemanticsProperties.Text]
+        assertEquals("last drawn text", lastLine, lastDrawn.single().text)
+        val merged = composeRule.onNodeWithTag(globalSearchResultTag(row.result)).fetchSemanticsNode().config
+        val snippet = merged[SemanticsProperties.Text].filterNot { it.text in ROW_LABELS }
+        assertEquals("snippet texts TalkBack reads", listOf(spoken), snippet.map { it.text })
+        return snippet.single()
+    }
+
+    /** The row search builds for [message] when it matches [needle]. */
+    private fun searchRow(
+        message: String,
+        needle: String,
+    ): GlobalSearchResultPresentation {
+        val record = GlobalSearchTestFixtures.record(group = "group-1", id = "match", at = 1uL, text = message)
+        val result = GlobalSearchResultsQuery(needle).admit(record, hiddenIds = { emptySet() }, nowMillis = 0L)
+        return presentation().copy(result = checkNotNull(result))
+    }
 
     /** Renders the result items in a list the way the chat list hosts them. */
     private fun render(content: GlobalSearchResultsContent) {
@@ -450,6 +553,14 @@ class GlobalSearchResultRowTest {
     )
 
     private companion object {
+        const val PLAIN_MESSAGE =
+            "We can meet at the station in the morning, walk over the bridge by the mill and then follow the river trail"
+        const val NARROW_TEXT_WIDTH = 100
+        const val TIGHT_TEXT_WIDTH = 96
+        const val WIDE_TEXT_WIDTH = 230
+
+        /** The avatar initial, title and time that every fixture row also reads. */
+        val ROW_LABELS = setOf("A", "Alice in Hiking crew", "10:42")
         const val POPULATED_CHAT_COUNT = 250
         const val OPTIONS_TIMEOUT_MILLIS = 5_000L
     }

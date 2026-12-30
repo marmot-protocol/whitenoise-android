@@ -80,11 +80,6 @@ class DraftStore internal constructor(
     // draft recompose once it is set. Evicted empty states remain weakly
     // reachable so an active observer keeps the same state identity on a later
     // write, while unobserved states remain eligible for garbage collection.
-    private fun stateFor(k: String): MutableState<String?> =
-        synchronized(lock) {
-            stateForLocked(k).also { pruneDraftStatesLocked(retainedState = it) }
-        }
-
     private fun stateForLocked(k: String): MutableState<String?> {
         drainCollectedEvictedDraftStatesLocked()
         drafts[k]?.let { return it }
@@ -248,9 +243,10 @@ class DraftStore internal constructor(
     ) {
         val k = key(accountRef, groupIdHex)
         synchronized(lock) {
-            val state = stateForLocked(k)
             if (content.isNullOrBlank()) {
-                state.value = null
+                // Local group removal clears off the main thread, where new state would crash a screen being drawn.
+                (drafts[k] ?: evictedDraftStates[k]?.get())?.value = null
+                evictedDraftValues.remove(k)
                 draftedAtSeconds.remove(k)
                 authoritativeDraftedAtSeconds.remove(k)
                 hiddenForPendingSend.remove(k)
@@ -261,6 +257,7 @@ class DraftStore internal constructor(
                     authoritativeDraftedAtSeconds[k] = draftedAt
                 }
                 hiddenForPendingSend.remove(k)
+                val state = stateForLocked(k)
                 val wasNull = state.value == null
                 state.value =
                     encodeComposerDraft(
@@ -269,7 +266,7 @@ class DraftStore internal constructor(
                     )
                 if (wasNull) emptyDraftPresenceEpoch.intValue += 1
             }
-            pruneDraftStatesLocked(retainedState = state)
+            pruneDraftStatesLocked(retainedState = drafts[k])
         }
         onDraftSortOrderChanged?.invoke()
     }

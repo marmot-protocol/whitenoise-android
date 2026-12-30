@@ -221,17 +221,21 @@ internal object IsolatedMediaDecoder {
     /** Reads [file]'s waveform in the decoder process, or null on failure. */
     fun waveform(file: File): FloatArray? = safely { mediaTransport?.waveform(file) }
 
-    /** Probe message-authenticated or draft-owned media from the declared input domain. */
+    /**
+     * Probe message-authenticated or draft-owned media from the declared input domain. A tile on screen passes
+     * [wanted], here and below: its request then waits until its turn, and is dropped once the check says no.
+     */
     internal fun probe(
         file: File,
         edge: Int,
         poster: Boolean,
         domain: AutomaticAvDomain?,
+        wanted: (() -> Boolean)? = null,
     ): MediaProbe? =
         safely {
             val selected = mediaTransport
             if (selected is IsolatedAutomaticAvTransport) {
-                selected.probe(file, edge, poster, domain)
+                selected.requests.probe(file, edge, poster, domain, wanted)
             } else {
                 selected?.probe(file, edge, poster)
             }
@@ -247,11 +251,21 @@ internal object IsolatedMediaDecoder {
             if (selected is IsolatedAutomaticAvTransport) selected.waveform(file, domain) else selected?.waveform(file)
         }
 
+    /** Probes the encoded [bytes] of an upload, or returns null when they carry no decodable video. */
     fun probeBytes(
         bytes: ByteArray,
         edge: Int = 1280,
         poster: Boolean = true,
-    ): MediaProbe? = safely { mediaTransport?.probeBytes(bytes, edge, poster) }
+        wanted: (() -> Boolean)? = null,
+    ): MediaProbe? =
+        safely {
+            val selected = mediaTransport
+            if (selected is IsolatedAutomaticAvTransport) {
+                selected.requests.probeBytes(bytes, edge, poster, wanted)
+            } else {
+                selected?.probeBytes(bytes, edge, poster)
+            }
+        }
 
     fun probeUri(
         resolver: ContentResolver,
@@ -259,6 +273,22 @@ internal object IsolatedMediaDecoder {
         edge: Int,
         playbackColors: Boolean = false,
     ): MediaProbe? = safely { mediaTransport?.probeUri(resolver, uri, edge, playbackColors) }
+
+    /** Probes a picked video for a tile on screen, which waits for its turn while it is [wanted]. */
+    internal fun probeUri(
+        resolver: ContentResolver,
+        uri: Uri,
+        edge: Int,
+        wanted: () -> Boolean,
+    ): MediaProbe? =
+        safely {
+            val selected = mediaTransport
+            if (selected is IsolatedAutomaticAvTransport) {
+                selected.requests.probeUriAt(resolver, uri, 0, edge, playbackColors = false, wanted)
+            } else {
+                selected?.probeUri(resolver, uri, edge)
+            }
+        }
 
     /** Blocking compressed-audio work has a separate bounded analysis lane. */
     internal fun openAudioStream(file: File): IsolatedAvStream {

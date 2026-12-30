@@ -4,10 +4,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.window.SecureFlagPolicy
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.pendingProfileInvite
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupFlow
+import dev.ipf.whitenoise.android.ui.common.HoldInvitePictures
 import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
 import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
 
@@ -44,7 +47,7 @@ internal fun ProfileGroupForegroundCoordinator(
     when (route) {
         is ProfileForegroundRoute.NewGroup -> {
             secureWindowEnabled?.let { WindowSecureFlag(enabled = it) }
-            ProfileGroupOpeningPage(foregroundState.launchOrigin, route.initialMember, foregroundState.launchContour) {
+            StartGroupPage(appState, conversationController, foregroundState, route.initialMember) {
                 NewGroupFlow(
                     appState = appState,
                     initialMembers = listOf(route.initialMember),
@@ -68,26 +71,44 @@ internal fun ProfileGroupForegroundCoordinator(
     val profileNpub = profileForegroundNpub(route)
     profileNpub?.let {
         key(appState.pendingProfilePresentationId) {
-            ProfileSheet(
-                appState = appState,
-                npub = it,
-                onOpenGroup = { item, justCreated -> onOpenConversation(item, justCreated, null) },
-                onOpenGroupAtMessage = { item, messageIdHex -> onOpenConversation(item, false, messageIdHex) },
-                onStartGroupMeasured = { candidate, origin, contour ->
-                    appState.clearPresentedProfile()
-                    foregroundState.open(candidate, origin, contour)
-                },
-                onStartGroup = { candidate ->
-                    appState.clearPresentedProfile()
-                    foregroundState.open(candidate)
-                },
-                onDismiss = onDismissProfile,
-                onReturnToChats = onReturnToChats,
-                adminController = conversationController,
-                securePolicy = profileSecurePolicy,
-                openGroupsInCommon = appState.pendingProfileGroupsInCommon,
-            )
+            val invite = appState.pendingProfileInvite
+            HoldInvitePictures(appState, conversationController, invite, appState.profileReferenceAccountIdHex(it)) {
+                ProfileSheet(
+                    appState = appState,
+                    npub = it,
+                    onOpenGroup = { item, justCreated -> onOpenConversation(item, justCreated, null) },
+                    onOpenGroupAtMessage = { item, messageIdHex -> onOpenConversation(item, false, messageIdHex) },
+                    onStartGroupMeasured = { candidate, origin, contour ->
+                        appState.clearPresentedProfile()
+                        foregroundState.open(candidate, origin, contour, invite)
+                    },
+                    onStartGroup = { candidate ->
+                        appState.clearPresentedProfile()
+                        foregroundState.open(candidate, invite = invite)
+                    },
+                    onDismiss = onDismissProfile,
+                    onReturnToChats = onReturnToChats,
+                    adminController = conversationController,
+                    securePolicy = profileSecurePolicy,
+                    openGroupsInCommon = appState.pendingProfileGroupsInCommon,
+                )
+            }
         }
+    }
+}
+
+/** The page [foregroundState] starts a group on, where [member]'s picture waits like on the profile it came from. */
+@Suppress("FunctionNaming")
+@Composable
+private fun StartGroupPage(
+    appState: WhiteNoiseAppState,
+    conversation: ConversationController?,
+    foregroundState: ProfileGroupForegroundState,
+    member: RecipientSearch.Candidate,
+    content: @Composable () -> Unit,
+) {
+    HoldInvitePictures(appState, conversation, foregroundState.invite, member.accountIdHex) {
+        ProfileGroupOpeningPage(foregroundState.launchOrigin, member, foregroundState.launchContour, content)
     }
 }
 

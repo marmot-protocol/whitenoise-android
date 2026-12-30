@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationRuntimeSupervisor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -147,8 +148,10 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override val backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Notifications count as allowed here, so the saved choice alone answers. */
+        override suspend fun keepConnectedMayRun() = appState.backgroundConnectionEnabled
 
         val roundTriggers = mutableListOf<ForegroundStartTrigger>()
         val startedGenerations = mutableListOf<Long>()
@@ -185,7 +188,11 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
             generations.forEach(appState::onNativePushFallbackRuntimeUnavailable)
         }
 
-        override fun onUserOwnedRuntimeExhausted() = Unit
+        /** These cases do not look at the stalled state. */
+        override fun onConnectionStalled(stalled: Boolean) = Unit
+
+        /** No further start command arrives in these cases. */
+        override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
 
@@ -213,8 +220,10 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override val backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Notifications count as allowed here, so the saved choice alone answers. */
+        override suspend fun keepConnectedMayRun() = appState.backgroundConnectionEnabled
 
         val startedGenerations = mutableListOf<Long>()
         val unavailableGenerations = mutableListOf<Long>()
@@ -251,7 +260,11 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
             handoffInvalidated.complete(Unit)
         }
 
-        override fun onUserOwnedRuntimeExhausted() = Unit
+        /** These cases do not look at the stalled state. */
+        override fun onConnectionStalled(stalled: Boolean) = Unit
+
+        /** No further start command arrives in these cases. */
+        override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
 

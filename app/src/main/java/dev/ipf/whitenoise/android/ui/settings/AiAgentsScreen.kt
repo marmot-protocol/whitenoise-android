@@ -6,13 +6,9 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,25 +21,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
+import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.state.leavePendingPrompt
+import dev.ipf.whitenoise.android.state.takePendingPrompt
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * AI Agents: one setup prompt for every supported harness, the public key it carries, the harnesses it works
- * with, and the setup guide. Only the active account's public npub reaches the clipboard, and nothing here
- * installs a connector, creates an account or contacts an agent.
+ * AI Agents: one setup prompt for every supported harness, agent key review directly under its disclosure,
+ * the public key it carries, the harnesses it works with, and the setup guide. Only the active account's
+ * public npub reaches the clipboard, and nothing here installs a connector, creates an account or contacts
+ * an agent.
  */
 @Composable
 internal fun AiAgentsScreen(
@@ -61,6 +57,9 @@ internal fun AiAgentsScreen(
         onCopy = { label, value -> clipboard.copy(value, label) },
         onOpenDocs = { openAgentSetupGuide(context) },
         onReviewKey = onReviewKey,
+        onShare = { shareAgentSetupPrompt(context, appState, it) },
+        takePendingPrompt = appState::takePendingPrompt,
+        onLeave = appState::leavePendingPrompt,
     )
 }
 
@@ -76,6 +75,9 @@ internal fun AiAgentsContent(
     onCopy: (String, String) -> Boolean,
     onOpenDocs: () -> Boolean,
     onReviewKey: () -> Unit = {},
+    onShare: (String) -> Unit = {},
+    takePendingPrompt: () -> AgentPromptAction? = { null },
+    onLeave: () -> Unit = {},
 ) {
     var feedback by rememberSaveable(npub) { mutableStateOf<Int?>(null) }
     // Every outcome is a new event, so a repeated tap re-creates its callout and TalkBack announces it again. The
@@ -95,8 +97,18 @@ internal fun AiAgentsContent(
     val prompt = npub?.let { stringResource(R.string.ai_agents_setup_prompt, it, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW) }
     // Each outcome answers directly under the control that produced it.
     val outcomeOf = { source: Set<Int> -> feedback?.takeIf { it in source } }
+    val onPromptAction = { action: AgentPromptAction ->
+        when (action) {
+            AgentPromptAction.Copy ->
+                prompt?.let { copyAndReport(promptLabel, it, R.string.ai_agents_prompt_copied) }
+            AgentPromptAction.Share -> prompt?.let(onShare)
+        }
+        Unit
+    }
+    val list = rememberLazyListState()
+    PendingAgentPromptEffect(prompt, list, takePendingPrompt, onLeave, onPromptAction)
     SettingsScaffold(title = stringResource(R.string.ai_agents), onBack = onBack) {
-        SettingsList {
+        SettingsList(state = list) {
             if (npub == null) {
                 item(key = "search.AiAgents.2") {
                     SettingsCallout(
@@ -107,31 +119,28 @@ internal fun AiAgentsContent(
                 }
             }
             item(key = "search.AiAgents.3") {
-                Text(
-                    text = stringResource(R.string.ai_agents_setup_intro),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset)
-                            .testTag("ai_agents.setup_intro"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                AgentSetupIntro()
             }
             item(key = "search.AiAgents.4") {
                 WithOutcome(outcomeOf(promptOutcomes), feedbackEvent) {
-                    CopySetupPromptButton(enabled = prompt != null) {
-                        prompt?.let { copyAndReport(promptLabel, it, R.string.ai_agents_prompt_copied) }
-                    }
+                    AgentSetupPromptActions(prompt != null, copyHelp, shareHelp, onPromptAction)
                 }
             }
             item(key = "search.AiAgents.5") {
+                SettingsExplainer(stringResource(R.string.ai_agents_setup_prompt_disclosure))
+            }
+            item(key = "search.AiAgents.6") {
+                SettingsGroup(modifier = Modifier.testTag("ai_agents.review")) {
+                    reviewAgentKeyRow(enabled = npub != null, onReviewKey = onReviewKey)
+                }
+            }
+            item(key = "search.AiAgents.7") {
                 WithOutcome(outcomeOf(publicKeyOutcomes), feedbackEvent) {
                     SettingsGroup(modifier = Modifier.testTag("ai_agents.key")) {
                         row("public_key") { rowContext ->
                             SettingsAction(
                                 context = rowContext,
-                                title = stringResource(R.string.copy_public_key),
+                                title = stringResource(R.string.ai_agents_copy_my_public_key),
                                 onClick = {
                                     npub?.let { copyAndReport(publicKeyLabel, it, R.string.public_key_copied) }
                                 },
@@ -145,22 +154,11 @@ internal fun AiAgentsContent(
                     }
                 }
             }
-            item(key = "search.AiAgents.6") {
-                SettingsExplainer(stringResource(R.string.ai_agents_setup_prompt_disclosure))
-            }
             item(key = "search.AiAgents.8") { SettingsSection(stringResource(R.string.ai_agents_works_with)) }
             item(key = "search.AiAgents.9") { AgentHarnessGrid() }
-            item(key = "search.AiAgents.7") {
+            item(key = "search.AiAgents.10") {
                 WithOutcome(outcomeOf(guideOutcomes), feedbackEvent) {
                     SettingsGroup(modifier = Modifier.testTag("ai_agents.manual")) {
-                        linkRow(
-                            "review_agent_key",
-                            R.string.ai_agent_review_key,
-                            onReviewKey,
-                            iconRes = R.drawable.ic_cable,
-                            modifier = Modifier.testTag("ai_agents.review_key"),
-                            enabled = npub != null,
-                        )
                         linkRow(
                             "docs",
                             R.string.ai_agents_setup_guide,
@@ -176,30 +174,19 @@ internal fun AiAgentsContent(
     }
 }
 
-/** The primary action: copies the one setup prompt. */
-@Composable
-private fun CopySetupPromptButton(
+/** The agent key check, directly under the setup disclosure and before the provider grid. */
+private fun SettingsGroupScope.reviewAgentKeyRow(
     enabled: Boolean,
-    onClick: () -> Unit,
+    onReviewKey: () -> Unit,
 ) {
-    val copyLabel = stringResource(R.string.ai_agents_copy_setup_prompt)
-    WhiteNoiseButton(
-        onClick = onClick,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                .testTag("ai_agents.copy_setup_prompt")
-                .explainOnLongPress(copyLabel, R.string.explanation_organize_ai_setup_prompt),
+    linkRow(
+        "review_agent_key",
+        R.string.ai_agent_review_key,
+        onReviewKey,
+        iconRes = R.drawable.ic_cable,
+        modifier = Modifier.testTag("ai_agents.review_key"),
         enabled = enabled,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_content_copy),
-            contentDescription = null,
-            modifier = Modifier.size(SetupCopyIconSize),
-        )
-        Text(text = copyLabel, modifier = Modifier.padding(start = WhiteNoiseSpacing.Related))
-    }
+    )
 }
 
 /**
@@ -249,6 +236,8 @@ private fun OutcomeCallout(
     )
 }
 
+private val copyHelp = R.string.explanation_organize_ai_setup_prompt
+private val shareHelp = R.string.explanation_organize_ai_setup_share
 private val promptOutcomes = setOf(R.string.ai_agents_prompt_copied)
 private val publicKeyOutcomes = setOf(R.string.public_key_copied)
 private val guideOutcomes = setOf(R.string.ai_agents_setup_guide_opened, R.string.ai_agents_setup_guide_failed)
@@ -274,4 +263,3 @@ private fun openAgentSetupGuide(context: Context): Boolean {
 internal const val NPUB_PREFIX = "npub1"
 private const val NPUB_PREFIX_CHARS = 12
 private const val NPUB_SUFFIX_CHARS = 5
-private val SetupCopyIconSize = 24.dp

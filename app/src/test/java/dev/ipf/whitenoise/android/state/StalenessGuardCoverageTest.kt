@@ -128,8 +128,54 @@ class StalenessGuardCoverageTest {
                     listOf("accountListLifetime.isCurrent", "stillCurrent = accountListIsCurrent"),
                 "AppLauncherShortcuts.kt:refreshPinnedConversationPresentation" to
                     listOf("isPublicationCurrent(publicationGeneration)", "runtimeGeneration == runtime"),
+                "AppProfileFollows.kt:confirm" to
+                    listOf(
+                        "follow.wanted != null || revision != appState.relationshipRevision",
+                        "!overtaken && appState.ownsHostPerformanceRuntimeOwner(runtime)",
+                    ),
+                // The two checks sendWanted relies on are pinned below, so neither can be emptied behind its name.
+                "AppProfileFollows.kt:sendWanted" to
+                    listOf("&& canSend(sending)", "!isOnCurrentRuntime(sending) -> Unit"),
+                "AppProfileFollows.kt:canSend" to
+                    listOf(
+                        "return isOnCurrentRuntime(sending) &&",
+                        "copyLifetimes.isCurrent(account, sending.copy) &&",
+                        "appState.signedInAccountEligible(account)",
+                    ),
+                "AppProfileFollows.kt:isOnCurrentRuntime" to
+                    listOf(
+                        "val current = appState.captureHostPerformanceRuntimeOwner()?.runtime",
+                        "return current === sending.runtime",
+                    ),
                 "AppProfilePresentations.kt:refreshProfile" to
-                    listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
+                    listOf(
+                        "refreshOwner(profileCacheLifetime.capture())",
+                        "var asked = isCurrentRefresh(owner)",
+                        "if (!asked) return\n",
+                        "refreshProfileFor(owner, accountIdHex) { isCurrentRefresh(owner) }",
+                        "publishRefresh(accountIdHex, owner, profile)",
+                    ),
+                "AppProfilePresentations.kt:publishRefresh" to
+                    listOf(
+                        "if (!isCurrentRefresh(owner)) return",
+                        "if (isCurrentRefresh(owner)) {",
+                        "applyProfilePresentation(",
+                    ),
+                "RosterProfileRefresh.kt:requestRosterProfiles" to
+                    listOf("account != activeAccountRef", "if (!profiles.isCurrentRefresh(owner)) break"),
+                "RosterProfileRefresh.kt:recoverRosterProfile" to
+                    listOf("if (isCurrentRefresh(owner)) refreshProfile", "refreshProfile(id, owner, result)"),
+                "ProfileRefreshOwner.kt:isCurrentRefresh" to
+                    listOf("profileCacheLifetime.isCurrent(owner.epoch)", "owner.accountRef == activeAccountRef"),
+                "ProfileRefreshOwner.kt:refreshProfileFor" to
+                    listOf(
+                        "if (!isCurrent()) return false",
+                        "accountNip65Relays(it)",
+                        "refreshProfile(accountIdHex, relays)",
+                    ),
+                "AppProfilePresentations.kt:requestProfile" to listOf("enqueueProfile(accountIdHex)"),
+                "ProfileRefreshOwner.kt:enqueueProfile" to
+                    listOf("refreshOwner(profileCacheLifetime.capture())", "refreshProfile(id, owner)"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppStateNotificationContent.kt:processNotificationUpdate" to
@@ -233,7 +279,7 @@ class StalenessGuardCoverageTest {
                 "ConversationController.kt:performMediaUpload" to
                     listOf("appState.trackInFlightMediaUpload", "currentCoroutineContext().ensureActive()"),
                 "ConversationControllerGroupManagement.kt:refreshManagementState" to
-                    listOf("readManagementSnapshot() == APPLIED"),
+                    listOf("refreshListedSnapshot(forMutation = false)"),
                 "ManagementSnapshotRead.kt:readManagementSnapshot" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
                 "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to
@@ -359,8 +405,6 @@ class StalenessGuardCoverageTest {
                     "lock-owned authoritative settings command with rollback",
                 // The durable attempted flag makes this a one-shot orchestration, not a refresh race.
                 "AppState.kt:enableDefaultNotificationsIfReady" to "durable one-shot orchestration",
-                // Follow/unfollow is an accepted server mutation; the revision only notifies Compose afterward.
-                "AppState.kt:setProfileFollowing" to "authoritative relationship command result",
                 // Search returns a value to its caller and does not publish shared controller state.
                 "ChatsController.kt:searchOneChat" to "pure returned search result",
                 // Both leave entry points serialize the engine mutation through the group commit lock.
@@ -419,6 +463,8 @@ class StalenessGuardCoverageTest {
                 // One in-flight discard per message, its cache purge is account-keyed and notices recheck the owner.
                 "ConversationController.kt:applyDiscardOutcome" to
                     "single-flight discard command result with captured owner checks",
+                // Local ranking helper; resolveExistingDirectChat rechecks the binding before returning its result.
+                "DirectChatResolution.kt:resolve" to "call-local candidate cache, published by a guarded caller",
             )
         assertTrue(
             "every exemption must explain why no latest-wins guard is required",
@@ -428,6 +474,7 @@ class StalenessGuardCoverageTest {
         val candidates =
             asyncPublicationCandidates("AppState.kt", appState) +
                 asyncPublicationCandidates("AppProfilePresentations.kt", profilePresentations) +
+                asyncPublicationCandidates("AppProfileFollows.kt", productionSource("AppProfileFollows.kt")) +
                 asyncPublicationCandidates("AppLauncherShortcuts.kt", launcherShortcuts) +
                 asyncPublicationCandidates("AppContactDetails.kt", contactDetails) +
                 asyncPublicationCandidates("AppIdentityImport.kt", identityImport) +

@@ -189,7 +189,7 @@ internal fun AnimatedAlertDialog(
         titleContentColor = titleContentColor,
         textContentColor = textContentColor,
         tonalElevation = if (morphing) WhiteNoiseElevation.None else tonalElevation,
-        properties = properties,
+        properties = properties.withoutPlatformDefaultWidth(),
     )
 }
 
@@ -244,6 +244,7 @@ internal fun AnimatedBasicAlertDialog(
     androidx.compose.material3.BasicAlertDialog(
         onDismissRequest = surface.dismiss,
         modifier = Modifier.dialogWidthBounds(appWindowWidth).then(surface.modifier()).then(surface.inputModifier()),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         DialogWindowMotion(surface.presence)
         content(surface)
@@ -378,10 +379,10 @@ private fun sourceWindowIsCurrent(
 /** Material's widest dialog surface. */
 private val DialogMaxWidth = 560.dp
 
-/** The gap kept to each edge of the app window: content that fills its width leaves a 312 dp surface at 360 dp. */
-private val DialogMinSideMargin = WhiteNoiseSpacing.Section
+/** The gap kept to each edge of the app window: content that fills its width leaves a 328 dp surface at 360 dp. */
+private val DialogMinSideMargin = WhiteNoiseSpacing.CompactScreenMargin
 
-/** The widest a dialog surface may be over an app window [windowWidth] wide: 560 dp, and 24 dp clear of each edge. */
+/** The widest a dialog surface may be over an app window [windowWidth] wide: 560 dp, and 16 dp clear of each edge. */
 internal fun dialogMaxWidth(windowWidth: Dp): Dp {
     val insetWidth = (windowWidth - DialogMinSideMargin * 2).coerceAtLeast(0.dp)
     return minOf(DialogMaxWidth, insetWidth)
@@ -395,3 +396,20 @@ internal fun dialogMaxWidth(windowWidth: Dp): Dp {
  * width the dialog window offers its content.
  */
 internal fun Modifier.dialogWidthBounds(windowWidth: Dp): Modifier = widthIn(max = dialogMaxWidth(windowWidth))
+
+/**
+ * Shared dialogs already bound their own width via [dialogWidthBounds]; disabling platform default width avoids
+ * `ViewRootImpl.measureHierarchy`'s `config_prefDialogWidth` (320 dp) probe bouncing against wider dialogs on layout.
+ */
+private fun DialogProperties.withoutPlatformDefaultWidth(): DialogProperties =
+    if (!usePlatformDefaultWidth) {
+        this
+    } else {
+        DialogProperties(
+            dismissOnBackPress = dismissOnBackPress,
+            dismissOnClickOutside = dismissOnClickOutside,
+            securePolicy = securePolicy,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = decorFitsSystemWindows,
+        )
+    }

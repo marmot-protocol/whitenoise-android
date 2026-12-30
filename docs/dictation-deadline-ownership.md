@@ -23,7 +23,9 @@ Generation readiness and retirement cancel only the generation bound.
 An accepted completion with queued caller audio starts one 90-second drain attempt. It cancels
 an existing generation-processing timer and suppresses replacement processing timers until that
 attempt ends. Provider startup still has its readiness bound. Processing for a provider-owned
-recording retains its 20-second bound. Target validation and transport dispatch keep their existing
+recording retains its 20-second bound. When a provider ends its turn while White Noise keeps
+recording, that turn may cover a minute of audio, so its processing gets the same 90 seconds as a
+drain. Target validation and transport dispatch keep their existing
 independent limits.
 
 The drain deadline survives ready callbacks and replacement recognizers. Repeating the same drain

@@ -26,7 +26,10 @@ import dev.ipf.whitenoise.android.state.AccountHistoryNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 private const val HISTORY_NOTICE_SUBSCRIPTION_RETRY_MS = 2_000L
 
@@ -84,43 +87,89 @@ internal fun AccountHistoryNoticeBanner(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = WhiteNoiseSpacing.NoticeHorizontalInset,
+                    vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+                ),
+        color =
+            if (isAmoledSurfaceTheme()) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.medium,
         border = amoledOutlineBorder(),
     ) {
-        BoxWithConstraints {
-            val stackAction =
-                LocalDensity.current.fontScale >= 1.5f ||
-                    MaterialTheme.typography.bodyMedium.fontSize >= 20.sp ||
-                    maxWidth < 320.dp
-            if (stackAction) {
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 4.dp, bottom = 4.dp)) {
-                    Text(
-                        stringResource(R.string.account_history_may_be_incomplete),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    TextButton(onClick = onDismiss, enabled = !dismissing, modifier = Modifier.align(Alignment.End)) {
-                        Text(stringResource(R.string.dismiss))
-                    }
+        AccountHistoryNoticeBody(dismissing = dismissing, onDismiss = onDismiss)
+    }
+}
+
+/** Switches between inline and stacked Dismiss placement based on width and font scale. */
+@Composable
+private fun AccountHistoryNoticeBody(
+    dismissing: Boolean,
+    onDismiss: () -> Unit,
+) {
+    BoxWithConstraints {
+        val stackAction =
+            LocalDensity.current.fontScale >= 1.5f ||
+                MaterialTheme.typography.bodyMedium.fontSize >= 20.sp ||
+                maxWidth < 320.dp
+        if (stackAction) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = WhiteNoiseSpacing.CompactScreenMargin,
+                        top = Dimens.spaceMd,
+                        end = Dimens.spaceMd,
+                        bottom = Dimens.spaceXs,
+                    ),
+            ) {
+                AccountHistoryNoticeCopy(Modifier.fillMaxWidth())
+                TextButton(onClick = onDismiss, enabled = !dismissing, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(R.string.dismiss))
                 }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.account_history_may_be_incomplete),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    TextButton(onClick = onDismiss, enabled = !dismissing) {
-                        Text(stringResource(R.string.dismiss))
-                    }
+            }
+        } else {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = WhiteNoiseSpacing.CompactScreenMargin,
+                            top = Dimens.spaceMd,
+                            bottom = Dimens.spaceMd,
+                            end = Dimens.spaceXs,
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+            ) {
+                AccountHistoryNoticeCopy(Modifier.weight(1f))
+                TextButton(onClick = onDismiss, enabled = !dismissing) {
+                    Text(stringResource(R.string.dismiss))
                 }
             }
         }
+    }
+}
+
+/** Pairs the crisp missing-messages headline with its one-line explanation. */
+@Composable
+private fun AccountHistoryNoticeCopy(modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs)) {
+        Text(
+            stringResource(R.string.account_history_may_be_incomplete_title),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            stringResource(R.string.account_history_may_be_incomplete),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

@@ -59,6 +59,30 @@
         "test_ids": [
           "CHL-042"
         ]
+      },
+      {
+        "surface": "InlinePrivateKeyReminderBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
+        "anchor": "fun InlinePrivateKeyReminderBody(",
+        "test_ids": [
+          "CHL-042"
+        ]
+      },
+      {
+        "surface": "StackedPrivateKeyReminderBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
+        "anchor": "fun StackedPrivateKeyReminderBody(",
+        "test_ids": [
+          "CHL-042"
+        ]
+      },
+      {
+        "surface": "PrivateKeyReminderCopy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
+        "anchor": "fun PrivateKeyReminderCopy(",
+        "test_ids": [
+          "CHL-042"
+        ]
       }
     ]
   },

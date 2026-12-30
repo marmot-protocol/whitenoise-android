@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,28 +34,34 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 /**
  * The subagent `task` item that roots the open thread, read at its latest version. The activity page holds only
  * top-level items of the thread's own rows, so the task is read from MDK's retained rows and re-read whenever the page
- * changes, which is when the task's edits (done, stopped) arrive.
+ * changes, which is when the task's edits (done, stopped) arrive. A failed read keeps the task this thread already
+ * shows; only a read that finds it gone clears it.
  */
 @Composable
 internal fun rememberSubagentThreadTask(
     controller: ConversationController,
     page: TimelinePageFfi?,
     taskId: String?,
+    onReadSettled: (() -> Unit)? = null,
 ): AgentItem? {
+    val account = controller.conversationAccountRef
     val input =
-        produceState<AgentItemReader.Input?>(null, controller, page, taskId) {
-            val account = controller.conversationAccountRef
-            if (taskId == null || account == null) {
-                value = null
-                return@produceState
-            }
-            value =
-                runCatchingCancellable {
-                    controller.appState.marmotIo {
-                        retainedThreadParent(account, controller.group.groupIdHex, taskId)
-                    }
-                }.getOrNull()?.subagentTaskInput()
-        }.value
+        key(controller, account, taskId) {
+            produceState<AgentItemReader.Input?>(null, page) {
+                if (taskId == null || account == null) return@produceState
+                try {
+                    runCatchingCancellable {
+                        findRetainedThreadParent(taskId) { id ->
+                            controller.appState.marmotIo {
+                                retainedThreadParent(account, controller.group.groupIdHex, id)
+                            }
+                        }
+                    }.onSuccess { value = it?.subagentTaskInput() }
+                } finally {
+                    onReadSettled?.invoke()
+                }
+            }.value
+        }
     return remember(controller, input, taskId) {
         input
             ?.takeIf { it.rowId == taskId }

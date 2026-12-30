@@ -92,7 +92,8 @@ class ChatListAvatarReturnScreenshotTest : ShotsComposeV2Test() {
             list.performScrollToKey(fixture.rows[52].groupIdHex)
             composeRule.onNodeWithTag("chat.row.$group").assertDoesNotExist()
             holdReads.set(true)
-            evictQuiescentWorkingSet(fixture)
+            // The new viewport can still warm its own pictures while these off-screen rows lose their shared pixels.
+            evictQuiescentWorkingSet(fixture, listOf(group, peer))
             assertNull(controller.items.first { it.group.groupIdHex == group }.firstFrameAvatar)
             assertNull(controller.items.first { it.group.groupIdHex == peer }.firstFrameAvatar)
             list.performScrollToKey(group)
@@ -270,11 +271,15 @@ class ChatListAvatarReturnScreenshotTest : ShotsComposeV2Test() {
     /**
      * Applies capacity churn only after the app's background mutations, Direct Share publication in particular, have
      * finished. Publication reads every row's pixels through the LRU on an IO worker, and a lookup that lands partway
-     * through the churn promotes those rows past the synthetic entries, so they survive the eviction this case needs.
-     * The churn runs on the main thread inside the wait, so nothing new can launch between the check and the eviction.
+     * through the churn promotes those rows past the synthetic entries. Once the list is hidden on conversation
+     * entry, the check covers all fixture rows. A visible list keeps warming its new viewport on a separate worker,
+     * so the reversal case checks only the off-screen rows it will return to.
      * Returns the local read count before the return navigation.
      */
-    private fun evictQuiescentWorkingSet(fixture: ReturnFixture): Int {
+    private fun evictQuiescentWorkingSet(
+        fixture: ReturnFixture,
+        groupIds: List<String> = fixture.rows.map { it.groupIdHex },
+    ): Int {
         val mutations = checkNotNull(fixture.appState.mutationsScope.coroutineContext[Job])
         var reads: Int? = null
         composeRule.waitUntil(10_000) {
@@ -284,16 +289,17 @@ class ChatListAvatarReturnScreenshotTest : ShotsComposeV2Test() {
                 reads = fixture.avatarReads.get()
                 AvatarCacheDiagnostics.start()
                 evictWorkingSet()
-                assertCapacityEviction(fixture)
+                assertCapacityEviction(groupIds)
             }
             reads != null
         }
         return checkNotNull(reads)
     }
 
-    private fun assertCapacityEviction(fixture: ReturnFixture) {
-        fixture.rows.forEach { row ->
-            assertNull(AvatarImageLoader.cachedImage(checkNotNull(asset(row.groupIdHex).cacheKey(ACCOUNT))))
+    private fun assertCapacityEviction(groupIds: List<String>) {
+        groupIds.forEach { groupId ->
+            val key = checkNotNull(asset(groupId).cacheKey(ACCOUNT))
+            assertNull("the avatar for $groupId must be evicted before return", AvatarImageLoader.cachedImage(key))
         }
         assertTrue("the fixture must cause capacity eviction", AvatarCacheDiagnostics.snapshot().profile.evictions > 0)
     }

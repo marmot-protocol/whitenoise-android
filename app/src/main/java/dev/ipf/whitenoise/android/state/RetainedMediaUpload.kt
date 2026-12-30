@@ -60,9 +60,6 @@ internal class RetainedMediaUpload(
     /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
     var checksAgentModelBeforePublish: Boolean = false
 
-    /** The choice that released this prompt. A later model cannot inherit this queued Send. */
-    var releasedModelChoices: AgentModelPromptChoices? = null
-
     /** True once native MDK admission was dispatched for this send, independent of the optimistic phase map. */
     var admissionDispatched: Boolean = false
 

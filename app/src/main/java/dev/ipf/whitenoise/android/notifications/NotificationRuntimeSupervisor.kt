@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class NotificationRuntimeRetryPolicy(
     val maxAttempts: Int = 4,
@@ -36,6 +37,9 @@ internal sealed interface NotificationRuntimeSupervisionOutcome {
 internal enum class NotificationRuntimeBootstrapAction {
     Continue,
     Finish,
+
+    /** Keep the service running and start another round after a longer wait (#6352). */
+    RetryLater,
     StopAfterExhaustion,
 }
 
@@ -50,7 +54,6 @@ internal data class NotificationRuntimeBootstrapDecision(
     val action: NotificationRuntimeBootstrapAction,
     val completedPushWakeGeneration: Long,
     val pendingUserOwnedStart: Boolean,
-    val reconcileUserOwnedFailure: Boolean = false,
     val recordPendingPushWakeCatchUp: Boolean = false,
 )
 
@@ -73,8 +76,10 @@ internal interface NotificationBootstrapHost {
     var completedPushWakeGeneration: Long
     var pendingUserOwnedStart: Boolean
     val pendingNativePushRegistrationSync: Boolean
-    val backgroundConnectionEnabled: Boolean
     val capabilityFallbackRequests: CapabilityFallbackServiceRequests
+
+    /** Whether Keep connected may run now: chosen, and Android shows the app's notifications (#6381). */
+    suspend fun keepConnectedMayRun(): Boolean
 
     /** Reads the durable native-push sync flag off-main when a push wake did not run the drain step. */
     suspend fun durablePushSyncPending(): Boolean = false
@@ -85,7 +90,11 @@ internal interface NotificationBootstrapHost {
 
     fun onCapabilityFallbackUnavailable(generations: Set<Long>)
 
-    fun onUserOwnedRuntimeExhausted()
+    /** Reports whether the kept connection is waiting for its next round of attempts. */
+    fun onConnectionStalled(stalled: Boolean)
+
+    /** Suspends until Android delivers another start command, or the connection comes up without this loop. */
+    suspend fun awaitNextStart()
 
     fun recordPendingPushWakeCatchUp()
 
@@ -99,11 +108,19 @@ internal interface NotificationBootstrapHost {
 
 /**
  * Runs the foreground-service bootstrap loop across push-wake and non-push rounds until a
- * terminal decision settles, then releases one-shot connections when Keep Connected is off.
+ * terminal decision settles, then releases one-shot connections when Keep connected may not run.
+ *
+ * While Keep connected may run, a failed round never ends the service, because Android may refuse to
+ * start it again from the background. The next round follows after [slowRetryDelays], or at once
+ * when another start arrives or the connection recovers by itself (#6352).
  */
 internal class NotificationBootstrapCoordinator(
     private val host: NotificationBootstrapHost,
+    private val slowRetryDelays: Iterator<Long> = connectionSlowRetryDelays().iterator(),
 ) {
+    // The last round's answer: a second read after the decision would let a new start slip past the loop (#6381).
+    private var keepConnected = false
+
     /** Drives rounds from [initialTrigger] until completion, boundary change, or terminal failure. */
     suspend fun run(
         initialTrigger: ForegroundStartTrigger,
@@ -112,7 +129,12 @@ internal class NotificationBootstrapCoordinator(
     ): NotificationRuntimeBootstrapAction {
         var action = NotificationRuntimeBootstrapAction.Continue
         var terminalStartId = bootstrapStartId
-        while (action == NotificationRuntimeBootstrapAction.Continue) {
+        while (action == NotificationRuntimeBootstrapAction.Continue ||
+            action == NotificationRuntimeBootstrapAction.RetryLater
+        ) {
+            if (action == NotificationRuntimeBootstrapAction.RetryLater) {
+                withTimeoutOrNull(slowRetryDelays.next()) { host.awaitNextStart() }
+            }
             val attemptStartId = host.latestStartId
             terminalStartId = attemptStartId
             val pushWakeGeneration = host.pendingPushWakeGeneration
@@ -133,7 +155,7 @@ internal class NotificationBootstrapCoordinator(
         }
         host.recordPendingPushWakeCatchUp()
         if (action == NotificationRuntimeBootstrapAction.Finish &&
-            shouldStopAfterOneShotForegroundStart(stopWhenFinished, host.backgroundConnectionEnabled)
+            shouldStopAfterOneShotForegroundStart(stopWhenFinished, keepConnected)
         ) {
             host.releaseConnection(terminalStartId)
         }
@@ -161,6 +183,7 @@ internal class NotificationBootstrapCoordinator(
             } else {
                 false
             }
+        keepConnected = host.keepConnectedMayRun()
         val decision =
             decideNotificationRuntimeBootstrap(
                 outcome = outcome,
@@ -174,7 +197,7 @@ internal class NotificationBootstrapCoordinator(
                         pendingNativePushRegistrationSync =
                             host.pendingNativePushRegistrationSync || durablePushSync,
                         pendingUserOwnedStart = host.pendingUserOwnedStart,
-                        backgroundConnectionEnabled = host.backgroundConnectionEnabled,
+                        backgroundConnectionEnabled = keepConnected,
                         pendingCapabilityFallback = host.capabilityFallbackRequests.hasPendingRequest,
                     ),
             )
@@ -193,6 +216,7 @@ internal class NotificationBootstrapCoordinator(
     ) {
         when (outcome) {
             is NotificationRuntimeSupervisionOutcome.Started -> {
+                host.onConnectionStalled(false)
                 host.onCapabilityFallbackStarted(host.capabilityFallbackRequests.onRuntimeStarted())
                 if (outcome.attempts > 1) {
                     host.onDiagnostic(NotificationBootstrapDiagnostic.RUNTIME_RECOVERED, outcome.attempts)
@@ -209,7 +233,10 @@ internal class NotificationBootstrapCoordinator(
         }
     }
 
-    /** Retains pending requests on handoff and tears down remaining requests and connection on terminal failure. */
+    /**
+     * Retains pending requests on handoff. Otherwise drops them, then keeps a wanted connection for its
+     * next round and releases any other.
+     */
     private fun handleIncompleteOutcome(
         decision: NotificationRuntimeBootstrapDecision,
         attemptedStartId: Int,
@@ -220,12 +247,20 @@ internal class NotificationBootstrapCoordinator(
         if (exhaustedAttempts != null) {
             host.onDiagnostic(NotificationBootstrapDiagnostic.RETRIES_EXHAUSTED, exhaustedAttempts)
         }
-        if (decision.reconcileUserOwnedFailure) {
-            host.onUserOwnedRuntimeExhausted()
+        if (decision.action == NotificationRuntimeBootstrapAction.RetryLater) {
+            host.onConnectionStalled(true)
+        } else {
+            host.releaseConnection(attemptedStartId)
         }
-        host.releaseConnection(attemptedStartId)
     }
 }
+
+/** Waits between rounds of a kept connection: one minute, doubling up to 15 minutes. */
+internal fun connectionSlowRetryDelays(): Sequence<Long> =
+    generateSequence(CONNECTION_SLOW_RETRY_INITIAL_MS) { (it * 2L).coerceAtMost(CONNECTION_SLOW_RETRY_MAX_MS) }
+
+private const val CONNECTION_SLOW_RETRY_INITIAL_MS = 60_000L
+private const val CONNECTION_SLOW_RETRY_MAX_MS = 15 * 60_000L
 
 /** Selects the trigger for one bootstrap round so queued non-push work leaves the 1-attempt push lane. */
 internal fun attemptTriggerForBootstrapRound(
@@ -254,16 +289,31 @@ internal fun decideNotificationRuntimeBootstrap(
 ): NotificationRuntimeBootstrapDecision =
     when (outcome) {
         is NotificationRuntimeSupervisionOutcome.Started -> snapshot.decideStarted()
-        is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged ->
-            NotificationRuntimeBootstrapDecision(
-                action = NotificationRuntimeBootstrapAction.Finish,
-                completedPushWakeGeneration = snapshot.completedPushWakeGeneration,
-                pendingUserOwnedStart = false,
-            )
+        is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged -> snapshot.decideBoundaryChanged()
         is NotificationRuntimeSupervisionOutcome.Deferred,
         is NotificationRuntimeSupervisionOutcome.Exhausted,
         -> snapshot.decideIncomplete()
     }
+
+/**
+ * Ends the round after a wipe or sign-out changed the recovery boundary. A start that came after the round gets a
+ * round of its own, which the boundary ends before any runtime start while it stays closed, so the final release names
+ * the newest start, the only one the service accepts (#6381). Removing one account must not end the retries that the
+ * others still rely on.
+ */
+private fun NotificationRuntimeBootstrapSnapshot.decideBoundaryChanged(): NotificationRuntimeBootstrapDecision {
+    val newerStart = latestStartId > attemptedStartId
+    return NotificationRuntimeBootstrapDecision(
+        action =
+            when {
+                newerStart -> NotificationRuntimeBootstrapAction.Continue
+                backgroundConnectionEnabled -> NotificationRuntimeBootstrapAction.RetryLater
+                else -> NotificationRuntimeBootstrapAction.Finish
+            },
+        completedPushWakeGeneration = completedPushWakeGeneration,
+        pendingUserOwnedStart = newerStart && pendingUserOwnedStart,
+    )
+}
 
 /** Computes the next loop transition after a verified runtime start. */
 private fun NotificationRuntimeBootstrapSnapshot.decideStarted(): NotificationRuntimeBootstrapDecision {
@@ -315,20 +365,22 @@ private fun NotificationRuntimeBootstrapSnapshot.decidePushWakeIncomplete(): Not
     )
 }
 
-/** Stops a non-push round on exhaustion unless a newer start or push wake arrived in flight. */
+/**
+ * After an exhausted non-push round, runs newer work at once, retries a wanted connection later, and
+ * stops otherwise.
+ */
 private fun NotificationRuntimeBootstrapSnapshot.decideNonPushExhaustion(): NotificationRuntimeBootstrapDecision {
     val workQueuedDuringAttempt =
         latestStartId > attemptedStartId || pendingPushWakeGeneration > completedPushWakeGeneration
     return NotificationRuntimeBootstrapDecision(
         action =
-            if (workQueuedDuringAttempt) {
-                NotificationRuntimeBootstrapAction.Continue
-            } else {
-                NotificationRuntimeBootstrapAction.StopAfterExhaustion
+            when {
+                workQueuedDuringAttempt -> NotificationRuntimeBootstrapAction.Continue
+                backgroundConnectionEnabled -> NotificationRuntimeBootstrapAction.RetryLater
+                else -> NotificationRuntimeBootstrapAction.StopAfterExhaustion
             },
         completedPushWakeGeneration = completedPushWakeGeneration,
         pendingUserOwnedStart = pendingUserOwnedStart && workQueuedDuringAttempt,
-        reconcileUserOwnedFailure = pendingUserOwnedStart && !workQueuedDuringAttempt,
     )
 }
 

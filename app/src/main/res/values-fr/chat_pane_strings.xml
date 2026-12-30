@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pane_handle">Séparateur entre la liste des discussions et la discussion</string>
+    <string name="chat_pane_show_list">Afficher uniquement la liste des discussions</string>
+    <string name="chat_pane_show_both">Afficher la liste des discussions et la discussion</string>
+    <string name="chat_pane_show_chat">Afficher uniquement la discussion</string>
+</resources>

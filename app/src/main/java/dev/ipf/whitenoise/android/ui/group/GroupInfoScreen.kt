@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -106,8 +107,7 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute(
                             developer = developer,
                             actions = actions,
                             mls = mls,
-                            encryptionStatus =
-                                resolveChatEncryptionStatus(controller.group, controller.isSelfMember, mls.state),
+                            encryption = activeChatEncryption(controller.group, controller.isSelfMember, mls.state),
                             pushDebugInfo = pushDebugInfo,
                             pushDebugLoading = pushDebugLoading,
                         )
@@ -157,7 +157,7 @@ private fun developerPanels(
     developer: GroupDetailsDeveloperInputs,
     actions: GroupDetailsActions,
     mls: GroupMlsRead,
-    encryptionStatus: ChatEncryptionStatus?,
+    encryption: GroupEncryptionStatusFfi,
     pushDebugInfo: GroupPushDebugInfoFfi?,
     pushDebugLoading: Boolean,
 ) {
@@ -175,7 +175,7 @@ private fun developerPanels(
             }
         },
     )
-    GroupMlsDiagnosticsPanel(mls, encryptionStatus)
+    GroupMlsDiagnosticsPanel(mls, encryption)
     PushDeliveryDebugSection(
         info = pushDebugInfo,
         loading = pushDebugLoading,
@@ -212,10 +212,10 @@ internal fun rememberGroupMlsRead(
 @Composable
 internal fun GroupMlsDiagnosticsPanel(
     mls: GroupMlsRead,
-    encryptionStatus: ChatEncryptionStatus?,
+    encryption: GroupEncryptionStatusFfi,
 ) {
     DeveloperInfoPanel(title = stringResource(R.string.mls)) {
-        ChatEncryptionFact(chatEncryptionLabel(mls.loading, encryptionStatus))
+        ChatEncryptionFact(chatEncryptionLabel(mls.loading, encryption))
         if (!mls.loading) MlsTechnicalDetails(mls.state)
     }
 }

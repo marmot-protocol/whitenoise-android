@@ -1,16 +1,24 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -22,21 +30,26 @@ import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.GroupInviteNotice
 import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.cachedContactAvatarSource
+import dev.ipf.whitenoise.android.state.cachedRosterTitle
 import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.memberInviteNotice
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
+import dev.ipf.whitenoise.android.ui.common.publicKeyCopyAction
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.rememberViewport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import java.util.Locale
 
@@ -85,10 +98,14 @@ private class MemberSortKey(
     }
 }
 
-/** The sorted roster and the part of it shown: a search match, the inline preview or everyone. */
+/**
+ * The sorted roster and the part of it shown: a search match, the inline preview or everyone. Invitations join it only
+ * while [withInvites].
+ */
 internal data class GroupMemberRosterLists(
     val displayed: List<AppGroupMemberRecordFfi>,
     val visible: List<AppGroupMemberRecordFfi>,
+    val withInvites: Boolean,
 )
 
 /** Lazy keys must be unique: a member listed twice keeps its id on the first row and gains a suffix after. */
@@ -206,7 +223,10 @@ internal fun PinnedWhile(
     Column(content = content)
 }
 
-/** One roster card: row taps open the profile sheet, which carries the admin actions (#444/#635 scope rules). */
+/**
+ * One roster card: row taps open the profile sheet, which carries the admin actions (#444/#635 scope rules). While
+ * [selection] is open a tap ticks the person instead.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun GroupMemberRosterRow(
@@ -224,53 +244,69 @@ internal fun GroupMemberRosterRow(
     onCopy: (String) -> Unit = {},
     inviteNotices: GroupInviteNotices? = null,
     onDismissExpired: (String) -> Unit = {},
+    selection: GroupMemberRowSelection? = null,
 ) {
     val deliveries = inviteDeliveries?.deliveries.orEmpty()
     val notice =
         memberInviteNotice(
-            deliveries = deliveries,
-            notices = inviteNotices,
-            memberIdHex = member.memberIdHex,
-            isSelf = isSelfRow,
-            mutationPending = mutationPending,
-            queuedInviteRefs = controller.pendingInviteMemberRefs,
+            deliveries,
+            inviteNotices,
+            member.memberIdHex,
+            isSelfRow,
+            mutationPending,
+            controller.pendingInviteMemberRefs,
         )
     // An expired invitation replaces the delivery note: a stored Welcome cannot help once the group data is gone.
-    val invitationNote =
-        if (notice is GroupInviteNotice.Expired) {
-            null
-        } else {
-            inviteDeliveryNote(deliveries, member.memberIdHex, mutationPending)
-        }
-    val canRemove = controller.canRemoveRosterMember(member, isSelfRow)
+    val expired = notice is GroupInviteNotice.Expired
+    val invitationNote = if (expired) null else inviteDeliveryNote(deliveries, member.memberIdHex, mutationPending)
     val statusLine =
         invitationNote?.let(::invitationStatusLine)
-            ?: notice?.let { inviteNoticeStatusLine(it, member.memberIdHex, canRemove) }
-    val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
-    val secondary = memberSecondaryContent(statusLine, deviceBlock)
+            ?: notice?.let {
+                inviteNoticeStatusLine(it, member.memberIdHex, controller.canRemoveRosterMember(member, isSelfRow))
+            }
     ChatInfoMemberCard(
-        index = index,
-        count = count,
+        index,
+        count,
         suppressChrome = suppressChrome,
         nativeGroup = nativeGroup,
         nativeKey = member.memberIdHex,
         modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
     ) {
         Column {
-            GroupMemberPersonRow(appState, controller, member, index, isSelfRow, mutationPending, secondary)
-            invitationNote?.inboxRelayInstructionsRes()?.let { instructionsRes ->
-                MemberInboxInstructionsAction(member.memberIdHex, instructionsRes, onCopy)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    GroupMemberPersonRow(
+                        appState,
+                        controller,
+                        member,
+                        index,
+                        isSelfRow,
+                        mutationPending,
+                        statusLine,
+                        accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow },
+                        selection,
+                        expired = expired,
+                    )
+                }
+                if (expired) {
+                    MemberExpiredInviteDismissAction(
+                        member.memberIdHex,
+                        appState.cachedRosterTitle(controller.boundAccountRef, member.memberIdHex),
+                        inviteNotices,
+                        onDismissExpired,
+                        modifier = Modifier.padding(end = Dimens.spaceXs),
+                    )
+                }
             }
-            if (notice is GroupInviteNotice.Expired) {
-                val title = controller.memberDisplayName(member)
-                MemberExpiredInviteDismissAction(member.memberIdHex, title, inviteNotices, onDismissExpired)
+            invitationNote?.inboxRelayInstructionsRes()?.let {
+                MemberInboxInstructionsAction(member.memberIdHex, it, onCopy)
             }
         }
     }
 }
 
-/** Whether the viewer's member menu offers Remove for [member], gating the remove-and-reinvite prompt. */
-private fun ConversationController.canRemoveRosterMember(
+/** Whether the viewer's member menu offers Remove for [member], gating the remove-and-reinvite prompt and selection. */
+internal fun ConversationController.canRemoveRosterMember(
     member: AppGroupMemberRecordFfi,
     isSelfRow: Boolean,
 ): Boolean =
@@ -282,7 +318,10 @@ private fun ConversationController.canRemoveRosterMember(
             targetIsAdmin = isAuthoritativeAdmin(member),
         )
 
-/** Renders the clickable profile row inside a member card without nesting sibling card actions. */
+/**
+ * Renders the member's profile entry and trailing device warning within its roster card. For an admin, holding the row
+ * or its Select action opens [selection]; from then on the row is a checkbox, and plain where nobody can be removed.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun GroupMemberPersonRow(
@@ -293,23 +332,31 @@ private fun GroupMemberPersonRow(
     isSelfRow: Boolean,
     mutationPending: Boolean,
     secondary: (@Composable () -> Unit)?,
+    deviceBlock: AccountDevicesBlockFfi?,
+    selection: GroupMemberRowSelection?,
+    expired: Boolean = false,
 ) {
-    // Only another member with a presentable identity has a profile to
-    // open, so self and unresolved rows stay inert and chevron-free.
+    val open = selection?.takeIf { it.selecting }
+    val start = selection?.onSelect?.takeIf { open == null }
     val profileNpub = if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
     val opensProfile = profileNpub.isNotBlank()
-    val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
-    // The title actually shown decides: a member titled by their own key copies it (#3565).
+    val memberTitle =
+        if (isSelfRow) {
+            stringResource(R.string.you)
+        } else {
+            appState.cachedRosterTitle(controller.boundAccountRef, member.memberIdHex)
+        }
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
+    val copyKey = if (titleIsKey) publicKeyCopyAction(profileNpub) else null
     val profileLaunch =
         rememberMeasuredControlClick { origin ->
-            // The member list is already the group context (#4892); the sheet keeps it for this
-            // presentation only, so opening anyone else afterwards is an ordinary profile.
-            appState.presentProfileInGroup(
-                profileNpub,
-                groupContext = controller.profileGroupContextFor(member.memberIdHex),
-                origin = origin,
-            )
+            controller.openingProfile {
+                appState.presentProfileInGroup(
+                    profileNpub,
+                    groupContext = controller.profileGroupContextFor(member.memberIdHex),
+                    origin = origin,
+                )
+            }
         }
     PersonRow(
         segmented = false,
@@ -323,32 +370,58 @@ private fun GroupMemberPersonRow(
         publicKey = profileNpub.takeIf { titleIsKey },
         publicKeyInTitle = true,
         avatarSeed = member.memberIdHex,
-        avatarUrl = controller.memberAvatarUrl(member),
+        avatarUrl = appState.cachedContactAvatarSource(member.memberIdHex, controller.boundAccountRef),
         followedAccount = member.memberIdHex,
         officialAccount = member.memberIdHex,
         agentAccount = member.memberIdHex.takeUnless { isSelfRow },
         modifier =
-            if (index == 0) {
-                profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
-            } else {
-                profileLaunch.first
-            },
-        onClick = if (opensProfile) profileLaunch.second else null,
-        trailing = if (opensProfile) ({ ChatInfoRowChevron() }) else null,
+            profileLaunch.first
+                .then(if (index == 0) Modifier.performanceTestTag(PerformanceTestTags.MEMBER_LIST) else Modifier)
+                .memberSelectAction(stringResource(R.string.select), start, copyKey),
+        selectionState = open?.ticked,
+        publicKeyCopyEnabled = open == null,
+        onClick = if (open == null) profileLaunch.second.takeIf { opensProfile } else open.onSelect,
+        onLongClick = start,
+        trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = !expired && opensProfile && open == null),
+        titleMaxLines = if (expired) Int.MAX_VALUE else 1,
         avatarDomain = AvatarImageLoader.publicProfiles(),
-        allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
+        allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex),
     )
 }
 
-private fun memberSecondaryContent(
-    invitationLine: (@Composable () -> Unit)?,
-    deviceBlock: AccountDevicesBlockFfi?,
-): (@Composable () -> Unit)? =
-    if (deviceBlock == null) {
-        invitationLine
-    } else {
-        {
-            invitationLine?.invoke()
-            AccountDeviceBlockerLine(deviceBlock)
+/**
+ * Offers TalkBack the Select action that a long press gives, so starting a selection never needs a gesture. TalkBack
+ * reads the row's own actions and not those of the title in it, so a title that is a key passes [copyKey] as well.
+ */
+private fun Modifier.memberSelectAction(
+    label: String,
+    onSelect: (() -> Unit)?,
+    copyKey: CustomAccessibilityAction?,
+): Modifier {
+    if (onSelect == null) return this
+    val select =
+        CustomAccessibilityAction(label) {
+            onSelect()
+            true
         }
+    return semantics { customActions = listOfNotNull(select, copyKey) }
+}
+
+/** The row's device warning and, where a tap opens the profile, its [chevron]. Null when it has neither. */
+private fun memberRowTrailing(
+    memberTitle: String,
+    deviceBlock: AccountDevicesBlockFfi?,
+    chevron: Boolean,
+): (@Composable () -> Unit)? =
+    when {
+        deviceBlock != null -> {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GroupMemberDeviceWarning(memberTitle, deviceBlock)
+                    if (chevron) ChatInfoRowChevron()
+                }
+            }
+        }
+        chevron -> ({ ChatInfoRowChevron() })
+        else -> null
     }
