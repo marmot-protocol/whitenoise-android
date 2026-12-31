@@ -176,7 +176,7 @@ class AgentLoadingStopTest {
         rtl: Boolean = false,
     ) {
         val names = agents.withIndex().associate { (index, agent) -> agent.sender to "Agent $index" }
-        state = harness.appState("Claude", FakeAgentTimeline().apply { failing = true }.marmot(), names)
+        state = harness.appState("Claude", FakeAgentTimeline().apply { failing = true }.marmot(), moreNames = names)
         controller = harness.controller(state, group = true, moreAgents = agents.map { it.sender })
         show(rows)
         composeRule.setContent {

@@ -792,7 +792,7 @@ class AgentDirectorySourceTest {
         content: @Composable () -> Unit = { AgentList() },
     ) {
         rosters[loaded.first] = roster(*loaded.second.toTypedArray())
-        state = AgentTranscriptHarness().appState("Claude", timeline.marmot(), storedNames)
+        state = AgentTranscriptHarness().appState("Claude", timeline.marmot(), stored = storedNames)
         state.liveSubscriptionOverrides.chatList =
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window") },

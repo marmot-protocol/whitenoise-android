@@ -232,7 +232,7 @@ abstract class AgentStopRoutesCase {
         pinned: Boolean = true,
         loaded: List<TimelineMessageRecordFfi> = native.records,
     ) {
-        state = harness.appState("Claude", marmot(), mapOf(codex.sender to "Codex"))
+        state = harness.appState("Claude", marmot(), moreNames = mapOf(codex.sender to "Codex"))
         if (!pinned) {
             val withoutAgent = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Camera))
             runBlocking { state.saveSetting(COMPOSER_TOOLBAR_SETTING, SettingScope.Device, withoutAgent).getOrThrow() }
