@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.publishDraftRevision
+import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
 import dev.ipf.whitenoise.android.media.editor.withDraftLock
 import dev.ipf.whitenoise.android.state.CollectionRecoveryTarget
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -101,6 +102,7 @@ private suspend fun WhiteNoiseAppState.restoreReservedReplyDraft(
 ) {
     val account = origin.account
     val original = reserved.groupIdHex
+
     fun current() =
         !origin.removed &&
             !accountSession.teardownSuppression.isSuppressed(account) &&
@@ -123,7 +125,8 @@ private suspend fun WhiteNoiseAppState.restoreCarriedPrefix(
     val selected = marmotIo { selectedMessageDraft(account, reserved.groupIdHex) }
     val destination = selected.draft?.groupIdHex ?: return
     val stamp = draftWriter.generation(account, destination)
-    if (selected.draft != reserved.copy(groupIdHex = destination)) return
+    val sameShelf = selected.draft == reserved.copy(groupIdHex = destination)
+    if (!sameShelf || !canReturnPrefix(account, reserved.groupIdHex, destination)) return
     messageDraftRepository.withDraftLock(account, destination) {
         if (!current() || draftWriter.generation(account, destination) != stamp) return@withDraftLock
         if (!draftStore.get(account, destination).isNullOrEmpty()) return@withDraftLock
@@ -132,7 +135,7 @@ private suspend fun WhiteNoiseAppState.restoreCarriedPrefix(
             saveMessageDraftInputsIfRevision(account, selected.revision, text, reply, emptyList())
         }
         if (current()) {
-            draftWriter.runIfCurrent(account, destination, stamp) {
+            draftWriter.runHydrationIfCurrent(account, destination, stamp) {
                 draftStore.set(account, destination, TextFieldValue(text, TextRange(text.length)))
             }
             shortcutSwitchWarmCache.invalidate(account)
@@ -140,6 +143,15 @@ private suspend fun WhiteNoiseAppState.restoreCarriedPrefix(
         }
     }
 }
+
+/** The successor had no composer when the original reserved its draft. Even a queued clear is a newer choice. */
+private fun WhiteNoiseAppState.canReturnPrefix(
+    account: String,
+    original: String,
+    destination: String,
+): Boolean =
+    destination == original ||
+        messageDraftRepository.coordinated.isTextCurrent(account, destination, MessageDraftGeneration(0L))
 
 /** A direct open of the replacement can miss the chat list's earlier upgrade event. */
 internal suspend fun WhiteNoiseAppState.followRetiredDictation(entry: RetiredCollectionDictation) {

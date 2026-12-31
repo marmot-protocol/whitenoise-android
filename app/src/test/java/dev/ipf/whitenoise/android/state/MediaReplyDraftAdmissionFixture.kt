@@ -359,7 +359,7 @@ internal class ReplyDraftAdmissionBoundary(
                 replyTo,
                 nextDescriptors,
                 1L,
-                3L,
+                (currentDraft?.updatedAtMs ?: 2L) + 1L,
             )
         return SelectedMessageDraftFfi(currentRevision, currentDraft)
     }

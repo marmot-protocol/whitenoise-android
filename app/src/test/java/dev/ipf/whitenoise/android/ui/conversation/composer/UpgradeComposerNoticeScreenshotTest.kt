@@ -85,7 +85,8 @@ class UpgradeComposerNoticeScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Stop waiting").assertIsDisplayed()
         composeRule.onNodeWithText("Show text").performClick()
         composeRule.onNodeWithText(entry.text).assertIsDisplayed()
-        composeRule.onNodeWithText("You can no longer write in its chat. Copy the text if you still need it.")
+        composeRule
+            .onNodeWithText("You can no longer write in its chat. Copy the text if you still need it.")
             .assertIsDisplayed()
         composeRule.onNodeWithText("Copy").performClick()
         composeRule.waitForIdle()
