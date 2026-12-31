@@ -333,7 +333,8 @@ class AccountWipeSafetyTest {
                 when (method.name) {
                     "npub" -> "npub1syntheticwipesafety"
                     "revealNsec" -> RAW_KEY
-                    // The profile display warms its fallback name in the background, which is no wipe work.
+                    // This fixture has no cached profile. Profile keys can read it while rendering the screen.
+                    "userProfile", "displayName" -> null
                     "defaultProfilePseudonym" -> "Wipe fixture"
                     "chatList", "quarantinedGroups" -> emptyList<Any>().also { nativeCalls += method.name }
                     "toString" -> "AccountWipeSafetyProxy"
