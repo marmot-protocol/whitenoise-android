@@ -3,14 +3,20 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionDiscardTarget
+import dev.ipf.whitenoise.android.state.AttachmentCollectionRegistry
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.OptimisticSendDiscard
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.claimCollectionResume
 import dev.ipf.whitenoise.android.state.completeDurableAcceptance
 import dev.ipf.whitenoise.android.state.discardOptimisticSend
 import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
+
+/** Claim before waiting for a paused runner, so another tap cannot start a second one. */
+internal fun AttachmentCollectionRegistry.claimPausedResume(operationId: String): Boolean =
+    operations.value[operationId]?.paused == true && claimCollectionResume(operationId)
 
 /** A visible failed bubble can still be native-owned. Check it before Resume drops or replaces any tokens. */
 internal suspend fun ConversationController.reconcilePausedPublications(

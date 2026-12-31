@@ -132,8 +132,10 @@ internal class AttachmentCollectionSender(
         lease: PrivateShareSendLease?,
     ) {
         try {
-            while (step(run)) {
-                // Each step waits or sends; the loop ends once the operation finishes, pauses or disappears.
+            registry.runners.withLock(run.operationId) {
+                while (step(run)) {
+                    // Keep this runner exclusive through any suspended seed or upload.
+                }
             }
         } finally {
             lease?.let { withContext(NonCancellable + Dispatchers.IO) { it.release() } }

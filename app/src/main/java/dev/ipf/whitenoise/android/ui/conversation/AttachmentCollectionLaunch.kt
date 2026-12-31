@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.state.UnverifiedStoredDraftPdf
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.cancelUnaccepted
-import dev.ipf.whitenoise.android.state.claimCollectionResume
 import dev.ipf.whitenoise.android.state.collectionDocumentIds
 import dev.ipf.whitenoise.android.state.journalHash
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
@@ -299,9 +298,7 @@ internal fun ConversationMediaSender.resumeCollection(
     tokenStatus: (suspend (String) -> CollectionTokenStatus?)? = null,
 ) {
     val registry = appState.attachmentCollections
-    val held = registry.operations.value[operationId]?.takeIf { it.paused } ?: return
-    // Claimed before the first suspension, so a second tap cannot start a second runner for the same chunks.
-    if (!claimCollectionResume(operationId)) return
+    if (!registry.claimPausedResume(operationId)) return
     val sessionEpoch = appState.mediaUploadSessionEpoch()
     val original = this
     appState.launchMutation {
@@ -309,6 +306,11 @@ internal fun ConversationMediaSender.resumeCollection(
         var keepPdfMetadata = emptySet<Uri>()
         val updated =
             try {
+                // A Delete can pause the operation while the old runner is still probing a failed caption.
+                val held =
+                    registry.runners.withLock(operationId) {
+                        registry.operations.value[operationId]?.takeIf { it.paused }
+                    } ?: return@launchMutation
                 val lookup = tokenStatus ?: appState.mdkCollectionTokenStatus(held.accountRef, held.groupIdHex)
                 val paused = controller.reconcilePausedPublications(held, lookup) ?: return@launchMutation
                 val statuses = controller.missingCollectionRowStatuses(paused, lookup)

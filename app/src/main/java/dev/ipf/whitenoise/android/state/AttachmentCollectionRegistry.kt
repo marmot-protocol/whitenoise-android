@@ -38,6 +38,9 @@ internal class AttachmentCollectionRegistry(
     val admissions = CollectionAdmissionFence(lock)
     val discards = CollectionDiscardTargets(lock, state)
 
+    /** A paused operation may still be finishing a seed or upload. Only its runner holds this per-send lock. */
+    val runners = KeyedMutexPool()
+
     /** Every live operation by id. */
     val operations: StateFlow<Map<String, AttachmentCollectionOperation>> = state.asStateFlow()
 

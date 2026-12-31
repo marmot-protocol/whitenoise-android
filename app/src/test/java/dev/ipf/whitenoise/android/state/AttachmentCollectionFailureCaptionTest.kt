@@ -64,6 +64,50 @@ class AttachmentCollectionFailureCaptionTest {
         }
     }
 
+    /** Delete can pause a send that is still awaiting MDK. Resume must wait before probing and sending file two. */
+    @Test
+    fun resumeWaitsForTheCarrierProbeAfterDeletePausesTheSend() {
+        val probes = AtomicInteger()
+        val release = CountDownLatch(1)
+        val native =
+            nativeBoundary { method, _ ->
+                check(method == "localSendStatus")
+                if (probes.incrementAndGet() == 1) check(release.await(10, TimeUnit.SECONDS))
+                error("status unavailable")
+            }
+        withRaceServer(native) { fixture ->
+            fixture.server.onPublish = {
+                if (fixture.server.publishes.size == 1) error("lost admission response")
+            }
+            fixture.send(fixture.filesOnDisk(2), CAPTION)
+            val resumed = mutableListOf<String>()
+            val original =
+                try {
+                    awaitUntil("handover probe started") { probes.get() == 1 }
+                    val row = requireNotNull(fixture.failedMessage(0))
+                    fixture.controller.discardFailedSend(row)
+                    val paused = requireNotNull(fixture.operation)
+                    assertTrue(paused.paused)
+                    fixture.sender.resumeCollection(paused.id) { token ->
+                        resumed += token
+                        CollectionTokenStatus.ACCEPTED
+                    }
+                    testScheduler.runCurrent()
+                    assertTrue(collectionResumeInProgress(paused.id))
+                    assertTrue(resumed.isEmpty())
+                    assertEquals(listOf("note-1.txt"), fixture.server.attempts)
+                    row.record.messageIdHex
+                } finally {
+                    release.countDown()
+                }
+            awaitUntil("remaining file sent") { fixture.operation == null }
+            settleSend()
+            assertEquals(listOf(original), resumed)
+            assertEquals(listOf("note-1.txt", "note-2.txt"), fixture.server.attempts)
+            assertEquals(listOf(CAPTION, null), fixture.server.publishes)
+        }
+    }
+
     /** After a restart an absent original must return the whole send to the caption-bearing draft. */
     @Test
     fun unansweredProbeKeepsTheOriginalTokenAndCaption() =
