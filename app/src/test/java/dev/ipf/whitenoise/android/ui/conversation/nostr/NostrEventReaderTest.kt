@@ -239,34 +239,6 @@ class NostrEventReaderTest {
         composeRule.onNodeWithText(links.last(), substring = true).assertIsDisplayed()
     }
 
-    /** The signed cover takes precedence when an attachment appears earlier in the event tags. */
-    @Test
-    fun signedCoverWinsOverAnEarlierImageAttachment() {
-        val cover = "https://images.example/cover.png"
-        val attachment = "https://images.example/attachment.png"
-        val loads = CopyOnWriteArrayList<String>()
-        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
-            loads += url
-            byteArrayOf()
-        }
-        try {
-            renderScreen(
-                card =
-                    articleWithCover(
-                        cover,
-                        listOf("imeta", "url $attachment", "m image/png"),
-                    ),
-                document = mdDoc(mdParagraph("Start of article")),
-            )
-            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performClick()
-            composeRule.waitUntil(10_000) { loads.isNotEmpty() }
-            composeRule.runOnIdle { assertEquals(listOf(cover), loads.toList()) }
-        } finally {
-            AvatarImageLoader.clear()
-            AvatarImageLoader.resetProfileImageFetcherForTests()
-        }
-    }
-
     /** A repeated authored cover remains a link after the first image pane. */
     @Test
     fun duplicateCoverLinkDoesNotProduceASecondPane() {

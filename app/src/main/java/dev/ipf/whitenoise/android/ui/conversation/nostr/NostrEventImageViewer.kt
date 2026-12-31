@@ -7,11 +7,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.LayoutModifier
 import androidx.compose.ui.layout.Measurable
@@ -43,6 +47,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -293,7 +298,7 @@ private fun NostrImageLayout(
             isLoading ->
                 CircularProgressIndicator(color = LocalContentColor.current)
             presentation.failed -> NostrImageFailure(compact, actionHeight, altText, onAction)
-            else -> NostrImageAction(viewLabel, actionHeight, onAction)
+            else -> NostrImageAction(viewLabel, actionHeight, onAction, narrowIcon = R.drawable.ic_image)
         }
     }
 }
@@ -312,7 +317,7 @@ private fun NostrImageFailure(
     val retry = stringResource(R.string.retry)
     val messageHeight = CompactImageHeight - actionHeight
     if (compact && messageHeight < 32.dp) {
-        NostrImageAction(retry, actionHeight, onRetry, status = failure)
+        NostrImageAction(retry, actionHeight, onRetry, narrowIcon = R.drawable.ic_refresh, status = failure)
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val description = altText?.takeUnless { compact }
@@ -323,7 +328,7 @@ private fun NostrImageFailure(
                 maxLines = if (description == null) 2 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
             )
-            NostrImageAction(retry, actionHeight, onRetry)
+            NostrImageAction(retry, actionHeight, onRetry, narrowIcon = R.drawable.ic_refresh)
         }
     }
 }
@@ -379,6 +384,7 @@ private fun NostrImageAction(
     label: String,
     minHeight: Dp,
     onClick: () -> Unit,
+    narrowIcon: Int,
     status: String? = null,
 ) {
     val statusModifier = if (status == null) Modifier else Modifier.semantics { stateDescription = status }
@@ -386,8 +392,22 @@ private fun NostrImageAction(
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
         modifier = Modifier.fillMaxWidth().heightIn(min = minHeight).then(statusModifier),
+        contentPadding = PaddingValues(vertical = 8.dp),
     ) {
-        Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // Put horizontal padding on the label so even a very narrow cell has room for the icon.
+        Layout(content = {
+            Text(
+                label,
+                modifier = Modifier.padding(horizontal = 12.dp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(painterResource(narrowIcon), contentDescription = label)
+        }) { (text, symbol), constraints ->
+            val content = if (text.minIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth) text else symbol
+            val placeable = content.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        }
     }
 }
 

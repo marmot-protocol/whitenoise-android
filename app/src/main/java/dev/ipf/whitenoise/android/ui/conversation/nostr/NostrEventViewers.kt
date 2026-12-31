@@ -252,8 +252,8 @@ private fun NostrEventReaderBody(
             nostrReaderTextChunks(card.readerBody ?: card.summary.orEmpty())
         }
     val media =
-        preparation?.media ?: remember(card.imageUrls, card.mediaUrl, document) {
-            nostrReaderMediaCandidates(card, document)
+        preparation?.media ?: remember(card, document, body.blocks.isNotEmpty()) {
+            nostrReaderMediaCandidates(card, document, body.blocks.isNotEmpty())
         }
     val images = rememberNostrReaderImagePlacement(card, body, media, parsing)
     val viewport = remember { LayoutBoundsHolder() }
@@ -285,9 +285,8 @@ private fun NostrEventReaderBody(
                 parsing = parsing,
                 blocks = body.blocks,
                 textChunks = textChunks,
-                coverUrls = images.covers,
+                images = images,
                 inlineMedia = inlineMedia,
-                hasInlineImages = images.inline.isNotEmpty(),
                 onMediaLink = onMediaLink,
                 mentionDisplayName = mentionDisplayName,
                 onNostrProfileTap = onNostrProfileTap,
@@ -303,21 +302,21 @@ private fun LazyListScope.nostrEventReaderStandardItems(
     parsing: Boolean,
     blocks: List<NostrReaderBlockItem>,
     textChunks: List<String>,
-    coverUrls: List<String>,
+    images: NostrReaderImagePlacement,
     inlineMedia: MarkdownInlineMedia?,
-    hasInlineImages: Boolean,
     onMediaLink: (String) -> Boolean,
     mentionDisplayName: (String) -> String?,
     onNostrProfileTap: (String) -> Unit,
 ) {
-    itemsIndexed(coverUrls, key = { _, url -> "image:$url" }) { _, url ->
+    itemsIndexed(images.covers, key = { _, url -> "image:$url" }) { _, url ->
         if (inlineMedia == null) NostrEventImagePane(url = url) else inlineMedia.render(url, null)
     }
     if (parsing) {
         item("parsing") { CircularProgressIndicator(Modifier.testTag(NOSTR_EVENT_READER_LOADING_TAG)) }
     } else if (blocks.isNotEmpty()) {
         itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, item ->
-            CompositionLocalProvider(LocalMarkdownInlineMedia provides inlineMedia?.takeIf { hasInlineImages }) {
+            val bodyMedia = inlineMedia?.takeIf { images.inline.isNotEmpty() }
+            CompositionLocalProvider(LocalMarkdownInlineMedia provides bodyMedia) {
                 NostrEventReaderBlock(
                     block = item.block,
                     onWebLinkActivated = onMediaLink,
@@ -335,6 +334,9 @@ private fun LazyListScope.nostrEventReaderStandardItems(
                 style = if (card.literalReaderBody) style.copy(fontFamily = FontFamily.Monospace) else style,
             )
         }
+    }
+    itemsIndexed(images.attachments, key = { _, url -> "image:$url" }) { _, url ->
+        if (inlineMedia == null) NostrEventImagePane(url = url) else inlineMedia.render(url, null)
     }
 }
 

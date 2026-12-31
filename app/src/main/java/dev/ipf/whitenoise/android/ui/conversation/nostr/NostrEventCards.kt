@@ -146,7 +146,12 @@ private fun ResolvedNostrEventCard(
     val presentedState = rememberNostrEventPreviewState(state, mentionDisplayName, parseMarkdown)
     val authoredReference = occurrence.authoredReference
     val read: (NostrEventCardModel) -> Unit = { preview ->
-        val selected = readerCard?.copy(mediaUrl = preview.mediaUrl, mediaMimeType = preview.mediaMimeType) ?: preview
+        val selected =
+            readerCard?.copy(
+                mediaUrl = preview.mediaUrl,
+                mediaMimeType = preview.mediaMimeType,
+                readerFallbackImageUrls = preview.imageUrls,
+            ) ?: preview
         onReadEvent(selected, authoredReference, launchOrigin)
     }
     NostrEventCard(

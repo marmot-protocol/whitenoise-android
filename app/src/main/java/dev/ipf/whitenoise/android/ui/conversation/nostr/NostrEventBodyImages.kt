@@ -108,6 +108,7 @@ private class NostrBodyImageCollector(
 ) {
     private val urls = LinkedHashMap<String, NostrLinkedMediaKind>()
     private var placedCover = false
+    private var lastOrdinaryImage: MarkdownInlineFfi? = null
     private var remainingNodes = IMAGE_SCAN_NODE_BUDGET
 
     /** Collects tagged and body media in order while preserving their first classification. */
@@ -141,7 +142,9 @@ private class NostrBodyImageCollector(
     }
 
     /** Bounds both the traversal work and the number of retained media entries. */
-    private fun available(): Boolean = remainingNodes > 0 && (inlineImages?.size ?: urls.size) < MAX_READER_IMAGES
+    private fun available(): Boolean =
+        remainingNodes > 0 &&
+            ((inlineImages?.size ?: urls.size) < MAX_READER_IMAGES || (cover != null && !placedCover))
 
     private fun visit(): Boolean {
         if (!available()) return false
@@ -237,13 +240,19 @@ private class NostrBodyImageCollector(
         val images = inlineImages ?: return false
         if (insideLink && inline !is MarkdownInlineFfi.Image) return false
         val url = nostrInlineImageDestination(inline, taggedImages) ?: return false
-        if (url.length > IMAGE_DESTINATION_MAX_CHARS) return true
-        val imageUri = nostrMediaComparisonUri(url)
-        if (imageUri == excludedVideo) return true
-        val isCover = imageUri == cover
-        if (isCover && placedCover) return true
-        placedCover = placedCover || isCover
-        images[inline] = url
+        val imageUri = url.takeIf { it.length <= IMAGE_DESTINATION_MAX_CHARS }?.let(::nostrMediaComparisonUri)
+        val isCover = imageUri != null && imageUri == cover
+        val atLimit = images.size >= MAX_READER_IMAGES
+        val slotAvailable = if (isCover) !placedCover else !atLimit
+        if (imageUri != null && imageUri != excludedVideo && slotAvailable) {
+            if (isCover) {
+                if (atLimit) lastOrdinaryImage?.let(images::remove)
+                placedCover = true
+            } else {
+                lastOrdinaryImage = inline
+            }
+            images[inline] = url
+        }
         return true
     }
 

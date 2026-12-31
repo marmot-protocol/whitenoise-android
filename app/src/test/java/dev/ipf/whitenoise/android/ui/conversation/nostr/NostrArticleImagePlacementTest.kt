@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -17,8 +19,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
+import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_TABLE_COLUMNS
 import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdBulletList
+import dev.ipf.whitenoise.android.ui.mdCell
 import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.mdEmph
 import dev.ipf.whitenoise.android.ui.mdImage
@@ -27,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.mdListItem
 import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.mdStrike
 import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdTable
 import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -37,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w400dp-h1400dp-mdpi")
@@ -77,8 +83,12 @@ class NostrArticleImagePlacementTest {
 
     /** A malformed cover leaves the first valid attachment in the formatted reader. */
     @Test
-    fun formattedArticleUsesAValidAttachmentWhenCoverUrlIsTooLong() {
-        assertOversizedCoverDoesNotDisplaceAttachments(mdDoc(mdParagraph("Article text")), expectedPanes = 1)
+    @Config(qualifiers = "en-w400dp-h2500dp-mdpi")
+    fun formattedArticleKeepsAttachmentsWhenCoverUrlIsTooLong() {
+        assertOversizedCoverDoesNotDisplaceAttachments(
+            mdDoc(mdParagraph("Article text")),
+            expectedPanes = MAX_READER_IMAGES,
+        )
     }
 
     /** An unusable cover consumes none of the eight plain-text gallery slots. */
@@ -131,13 +141,90 @@ class NostrArticleImagePlacementTest {
         assertTrue(cover !in card.imageUrls)
         renderScreen(card, mdDoc(mdParagraph("Before the cover"), mdParagraph(mdLink(cover, cover))))
 
-        val panes = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(1)
+        val panes =
+            composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(MAX_READER_IMAGES)
         val before = composeRule.onNodeWithText("Before the cover").fetchSemanticsNode().boundsInRoot
         assertTrue(before.bottom <= panes[0].fetchSemanticsNode().boundsInRoot.top)
         composeRule.onAllNodesWithText(cover).assertCountEquals(0)
     }
 
-    /** Typed image URLs render in place while authored link labels remain links. */
+    /** The signed cover takes precedence when an attachment appears earlier in the event tags. */
+    @Test
+    fun signedCoverWinsOverAnEarlierImageAttachment() {
+        val cover = "https://images.example/cover.png"
+        val attachment = "https://images.example/attachment.png"
+        val loads = CopyOnWriteArrayList<String>()
+        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
+            loads += url
+            byteArrayOf()
+        }
+        try {
+            renderScreen(
+                card =
+                    articleWithCover(
+                        cover,
+                        listOf("imeta", "url $attachment", "m image/png"),
+                    ),
+                document = mdDoc(mdParagraph("Start of article")),
+            )
+            val panes = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(2)
+            val text = composeRule.onNodeWithText("Start of article").fetchSemanticsNode().boundsInRoot
+            assertTrue(panes[0].fetchSemanticsNode().boundsInRoot.bottom <= text.top)
+            assertTrue(text.bottom <= panes[1].fetchSemanticsNode().boundsInRoot.top)
+            panes[0].performClick()
+            composeRule.waitUntil(10_000) { loads.size == 2 }
+            assertEquals(setOf(cover, attachment), loads.toSet())
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** A signed cover keeps its authored position even after the eight regular slots fill. */
+    @Test
+    fun lateSignedCoverStaysAtItsFirstAuthoredLink() {
+        val cover = "https://images.example/photos/cover"
+        val pictures = List(MAX_READER_IMAGES) { mdParagraph(mdImage("https://images.example/photo-$it.png")) }
+        val blocks = listOf(mdParagraph("Article start")) + pictures + mdParagraph("Cover follows")
+        renderScreen(articleWithCover(cover), mdDoc(blocks + mdParagraph(mdAutolink(cover))))
+
+        val panes = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image))
+        panes.assertCountEquals(MAX_READER_IMAGES)
+        val start = composeRule.onNodeWithText("Article start").fetchSemanticsNode().boundsInRoot
+        val beforeCover = composeRule.onNodeWithText("Cover follows").fetchSemanticsNode().boundsInRoot
+        assertTrue(start.bottom <= panes[0].fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(beforeCover.bottom <= panes[MAX_READER_IMAGES - 1].fetchSemanticsNode().boundsInRoot.top)
+        composeRule.onAllNodesWithText(cover).assertCountEquals(0)
+    }
+
+    /** At the table column limit, both image actions still have a visible control to tap. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun narrowTableKeepsImageAndRetryControlsVisible() {
+        val loads = AtomicInteger()
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            loads.incrementAndGet()
+            byteArrayOf()
+        }
+        try {
+            val header = List(MARKDOWN_MAX_TABLE_COLUMNS) { mdCell("Heading") }
+            val cells = listOf(mdCell(mdImage("https://images.example/table.png"))) + header.drop(1)
+            renderScreen(articleWithCover("invalid cover"), mdDoc(mdTable(header, listOf(cells))))
+
+            val view = string(R.string.nostr_event_view_image)
+            composeRule.onNodeWithContentDescription(view).assertIsDisplayed().performTouchInput { click() }
+            val retry = string(R.string.retry)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription(retry).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription(retry).assertIsDisplayed().performTouchInput { click() }
+            composeRule.waitUntil(10_000) { loads.get() == 2 }
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
     @Test
     fun taggedExtensionlessImagesRenderAtTheirLinks() {
         val first = "https://images.example/photos/first"

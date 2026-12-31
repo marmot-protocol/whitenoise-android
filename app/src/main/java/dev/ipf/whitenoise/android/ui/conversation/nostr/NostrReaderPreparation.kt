@@ -60,20 +60,21 @@ internal fun rememberNostrReaderPreparation(
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ): NostrReaderPreparation {
-    var prepared by remember(card.eventIdHex, card.readerBody) { mutableStateOf(NostrReaderPreparation()) }
-    LaunchedEffect(card.eventIdHex, card.readerBody) {
+    var prepared by remember(card) { mutableStateOf(NostrReaderPreparation()) }
+    LaunchedEffect(card) {
         prepared =
             withContext(dispatcher) {
                 val body = card.readerBody ?: card.summary.orEmpty()
                 val textChunks = nostrReaderTextChunks(body)
                 try {
                     val document = if (card.literalReaderBody) null else parseMarkdown(body)
+                    val formattedBody = nostrReaderFormattedBody(card, document)
                     NostrReaderPreparation(
                         document = document,
-                        formattedBody = nostrReaderFormattedBody(card, document),
+                        formattedBody = formattedBody,
                         textChunks = textChunks,
                         parsing = false,
-                        media = nostrReaderMediaCandidates(card, document),
+                        media = nostrReaderMediaCandidates(card, document, formattedBody.blocks.isNotEmpty()),
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -81,7 +82,7 @@ internal fun rememberNostrReaderPreparation(
                     NostrReaderPreparation(
                         textChunks = textChunks,
                         parsing = false,
-                        media = nostrReaderMediaCandidates(card, null),
+                        media = nostrReaderMediaCandidates(card, null, hasFormattedBody = false),
                     )
                 }
             }
@@ -93,10 +94,12 @@ internal fun rememberNostrReaderPreparation(
 internal fun nostrReaderMediaCandidates(
     card: NostrEventCardModel,
     document: MarkdownDocumentFfi?,
+    hasFormattedBody: Boolean,
 ): NostrEventMediaCandidates {
     val selectedVideo = safeNostrMediaUrl(card.mediaUrl)
     val excludedVideo = selectedVideo?.let(::nostrMediaComparisonUri)
-    val discovered = nostrEventMediaCandidates(card.imageUrls, emptyList(), document, excludedVideo)
+    val images = if (hasFormattedBody) card.imageUrls else (card.imageUrls + card.readerFallbackImageUrls).distinct()
+    val discovered = nostrEventMediaCandidates(images, emptyList(), document, excludedVideo)
     if (selectedVideo == null) return discovered
     return discovered.copy(videoUrls = (listOf(selectedVideo) + discovered.videoUrls).take(MAX_READER_IMAGES))
 }
@@ -133,6 +136,7 @@ internal fun nostrReaderFormattedBody(
 internal data class NostrReaderImagePlacement(
     val covers: List<String>,
     val inline: Map<MarkdownInlineFfi, String>,
+    val attachments: List<String> = emptyList(),
 )
 
 /** Places article images after parsing and keeps the ordinary note gallery unchanged. */
@@ -177,7 +181,7 @@ private fun articleFallbackImages(
     return (listOf(cover) + otherImages).take(MAX_READER_IMAGES)
 }
 
-/** Keeps at most one cover above the article and suppresses it when already placed in the body. */
+/** Places one cover and puts remaining tagged photos below the article, within the media budget. */
 private fun nostrReaderImagePlacement(
     explicitCover: String?,
     tagged: List<String>,
@@ -185,12 +189,15 @@ private fun nostrReaderImagePlacement(
     selectedVideo: URI?,
 ): NostrReaderImagePlacement {
     val inlineUrls = inline.values.mapTo(hashSetOf(), ::nostrMediaComparisonUri)
+    val remaining =
+        nostrEventImageCandidates(tagged, null, selectedVideo)
+            .distinctBy(::nostrMediaComparisonUri)
+            .filterNot { nostrMediaComparisonUri(it) in inlineUrls }
     val cover =
-        if (explicitCover != null) {
-            explicitCover.takeUnless { nostrMediaComparisonUri(it) in inlineUrls }
-        } else {
-            nostrEventImageCandidates(tagged, null, selectedVideo)
-                .firstOrNull { nostrMediaComparisonUri(it) !in inlineUrls }
-        }
-    return NostrReaderImagePlacement(listOfNotNull(cover), inline)
+        explicitCover?.takeUnless { nostrMediaComparisonUri(it) in inlineUrls }
+            ?: remaining.firstOrNull().takeIf { explicitCover == null }
+    val coverUri = cover?.let(::nostrMediaComparisonUri)
+    val attachments =
+        remaining.filterNot { nostrMediaComparisonUri(it) == coverUri }.take(MAX_READER_IMAGES - inline.size)
+    return NostrReaderImagePlacement(listOfNotNull(cover), inline, attachments)
 }
