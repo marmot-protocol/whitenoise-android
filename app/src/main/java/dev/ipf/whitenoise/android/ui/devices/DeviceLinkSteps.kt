@@ -429,7 +429,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.deviceLinkStepItems(
     }
 }
 
-/** The step's main action, the answer that the emoji differ, then its way out. All are disabled while a command runs. */
+/** The step's main action, the answer that the emoji differ, then its way out; all wait while a command runs. */
 @Composable
 private fun DeviceLinkStepActions(
     step: DeviceLinkStep,

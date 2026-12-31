@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cancelLinkAfterProfileSwitch
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,7 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
 import java.lang.reflect.Proxy
 
-/** "They don't match" tells MDK that the emoji differ on either device, through the screens and bindings the app uses. */
+/** "They don't match" tells MDK that the emoji differ, through the screens and bindings the app uses on each device. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h1600dp-mdpi")
 class DeviceLinkMismatchTest {
@@ -47,6 +48,7 @@ class DeviceLinkMismatchTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private var snapshot = DeviceLinkSnapshotFfi(null, emptyList(), emptyList())
     private val answers = mutableListOf<String>()
+    private var reportFails = false
 
     /** The new device reports the mismatch, does not cancel, and says the emoji differed. */
     @Test fun theNewDeviceReportsTheMismatch() {
@@ -62,6 +64,24 @@ class DeviceLinkMismatchTest {
         assertEquals(listOf("reportDeviceLinkMismatch $ACCOUNT"), answers)
         compose.onNodeWithText(text(R.string.link_device_ended_codes_differ)).assertExists()
     }
+
+    /** A reported mismatch ended the link. One that never reached MDK left it open, so a profile switch cancels it. */
+    @Test fun aMismatchThatDidNotReachMdkLeavesTheLinkCancellable() =
+        runBlocking {
+            val app = app()
+            val link = RuntimeDeviceLink(app)
+            app.unconfirmedLinkOwner = ACCOUNT to app.runtimeGeneration
+            link.reportDeviceLinkMismatch(ACCOUNT)
+            app.cancelLinkAfterProfileSwitch(ACCOUNT)
+            assertEquals(listOf("reportDeviceLinkMismatch $ACCOUNT"), answers)
+
+            answers.clear()
+            reportFails = true
+            app.unconfirmedLinkOwner = ACCOUNT to app.runtimeGeneration
+            assertTrue(runCatching { link.reportDeviceLinkMismatch(ACCOUNT) }.isFailure)
+            app.cancelLinkAfterProfileSwitch(ACCOUNT)
+            assertEquals(listOf("reportDeviceLinkMismatch $ACCOUNT", "cancelDeviceLink $ACCOUNT"), answers)
+        }
 
     /** The approving device reports the mismatch, does not decline, says so, and counts one refused request. */
     @Test fun theApprovingDeviceReportsTheMismatchAndCountsOneRefusal() {
@@ -126,7 +146,12 @@ class DeviceLinkMismatchTest {
                     "deviceLinkSnapshot" -> snapshot
                     "reportDeviceLinkMismatch" -> {
                         answers += "${method.name} ${arguments[0]}"
+                        check(!reportFails) { "MDK did not get the report" }
                         newDevice(NewDeviceLinkStateFfi.Ended(CODES_DIFFER)).also { snapshot = it }
+                    }
+                    "cancelDeviceLink" -> {
+                        answers += "${method.name} ${arguments[0]}"
+                        snapshot
                     }
                     "reportDeviceLinkPromptMismatch" -> {
                         answers += "${method.name} ${arguments[0]} ${arguments[1]}"

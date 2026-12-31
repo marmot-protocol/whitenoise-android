@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.DeviceLinkEndReasonFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
@@ -140,13 +139,12 @@ class DeviceLinkOffersTest {
         assertEquals(DeviceLinkOfferStage.Reminder, DeviceLinkOffers(preferences).stage(ACCOUNT))
     }
 
-    /** A plain switch issues no link command. Switches cancel a link that is still open but keep submitted consent. */
+    /** A plain switch issues no link command. Switches cancel an unconfirmed start but preserve submitted consent. */
     @Test
     fun aSwitchCancelsOnlyALocallyStartedUnconfirmedLink() =
         runTest {
             val calls = mutableListOf<String>()
             var loseConfirmationReply = false
-            var loseMismatchReply = false
             val api = MarmotInterface::class.java
             val native =
                 Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { proxy, method, args ->
@@ -160,12 +158,6 @@ class DeviceLinkOffersTest {
                                 failSuspendedNativeCall(args, MarmotKitException.TransportClosed())
                             } else {
                                 snapshot(NewDeviceLinkStateFfi.WaitingForOtherDevice)
-                            }
-                        "reportDeviceLinkMismatch" ->
-                            if (loseMismatchReply) {
-                                failSuspendedNativeCall(args, MarmotKitException.TransportClosed())
-                            } else {
-                                snapshot(NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CODES_DIFFER))
                             }
                         "cancelDeviceLink" -> {
                             calls += "cancel:${args?.firstOrNull()}"
@@ -198,18 +190,6 @@ class DeviceLinkOffersTest {
             assertTrue(runCatching { binding.confirmDeviceLinkMatch("old") }.isFailure)
             state.cancelLinkAfterProfileSwitch("old")
             assertEquals(listOf("cancel:old"), calls)
-
-            // A reported mismatch ended the link. One that never reached MDK left it open.
-            binding.startDeviceLink("old")
-            binding.reportDeviceLinkMismatch("old")
-            state.cancelLinkAfterProfileSwitch("old")
-            assertEquals(listOf("cancel:old"), calls)
-            binding.startDeviceLink("old")
-            loseMismatchReply = true
-            assertTrue(runCatching { binding.reportDeviceLinkMismatch("old") }.isFailure)
-            state.cancelLinkAfterProfileSwitch("old")
-            state.cancelLinkAfterProfileSwitch("old")
-            assertEquals(listOf("cancel:old", "cancel:old"), calls)
             assertNull(state.toast)
         }
 

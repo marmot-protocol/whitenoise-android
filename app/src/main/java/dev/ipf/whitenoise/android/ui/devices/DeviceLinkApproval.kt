@@ -187,11 +187,8 @@ internal fun DeviceLinkRequestContent(
         closeNavigation = true,
         onAction = { action ->
             when (action) {
-                DeviceLinkAction.Link -> {
-                    if (nameFits && armed) {
-                        onLink(DeviceLinkChoices(name, draft.addToAllChats, draft.bringHistory))
-                    }
-                }
+                DeviceLinkAction.Link ->
+                    if (nameFits && armed) onLink(DeviceLinkChoices(name, draft.addToAllChats, draft.bringHistory))
                 DeviceLinkAction.DontMatch -> onMismatch()
                 DeviceLinkAction.NotNow, DeviceLinkAction.DontLink -> onDecline()
                 DeviceLinkAction.ReviewDevices -> onReviewDevices()
