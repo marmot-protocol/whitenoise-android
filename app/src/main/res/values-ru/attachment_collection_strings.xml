@@ -2,14 +2,15 @@
 <resources>
     <string name="attachment_collection_reselect">Выберите их или поделитесь ими снова, чтобы отправить.</string>
     <string name="attachment_collection_progress">Отправка вложений: отправлено %1$d из %2$d</string>
-    <string name="attachment_collection_blocked">Сообщение не отправлено. Следующие вложения ждут, пока вы не повторите или не пропустите его.</string>
     <string name="attachment_collection_paused">Отправка прервана: отправлено %1$d из %2$d.</string>
     <string name="attachment_collection_skip_failed">Пропустить неудачные</string>
     <string name="attachment_collection_resume">Продолжить</string>
     <string name="attachment_collection_cancel">Отменить отправку</string>
     <string name="attachment_collection_show_items">Показать элементы</string>
     <string name="attachment_collection_hide_items">Скрыть элементы</string>
-    <string name="attachment_collection_not_sent">Не отправлено: %1$d из %2$d</string>
+    <string name="attachment_collection_sent_failed">Отправлено %1$d из %2$d, ошибок: %3$d</string>
+    <string name="attachment_collection_retry_failed">Повторить неудачные</string>
+    <string name="attachment_collection_waiting_connection">Ожидание подключения</string>
     <string name="attachment_collection_hide_details">Скрыть подробности</string>
     <string name="attachment_collection_state_queued">Ожидает</string>
     <string name="attachment_collection_state_preparing">Подготовка</string>

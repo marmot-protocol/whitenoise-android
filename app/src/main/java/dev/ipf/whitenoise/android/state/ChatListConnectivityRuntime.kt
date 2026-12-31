@@ -23,12 +23,20 @@ data class ConnectivitySignals(
     val relayHealthObserved: Boolean = false,
     val relayTotalCount: Int = 0,
     val relayConnectedCount: Int = 0,
+    /** The device has reported its default network at least once; until then nothing is known about the route. */
+    val networkObserved: Boolean = false,
 ) {
     /** Foreground requests can work when the OS validation endpoint is blocked. */
     val hasAppNetwork: Boolean get() = hasActiveNetwork
 
     /** True when the default route has a real upstream rather than a VPN stranded without physical internet. */
     val hasUsableRoute: Boolean get() = hasActiveNetwork && (!defaultNetworkIsVpn || hasPhysicalInternetNetwork)
+
+    /**
+     * The device itself reports that no route can carry traffic: no default network, or a VPN with nothing under
+     * it. Never true before the first report, so work that waits on it cannot wait on a default value.
+     */
+    val routeLost: Boolean get() = networkObserved && !hasUsableRoute
 
     /** True only after a fresh relay snapshot on the current usable route observed at least one connected relay. */
     val relaysConfirmedConnected: Boolean get() = hasUsableRoute && relayHealthObserved && relayConnectedCount > 0
@@ -86,6 +94,7 @@ internal class ConnectivitySignalOwner {
                         activeNetworkHasCaptivePortal ?: current.activeNetworkHasCaptivePortal,
                     validationLostOnActiveNetwork =
                         validationLostOnActiveNetwork ?: current.validationLostOnActiveNetwork,
+                    networkObserved = current.networkObserved || hasActiveNetwork != null,
                 )
             if (routeInputsChanged(current, updated)) {
                 networkLifetime.advance()

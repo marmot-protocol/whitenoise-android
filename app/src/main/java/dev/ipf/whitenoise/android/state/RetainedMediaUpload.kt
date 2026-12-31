@@ -101,6 +101,9 @@ internal class RetainedMediaUpload(
     var draftUploadRevision: MessageDraftRevisionFfi? = null
     var draftSendClearToken: DraftSendClearToken? = null
 
+    /** Original collection text for a live handover. [caption] can include contact details specific to this file. */
+    var collectionCaption: String? = null
+
     // Private copies of this send's stored draft files, by draft id, taken once an upload from the draft failed.
     private var draftCopies: Map<String, StagedUploadSource> = emptyMap()
     private var stagedSourcesReleased = false
@@ -114,6 +117,7 @@ internal class RetainedMediaUpload(
     private var sourceRelease: (() -> Unit)? = null
     private var transferCancel: (() -> Unit)? = null
     private var transferCancelRequested = false
+
     private val transferProgress = MutableStateFlow<FileUploadProgress?>(null)
 
     // MDK keeps one maximum across a send's items, so its counter describes a single file. An album or a send

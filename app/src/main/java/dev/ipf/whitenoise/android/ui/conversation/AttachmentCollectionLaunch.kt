@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.LiveCollectionCaption
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
@@ -22,7 +23,6 @@ import dev.ipf.whitenoise.android.state.UnverifiedStoredDraftPdf
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.cancelUnaccepted
-import dev.ipf.whitenoise.android.state.claimCollectionResume
 import dev.ipf.whitenoise.android.state.collectionDocumentIds
 import dev.ipf.whitenoise.android.state.journalHash
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
@@ -249,15 +249,18 @@ internal fun planCollectionOperation(
         createdAtMs = nowMs,
         updatedAtMs = nowMs,
         followUpAgentMentions = request.followUpAgentMentions,
+        liveCaption = request.caption?.let { LiveCollectionCaption(it, request.draftClear) },
     )
 }
 
 /**
- * Whether MDK accepted no chunk yet, so the composer's native draft still owns the selection and caption. A send that
- * took photos early owns them itself: the draft never held them, so dropping the operation would lose them.
+ * Only a send with no accepted or still-queued chunk can return to the composer. A retained failed message
+ * keeps its token until the runner retries it. Photos taken early have no draft to return to.
  */
 internal val AttachmentCollectionOperation.ownedByComposerDraft: Boolean
-    get() = !sentEarly && chunks.none { it.state == CollectionChunkState.ACCEPTED }
+    get() =
+        !sentEarly &&
+            chunks.none { it.state == CollectionChunkState.ACCEPTED || (!it.state.isSettled && it.clientToken != null) }
 
 /** MDK's answer for each recorded token of an unsettled chunk not queued here; a failed probe is unresolved. */
 internal suspend fun collectionTokenStatuses(
@@ -295,9 +298,7 @@ internal fun ConversationMediaSender.resumeCollection(
     tokenStatus: (suspend (String) -> CollectionTokenStatus?)? = null,
 ) {
     val registry = appState.attachmentCollections
-    val paused = registry.operations.value[operationId]?.takeIf { it.paused } ?: return
-    // Claimed before the first suspension, so a second tap cannot start a second runner for the same chunks.
-    if (!claimCollectionResume(operationId)) return
+    if (!registry.claimPausedResume(operationId)) return
     val sessionEpoch = appState.mediaUploadSessionEpoch()
     val original = this
     appState.launchMutation {
@@ -305,13 +306,14 @@ internal fun ConversationMediaSender.resumeCollection(
         var keepPdfMetadata = emptySet<Uri>()
         val updated =
             try {
-                val optimistic = appState.optimisticMessages(paused.accountRef, paused.groupIdHex)
-                val statuses =
-                    collectionTokenStatuses(
-                        paused,
-                        { token -> optimistic[collectionChunkKey(token)] != null },
-                        tokenStatus ?: appState.mdkCollectionTokenStatus(paused.accountRef, paused.groupIdHex),
-                    )
+                // A Delete can pause the operation while the old runner is still probing a failed caption.
+                val held =
+                    registry.runners.withLock(operationId) {
+                        registry.operations.value[operationId]?.takeIf { it.paused }
+                    } ?: return@launchMutation
+                val lookup = tokenStatus ?: appState.mdkCollectionTokenStatus(held.accountRef, held.groupIdHex)
+                val paused = controller.reconcilePausedPublications(held, lookup) ?: return@launchMutation
+                val statuses = controller.missingCollectionRowStatuses(paused, lookup)
                 if (CollectionTokenStatus.UNRESOLVED in statuses.values) {
                     // Sending on could duplicate a chunk MDK may already hold, so the operation stays paused.
                     appState.present(R.string.error_try_again)
@@ -319,7 +321,7 @@ internal fun ConversationMediaSender.resumeCollection(
                 }
                 val reconciled = paused.withTokenStatuses(statuses, registry.now())
                 if (reconciled.ownedByComposerDraft) {
-                    // As on restore: with nothing accepted, the composer's draft still owns the selection, the
+                    // With nothing accepted or still queued, the composer's draft owns the selection, the
                     // caption and its clearing, so sending from here would lose the caption or duplicate the draft.
                     registry.update(operationId) { it.withTokenStatuses(statuses, registry.now()) }
                     appState.discardReconciledComposerCollection(paused)
@@ -363,7 +365,7 @@ internal fun ConversationMediaSender.resumeCollection(
 }
 
 /**
- * Retries the chunk holding later ones through the same path as its failed message. A failure before a message
+ * Retries one failed chunk through the same path as its failed message. A failure before a message
  * was queued can start a fresh preparation directly.
  */
 internal suspend fun ConversationController.retryCollectionChunk(
@@ -398,10 +400,13 @@ internal suspend fun ConversationController.skipCollectionChunk(
             ?.chunks
             ?.firstOrNull { it.id == chunkId } ?: return
     if (chunk.state.isSettled) return
-    chunk.clientToken?.let { token -> timeline.firstOrNull { it.id == collectionChunkKey(token) } }?.let {
-        discardFailedSend(it)
+    // Withdrawal owns the skip. A refused Delete must never fall through and transfer its caption anyway.
+    val queued = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
+    if (queued != null) {
+        discardFailedSend(queued)
+    } else {
+        registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
     }
-    registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
 }
 
 /**

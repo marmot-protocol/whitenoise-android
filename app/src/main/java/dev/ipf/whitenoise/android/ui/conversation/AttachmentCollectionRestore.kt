@@ -136,7 +136,7 @@ private suspend fun WhiteNoiseAppState.restoreCollectionOperation(
         if (!registry.adopt(restored, admission)) return
         when {
             reconciled.needsStoredDraftCleanup -> finishCollectionDraftCleanup(reconciled.id)
-            !unresolved && (reconciled.ownedByComposerDraft || reconciled.nextChunk == null) -> {
+            !unresolved && (reconciled.ownedByComposerDraft || reconciled.isFinished) -> {
                 val refreshed = registry.discard(reconciled.id)
                 if (!refreshed && journaled.items.any { it.storedDraft != null }) {
                     retainedConversationStates.recordNativeComposerCleanup(journaled.accountRef, journaled.groupIdHex)

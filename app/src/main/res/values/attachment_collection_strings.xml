@@ -2,15 +2,18 @@
 <resources>
     <string name="attachment_collection_reselect">Select them or share them again to send them.</string>
     <string name="attachment_collection_progress">Sending attachments: %1$d of %2$d sent</string>
-    <string name="attachment_collection_blocked">A message failed. Later attachments wait until you retry or skip it.</string>
     <string name="attachment_collection_paused">Sending was interrupted: %1$d of %2$d sent.</string>
     <string name="attachment_collection_skip_failed">Skip failed</string>
     <string name="attachment_collection_resume">Resume</string>
     <string name="attachment_collection_cancel">Cancel sending</string>
     <string name="attachment_collection_show_items">Show items</string>
     <string name="attachment_collection_hide_items">Hide items</string>
-    <!-- Compact line shown in collection details when a multi-attachment send stops on a failure; %1$d items still need attention out of %2$d in the send. -->
-    <string name="attachment_collection_not_sent">%1$d of %2$d not sent</string>
+    <!-- Summary once a multi-attachment send has nothing left to try: %1$d items sent out of %2$d, and %3$d that failed and wait for Retry. -->
+    <string name="attachment_collection_sent_failed">%1$d of %2$d sent, %3$d failed</string>
+    <!-- Button that sends every failed attachment of the send again. -->
+    <string name="attachment_collection_retry_failed">Retry failed</string>
+    <!-- Status line while a multi-attachment send holds its remaining files because the device is offline. -->
+    <string name="attachment_collection_waiting_connection">Waiting for a connection</string>
     <string name="attachment_collection_hide_details">Hide details</string>
     <string name="attachment_collection_state_queued">Waiting</string>
     <string name="attachment_collection_state_preparing">Preparing</string>

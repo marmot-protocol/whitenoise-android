@@ -20,6 +20,7 @@ internal fun AttachmentCollectionOperation.withChunkState(
             ?: return this
     val ids = chunk.itemIds.toSet()
     return copy(
+        liveCaption = liveCaption.takeUnless { accepting && chunk.carriesCaption },
         chunks = chunks.map { if (it.id == chunkId) it.copy(state = chunkState) else it },
         items =
             items.map { item ->
@@ -45,7 +46,7 @@ internal fun AttachmentCollectionOperation.withChunkToken(
 /**
  * Settles items that will not be sent: [itemIds] become skipped, and a chunk left with nothing to send is
  * skipped with them. Used for unreadable picks and for the items of a failed chunk the user removed. A caption
- * whose chunk is skipped moves to the next unsent chunk, so it is still sent and the draft still clears.
+ * whose chunk is skipped moves to the next chunk without a message, so it is still sent and the draft still clears.
  */
 internal fun AttachmentCollectionOperation.skipItems(
     itemIds: Set<String>,
@@ -69,10 +70,14 @@ internal fun AttachmentCollectionOperation.skipItems(
     )
 }
 
-/** Moves the caption off a skipped chunk onto the first chunk still to be sent, if there is one. */
+/**
+ * Moves the caption off a skipped chunk onto the first chunk that waits without a message, if there is one. A chunk
+ * that already built its message, or is building it now, did so without the caption and cannot take it as it is.
+ */
 private fun List<CollectionChunk>.withCaptionHandedOff(): List<CollectionChunk> {
     val owner = firstOrNull { it.carriesCaption }?.takeIf { it.state == CollectionChunkState.SKIPPED }
-    val next = firstOrNull { !it.state.isSettled }
+    val waiting = setOf(CollectionChunkState.PLANNED, CollectionChunkState.FAILED)
+    val next = firstOrNull { it.state in waiting && it.clientToken == null }
     if (owner == null || next == null) return this
     return map {
         when (it.id) {
@@ -112,16 +117,32 @@ internal fun AttachmentCollectionOperation.cancelUnaccepted(nowMs: Long): Attach
 }
 
 /**
+ * Returns failed chunks to the queue, every one of them or only [chunkIds], with their unsent items waiting again.
+ * A chunk keeps its token: the runner then retries the message it already queued, so an upload that finished is
+ * reused and nothing is sent twice. A chunk that failed before it had a message is prepared afresh.
+ */
+internal fun AttachmentCollectionOperation.withFailedRequeued(
+    nowMs: Long,
+    chunkIds: Set<String>? = null,
+): AttachmentCollectionOperation =
+    failedChunks
+        .filter { chunkIds == null || it.id in chunkIds }
+        .fold(this) { operation, chunk ->
+            operation.withChunkState(chunk.id, CollectionChunkState.PLANNED, CollectionItemState.QUEUED, nowMs)
+        }
+
+/**
  * Prepares a restored operation to continue. Unreadable items are skipped and leave their chunks; a chunk
  * whose membership changed gets a new id from the next plan [generation], one whose members are intact keeps
- * its id and token, and the caption moves to the first unsent chunk if its original chunk is now empty.
+ * its id and token, and the caption moves to the first unsent chunk if its original chunk is now empty. Resume is
+ * the person asking for the rest, so chunks that had failed are queued again with the others.
  */
 internal fun AttachmentCollectionOperation.resumedWithout(
     unrecoverable: Set<String>,
     generation: Int,
     nowMs: Long,
 ): AttachmentCollectionOperation {
-    val trimmed = skipItems(unrecoverable, nowMs)
+    val trimmed = skipItems(unrecoverable, nowMs).withFailedRequeued(nowMs)
     val captionPending =
         trimmed.chunks.any { it.carriesCaption && !it.state.isSettled } ||
             chunks.any { it.carriesCaption && !it.state.isSettled }
@@ -134,7 +155,9 @@ internal fun AttachmentCollectionOperation.resumedWithout(
                 chunk.copy(id = collectionChunkId(id, generation, kept), itemIds = kept, clientToken = null)
             }
         }
-    val captionOwner = replanned.firstOrNull { !it.state.isSettled }?.id.takeIf { captionPending }
+    // A live message still owns the caption until the runner withdraws it under the commit lock.
+    val carrier = replanned.firstOrNull { it.carriesCaption && !it.state.isSettled && it.clientToken != null }
+    val captionOwner = carrier?.id ?: replanned.firstOrNull { !it.state.isSettled }?.id.takeIf { captionPending }
     return trimmed.copy(
         chunks =
             replanned.map { chunk ->
