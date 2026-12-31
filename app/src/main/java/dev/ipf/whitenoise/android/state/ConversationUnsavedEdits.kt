@@ -107,8 +107,12 @@ internal class ConversationUnsavedEdits(
     }
 
     /** Only changed text can replace the draft, and never after an external share or a newer draft write. */
-    fun detachedRevision(id: String): TextFieldValue? {
-        if (priorDraftGeneration != draftGeneration()) return null
+    fun detachedRevision(
+        id: String,
+        draftEmpty: Boolean,
+    ): TextFieldValue? {
+        // Settling an earlier send can advance the generation without writing any replacement text.
+        if (!draftEmpty && priorDraftGeneration != draftGeneration()) return null
         return messageRevision(id)?.takeUnless { it.text == originalText }
     }
 

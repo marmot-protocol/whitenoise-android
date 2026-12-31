@@ -18,15 +18,24 @@ internal fun ConversationController.noteMessagesGone(ids: Collection<String>) {
     endRemovedComposerTargets(ids)
 }
 
+/** A deleted first echo can retire either the temporary token or the already rekeyed sent row. */
+internal fun ConversationController.finishDeletedEcho(
+    record: TimelineMessageRecordFfi,
+    retiredId: String,
+) {
+    if (record.deleted) endRemovedComposerTargets(setOfNotNull(record.messageIdHex, record.clientToken, retiredId))
+}
+
 /** Only the affected composer mode ends. A send still waiting for its authoritative row keeps ownership. */
-internal fun ConversationController.endRemovedComposerTargets(ids: Collection<String>) {
+private fun ConversationController.endRemovedComposerTargets(ids: Collection<String>) {
     val reply = replyingTo?.messageIdHex
     if (reply != null && targetRemoved(reply, ids)) replyingTo = null
     val edit = editingMessageId ?: return
     if (targetRemoved(edit, ids)) {
         editSessionRevision++
         pendingMessageEditHandoff.abandon(pendingEditKey(edit))
-        val revision = unsavedEdits.detachedRevision(edit)
+        val draftEmpty = appState.draftFor(boundAccountRef, group.groupIdHex).isNullOrEmpty()
+        val revision = unsavedEdits.detachedRevision(edit, draftEmpty)
         unsavedEdits.openMessageEditor(edit)?.finishEdit(keepRevision = revision != null)
         if (revision != null) appState.setDraft(boundAccountRef, group.groupIdHex, revision)
         editingMessageId = null

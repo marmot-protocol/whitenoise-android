@@ -65,7 +65,10 @@ internal fun ConversationController.pruneConfirmedOptimisticMessages() {
     confirmedOptimisticMessageKeys(
         optimisticKeys = optimisticMessages.keys,
         projectedMessageIds = timelineRecords.keys,
-    ).forEach(optimisticMessages::remove)
+    ).forEach { key ->
+        val id = optimisticMessages.remove(key)?.record?.messageIdHex ?: return@forEach
+        timelineRecords[id]?.let { finishDeletedEcho(it, id) }
+    }
 }
 
 internal fun retainedMessageOverlayTargets(

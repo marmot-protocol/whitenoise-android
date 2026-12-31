@@ -164,6 +164,40 @@ class TypedComposerRemovedTargetTest {
             }
         }
 
+    /** A sent row may already carry the final ID rather than the original client token. */
+    @Test
+    fun deletedFirstEchoReleasesARekeyedSentReply() =
+        runBlocking {
+            withSeededController(listOf(second)) { chat ->
+                chat.optimisticMessages["msg:$target"] =
+                    TimelineMessage("msg:$target", timelineAppMessage(target), MessageStatus.Sent)
+                chat.replyingTo = timelineAppMessage(target)
+                val deleted = row.copy(deleted = true, clientToken = "token")
+                val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_DELETED, deleted)
+                chat.applyTimelineChanges(listOf(change))
+                assertNull(chat.optimisticMessages["msg:$target"])
+                assertNull(chat.replyingTo)
+            }
+        }
+
+    /** Clearing an earlier sent draft is not new typing and must not consume the subsequent edit. */
+    @Test
+    fun previousSendSettlesBeforeEditTargetIsDeleted() =
+        runBlocking {
+            withSeededController(listOf(row)) { chat ->
+                val app = chat.appState
+                val group = chat.group.groupIdHex
+                app.setDraft(chat.boundAccountRef, group, TextFieldValue("sending"))
+                val token = checkNotNull(app.captureDraftForSend(chat.boundAccountRef, group))
+                check(app.composerDraftExpansionBridge.hideForPendingSend(token))
+                val field = chat.edit()
+                app.clearDraftAfterSuccessfulSend(token, textOnly = true)
+                chat.removeLive(target)
+                assertEquals(typed, field.currentValue)
+                assertEquals(typed, app.draftSnapshotFor(chat.boundAccountRef, group)?.textFieldValue)
+            }
+        }
+
     /** Mount the same field the screen uses, including a different pre-edit draft. */
     private fun ConversationController.edit(): ComposerTextState {
         beginMessageEdit(target)

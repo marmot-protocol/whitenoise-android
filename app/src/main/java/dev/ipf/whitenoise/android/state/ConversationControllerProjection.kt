@@ -196,7 +196,7 @@ internal fun ConversationController.upsertProjectedRecord(
         retireReconciledOptimistic(optimisticKey, optimisticId, record.messageIdHex)
         if (optimisticId == acceptedPendingTextId) acceptedPendingTextOptimisticIds.remove(record.messageIdHex)
         // A tombstone may be the first echo. Only now has the local send stopped owning the target.
-        if (record.deleted) endRemovedComposerTargets(setOf(optimisticId, record.messageIdHex))
+        finishDeletedEcho(record, optimisticId)
         // The engine echo just flipped this pending bubble to a
         // projected record. If we're tracing this send, this is the
         // "self-echo drives the sent flip" path (issue #913).
