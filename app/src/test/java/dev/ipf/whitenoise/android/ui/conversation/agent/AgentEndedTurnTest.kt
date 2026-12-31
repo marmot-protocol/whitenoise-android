@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -59,6 +60,33 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     @Test
     fun aLoadedTurnHasNoStopOnceAnOlderPageShowsALaterOne() {
         assertOverFromTheLog(offLatestPage = setOf(left.messageIdHex, later.messageIdHex), loaded = sessions + left)
+    }
+
+    /**
+     * The turn's deadline passes while a Stop asks MDK whether the deleted turn that took its place is still stored. It
+     * is, so the turn counts again, but it has expired by then.
+     */
+    @Test
+    fun aTurnThatExpiresDuringTheLastLookIsNotStopped() {
+        native.records = sessions + left + later.copy(deleted = true)
+        openAndRead(loaded = sessions)
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        change { native.put(left.copy(retentionExpiresAt = expiry.toULong())) }
+        assertEquals(listOf(left.messageIdHex), working.map { it.rowId })
+
+        val over = controller.agentTimeline.sessionReads.over
+        over.learn(left.messageIdHex, listOf(later.messageIdHex), emptySet())
+        var askedAt = Long.MAX_VALUE
+        native.failingWhen = { query ->
+            if (query.sender == null && query.beforeMessageId == later.messageIdHex) {
+                askedAt = minOf(askedAt, System.currentTimeMillis() / 1_000)
+                waitPast(expiry)
+            }
+            false
+        }
+        sendStop(left)
+        assertTrue("asked while the turn ran", askedAt < expiry)
+        assertStopped()
     }
 
     /**
@@ -123,5 +151,9 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
                 controller.sendAgentRequest(item, AgentRequest.Interrupt(words = "Stop"), "token")
             }
         await { sent.isCompleted }
+    }
+
+    private companion object {
+        const val EXPIRY_SECONDS = 8L
     }
 }

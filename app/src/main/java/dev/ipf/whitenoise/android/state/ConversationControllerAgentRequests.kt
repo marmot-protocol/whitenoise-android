@@ -99,8 +99,8 @@ internal suspend fun ConversationController.sendAgentRequest(
                         if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
                             val turn =
                                 appState.lookUpAgent(this, account, groupId, target.agent) { currentTurn(item) }
-                            // The turn's deadline can pass while the history is read, so it is checked last.
-                            check(turn != null && !hasDisappeared(turn) && !isOver(this, turn))
+                            // Its deadline can pass during either of the reads before, so it is checked last.
+                            check(turn != null && !isOver(this, turn) && !hasDisappeared(turn))
                         }
                         admitAgentRequest(account, groupId, target, event, token)
                     }
