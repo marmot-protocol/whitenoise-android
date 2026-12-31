@@ -52,9 +52,9 @@ private fun WhiteNoiseAppState.profilePicture(
     val fromChat = origin?.takeIf { it.accountRef == account }
     return live?.memberPicture(this, peer)
         ?: fromChat?.let { rowPicture(account, peer, it.groupIdHex) }
-        ?: loadedChats(account)
-            .firstOrNull { it.isDm() && it.avatarAccount == peer }
-            ?.let { rowPicture(account, peer, it.group.groupIdHex) }
+        ?: loadedChats(account).firstNotNullOfOrNull {
+            if (it.isDm() && it.avatarAccount == peer) rowPicture(account, peer, it.group.groupIdHex) else null
+        }
 }
 
 private fun WhiteNoiseAppState.rowPicture(
@@ -64,10 +64,10 @@ private fun WhiteNoiseAppState.rowPicture(
 ): ProjectedProfilePicture? {
     val row = currentGroupAvatarItem(account, groupId) ?: return null
     val selected = row.selectedAvatarIsPersonPicture && row.selectedPresentation?.peerId == peer
-    return row.selectedAvatarAsset?.takeIf { selected }?.let {
-        val allowed = chatListAvatarFetchEligibility(row, account).allowConversationRemoteFetch
-        ProjectedProfilePicture(it, row.selectedAvatarUrl.takeIf { allowed })
-    }
+    // An ended or pending chat cannot own a separate lookup. Its own profile still checks the origin permission.
+    return row.selectedAvatarAsset
+        ?.takeIf { selected && chatListAvatarFetchEligibility(row, account).allowConversationRemoteFetch }
+        ?.let { ProjectedProfilePicture(it, row.selectedAvatarUrl) }
 }
 
 private fun ConversationController.memberPicture(

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,25 +14,42 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
+import dev.ipf.marmotkit.AvatarAssetFfi
+import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.marmotkit.ConversationPresentationFfi
+import dev.ipf.marmotkit.PresentationResolutionFfi
+import dev.ipf.marmotkit.PresentationSourceFfi
+import dev.ipf.marmotkit.PresentationTextFfi
+import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.LookedUpPictures
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
+import dev.ipf.whitenoise.android.state.loadedChats
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.BANNER_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
+import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.conversation.messages.openSenderProfile
 import dev.ipf.whitenoise.android.ui.profile.PROFILE_SHEET_CONTENT_TAG
+import dev.ipf.whitenoise.android.ui.profile.PersonProfileOwner
+import dev.ipf.whitenoise.android.ui.profile.ProfileAvatar
+import dev.ipf.whitenoise.android.ui.profile.rememberProfileAvatar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,17 +119,74 @@ class LeftChatProfilePicturesTest {
         checks.await(PICTURE_URL, BANNER_URL)
     }
 
+    /** A separate lookup is not owned by an ended chat, even if its row still carries a native hold. */
+    @Test
+    fun lookedUpProfileIgnoresLeftDmSelection() =
+        withChatList { chats ->
+            chats.reportHeld(invited.left())
+            val row = invited.state.loadedChats(ACCOUNT_REF).single()
+            assertEquals("ended", row.selectedAvatarAsset?.target)
+            composeRule.setContent { invited.Shell(conversation = null) {} }
+            composeRule.runOnIdle { invited.state.presentAccountProfileAsync(INVITER) }
+            awaitProfile()
+            checks.await(PICTURE_URL, BANNER_URL)
+        }
+
+    /** The first usable selection wins even when an older chat with the same person comes first. */
+    @Test
+    fun activeSelectionAfterLeftDmStillOffersTap() =
+        withChatList { chats ->
+            chats.reportHeld(invited.left())
+            chats.reportHeld(invited.accepted().copy(groupIdHex = "66".repeat(32), archived = true), "current")
+            val rows = invited.state.loadedChats(ACCOUNT_REF)
+            assertEquals(listOf("ended", "current"), rows.map { it.selectedAvatarAsset?.target })
+            val owner = PersonProfileOwner { true }
+            var picture: ProfileAvatar? = null
+            composeRule.setContent {
+                CompositionLocalProvider(LocalPicturePermission provides LookedUpPictures) {
+                    picture = rememberProfileAvatar(invited.state, owner, INVITER, PICTURE_URL)
+                }
+            }
+            composeRule.runOnIdle {
+                assertNull(picture?.url)
+                assertNotNull(picture?.load)
+            }
+        }
+
+    private fun ChatsController.reportHeld(
+        group: AppGroupRecordFfi,
+        target: String = "ended",
+    ) {
+        val held = AvatarAcquisitionStateFfi.HELD_FOR_POLICY
+        val asset = AvatarAssetFfi(target, null, AvatarAvailabilityFfi.MISSING, held, 1uL, 0uL)
+        val presentation =
+            ConversationPresentationFfi(
+                title = PresentationTextFfi.Literal("Alice"),
+                avatar = SelectedAvatarFfi.RemoteImage(PICTURE_URL, "picture"),
+                titleSource = PresentationSourceFfi.PEER_PROFILE,
+                avatarSource = PresentationSourceFfi.PEER_PROFILE,
+                peerId = INVITER,
+                resolution = PresentationResolutionFfi.CACHED,
+            )
+        selectedAvatarAssetsByGroup += group.groupIdHex to asset
+        selectedPresentationsByGroup += group.groupIdHex to presentation
+        report(group)
+    }
+
     /** The row of a left chat opens the profile held, and the profile then follows that row. */
     @Test
     fun profileOpenedFromALeftChatsRowFollowsTheRow() =
         withChatList { chats ->
-            chats.report(invited.declined())
+            chats.reportHeld(invited.declined())
             openFromRow(chats)
             assertHeld()
 
             composeRule.runOnIdle { chats.report(invited.reinvited()) }
             assertHeld()
-            composeRule.runOnIdle { chats.report(joinedAgain()) }
+            composeRule.runOnIdle {
+                chats.selectedAvatarAssetsByGroup = emptyMap()
+                chats.report(joinedAgain())
+            }
             checks.await(PICTURE_URL, BANNER_URL)
         }
 
