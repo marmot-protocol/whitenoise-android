@@ -245,8 +245,6 @@ internal fun ComposerBar(
     attachmentSheetState: ComposerAttachmentSheetState = rememberAttachmentState(),
     attachmentContent: (@Composable () -> Unit)? = null,
     hasPendingAttachments: Boolean = false,
-    // Stop for the chat's working agent, shown in Send's place while there is nothing to send.
-    agentStop: ComposerStopAction? = null,
     // The chat's agent selector, shown in the Agent toolbar slot when the chat has an agent.
     agentSelector: ComposerAgentSlot? = null,
     attachmentsPreparing: Boolean = false,
@@ -1182,19 +1180,11 @@ internal fun ComposerBar(
                 val configuredVoiceVisible = voiceSelected && voiceSlotBounds != null
                 // Send placement shares Send's slot while empty, matching the unconfigured composer.
                 val voiceOnSend = !configuredToolbar || renderedToolbar.first.voiceOnSend
-                val agentStopShown =
-                    agentStop?.takeIf {
-                        composerShowsStop(draftBlank, hasPendingAttachments, editingMessageId, voicePhase)
-                    }
-                if (showPrimaryTrailingAction && agentStopShown?.noResponse == true) ComposerStopRetryNote()
                 val showConfiguredMic =
                     showMicButton &&
                         (voiceOnSend || isRecordingVoice || configuredVoiceVisible)
                 val configuredVoiceUsesSlot =
                     configuredToolbar && showMicButton && voiceSelected && voiceRecordingController?.locked != true
-                // Stop sits beside a voice launcher that shares Send's spot, so voice notes stay reachable.
-                val stopBesideVoice =
-                    composerStopBesideVoice(agentStopShown != null, showConfiguredMic, configuredVoiceUsesSlot)
                 val lockedVoiceAtStart =
                     composerLockedVoiceAtStart(
                         showMicButton,
@@ -1276,7 +1266,7 @@ internal fun ComposerBar(
                     composerPrimaryActionWidth(
                         actionTargetWidth,
                         hidden = dictationActiveInComposer,
-                        twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
+                        twoSlots = showMicButton && voiceRecordingController.locked,
                     )
                 val sendPaused = textState.agentAnswerPending || dictationMustFinish()
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
@@ -1296,7 +1286,6 @@ internal fun ComposerBar(
                 // Send renders in the action row, or in its own row when the mic overlays a toolbar slot.
                 val sendAction: @Composable () -> Unit = {
                     ComposerSendSlot(
-                        stop = agentStopShown,
                         translationPending = translation?.pending?.takeIf { translationSendHidden },
                         waiting = rememberSendWaiting(attachmentSendInFlight || modelCheck.waitingTap != null),
                         enabled = primaryActionEnabled,
@@ -1687,7 +1676,6 @@ internal fun ComposerBar(
                                         ),
                                 )
                             }
-                            if (stopBesideVoice) sendAction()
                         } else if (showPrimaryTrailingAction && !configuredVoiceUsesSlot) {
                             sendAction()
                         }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -38,32 +41,46 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import kotlin.math.ceil
 
 /**
  * Compact header for a single-agent page: avatar, name, optional install label, concise status (plus read-only model
- * name when no interactive Model row is shown), and prompt-restriction note when restricted.
+ * name when no interactive Model row is shown), and prompt-restriction note when restricted; see [AgentHeaderLine] for
+ * [noteHasRoom].
  */
 @Composable
 internal fun AgentSelectorHeader(
     entry: AgentSelectorEntry,
     showModelInSubtitle: Boolean = false,
+    noteHasRoom: Boolean = entry.promptHolders != null,
 ) {
+    val subtitle = agentSelectorSubtitle(entry, includeModel = showModelInSubtitle, includeLabel = false)
     Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AgentLabAvatar(entry, AgentHeaderAvatarSize)
-        Column {
-            EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        // The text keeps the padding, so Stop's 48 dp target neither grows nor shrinks the header.
+        Column(
+            Modifier
+                .weight(1f)
+                .keepingOpeningHeight(entry.pubkeyHex)
+                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)
+                .roomForSubtitles(entry, subtitle, showModelInSubtitle, false, lateRestriction = !noteHasRoom),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             entry.label?.takeIf { it.isNotBlank() }?.let { label ->
                 EmojiLabel(
                     label,
@@ -72,31 +89,45 @@ internal fun AgentSelectorHeader(
                     maxLines = 1,
                 )
             }
-            val subtitle = agentSelectorSubtitle(entry, includeModel = showModelInSubtitle, includeLabel = false)
-            subtitle?.let { line ->
-                Text(
-                    line,
-                    style = MaterialTheme.typography.bodySmall,
-                    color =
-                        if (entry.status == AgentStatus.WaitingForYou) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            AgentPromptRestrictionNote(entry)
+            AgentHeaderLine(entry, subtitle, noteHasRoom)
+            if (noteHasRoom) AgentPromptRestrictionRoom(entry)
         }
+        AgentMenuStop(entry)
     }
 }
 
-/** Prompt restriction line shown when the agent limits who may prompt it and the viewer is excluded. */
+/**
+ * The line under the agent's name in the header: its [subtitle]. A prompt restriction that came after the menu opened
+ * has no line of its own, unless [noteHasRoom], and adding one would move Stop. It takes this line instead, after what
+ * a pending or unanswered Stop says there; [roomForSubtitles] has kept room for both while the agent works.
+ */
 @Composable
-internal fun AgentPromptRestrictionNote(
+private fun AgentHeaderLine(
+    entry: AgentSelectorEntry,
+    subtitle: AgentOptionText?,
+    noteHasRoom: Boolean,
+) {
+    if (!noteHasRoom && entry.promptHolders != null) {
+        AgentPromptRestrictionNote(entry, after = entry.stop?.stopStatusText())
+    } else {
+        subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
+    }
+}
+
+/** The prompt restriction the menu opened with, as it is now. Its room stays when it ends, so no button moves. */
+@Composable
+private fun AgentPromptRestrictionRoom(
     entry: AgentSelectorEntry,
     modifier: Modifier = Modifier,
+) {
+    Box(modifier.keepingOpeningHeight(entry.pubkeyHex)) { AgentPromptRestrictionNote(entry) }
+}
+
+/** Prompt restriction line, [after] other words, shown when the agent limits who may prompt it without the viewer. */
+@Composable
+private fun AgentPromptRestrictionNote(
+    entry: AgentSelectorEntry,
+    after: String? = null,
 ) {
     val holders = entry.promptHolders ?: return
     val text =
@@ -106,14 +137,14 @@ internal fun AgentPromptRestrictionNote(
             pluralStringResource(R.plurals.agent_prompt_restricted, holders.size, listNames(holders), entry.name)
         }
     Text(
-        text,
+        listOfNotNull(after, text).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
-/** An agent's settings entry and its own mention toggle on the first menu page. */
+/** An agent's settings entry with its own Stop and mention toggle on the first menu page. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentSelectorSummaryRow(
@@ -126,6 +157,7 @@ internal fun AgentSelectorSummaryRow(
         text = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 AgentSummaryLabel(entry, Modifier.weight(1f))
+                AgentMenuStop(entry)
                 if (onTarget != null) AgentSummaryMentionButton(entry, onTarget)
                 Icon(
                     painterResource(R.drawable.ic_chevron_right),
@@ -150,27 +182,17 @@ private fun AgentSummaryLabel(
     modifier: Modifier,
 ) {
     val subtitle = agentSelectorSubtitle(entry, includeModel = true)
-    Column(modifier) {
+    Column(
+        modifier.keepingOpeningHeight(entry.pubkeyHex).roomForSubtitles(entry, subtitle, includeModel = true),
+        verticalArrangement = Arrangement.Center,
+    ) {
         EmojiLabel(
             entry.name,
             style = MaterialTheme.typography.titleSmall,
             color = if (entry.targeted) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            maxLines = 1,
+            maxLines = 2,
         )
-        subtitle?.let { line ->
-            Text(
-                line,
-                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
-                color =
-                    if (entry.status == AgentStatus.WaitingForYou) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        subtitle?.let { AgentSelectorSubtitleLine(entry, it) }
     }
 }
 
@@ -208,20 +230,29 @@ private fun AgentSummaryMentionButton(
     }
 }
 
-/** One quick-setting or action row inside the composer agent popup. */
+/**
+ * One quick-setting or action row inside the composer agent popup. In large text it has room for [valueLines] lines of
+ * its value from the start. Otherwise a model's name fits on one line.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList")
 internal fun AgentSelectorRow(
     @DrawableRes icon: Int,
     label: String,
-    value: String?,
+    value: AgentOptionText?,
     position: Pair<Int, Int>,
     enabled: Boolean,
     onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     leadingSlotSize: Dp = AgentRowIconSize,
+    valueLines: Int = 1,
 ) {
     val colors = MenuDefaults.selectableItemColors()
+    val valueStyle = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content)
+    // A line of text takes whole pixels.
+    val valueLine = with(LocalDensity.current) { ceil(valueStyle.lineHeight.toPx()).toDp() }
+    val valueRoom = if (valueLine > AgentRowIconSize) valueLine * valueLines else valueLine
     val valueOnly = enabled && onClick == null
     DropdownMenuItem(
         text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -236,20 +267,22 @@ internal fun AgentSelectorRow(
             }
         },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = valueRoom), verticalAlignment = Alignment.CenterVertically) {
                 value?.let {
                     Text(
-                        it,
-                        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                        it.shown,
+                        style = valueStyle,
                         color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
-                        maxLines = 1,
+                        textAlign = LocalLayoutDirection.current.trailingTextAlign,
+                        maxLines = AGENT_VALUE_MAX_LINES,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = AgentValueMaxWidth),
+                        modifier = Modifier.widthIn(max = AgentValueMaxWidth).speakingExactValue(it.shown, it.exact),
                     )
                 }
                 if (onClick != null) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp))
             }
         },
+        modifier = modifier,
         enabled = enabled && onClick != null,
         shape = MenuDefaults.itemShape(position.first, position.second).shape,
         colors =
@@ -296,20 +329,23 @@ internal fun AgentSelectorBackHeader(
     showModelInSubtitle: Boolean,
     totalRows: Int,
     onBack: () -> Unit,
+    noteHasRoom: Boolean = entry.promptHolders != null,
 ) {
+    val subtitle = agentSelectorSubtitle(entry, includeModel = showModelInSubtitle)
     DropdownMenuItem(
         text = {
-            Column {
-                EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                agentSelectorSubtitle(entry, includeModel = showModelInSubtitle)?.let { line ->
-                    Text(
-                        line,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .keepingOpeningHeight(entry.pubkeyHex)
+                        .roomForSubtitles(entry, subtitle, showModelInSubtitle, lateRestriction = !noteHasRoom),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                    AgentHeaderLine(entry, subtitle, noteHasRoom)
                 }
+                AgentMenuStop(entry)
             }
         },
         onClick = onBack,
@@ -323,16 +359,10 @@ internal fun AgentSelectorBackHeader(
         shape = MenuDefaults.itemShape(0, totalRows.coerceAtLeast(1)).shape,
         colors = MenuDefaults.selectableItemColors(),
     )
-    AgentPromptRestrictionNote(
-        entry,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-    )
+    if (noteHasRoom) AgentPromptRestrictionRoom(entry, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
 }
 
-/**
- * Footer card opening the agents' overview sheet. One agent's page names it [moreSettings]: like the message menu's
- * More actions, it leads to that agent's other settings, which the overview shows with their values.
- */
+/** Footer card opening Agent details, by one name whether it opens one agent's page or the overview of several. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentSelectorDetailsGroup(
@@ -340,17 +370,15 @@ internal fun AgentSelectorDetailsGroup(
     groupCount: Int,
     onDetails: () -> Unit,
     leadingSlotSize: Dp = AgentRowIconSize,
-    moreSettings: Boolean = false,
 ) {
-    val label = if (moreSettings) R.string.agent_selector_more_settings else R.string.agent_selector_details
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShape(groupIndex, groupCount),
         border = amoledOutlineBorder(),
         shadowElevation = MenuDefaults.ShadowElevation,
     ) {
         AgentSelectorRow(
-            icon = if (moreSettings) R.drawable.ic_tune else R.drawable.ic_info,
-            label = stringResource(label),
+            icon = R.drawable.ic_info,
+            label = stringResource(R.string.agent_selector_details),
             value = null,
             position = 0 to 1,
             enabled = true,
@@ -358,30 +386,6 @@ internal fun AgentSelectorDetailsGroup(
             leadingSlotSize = leadingSlotSize,
         )
     }
-}
-
-/**
- * Concise one-line subtitle combining optional install label, status (or Loading), and the agent's exact model when
- * [includeModel] asks for it. An agent that has been read and named no model says so instead of leaving it out.
- */
-@Composable
-internal fun agentSelectorSubtitle(
-    entry: AgentSelectorEntry,
-    includeModel: Boolean,
-    includeLabel: Boolean = true,
-): String? {
-    val labelText = entry.label?.takeIf { includeLabel && it.isNotBlank() }
-    val statusText =
-        (entry.status?.selectorLabel ?: R.string.agent_selector_loading.takeIf { entry.loading })
-            ?.let { stringResource(it) }
-    val modelText =
-        when {
-            !includeModel -> null
-            entry.modelValue == null && !entry.loading -> stringResource(R.string.agent_selector_model_not_reported)
-            else -> entry.modelValue
-        }
-    val parts = listOfNotNull(labelText, statusText, modelText)
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
 /** The note under a setting's choices: that they are only suggestions, or that the agent has shared none. */
@@ -401,3 +405,9 @@ internal const val AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX = "composer.agent.menu.o
 internal val AgentHeaderAvatarSize = 32.dp
 internal val AgentRowIconSize = 24.dp
 private val AgentValueMaxWidth = 140.dp
+
+/** The lines a row's value can take. A longer value is cut. */
+internal const val AGENT_VALUE_MAX_LINES = 2
+
+private val LayoutDirection.trailingTextAlign: TextAlign
+    get() = if (this == LayoutDirection.Rtl) TextAlign.Left else TextAlign.Right

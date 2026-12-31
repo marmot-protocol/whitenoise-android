@@ -24,13 +24,14 @@ internal class AgentTranscriptHarness {
 
     /**
      * An app state signed in as the viewer, with display names warmed for the agent and another member, reading native
-     * data from [marmot] when given.
+     * data from [marmot] when given. [moreNames] are the display names of more members by key.
      */
     fun appState(
         agentName: String,
         marmot: MarmotInterface? = null,
+        moreNames: Map<String, String> = emptyMap(),
     ): WhiteNoiseAppState {
-        val names = mapOf(AgentRecordingFixtures.AGENT_ID to agentName, OTHER_ID to "Jeff")
+        val names = mapOf(AgentRecordingFixtures.AGENT_ID to agentName, OTHER_ID to "Jeff") + moreNames
         val state =
             WhiteNoiseAppState(
                 context = context,
@@ -60,7 +61,7 @@ internal class AgentTranscriptHarness {
     /**
      * A chat with the agent alone, or a group where another person is present too. A [direct] chat with the agent alone
      * is unnamed, so it presents as a direct message. [moreAgents] are members as well, and runtime changes come from
-     * [events] when given.
+     * [events] when given. A [started] controller reads its messages from the app state's subscriptions at once.
      */
     fun controller(
         appState: WhiteNoiseAppState,
@@ -68,6 +69,7 @@ internal class AgentTranscriptHarness {
         direct: Boolean = false,
         moreAgents: List<String> = emptyList(),
         events: (() -> RuntimeEventStream)? = null,
+        started: Boolean = false,
     ): ConversationController {
         val memberIds =
             listOf(AgentRecordingFixtures.VIEWER_ID, AgentRecordingFixtures.AGENT_ID) +
@@ -85,6 +87,7 @@ internal class AgentTranscriptHarness {
                     ),
                 groupRosterReader = { _, _ -> roster(memberIds.map(::member)) },
                 runtimeEventStreamOpener = { events?.invoke() ?: appState.openRuntimeEventStream() },
+                startOnConstruction = started,
             )
         runBlocking { controller.retryMembers() }
         return controller

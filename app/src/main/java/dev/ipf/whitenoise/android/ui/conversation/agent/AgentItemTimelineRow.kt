@@ -144,6 +144,7 @@ private fun rememberTimelineActions(
             !context.readOnly &&
                 !senderBlocked &&
                 !controller.agentTimeline.sessionReads.mayHideRunningSession(agentItem),
+        rowId = agentItem.rowId,
         status = requests.status,
         noResponse = requests.noResponse,
         onSend = requests::send,

@@ -80,6 +80,68 @@ class AgentModelAliasTest {
         assertEquals(AgentModelChangeStatus.Unconfirmed, progress.modelChange(AGENT)?.status)
     }
 
+    /** Two ids the agent gives one label are named by their ids; any other pair keeps its labels. */
+    @Test
+    fun oneLabelForTwoModelsNamesBothByTheirIds() {
+        val chosen = selection("claude-sonnet-4-5").copy(displayValue = "Sonnet 4.5")
+        val dated = session("claude-sonnet-4-5-20250929", 6L)
+        assertEquals(
+            "claude-sonnet-4-5" to "claude-sonnet-4-5-20250929",
+            chosen.namesBeside(dated.copy(modelLabel = "sonnet 4.5")),
+        )
+        assertEquals("Sonnet 4.5" to "Sonnet (dated)", chosen.namesBeside(dated.copy(modelLabel = "Sonnet (dated)")))
+        assertEquals(
+            "Sonnet 4.5" to "Sonnet 4.5",
+            chosen.namesBeside(session("claude-sonnet-4-5", 6L).copy(modelLabel = "Sonnet 4.5")),
+        )
+        assertEquals("Sonnet 4.5" to null, chosen.namesBeside(null))
+    }
+
+    /** Two ids that differ only by a space at the end are told apart in writing and in speech. */
+    @Test
+    fun aSpaceAtTheEndOfAnIdIsWrittenOut() {
+        val chosen = selection("local-model")
+        val withSpace = selection("local-model ")
+        assertEquals("local-model" to "local-model\\u0020", chosen.namesBeside(session("local-model ", 6L)))
+        assertEquals("local-model\\u0020" to "local-model", withSpace.namesBeside(session("local-model", 6L)))
+    }
+
+    /** An id that spells out the code of a space is told apart from the one that ends with that space. */
+    @Test
+    fun anIdSpellingOutASpaceIsToldApart() {
+        val spelled = "local-model\\u0020"
+        val withSpace = selection("local-model ").copy(displayValue = "Local")
+        val literal = selection(spelled).copy(displayValue = "Local")
+        assertEquals("local-model" to spelled, withSpace.namesBeside(session(spelled, 6L).copy(modelLabel = "Local")))
+        assertEquals(
+            spelled to "local-model",
+            literal.namesBeside(session("local-model ", 6L).copy(modelLabel = "Local")),
+        )
+    }
+
+    /** Taking the model of a replacement session keeps naming it by the id the person was offered. */
+    @Test
+    fun usingTheReplacementSessionsModelKeepsItsExactId() {
+        val progress = AgentRequestProgress()
+        val lost =
+            selection("claude-sonnet-4-5").copy(
+                displayValue = "Sonnet 4.5",
+                status = AgentModelChangeStatus.Unconfirmed,
+            )
+        progress.beginModelChange(lost)
+        val replacement =
+            session("claude-sonnet-4-5-20250929", 9L).copy(
+                rowId = "row-2",
+                session = "session-2",
+                modelLabel = "Sonnet 4.5",
+            )
+        progress.useCurrentModel(lost, replacement)
+        val used = requireNotNull(progress.modelChange(AGENT))
+        assertEquals("claude-sonnet-4-5-20250929", used.value)
+        assertEquals("claude-sonnet-4-5-20250929", used.displayValue)
+        assertEquals("session-2", used.session)
+    }
+
     private fun selection(model: String): AgentModelChange =
         AgentModelChange(
             target = AgentRequestTarget("row", AGENT, isSession = true),

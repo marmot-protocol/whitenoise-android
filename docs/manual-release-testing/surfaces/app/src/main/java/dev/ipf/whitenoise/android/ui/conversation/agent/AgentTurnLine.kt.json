@@ -151,9 +151,9 @@
         ]
       },
       {
-        "surface": "R.string.agent_request_unanswered",
+        "surface": "R.string.agent_selector_details",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
-        "anchor": "R.string.agent_request_unanswered",
+        "anchor": "R.string.agent_selector_details",
         "test_ids": [
           "CON-059"
         ]

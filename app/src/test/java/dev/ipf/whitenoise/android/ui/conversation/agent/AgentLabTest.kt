@@ -137,7 +137,8 @@ class AgentLabTest {
             Triple("antigravity", "default", AgentLab.Google),
         ).forEach { (harness, model, lab) ->
             val named = listOf(AgentSessionSetting("model", "Model", model))
-            assertEquals(SeenAgentMark("s", lab, model), agentMarkFor("s", harness, named, seen))
+            val label = if (model == "claude-sonnet-4") "Sonnet 4" else model
+            assertEquals(SeenAgentMark("s", lab, model, label), agentMarkFor("s", harness, named, seen))
         }
     }
 }
