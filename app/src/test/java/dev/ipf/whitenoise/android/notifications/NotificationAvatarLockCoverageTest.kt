@@ -453,7 +453,7 @@ class NotificationAvatarLockCoverageTest {
             setDeviceLocked(true)
             assertFalse(state.notificationRemoteAvatarFetchAllowed())
 
-            val ready = state.readyNotificationAvatars(dmUpdate())
+            val ready = state.readyNotificationAvatars(dmUpdate(), acceptedChatItem())
             assertSame(cachedSender, ready.senderAvatarBitmap)
 
             val resolved =

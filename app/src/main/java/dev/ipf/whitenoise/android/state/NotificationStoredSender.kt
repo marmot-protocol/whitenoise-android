@@ -46,15 +46,16 @@ internal class StoredSenderPicture(
 /**
  * #6081: finds MDK's stored copy of [sender]'s picture from what the first post drew, or else from the late
  * refresh's [row]. MDK names a stored picture only for a direct chat's peer, so a group's senders keep their
- * published address.
+ * published address. A direct chat without a readable row keeps both slots off the public cache.
  */
 internal fun PreWarmedNotificationAvatars.storedSenderPicture(
     row: LateRowIdentity?,
     sender: String,
+    direct: Boolean,
 ): StoredSenderPicture {
     val stored = row?.takeIf { it.storedPeer.equals(sender, ignoreCase = true) }
     return StoredSenderPicture(
-        held = senderSelected || stored != null,
+        held = senderSelected || stored != null || (direct && row == null),
         loader = stored?.storedLoader.takeUnless { senderStored },
     )
 }
@@ -64,9 +65,17 @@ internal fun PreWarmedNotificationAvatars.storedSenderPicture(
  * private-picture peer (never acquiring missing copies and dropping results while the lock screen shows).
  */
 internal suspend fun WhiteNoiseAppState.storedConversationIdentity(update: NotificationUpdateFfi): LateRowIdentity? {
+    val item = presentedNotificationItem(update) ?: return null
+    return lateRowIdentity(update.accountRef, item)
+}
+
+/** Reuse the receiver's scoped MDK presentation for the bounded first post and the late refresh. */
+internal suspend fun WhiteNoiseAppState.presentedNotificationItem(update: NotificationUpdateFfi): ChatListItem? {
     val row = presentedNotificationChatRow(update) ?: return null
-    val account = update.accountRef
-    val item =
-        chatListItemFromProjection(row.row, row.presentation, row.avatarAsset, activeAccountIdHex = update.accountIdHex)
-    return lateRowIdentity(account, item)
+    return chatListItemFromProjection(
+        row.row,
+        row.presentation,
+        row.avatarAsset,
+        activeAccountIdHex = update.accountIdHex,
+    )
 }
