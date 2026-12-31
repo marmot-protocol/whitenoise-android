@@ -20,7 +20,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
      */
     @Test
     fun cuePlaysOnceWhenListeningStarts() {
-        val f = recordingFixture()
+        val f = fixture(TextFieldValue())
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
         assertTrue(f.controller.state is ConversationDictationState.Starting)
         assertEquals(0, f.platform.listeningCues)
@@ -34,21 +34,51 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         assertEquals(f.scheduler.now(), f.platform.listeningCueAtElapsedMillis)
     }
 
+    /** The startup watchdog retries recognition while the same microphone has been live for thirty seconds. */
+    @Test
+    fun callerAudioStartTimeoutKeepsListeningWithoutALateCue() {
+        val f = recordingFixture()
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.scheduler.advanceBy(CALLER_AUDIO_START_TIMEOUT_MILLIS)
+        val listening = f.controller.state as ConversationDictationState.Listening
+        assertEquals(listening.sessionId, f.controller.microphone.listeningSessionId)
+        assertEquals(0, f.platform.listeningCues)
+
+        f.scheduler.advanceBy(1_000L)
+        assertEquals(2, f.platform.sessions.size)
+        f.platform.listener.onReady()
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
+        assertEquals(0, f.platform.listeningCues)
+    }
+
+    /** A late first ready callback must not silence speech the app is already capturing. */
+    @Test
+    fun callerAudioReadinessAfterTheCueWindowStaysSilent() {
+        val f = recordingFixture()
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.scheduler.advanceBy(AndroidMicrophoneStartCue.START_BOUND_MILLIS + 1L)
+        f.platform.listener.onReady()
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
+        assertEquals(0, f.platform.listeningCues)
+    }
+
     /** Local capture keeps listening through a busy service, even if its first ready callback never arrived. */
     @Test
     fun busyBeforeReadinessAnnouncesListeningOnceBeforeTheRetry() {
         val f = recordingFixture()
+        val openedAt = f.scheduler.now()
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.scheduler.advanceBy(100L)
         f.platform.listener.onError(ConversationDictationFailure.RecognizerBusy)
-        val listening = f.controller.state as ConversationDictationState.Listening
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
         assertEquals(1, f.platform.listeningCues)
-        assertEquals(listening.startedAtElapsedMillis, f.platform.listeningCueAtElapsedMillis)
+        assertEquals(openedAt, f.platform.listeningCueAtElapsedMillis)
 
         f.scheduler.advanceBy(1_000L)
         assertEquals(2, f.platform.sessions.size)
         f.platform.listener.onReady()
         assertEquals(1, f.platform.listeningCues)
-        assertEquals(listening.startedAtElapsedMillis, f.platform.listeningCueAtElapsedMillis)
+        assertEquals(openedAt, f.platform.listeningCueAtElapsedMillis)
     }
 
     /** Each recognized segment restarts the speech service, and its new ready signal plays no second cue. */

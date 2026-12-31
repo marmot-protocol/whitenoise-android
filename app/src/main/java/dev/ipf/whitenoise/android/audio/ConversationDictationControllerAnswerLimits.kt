@@ -69,7 +69,7 @@ internal fun ConversationDictationController.noteCallerAudioStarted(
     startedAtElapsedMillis: Long,
 ) {
     val firstRequest = !generation.callerAudioEndpointingActive
-    generation.markCallerAudioEndpointing()
+    generation.markCallerAudioEndpointing(startedAtElapsedMillis)
     if (firstRequest && state is ConversationDictationState.Starting) {
         armStartupTimeout(sessionId, target, generationId, startedAtElapsedMillis)
     }

@@ -17,7 +17,8 @@ internal fun ConversationDictationController.enterListening(
             target = target,
             startedAtElapsedMillis = readyAtElapsedMillis,
         )
-    playListeningCue(sessionId, microphoneOpened = !finishRequested, listeningAtElapsedMillis = readyAtElapsedMillis)
+    val openedAt = generation.callerAudioStartedAtMillis ?: readyAtElapsedMillis
+    playListeningCue(sessionId, microphoneOpened = !finishRequested, listeningAtElapsedMillis = openedAt)
 }
 
 /**
@@ -42,8 +43,9 @@ internal fun ConversationDictationController.playListeningCue(
     if (!microphone.claimListeningCue(sessionId)) return
     if (microphoneOpened) microphone.listening(sessionId)
     val held = startedByHold(sessionId)
+    val timely = elapsedRealtime() - listeningAtElapsedMillis <= AndroidMicrophoneStartCue.START_BOUND_MILLIS
     val stop =
-        if (microphoneOpened && !held) {
+        if (microphoneOpened && !held && timely) {
             runCatching { platform.playListeningCue(listeningAtElapsedMillis) }.getOrNull()
         } else {
             null
