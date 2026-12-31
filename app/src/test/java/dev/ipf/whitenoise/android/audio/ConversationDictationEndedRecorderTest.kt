@@ -221,6 +221,32 @@ internal class ConversationDictationEndedRecorderTest : ConversationDictationEnd
         assertEquals("first last", drafts["second"]?.text)
     }
 
+    /** A silenced recorder can report through the request that was active when Send closed capture. */
+    @Test
+    fun retryAfterASilencedSendKeepsTheDraftWhenTheFirstWriteFailed() {
+        phrases = 2
+        draftsRefused = true
+        promoteWhileRecording(lost = true)
+        controller.followUp.promotedRecordingSessionId = null
+        answer("first")
+        session = null
+        openRequest()
+        val open = requireNotNull(session).listener
+        controller.send()
+        open.onCallerAudioFailure(ConversationDictationCallerAudioFailure.Silenced) { true }
+
+        val failed = controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.MicrophoneInUse, failed.cause ?: failed.reason)
+        assertTrue(owner.hasPending())
+        assertNull(drafts["second"])
+        retry()
+        draftsRefused = false
+        answer("last")
+
+        assertTrue("$sent", sent.isEmpty())
+        assertEquals("first last", drafts["second"]?.text)
+    }
+
     /** Taps Retry and lets its request open. */
     private fun retry() {
         timers.clear()

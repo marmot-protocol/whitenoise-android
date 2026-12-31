@@ -189,6 +189,21 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
         assertDelivered(f, words, ConversationDictationDeliveryMode.SendOnFinish)
     }
 
+    @Test
+    fun punctuationOnAReplayKeepsTheVoiceReferenceForTheNextPause() {
+        val f = recording(dictationSpeech(12), anchoredBuffer())
+        capture(f, dictationPcm(List(100) { if (it % 2 == 0) 160 else 40 }))
+        assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+        capture(f, room(10))
+        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+        val words = dictationWords(18)
+        f.platform.listener.onResult(words)
+
+        answerPieces(f, null, "$words.", null, null)
+
+        assertDelivered(f, "$words.", ConversationDictationDeliveryMode.SendOnFinish)
+    }
+
     /** The second look covers the words before the pause too, so a lone question mark must not replace them. */
     @Test
     fun punctuationFromTheSecondLookDoesNotReplaceTheWords() =
@@ -248,6 +263,25 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
         withPasteAndSend { mode ->
             val f = longRequestThen(room(10), mode, dictationSpeech(50, voice = QUIET_VOICE))
             assertTailIsKept(f)
+        }
+
+    @Test
+    fun aQuietRecognizedRequestKeepsTheUnheardWordAfterLoudSpeech() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(50))
+            capture(f, dictationSpeech(12, voice = 60, room = ROOM))
+            assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+            capture(f, room(4) + dictationPcm(List(10) { 120 }) + room(5))
+            finish(f, mode)
+            val first = dictationWords(80)
+            val quiet = dictationWords(10, 80)
+            f.platform.listener.onResult(first)
+
+            answerPieces(f, quiet)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.NoMatch) }
+
+            assertEquals("$first $quiet", assertKeptForRetry(f).retainedTranscript)
         }
 
     /** A slammed door in the request with the words does not make the quiet voice in it loud. */

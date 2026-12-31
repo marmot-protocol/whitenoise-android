@@ -371,9 +371,12 @@ words. If the second hearing cannot resolve that sound, the recognized text stay
 the draft, the audio stays for Retry, and the chat receives no message.
 
 When a cut relies on the nearby background estimate, the final draft keeps words
-from both hearings to guard against cutting through soft speech. It can keep
-overlapping readings when alignment is uncertain. For other cuts, the transcript
-with more letters stays, either the first one or the one from the pieces.
+from both hearings to guard against cutting through soft speech and deleting real repetitions.
+The readings can contain different written forms of the same words, such as "11" and "eleven".
+Without reliable timing both can appear. For other cuts, the transcript with more letters
+stays, either the first one or the one from the pieces. The request-wide background
+estimate can include quiet speech. A cut using that estimate can lose a first-pass word
+if the longer replacement omits it.
 A piece is let go after one attempt only if it is steady noise from start to end
 (no tenth of a second is 1.5 times as loud as the background). The comparison also
 checks a shorter final read without counting it as a full tenth of a second. Speech
@@ -382,8 +385,11 @@ up to three times within its own limits, so the pieces are never joined back int
 long request. A piece with even one short word counts as spoken. A result with only
 punctuation counts as no words for a piece and for a request with at least 8 seconds of
 voice. It also counts as no words when it would replace words already recognized from
-the same audio (the replay of a pause together with the words before it). An unchanged
-context replay leaves the previous spoken audio as the room-noise reference. A short replay
+the same audio (the replay of a pause together with the words before it). A context replay
+with the same words leaves the voice reference unchanged even when punctuation or
+capitalization changes. Newly recognized speech below the measurement floor clears the
+prior voice reference, so earlier loud speech cannot cause a later unheard quiet word
+to be discarded as room noise. A short replay
 of a span containing only punctuation can add a symbol, such as an emoji after a
 question mark. After three
 attempts without words, a piece is let go in two cases only. In the first case, the
@@ -391,7 +397,8 @@ first transcript has words and the piece's place in it is known. The place is kn
 if the first transcript has at least one word left for the piece, and either the piece
 is the first one or both transcripts have the same words directly before it. Letters
 and digits count as words here. Emoji and punctuation can stay with recognized text.
-For the second of two pieces in a row without words, the place is never known. When the place is
+If matching a gap would require more than one million word pairs, its audio stays for
+Retry. For the second of two pieces in a row without words, the place is never known. When the place is
 known, White Noise fills it with the first transcript's words from there. Everywhere
 else, the text from the pieces stays unless the first transcript has more words there.
 When the words after the filled place are heard differently in the two transcripts, they
@@ -446,7 +453,9 @@ returns only zeros. After 2 seconds of zeros, White Noise checks with Android an
 stops the recording. It shows the "microphone in use" message and keeps the audio
 for Retry. When a queued recording silenced by Android starts its turn, it shows the
 same message and keeps its audio for Retry. Paste or Send during the wait for
-another recognition attempt still reports a silenced microphone. Other queued
+another recognition attempt still reports a silenced microphone. If the microphone
+is silenced before Send has completed, Retry can recover the draft even after a failed
+draft write. The recovered text stays in the draft for review. Other queued
 capture endings still drain normally.
 
 Android hides notifications of silent channels on the lock screen by default. The

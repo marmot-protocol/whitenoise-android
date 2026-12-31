@@ -37,7 +37,8 @@ private class SharedRun(
  * appear twice are better than lost ones. Everywhere else the longer reading of the same speech stays.
  *
  * Null means that a gap has text of the pieces before it but no shared run, so its place in [first] is unknown. With
- * [endNeedsWords] it also means that [first] has no word left for a gap at the end.
+ * [endNeedsWords] it also means that [first] has no word left for a gap at the end. Oversized alignments
+ * leave the gap unresolved as well.
  */
 internal fun fillConversationDictationGaps(
     first: String,
@@ -51,20 +52,24 @@ internal fun fillConversationDictationGaps(
         if (index in gaps) pieceWords.add(null)
         pieces.getOrNull(index)?.let { pieceWords += transcriptWords(it) }
     }
-    val merged = mutableListOf<TranscriptWord>()
-    var firstEnd = 0
-    var pieceEnd = 0
-    for (run in SharedRuns(firstWords, pieceWords).find() + SharedRun(firstWords.size, pieceWords.size, 0)) {
-        val stretch = pieceWords.subList(pieceEnd, run.second)
-        val inFirst = firstWords.subList(firstEnd, run.first)
-        val nothingLeft = endNeedsWords && run.second == pieceWords.size && inFirst.isEmpty()
-        if (nothingLeft || stretch.lastIndexOf(null) > 0) return null
-        merged += mergeStretch(inFirst, stretch)
-        firstEnd = run.first + run.length
-        pieceEnd = run.second + run.length
-        merged += pieceWords.subList(run.second, pieceEnd).filterNotNull()
+    return if (firstWords.size.toLong() * pieceWords.size > MAX_RECOVERY_ALIGNMENT_PAIRS) {
+        null
+    } else {
+        val merged = mutableListOf<TranscriptWord>()
+        var firstEnd = 0
+        var pieceEnd = 0
+        for (run in SharedRuns(firstWords, pieceWords).find() + SharedRun(firstWords.size, pieceWords.size, 0)) {
+            val stretch = pieceWords.subList(pieceEnd, run.second)
+            val inFirst = firstWords.subList(firstEnd, run.first)
+            val nothingLeft = endNeedsWords && run.second == pieceWords.size && inFirst.isEmpty()
+            if (nothingLeft || stretch.lastIndexOf(null) > 0) return null
+            merged += mergeStretch(inFirst, stretch)
+            firstEnd = run.first + run.length
+            pieceEnd = run.second + run.length
+            merged += pieceWords.subList(run.second, pieceEnd).filterNotNull()
+        }
+        joinWords(merged)
     }
-    return joinWords(merged)
 }
 
 /**
@@ -245,6 +250,14 @@ private fun appendAfterCut(
     } else {
         appendConversationDictationSegment(text, raw.trim())
     }
+
+/** Whether the two readings contain the same ordered words, allowing punctuation and casing changes. */
+internal fun conversationDictationSameWords(
+    first: String,
+    second: String,
+): Boolean =
+    first == second ||
+        transcriptWords(first).map(TranscriptWord::key) == transcriptWords(second).map(TranscriptWord::key)
 
 /** Whether [text] contains the words of [first] in their original order. */
 internal fun conversationDictationKeepsWords(

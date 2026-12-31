@@ -28,6 +28,13 @@ class ConversationDictationTranscriptMergeTest {
         assertNull(fill(station, "$station $train", null, home))
     }
 
+    @Test
+    fun aGapWithTooManyWordPairsStaysUnfilled() {
+        val manyWords = List(1_100) { "word" }.joinToString(" ")
+
+        assertNull(fill(manyWords, null, manyWords))
+    }
+
     /** The piece before the gap is spelled differently, so filling the gap could write its sentence twice. */
     @Test
     fun aGapBehindAnUnknownPieceIsNotFilled() {

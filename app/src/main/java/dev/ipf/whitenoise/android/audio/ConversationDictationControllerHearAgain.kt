@@ -21,9 +21,13 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     val pcm = request.chunk.pcm
     val voice = conversationDictationVoice(pcm) ?: return false
     val previous = recognition.recognizedSpans.lastOrNull()
-    val unchangedReplay = previous != null && previous.id == request.replacedSpanId && previous.text == recognized
+    val unchangedReplay =
+        previous != null &&
+            previous.id == request.replacedSpanId &&
+            conversationDictationSameWords(previous.text, recognized)
     if (unchangedReplay) return false
-    if (voice.level > 0f) recognition.voiceLevel = voice.level
+    // A recognized voice below the measurement floor cannot justify releasing newer audio as room noise.
+    if (voice.level > 0f || conversationDictationLetterCount(recognized) > 0f) recognition.voiceLevel = voice.level
     if (!voice.saysMoreThan(recognized)) return false
     val milliseconds = pcm.size / 2L * MILLIS_PER_SECOND / CALLER_AUDIO_SAMPLE_RATE_HZ
     val requeued = finishTiming.allowsSecondHearing && recognition.hearAgainInPieces(session, recognized)
