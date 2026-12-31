@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.PasteIntoDraft
+import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.SendOnFinish
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,11 +28,13 @@ internal enum class HeldSendEnd {
  *
  * With [holdsSends] every Send stops before its handover until [endSend], as a translation or an attachment that is
  * still prepared would hold it. A [membership] answer that is not given yet holds every membership check instead.
+ * With [sendsAfterSilence] a pause in a live recording chooses Send.
  */
 internal class DictationFollowUpFixture(
     sendScope: CoroutineScope? = null,
     private val holdsSends: Boolean = false,
     membership: CompletableDeferred<ConversationDictationTargetValidation>? = null,
+    sendsAfterSilence: Boolean = false,
 ) {
     val platform = FakeFollowUpPlatform()
     val scheduler = ConversationDictationControllerHarness.FakeTimeoutScheduler()
@@ -42,6 +46,9 @@ internal class DictationFollowUpFixture(
     /** Every draft the controller wrote, by chat, in order. */
     val draftWrites = mutableListOf<Pair<String, String>>()
     val removed = mutableSetOf<String>()
+
+    /** The replies whose message is gone. */
+    val lostReplies = mutableSetOf<String>()
     val failedDraftReads = mutableSetOf<String>()
 
     /** Whether Android lets the foreground service start. */
@@ -88,9 +95,11 @@ internal class DictationFollowUpFixture(
             markProviderDisclosureAccepted = {},
             scheduleTimeout = scheduler::schedule,
             targetAvailable = { _, group -> group !in removed },
-            targetReplyAvailable = { _, _, _ -> replyShown },
+            targetReplyAvailable = { _, _, reply -> replyShown && reply !in lostReplies },
             targetValidator = membership?.let { answer -> { _, _ -> answer.await() } },
             targetValidationScope = sendScope,
+            finishAfterSilenceMillis = { 3_000L.takeIf { sendsAfterSilence } },
+            silenceDeliveryMode = { if (sendsAfterSilence) SendOnFinish else PasteIntoDraft },
             startDurableSession = { _, ready ->
                 serviceStartRequests++
                 if (serviceStarts && !deferServiceReady) ready()
@@ -199,6 +208,12 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
     val open = mutableSetOf<Long>()
     val discarded = mutableListOf<Long>()
     val adopted = mutableListOf<Long>()
+
+    /** The sessions whose waiting recorder the controller finished. */
+    val finished = mutableListOf<Long>()
+
+    /** What the controller runs when the waiting recorder of a session closes by itself. */
+    val captureClosed = mutableMapOf<Long, () -> Unit>()
     lateinit var discardedCaptureClosed: () -> Unit
 
     /** Whether the recorder of a cancelled session stays open until the test calls [closeSessionCapture]. */
@@ -245,11 +260,20 @@ internal class FakeFollowUpPlatform : ConversationDictationPlatform {
                 return true
             }
 
+            /** Keeps the callback, so that a test decides when the recorder stops by itself. */
+            override fun onFollowUpClosed(
+                sessionId: Long,
+                onClosed: () -> Unit,
+            ) {
+                captureClosed[sessionId] = onClosed
+            }
+
             /** Closes the recorder at once and keeps its audio. */
             override fun finishFollowUp(
                 sessionId: Long,
                 onClosed: () -> Unit,
             ): Boolean {
+                finished += sessionId
                 onClosed()
                 return sessionId in open
             }

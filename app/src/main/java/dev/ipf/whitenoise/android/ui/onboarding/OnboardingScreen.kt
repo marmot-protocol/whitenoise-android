@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFlow
+import dev.ipf.whitenoise.android.ui.onboarding.setup.DirectoryDraft
 import dev.ipf.whitenoise.android.ui.settings.NetworkProxyScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,6 +98,7 @@ internal fun rememberAmberSignerAvailable(appState: WhiteNoiseAppState): Boolean
 internal fun OnboardingScreen(
     appState: WhiteNoiseAppState,
     hasActiveNetwork: () -> Boolean = appState::hasActiveNetwork,
+    directory: DirectoryDraft = rememberDirectoryDraft(appState),
     onBackFromSignIn: (() -> Unit)? = null,
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -155,12 +157,12 @@ internal fun OnboardingScreen(
         if (inFlightAction != OnboardingAction.Idle || appState.retainedAccountReactivationRef != null) return
         when (action) {
             OnboardingAction.Importing ->
-                runStep { value -> signInStepFor(appState.importIdentity(value), value, recoveryConsentedFor) }
+                runStep { value -> signInStepFor(directory.importKey(value), value, recoveryConsentedFor) }
             OnboardingAction.AmberLogin -> {
                 inFlightAction = OnboardingAction.AmberLogin
                 scope.launch {
                     try {
-                        appState.loginWithAmber()
+                        directory.loginWithAmber()
                     } finally {
                         inFlightAction = OnboardingAction.Idle
                     }
@@ -184,7 +186,7 @@ internal fun OnboardingScreen(
                                 label,
                                 currentKey,
                                 appState::removeUnlinkedAccount,
-                                appState::importIdentity,
+                                directory::importKey,
                             )
                         if (step is SignInStep.InlineError) appState.present(step.messageRes)
                         step
@@ -211,6 +213,7 @@ internal fun OnboardingScreen(
         )
     } else {
         OnboardingContent(
+            directory = directory,
             signInField = signInField,
             signingInState = signingInState,
             onSignInCancelled = { onBackFromSignIn?.invoke() },
@@ -228,11 +231,7 @@ internal fun OnboardingScreen(
                 recoveryConsentedFor = null
             },
             onImportErrorChange = { importErrorRes = it },
-            onCreateIdentity = {
-                if (inFlightAction == OnboardingAction.Idle && appState.retainedAccountReactivationRef == null) {
-                    appState.beginProfileSignUp()
-                }
-            },
+            onCreateIdentity = { if (inFlightAction == OnboardingAction.Idle) directory.beginSignUp() },
             onImportIdentity = { _ -> startSignInAction(OnboardingAction.Importing) },
             recoveryConsentVisible = recoveryConsentVisible,
             // The engine needs the same nsec again, so the already-entered value is
@@ -243,7 +242,7 @@ internal fun OnboardingScreen(
                 if (recoveryConsentVisible && value.isNotEmpty()) {
                     recoveryConsentVisible = false
                     recoveryConsentedFor = value
-                    runStep { currentKey -> recoveryStepFor(appState.recoverIncompleteIdentitySetup(currentKey)) }
+                    runStep { currentKey -> recoveryStepFor(directory.recover(currentKey)) }
                 }
             },
             // Declining reaches no engine call at all: only the prompt closes, and
@@ -257,7 +256,7 @@ internal fun OnboardingScreen(
             amberSignerAvailable = amberSignerAvailable,
             onLoginWithAmber = { startSignInAction(OnboardingAction.AmberLogin) },
             onUseRemoteSigner = { entry ->
-                if (inFlightAction == OnboardingAction.Idle) remoteSigner = entry
+                if (inFlightAction == OnboardingAction.Idle) remoteSigner = entry.withRestriction(directory.restricted)
             },
             savedAccounts = savedAccounts,
             reactivatingAccountLabel = appState.retainedAccountReactivationRef,

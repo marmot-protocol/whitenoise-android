@@ -74,6 +74,21 @@ internal fun conversationDictationUsesCallerAudio(
     audioSourceSupported &&
         (!providerCanRecord || requirement == ConversationDictationCallerAudioRequirement.Supported)
 
+/** White Noise's own recorder did not start, and the provider's microphone cannot replace it. */
+internal class ConversationDictationCaptureUnavailableException : IllegalStateException()
+
+/** Why a request that needs White Noise's own audio has none. Only a missing pipe can appear on a later try. */
+internal fun missingCallerAudioStream(
+    capture: ConversationDictationCallerAudio?,
+    providerContinuous: Boolean,
+): IllegalStateException =
+    when {
+        capture == null -> ConversationDictationCaptureUnavailableException()
+        // This capture was sized for a provider that has been replaced since.
+        capture.continuousStreaming && !providerContinuous -> ConversationDictationProviderUnavailableException()
+        else -> IllegalStateException("Caller audio has no provider stream")
+    }
+
 /** Whether this requirement can be served by the in-app controls. */
 internal val ConversationDictationCallerAudioRequirement.allowsInAppCapture: Boolean
     get() =

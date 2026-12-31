@@ -2512,7 +2512,7 @@
     <string name="setup_action_edit_discovery_relays">Try another discovery relay</string>
     <string name="setup_action_continue_anyway">I understand — continue</string>
     <string name="setup_action_cancel_onboarding">Cancel setup</string>
-    <string name="setup_finding_missing">No published record was found.</string>
+    <string name="setup_finding_missing">No record was found on the relays checked.</string>
     <string name="setup_finding_malformed">The published record could not be read.</string>
     <string name="setup_finding_future_dated">The record has a future timestamp.</string>
     <string name="setup_finding_invalid_relay">This relay address is invalid.</string>
@@ -3144,7 +3144,6 @@
     <string name="emoji_name_marmot_angry">Angry marmot</string>
     <string name="document_rendered">Rendered</string>
     <string name="document_source">Source</string>
-    <string name="document_html_omitted">Images, styles and embedded content are omitted.</string>
     <string name="document_html_unavailable">This HTML cannot be previewed. It may be too large, too complex or use an unsupported encoding.</string>
     <string name="document_pdf_unavailable">This PDF cannot be previewed. It may be damaged, protected or too large.</string>
     <string name="document_pdf_page">Page %1$d of %2$d</string>
@@ -3445,5 +3444,11 @@
     <string name="explanation_privacy_network_custom">Route app connections through a SOCKS5 proxy at a numeric IP address and port. Push still uses Google Play Services, and authenticated proxies block maps, image search, address lookups, public media, and update checks.</string>
     <string name="explanation_privacy_network_orbot">Opens Orbot if it’s installed, or opens orbot.app in your browser to install it.</string>
     <string name="explanation_privacy_network_tor_dns">Asks the proxy to resolve hostnames over Tor so DNS lookups don’t leave your device directly.</string>
+    <string name="setup_directory">Setup relays</string>
+    <string name="setup_directory_limit">Selected relays only</string>
+    <string name="setup_directory_account">Account relays</string>
+    <string name="setup_directory_extra">Additional public directories</string>
+    <string name="setup_directory_retry">Retry loading setup relays</string>
+    <string name="setup_directory_explanation">Additional directories help find and publish public records. With fewer relays, existing lists may go undetected. Your published lists can name other relays. Cancelling won’t undo earlier posts.</string>
 </resources>
 

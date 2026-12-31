@@ -30,6 +30,11 @@ It checks diff whitespace, source and function size, and the manual release guid
 If `python3` on your path is older, `uv run --no-project --python 3.12 just precommit`
 selects a supported version.
 
+If the candidate changes `AppDestinations.kt` or `config/maestro-screen-coverage.json`,
+the command also checks that every route has named test cases. That check needs PyYAML.
+Without it, run
+`uv run --no-project --python 3.12 --with pyyaml==6.0.3 just precommit`.
+
 Before pushing a change to a call listed in
 `config/detekt/detekt-type-resolved-baseline.xml`, or one that adds or edits a
 `CancellationException` catch in a suspend function, run

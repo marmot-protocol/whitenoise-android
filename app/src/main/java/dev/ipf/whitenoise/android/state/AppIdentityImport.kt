@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.amber.PendingSignerBinding
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
-import dev.ipf.whitenoise.android.ui.onboarding.setup.isFreshSetupAttempt
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.prepareBeforeCheckpointPersistence
 import dev.ipf.whitenoise.android.ui.onboarding.setup.savedSelectedRelaysOnly
@@ -200,7 +199,7 @@ internal class AppIdentityImport(
                 }
             snapshot?.let {
                 val runtime = requireImportRuntime(originRuntime)
-                host.accountSetup.open(it, runtime, originEpoch, selectedRelaysOnly, ownsOrigin)
+                host.accountSetup.open(it, runtime, originEpoch, ownsOrigin)
             }
             return snapshot
         }
@@ -401,10 +400,10 @@ internal class AppIdentityImport(
                     requireRuntime,
                 )
             if (started != null) {
-                val (snapshot, replaceSavedDiscovery) = started
+                val snapshot = started
                 requireRuntime()
                 host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
-                host.accountSetup.open(snapshot, runtime, epoch, replaceSavedDiscovery) {
+                host.accountSetup.open(snapshot, runtime, epoch) {
                     host.accountSession.handoff.isCurrent(selection)
                 }
                 return
@@ -436,7 +435,7 @@ internal class AppIdentityImport(
         pendingBinding: PendingSignerBinding,
         selectedRelaysOnly: Boolean,
         requireRuntime: () -> Unit,
-    ): Pair<OnboardingSnapshotFfi, Boolean>? =
+    ): OnboardingSnapshotFfi? =
         try {
             host.withAccountLifetime {
                 requireRuntime()
@@ -452,9 +451,7 @@ internal class AppIdentityImport(
                     }
                     commitAmberSignerBinding(pubkeyHex, signerPackage)
                     pendingBinding.disarm()
-                    val replaceSavedDiscovery =
-                        selectedRelaysOnly || (savedRestricted && snapshot.isFreshSetupAttempt())
-                    snapshot to replaceSavedDiscovery
+                    snapshot
                 }
             }
         } catch (_: MarmotKitException.OnboardingActionUnavailable) {

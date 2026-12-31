@@ -11,18 +11,22 @@ import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
+import android.media.AudioRecord
 import android.os.Build
 import android.provider.Settings
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSpeechRecognizer
 
 /** Covers how installed state and recorded verdicts decide which dictation surface can capture. */
@@ -83,6 +87,41 @@ class ConversationDictationCallerAudioRequirementTest {
             listOf(ConversationDictationCallerAudioRequirement.Supported),
             probeAnswers(),
         )
+    }
+
+    /** The provider's microphone stops after a short silence, so replacing ours would cut a long dictation. */
+    @Test
+    @Config(shadows = [FailingAudioRecord::class])
+    fun aProviderThatReadsOurAudioNeverRecordsInPlaceOfARecorderThatCannotOpen() {
+        installProvider()
+        record("supported")
+        platform.callerAudioRequirement()
+
+        assertThrows(ConversationDictationCaptureUnavailableException::class.java) {
+            platform.createSession(UnusedListener)
+        }
+    }
+
+    /** Without an answer about our audio, a silent change of microphone would still cut a long dictation. */
+    @Test
+    @Config(shadows = [FailingAudioRecord::class])
+    fun aProviderThatWasNeverAskedDoesNotRecordInPlaceOfARecorderThatCannotOpen() {
+        installProvider()
+        assertEquals(ConversationDictationCallerAudioRequirement.Unknown, platform.callerAudioRequirement())
+
+        assertThrows(ConversationDictationCaptureUnavailableException::class.java) {
+            platform.createSession(UnusedListener)
+        }
+    }
+
+    /** White Noise opens no recorder for it, so a microphone that White Noise cannot open must not matter. */
+    @Test
+    @Config(shadows = [FailingAudioRecord::class])
+    fun aPreinstalledRecognizerStillRecordsItself() {
+        installProvider(system = true)
+        platform.callerAudioRequirement()
+
+        platform.createSession(UnusedListener).destroy()
     }
 
     @Test
@@ -303,6 +342,24 @@ class ConversationDictationCallerAudioRequirementTest {
                     }
             },
         )
+    }
+
+    /** A microphone that Android does not hand out. */
+    @Implements(AudioRecord::class)
+    class FailingAudioRecord {
+        /** The same answer as when another app or the system denies the recorder. */
+        @Implementation
+        fun getState(): Int = AudioRecord.STATE_UNINITIALIZED
+    }
+
+    private object UnusedListener : ConversationDictationRecognitionListener {
+        override fun onReady() = Unit
+
+        override fun onEndOfSpeech() = Unit
+
+        override fun onResult(transcript: String?) = Unit
+
+        override fun onError(error: ConversationDictationFailure) = Unit
     }
 
     private companion object {

@@ -19,18 +19,20 @@ import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
  * Finishes the Copy or Share tap that created the account, once its [prompt] exists and the page had a frame. The tap
  * belongs to this visit: leaving the page calls [onLeave], while a recreated activity shows the same visit again and
  * keeps it. When the Copy and Share row is below a short window, [list] scrolls to it, so the copy confirmation under
- * it is seen.
+ * it is seen. The row follows [rowsAbove] agent rows and the intro.
  */
 @Composable
 internal fun PendingAgentPromptEffect(
     prompt: String?,
     list: LazyListState,
+    rowsAbove: Int,
     takePending: () -> AgentPromptAction?,
     onLeave: () -> Unit,
     onAction: (AgentPromptAction) -> Unit,
 ) {
     val activity = LocalContext.current.findActivity()
     val leave = rememberUpdatedState(onLeave)
+    val promptRow = rememberUpdatedState(rowsAbove + PROMPT_ROW)
     DisposableEffect(activity) {
         onDispose { if (activity?.isChangingConfigurations != true) leave.value() }
     }
@@ -40,8 +42,8 @@ internal fun PendingAgentPromptEffect(
         withFrameNanos { }
         val action = takePending() ?: return@LaunchedEffect
         onAction(action)
-        val shown = list.layoutInfo.visibleItemsInfo.any { it.index == PROMPT_ROW }
-        if (action == AgentPromptAction.Copy && !shown) list.scrollToItem(PROMPT_ROW)
+        val shown = list.layoutInfo.visibleItemsInfo.any { it.index == promptRow.value }
+        if (action == AgentPromptAction.Copy && !shown) list.scrollToItem(promptRow.value)
     }
 }
 
@@ -67,5 +69,5 @@ internal fun PendingAgentPromptGuard(
     }
 }
 
-/** The Copy and Share row's place in the list once the public key is known: only the intro is above it. */
+/** The Copy and Share row's place below any agents once the public key is known: only the intro is above it. */
 private const val PROMPT_ROW = 1

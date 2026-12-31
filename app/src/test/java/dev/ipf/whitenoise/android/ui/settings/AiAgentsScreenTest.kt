@@ -105,12 +105,13 @@ class AiAgentsScreenTest {
                 else -> null
             }
         }
+        val valid = AgentKeyCheck.Valid(TEST_NPUB, "agent")
         assertEquals(AgentKeyCheck.OwnKey, checkAgentKey(TEST_NPUB, "own", normalize))
         assertEquals(AgentKeyCheck.Invalid, checkAgentKey("nsec1secret", "own", normalize))
         assertEquals(AgentKeyCheck.Invalid, checkAgentKey(hex, "own", normalize))
         assertEquals(AgentKeyCheck.Invalid, checkAgentKey("marmot://profile/$hex", "own", normalize))
-        assertEquals(AgentKeyCheck.Valid(TEST_NPUB), checkAgentKey(" NOSTR:nprofile1agent ", "own", normalize))
-        assertEquals(AgentKeyCheck.Valid(TEST_NPUB), checkAgentKey("marmot://profile/nprofile1agent", "own", normalize))
+        assertEquals(valid, checkAgentKey(" NOSTR:nprofile1agent ", "own", normalize))
+        assertEquals(valid, checkAgentKey("marmot://profile/nprofile1agent", "own", normalize))
     }
 
     /** The primary button copies the one setup prompt, carrying the complete active public key, and announces it. */

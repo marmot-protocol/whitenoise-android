@@ -1,0 +1,349 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import android.content.Context
+import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.view.children
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.Collections
+
+/** The real reader body: a request is made only after the websites were allowed, and ends once it may not go on. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HtmlPictureDownloadControlsTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val requested = Collections.synchronizedList(mutableListOf<String>())
+    private val cancelled = Collections.synchronizedList(mutableListOf<String>())
+    private var current by mutableStateOf(true)
+    private var locked by mutableStateOf(false)
+    private var shown by mutableStateOf(true)
+    private var failing = false
+    private val allowed = AllowedPictureWebsites()
+    private val owner =
+        object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+        }
+    private val allow = context.getString(R.string.document_pictures_allow)
+    private val progress = context.getString(R.string.document_pictures_downloading)
+    private var root: View? = null
+
+    /** Every website is listed, and only the confirmation starts a request. */
+    @Test fun websitesAreListedAndConfirmedFirst() {
+        show("a.example", "b.example", "c.example")
+        tapPicture()
+        for (website in listOf("a.example", "b.example", "c.example")) {
+            compose.onNodeWithText(website, substring = true).assertExists()
+        }
+        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        awaitNoDialog()
+        assertTrue("reading the list is not consent", requested.isEmpty())
+        tapPicture()
+        compose.onNodeWithText(allow).performClick()
+        awaitRequest()
+        assertEquals(listOf("https://a.example/0"), requested.toList())
+    }
+
+    /** A single website is named before anything is requested as well. */
+    @Test fun oneWebsiteIsNamedAndConfirmedFirst() {
+        show("a.example", "a.example")
+        tapPicture()
+        compose.onNodeWithText("a.example", substring = true).assertExists()
+        assertTrue(requested.isEmpty())
+        compose.onNodeWithText(allow).performClick()
+        awaitRequest()
+    }
+
+    /** A running download shows a line over the page, which stays where it is, and ignores further taps. */
+    @Test fun aDownloadShowsProgressWithoutMovingThePage() {
+        show("a.example")
+        val top = compose.runOnIdle { IntArray(2).also { browser().getLocationInWindow(it) } }
+        startDownload()
+        compose.onNodeWithContentDescription(progress).assertIsDisplayed()
+        assertArrayEquals(top, compose.runOnIdle { IntArray(2).also { browser().getLocationInWindow(it) } })
+        tapPicture()
+        compose.onNodeWithText(allow).assertDoesNotExist()
+        assertEquals(1, requested.size)
+    }
+
+    /** A failed download ends the line, and the same box offers another try. */
+    @Test fun aFailedDownloadCanBeRepeatedFromTheSameBox() {
+        failing = true
+        show("a.example")
+        startDownload()
+        awaitRetry()
+        tapPicture()
+        compose.onNodeWithText(allow).assertDoesNotExist()
+        compose.waitUntil(5_000) { requested.size == 2 }
+    }
+
+    /** A website that was allowed before is asked for its pictures on opening, and the others wait for an answer. */
+    @Test fun allowedWebsitesLoadOnOpening() {
+        allowed.allow("account", listOf("a.example"))
+        show("a.example", "b.example")
+        awaitRequest()
+        compose.onNodeWithText(allow).assertDoesNotExist()
+        assertEquals(listOf("https://a.example/0"), requested.toList())
+    }
+
+    /** Another try for a picture of an allowed website asks nothing about the websites of other pictures. */
+    @Test fun retryingAnAllowedWebsiteDoesNotAskAboutOthers() {
+        failing = true
+        allowed.allow("account", listOf("a.example"))
+        show("a.example", "b.example")
+        awaitRetry()
+        tapPicture()
+        compose.onNodeWithText(allow).assertDoesNotExist()
+        compose.waitUntil(5_000) { requested.size == 2 }
+        assertEquals(List(2) { "https://a.example/0" }, requested.toList())
+        awaitRetry()
+        tapPicture("w1")
+        compose.onNodeWithText("b.example", substring = true).assertExists()
+        assertEquals("the other website still needs an answer", 2, requested.size)
+    }
+
+    /** An allowed website is not contacted while the app is locked. */
+    @Test fun allowedWebsitesStayUntouchedWhileLocked() {
+        allowed.allow("account", listOf("a.example"))
+        locked = true
+        show("a.example")
+        assertTrue(requested.isEmpty())
+    }
+
+    /** Nothing but the page is on the screen, whatever was left out of it. */
+    @Test fun nothingStandsAboveThePage() {
+        show("a.example", before = "<link rel=stylesheet href='https://a.example/s'><iframe></iframe><p>x</p>")
+        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+        assertTrue(texts.isEmpty())
+    }
+
+    /** Upright and lying down, the largest text leaves the whole name and both buttons within reach. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun theLongestWebsiteFitsUpright() = assertLongestWebsiteFits()
+
+    /** See [theLongestWebsiteFitsUpright]. */
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun theLongestWebsiteFitsLyingDown() = assertLongestWebsiteFits()
+
+    /** Lists a name of the greatest length a website can have, from right to left. */
+    private fun assertLongestWebsiteFits() {
+        RuntimeEnvironment.setFontScale(2f)
+        val website = List(3) { "w".repeat(63) }.joinToString(".") + ".example"
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                WhiteNoiseTheme { HtmlPictureWebsites(listOf(website), {}, {}) }
+            }
+        }
+        for (button in listOf(R.string.cancel, R.string.document_pictures_allow)) {
+            val node = compose.onNodeWithText(context.getString(button)).assertIsDisplayed()
+            assertEquals(node.getUnclippedBoundsInRoot(), node.getBoundsInRoot())
+        }
+        val list = compose.onNode(hasScrollAction())
+        val range = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        val name = compose.onNodeWithText(website, substring = true, useUnmergedTree = true)
+        val visible = list.fetchSemanticsNode().size.height
+        assertTrue("room for a line of the name", visible > 40)
+        assertTrue(range.maxValue() + visible >= name.fetchSemanticsNode().size.height)
+    }
+
+    /** Locking the app ends a running download. */
+    @Test fun lockingCancels() = assertCancelledBy { locked = true }
+
+    /** A download ends once its file or account is no longer the current one. */
+    @Test fun losingTheFileOrAccountCancels() = assertCancelledBy { current = false }
+
+    /** Closing the reader ends a running download. */
+    @Test fun leavingTheReaderCancels() = assertCancelledBy { shown = false }
+
+    /** Going to the background ends a running download. */
+    @Test fun leavingTheAppCancels() = assertCancelledBy { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+
+    /** Starts a download, makes the [change] and expects the download to end and stay ended. */
+    private fun assertCancelledBy(change: () -> Unit) {
+        show("a.example", "a.example")
+        startDownload()
+        compose.runOnIdle(change)
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            cancelled.isNotEmpty()
+        }
+        compose.runOnIdle {
+            locked = false
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        compose.waitForIdle()
+        assertEquals("the download must not start again by itself", 1, requested.size)
+    }
+
+    /** Waits until a download has ended and left a button for another try. */
+    private fun awaitRetry() =
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription(progress).fetchSemanticsNodes().isEmpty() &&
+                "Retry" in compose.runOnIdle { shadowOf(browser()).lastLoadDataWithBaseURL.data }
+        }
+
+    /** Taps the button of the picture called [name] in the page, as the browser reports it. */
+    private fun tapPicture(name: String = "w0") {
+        compose.runOnIdle {
+            val tap =
+                object : WebResourceRequest {
+                    override fun getUrl() = Uri.parse(HTML_PICTURES_LINK + name)
+
+                    override fun isForMainFrame() = true
+
+                    override fun isRedirect() = false
+
+                    override fun hasGesture() = true
+
+                    override fun getMethod() = "GET"
+
+                    override fun getRequestHeaders() = emptyMap<String, String>()
+                }
+            shadowOf(browser()).webViewClient.shouldOverrideUrlLoading(browser(), tap)
+        }
+        compose.waitForIdle()
+    }
+
+    /** Taps the button and confirms the websites. */
+    private fun startDownload() {
+        val before = requested.size
+        tapPicture()
+        compose.onNodeWithText(allow).performClick()
+        awaitNoDialog()
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            requested.size > before
+        }
+    }
+
+    /** Waits until the list of websites has closed. */
+    private fun awaitNoDialog() =
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            compose.onAllNodesWithText(allow).fetchSemanticsNodes().isEmpty()
+        }
+
+    /** The reader's browser. */
+    private fun browser() = checkNotNull(root?.let(::browserIn))
+
+    /** The browser in [view]. */
+    private fun browserIn(view: View): WebView? {
+        if (view is WebView) return view
+        return (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::browserIn)
+    }
+
+    /** Waits until the first request was made. */
+    private fun awaitRequest() =
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            requested.isNotEmpty()
+        }
+
+    /** Shows the reader body with one linked picture from each of [websites] after the HTML in [before]. */
+    private fun show(
+        vararg websites: String,
+        before: String = "",
+    ) {
+        val actions = TextAttachmentNativeActions(sourceIsCurrent = { current }, shareSource = null, saveSource = null)
+        val state =
+            HtmlDocumentState(
+                account = "account",
+                file = "file",
+                labels = HtmlPictureLabels("Download", "Retry"),
+                isCurrent = actions::isCurrent,
+                sourcePicture = { "" },
+                allowed = allowed,
+                fetch = { request ->
+                    requested += request.url
+                    if (failing) return@HtmlDocumentState null
+                    try {
+                        awaitCancellation()
+                    } catch (cancellation: CancellationException) {
+                        cancelled += request.url
+                        throw cancellation
+                    }
+                },
+            )
+        val linked = websites.withIndex().joinToString("") { (index, name) -> "<img src='https://$name/$index'>" }
+        val html = before + linked
+        val session = HtmlReaderSession(state)
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                WhiteNoiseTheme {
+                    val view = LocalView.current
+                    SideEffect { root = view.rootView }
+                    if (shown) {
+                        Column {
+                            HtmlDocumentReader(
+                                session = session,
+                                name = "page.html",
+                                sourceTab = false,
+                                actions = actions,
+                                withHtmlBytes = {
+                                    it(HtmlReaderBytes.of(AttachmentPlaintext.Bytes(html.toByteArray())))
+                                },
+                                retryLoad = { it() },
+                                locked = { locked },
+                                onOpenExternal = null,
+                            )
+                        }
+                        HtmlReaderDialogs(session, actions)
+                    }
+                }
+            }
+        }
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            state.page != null && root?.let(::browserIn) != null
+        }
+    }
+}

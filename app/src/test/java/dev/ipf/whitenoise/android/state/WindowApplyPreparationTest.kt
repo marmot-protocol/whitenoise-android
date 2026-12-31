@@ -126,7 +126,7 @@ class WindowApplyPreparationTest {
         assertEquals(mapOf(newId to AUTHORITATIVE_ORDER_BASE), prepared.authoritativeOrder)
     }
 
-    /** Rows beyond a final edge depart; rows beyond an edge with more history stay; an interior gap replaces. */
+    /** Rows beyond a final edge depart; those beyond an edge with more history stay; an interior gap departs. */
     @Test
     fun extendPreparationDepartsOnlyRowsThePageProvesGone() {
         val ids = listOf("aa", "bb", "cc", "dd").map { it.repeat(32) }
@@ -157,7 +157,7 @@ class WindowApplyPreparationTest {
         assertEquals(emptySet<String>(), moreHistoryBefore.departedIds)
         // The row missing between b and d moved d's ordinal, so the shared rows disagree and the page replaces.
         assertEquals(WindowApplyMode.REPLACE, interiorGap.mode)
-        assertEquals(emptySet<String>(), interiorGap.departedIds)
+        assertEquals(setOf(ids[2]), interiorGap.departedIds)
     }
 
     /** A row inserted inside the span moves the rows after it, so the page replaces, not misplaces retained rows. */

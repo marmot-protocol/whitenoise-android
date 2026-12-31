@@ -83,7 +83,7 @@ internal fun WhiteNoiseAppState.dismissLookalikeWarning(
     lookalikeDismissalPreferences.dismiss(accountRef, candidateHex, matchedHex)
 }
 
-/** Collects local trusted contacts across nicknames, active DMs, and 1-hop follows for [accountRef]. */
+/** Collects [accountRef]'s local trusted contacts: nicknames, active DMs, 1-hop follows and marked agents. */
 internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
     accountRef: String,
     followedAccountIds: Set<String>,
@@ -91,11 +91,15 @@ internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
     ownAccountIds: Set<String>,
 ): TrustedContactIndex {
     val context = currentCoroutineContext()
+    val marked = myAgentsStore.marked(settingOwner(accountRef))
+    // A marked agent without a shared chat has no row that loads its stored name, and without one no copy is noticed.
+    marked.forEach(profiles::ensureProfileMaterialized)
     return buildTrustedContactIndex(
         ownAccountIds = ownAccountIds,
         nicknames = contactPictureStore.records.allNicknames(accountRef),
         activeDmPeers = activeDmPeers,
         followedAccountIds = followedAccountIds,
+        markedAgentIds = marked,
         profileLookup = { peerHex ->
             context.ensureActive()
             cachedPeerProfile(profiles.cachedUserProfile(peerHex), peerHex)
@@ -103,12 +107,16 @@ internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
     )
 }
 
-/** Pure builder combining official identities, own accounts, saved nicknames, accepted DM peers, and 1-hop follows. */
+/**
+ * Pure builder combining official identities, own accounts, saved nicknames, accepted DM peers, 1-hop follows and the
+ * agents the user marked as their own.
+ */
 internal fun buildTrustedContactIndex(
     ownAccountIds: Set<String>,
     nicknames: Map<String, String>,
     activeDmPeers: Set<String>,
     followedAccountIds: Set<String>,
+    markedAgentIds: Set<String> = emptySet(),
     profileLookup: (String) -> CachedPeerProfile?,
 ): TrustedContactIndex {
     val normalizedOwnIds = ownAccountIds.mapNotNullTo(hashSetOf()) { it.trim().lowercase(Locale.ROOT).ifEmpty { null } }
@@ -125,18 +133,22 @@ internal fun buildTrustedContactIndex(
             raw.trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() && it !in normalizedOwnIds }
         }
 
+    val markedAgents = markedAgentIds.mapNotNullTo(linkedSetOf(), ::normalizedLowerHex) - normalizedOwnIds
+
     val trustedIds = hashSetOf<String>()
     trustedIds.addAll(normalizedOwnIds)
     trustedIds.addAll(OfficialAccounts.referenceNamesByHex.keys)
     trustedIds.addAll(normalizedNicknames.keys)
     trustedIds.addAll(activeDmPeers)
     trustedIds.addAll(normalizedFollows)
+    trustedIds.addAll(markedAgents)
 
     val knownPeers = LinkedHashSet<String>()
     knownPeers.addAll(OfficialAccounts.referenceNamesByHex.keys - normalizedOwnIds)
     knownPeers.addAll(normalizedNicknames.keys)
     knownPeers.addAll(activeDmPeers)
     knownPeers.addAll(normalizedFollows)
+    knownPeers.addAll(markedAgents)
 
     val references =
         knownPeers.mapNotNull { peerHex ->

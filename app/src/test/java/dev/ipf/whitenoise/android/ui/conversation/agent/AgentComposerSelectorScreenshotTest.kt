@@ -149,7 +149,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
             .assertContentDescriptionEquals("Claude Code, ready. Agent options. Addressed to Claude Code")
     }
 
-    /** Single-agent popup: a changeable Model and Reasoning effort, then More settings; Mode moves to the overview. */
+    /** Single-agent popup: a changeable Model and Reasoning effort, then Agent details; Mode moves to the overview. */
     @Test fun singleMenuLight() {
         setThemed(dark = false) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
@@ -166,12 +166,11 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("Mode").assertDoesNotExist()
         composeRule.onNodeWithText("Sandbox").assertDoesNotExist()
         composeRule.onNodeWithText("Folder").assertDoesNotExist()
-        composeRule.onNodeWithText("More settings").assertExists()
-        composeRule.onNodeWithText("Agent details").assertDoesNotExist()
+        composeRule.onNodeWithText("Agent details").assertExists()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_single_menu_light.png")
     }
 
-    /** Multi-agent drill-in page: Back header, Model, Reasoning effort and More settings. */
+    /** Multi-agent drill-in page: Back header, Model, Reasoning effort and Agent details. */
     @Test fun agentDrillInLight() {
         setThemed(dark = false) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
@@ -215,7 +214,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("Codex").performClick()
         composeRule.onAllNodesWithText("Model")[0].performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertExists()
-        composeRule.onNodeWithText("gpt-5.1-codex").performClick()
+        composeRule.onNodeWithText("GPT-5.1 Codex").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         assertEquals(listOf(Triple("Codex", "model", "gpt-5.1-codex")), sets)
@@ -224,16 +223,15 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithText("Codex").performClick()
         composeRule.onAllNodesWithText("Model")[0].performClick()
-        composeRule.onNodeWithText("gpt-5.1").performClick()
+        composeRule.onNodeWithText("GPT-5.1").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         assertEquals(1, sets.size)
 
-        // More settings on Claude's drill-in passes Claude's pubkey, so the overview opens on Claude.
+        // Agent details on Claude's drill-in passes Claude's pubkey, so the overview opens on Claude.
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithText("Claude Code").performClick()
         composeRule.onNodeWithText("Sandbox").assertDoesNotExist()
-        composeRule.onNodeWithText("Agent details").assertDoesNotExist()
-        composeRule.onNodeWithText("More settings").performClick()
+        composeRule.onNodeWithText("Agent details").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         assertEquals(listOf(claude.pubkeyHex), detailAgents)
         assertEquals(1, sets.size)
@@ -249,11 +247,11 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-        composeRule.onNodeWithText("laptop · Ready · gpt-5.1").assertExists()
-        composeRule.onNodeWithText("server · Ready · gpt-5.1").assertExists()
-        composeRule.onNodeWithText("laptop · Ready · gpt-5.1").performClick()
+        composeRule.onNodeWithText("laptop · Ready · GPT-5.1").assertExists()
+        composeRule.onNodeWithText("server · Ready · GPT-5.1").assertExists()
+        composeRule.onNodeWithText("laptop · Ready · GPT-5.1").performClick()
         composeRule.onNodeWithText("laptop · Ready").assertExists()
-        composeRule.onNodeWithText("server · Ready · gpt-5.1").assertDoesNotExist()
+        composeRule.onNodeWithText("server · Ready · GPT-5.1").assertDoesNotExist()
     }
 
     /** A placeholder names the agent without a status for TalkBack, and its menu says the session is loading. */
@@ -269,7 +267,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
             .assertContentDescriptionEquals("Codex. Agent options")
             .performClick()
         composeRule.onNodeWithText("Loading…").assertExists()
-        composeRule.onNodeWithText("More settings").performClick()
+        composeRule.onNodeWithText("Agent details").performClick()
         composeRule.waitForIdle()
         assertEquals(1, details)
     }
@@ -415,7 +413,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         second = second.copy(settings = listOf(setting("model", "Model", "a", listOf("a", "b", "c"))))
         notice.assertDoesNotExist()
         composeRule.onNodeWithText("preview").assertDoesNotExist()
-        composeRule.onNodeWithText("gpt-5.1").assertDoesNotExist()
+        composeRule.onNodeWithText("GPT-5.1").assertDoesNotExist()
         composeRule.onNodeWithText("c").performClick()
         assertEquals(listOf(Triple(claude.pubkeyHex, "model", "c")), changes)
         assertEquals(codex.pubkeyHex, target.pubkeyHex)

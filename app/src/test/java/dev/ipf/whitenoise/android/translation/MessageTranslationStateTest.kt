@@ -95,6 +95,8 @@ class MessageTranslationStateTest {
             val now = 100_000uL
             val reply = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
             val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            // The reply is older than this window.
+            val withoutReply = timelinePage(other).copy(hasMoreBefore = true)
             val controller = conversationController()
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
@@ -110,7 +112,7 @@ class MessageTranslationStateTest {
                 session.rowExited(replySource)
                 session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
                 assertEquals("fr", session.suggestedTarget(replyId, now))
-                controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
+                controller.applyTimelinePage(withoutReply, replaceWindow = true, updatePagination = true)
                 assertNull(controller.observedMessage(replyId))
                 session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
                 assertEquals("fr", session.suggestedTarget(replyId, now))
@@ -250,6 +252,8 @@ class MessageTranslationStateTest {
                 timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
                     .copy(retentionSeconds = 60uL, retentionExpiresAt = 20_000uL)
             val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            // The reply is older than this window.
+            val withoutReply = timelinePage(other).copy(hasMoreBefore = true)
             val controller = conversationController(clockMillis = { clockMillis })
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
@@ -266,7 +270,7 @@ class MessageTranslationStateTest {
                 runCurrent()
                 assertEquals("fr", session.suggestedTarget(replyId, now))
 
-                controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
+                controller.applyTimelinePage(withoutReply, replaceWindow = true, updatePagination = true)
                 Snapshot.sendApplyNotifications()
                 runCurrent()
                 assertNull(session.renditions[replySource])
@@ -283,6 +287,32 @@ class MessageTranslationStateTest {
                 Snapshot.sendApplyNotifications()
                 runCurrent()
                 assertEquals(ObservedMessage.Removed, controller.observedMessage(replyId))
+                assertNull(session.suggestedTarget(replyId, now))
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** A page with the whole history shows that the reply is gone, not only outside the window. */
+    @Test
+    fun aWholeHistoryWithoutTheSelectedReplyRetiresItsLanguage() =
+        runTest {
+            val now = 100_000uL
+            val reply = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
+            val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            val controller = conversationController()
+            try {
+                controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val replyId = reply.messageIdHex
+                session.replyLanguage.select(replyId)
+                session.request(controller.translationSource(replyId, now))
+                runCurrent()
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+
+                controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
+                assertEquals(ObservedMessage.Removed, controller.observedMessage(replyId))
+                session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
                 assertNull(session.suggestedTarget(replyId, now))
             } finally {
                 controller.onCleared()

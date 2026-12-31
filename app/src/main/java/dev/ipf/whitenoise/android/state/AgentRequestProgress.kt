@@ -252,7 +252,7 @@ internal class AgentRequestProgress(
                 status = AgentModelChangeStatus.Confirmed,
                 confirmedVersion = session.version,
                 followUpTurnRowId = null,
-                displayValue = session.modelLabel ?: model,
+                displayValue = change.namesBeside(session).second ?: model,
             )
         modelChanges[change.target.agent.lowercase()] = replacement
         modelAnswers += 1

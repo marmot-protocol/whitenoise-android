@@ -414,7 +414,7 @@ internal fun MediaFileBubble(
                 account = controller.boundAccountRef.toString(),
                 source = "$pillKey:${reference.sourceEpoch}:${reference.ciphertextSha256}",
                 actions = actions,
-                loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+                withHtmlBytes = { withHtmlReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine, it) },
                 retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
                 // The renderer reads a private copy that no FileProvider path exposes and is deleted on close.
                 withPdfFile = { use ->
@@ -427,11 +427,11 @@ internal fun MediaFileBubble(
                         use(file)
                     }
                 },
+                locked = { appState.appLock.screenVisible },
                 onOpenExternal = {
                     if (actions.isCurrent()) {
                         readerOpen = false
-                        openRequested =
-                            controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
+                        openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
                     }
                 },
                 onDismiss = { readerOpen = false },

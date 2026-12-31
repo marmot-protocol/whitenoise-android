@@ -49,6 +49,13 @@ Nostr event reader, video player and linked image, and the photo editor.
   edge-to-edge media it is the themed background under a heavy scrim, so the
   media still runs to the screen edges and the chrome pads itself clear of the
   status bar and side cutouts.
+- Controls drawn over a viewer's black area use a black or transparent
+  container, a thin outline, and white content in every theme (light, dark,
+  AMOLED), including while pressed, disabled, or busy. Never take their
+  colours from the light or dark colour scheme.
+- A viewer adds no row, notice, or button above its content. What is missing or
+  can be loaded shows in its own place in the content, as media that is not
+  downloaded yet does in a chat.
 
 ## Back arrow or X
 

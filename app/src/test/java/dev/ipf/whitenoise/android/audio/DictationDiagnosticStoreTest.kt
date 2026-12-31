@@ -218,6 +218,26 @@ class DictationDiagnosticStoreTest {
         }
     }
 
+    /** What a slow or failing speech service and a full heap did to a recording stays readable in an export. */
+    @Test
+    fun recordingRecoverySurvivesTheClosedSchema() {
+        listOf(
+            "event=caller_audio_seal_failed bytes=1920000 action=retain",
+            "event=caller_audio_feed_failed type=OutOfMemoryError",
+            "event=recognizer_start_exception type=IllegalStateException",
+            "event=recognizer_start_timeout generation=3 elapsed_ms=10000",
+        ).plus(
+            ConversationDictationFailure.entries.map {
+                "event=recognizer_restart_scheduled reason=recording failure=${it.name} delay_ms=4000"
+            },
+        ).forEach { event ->
+            val parsed = requireNotNull(DictationDiagnosticSchema.parse(event)) { event }
+            val expected = event.split(" ").drop(1).associate { it.substringBefore("=") to it.substringAfter("=") }
+            assertEquals(event, expected, parsed.fields.filterKeys(expected::containsKey).mapValues { "${it.value}" })
+            assertEquals(event, 0L, parsed.filteredFields)
+        }
+    }
+
     @Test
     fun callerAudioProvenanceSurvivesWithoutTranscriptOrProviderIdentity() {
         val parsed =

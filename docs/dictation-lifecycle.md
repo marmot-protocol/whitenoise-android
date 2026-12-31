@@ -114,8 +114,7 @@ result replaces that span, including corrections or punctuation changes; a
 blank result or NoMatch does not resolve any of the rejected samples. An exactly
 unchanged positive replay retains the earlier context and releases the newly
 covered quiet chunk, with its noncontiguous sample provenance kept explicit.
-Recognized context counts toward the 90-second volatile PCM limit, but is not
-unresolved audio. If context does not fit, is unavailable, or cannot be decoded,
+Recognized context counts toward the 10-minute volatile PCM limit, but is not unresolved audio. If context does not fit, is unavailable, or cannot be decoded,
 Retry retains every unresolved sample and does not open a new microphone. A
 foreground return after Android destroyed the service
 can reattach recovery; a rejected reattach preserves the existing failure/data. Every native closure acknowledgment uses the same logical-session fence. Returning before closure defers recovery reattachment and leaves the watchdog armed; leaving the foreground cancels that deferred request.
@@ -217,17 +216,126 @@ A voice note that records keeps its own card and its microphone type in the shar
 foreground service. A dictation recording that waits underneath gets its card back
 when the voice note ends.
 
-Silence does not end a manual dictation. A provider that hears only room noise
-answers with no words, again and again. Retrying or keeping that audio would use up
-the retry budget or fill the 90-second buffer, and either would end the recording.
-While the microphone is open, a chunk that never reached the level the app counts
-as speech is therefore released once the provider has finished it without a word.
-When the words before it are still at hand, it is first heard once more together
-with them. Quiet audio that finds the buffer full is left out as well. Audible
-speech is never released like this: without a result or without room, the dictation
-ends visibly and keeps its recording. After Paste, Send or automatic completion
-nothing is released this way, because the last part may be a quiet word. The
-65-minute limit of one dictation still applies.
+Silence does not end a manual dictation. A provider that hears only room noise answers with
+no words, again and again. Retrying or keeping that audio would use up the retry budget or
+fill the 10-minute buffer, and either would end the recording. While the microphone is open,
+a chunk that never reached the level the app counts as speech is therefore released once the
+provider has finished it without a word. When the words before it are still at hand, it is
+first heard once more together with them. When the buffer is full, White Noise leaves out
+only digital silence (samples that are all zero). Any other sound, even a quiet one, may be
+speech, so dictation ends visibly at that point and keeps its captured audio. White Noise
+never releases audible speech without a result. After Paste, Send or automatic completion
+nothing is released this way, because the last part may be a quiet word. The 65-minute limit
+of one dictation still applies.
+
+While recording with White Noise's own microphone, capture continues when the speech
+service falls behind or hits a retryable failure (network, disconnect, busy, no answer
+in time, or unknown server error). Audio stays queued while the request is repeated
+after 0.5, 1, 2, 4, 8, 15, and 30 seconds. A started request that does not answer ends
+after 390 seconds and counts as a timeout. A speech service that stops reading its audio
+for 30 seconds during a recording also counts as a timeout, even if the service then
+closes its end of the audio pipe. After a timeout, the request is repeated at most
+twice. Any accepted answer resets the count, and after those seven attempts or the third
+timeout, the recording ends visibly with all audio kept for Retry.
+
+White Noise retries a server error even before the first text, because a cold or
+restarting speech service may report one. A problem that only the user can solve ends
+the recording at once: a missing or replaced speech service, a language that the service
+does not support, or a missing speech model that the service names. Paste and Send stay
+available in the composer and in the notification during waits between attempts.
+Choosing either starts the next attempt at once. A speech service that is already
+reading the audio may report readiness late. In that case, the 30-second start limit
+does not end the request, and the 390-second answer limit applies. Neither a late
+readiness report nor an end-of-speech report without a result restarts or shortens the
+390-second limit. "Reading the audio" means the service has taken more than 128 KB
+(about four seconds) from the pipe, since the pipe itself holds the first part. The
+verified offline speech service receives audio only after it reports readiness, so the
+30-second start limit always applies to that service.
+
+Memory for the 10-minute volatile buffer is taken as audio arrives rather than up front,
+bounded by a pool shared across all recordings in the process. In that pool, every
+recording is guaranteed 90 seconds, and the rest is borrowed. Reaching the limit still
+ends the recording visibly and keeps all audio for Retry. Borrowed audio also needs free
+app memory. If growing the buffer would leave less than 7.68 MB of the app's heap free,
+the recording ends the same way as at the limit. A read that completes a one-minute
+segment needs 1.92 MB of free heap for the copy of that segment, in addition to the 7.68
+MB. This check never applies to the first 90 seconds. If memory is short when a
+recording closes, its last segment stays in the buffer. While a request for the audio is
+open, White Noise repeats the copy about every 50 milliseconds, and the request
+completes once memory is free. After 20 refused repetitions, the request fails and
+counts as a failed attempt, and the audio is kept for the next request, for example on
+Retry. For services that receive short pieces of audio instead of one-minute segments, a
+pause in speech can close a piece after any read. Every read for those services includes
+the copy of its piece in the free-heap check. If a copy still fails at any point in a
+recording, the recording ends visibly as it does at the limit and keeps all audio stored
+so far. If a copy fails while audio is sent to the speech service, the audio stays in
+the buffer and the request is repeated. When White Noise records audio itself and its
+own microphone fails, dictation never falls back to the speech service's microphone; it
+fails visibly as "microphone in use". White Noise records audio itself for a speech
+service known to read app audio, and for one whose support for app audio is not yet
+known unless that service can record for itself. A speech service can record for itself
+if it is the one selected in Android settings or is preinstalled. Such a service uses
+its own microphone unless it is known to read app audio.
+
+If the reply or edit target disappears while audio is still pending, dictation stops
+visibly and keeps the text and the remaining audio. It does not continue on its own.
+Retry then recognizes that audio and writes the text into the chat draft. Retry in the
+composer works for the current recording and for one that was set aside. When a queued
+recording's reply target is gone, White Noise recognizes it into the chat draft. If the
+user chose Send for it, White Noise sends nothing, and the words wait in the chat draft
+with a notice. The same happens when the chat's composer shows another reply by the time
+the recording gets its turn, even if it is still running then. It also happens when the
+composer shows another reply at the moment the chat closes. If the chat itself was
+removed, White Noise discards the audio with it as before; only words that are not in
+any draft stay readable.
+
+If another person deletes the replied-to message while that chat is open and a dictation
+runs, the recording and Paste continue. White Noise refuses Send because the reply would
+point to a message that is gone; instead, the words stay in the draft with the existing
+notice. White Noise checks once more after preparing the attachments for that Send. If
+the open chat still has a record of the deletion at that moment, the same applies, and
+the attachments stay in the composer as well. Otherwise, Send goes out as that reply,
+like a typed reply, which has no such check. When the chat is not open, White Noise does
+not know about the deletion, and Send still goes out as that reply.
+
+During dictation into the edit of a sent message, if the user cancels, saves, or replaces
+the edit while still recording, White Noise discards the recording. If the user ends the
+edit after choosing Paste, or after dictation has failed, White Noise keeps the remaining
+audio and unsaved words. Retry writes them into the chat draft, never into another edit.
+The same holds for a running recording when the edit ends without the user ending it, for
+example because the conversation closes. White Noise keeps queued recordings for that edit
+in the same way, except one that is still recording when the user ends the edit. If the
+edit ends without the user ending it while a queued recording for that edit is still open,
+the recording stops there, and its words go into the chat draft even if the recording is
+set to send automatically after silence. White Noise never sends these words
+automatically.
+
+The edited message can also be deleted or expire while its edit is still open in the
+chat. That edit can no longer be saved, so White Noise does not write into it anymore.
+When the dictation finishes, its words go into the chat draft. When it fails, the words
+recognized so far go into the chat draft at once, before Retry. If a recording has
+already been set aside, its recognized words go into the chat draft when the edit closes
+or when the user discards its audio, whichever comes first. The same holds for a failed
+recording that was not set aside: discarding its audio never discards its recognized
+words. Audio that is not yet recognized waits for Retry, which also writes into the chat
+draft. White Noise never sends these words automatically. If the message is no longer
+loaded in the open chat, its deletion is not known, and the words still go into the
+edit.
+
+When the recorder for a queued recording stops on its own, at the limit or because it
+loses the microphone, that recording finishes at once: the controls stop showing it as
+recording, and another chat can start a recording. When the stopped recording gets its
+turn, its audio is recognized without a Retry. The same applies when the recorder stops
+on its own after the recording gets its turn, including while Android is still starting
+the foreground service. Recognition then begins as soon as that service is ready. For a
+recording that never waited in the queue, if its recorder stops on its own while the
+user is still speaking into it, dictation stops visibly and keeps the audio for Retry.
+Once the user has chosen Paste or Send, or the chosen silence has ended the recording,
+the remaining audio is recognized without a Retry, even if the recorder stopped on its
+own before that. When the recorder stops on its own in any of these cases, the end of
+the message may be missing, so Send does not send it, even after a Retry: the words wait
+in the chat draft. A recording that is set aside keeps only captured audio without a
+result. White Noise wipes recognized audio that served as context for the next request.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while

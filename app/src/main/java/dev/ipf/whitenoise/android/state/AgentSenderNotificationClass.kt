@@ -3,12 +3,13 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 
 /** How many of a sender's newest messages in a chat are read to see whether it has sent an agent item. */
-private const val AGENT_PROBE_ROWS = 50u
+internal const val AGENT_PROBE_ROWS = 50u
 
 /** A sender that has not sent an agent item is checked again after this long, so a new agent is noticed. */
 private const val NOT_AN_AGENT_RECHECK_MILLIS = 2 * 60 * 1000L
@@ -48,6 +49,13 @@ internal class AgentSenderClassifier(
         return found ?: false
     }
 
+    /** Remembers an agent found elsewhere, also over a recent answer that it was none. */
+    fun remember(
+        account: String,
+        group: String,
+        sender: String,
+    ) = record(account, group, sender, found = true, now = nowMillis())
+
     private fun keyOf(
         account: String,
         group: String,
@@ -76,6 +84,10 @@ internal class AgentSenderClassifier(
     }
 }
 
+/** Whether this message shows that its sender is an agent: it is an agent item that was not taken back. */
+internal val TimelineMessageRecordFfi.provesAgent: Boolean
+    get() = agentItem != null && !deleted && invalidationStatus == null
+
 /** True when [sender]'s newest stored messages in [group] include an agent item that is not deleted. */
 internal fun hasAgentItems(
     group: String,
@@ -86,7 +98,7 @@ internal fun hasAgentItems(
         TimelineMessageQueryFfi
             .page(group, null, null, null, null, null, AGENT_PROBE_ROWS)
             .copy(sender = sender),
-    ).messages.any { it.agentItem != null && !it.deleted && it.invalidationStatus == null }
+    ).messages.any { it.provesAgent }
 
 private val agentSenders = AgentSenderClassifier(onAgent = AgentSenderRegistry::remember)
 
@@ -103,14 +115,29 @@ internal suspend fun WhiteNoiseAppState.rememberAgentSender(update: Notification
             !update.isFromSelf &&
             !LocalNotificationFormatter.isReaction(update)
     if (!plainMessage || sender.isEmpty()) return update
-    val isAgent =
-        agentSenders.isAgent(update.accountRef, update.groupIdHex, sender) {
-            runCatchingCancellable {
-                marmotIo { hasAgentItems(update.groupIdHex, sender) { timelineMessages(update.accountRef, it) } }
-            }.getOrNull()
-        }
-    if (isAgent) {
+    if (sentAgentItems(update.accountRef, update.groupIdHex, sender)) {
         rememberKnownAgent(update.accountRef, sender)
     }
     return update
 }
+
+/** Keeps [agent], whom a look through stored messages found in that chat, for its badge and its notifications. */
+internal fun WhiteNoiseAppState.rememberFoundAgent(
+    accountRef: String,
+    agent: AgentCandidate,
+) {
+    agentSenders.remember(accountRef, agent.groupIdHex, agent.accountIdHex)
+    rememberKnownAgent(accountRef, agent.accountIdHex)
+}
+
+/** Whether [sender]'s newest stored messages in this chat hold an agent item; a failed read says no. */
+private suspend fun WhiteNoiseAppState.sentAgentItems(
+    accountRef: String,
+    groupIdHex: String,
+    sender: String,
+): Boolean =
+    agentSenders.isAgent(accountRef, groupIdHex, sender) {
+        runCatchingCancellable {
+            marmotIo { hasAgentItems(groupIdHex, sender) { timelineMessages(accountRef, it) } }
+        }.getOrNull()
+    }

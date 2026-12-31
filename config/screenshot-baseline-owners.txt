@@ -359,3 +359,7 @@
 *.SignUpProfileReminderTest.retryLight
 *.SignUpProfileReminderTest.lostDark
 *.SignUpProfileReminderTest.retryLargeRtl
+
+# Only these two setup tests capture the relay choices.
+*.SetupDirectoryTest.ordinary
+*.SetupDirectoryTest.limited

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_picture_download">下載圖片</string>
+    <string name="document_pictures_allow">允許</string>
+    <string name="document_pictures_downloading">正在下載圖片</string>
+    <string name="document_pictures_website">允許顯示此網站的圖片？</string>
+    <string name="document_pictures_websites">允許顯示這些網站的圖片？</string>
+    <string name="document_source_picture">[圖片，%1$s]</string>
+</resources>

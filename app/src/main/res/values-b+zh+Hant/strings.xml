@@ -2209,7 +2209,7 @@
     <string name="setup_action_edit_discovery_relays">嘗試其他探索中繼站</string>
     <string name="setup_action_continue_anyway">使用此裝置</string>
     <string name="setup_action_cancel_onboarding">取消設定</string>
-    <string name="setup_finding_missing">未找到已發布的紀錄。</string>
+    <string name="setup_finding_missing">在已檢查的中繼站上找不到記錄。</string>
     <string name="setup_finding_malformed">無法讀取已發布的紀錄。</string>
     <string name="setup_finding_future_dated">紀錄的時間戳記位於未來。</string>
     <string name="setup_finding_invalid_relay">此中繼站位址無效。</string>
@@ -2823,7 +2823,6 @@
     <string name="emoji_name_marmot_angry">生氣的土撥鼠</string>
     <string name="document_rendered">呈現檢視</string>
     <string name="document_source">原始碼</string>
-    <string name="document_html_omitted">已省略圖片、樣式和嵌入內容。</string>
     <string name="document_html_unavailable">無法預覽此 HTML。檔案可能過大、過於複雜或使用不支援的編碼。</string>
     <string name="document_pdf_unavailable">無法預覽此 PDF。檔案可能已損壞、受保護或過大。</string>
     <string name="document_pdf_page">第 %1$d 頁，共 %2$d 頁</string>
@@ -3145,5 +3144,11 @@
     <string name="explanation_privacy_network_custom">透過數字 IP 位址與連接埠的 SOCKS5 代理路由應用程式連線。推播仍使用 Google Play 服務，且需驗證的代理會封鎖地圖、圖片搜尋、地址查詢、公開媒體與更新檢查。</string>
     <string name="explanation_privacy_network_orbot">若已安裝則開啟 Orbot，否則在瀏覽器中開啟 orbot.app 進行安裝。</string>
     <string name="explanation_privacy_network_tor_dns">要求代理透過 Tor 解析主機名稱，避免 DNS 查詢直接從裝置送出。</string>
+    <string name="setup_directory">設定中繼站</string>
+    <string name="setup_directory_limit">僅使用選取的中繼站</string>
+    <string name="setup_directory_account">帳號中繼站</string>
+    <string name="setup_directory_extra">額外的公開目錄</string>
+    <string name="setup_directory_retry">重新載入中繼站</string>
+    <string name="setup_directory_explanation">額外的目錄有助於尋找及發佈公開記錄。使用較少的中繼站可能會遺漏現有清單。你的清單可能包含其他中繼站。取消不會撤回已發佈的內容。</string>
 </resources>
 

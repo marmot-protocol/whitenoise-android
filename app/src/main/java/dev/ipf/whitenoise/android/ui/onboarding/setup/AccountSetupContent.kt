@@ -86,7 +86,7 @@ internal fun AccountSetupScreen(
                 ?.let { controller.submit(it.request()) }
         },
         controller::dismissEditor,
-        controller::reconnect,
+        { controller.reconnect() },
         controller::openChats,
         onLater,
         randomName,
@@ -97,6 +97,7 @@ internal fun AccountSetupScreen(
         signerApproval = signerApproval,
         onOpenSignerApproval = context::openRemoteSignerApproval,
         onFinishSignerApproval = onFinishSignerApproval,
+        directory = { SavedDirectoryAction(controller, state) },
     )
 }
 
@@ -119,6 +120,7 @@ internal fun AccountSetupContent(
     signerApproval: RemoteSignerApprovalPrompt? = null,
     onOpenSignerApproval: (String) -> Boolean = { false },
     onFinishSignerApproval: (String) -> Unit = {},
+    directory: @Composable () -> Unit = {},
 ) {
     val step = state.currentStep
     val snapshot = state.snapshot
@@ -172,6 +174,7 @@ internal fun AccountSetupContent(
         SetupErrors(state, onReconnect)
         if (signerApproval != null && snapshot?.ready != true) RemoteSignerApprovalPromptBody(signerApproval)
         SetupSurfaceBody(state, snapshot, step, fields, randomName)
+        directory()
         SetupDetailsDisclosure(state, snapshot, step, onToggleDetails, onAction, onEdit)
     }
 }

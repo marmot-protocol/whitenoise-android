@@ -318,7 +318,7 @@ class AppStateSignUpReentryTest {
                 }
             preferences.registerOnSharedPreferenceChangeListener(listener)
             try {
-                f.app.startFirstRunSetup()
+                f.app.startFirstRunSetup(limit = false)
                 idleUntil { f.app.firstRunChats.nickname == null }
             } finally {
                 preferences.unregisterOnSharedPreferenceChangeListener(listener)
@@ -409,7 +409,7 @@ class AppStateSignUpReentryTest {
     /** After a failed setup the Retry row names the agent, creates one account and keeps the tap for AI agents. */
     @Test fun retryAfterAFailureKeepsThePromptTap() = retryOpensTheAgentPage(restarted = false)
 
-    /** After a full stop, Retry still opens AI agents, but the tap is gone, so nothing is copied or shared. */
+    /** Cold Retry keeps the restricted submission but never replays a prompt tap that could copy or share. */
     @Test fun retryAfterARestartForgetsThePromptTap() = retryOpensTheAgentPage(restarted = true)
 
     /** Fails the setup a Copy tap started, reads the saved attempt again when [restarted], and presses Retry. */
@@ -418,7 +418,7 @@ class AppStateSignUpReentryTest {
             val failed = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
             failed.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" }
             failed.app.firstRunChats.queue(WelcomeAction.ConnectAgent.name, prompt = AgentPromptAction.Copy)
-            assertFalse(failed.app.firstRunChats.connect { error("Offline") })
+            assertFalse(failed.app.firstRunChats.connect(restricted = true) { error("Offline") })
             val f = if (restarted) SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY } else failed
             val setup = f.app.firstRunChats
             setup.prepare(freshInstall = false) { error("The saved name is used") }
@@ -429,6 +429,7 @@ class AppStateSignUpReentryTest {
             assertEquals(1, f.creations.get())
             assertEquals("created", f.app.activeAccountRef)
             assertEquals(WelcomeAction.ConnectAgent.name, setup.pendingAction)
+            assertTrue(f.submittedRestriction.get())
             assertEquals(if (restarted) null else AgentPromptAction.Copy, setup.promptTap.action)
         }
 
@@ -458,6 +459,7 @@ class AppStateSignUpReentryTest {
         private val readiness: () -> AccountSetupReadinessFfi,
     ) {
         val creations = AtomicInteger()
+        val submittedRestriction = AtomicBoolean()
         val readinessReads = AtomicInteger()
         val starts = AtomicInteger()
         val publications = AtomicInteger()
@@ -486,11 +488,9 @@ class AppStateSignUpReentryTest {
                     when (method.name) {
                         "createIdentityWithInitialProfile" -> {
                             creations.incrementAndGet()
-                            IdentityCreationResultFfi(
-                                created,
-                                args!![0] as UserProfileMetadataFfi,
-                                AccountSetupReadinessFfi.LOCAL_READY,
-                            )
+                            submittedRestriction.set(args!![4] as Boolean)
+                            val profile = args[0] as UserProfileMetadataFfi
+                            IdentityCreationResultFfi(created, profile, AccountSetupReadinessFfi.LOCAL_READY)
                         }
                         "accountSetupReadiness" -> readinessReads.incrementAndGet().let { readiness() }
                         "start" -> starts.incrementAndGet().let { Unit }

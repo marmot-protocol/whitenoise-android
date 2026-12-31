@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.os.Looper
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -45,6 +46,44 @@ class ConversationDictationCaptureOwnerTest {
         assertTrue(buffer.retry(chunk.chunkId))
         owner.discard {}
         assertFalse(buffer.hasPending)
+    }
+
+    /** A parked recording holds unrecognized speech only, not the audio that was context for the next request. */
+    @Test
+    fun parkedCaptureDropsRecognizedAudio() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 20L, chunkBytes = 4, maxBufferedBytes = 8)
+        val capture = ConversationDictationCallerAudio(FakeCaptureDevice(shortArrayOf(1, 2, 3, 4)), buffer)
+        val owner = ConversationDictationCaptureOwner { capture }
+        assertTrue(owner.acquire() === capture)
+        assertTrue(capture.start())
+        await { capture.closed }
+        val request = checkNotNull(buffer.requests.pollRequest())
+        checkNotNull(buffer.requests.acknowledge(request, "text"))
+        assertEquals("recognized audio is context until the recording is parked", 8, buffer.bufferedBytes)
+
+        checkNotNull(owner.park())
+
+        assertEquals(4, buffer.bufferedBytes)
+        assertTrue(buffer.hasPending)
+    }
+
+    /** A waiting recording can end by itself, which its owner has to hear before anybody finishes it. */
+    @Test
+    fun followUpRecorderThatStopsByItselfIsReported() {
+        val capture =
+            ConversationDictationCallerAudio(
+                FakeCaptureDevice(shortArrayOf(1, 2, 3, 4)),
+                ConversationDictationAudioChunkBuffer(sessionId = 21L, chunkBytes = 4, maxBufferedBytes = 4),
+            )
+        val owner = ConversationDictationCaptureOwner { capture }
+        assertTrue(owner.beginFollowUp(21L))
+        var closed = 0
+        owner.onFollowUpClosed(21L) { closed += 1 }
+        await {
+            shadowOf(Looper.getMainLooper()).idle()
+            closed == 1
+        }
+        owner.discardFollowUp(21L) {}
     }
 
     @Test

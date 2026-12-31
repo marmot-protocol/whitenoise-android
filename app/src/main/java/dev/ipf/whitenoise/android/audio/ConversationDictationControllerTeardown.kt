@@ -157,9 +157,10 @@ internal fun ConversationDictationController.fail(
     if (state.sessionId != sessionId) return
     val failure = completedTranscriptFailure(reason, retainedTranscript)
     conversationDictationDiagnostic("event=session_failed failure=${failure.name}")
+    val reachable = if (retainedTranscript.isNullOrBlank()) target else reachableTarget(target)
     val recovery =
         if (attemptRecovery) {
-            recoverRecognizedDraftResult(sessionId, target, retainedTranscript)
+            recoverRecognizedDraftResult(sessionId, reachable, retainedTranscript)
         } else {
             ConversationDictationDraftRecovery.Result.Unavailable
         }
@@ -187,7 +188,7 @@ internal fun ConversationDictationController.fail(
     val failed =
         ConversationDictationState.Failed(
             sessionId,
-            target,
+            reachable,
             failure,
             retainedTranscript,
             cause = cause,

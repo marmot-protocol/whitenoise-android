@@ -42,11 +42,21 @@ internal fun ConversationDictationController.noteAsideReplyShown(
     editingMessageId: String?,
 ) {
     asideDeliveries.all.filter { it.target.matchesConversation(accountRef, groupIdHex) }.forEach { delivery ->
-        val sameReply = delivery.target.replyToMessageIdHex.equals(replyToMessageIdHex, ignoreCase = true)
-        val changed = editingMessageId != null || !sameReply
+        val changed = !delivery.target.isShownBy(replyToMessageIdHex, editingMessageId)
         if (changed && !delivery.completion.dispatch.holdsDraft) delivery.replyInvalidated = true
     }
 }
+
+/** Whether a composer that shows this reply and this open edit is still the one that the target was captured from. */
+internal fun ConversationDictationTarget.isShownBy(
+    shownReplyId: String?,
+    shownEditId: String?,
+): Boolean =
+    if (editingMessageId != null || shownEditId != null) {
+        editingMessageId == shownEditId
+    } else {
+        replyToMessageIdHex.equals(shownReplyId, ignoreCase = true)
+    }
 
 /** A changed translation choice stops the sends of its chat beside the slot that translate. */
 internal fun ConversationDictationController.noteAsideTranslationChanged(

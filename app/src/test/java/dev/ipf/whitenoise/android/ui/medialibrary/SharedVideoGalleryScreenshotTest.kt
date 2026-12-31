@@ -18,6 +18,8 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -267,7 +269,13 @@ class SharedVideoGalleryScreenshotTest : ShotsComposeV2Test() {
         awaitAcquisitionEnd(0)
         composeRule.runOnIdle { galleryLifecycle.lifecycle.currentState = Lifecycle.State.RESUMED }
 
-        val tile = composeRule.onNodeWithTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0))
+        // Returning reads the history again, and the tile that comes back first looks for a stored copy.
+        val tileTag = hasTestTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0))
+        val offersDownload = tileTag and hasContentDescription(appString(R.string.media_tap_to_download))
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodes(offersDownload).fetchSemanticsNodes().size == 1
+        }
+        val tile = composeRule.onNode(tileTag)
         tile.assertContentDescriptionEquals(appString(R.string.media_tap_to_download))
         composeRule.runOnIdle { admitted.succeed(videoFixture("mp4-tagged.mp4")) }
         composeRule.waitUntil(WAIT_MS) {

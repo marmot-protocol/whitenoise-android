@@ -114,8 +114,8 @@ internal fun SettingsDetailRoute(
         SettingsDetail.BlockedUsers,
         SettingsDetail.DiagnosticsImprovements,
         -> PrivacySettingsDetailRoute(appState, detail, onDetailChange, onBack)
-        SettingsDetail.AiAgents -> AiAgentsScreen(appState, onBack) { onDetailChange(SettingsDetail.AgentKeyReview) }
-        SettingsDetail.AgentKeyReview -> AgentKeyReviewRoute(appState, onBack = onBack)
+        SettingsDetail.AiAgents, SettingsDetail.AgentKeyReview, SettingsDetail.AgentDetails ->
+            AiAgentsDetailRoute(appState, detail, arg, onOpenSupportChat, onDetailChange, onOpenItem, onBack)
         SettingsDetail.Donate -> DonateScreen(onBack = onBack)
         SettingsDetail.VoiceNotes -> VoiceNoteSettingsScreen(appState, onBack)
         SettingsDetail.TextToSpeech -> TextToSpeechScreen(appState, onBack = onBack)

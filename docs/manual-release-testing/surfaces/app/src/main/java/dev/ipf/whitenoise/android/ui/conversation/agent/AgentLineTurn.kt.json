@@ -1,0 +1,49 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentLineTurn.statusText",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
+        "anchor": "fun AgentLineTurn.statusText(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "AgentLineTurn.statusTexts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
+        "anchor": "fun AgentLineTurn.statusTexts(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "AgentLineTurn.named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
+        "anchor": "fun AgentLineTurn.named(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "AgentLineTurn.timedStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
+        "anchor": "fun AgentLineTurn.timedStatus(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_ended",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLineTurn.kt",
+        "anchor": "R.string.agent_turn_ended",
+        "test_ids": [
+          "CON-059"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

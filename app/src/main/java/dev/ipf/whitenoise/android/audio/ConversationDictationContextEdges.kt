@@ -33,7 +33,7 @@ internal const val CONTINUOUS_CALLER_AUDIO_MIN_PROVIDER_SECONDS = 120
 /** Pause-aligned rotation floor when live-streaming continuously to a long-audio provider. */
 internal const val CONTINUOUS_CALLER_AUDIO_PAUSE_SEAL_SECONDS = 45
 
-/** Hard segment ceiling when live-streaming continuously, leaving 30 seconds of headroom in the 90-second buffer. */
+/** Hard segment ceiling when live-streaming continuously. The capture buffer holds ten such segments. */
 internal const val CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS = 60
 
 /** Recognized audio before a request: a few words of the sentence it may continue. */

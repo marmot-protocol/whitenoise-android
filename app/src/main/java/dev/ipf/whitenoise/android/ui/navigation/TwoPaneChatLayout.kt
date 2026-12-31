@@ -160,7 +160,7 @@ private fun ChatPaneSettleEffect(
  * own windows receive Back, so they would never see it. Each window sets its own defaults, so those keep theirs.
  */
 @Composable
-private fun ChatPaneBackScope(
+internal fun ChatPaneBackScope(
     shown: Boolean,
     content: @Composable () -> Unit,
 ) {

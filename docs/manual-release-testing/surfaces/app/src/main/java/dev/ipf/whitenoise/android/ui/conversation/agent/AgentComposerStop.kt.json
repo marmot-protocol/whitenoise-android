@@ -4,24 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Composer Stop appears only while a single open turn is one the viewer may control",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerStop.kt",
-        "anchor": "turns.singleOrNull()",
-        "test_ids": [
-          "CON-059",
-          "CON-081"
-        ]
-      },
-      {
-        "surface": "R.string.agent_turn_stop",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerStop.kt",
-        "anchor": "R.string.agent_turn_stop",
-        "test_ids": [
-          "CON-059"
-        ]
-      },
-      {
-        "surface": "Cold-chat composer Stop admits positively seeded members immediately via canSendAgentControl",
+        "surface": "Cold-chat Stop admits positively seeded members immediately via canSendAgentControl",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerStop.kt",
         "anchor": "controller.canSendAgentControl",
         "test_ids": [

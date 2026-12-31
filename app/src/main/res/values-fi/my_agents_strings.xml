@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_agent_badge_label">Oma agentti</string>
+    <string name="my_agent_badge_description">Oma tekoälyagentti</string>
+    <string name="my_agent_private">Vain sinä näet tämän merkinnän</string>
+    <string name="my_agent_confirm_title">Onko tämä sinun agenttisi?</string>
+    <string name="my_agent_confirm_message">Vertaa tätä avainta tietokoneellasi olevan agenttisi avaimeen.</string>
+    <string name="my_agent_confirm_action">Avaimet täsmäävät</string>
+    <string name="agent_list_title">Agentit keskusteluissasi</string>
+    <string name="agent_can_reply">Voit lähettää viestejä</string>
+    <string name="agent_view_only">Vain katselu</string>
+    <string name="agent_offline">Ei käynnissä</string>
+    <string name="agent_standing_ask_and_approve">Voit antaa kehotteita ja hyväksyä</string>
+    <string name="agent_standing_ask">Voit antaa kehotteita</string>
+    <string name="agent_standing_approve">Voit hyväksyä</string>
+    <string name="agent_standing_not_reported">Ei ilmoitettu</string>
+</resources>

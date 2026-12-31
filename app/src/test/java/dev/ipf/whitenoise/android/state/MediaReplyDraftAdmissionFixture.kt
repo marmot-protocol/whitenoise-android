@@ -213,6 +213,7 @@ internal class ReplyDraftAdmissionBoundary(
     private val expectedTarget: String,
     var failNextUploads: Int = 0,
     var onSelectedDraftRead: (() -> Unit)? = null,
+    var onReplyStaged: (() -> Unit)? = null,
     var onAdmitReply: (() -> Unit)? = null,
     var onUploadStarted: (() -> Unit)? = null,
     var failNextInputsSavesWithConflict: Int = 0,
@@ -294,6 +295,7 @@ internal class ReplyDraftAdmissionBoundary(
             }
         currentDraft =
             SelectedMessageDraftContentFfi(MediaReplyDraftAdmissionFixture.GROUP_ID, text, replyTo, descriptors, 1L, 2L)
+        onReplyStaged?.invoke()
         return SelectedMessageDraftFfi(currentRevision, currentDraft)
     }
 

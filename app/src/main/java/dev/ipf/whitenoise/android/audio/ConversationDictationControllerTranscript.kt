@@ -8,8 +8,10 @@ internal fun ConversationDictationController.commitSegment(segment: String) {
     resetAcceptedRecognitionState()
 }
 
+/** Accepted text proves that the service works, so every retry budget and the silence deadline start again. */
 internal fun ConversationDictationController.resetAcceptedRecognitionState() {
     restart.resetRapidNoSpeech()
+    restart.recordingRetries.reset()
     recognition.resetFailure()
     silenceDeadlineElapsedMillis = null
 }
@@ -33,6 +35,8 @@ internal fun ConversationDictationController.finalizeAccumulatedTranscript(
             fail(sessionId, target, unresolvedRecognitionFailure ?: ConversationDictationFailure.NoSpeech)
         else -> {
             recognitionDeadlines.finishCallerAudioDrain(sessionId)
+            // The recorder ended by itself with no request open to tell, so the message can lack its last words.
+            takeEndedRecorder(sessionId)
             validateAndDeliverTranscript(sessionId, target, transcript)
         }
     }
@@ -86,7 +90,7 @@ internal fun ConversationDictationController.draftOperation(
         text = transcript,
         attempts = DICTATION_DRAFT_WRITE_ATTEMPTS,
         currentSessionId = { state.sessionId },
-        validate = { completedTargetValidation(target) },
+        validate = { completedTargetValidation(target, includeReply = !recoveryHandedToComposer) },
     )
 
 /** Settles the dictation session from one draft paste result. */

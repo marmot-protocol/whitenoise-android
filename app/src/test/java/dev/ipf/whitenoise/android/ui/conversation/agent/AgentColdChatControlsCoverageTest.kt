@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Invariant gate for #5878: cold-chat agent controls (composer Stop, Needs-you bar, model selector, model-change
+ * Invariant gate for #5878: cold-chat agent controls (Stop, Needs-you bar, model selector, model-change
  * retry, and non-secret agent requests) use `canSendAgentControl` rather than blocking behind `canSendMessages`,
  * while fail-closed safety guards and verified-roster secret-answer enforcement remain intact.
  */

@@ -36,7 +36,7 @@ internal data class AccountWipeCleanup(
     val deviceResiduePending: Boolean = false,
     /** Account-private cleanup already finished; only [deviceResiduePending] remains in this record (#5398). */
     val deviceResidueOnly: Boolean = false,
-    /** Wiped contact nicknames, notes, picture records and picture files still require removal. */
+    /** Wiped contact nicknames, notes, picture records, picture files and agent marks still require removal. */
     val contactPending: Boolean = false,
 )
 

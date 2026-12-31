@@ -31,12 +31,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import dev.ipf.whitenoise.android.state.timelineMayContainAgentSettlements
 import dev.ipf.whitenoise.android.ui.common.StateContent
@@ -77,8 +79,7 @@ internal fun rememberConversationAgentActivity(
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
     val selectedAgent = remember(controller) { mutableStateOf<String?>(null) }
-    val displayedAgent = remember(controller) { mutableStateOf<String?>(null) }
-    val pinned = remember(controller) { mutableStateOf(false) }
+    val selectedTurn = remember(controller) { mutableStateOf<AgentItem?>(null) }
     val progress = rememberAgentRequestProgress(controller)
     val projected =
         remember(controller) {
@@ -102,8 +103,7 @@ internal fun rememberConversationAgentActivity(
             logOpen = logOpen,
             threadPath = threadPath,
             selectedAgent = selectedAgent,
-            displayedAgent = displayedAgent,
-            pinned = pinned,
+            selectedTurn = selectedTurn,
             requestProgress = progress,
             messageTarget = target,
             sessions = sessions,
@@ -122,9 +122,7 @@ internal class ConversationAgentActivity(
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
     private val selectedAgent: MutableState<String?> = mutableStateOf(null),
-    private val displayedAgent: MutableState<String?> = mutableStateOf(null),
-    /** Whether the overview stays on [selectedAgent], opened from its More settings, rather than falling back. */
-    private val pinned: MutableState<Boolean> = mutableStateOf(false),
+    private val selectedTurn: MutableState<AgentItem?> = mutableStateOf(null),
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
     val messageTarget: AgentMessageTarget = AgentMessageTarget(),
@@ -132,6 +130,9 @@ internal class ConversationAgentActivity(
     val sessions: ConversationAgentSessions? = null,
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
+
+    /** Opens on the agent of a turn tapped on its line. One function for this chat, see [transcriptLocals]. */
+    private val showTurn: (AgentItem) -> Unit = { turn -> show(turn.agentPubkeyHex, turn) }
 
     /**
      * The agents seen sending items in the loaded timeline, then the roster's known agents, plus any active persisted
@@ -163,17 +164,25 @@ internal class ConversationAgentActivity(
         }
 
     /**
-     * Opens on the overview, or on [agentPubkeyHex]'s settings from that agent's More settings; the sheet then stays on
-     * that agent through loading and roster changes, showing it unavailable rather than another agent until the person
-     * switches or closes.
+     * Opens on the overview, or on [agentPubkeyHex]'s details from its menu page. The sheet stays on that agent while
+     * it loads or cannot be read. One that is blocked or leaves is removed at once, and no other agent takes its place
+     * until the person picks a chip. Opened from a [turn]'s line, their Stop belongs to that turn alone.
      */
-    fun show(agentPubkeyHex: String? = null) {
+    fun show(
+        agentPubkeyHex: String? = null,
+        turn: AgentItem? = null,
+    ) {
         selectedAgent.value = agentPubkeyHex
-        pinned.value = agentPubkeyHex != null
-        displayedAgent.value = null
+        selectedTurn.value = turn
         threadPath.value = emptyList()
         logOpen.value = false
         open.value = true
+    }
+
+    /** Shows the agent whose chip was picked. The turn the sheet was opened for stays only with its own agent. */
+    private fun selectAgent(agentPubkeyHex: String) {
+        if (!agentPubkeyHex.equals(selectedAgent.value, ignoreCase = true)) selectedTurn.value = null
+        selectedAgent.value = agentPubkeyHex
     }
 
     /** Optional Chat header shortcut label and callback; null until the chat has agent activity. */
@@ -206,15 +215,18 @@ internal class ConversationAgentActivity(
         logOpen.value = false
         threadPath.value = emptyList()
         selectedAgent.value = null
-        displayedAgent.value = null
-        pinned.value = false
+        selectedTurn.value = null
     }
 
-    /** What the transcript's agent rows read from this chat: request progress, the thread opener and agent reads. */
+    /**
+     * What the transcript's agent rows read from this chat: request progress, the sheet openers and agent reads. Each
+     * value must equal the one from the call before, because a changed one redraws every visible message.
+     */
     fun transcriptLocals(): Array<ProvidedValue<*>> =
         arrayOf(
             LocalAgentRequestProgress provides requestProgress,
             LocalOpenAgentThread provides ::showThread,
+            LocalOpenAgentDetails provides showTurn,
             LocalConversationAgentSessions provides sessions,
         )
 
@@ -231,53 +243,60 @@ internal class ConversationAgentActivity(
 
     /** Names the agent the entry opens, "Agents in this chat" for several, or the log before any agent is seen. */
     @Composable
-    fun entryLabel(): String = agentEntryLabel(knownAgents, controller)
+    fun entryLabel(): String = agentEntryLabel(controller.allowedAgents(knownAgents), controller)
 
     /**
      * Keeps the sheet in the current chat's composition and action scope. It opens on the agents' overview, which
-     * pushes the log; a chat whose agents have no session item shows the log directly, as before.
+     * pushes the log. A chat whose agents have no session item and do not work shows the log directly; Back leads to
+     * the overview, with its Stop, once an agent starts.
      */
     @Composable
     fun ActivitySheet(
         appState: WhiteNoiseAppState,
         readOnly: Boolean,
     ) = ProvideConversationAgentSessions(this) {
+        // Also while the sheet is closed, for the agent menu's Stop.
+        val known = rememberWorkingAgentTurns(controller, appState)
+        ObserveAgentTurnSettlements(controller, requestProgress, known)
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
-            val load = rememberAgentOverviews(appState, controller, knownAgents)
+            // A turn tapped on an older activity page can be of an agent nothing else has shown yet.
+            val listed = seenAgents(knownAgents, listOfNotNull(selectedAgent.value))
+            val load = rememberAgentOverviews(appState, controller, listed)
             val overviews = load.overviews
-            val pinnedAgent = selectedAgent.value?.takeIf { pinned.value }
-            val showLog = taskId != null || logOpen.value || (overviews?.isEmpty() == true && pinnedAgent == null)
-            val selection =
-                overviews?.let {
-                    resolveAgentOverviewSelection(it, selectedAgent.value, displayedAgent.value, pinned.value)
-                }
-            val unavailableAgentHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
+            val sheetReadOnly = readOnly || controller.group.pendingConfirmation
+            val turns = known.takeUnless { sheetReadOnly }.orEmpty()
+            val working = workingWithoutOverview(turns, overviews.orEmpty())
+            val selection = overviews?.let { controller.agentOverviewSelection(it, selectedAgent.value, working) }
+            // Without an agent to show the sheet is the log, and stays the log when one starts working meanwhile.
+            val nothingToShow = overviews != null && selection == null && selectedAgent.value == null
+            if (nothingToShow) SideEffect { logOpen.value = true }
+            val showLog = taskId != null || logOpen.value || nothingToShow
+            val shownAgents =
+                overviews?.let { shownOverviewAgents(it, working, selection) }
+                    ?: controller.allowedAgents(listed)
+            val canSend = controller.canSendAgentControl && !sheetReadOnly
+            val lineTurn = rememberAgentLineTurn(selectedTurn.value, controller, canSend, load.page)
+            ObserveAgentTurnSettlements(controller, requestProgress, turns + listOfNotNull(lineTurn?.item), known)
+            val switched = remember(controller) { booleanArrayOf(false) }
             AgentActivitySheet(
-                title = sheetTitle(taskId, showLog, overviews, unavailableAgentHex, controller),
+                title = sheetTitle(taskId, showLog, shownAgents, controller),
                 onClose = ::close,
-                onBack =
-                    when {
-                        taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
-                        logOpen.value && (!overviews.isNullOrEmpty() || pinnedAgent != null) ->
-                            ({ logOpen.value = false })
-                        else -> null
-                    },
+                onBack = backAction(taskId, hasOverview = selection != null || selectedAgent.value != null),
             ) {
-                val sheetReadOnly = readOnly || controller.group.pendingConfirmation
                 // A draft put in the message box is for the chat, so the sheet steps aside to show it.
                 CompositionLocalProvider(
                     LocalAgentDraftInsert provides closingAfterInsert(LocalAgentDraftInsert.current, ::close),
+                    LocalAgentLineTurn provides lineTurn,
                 ) {
                     AgentSheetBody(
                         load = load,
+                        turns = turns,
+                        switched = switched,
                         showLog = showLog,
                         taskId = taskId,
-                        pinned = pinned.value,
                         selectedAgentHex = selectedAgent.value,
-                        onSelectAgent = { selectedAgent.value = it },
-                        displayedAgentHex = displayedAgent.value,
-                        onDisplayedAgent = { displayedAgent.value = it },
+                        onSelectAgent = ::selectAgent,
                         appState = appState,
                         controller = controller,
                         readOnly = sheetReadOnly,
@@ -288,41 +307,42 @@ internal class ConversationAgentActivity(
         }
     }
 
-    @Composable
-    private fun sheetTitle(
+    /** Back goes up one thread, then from the log to the overview when it [hasOverview]. */
+    private fun backAction(
         taskId: String?,
-        showLog: Boolean,
-        overviews: List<AgentOverview>?,
-        unavailableAgentHex: String?,
-        controller: ConversationController,
-    ): String =
+        hasOverview: Boolean,
+    ): (() -> Unit)? =
         when {
-            taskId != null -> stringResource(R.string.agent_thread_title)
-            showLog -> stringResource(R.string.agent_activity)
-            else -> {
-                val titleAgents =
-                    overviews
-                        ?.let { loaded ->
-                            (loaded.map { it.agentPubkeyHex } + listOfNotNull(unavailableAgentHex))
-                                .distinctBy { it.lowercase() }
-                        } ?: knownAgents
-                agentEntryLabel(titleAgents, controller)
-            }
+            taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
+            logOpen.value && hasOverview -> ({ logOpen.value = false })
+            else -> null
         }
 }
+
+@Composable
+private fun sheetTitle(
+    taskId: String?,
+    showLog: Boolean,
+    shownAgents: List<String>,
+    controller: ConversationController,
+): String =
+    when {
+        taskId != null -> stringResource(R.string.agent_thread_title)
+        showLog -> stringResource(R.string.agent_activity)
+        else -> agentEntryLabel(shownAgents, controller)
+    }
 
 /** The thread or log when [showLog], the loading state until the overviews are read, otherwise the overview. */
 @Composable
 @Suppress("LongParameterList")
 private fun AgentSheetBody(
     load: AgentOverviewLoad,
+    turns: List<AgentItem>,
+    switched: BooleanArray,
     showLog: Boolean,
     taskId: String?,
-    pinned: Boolean,
     selectedAgentHex: String?,
     onSelectAgent: (String) -> Unit,
-    displayedAgentHex: String?,
-    onDisplayedAgent: (String?) -> Unit,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
@@ -331,8 +351,7 @@ private fun AgentSheetBody(
     val overviews = load.overviews
     when {
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
-        overviews == null ->
-            AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
+        overviews == null -> AgentOverviewsLoading(load, appState, controller, readOnly, turns, selectedAgentHex)
         else ->
             AgentOverviews(
                 overviews = overviews,
@@ -342,10 +361,9 @@ private fun AgentSheetBody(
                 onOpenActivity = onOpenLog,
                 selectedAgentHex = selectedAgentHex,
                 onSelectAgent = onSelectAgent,
-                displayedAgentHex = displayedAgentHex,
-                onDisplayedAgent = onDisplayedAgent,
-                pinned = pinned,
                 onRetry = load.onRetry,
+                turns = turns,
+                switched = switched,
             )
     }
 }

@@ -187,7 +187,7 @@ class WhiteNoiseAppState private constructor(
     initialMarmotRuntime: AppMarmotRuntime?,
     internal val notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription,
     internal val notificationDispatcher: CoroutineDispatcher,
-    private val marmotIoDispatcher: CoroutineDispatcher,
+    internal val marmotIoDispatcher: CoroutineDispatcher,
     private val marmotTransferDispatcher: CoroutineDispatcher,
     internal val notificationCardCancellationDispatcher: CoroutineDispatcher,
     internal val notificationReceiverTimeoutMillis: () -> Long,
@@ -2828,7 +2828,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun createIdentity() = profileSignUp.createIdentityWithoutProfile()
 
     /** Publishes the suggested first-run name as a new identity, then opens its Chats. */
-    internal fun startFirstRunSetup() = firstRunChats.connect(this, profileSignUp) { phase = AppPhase.Ready }
+    internal fun startFirstRunSetup(limit: Boolean) = firstRunChats.connect(this, limit) { phase = AppPhase.Ready }
 
     /** Activates a new identity atomically; only [firstRun] setup keeps install-only entry until Chats opens. */
     private suspend fun activateCreatedIdentity(

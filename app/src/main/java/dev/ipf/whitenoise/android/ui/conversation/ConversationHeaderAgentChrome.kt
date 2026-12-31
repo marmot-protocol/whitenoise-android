@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -14,22 +15,36 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
+import dev.ipf.whitenoise.android.state.MyAgents
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.common.LocalMyAgents
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
-import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
-import dev.ipf.whitenoise.android.ui.conversation.agent.rosterKnownAgents
+import dev.ipf.whitenoise.android.ui.common.showsAgentBadge
 
-/** True when a group conversation's current roster contains at least one non-self known AI agent. */
-internal fun conversationHasKnownAgentMember(
-    isDm: Boolean,
+/** The agent whose badge a group's header shows: a member the user marked as their own, or else any known agent. */
+@Composable
+internal fun headerAgentAccount(controller: ConversationController): String? {
+    if (controller.isDm) return null
+    val mine = LocalMyAgents.current
+    val known = LocalKnownAgentAccounts.current
+    val members = controller.members
+    val self = controller.conversationAccountIdHex
+    return remember(members, self, mine, known) { headerAgentAccount(members, self, mine, known) }
+}
+
+/** The first marked member, or else the first known agent, without [selfAccountIdHex]. */
+internal fun headerAgentAccount(
     members: List<AppGroupMemberRecordFfi>,
     selfAccountIdHex: String?,
-    knownAgents: KnownAgentAccounts,
-): Boolean {
-    if (isDm) return false
-    return rosterKnownAgents(members, selfAccountIdHex, knownAgents).isNotEmpty()
+    mine: MyAgents,
+    known: KnownAgentAccounts,
+): String? {
+    val others = members.map { it.memberIdHex }.filterNot { it.equals(selfAccountIdHex, ignoreCase = true) }
+    return others.firstOrNull(mine::contains) ?: others.firstOrNull(known::contains)
 }
 
 /**
@@ -42,7 +57,7 @@ internal fun ConversationHeaderTitleRow(
     dmPeerAccountIdHex: String?,
 ) {
     val official = OfficialAccounts.isOfficialAccount(dmPeerAccountIdHex)
-    val isAgentDm = isKnownAgentAccount(dmPeerAccountIdHex)
+    val isAgentDm = showsAgentBadge(dmPeerAccountIdHex)
     if (!official && !isAgentDm) {
         EmojiLabel(
             title,
@@ -64,7 +79,7 @@ internal fun ConversationHeaderTitleRow(
                 modifier = Modifier.weight(1f, fill = false).testTag("conversation.header.name").directHitTarget(),
             )
             if (official) OfficialVerifiedBadge(compact = true)
-            if (isAgentDm) AgentAccountBadge(compact = true)
+            if (isAgentDm) AgentIdentityBadge(dmPeerAccountIdHex, compact = true)
         }
     }
 }
@@ -81,6 +96,7 @@ internal fun ConversationHeaderSubtitleRow(
     showTimer: Boolean,
     labelStyle: TextStyle,
     labelColor: Color,
+    agentAccount: String? = null,
     timerBadge: @Composable () -> Unit,
 ) {
     Row(
@@ -99,7 +115,7 @@ internal fun ConversationHeaderSubtitleRow(
             )
         }
         if (hasAgentMembers) {
-            AgentAccountBadge(compact = true)
+            AgentIdentityBadge(agentAccount, compact = true)
         }
         if (showTimer) {
             if (membersSubtitle != null || hasAgentMembers) {
