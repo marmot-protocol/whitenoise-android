@@ -195,7 +195,7 @@ internal fun dictationHoldGesture(
                     return@awaitEachGesture
                 }
                 val session = controller.gestureSessionId
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                controller.holdFelt(session, haptics)
                 state.begin(bounds)
                 try {
                     while (true) {

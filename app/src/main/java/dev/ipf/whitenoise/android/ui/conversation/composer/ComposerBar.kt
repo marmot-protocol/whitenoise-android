@@ -1304,7 +1304,7 @@ internal fun ComposerBar(
                 val startHeldDictation =
                     dictationLauncher?.let { start ->
                         {
-                            if (!configuredToolbar || guards.canActivate()) start()
+                            if (!configuredToolbar || guards.canActivate()) controllerForDictation.startHeld(start)
                             controllerForDictation?.takeIf {
                                 it.heldCaptureOpenFor(accountForDictation, groupForDictation)
                             }

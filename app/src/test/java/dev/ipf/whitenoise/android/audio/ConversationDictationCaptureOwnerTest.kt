@@ -14,6 +14,37 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationCaptureOwnerTest {
+    /** Opening the device can be slow. Neither stream setup nor a repeat start may move the captured timestamp. */
+    @Test
+    fun recorderTimeStartsAfterTheDeviceConfirmsRecording() {
+        var now = 100L
+        val device =
+            object : ConversationDictationAudioCaptureDevice by FakeCaptureDevice(shortArrayOf(1, 2)) {
+                override fun start() {
+                    now += 200L
+                }
+
+                override val recording: Boolean
+                    get() {
+                        now += 10L
+                        return true
+                    }
+            }
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 17L, chunkBytes = 4, maxBufferedBytes = 8)
+        val capture = ConversationDictationCallerAudio(device, buffer, elapsedRealtime = { now })
+        assertNull(capture.recorderStartedAtMillis)
+        try {
+            assertTrue(capture.start())
+            await { capture.closed }
+            assertEquals(310L, capture.recorderStartedAtMillis)
+            now += 1_000L
+            assertTrue(capture.start())
+            assertEquals(310L, capture.recorderStartedAtMillis)
+        } finally {
+            capture.discard {}
+        }
+    }
+
     /** A parked recording releases the active slot without losing or duplicating its sealed sample bytes. */
     @Test
     fun parkedCaptureRequiresNativeClosureAndRestoresItsExactBuffer() {
