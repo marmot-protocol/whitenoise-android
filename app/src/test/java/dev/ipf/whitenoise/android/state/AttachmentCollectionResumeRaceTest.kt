@@ -192,6 +192,27 @@ class AttachmentCollectionResumeRaceTest {
             assertEquals(listOf("note-1.txt"), fixture.server.uploads)
         }
 
+    /** The panel can discard a paused collection while two row actions are waiting for the same lock. */
+    @Test
+    fun pausedPanelDiscardPreservesTheOutcomeForOverlappingDeletes() =
+        withPausedFiles { fixture, sender, failed ->
+            val op = requireNotNull(fixture.operation)
+            val deletes =
+                fixture.state.withGroupCommitLock(fixture.account, fixture.group) {
+                    val waiting =
+                        List(2) {
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                sender.controller.cancelOptimisticSendResult(failed.record)
+                            }.also { assertTrue(it.isActive) }
+                        }
+                    fixture.registry.discard(op.id)
+                    assertTrue(fixture.operation == null)
+                    waiting
+                }
+            deletes.forEach { assertTrue(it.await().isSuccess) }
+            assertTrue(fixture.server.uploads.isEmpty())
+        }
+
     /** Cancel sending lets the runner retire the file before the individual Delete gets the lock. */
     @Test
     fun deleteSucceedsWhenCancelSendingSettlesTheLastTransfer() = checkLastTransfer(replaced = false, cancelAll = true)

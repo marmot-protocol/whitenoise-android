@@ -136,7 +136,8 @@ internal class AttachmentCollectionRegistry(
                 } else {
                     val released = releasedStoredOriginals(removed, removed, remainsRegistered = false)
                     val effect = draftReleaseJournal.queueWrite(removed, keepRecord = false, released = released)
-                    discards.retire(removed)
+                    // Discard abandons the remaining files, but cannot claim an active or accepted upload.
+                    discards.retire(removed.cancelUnaccepted(now()))
                     state.update { it - operationId }
                     AppliedTransition(removed, effect, released.isNotEmpty())
                 }
@@ -293,7 +294,7 @@ internal class CollectionDraftReleaseJournal(
         released: Set<String> = emptySet(),
     ): Future<Boolean> {
         val write = JournalWrite(operation, keepRecord, ++journalSequence)
-        // A provider URI needs no draft release, but its old record can still be resumed until unlinked.
+        // Protect every terminal deletion until unlink succeeds, even when no draft originals need release.
         val pending =
             pendingReleases[operation.id] ?: if (keepRecord && released.isEmpty()) null else PendingRelease(write)
         if (pending != null) {
@@ -323,6 +324,7 @@ internal class CollectionDraftReleaseJournal(
             synchronized(lock) {
                 val pending = pendingReleases[operation.id] ?: return@synchronized false
                 val changed = pending.heldThrough.values.removeAll { it <= write.sequence }
+                // An earlier write cannot acknowledge a later deletion with no originals of its own.
                 if (pending.latest === write && pending.heldThrough.isEmpty()) pendingReleases.remove(operation.id)
                 changed
             }
