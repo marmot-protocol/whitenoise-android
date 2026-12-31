@@ -52,18 +52,14 @@ internal class DetachedAlbumDestination(
         failure: MarmotKitException,
         token: String,
     ) {
-        when (failure) {
-            is MarmotKitException.MessageDraftRevisionConflict -> {
-                // The draft can move after the revision advance, inside native reply admission.
-                if (recovery != null) rejectIfRetired()
-                reject()
-            }
-            is MarmotKitException.GroupDisbanding -> {
-                rejectIfRetired()
-                deferRecovery(token)
-            }
-            else -> Unit
+        if (failure is MarmotKitException.MessageDraftRevisionConflict) {
+            // The draft can move after the revision advance, inside native reply admission.
+            if (recovery != null) rejectIfRetired()
+            reject()
         }
+        if (failure is MarmotKitException.GroupDisbanding) rejectIfRetired()
+        // A retryable refusal (including a stale upload epoch) can precede a later chat upgrade.
+        deferRecovery(token)
     }
 
     /** Only the original chat's authoritative lookup can identify its joined successor. */

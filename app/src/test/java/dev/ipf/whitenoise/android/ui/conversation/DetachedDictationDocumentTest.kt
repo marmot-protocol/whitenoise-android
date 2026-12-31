@@ -178,6 +178,50 @@ class DetachedDictationDocumentTest {
             assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
         }
 
+    /** A stale upload needs a fresh transfer, but opening just the successor still returns the words. */
+    @Test
+    fun staleEpochThenUpgrade() {
+        upgradeAfterRefusal(MarmotKitException.MediaReferenceStaleEpoch(sourceEpoch = 3uL, currentEpoch = 4uL))
+    }
+
+    /** An unsettled epoch leaves the same draft and transcript as a stale one after retirement. */
+    @Test
+    fun unsettledEpochThenUpgrade() {
+        upgradeAfterRefusal(MarmotKitException.MediaReferenceEpochUnsettled(sourceEpoch = 3uL))
+    }
+
+    private fun upgradeAfterRefusal(failure: MarmotKitException) =
+        closedDocumentChat("ghostscript") { boundary, state ->
+            val prior = "already typed"
+            val request = prefilledRequest(state, boundary, prior).translated("translation")
+            boundary.onAdmitReply = { throw failure }
+            state.sendDictationTranscriptIfOriginUnchanged(request)
+            joinMutations(state)
+            val notices = state.attachmentCollections.retiredDictations
+            assertEquals(1, boundary.uploadAttempts)
+            assertNull(boundary.admittedCaption)
+            assertEquals("", boundary.currentDraft?.content)
+            assertTrue(notices.words.value.isEmpty())
+            val refusal = notices.refused.value.single()
+            val successor = group().copy(groupIdHex = "ba".repeat(16))
+            boundary.moveDraftTo(successor.groupIdHex)
+            val reads = state.detachedChatReads
+            state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
+            state.checkRefusedReply(refusal)
+            val notice = notices.words.value.single()
+            assertEquals(successor.groupIdHex, notice.group)
+            assertEquals("$prior\nspoken", notice.text)
+            notices.discard(notice)
+            state.checkRefusedReply(refusal)
+            joinMutations(state)
+            assertTrue(notices.words.value.isEmpty())
+            assertTrue(notices.refused.value.isEmpty())
+            assertEquals(successor.groupIdHex, boundary.currentDraft?.groupIdHex)
+            assertEquals(prior, boundary.currentDraft?.content)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+            assertNull(boundary.admittedCaption)
+        }
+
     /** Clearing the reserved text is real. Discard removes the notice, never the existing text or PDF. */
     @Test
     fun discardingTheWordsLeavesTheReservedDraftAndPdf() = reservedDraftAfterRetirement(migrate = false)
