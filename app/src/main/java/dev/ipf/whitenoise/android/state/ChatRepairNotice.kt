@@ -15,13 +15,10 @@ internal data class ChatRepairNotice(
     val isError: Boolean = false,
     /** The other device's copy replaces this one only after the user accepts one of the rejoin invitations. */
     val needsConfirmation: Boolean = false,
-) {
-    /** Whether this tells the user that the chat is fine. */
-    val isSuccess: Boolean get() = !inProgress && !isError && !needsConfirmation
-}
+)
 
 /** Shown from the tap until MDK answers the request. */
-private val chatRepairRequestedNotice = ChatRepairNotice(R.string.chat_repair_looking, inProgress = true)
+internal val chatRepairRequestedNotice = ChatRepairNotice(R.string.chat_repair_looking, inProgress = true)
 
 /**
  * The one place that words MDK's repair states. It has no `else`, so a state that a later MarmotKit adds must be
@@ -58,38 +55,44 @@ internal fun chatRepairRefusal(error: Throwable): ChatRepairNotice =
         isError = true,
     )
 
+/** Whether MDK still works on this repair or waits for the user's answer, so a new request would start nothing. */
+internal val SiblingChatRecoveryStatusFfi.isActive: Boolean
+    get() = repairNotice().let { it.inProgress || it.needsConfirmation }
+
 /**
  * What this device knows about its own repair request beyond the status MDK reports, so an earlier repair's success is
  * never shown for a newer request.
  */
 internal class ChatRepairRequest {
-    private var requested by mutableStateOf(false)
+    private var running by mutableStateOf(false)
+
+    // Sent to MDK, and neither answered nor followed by any newer status yet.
+    private var unanswered by mutableStateOf(false)
 
     // The last request MDK did not accept, with the repair status it left, so any newer status replaces it.
     private var refusal by mutableStateOf<Pair<ChatRepairNotice, SiblingChatRecoveryStatusFfi?>?>(null)
 
-    // How many statuses had been published when MDK's answer could not be read back. The next one settles it.
-    private var unreadSince by mutableStateOf<Long?>(null)
-
-    /** The notice for MDK's [latest] repair status, the last of [publications] published ones. */
-    fun notice(
-        latest: SiblingChatRecoveryStatusFfi?,
-        publications: Long,
-    ): ChatRepairNotice? {
-        val known = refusal?.takeIf { it.second == latest }?.first ?: latest?.repairNotice()
-        val outdated = unreadSince == publications && known?.isSuccess != false
-        return if (requested || outdated) chatRepairRequestedNotice else known
-    }
+    /** The notice beside MDK's [latest] repair status. */
+    fun notice(latest: SiblingChatRecoveryStatusFfi?): ChatRepairNotice? =
+        when {
+            running || unanswered -> chatRepairRequestedNotice
+            else -> refusal?.takeIf { it.second == latest }?.first ?: latest?.repairNotice()
+        }
 
     /** The user confirmed a request, so nothing known before it is its result. */
-    fun begin() {
-        requested = true
+    fun confirmed() {
+        running = true
         refusal = null
     }
 
-    /** MDK accepted the request, but its status was not read since the first [publications] published ones. */
-    fun answerUnread(publications: Long) {
-        unreadSince = publications
+    /** MDK is being asked now, so every status published from here on is newer than the request. */
+    fun sent() {
+        unanswered = true
+    }
+
+    /** A status was published. */
+    fun answered() {
+        unanswered = false
     }
 
     /** MDK did not accept the request and left the repair at [latest]. */
@@ -97,11 +100,12 @@ internal class ChatRepairRequest {
         failure: Throwable,
         latest: SiblingChatRecoveryStatusFfi?,
     ) {
+        unanswered = false
         refusal = chatRepairRefusal(failure) to latest
     }
 
     /** The request is over, whether it was answered or not. */
-    fun end() {
-        requested = false
+    fun ended() {
+        running = false
     }
 }

@@ -288,33 +288,37 @@ class StalenessGuardCoverageTest {
                         "ownsGroupRecoveryRead(account, groupId, runtime)",
                         "synchronized(host.timelineSessionLock)",
                         "if (owned) host.advanceAccountDevicesGroupRevision()",
-                        "if (!invalidateEligibility()) return",
+                        "if (!invalidateEligibility()) break",
                         "watchGroupConvergenceEvents(stream, account, groupId, ::ownsStream, ::invalidateEligibility)",
                     ),
                 "ConversationControllerGroupRecovery.kt:watchGroupConvergenceEvents" to
                     listOf("stream.next()", "if (!invalidateEligibility()) return", "requestGroupConvergenceRead()"),
+                // Every call that returns or changes the recovery status holds one lock until its answer is published.
                 "ConversationControllerGroupRecovery.kt:refreshGroupRecoveryStatus" to
-                    listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
+                    listOf("recoveryLock.withLock", "readGroupRecoveryStatus(", "publishReadFailure(call, failure)"),
+                "ConversationControllerGroupRecovery.kt:readGroupRecoveryStatus" to
+                    listOf("captureRecoveryCall()", "publishGroupRecoveryStatus(call, it)", "publishReadFailure(call"),
+                "ConversationControllerGroupRecovery.kt:publishGroupRecoveryStatus" to
+                    listOf("publishRecovery(call)"),
+                "ConversationControllerGroupRecovery.kt:publishRecovery" to
+                    listOf("groupRecoveryLifetime.runIfCurrent(call.epoch)", "ownsRecovery(call)"),
                 "ConversationControllerGroupRecovery.kt:requestChatRepair" to
                     listOf(
-                        "groupRecoveryLifetime.capture",
-                        "ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)",
-                        "publishGroupRecoveryStatus(it, accountRef, runtimeGeneration, recoveryEpoch, publications)",
-                        "takeIf { owns() }",
+                        "recoveryLock.withLock",
+                        "captureRecoveryCall()",
+                        "publishGroupRecoveryStatus(call, it)",
+                        "ownsRecovery(call)",
                     ),
                 "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to
-                    listOf("groupRecoveryLifetime.capture", "groupRecoveryLifetime.runIfCurrent"),
+                    listOf("recoveryLock.withLock", "captureRecoveryCall()", "publishGroupRecoveryStatus(call, it)"),
                 "ConversationControllerGroupRecovery.kt:dismissGroupHistoryNotices" to
-                    listOf(
-                        "groupRecoveryLifetime.capture",
-                        "groupRecoveryLifetime.runIfCurrent",
-                        "ownsGroupRecoveryGroup",
-                    ),
+                    listOf("recoveryLock.withLock", "captureRecoveryCall()", "publishRecovery(call)"),
                 "ConversationControllerGroupRecovery.kt:declineGroupRejoin" to
                     listOf(
-                        "groupRecoveryLifetime.capture",
-                        "groupRecoveryLifetime.runIfCurrent",
-                        "refreshGroupRecoveryStatus",
+                        "recoveryLock.withLock",
+                        "captureRecoveryCall()",
+                        "publishRecovery(call)",
+                        "readGroupRecoveryStatus(call)",
                     ),
             )
         guardedPaths.forEach { (path, markers) ->

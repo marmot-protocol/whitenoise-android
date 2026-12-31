@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatRepairNotice
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isActive
 import dev.ipf.whitenoise.android.state.linkedDeviceRoster
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
@@ -105,6 +106,7 @@ internal fun ChatRepairCard(
 ) {
     var confirming by remember(ownerKey) { mutableStateOf(false) }
     val inProgress = notice?.inProgress == true
+    val active = inProgress || status?.siblingRecovery?.isActive == true
     SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField)) {
         row("repair") { rowContext ->
             SettingsAction(
@@ -112,7 +114,7 @@ internal fun ChatRepairCard(
                 title = stringResource(R.string.chat_repair_action),
                 onClick = { confirming = true },
                 modifier = Modifier.testTag(CHAT_REPAIR_ACTION_TAG),
-                enabled = !busy && !inProgress,
+                enabled = !busy && !active,
                 leading = { DangerLeading(icon = R.drawable.ic_devices, inProgress = busy || inProgress) },
             )
         }

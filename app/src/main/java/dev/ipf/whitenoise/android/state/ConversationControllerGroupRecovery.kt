@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.GroupCommitRefusedRelayFfi
@@ -15,11 +14,15 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -111,12 +114,17 @@ internal class ConversationGroupRecovery(
 
     private val chatRepair = ChatRepairRequest()
 
-    // Counts published statuses. A read or repair answer that another one overlapped may be older, so it is read again.
-    private var recoveryPublications by mutableLongStateOf(0L)
-
     /** The latest repair from another linked device, or why it could not start. Null when none was ever tried. */
     val chatRepairNotice: ChatRepairNotice?
-        get() = chatRepair.notice(groupRecoveryStatus?.siblingRecovery, recoveryPublications)
+        get() = chatRepair.notice(groupRecoveryStatus?.siblingRecovery)
+
+    // Held from before each native call that returns or changes the status until its answer is published, so a call
+    // that starts later always has the newer answer. Nothing that opens the chat or sends a message waits for it.
+    private val recoveryLock = Mutex()
+
+    // Status reads begun, and the last one that ended, so a refresh that waited can use a read that began after it.
+    @Volatile private var recoveryReadsBegun = 0L
+    private var recoveryReadEnded = 0L
 
     // Only the newest parked-flag read may publish, so a slow earlier read cannot overwrite a later answer.
     private val groupConvergenceReads = StalenessGuard()
@@ -193,37 +201,25 @@ internal class ConversationGroupRecovery(
 
     /** Dismisses this group's shown notice ids, keeping the action busy until refresh completes. */
     suspend fun dismissGroupHistoryNotices() {
-        val accountRef = host.conversationAccountRef
         val noticeIds = groupRecoveryStatus?.historyNoticeIds.orEmpty()
-        if (groupRecoveryMutationInFlight || accountRef == null || noticeIds.isEmpty()) return
-        val groupIdHex = host.groupIdHex
-        val recoveryEpoch = groupRecoveryLifetime.capture()
+        if (groupRecoveryMutationInFlight || noticeIds.isEmpty()) return
         groupRecoveryMutationInFlight = true
         try {
-            val firstFailure =
-                dismissHistoryNoticeIds(noticeIds) { id ->
-                    historyNoticeDismisser(accountRef, id)
-                }
-            var shouldRefresh = false
-            groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-                shouldRefresh = ownsGroupRecoveryGroup(groupIdHex) && host.conversationAccountRef == accountRef
-            }
-            if (shouldRefresh) {
-                refreshGroupRecoveryStatus()
+            recoveryLock.withLock {
+                val call = captureRecoveryCall() ?: return
+                val firstFailure = dismissHistoryNoticeIds(noticeIds) { id -> historyNoticeDismisser(call.accountRef, id) }
+                readGroupRecoveryStatus(call)
                 firstFailure?.let { failure ->
-                    groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-                        if (ownsGroupRecoveryGroup(groupIdHex) && host.conversationAccountRef == accountRef) {
-                            host.recordMutationFailure(
-                                R.string.history_notice_dismiss_failed,
-                                "GROUP_HISTORY_NOTICE_DISMISS",
-                                failure,
-                            )
-                        }
+                    publishRecovery(call) {
+                        host.recordMutationFailure(
+                            R.string.history_notice_dismiss_failed,
+                            "GROUP_HISTORY_NOTICE_DISMISS",
+                            failure,
+                        )
                     }
                 }
             }
         } finally {
-            // Single-flight excludes another recovery mutation until this operation releases its slot.
             groupRecoveryMutationInFlight = false
         }
     }
@@ -233,112 +229,79 @@ internal class ConversationGroupRecovery(
      * automatic attempts; this sends one request per tap, and later progress arrives with each group-state event.
      */
     suspend fun requestChatRepair() {
-        val accountRef = host.conversationAccountRef
-        if (groupRecoveryMutationInFlight || accountRef == null) return
-        val groupIdHex = host.groupIdHex
-        val runtimeGeneration = host.runtimeGeneration
-        val recoveryEpoch = groupRecoveryLifetime.capture()
-        val owns = { ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration) }
-        val publications = recoveryPublications
+        if (groupRecoveryMutationInFlight) return
         groupRecoveryMutationInFlight = true
-        chatRepair.begin()
+        chatRepair.confirmed()
         try {
-            val result =
-                runCatchingCancellable { host.marmotIo { requestSiblingChatResync(accountRef, groupIdHex) } }
-            val published =
-                result.getOrNull()?.let {
-                    publishGroupRecoveryStatus(it, accountRef, runtimeGeneration, recoveryEpoch, publications)
-                }
-            // A failed request can still end an attempt, and any update meanwhile makes the answer stale.
-            if (published != true && owns()) {
-                val before = recoveryPublications
-                refreshGroupRecoveryStatus()
-                if (result.isSuccess) chatRepair.answerUnread(before)
-            }
-            result.exceptionOrNull()?.takeIf { owns() }?.let { failure ->
-                Log.w("DMConversation", releaseFailureMarker("GROUP_CHAT_REPAIR", failure))
-                chatRepair.refused(failure, groupRecoveryStatus?.siblingRecovery)
+            recoveryLock.withLock {
+                val call = captureRecoveryCall() ?: return
+                chatRepair.sent()
+                runCatchingCancellable { host.marmotIo { requestSiblingChatResync(call.accountRef, call.groupIdHex) } }
+                    .onSuccess { publishGroupRecoveryStatus(call, it) }
+                    .onFailure { failure ->
+                        // A failed request can still end an attempt, so the refusal stands beside the status it left.
+                        readGroupRecoveryStatus(call)
+                        if (ownsRecovery(call)) {
+                            Log.w("DMConversation", releaseFailureMarker("GROUP_CHAT_REPAIR", failure))
+                            chatRepair.refused(failure, groupRecoveryStatus?.siblingRecovery)
+                        }
+                    }
             }
         } finally {
-            chatRepair.end()
+            chatRepair.ended()
             groupRecoveryMutationInFlight = false
         }
     }
 
     /** Accepts exactly the still-present invitation that the user confirmed. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation rejoin failure is recorded as a mutation failure.
     suspend fun confirmGroupRejoin(invitation: GroupRejoinInvitationFfi) {
         if (groupRecoveryMutationInFlight) return
-        val accountRef = host.conversationAccountRef
-        val current = groupRecoveryStatus?.matchingRejoinInvitation(invitation)
-        if (accountRef == null || current == null) return
-        val groupIdHex = host.groupIdHex
-        val recoveryEpoch = groupRecoveryLifetime.capture()
         groupRecoveryMutationInFlight = true
         try {
-            val status =
-                host.marmotIo {
-                    confirmGroupRejoin(accountRef, current.welcomeIdHex, current.localStateToken)
-                }
-            val rejoined = status.firstNoticeRejoined { historyNoticesReader(accountRef) }
-            var published = false
-            groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-                if (ownsGroupRecoveryGroup(groupIdHex) && status.groupIdHex == groupIdHex) {
-                    recoveryPublications++
-                    groupRecoveryStatus = status
-                    groupHistoryNoticeRejoined = rejoined
-                    groupRecoveryReadFailed = false
-                    host.presentConversationTransient(R.string.group_rejoin_success)
-                    published = true
-                }
-            }
-            if (published) {
-                runCatchingCancellable { host.reloadMembers() }
-                runCatchingCancellable { host.reloadTimeline(accountRef) }
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (throwable: Throwable) {
-            refreshGroupRecoveryStatus()
-            host.recordMutationFailure(R.string.group_rejoin_failed, "GROUP_REJOIN_CONFIRM", throwable)
+            val rejoinedAccount =
+                recoveryLock.withLock {
+                    val call = captureRecoveryCall() ?: return
+                    val current = groupRecoveryStatus?.matchingRejoinInvitation(invitation) ?: return
+                    runCatchingCancellable {
+                        host.marmotIo {
+                            confirmGroupRejoin(call.accountRef, current.welcomeIdHex, current.localStateToken)
+                        }
+                    }.onFailure { failure ->
+                        readGroupRecoveryStatus(call)
+                        host.recordMutationFailure(R.string.group_rejoin_failed, "GROUP_REJOIN_CONFIRM", failure)
+                    }.getOrNull()
+                        ?.takeIf { publishGroupRecoveryStatus(call, it) }
+                        ?.let { call.accountRef }
+                } ?: return
+            host.presentConversationTransient(R.string.group_rejoin_success)
+            runCatchingCancellable { host.reloadMembers() }
+            runCatchingCancellable { host.reloadTimeline(rejoinedAccount) }
         } finally {
             groupRecoveryMutationInFlight = false
         }
     }
 
     /** Declines exactly the still-present invitation selected by the user. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation decline failure is recorded as a mutation failure.
     suspend fun declineGroupRejoin(invitation: GroupRejoinInvitationFfi) {
         if (groupRecoveryMutationInFlight) return
-        val accountRef = host.conversationAccountRef
-        val current = groupRecoveryStatus?.matchingRejoinInvitation(invitation)
-        if (accountRef == null || current == null) return
-        val groupIdHex = host.groupIdHex
-        val recoveryEpoch = groupRecoveryLifetime.capture()
         groupRecoveryMutationInFlight = true
         try {
-            host.marmotIo {
-                declineGroupRejoin(accountRef, current.welcomeIdHex)
-            }
-            groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-                if (ownsGroupRecoveryGroup(groupIdHex)) {
-                    // Only the declined invitation leaves. The notice ids, and with them the rejoin wording, stay
-                    // as they are until the refresh below rereads both.
-                    groupRecoveryStatus =
-                        groupRecoveryStatus?.copy(
-                            rejoinInvitations =
-                                groupRecoveryStatus?.rejoinInvitations.orEmpty().filterNot {
-                                    it.welcomeIdHex == current.welcomeIdHex
-                                },
-                        )
+            recoveryLock.withLock {
+                val call = captureRecoveryCall() ?: return
+                val declined = groupRecoveryStatus?.matchingRejoinInvitation(invitation)?.welcomeIdHex ?: return
+                val result = runCatchingCancellable { host.marmotIo { declineGroupRejoin(call.accountRef, declined) } }
+                if (result.isSuccess) {
+                    publishRecovery(call) {
+                        // Only the declined invitation leaves. The notice ids, and with them the rejoin wording, stay
+                        // as they are until the read below replaces both.
+                        groupRecoveryStatus = groupRecoveryStatus?.withoutInvitation(declined)
+                    }
+                }
+                readGroupRecoveryStatus(call)
+                result.exceptionOrNull()?.let {
+                    host.recordMutationFailure(R.string.group_rejoin_decline_failed, "GROUP_REJOIN_DECLINE", it)
                 }
             }
-            refreshGroupRecoveryStatus()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (throwable: Throwable) {
-            refreshGroupRecoveryStatus()
-            host.recordMutationFailure(R.string.group_rejoin_decline_failed, "GROUP_REJOIN_DECLINE", throwable)
         } finally {
             groupRecoveryMutationInFlight = false
         }
@@ -346,72 +309,103 @@ internal class ConversationGroupRecovery(
 
     /**
      * Re-reads group recovery after each authoritative group-state edge. The parked flag is read separately, by the
-     * raw-event loop, so this open-path read stays a single account-worker command.
+     * raw-event loop, so this open-path read stays a single account-worker command. Refreshes that wait together share
+     * one read, and one that arrives during a read gets another, since its edge may be newer. The lock is free between
+     * the attempts of a transient failure.
      */
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure is classified for presentation.
     suspend fun refreshGroupRecoveryStatus() {
-        val accountRef = host.conversationAccountRef ?: return
-        val groupIdHex = host.groupIdHex
-        val runtimeGeneration = host.runtimeGeneration
-        val recoveryEpoch = groupRecoveryLifetime.capture()
-        val publications = recoveryPublications
-        val status =
-            try {
-                retryTransientGroupRecoveryRead { groupRecoveryStatusReader(accountRef, groupIdHex) }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: Throwable) {
-                // An advisory read that has never succeeded for a group this account just created
-                // is not evidence of anything; see groupRecoveryReadFailureIsPresentable.
-                val presentable =
-                    groupRecoveryReadFailureIsPresentable(
-                        lastConfirmedStatus = groupRecoveryStatus,
-                        freshlyCreated = isFreshlyCreatedGroup(groupIdHex),
-                        failure = failure,
-                    )
-                groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-                    val newest = publications == recoveryPublications
-                    if (newest && ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)) {
-                        groupRecoveryReadFailed = presentable
-                    }
+        val call = captureRecoveryCall() ?: return
+        val begunBefore = recoveryReadsBegun
+        try {
+            retryTransientGroupRecoveryRead {
+                recoveryLock.withLock {
+                    if (recoveryReadEnded <= begunBefore) readGroupRecoveryStatus(call, throwTransient = true)
                 }
-                return
             }
-        val shown = publishGroupRecoveryStatus(status, accountRef, runtimeGeneration, recoveryEpoch, publications)
-        val overlapped = !shown && publications != recoveryPublications
-        if (overlapped && ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)) refreshGroupRecoveryStatus()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Throwable) {
+            recoveryLock.withLock { if (recoveryReadEnded <= begunBefore) publishReadFailure(call, failure) }
+        }
     }
 
     /**
-     * Shows [status] while its account, group, runtime and [recoveryEpoch] still apply and no other status was
-     * published since [publications] was read. Returns whether it did.
+     * Reads and publishes the status for a [caller] that still applies and holds [recoveryLock]. With [throwTransient]
+     * a failure that is worth another attempt is thrown and not shown.
      */
+    private suspend fun readGroupRecoveryStatus(
+        caller: GroupRecoveryCall,
+        throwTransient: Boolean = false,
+    ) {
+        val call = captureRecoveryCall()?.takeIf { ownsRecovery(caller) } ?: return
+        val read = ++recoveryReadsBegun
+        runCatchingCancellable { groupRecoveryStatusReader(call.accountRef, call.groupIdHex) }
+            .onSuccess { publishGroupRecoveryStatus(call, it) }
+            .onFailure { failure ->
+                if (throwTransient && isTransientRuntimeWorkerError(failure)) throw failure
+                publishReadFailure(call, failure)
+            }
+        recoveryReadEnded = read
+    }
+
+    /**
+     * An advisory read that has never succeeded for a group this account just created is not evidence of anything; see
+     * [groupRecoveryReadFailureIsPresentable].
+     */
+    private fun publishReadFailure(
+        call: GroupRecoveryCall,
+        failure: Throwable,
+    ) {
+        publishRecovery(call) {
+            groupRecoveryReadFailed =
+                groupRecoveryReadFailureIsPresentable(
+                    lastConfirmedStatus = groupRecoveryStatus,
+                    freshlyCreated =
+                        host.freshGroupCreations.isFresh(call.accountRef, call.groupIdHex, call.runtimeGeneration),
+                    failure = failure,
+                )
+        }
+    }
+
+    /** Shows the [status] that [call] returned, unless it went stale. Returns whether it did. */
     private suspend fun publishGroupRecoveryStatus(
+        call: GroupRecoveryCall,
         status: GroupRecoveryStatusFfi,
-        accountRef: String,
-        runtimeGeneration: Int,
-        recoveryEpoch: Long,
-        publications: Long,
     ): Boolean {
-        val rejoined = status.firstNoticeRejoined { historyNoticesReader(accountRef) }
+        if (status.groupIdHex != call.groupIdHex) return false
+        val rejoined = status.firstNoticeRejoined { historyNoticesReader(call.accountRef) }
+        return publishRecovery(call) {
+            groupRecoveryStatus = status
+            groupHistoryNoticeRejoined = rejoined
+            groupRecoveryReadFailed = false
+            chatRepair.answered()
+            host.freshGroupCreations.settle(call.accountRef, call.groupIdHex, call.runtimeGeneration)
+        }
+    }
+
+    private fun captureRecoveryCall(): GroupRecoveryCall? =
+        host.conversationAccountRef
+            ?.let { account ->
+                GroupRecoveryCall(account, host.groupIdHex, host.runtimeGeneration, groupRecoveryLifetime.capture())
+            }?.takeIf(::ownsRecovery)
+
+    private fun ownsRecovery(call: GroupRecoveryCall): Boolean = with(call) { ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration) }
+
+    /** Runs [publication] while the account, group, runtime and group state of [call] still apply. */
+    private fun publishRecovery(
+        call: GroupRecoveryCall,
+        publication: () -> Unit,
+    ): Boolean {
         var published = false
-        groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-            val newest = publications == recoveryPublications
-            if (newest && ownsGroupRecoveryRead(accountRef, status.groupIdHex, runtimeGeneration)) {
-                recoveryPublications++
-                groupRecoveryStatus = status
-                groupHistoryNoticeRejoined = rejoined
-                groupRecoveryReadFailed = false
-                host.freshGroupCreations.settle(accountRef, status.groupIdHex, runtimeGeneration)
+        groupRecoveryLifetime.runIfCurrent(call.epoch) {
+            if (ownsRecovery(call)) {
+                publication()
                 published = true
             }
         }
         return published
     }
-
-    /** Whether this conversation is the group whose creation was opened most recently. */
-    private fun isFreshlyCreatedGroup(groupIdHex: String): Boolean =
-        host.freshGroupCreations.isFresh(host.conversationAccountRef, groupIdHex, host.runtimeGeneration)
 
     /**
      * Reads the parked flag now, or, when a read is already running, makes that reader read once more after it
@@ -524,21 +518,24 @@ internal class ConversationGroupRecovery(
             }
 
         awaitOpen()
-        while (currentCoroutineContext().isActive && ownsStream()) {
-            val stream = runCatchingCancellable { runtimeEventStreamOpener() }.getOrNull()
-            if (stream != null) {
-                try {
-                    if (!invalidateEligibility()) return
-                    requestGroupConvergenceRead()
-                    refreshGroupRecoveryStatus()
-                    runCatchingCancellable {
-                        watchGroupConvergenceEvents(stream, account, groupId, ::ownsStream, ::invalidateEligibility)
+        coroutineScope {
+            while (isActive && ownsStream()) {
+                val stream = runCatchingCancellable { runtimeEventStreamOpener() }.getOrNull()
+                if (stream != null) {
+                    try {
+                        if (!invalidateEligibility()) break
+                        requestGroupConvergenceRead()
+                        launch { refreshGroupRecoveryStatus() }
+                        runCatchingCancellable {
+                            watchGroupConvergenceEvents(stream, account, groupId, ::ownsStream, ::invalidateEligibility)
+                        }
+                    } finally {
+                        withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.destroy() } }
                     }
-                } finally {
-                    withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.destroy() } }
                 }
+                if (ownsStream()) delay(retryMillis)
             }
-            if (ownsStream()) delay(retryMillis)
+            coroutineContext.cancelChildren()
         }
     }
 
@@ -556,7 +553,7 @@ internal class ConversationGroupRecovery(
     }
 
     /** Checks ownership again after each native read before applying any group capability change. */
-    private suspend fun watchGroupConvergenceEvents(
+    private suspend fun CoroutineScope.watchGroupConvergenceEvents(
         stream: RuntimeEventStream,
         account: String,
         groupId: String,
@@ -574,7 +571,8 @@ internal class ConversationGroupRecovery(
                 if (groupUpdated) {
                     requestGroupConvergenceRead()
                     // The group-state subscription skips edges that leave the group record as it was, repairs included.
-                    refreshGroupRecoveryStatus()
+                    // The read may wait for a running repair request, which must not hold up the next event.
+                    launch { refreshGroupRecoveryStatus() }
                 }
             }
         }
