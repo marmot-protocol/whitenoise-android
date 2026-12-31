@@ -76,9 +76,7 @@ internal class AndroidConversationDictationPlatform(
     private val startCue by lazy { AndroidMicrophoneStartCue.shared(context) }
 
     /** The microphone privacy check counts against the cue deadline from [listeningAtElapsedMillis]. */
-    override fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? {
-        return startListeningCue(listeningAtElapsedMillis, ::microphoneAccess, startCue)
-    }
+    override fun playListeningCue(listeningAtElapsedMillis: Long): (() -> Unit)? = startListeningCue(listeningAtElapsedMillis, ::microphoneAccess, startCue)
 
     /** Starts a new gesture, so a recognizer that an earlier one checked but never used is released. */
     override fun beginCaptureSession() {
