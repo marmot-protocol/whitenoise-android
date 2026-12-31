@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
-import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.noteOffWindowChange
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
@@ -129,11 +128,9 @@ internal class DirectChatPeersFixture(
         chats.applyLocalGroupDetails(group(id).copy(name = ""), roster(person))
     }
 
-    /** Reports that the user left the direct chat [id] on another device while no loaded row shows it. */
+    /** Reports that the user left the direct chat [id] on another device. Only the next complete list says so. */
     fun leaveElsewhere(id: String) {
-        val left = SelfMembershipFfi.LEFT
-        complete = { listOf(directRow(id) { copy(selfMembership = left) }) }
-        chats.foldGroupRecordForTest(group(id).copy(name = "", selfMembership = left))
+        complete = { listOf(directRow(id) { copy(selfMembership = SelfMembershipFfi.LEFT) }) }
         chats.noteOffWindowChange(id)
     }
 

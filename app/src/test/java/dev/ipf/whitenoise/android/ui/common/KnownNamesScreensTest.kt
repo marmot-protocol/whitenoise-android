@@ -97,12 +97,14 @@ class KnownNamesScreensTest {
     /** An open profile stops warning about a copied name once the only chat with its owner was left elsewhere. */
     @Test
     fun anOpenProfileForgetsAnOlderChatLeftElsewhere() {
-        startWithOneCopy()
+        startCold(KNOWN, STRANGER)
         show { ProfileSheet(fixture.state, STRANGER, { _, _ -> }, {}, {}) }
         arrival.complete(Unit)
         awaitCount(banner, 1)
+        assertListRead(times = 1)
         composeRule.runOnIdle { fixture.leaveElsewhere(OLDER) }
         awaitCount(banner, 0)
+        assertListRead(times = 2)
     }
 
     /** So does New chat among its suggestions. */
@@ -133,13 +135,13 @@ class KnownNamesScreensTest {
         awaitCount(hasText(WARNING), 2)
         arrival.complete(Unit)
         awaitCount(hasText(WARNING), 1)
-        assertListReadOnce()
+        assertListRead(times = 1)
     }
 
     /** AI Agents needs the list for its agents and to warn about one that copies an older contact's stored name. */
     @Test
     fun aiAgentsReadsTheListOnce() {
-        startWithOneCopy()
+        startCold(KNOWN, STRANGER)
         show {
             CompositionLocalProvider(LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOf(STRANGER))) {
                 AiAgentsDetailRoute(fixture.state, SettingsDetail.AiAgents, null, {}, {}, { _, _ -> }, {})
@@ -148,7 +150,7 @@ class KnownNamesScreensTest {
         composeRule.waitUntil(WAIT_MS) { fixture.reads.get() > 0 }
         arrival.complete(Unit)
         awaitCount(warningOf("ai_agents.agent.", STRANGER), 1)
-        assertListReadOnce()
+        assertListRead(times = 1)
     }
 
     /** An invitation needs it for its card, which counts shared groups, and for the warning above its answers. */
@@ -166,7 +168,7 @@ class KnownNamesScreensTest {
         awaitCount(banner, 1)
         arrival.complete(Unit)
         awaitCount(banner, 0)
-        assertListReadOnce()
+        assertListRead(times = 1)
     }
 
     /** An invitation from someone with an older direct chat loses its warning. */
@@ -188,10 +190,10 @@ class KnownNamesScreensTest {
         awaitCount(banner, 1)
     }
 
-    /** Starts over after a cold start, with [STRANGER] under the stored name of [KNOWN] and nobody else called that. */
-    private fun startWithOneCopy() {
+    /** Starts over after a cold start, with stored profiles of [people] under the same name and of nobody else. */
+    private fun startCold(vararg people: String) {
         fixture.close()
-        fixture = DirectChatPeersFixture(stored = listOf(KNOWN, STRANGER).associateWith { NAME }, cold = true)
+        fixture = DirectChatPeersFixture(stored = people.associateWith { NAME }, cold = true)
     }
 
     /** Opens the members of the loaded group. */
@@ -215,15 +217,15 @@ class KnownNamesScreensTest {
         arrival.complete(Unit)
         awaitCount(warningOf(prefix, KNOWN), 0)
         awaitCount(warningOf(prefix, STRANGER), 1)
-        assertListReadOnce()
+        assertListRead(times = 1)
     }
 
-    /** Checks that opening the screen read the complete list one time in all. */
-    private fun assertListReadOnce() {
+    /** Checks that the complete list was read [times] in all once nothing is left to do. */
+    private fun assertListRead(times: Int) {
         Thread.sleep(SETTLE_MS)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         composeRule.waitForIdle()
-        assertEquals(1, fixture.reads.get())
+        assertEquals(times, fixture.reads.get())
     }
 
     private fun warningOf(
