@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** The component that knows which native draft attachments, if any, the send owns. */
 internal enum class RetainedDraftHandling {
@@ -118,9 +117,6 @@ internal class RetainedMediaUpload(
     private var sourceRelease: (() -> Unit)? = null
     private var transferCancel: (() -> Unit)? = null
     private var transferCancelRequested = false
-
-    /** A waiting Delete keeps only this receipt when the stopped transfer releases the last collection file. */
-    val stoppedTransferSkippedChunk = AtomicBoolean(false)
 
     private val transferProgress = MutableStateFlow<FileUploadProgress?>(null)
 

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
+import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
 import dev.ipf.whitenoise.android.ui.conversation.executeBatchDelete
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import kotlinx.coroutines.CompletableDeferred
@@ -169,46 +170,78 @@ class AttachmentCollectionResumeRaceTest {
     @Test
     fun deleteFailsWhenTheStoppedTransferWasAlreadyReplaced() = checkLastTransfer(replaced = true)
 
-    /** Hold the lock until the old transfer sees cancellation and releases its row. */
-    private fun checkLastTransfer(replaced: Boolean) =
+    /** Both callers saw the same failed row before either could remove the final chunk. */
+    @Test
+    fun overlappingDiscardsBothSucceedForTheLastFailedFile() =
         withRaceServer { fixture ->
             val controller = fixture.controller
-            val held = CompletableDeferred<Unit>()
             fixture.server.rejects += "note-2.txt"
-            fixture.server.onAttempt = { if (it == "note-2.txt") held.await() }
             fixture.send(fixture.filesOnDisk(2))
-            awaitUntil("last upload") { fixture.server.attempts.size == 2 }
-            val operation = requireNotNull(fixture.operation)
-            val last = operation.chunks.last()
-            val token = requireNotNull(last.clientToken)
-            val row = controller.optimisticMessages.getValue("msg:$token")
-            val result =
+            awaitUntil("second document failed") { fixture.failedMessage(1) != null }
+            val failed = requireNotNull(fixture.failedMessage(1))
+            val deletes =
                 fixture.state.withGroupCommitLock(fixture.account, fixture.group) {
-                    val deletion =
+                    List(2) {
                         async(start = CoroutineStart.UNDISPATCHED) {
-                            controller.cancelOptimisticSendResult(row.record)
-                        }
-                    assertTrue(deletion.isActive)
-                    if (replaced) {
-                        fixture.registry.update(operation.id) {
-                            it
-                                .withChunkToken(last.id, "replacement", fixture.registry.now())
-                                .withChunkState(
-                                    last.id,
-                                    CollectionChunkState.ACCEPTED,
-                                    CollectionItemState.PUBLISHED,
-                                    fixture.registry.now(),
-                                )
-                        }
+                            controller.cancelOptimisticSendResult(failed.record)
+                        }.also { assertTrue(it.isActive) }
                     }
-                    held.complete(Unit)
-                    awaitUntil("old transfer stopped") { row.id !in controller.optimisticMessages }
-                    awaitUntil("cancel settled before lock") { fixture.operation == null }
-                    deletion
                 }
-            assertEquals(!replaced, result.await().isSuccess)
+            deletes.forEach { assertTrue(it.await().isSuccess) }
+            assertTrue(fixture.operation == null)
             assertEquals(listOf("note-1.txt"), fixture.server.uploads)
         }
+
+    /** Cancel sending lets the runner retire the file before the individual Delete gets the lock. */
+    @Test
+    fun deleteSucceedsWhenCancelSendingSettlesTheLastTransfer() = checkLastTransfer(replaced = false, cancelAll = true)
+
+    /** Hold the lock until the old transfer sees cancellation and releases its row. */
+    private fun checkLastTransfer(
+        replaced: Boolean,
+        cancelAll: Boolean = false,
+    ) = withRaceServer { fixture ->
+        val controller = fixture.controller
+        val held = CompletableDeferred<Unit>()
+        fixture.server.rejects += "note-2.txt"
+        fixture.server.onAttempt = { if (it == "note-2.txt") held.await() }
+        fixture.send(fixture.filesOnDisk(2))
+        awaitUntil("last upload") { fixture.server.attempts.size == 2 }
+        val operation = requireNotNull(fixture.operation)
+        val last = operation.chunks.last()
+        val token = requireNotNull(last.clientToken)
+        val row = controller.optimisticMessages.getValue("msg:$token")
+        val result =
+            fixture.state.withGroupCommitLock(fixture.account, fixture.group) {
+                val deletion =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        controller.cancelOptimisticSendResult(row.record)
+                    }
+                assertTrue(deletion.isActive)
+                if (cancelAll) {
+                    launch(start = CoroutineStart.UNDISPATCHED) { controller.cancelCollection(operation.id) }
+                    assertTrue(fixture.operation?.cancelRequested == true)
+                }
+                if (replaced) {
+                    fixture.registry.update(operation.id) {
+                        it
+                            .withChunkToken(last.id, "replacement", fixture.registry.now())
+                            .withChunkState(
+                                last.id,
+                                CollectionChunkState.ACCEPTED,
+                                CollectionItemState.PUBLISHED,
+                                fixture.registry.now(),
+                            )
+                    }
+                }
+                held.complete(Unit)
+                awaitUntil("old transfer stopped") { row.id !in controller.optimisticMessages }
+                awaitUntil("cancel settled before lock") { fixture.operation == null }
+                deletion
+            }
+        assertEquals(!replaced, result.await().isSuccess)
+        assertEquals(listOf("note-1.txt"), fixture.server.uploads)
+    }
 
     /** Build a selection from the failed bubble that the user saw. */
     private fun TimelineMessage.deleteAttempt(): BatchDeleteAttempt {

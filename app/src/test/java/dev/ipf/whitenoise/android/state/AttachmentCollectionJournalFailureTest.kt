@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.net.Uri
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
 import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
@@ -18,8 +19,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * What a multi-file send does while its journal cannot be written (#6519): a Cancel that lands while the runner takes
@@ -30,6 +34,48 @@ import java.io.File
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentCollectionJournalFailureTest {
+    /** Reopening a chat must not re-adopt a discarded document even if the provider still serves it. */
+    @Test
+    fun failedUnlinkKeepsLastDocumentOutOfRestoreUntilRetrySucceeds() =
+        withRaceServer { fixture ->
+            val blocked = AtomicBoolean(true)
+            val journal =
+                AttachmentCollectionJournal(
+                    fixture.state.appContext.noBackupFilesDir,
+                    unlinkMetadata = { file ->
+                        if (blocked.get()) throw IOException("unlink failed")
+                        check(file.delete())
+                    },
+                )
+            val registry = AttachmentCollectionRegistry(journal)
+            val uri = Uri.parse("content://provider/document/1")
+            val resolver = fixture.state.appContext.contentResolver
+            shadowOf(resolver).registerInputStreamSupplier(uri) { "document".byteInputStream() }
+            val item = CollectionItem("file", uri.toString(), CollectionItemKind.DOCUMENT)
+            val plan = listOf(PlannedCollectionItem(item.id, item.kind, 8L))
+            val chunks = planAttachmentChunks("send", plan)
+            val now = registry.now()
+            val op =
+                AttachmentCollectionOperation("send", fixture.account, fixture.group, listOf(item), chunks, now, now)
+            assertTrue(registry.start(op))
+            try {
+                registry.update(op.id) { it.skipItems(setOf(item.id), registry.now()) }
+                awaitAttachmentCollectionJournal()
+                assertTrue(registry.operations.value.isEmpty())
+                val stale = journal.read(fixture.account, fixture.group).single()
+                val storedUri = Uri.parse(stale.items.single().uri)
+                assertEquals("document", resolver.openInputStream(storedUri)?.bufferedReader()?.use { it.readText() })
+                assertTrue(registry.journaledFor(fixture.account, fixture.group).isEmpty())
+                val admission = registry.admissions.begin(fixture.account, fixture.group)
+                assertFalse(registry.adopt(stale, admission))
+            } finally {
+                blocked.set(false)
+                registry.journaledFor(fixture.account, fixture.group)
+            }
+            assertTrue(journal.read(fixture.account, fixture.group).isEmpty())
+            assertFalse(registry.draftReleaseJournal.holds(op.id))
+        }
+
     /** Makes every write of the one journal record fail until the returned directory is deleted. */
     private fun RaceFixture.blockJournal(): File {
         awaitAttachmentCollectionJournal()

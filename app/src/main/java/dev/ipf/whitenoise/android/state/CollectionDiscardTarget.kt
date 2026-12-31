@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteAttempt
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationKind
+import kotlinx.coroutines.flow.StateFlow
+import java.util.WeakHashMap
 
 /** Keep the original file identity even when an earlier deletion outlasts its optimistic message. */
 internal fun ConversationController.captureBatchTarget(attempt: BatchDeleteAttempt): BatchDeleteAttempt {
@@ -9,7 +11,7 @@ internal fun ConversationController.captureBatchTarget(attempt: BatchDeleteAttem
     val account = boundAccountRef
     val localSend = attempt.operation == BatchDeleteOperationKind.DeleteForEveryone && isOptimisticMessageId(id)
     if (account == null || !localSend || attempt.collectionTarget != null) return attempt
-    val target = appState.attachmentCollections.discardTarget(account, group.groupIdHex, id)
+    val target = appState.attachmentCollections.discards.capture(account, group.groupIdHex, id)
     return attempt.copy(collectionTarget = target)
 }
 
@@ -32,35 +34,62 @@ internal class CollectionDiscardTarget(
     val operationId: String,
     val chunkId: String,
     val token: String,
-)
+) {
+    @Volatile
+    var retiredUnsent = false
+}
 
-/** Capture the original chunk while its timeline row still names the old upload. */
-internal fun AttachmentCollectionRegistry.discardTarget(
-    account: String,
-    groupId: String,
-    token: String,
-): CollectionDiscardTarget? =
-    operations.value.values
-        .filter { it.accountRef == account && it.groupIdHex == groupId }
-        .firstNotNullOfOrNull { op -> op.unsentChunk(token)?.let { CollectionDiscardTarget(op.id, it.id, token) } }
+/** A pending Delete keeps its own outcome without retaining old uploads or a history of completed sends. */
+internal class CollectionDiscardTargets(
+    private val lock: Any,
+    private val operations: StateFlow<Map<String, AttachmentCollectionOperation>>,
+) {
+    private val waiting = WeakHashMap<CollectionDiscardTarget, Unit>()
+
+    /** Capture the file and register interest in its final state atomically with registry removal. */
+    fun capture(
+        account: String,
+        groupId: String,
+        token: String,
+    ): CollectionDiscardTarget? =
+        synchronized(lock) {
+            operations.value.values
+                .filter { it.accountRef == account && it.groupIdHex == groupId }
+                .firstNotNullOfOrNull { op ->
+                    op.unsentChunk(token)?.let { CollectionDiscardTarget(op.id, it.id, token) }
+                }?.also { waiting[it] = Unit }
+        }
+
+    /** Called under the registry lock. Only an explicit skip or cancellation proves that the file never sent. */
+    fun retire(operation: AttachmentCollectionOperation) {
+        waiting.keys.removeAll { target ->
+            if (target.operationId != operation.id) return@removeAll false
+            val state = operation.chunks.firstOrNull { it.id == target.chunkId }?.state
+            target.retiredUnsent = state == CollectionChunkState.SKIPPED || state == CollectionChunkState.CANCELLED
+            true
+        }
+    }
+}
 
 /** Skip only an unqueued successor. A replacement send with its own token may already belong to MDK. */
 internal fun AttachmentCollectionRegistry.skipWithdrawnChunk(target: CollectionDiscardTarget): Result<Unit> {
-    // A missing operation may already have sent the replacement. Only a matching record proves the skip.
+    // A missing operation may have sent a replacement. Check the outcome captured before retirement.
     var skipped = false
-    update(target.operationId) { current ->
-        val chunk = current.chunks.firstOrNull { it.id == target.chunkId }
-        when {
-            chunk?.state == CollectionChunkState.SKIPPED || chunk?.state == CollectionChunkState.CANCELLED -> {
-                skipped = true
-                current
-            }
-            chunk == null || chunk.state == CollectionChunkState.ACCEPTED || chunk.clientToken != null -> current
-            else -> {
-                skipped = true
-                current.skipItems(chunk.itemIds.toSet(), now())
+    val updated =
+        update(target.operationId) { current ->
+            val chunk = current.chunks.firstOrNull { it.id == target.chunkId }
+            when {
+                chunk?.state == CollectionChunkState.SKIPPED || chunk?.state == CollectionChunkState.CANCELLED -> {
+                    skipped = true
+                    current
+                }
+                chunk == null || chunk.state == CollectionChunkState.ACCEPTED || chunk.clientToken != null -> current
+                else -> {
+                    skipped = true
+                    current.skipItems(chunk.itemIds.toSet(), now())
+                }
             }
         }
-    }
-    return if (skipped) Result.success(Unit) else Result.failure(IllegalStateException("Send ownership changed"))
+    if (skipped || (updated == null && target.retiredUnsent)) return Result.success(Unit)
+    return Result.failure(IllegalStateException("Send ownership changed"))
 }

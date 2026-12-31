@@ -36,6 +36,7 @@ internal class AttachmentCollectionRegistry(
     private val lock = Any()
     val draftReleaseJournal = CollectionDraftReleaseJournal(lock, journal, onDraftOriginalsReleased)
     val admissions = CollectionAdmissionFence(lock)
+    val discards = CollectionDiscardTargets(lock, state)
 
     /** Every live operation by id. */
     val operations: StateFlow<Map<String, AttachmentCollectionOperation>> = state.asStateFlow()
@@ -111,6 +112,7 @@ internal class AttachmentCollectionRegistry(
         val remainsRegistered = next.phase != CollectionOperationPhase.FINISHED || next.needsStoredDraftCleanup
         val released = releasedStoredOriginals(before, next, remainsRegistered)
         val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released)
+        if (!remainsRegistered) discards.retire(next)
         state.update { if (remainsRegistered) it + (operationId to next) else it - operationId }
         return AppliedTransition(next, effect, released.isNotEmpty())
     }
@@ -134,11 +136,12 @@ internal class AttachmentCollectionRegistry(
                 } else {
                     val released = releasedStoredOriginals(removed, removed, remainsRegistered = false)
                     val effect = draftReleaseJournal.queueWrite(removed, keepRecord = false, released = released)
+                    discards.retire(removed)
                     state.update { it - operationId }
                     AppliedTransition(removed, effect, released.isNotEmpty())
                 }
-            } ?: return false
-        return transition.releasedDraftOriginals
+            }
+        return transition?.releasedDraftOriginals == true
     }
 
     /** Forgets every operation of a conversation whose destination is no longer valid. */
@@ -244,7 +247,7 @@ internal class AttachmentCollectionRegistry(
     )
 }
 
-/** Keeps originals owned by the last durable collection record, using the registry's lock and journal queue. */
+/** Protects pending draft releases and terminal deletions until the journal acknowledges them. */
 internal class CollectionDraftReleaseJournal(
     private val lock: Any,
     private val journal: AttachmentCollectionJournal,
@@ -290,7 +293,9 @@ internal class CollectionDraftReleaseJournal(
         released: Set<String> = emptySet(),
     ): Future<Boolean> {
         val write = JournalWrite(operation, keepRecord, ++journalSequence)
-        val pending = pendingReleases[operation.id] ?: if (released.isEmpty()) null else PendingRelease(write)
+        // A provider URI needs no draft release, but its old record can still be resumed until unlinked.
+        val pending =
+            pendingReleases[operation.id] ?: if (keepRecord && released.isEmpty()) null else PendingRelease(write)
         if (pending != null) {
             pending.latest = write
             released.forEach { pending.heldThrough[it] = write.sequence }
@@ -318,7 +323,7 @@ internal class CollectionDraftReleaseJournal(
             synchronized(lock) {
                 val pending = pendingReleases[operation.id] ?: return@synchronized false
                 val changed = pending.heldThrough.values.removeAll { it <= write.sequence }
-                if (pending.heldThrough.isEmpty()) pendingReleases.remove(operation.id)
+                if (pending.latest === write && pending.heldThrough.isEmpty()) pendingReleases.remove(operation.id)
                 changed
             }
         if (released) onDraftOriginalsReleased(operation.accountRef, operation.groupIdHex)

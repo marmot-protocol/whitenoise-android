@@ -147,17 +147,9 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         return withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
     }
     val token = message.messageIdHex
-    val target = capturedTarget ?: appState.attachmentCollections.discardTarget(account, group.groupIdHex, token)
+    val target = capturedTarget ?: appState.attachmentCollections.discards.capture(account, group.groupIdHex, token)
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
-    val stopped =
-        if (stopTransferAtOnce) {
-            retainedMediaUploads.get(optimisticKey)?.run {
-                requestTransferCancel()
-                stoppedTransferSkippedChunk
-            }
-        } else {
-            null
-        }
+    if (stopTransferAtOnce) retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
     val result =
         appState.withGroupCommitLock(account, group.groupIdHex) {
             val phase = optimisticSendPhases[optimisticKey]
@@ -165,7 +157,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
                 // The upload this Cancel stopped ended first and removed the message, see [settleStoppedTransfer].
                 // Its file is skipped all the same, so no path leaves it for a paused send's Resume.
                 phase == OptimisticSendPhase.CANCELLED -> {
-                    settleCancelledDelete(token, target, stopTransferAtOnce, stopped?.get() == true, beforeWithdrawal)
+                    settleCancelledDelete(token, target, stopTransferAtOnce, beforeWithdrawal)
                 }
                 optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
                     withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
@@ -181,11 +173,10 @@ private fun ConversationController.settleCancelledDelete(
     token: String,
     target: CollectionDiscardTarget?,
     userRequested: Boolean,
-    stopped: Boolean,
     beforeWithdrawal: () -> Boolean,
 ): Result<Unit> {
     if (userRequested && !beforeWithdrawal()) return Result.failure(IllegalStateException("Send ownership changed"))
-    val skipped = stopped || skipDiscardedCollectionChunk(token)
+    val skipped = skipDiscardedCollectionChunk(token)
     return if (skipped || !userRequested || target == null) {
         Result.success(Unit)
     } else {
@@ -202,12 +193,11 @@ private fun ConversationController.settleCancelledDelete(
 internal fun ConversationController.settleStoppedTransfer(
     optimisticKey: String,
     tempId: String,
-    retained: RetainedMediaUpload,
 ) {
     optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
     optimisticCancellationGeneration.value += 1
     discardedDuringRetry.remove(optimisticKey)
-    retained.stoppedTransferSkippedChunk.set(skipDiscardedCollectionChunk(tempId))
+    skipDiscardedCollectionChunk(tempId)
     removeCancelledOptimisticSend(optimisticKey, tempId)
     trimCancelledSendTombstones()
 }
