@@ -89,11 +89,17 @@ class MainShellGlobalSearchStateRestorationTest {
         runBlocking {
             val reads = AtomicInteger()
             val release = CountDownLatch(1)
+            lateinit var rebind: () -> Unit
             val fixture =
                 ReturnFixture(beforeChatListRow = {
-                    if (reads.incrementAndGet() == 1) check(release.await(15, TimeUnit.SECONDS))
+                    when (reads.incrementAndGet()) {
+                        1 -> check(release.await(15, TimeUnit.SECONDS))
+                        2 -> rebind()
+                    }
                 })
             fixture.withOffscreenChat(SavedStateHandle()) { shell, chats ->
+                // The shell reuses the controller on unlock. bind() advances the epoch even for the same account.
+                rebind = { chats.bindLifetime.advance() }
                 val mounted = mutableStateOf(true)
                 var search: MainShellGlobalSearchStateHolder? = null
                 val opened = mutableListOf<String>()
@@ -131,7 +137,7 @@ class MainShellGlobalSearchStateRestorationTest {
                 composeRule.runOnIdle {
                     assertNull(shell.listInput.pendingReturn)
                     assertEquals(listOf(fixture.target.groupIdHex), opened)
-                    assertEquals(2, reads.get())
+                    assertEquals(3, reads.get())
                 }
             }
         }

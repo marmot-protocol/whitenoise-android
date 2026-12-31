@@ -471,16 +471,6 @@ internal fun MainShell(
     /** Captures the current list route generation for a source message open that may suspend. */
     fun chatListOwner() = shellStateHolder.chatListOwner(appState, shellNavState, chatListBindAccountRef, listRuntime)
 
-    shellStateHolder.ReturnFromChatSearch(
-        chatsController,
-        globalSearch,
-        listOwner = {
-            val busy = routingAnySpecial || inboundChatLinkPending || appState.pendingProfileNpub != null
-            chatListOwner()?.takeUnless { busy }
-        },
-        restoreFolder = { selectedChatListFolderId = it },
-        open = { openChatFromList(it) },
-    )
     val section = runCatching { MainSection.valueOf(sectionName) }.getOrDefault(MainSection.Chats)
     LaunchedEffect(section) {
         if (section == MainSection.Settings) {
@@ -512,6 +502,16 @@ internal fun MainShell(
         )
     }
 
+    shellStateHolder.ReturnFromChatSearch(
+        chatsController,
+        globalSearch,
+        listOwner = {
+            val busy = routingAnySpecial || inboundChatLinkPending || appState.pendingProfileNpub != null
+            chatListOwner()?.takeUnless { busy }
+        },
+        restoreFolder = { selectedChatListFolderId = it },
+        open = { openChatFromList(it) },
+    )
     LaunchedEffect(
         pendingShareRequestStore,
         shellStateHolder.pendingShareRequestId,

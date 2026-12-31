@@ -16,6 +16,8 @@ import dev.ipf.whitenoise.android.state.isStitchedSuccessorOf
 import dev.ipf.whitenoise.android.state.readChatUpgrade
 import dev.ipf.whitenoise.android.state.readNotificationChatListProjection
 import dev.ipf.whitenoise.android.state.runCatchingException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Reopen a stitched conversation under its real identity so the timeline, drafts and actions use a fresh
@@ -154,13 +156,35 @@ internal fun MainShellStateHolder.ReturnFromChatSearch(
     val pending = listInput.pendingReturn
     LaunchedEffect(pending, chats, selected, inChats) {
         if (pending == null || listInput.pendingReturn !== pending) return@LaunchedEffect
-        if (inChats && selected == null && pending.matches(chats, shellNavigator.revision)) {
-            reopenSearchOrigin(chats, pending.groupId, search, { currentOwner() }) {
-                if (listInput.pendingReturn === pending) currentOpen(it)
-            }
+        if (inChats && selected == null) {
+            resumeReturn(pending, chats, search, { currentOwner() }) { currentOpen(it) }
         }
         // Cancellation leaves the request in the Activity. A newer list action clears it immediately.
+        currentCoroutineContext().ensureActive()
         if (listInput.pendingReturn === pending) listInput.pendingReturn = null
+    }
+}
+
+/** A same-account rebind may invalidate a read on unlock. Retry only for the same pending navigation. */
+private suspend fun MainShellStateHolder.resumeReturn(
+    pending: PendingSearchReturn,
+    chats: ChatsController,
+    search: MainShellGlobalSearchStateHolder,
+    listOwner: () -> Long?,
+    open: (ChatListItem) -> Unit,
+) {
+    val navigation = listOwner() ?: return
+    val revision = search.navigationRevision()
+    while (listInput.pendingReturn === pending && pending.matches(chats, shellNavigator.revision)) {
+        currentCoroutineContext().ensureActive()
+        val epoch = chats.bindEpoch
+        reopenSearchOrigin(chats, pending.groupId, search, listOwner) {
+            if (listInput.pendingReturn === pending) {
+                listInput.pendingReturn = null
+                open(it)
+            }
+        }
+        if (epoch == chats.bindEpoch || navigation != listOwner() || revision != search.navigationRevision()) break
     }
 }
 
