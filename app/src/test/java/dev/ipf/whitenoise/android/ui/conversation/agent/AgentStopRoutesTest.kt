@@ -271,6 +271,29 @@ class AgentStopRoutesTest : AgentStopRoutesCase() {
     @Test
     fun aDepartedAgentLeavesTheOthersStopWhileDetailsLoad() = assertOthersOfferedWhileDetailsLoad { leave(claude) }
 
+    /** Back in the chat while the details still load, that agent has its own Stop again, where it was, and no other. */
+    @Test
+    fun anAgentThatRejoinsWhileItsDetailsLoadIsShownAlone() {
+        native.failingSenders += codex.sender
+        open(pinned = false)
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { native.failures > 1 && stops(claude) == 1 && working.size == 2 }
+        val before = onScreen(detailsStop(claude))
+        val members = controller.members
+        leave(claude)
+        assertEquals(1, stops(codex))
+
+        composeRule.runOnIdle { controller.members = members }
+        await { stops(claude) == 1 }
+        settle()
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
+        assertEquals("the details are Claude's", 0, stops(codex))
+        composeRule.onAllNodesWithText(name(codex)).assertCountEquals(0)
+        assertFalse(before.isEmpty)
+        detailsStop(claude).performClick()
+        assertStopped(claudeTurn)
+    }
+
     private fun assertOthersOfferedWhileDetailsLoad(removeClaude: () -> Unit) {
         native.failingSenders += codex.sender
         open(pinned = false)

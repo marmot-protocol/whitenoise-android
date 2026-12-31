@@ -31,12 +31,13 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 /**
  * Agent details until every agent's session has been read, or the retry when the chat's page cannot load. One agent's
  * read can keep failing, so each turn already known to be running keeps its Stop above the state. Details opened for
- * [selectedAgentHex] show that agent alone, and those of a tapped turn always say how it is doing. Once that agent is
+ * [selectedAgentHex] show that agent alone, and those of a tapped turn always say how it is doing. While that agent is
  * blocked or has left, they list the other working agents and the Activity row instead.
  *
  * No Stop moves to where another agent's Stop was. The sheet grows upwards, so an agent that starts working joins on
  * top; a full list keeps the row at its top in place and has the new one above it. An agent that stops keeps its row,
- * and one that is blocked or leaves the chat leaves an empty space as tall as its row.
+ * and one that is blocked or leaves the chat leaves an empty space as tall as its row, as do the others once the agent
+ * the details are for is back.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -56,7 +57,8 @@ internal fun AgentOverviewsLoading(
     val listed = remember(controller, selectedAgentHex) { arrayOf(emptyList<String>()) }
     val heights = remember(controller) { HashMap<String, Int>() }
     val agents = (working - listed[0].toSet()) + listed[0]
-    val allowed = controller.allowedAgents(agents)
+    val shown =
+        controller.allowedAgents(agents).filter { opened == null || left || it.equals(opened, ignoreCase = true) }
     SideEffect { listed[0] = agents }
     WhiteNoiseLazyColumn(
         Modifier
@@ -65,7 +67,7 @@ internal fun AgentOverviewsLoading(
             .testTag(AGENT_OVERVIEWS_LOADING_TAG),
     ) {
         items(agents, key = { it }) { hex ->
-            if (hex in allowed) {
+            if (hex in shown) {
                 Box(Modifier.onSizeChanged { heights[hex] = it.height }) {
                     LoadingAgentRow(hex, turns, appState, controller, readOnly)
                 }
