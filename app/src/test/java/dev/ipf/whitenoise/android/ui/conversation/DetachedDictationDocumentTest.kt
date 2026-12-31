@@ -253,7 +253,7 @@ class DetachedDictationDocumentTest {
         assertNull(boundary.admittedCaption)
     }
 
-    /** Leave the clear in flight, or exhaust the writer's retries before recovery can run. */
+    /** Fail only the clear's draft read. Recovery gets a healthy store and must respect the unsaved edit. */
     private suspend fun clearSuccessor(
         state: WhiteNoiseAppState,
         boundary: ReplyDraftAdmissionBoundary,
@@ -263,9 +263,16 @@ class DetachedDictationDocumentTest {
         state.setDraft(ACCOUNT_REF, group, TextFieldValue("new"))
         state.setDraft(ACCOUNT_REF, group, TextFieldValue())
         if (fail) {
-            boundary.failNextInputsSavesWithConflict = 10
-            state.composerDraftExpansionBridge.flushText(ACCOUNT_REF, group)
-            assertTrue(boundary.failNextInputsSavesWithConflict in 1..9)
+            boundary.onSelectedDraftRead = { error("cannot read the draft for this clear") }
+            try {
+                state.composerDraftExpansionBridge.flushText(ACCOUNT_REF, group)
+            } finally {
+                boundary.onSelectedDraftRead = null
+            }
+            val writer = state.draftWriter
+            val stamp = writer.generation(ACCOUNT_REF, group)
+            assertFalse(writer.runHydrationIfCurrent(ACCOUNT_REF, group, stamp) {})
+            assertTrue(writer.isCurrent(ACCOUNT_REF, group, stamp))
         }
     }
 
