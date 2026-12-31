@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.whitenoise.android.core.classifiedWebDestination
 import dev.ipf.whitenoise.android.core.webDestinationOrNull
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_BLOCK_DEPTH
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
@@ -245,7 +246,8 @@ private class NostrBodyImageCollector(
     ): Boolean {
         val images = inlineImages ?: return false
         if (insideLink && inline !is MarkdownInlineFfi.Image) return false
-        val url = nostrInlineImageDestination(inline, taggedImages) ?: return false
+        val url =
+            nostrInlineImageDestination(inline, taggedImages) ?: labeledCoverDestination(inline, cover) ?: return false
         val imageUri = url.takeIf { it.length <= IMAGE_DESTINATION_MAX_CHARS }?.let(::nostrImageComparisonUri)
         val isCover = imageUri != null && imageUri == cover
         val atLimit = images.size >= MAX_READER_IMAGES
@@ -270,6 +272,17 @@ private class NostrBodyImageCollector(
         if (inlineImages == null) inline.webDestinationOrNull()?.let { add(it, kind) }
     }
 }
+
+/** A signed cover can accompany its named link without changing that link's action. */
+private fun labeledCoverDestination(
+    inline: MarkdownInlineFfi,
+    cover: URI?,
+): String? =
+    (inline as? MarkdownInlineFfi.Link)
+        ?.takeIf { cover != null && readerCoverLabelFitsItem(it) && markdownInlinePlainText(it.children).isNotBlank() }
+        ?.classifiedWebDestination()
+        ?.let(::safeNostrMediaUrl)
+        ?.takeIf { it.length <= IMAGE_DESTINATION_MAX_CHARS && nostrImageComparisonUri(it) == cover }
 
 private const val IMAGE_SCAN_NODE_BUDGET = 1024
 private const val IMAGE_DESTINATION_MAX_CHARS = 2048

@@ -1,16 +1,19 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -391,6 +395,35 @@ class NostrEventReaderTest {
         }
     }
 
+    /** Long alt text at 200% does not move Retry below a tight table's viewport. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun longTableImageDescriptionKeepsRetryOnScreen() {
+        val loads = AtomicInteger()
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            loads.incrementAndGet()
+            byteArrayOf()
+        }
+        try {
+            val photo = mdImage("https://images.example/table.png", alt = "Long table image description ".repeat(20))
+            val header = listOf(mdCell("Photograph"), mdCell("First column heading"), mdCell("Second column heading"))
+            val table = mdTable(header, listOf(listOf(mdCell(photo), mdCell("A"), mdCell("B"))))
+            renderScreen(card = articleCard(), document = mdDoc(table), fontScale = 2f)
+            val view = string(R.string.nostr_event_view_image)
+            composeRule.onNode(hasText(view) or hasContentDescription(view)).performTouchInput { click() }
+            val retry = string(R.string.retry)
+            val retryMatcher = hasText(retry) or hasContentDescription(retry)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodes(retryMatcher).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNode(retryMatcher).assertIsDisplayed().performTouchInput { click() }
+            composeRule.waitUntil(10_000) { loads.get() == 2 }
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
     /** The same reader block retains the disclosure choice when its callbacks change. */
     @Test
     fun readerDisclosureStaysOpenWhenBlockRecomposes() {
@@ -580,20 +613,24 @@ class NostrEventReaderTest {
         onCopyReference: (() -> Unit)? = null,
         onOpenExternal: (() -> Unit)? = null,
         onDismiss: () -> Unit = {},
+        fontScale: Float? = null,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme {
-                NostrEventReaderScreen(
-                    card = card,
-                    document = document,
-                    parsing = false,
-                    authorDisplayName = { author },
-                    mentionDisplayName = mentionDisplayName,
-                    onNostrProfileTap = {},
-                    onCopyReference = onCopyReference,
-                    onOpenExternal = onOpenExternal,
-                    onDismiss = onDismiss,
-                )
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
+                WhiteNoiseTheme {
+                    NostrEventReaderScreen(
+                        card = card,
+                        document = document,
+                        parsing = false,
+                        authorDisplayName = { author },
+                        mentionDisplayName = mentionDisplayName,
+                        onNostrProfileTap = {},
+                        onCopyReference = onCopyReference,
+                        onOpenExternal = onOpenExternal,
+                        onDismiss = onDismiss,
+                    )
+                }
             }
         }
     }

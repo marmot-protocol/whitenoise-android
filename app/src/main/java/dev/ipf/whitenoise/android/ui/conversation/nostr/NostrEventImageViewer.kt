@@ -323,7 +323,8 @@ private fun NostrImageFailure(
             val description = altText?.takeUnless { compact }
             Text(
                 if (description == null) failure else "$failure\n$description",
-                modifier = if (compact) Modifier.heightIn(max = messageHeight) else Modifier,
+                modifier =
+                    if (compact) Modifier.heightIn(max = messageHeight) else Modifier.weight(1f, fill = false),
                 style = if (compact) MaterialTheme.typography.labelMedium else LocalTextStyle.current,
                 maxLines = if (description == null) 2 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
@@ -344,26 +345,19 @@ private data class NostrImageHeight(
         constraints: Constraints,
     ): MeasureResult {
         val heightPx = constraints.constrainHeight(preferredHeight(constraints.maxWidth))
-        val maxHeight = if (presentation.failed && !compact) constraints.maxHeight else heightPx
-        val content = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = maxHeight))
+        val content = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
         return layout(content.width, content.height) { content.placeRelative(0, 0) }
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(
         measurable: IntrinsicMeasurable,
         width: Int,
-    ): Int {
-        val height = preferredHeight(width)
-        return if (presentation.failed && !compact) maxOf(height, measurable.minIntrinsicHeight(width)) else height
-    }
+    ): Int = preferredHeight(width)
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(
         measurable: IntrinsicMeasurable,
         width: Int,
-    ): Int {
-        val height = preferredHeight(width)
-        return if (presentation.failed && !compact) maxOf(height, measurable.maxIntrinsicHeight(width)) else height
-    }
+    ): Int = preferredHeight(width)
 
     /** Keeps one sizing rule across the actual pane and its quote or table allocation. */
     private fun Density.preferredHeight(widthPx: Int): Int {
@@ -373,7 +367,10 @@ private data class NostrImageHeight(
             !presentation.requested -> actionHeight
             compact -> maxOf(actionHeight, CompactImageHeight)
             bitmap != null -> (width * (bitmap.height.toFloat() / bitmap.width)).coerceIn(48.dp, 240.dp)
-            else -> (width / DEFAULT_ARTICLE_IMAGE_ASPECT).coerceIn(actionHeight, maxOf(actionHeight, 240.dp))
+            else -> {
+                val minimum = actionHeight * 2
+                (width / DEFAULT_ARTICLE_IMAGE_ASPECT).coerceIn(minimum, maxOf(minimum, 240.dp))
+            }
         }.roundToPx()
     }
 }

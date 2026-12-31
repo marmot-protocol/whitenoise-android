@@ -12,6 +12,7 @@ import androidx.compose.ui.text.style.TextDirection
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
+import dev.ipf.whitenoise.android.core.classifiedWebDestination
 import dev.ipf.whitenoise.android.core.webDestinationOrNull
 
 /** An opt-in image slot for the public post reader. Chat Markdown keeps its link-only rendering. */
@@ -47,6 +48,10 @@ private fun splitInlineMedia(
         inlines.flatMap { inline ->
             val url = resolve(inline)
             when {
+                url != null &&
+                    inline is MarkdownInlineFfi.Link &&
+                    (inline.webDestinationOrNull() == null || markdownInlinePlainText(inline.children) != url) ->
+                    listOf(InlineMediaPart(inline), InlineMediaPart(inline, url))
                 url != null -> listOf(InlineMediaPart(inline, url))
                 inline is MarkdownInlineFfi.Emph ->
                     splitInlineMedia(inline.children, resolve, depth + 1)
@@ -75,7 +80,7 @@ private fun splitLinkedImage(
     val parts = splitInlineMedia(link.children, imageOnly, depth)
     val images = parts.filter { it.url != null }
     val hasVisibleLabel = parts.any { it.url == null && it.inline.hasInlineMediaNeighborText() }
-    val linksToImage = images.singleOrNull()?.url?.let { it == link.webDestinationOrNull() } == true
+    val linksToImage = images.singleOrNull()?.url?.let { it == link.classifiedWebDestination() } == true
     return when {
         images.isEmpty() -> listOf(InlineMediaPart(link))
         !hasVisibleLabel && linksToImage -> images

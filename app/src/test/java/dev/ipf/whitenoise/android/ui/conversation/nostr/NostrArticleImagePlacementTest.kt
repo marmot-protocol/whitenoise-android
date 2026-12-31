@@ -17,6 +17,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
@@ -407,7 +409,17 @@ class NostrArticleImagePlacementTest {
         renderScreen(
             articleWithCover(null),
             mdDoc(
-                mdParagraph(mdLink(image, listOf(mdImage(image)))),
+                mdParagraph(
+                    mdLink(image, listOf(mdImage(image)))
+                        .copy(
+                            verdict =
+                                MarkdownLinkVerdictFfi.External(
+                                    image,
+                                    null,
+                                    listOf(MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL),
+                                ),
+                        ),
+                ),
                 mdParagraph(mdLink(page, listOf(mdImage("https://images.example/other.png", alt = label)))),
             ),
         )
@@ -417,15 +429,45 @@ class NostrArticleImagePlacementTest {
         composeRule.onNodeWithText(label).assertIsDisplayed()
     }
 
+    /** The signed cover follows its named link and the link still asks for confirmation. */
+    @Test
+    fun labeledCoverAppearsBelowItsLinkInTheArticle() {
+        val url = "https://images.example/cover.png"
+        val label = "Cover photo"
+        val link =
+            mdLink(url, label).copy(
+                verdict =
+                    MarkdownLinkVerdictFfi.External(
+                        url,
+                        null,
+                        listOf(MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL),
+                    ),
+            )
+        renderScreen(
+            articleWithCover(url),
+            mdDoc(mdParagraph("Before the cover"), mdParagraph(link), mdParagraph("After the cover")),
+        )
+
+        val pane = composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertIsDisplayed()
+        val authoredLink = composeRule.onNodeWithText(label).assertIsDisplayed()
+        val bounds = pane.fetchSemanticsNode().boundsInRoot
+        assertTrue(authoredLink.fetchSemanticsNode().boundsInRoot.bottom <= bounds.top)
+        val afterCover = composeRule.onNodeWithText("After the cover").fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.bottom <= afterCover.top)
+        authoredLink.performTouchInput { click(Offset(10f, center.y)) }
+        composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
+    }
+
     /** A paragraph link keeps its authored label and confirmation around the image. */
     @Test
     fun paragraphLinkDoesNotRepeatItsImageAltAsAnExtraLabel() {
+        val cover = "https://images.example/cover.png"
         val before = "Text before"
         val after = "Text after"
         val alt = "Image description"
         val image = mdStrong(mdImage("https://images.example/linked.png", alt = alt))
-        val link = mdLink("https://example.com/destination", listOf(mdText(before), image, mdText(after)))
-        renderScreen(articleWithCover("https://images.example/cover.png"), mdDoc(mdParagraph(link)))
+        val link = mdLink(cover, listOf(mdText(before), image, mdText(after)))
+        renderScreen(articleWithCover(cover), mdDoc(mdParagraph(link)))
 
         composeRule.onNodeWithText(alt).assertDoesNotExist()
         val opening = composeRule.onNodeWithText(before)

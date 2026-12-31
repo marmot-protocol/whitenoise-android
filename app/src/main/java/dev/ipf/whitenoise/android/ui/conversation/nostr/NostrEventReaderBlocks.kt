@@ -105,7 +105,7 @@ private fun readerLinkFragments(
     resolveImage: (MarkdownInlineFfi) -> String?,
     splitChildren: (List<MarkdownInlineFfi>) -> List<MarkdownInlineFfi>,
 ): List<MarkdownInlineFfi> {
-    if (nostrLiteralMediaLink(link) != null) return listOf(link)
+    if (resolveImage(link) != null || nostrLiteralMediaLink(link) != null) return listOf(link)
     val hasImage = link.children.any { readerHasImage(it, depth + 1) }
     if (hasImage && inlineTextSize(link, depth) <= READER_TEXT_BUDGET) return listOf(link)
     val fragments = if (hasImage) linkedImageFragments(link, resolveImage, depth) else listOf(link)
@@ -116,6 +116,12 @@ private fun readerLinkFragments(
             listOf(fragment)
         }
     }
+}
+
+/** A linked cover can keep its label intact when it fits one item and wraps no embedded image. */
+internal fun readerCoverLabelFitsItem(link: MarkdownInlineFfi.Link): Boolean {
+    val fits = inlineTextSize(link, 0) <= READER_TEXT_BUDGET
+    return fits && !readerHasImage(link, 0)
 }
 
 /** Finds image syntax under styled text while staying within the renderer's inline depth. */
