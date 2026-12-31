@@ -146,6 +146,29 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         assertEquals(dictationWords(2 * WORDS), assertKeptForRetry(f).retainedTranscript)
     }
 
+    /** Coalescing would move the quietest fifth of the request into its speech and allow it to be discarded. */
+    @Test
+    fun quietSpeechAfterTheCapKeepsItsExactBoundaries() {
+        val quietlySpoken = dictationPcm(List(100) { 40 } + List(350) { 262 })
+        val f = recording(dictationSpeech(60))
+        capture(f, dictationSpeech(60))
+        capture(f, quietlySpoken)
+        assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+        capture(f, dictationPcm(List(150) { 262 }))
+        f.platform.useRealFollowingAudioRetry = true
+        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+        repeat(2) { minute -> slowSecondHearing(f, minute) }
+
+        repeat(3) {
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val chunk = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+            assertTrue(chunk.pcm.contentEquals(quietlySpoken))
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        }
+
+        assertEquals(dictationWords(2 * WORDS), assertKeptForRetry(f).retainedTranscript)
+    }
+
     /** What the service says about its own answer changes nothing when the answer has as many words as the voice. */
     @Test
     fun aCompleteAnswerFlaggedIncompleteIsAcceptedAtOnce() {

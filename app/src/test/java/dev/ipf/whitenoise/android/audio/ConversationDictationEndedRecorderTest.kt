@@ -93,6 +93,17 @@ internal class ConversationDictationEndedRecorderTest : ConversationDictationEnd
         assertSilencedRecordingWaitsForRetry()
     }
 
+    /** The warning is still shown if Android took the microphone before the queued recording's turn. */
+    @Test
+    fun aRecordingSilencedBeforePromotionKeepsItsAudioForRetry() {
+        silencedMicrophone = true
+        queueRecordingThatEnds(lost = false, reported = true)
+
+        controller.complete(first)
+
+        assertSilencedRecordingWaitsForRetry()
+    }
+
     private fun assertSilencedRecordingWaitsForRetry() {
         val failed = controller.state as? ConversationDictationState.Failed
         assertEquals("${controller.state}", ConversationDictationFailure.MicrophoneInUse, failed?.reason)

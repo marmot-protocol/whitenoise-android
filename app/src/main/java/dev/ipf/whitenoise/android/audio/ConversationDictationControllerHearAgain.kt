@@ -7,7 +7,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companio
  * requests.
  *
  * Accepting a transcript deletes its audio, and a recognizer can report success after it stopped in the middle.
- * After Paste, Send or the silence timer this may add only a limited time, and then the transcript there is counts.
+ * After Paste, Send or the silence timer this may add only a limited time, and then the first transcript counts.
  * True means the current result was handled here; the first transcript stays in the text until the pieces have at
  * least as many words.
  */
@@ -17,8 +17,14 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     recognized: String,
 ): Boolean {
     val session = generation.session
-    val pcm = session?.callerAudioRequest()?.chunk?.pcm
-    if (pcm == null || measureVoice(pcm)?.saysMoreThan(recognized) != true) return false
+    val request = session?.callerAudioRequest() ?: return false
+    val pcm = request.chunk.pcm
+    val voice = conversationDictationVoice(pcm) ?: return false
+    val previous = recognition.recognizedSpans.lastOrNull()
+    val unchangedReplay = previous != null && previous.id == request.replacedSpanId && previous.text == recognized
+    if (unchangedReplay) return false
+    if (voice.level > 0f) recognition.voiceLevel = voice.level
+    if (!voice.saysMoreThan(recognized)) return false
     val milliseconds = pcm.size / 2L * MILLIS_PER_SECOND / CALLER_AUDIO_SAMPLE_RATE_HZ
     val requeued = finishTiming.allowsSecondHearing && recognition.hearAgainInPieces(session, recognized)
     conversationDictationDiagnostic(
@@ -32,10 +38,6 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     }
     return requeued
 }
-
-/** Audio that gave words shows how loud this voice is, which is the measure for quieter audio after it. */
-private fun ConversationDictationController.measureVoice(pcm: ByteArray): ConversationDictationVoice? =
-    conversationDictationVoice(pcm)?.also { if (it.level > 0f) recognition.voiceLevel = it.level }
 
 /**
  * Whether [recognized] is no text. Punctuation alone is none where words must be in the audio: in a piece, in a request

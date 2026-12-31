@@ -353,8 +353,11 @@ the same recording. The text counts as too short when the audio has at least 8 s
 of voice and produces fewer than 9 letters per second of voice. Chinese, Japanese and
 Korean characters count for more.
 
-When a request of at least 12 seconds gives a result that is too short, the audio is
-kept and heard once more in pieces of about 20 seconds, cut at pauses. A speech app's
+When a request of at least 12 seconds gives a short or blank result, it can be heard
+again in pieces of about 20 seconds when quiet windows fall near the intended cuts.
+Without safe cuts, a short result keeps the first transcript. A long blank request
+with measured speech keeps its exact audio boundaries for ordinary retries, as it
+does after the five-minute cap. A speech app's
 own report that a result is incomplete does not start a second hearing. A request of
 that length with 8 seconds of voice or more and no words gets the same second try
 before it counts as silence. Steady noise does not cause a second hearing. Whether it
@@ -366,13 +369,15 @@ the draft, the audio stays for Retry, and the chat receives no message.
 
 The transcript with more letters stays, either the first one or the one from the
 pieces. A piece is let go after one attempt only if it is steady noise from start to end
-(no tenth of a second is 1.5 times as loud as the background). Speech over a fan
-therefore keeps its attempts and its audio. Any other piece that gives no words is tried
+(no tenth of a second is 1.5 times as loud as the background). The comparison also
+checks a shorter final read without counting it as a full tenth of a second. Speech
+over a fan therefore keeps its attempts and its audio. Any other piece that gives no words is tried
 up to three times within its own limits, so the pieces are never joined back into the
 long request. A piece with even one short word counts as spoken. A result with only
 punctuation counts as no words for a piece and for a request with at least 8 seconds of
 voice. It also counts as no words when it would replace words already recognized from
-the same audio (the replay of a pause together with the words before it). A short replay
+the same audio (the replay of a pause together with the words before it). An unchanged
+context replay leaves the previous spoken audio as the room-noise reference. A short replay
 of a span containing only punctuation can add a symbol, such as an emoji after a
 question mark. After three
 attempts without words, a piece is let go in two cases only. In the first case, the
@@ -389,15 +394,17 @@ Without reliable word timing for the gap, removing a copy could drop a dictated 
 If the first transcript also
 skipped the words of a piece that gave no words, White Noise can take the following
 words for the missing ones, and the skipped words are then lost, after four attempts on
-that audio (one as part of the whole request, three as a piece). A filled text with
-fewer letters than the first transcript does not replace it. In the second case, the
+that audio (one as part of the whole request, three as a piece). If a later piece makes
+the place of an earlier missed piece uncertain, or the filled text is shorter than
+the first transcript, the words from both readings are kept in order. Shared words
+can appear twice when their alignment is uncertain. In the second case, the
 piece itself is as quiet as the rules for quiet audio described above allow at that
 moment. After Paste or Send, these are the stricter rules for an ended recording, even
 if the second hearing began before. The second case keeps a quiet television in the room
 from stopping dictation. In every other case, including when no word is left for the
 piece or it is the second of two pieces in a row without words, the audio of the piece
-stays for Retry. If a piece fails, the first text and the unfinished audio stay, and
-Retry is offered.
+stays for Retry. If a piece fails, Retry keeps the unfinished audio, and recovery
+preserves the words from the first transcript and the pieces that already gave words.
 
 After Paste or Send, every resolved piece renews the answer limit described above,
 just as any other request does. If capture reports a final piece of all-zero audio,
@@ -431,9 +438,8 @@ receive 15-second requests keep their existing replay with context.
 When Android silences the microphone because another app took it, the recorder
 returns only zeros. After 2 seconds of zeros, White Noise checks with Android and
 stops the recording. It shows the "microphone in use" message and keeps the audio
-for Retry. The message and Retry apply only to a recording still being made in the
-current chat. A queued recording instead follows the earlier rule for a recorder
-that stops by itself.
+for Retry. When a queued recording silenced by Android starts its turn, it shows the
+same message and keeps its audio for Retry. Other queued capture endings still drain normally.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while

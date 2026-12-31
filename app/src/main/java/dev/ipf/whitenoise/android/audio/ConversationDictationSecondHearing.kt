@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.audio
 
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionCoordinator.FailureInput
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionCoordinator.Span
 
 /** Knows which audio is recognized again in pieces, and chooses between the two transcripts of that audio. */
@@ -70,8 +69,8 @@ internal data class ConversationDictationSecondHearing(
 
     /**
      * The pieces replace the first transcript of the same audio only when they hold at least as much text, together
-     * with what the first transcript fills in for the ones that missed a voice. Before the last piece settles,
-     * recovery keeps the first transcript unless the partial replacement already contains its words.
+     * with what the first transcript fills in for the ones that missed a voice. Recovery keeps words from both
+     * hearings while any piece remains, or if later pieces make a previously released gap impossible to fill.
      */
     fun bestOf(
         spans: List<Span>,
@@ -84,9 +83,12 @@ internal data class ConversationDictationSecondHearing(
         val filled = if (request.gaps.isEmpty()) null else request.filled(spans)
         val text = filled ?: pieces.joinedDictation()
         val first = Span(pieces.lastOrNull()?.id ?: unusedSpanId, request.firstTranscript)
+        val shorter = conversationDictationLetterCount(text) < conversationDictationLetterCount(first.text)
+        val unresolvedGap = request.gaps.isNotEmpty() && (filled == null || shorter)
         return when {
-            !complete && !conversationDictationKeepsWords(text, first.text) -> before + first
-            conversationDictationLetterCount(text) < conversationDictationLetterCount(first.text) -> before + first
+            !complete || unresolvedGap ->
+                before + first.copy(text = preserveConversationDictationWords(first.text, pieces.joinedDictation()))
+            shorter -> before + first
             filled != null -> before + first.copy(text = filled)
             else -> spans
         }
@@ -116,13 +118,6 @@ internal fun ConversationDictationRecognitionCoordinator.hearAgainInPieces(
         )
     resetFailure()
     return true
-}
-
-/** A long request with much voice but no words, for which no time is left. Only its audio can still show the words. */
-internal fun ConversationDictationRecognitionCoordinator.lacksSecondHearing(input: FailureInput): Boolean {
-    val chunk = input.session?.callerAudioRequest()?.chunk
-    return !input.allowsSecondHearing &&
-        chunk?.takeIf(secondHearing::canSplit)?.let { conversationDictationVoice(it.pcm)?.saysMoreThan("") } == true
 }
 
 /** The spans in order, as one text. */

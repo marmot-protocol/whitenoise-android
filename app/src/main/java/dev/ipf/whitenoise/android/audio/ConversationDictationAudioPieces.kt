@@ -8,11 +8,15 @@ private const val LEVEL_FRAMES_PER_SECOND = 10
 
 /** A cut needs this many quiet readings in a row, so it falls between words. */
 private const val CUT_QUIET_FRAMES = 3
+private const val CUT_VOICE_OVER_PAUSE = 1.5f
+private const val CUT_LOCAL_VOICE_SHARE = 4
+private const val CUT_REQUEST_VOICE_SHARE = 8
+private const val CUT_QUIET_FLOOR = 1f / CALLER_AUDIO_SHORT_FULL_SCALE
 
 /**
  * Splits one chunk into consecutive pieces of about 20 seconds, each cut at the quietest moment near its end.
- * Null means that the chunk is too short or that [memory] has no room for the plan or the copies. The caller wipes
- * the original.
+ * Null means that the chunk is too short, a pause is missing or [memory] has no room for the plan or copies.
+ * After a successful split the caller wipes the original.
  */
 internal fun ConversationDictationAudioChunk.splitIntoPieces(
     memory: ConversationDictationAudioMemory,
@@ -21,9 +25,17 @@ internal fun ConversationDictationAudioChunk.splitIntoPieces(
     if (pcm.size < MINIMUM_SPLIT_BYTES) return null
     return try {
         val levels = memory.describe(conversationDictationFrameLevels(pcm))
+        val ordered = memory.describe(levels.sortedArray())
+        val room = ordered.dictationRoomLevel()
+        val voice = ordered[ordered.lastIndex - ordered.size / CUT_REQUEST_VOICE_SHARE]
+        val quietLimit = minOf(room * CUT_VOICE_OVER_PAUSE, voice / CUT_VOICE_OVER_PAUSE)
         val pieceFrames = PIECE_SECONDS * LEVEL_FRAMES_PER_SECOND
         val count = maxOf(2, (levels.size + pieceFrames / 2) / pieceFrames)
-        val cuts = (1 until count).map { quietestCut(levels, levels.size * it / count) * DICTATION_LEVEL_FRAME_BYTES }
+        val cuts =
+            (1 until count).map {
+                val cut = quietestCut(levels, levels.size * it / count, quietLimit) ?: return null
+                cut * DICTATION_LEVEL_FRAME_BYTES
+            }
         val edges = listOf(0) + cuts + pcm.size
         edges.zipWithNext { start, end ->
             val piece = pcm.copyInto(memory.allocate(end - start), startIndex = start, endIndex = end)
@@ -43,14 +55,19 @@ internal fun ConversationDictationAudioChunk.splitIntoPieces(
     }
 }
 
-/** The middle of the quietest moment within a few seconds of [frame]. */
+/** The middle of the quietest pause within a few seconds of [frame], if one is audible. */
 private fun quietestCut(
     levels: FloatArray,
     frame: Int,
-): Int {
+    roomLimit: Float,
+): Int? {
     val reach = minOf(CUT_SEARCH_SECONDS * LEVEL_FRAMES_PER_SECOND, levels.size / CUT_SEARCH_SECONDS)
     val first = (frame - reach).coerceAtLeast(0)
     val last = (frame + reach).coerceAtMost(levels.size - CUT_QUIET_FRAMES)
-    return CUT_QUIET_FRAMES / 2 +
-        (first..last).minBy { start -> (start until start + CUT_QUIET_FRAMES).sumOf { levels[it].toDouble() } }
+    val nearby = levels.copyOfRange(first, last + CUT_QUIET_FRAMES).apply { sort() }
+    val voice = nearby[nearby.lastIndex - nearby.size / CUT_LOCAL_VOICE_SHARE]
+    val limit = maxOf(CUT_QUIET_FLOOR, roomLimit, voice / CUT_VOICE_OVER_PAUSE)
+    val quietest = (first..last).minBy { start -> (start until start + CUT_QUIET_FRAMES).maxOf { levels[it] } }
+    val isPause = (quietest until quietest + CUT_QUIET_FRAMES).all { levels[it] < limit }
+    return (quietest + CUT_QUIET_FRAMES / 2).takeIf { isPause }
 }

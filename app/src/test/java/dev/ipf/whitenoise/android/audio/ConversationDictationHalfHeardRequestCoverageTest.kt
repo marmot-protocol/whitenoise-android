@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,10 +105,29 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         f.platform.listener.onResult(firstPass)
         answerPieces(f, dictationWords(35), null, null, null)
 
-        assertEquals(firstPass, assertKeptForRetry(f).retainedTranscript)
+        val both = dictationWords(35) + " " + firstPass
+        assertEquals(both, assertKeptForRetry(f).retainedTranscript)
         f.controller.discardComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
 
-        assertDelivered(f, firstPass)
+        assertDelivered(f, both)
+    }
+
+    /** When a chat disappears, even words already released from the buffer remain readable. */
+    @Test
+    fun removingTheChatKeepsWordsFromBothHearings() {
+        val f = recording(dictationSpeech(60))
+        val firstPass = dictationWords(5, 65)
+        val recovered = dictationWords(35)
+        f.platform.tracksCallerAudioDisposal = true
+        f.controller.send()
+        f.platform.listener.onResult(firstPass)
+        answerPieces(f, recovered)
+
+        f.controller.onTargetRemoved(ACCOUNT, GROUP)
+
+        val failed = f.controller.state as ConversationDictationState.Failed
+        assertEquals("$recovered $firstPass", failed.retainedTranscript)
+        assertFalse(f.platform.audioBuffer!!.hasPending)
     }
 
     /** A provider that answers a piece before it read all of it leaves the audio, and the first transcript stays. */
@@ -162,6 +182,27 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         answerPieces(f, null, null, null, dictationWords(35, 35), dictationWords(35, 70))
 
         assertDelivered(f, dictationWords(5) + " " + dictationWords(70, 35))
+    }
+
+    /** A later piece can move the anchor for a gap already released based on the first piece. */
+    @Test
+    fun aLaterPieceThatMovesTheGapAnchorKeepsBothReadings() {
+        val f = recording(dictationSpeech(60))
+        val firstPass = dictationWords(26)
+        val early = dictationWords(8) + " " + dictationWords(7, 11)
+        val later = dictationWords(10, 8) + " " + dictationWords(4, 22)
+        val originalWithGap = checkNotNull(fillConversationDictationGaps(firstPass, listOf(early), setOf(1), true))
+        assertTrue(conversationDictationKeepsWords(originalWithGap, dictationWords(4, 18)))
+        assertNull(fillConversationDictationGaps(firstPass, listOf(early, later), setOf(1)))
+        f.controller.paste()
+        f.platform.listener.onResult(firstPass)
+
+        answerPieces(f, early, null, null, null, later)
+
+        val recovered = f.drafts.getValue(key()).text
+        assertTrue(conversationDictationKeepsWords(recovered, firstPass))
+        assertTrue(conversationDictationKeepsWords(recovered, "$early $later"))
+        assertDelivered(f, recovered)
     }
 
     /** The first transcript stopped inside the first piece, so nothing else has the words of the second. */
@@ -241,7 +282,8 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         f.platform.listener.onResult(dictationWords(50))
         answerPieces(f, dictationWords(35, 500), null, null, null)
 
-        assertEquals(dictationWords(50), assertKeptForRetry(f).retainedTranscript)
+        val both = dictationWords(35, 500) + " " + dictationWords(50)
+        assertEquals(both, assertKeptForRetry(f).retainedTranscript)
     }
 
     /** The recording stops while the microphone is open. Every accepted text and all audio not yet heard survive. */
@@ -338,6 +380,39 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         answerPieces(f, dictationWords(20), null, null)
 
         assertDelivered(f, dictationWords(20))
+    }
+
+    /** A short final microphone read can contain speech even when every whole reading is fan noise. */
+    @Test
+    fun anAudiblePartialFrameAtTheEndOfAPieceSurvivesItsFirstBlank() {
+        val fan = dictationPcm(List(240) { FAN })
+        val tail = dictationPcm(listOf(6_000)).copyOf(DICTATION_LEVEL_FRAME_BYTES / 2)
+        val f = recording(dictationSpeech(16, voice = 8_000, room = FAN) + fan + tail)
+        f.controller.paste()
+        f.platform.listener.onResult(dictationWords(5))
+
+        answerPieces(f, dictationWords(20))
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val lastPiece = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+
+        assertTrue(f.platform.audioBuffer!!.hasPending)
+        val retried = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+        assertEquals(lastPiece.chunkId, retried.chunkId)
+    }
+
+    /** Continuous speech at the prospective boundary cannot drop a word the first pass captured. */
+    @Test
+    fun withoutAPauseAThinTranscriptKeepsItsBoundaryWord() {
+        val unbroken = dictationPcm(List(400) { if (it < 90) ROOM_AMPLITUDE else SPEECH_AMPLITUDE })
+        val f = recording(unbroken)
+        f.controller.paste()
+
+        f.platform.listener.onResult("Keep the password near the console.")
+
+        assertDelivered(f, "Keep the password near the console.")
+        assertEquals(1, f.platform.sessions.size)
     }
 
     /** Someone turns away and speaks far more quietly. That voice gets every attempt, like any other. */

@@ -12,8 +12,18 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
     input: FailureInput,
 ): FailureResolution {
     val session = input.session
-    val piece = session?.callerAudioRequest()?.chunk?.takeIf(secondHearing::isPiece)
-    val settled = session?.takeIf { input.heardInFull() }?.let { settleWithoutWords(it, piece, input) }
+    val chunk = session?.callerAudioRequest()?.chunk
+    val piece = chunk?.takeIf(secondHearing::isPiece)
+    val heardInFull = input.heardInFull()
+    val unheardVoice =
+        heardInFull &&
+            chunk
+                ?.takeIf(secondHearing::canSplit)
+                ?.let { conversationDictationVoice(it.pcm)?.saysMoreThan("") } == true
+    val settled =
+        session?.takeIf { heardInFull }?.let {
+            settleWithoutWords(it, piece, split = unheardVoice && input.allowsSecondHearing)
+        }
     if (settled != null) return settled
     val exhausted =
         input.callerAudioPending &&
@@ -25,12 +35,15 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
             ) > input.maxRetries
     val quiet =
         session
-            ?.takeIf { piece == null && !lacksSecondHearing(input) && canGoWithoutWords(input) }
+            ?.takeIf { piece == null && !unheardVoice && canGoWithoutWords(input) }
             ?.let(::releaseQuietAudio)
     return when {
         quiet != null -> quiet
         exhausted -> giveUp(input, piece)
-        else -> FailureResolution.Retained(requeue(session, input.empty))
+        else -> {
+            val requeued = requeue(session, input.empty, keepBoundaries = piece != null || unheardVoice)
+            FailureResolution.Retained(requeued)
+        }
     }
 }
 
@@ -54,16 +67,16 @@ private fun ConversationDictationRecognitionCoordinator.giveUp(
 private fun ConversationDictationRecognitionCoordinator.settleWithoutWords(
     session: ConversationDictationRecognitionSession,
     piece: ConversationDictationAudioChunk?,
-    input: FailureInput,
+    split: Boolean,
 ): FailureResolution? {
     val chunk = session.callerAudioRequest()?.chunk
-    val silent = input.isDigitalSilence() || (piece?.isSteadyNoise() == true)
+    val silent = session.callerAudioContainsSpeech() == false || (piece?.isSteadyNoise() == true)
     return when {
         silent && session.acknowledgeCallerAudio() -> {
             if (piece != null) secondHearing = secondHearing.skippedSilence(recognizedSpans.size)
             silenceReleased(chunk)
         }
-        hearAgainAfterNoWords(session, input) -> FailureResolution.Retained(requeued = true, inPieces = true)
+        split && hearAgainInPieces(session, "") -> FailureResolution.Retained(requeued = true, inPieces = true)
         else -> null
     }
 }
@@ -82,20 +95,6 @@ private fun ConversationDictationRecognitionCoordinator.releaseQuietAudio(
         session.acknowledgeCallerAudio() -> silenceReleased(chunk)
         else -> null
     }
-}
-
-/**
- * A long request without a single word is split once before it counts as failed or as silence, because one part a
- * recognizer cannot handle can cost it the words of the whole request. Steady room noise is not worth it.
- */
-private fun ConversationDictationRecognitionCoordinator.hearAgainAfterNoWords(
-    session: ConversationDictationRecognitionSession,
-    input: FailureInput,
-): Boolean {
-    val chunk = session.callerAudioRequest()?.chunk?.takeIf { input.allowsSecondHearing }
-    return chunk != null &&
-        conversationDictationVoice(chunk.pcm)?.saysMoreThan("") == true &&
-        hearAgainInPieces(session, "")
 }
 
 /** The released chunk takes its retry budget with it. */
@@ -119,23 +118,20 @@ private fun ConversationDictationRecognitionCoordinator.replayWithContextOnce(
         tryContextOnce(chunkId) { session.retryCallerAudioWithContext() }
 }
 
-/** Gives the chunk back for another attempt, with more audio around it after an empty result unless it is a piece. */
+/** Gives the chunk back for another attempt, keeping the limits of a piece or a long request with unheard voice. */
 private fun ConversationDictationRecognitionCoordinator.requeue(
     session: ConversationDictationRecognitionSession?,
     empty: Boolean,
+    keepBoundaries: Boolean,
 ): Boolean =
     when {
         session == null -> false
-        !empty || session.callerAudioRequest()?.replacedSpanId != null -> session.retryCallerAudio()
-        session.callerAudioRequest()?.chunk?.let(secondHearing::isPiece) == true -> session.retryCallerAudio()
+        !empty || keepBoundaries || session.callerAudioRequest()?.replacedSpanId != null -> session.retryCallerAudio()
         else -> replayWithContextOnce(session) || session.retryCallerAudioWithFollowingAudio()
     }
 
 /** The provider finished the whole chunk without finding a word in it. */
 private fun FailureInput.heardInFull(): Boolean = empty && session?.callerAudioFullyFed() == true
-
-/** The chunk holds no signal at all, which needs no further proof. */
-private fun FailureInput.isDigitalSilence(): Boolean = heardInFull() && session?.callerAudioContainsSpeech() == false
 
 /**
  * The chunk stays below the level the app counts as speech from start to end, and the provider heard no word in it.

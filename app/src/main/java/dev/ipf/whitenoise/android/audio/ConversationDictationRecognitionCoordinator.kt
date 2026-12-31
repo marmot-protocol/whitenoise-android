@@ -60,13 +60,17 @@ internal class ConversationDictationRecognitionCoordinator {
     }
 
     /**
-     * Useful provisional text on a failed PCM settlement never changes recognized ownership. During a second hearing it
-     * is the better transcript with [text] as the newest piece, so it never drops the first one.
+     * Useful provisional text on a failed PCM settlement never changes recognized ownership. During a second hearing
+     * any text already kept takes precedence over a result whose audio still waits for Retry.
      */
     fun provisionalTranscript(
         request: ConversationDictationAudioRequest?,
         text: String,
     ): String {
+        if (secondHearing.inProgress) {
+            val recognized = transcript
+            if (recognized.isNotBlank()) return recognized
+        }
         val retained = if (request?.replacedSpanId == spans.lastOrNull()?.id) spans.dropLast(1) else spans
         return secondHearing.bestOf(retained + Span(nextProviderSpanId, text), nextProviderSpanId).joinedDictation()
     }

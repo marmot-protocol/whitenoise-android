@@ -140,6 +140,22 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
             assertEquals(3, f.platform.sessions.size)
         }
 
+    /** An unchanged replay of one pause must leave the preceding spoken audio as the reference for the next. */
+    @Test
+    fun anUnchangedReplayKeepsTheVoiceReferenceForTheNextPause() {
+        val f = recording(dictationSpeech(12), anchoredBuffer())
+        capture(f, dictationPcm(List(100) { if (it % 2 == 0) 160 else 40 }))
+        assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+        capture(f, room(10))
+        finish(f, ConversationDictationDeliveryMode.SendOnFinish)
+        val words = dictationWords(18)
+        f.platform.listener.onResult(words)
+
+        answerPieces(f, null, words, null, null)
+
+        assertDelivered(f, words, ConversationDictationDeliveryMode.SendOnFinish)
+    }
+
     /** The second look covers the words before the pause too, so a lone question mark must not replace them. */
     @Test
     fun punctuationFromTheSecondLookDoesNotReplaceTheWords() =

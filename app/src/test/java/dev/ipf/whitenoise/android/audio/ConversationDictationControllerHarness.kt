@@ -266,6 +266,7 @@ open class ConversationDictationControllerHarness {
         var pendingCallerAudio = false
         var audioBuffer: ConversationDictationAudioChunkBuffer? = null
         var useRealAudioSettlements = false
+        var useRealFollowingAudioRetry = false
         val claimedChunks = mutableListOf<ConversationDictationAudioChunk>()
         var sessionCallerAudioOwnedOverride: Boolean? = null
         var currentCallerAudioChunkId = 1L
@@ -489,10 +490,22 @@ open class ConversationDictationControllerHarness {
                     retryAudioWithContext = { request?.let { audioBuffer?.requests?.retryWithContext(it) } == true },
                 )
             session.onAudioRetry = { chunk?.let { audioBuffer?.retry(it.chunkId) } }
+            session.onRetryWithFollowingAudio = followingAudioRetry(session, chunk)
             session.onRetryInPieces = { chunk?.let { audioBuffer?.retryInPieces(it.chunkId) } == true }
             sessions += session
             return session
         }
+
+        /** Sends a following-audio retry through the real buffer when the test needs its changed sample range. */
+        private fun followingAudioRetry(
+            session: FakeSession,
+            chunk: ConversationDictationAudioChunk?,
+        ): () -> Boolean =
+            if (useRealFollowingAudioRetry) {
+                { chunk?.let { audioBuffer?.retryWithFollowingAudio(it.chunkId) } == true }
+            } else {
+                session::retryCallerAudio
+            }
     }
 
     internal class FakeSession(
@@ -526,6 +539,7 @@ open class ConversationDictationControllerHarness {
         var callerAudioRetryAvailable = callerAudioOwned
         var onAudioRetry: () -> Unit = {}
         var onRetryInPieces: () -> Boolean = { false }
+        var onRetryWithFollowingAudio: () -> Boolean = ::retryCallerAudio
         private val captureFinished = mutableListOf<() -> Unit>()
         private var captureClosed = false
         private var deferredProviderError: ConversationDictationFailure? = null
@@ -633,7 +647,7 @@ open class ConversationDictationControllerHarness {
         /** Tracks coalescing separately from an exact-chunk retry. */
         override fun retryCallerAudioWithFollowingAudio(): Boolean {
             retriedCallerAudioWithFollowingAudio += 1
-            return retryCallerAudio()
+            return onRetryWithFollowingAudio()
         }
 
         override fun retryCallerAudioWithContext(): Boolean = retryAudioWithContext()

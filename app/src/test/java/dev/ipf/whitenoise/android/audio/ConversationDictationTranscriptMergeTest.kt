@@ -56,7 +56,7 @@ class ConversationDictationTranscriptMergeTest {
         assertNull(fill("$station Ten past nine. $home", null, "9:10.", null))
     }
 
-    /** The filled text can still be shorter than the first transcript, which then stays. */
+    /** Even when a filled text is shorter, recovery can keep words that only one of the readings heard. */
     @Test
     fun aFilledTextWithFewerLettersDoesNotReplaceTheFirst() {
         val first = "encyclopedia please meet me tomorrow saved"
@@ -66,7 +66,9 @@ class ConversationDictationTranscriptMergeTest {
                 .started(ConversationDictationSecondHearing.Request(first, throughSample = 1L, spansBefore = 0))
                 .missedPiece(listOf(piece))
 
-        assertEquals(first, checkNotNull(hearing).bestOf(listOf(piece), unusedSpanId = -1L).single().text)
+        val retained = "a b encyclopedia please meet me tomorrow saved"
+        val complete = checkNotNull(hearing).bestOf(listOf(piece), unusedSpanId = -1L, complete = true).single()
+        assertEquals(retained, complete.text)
     }
 
     /** The first transcript ended just behind the gap, so only a few words show where the gap ends. */

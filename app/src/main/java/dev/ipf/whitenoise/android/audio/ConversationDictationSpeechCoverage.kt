@@ -35,13 +35,23 @@ private const val LETTERS_PER_SYLLABLE_CHARACTER = 2.5f
 internal fun conversationDictationFrameLevels(pcm: ByteArray): FloatArray =
     FloatArray(pcm.size / DICTATION_LEVEL_FRAME_BYTES) { frame ->
         val start = frame * DICTATION_LEVEL_FRAME_BYTES
-        var energy = 0.0
-        for (low in start until start + DICTATION_LEVEL_FRAME_BYTES step 2) {
-            val sample = (pcm[low].toInt() and 0xFF) or (pcm[low + 1].toInt() shl 8)
-            energy += sample.toDouble() * sample
-        }
-        sqrt(energy / (DICTATION_LEVEL_FRAME_BYTES / 2)).toFloat() / CALLER_AUDIO_SHORT_FULL_SCALE
+        frameLevel(pcm, start, start + DICTATION_LEVEL_FRAME_BYTES)
     }
+
+private fun frameLevel(
+    pcm: ByteArray,
+    start: Int,
+    end: Int,
+): Float {
+    val samples = (end - start) / 2
+    if (samples == 0) return 0f
+    var energy = 0.0
+    for (low in start until start + samples * 2 step 2) {
+        val sample = (pcm[low].toInt() and 0xFF) or (pcm[low + 1].toInt() shl 8)
+        energy += sample.toDouble() * sample
+    }
+    return sqrt(energy / samples).toFloat() / CALLER_AUDIO_SHORT_FULL_SCALE
+}
 
 /** The part of a recording that stands out from the room noise in it. */
 internal class ConversationDictationVoice(
@@ -71,7 +81,7 @@ private fun findVoice(
     pcm: ByteArray,
     levels: FloatArray,
 ): ConversationDictationVoice {
-    val room = levels.sortedArray().getOrElse((levels.size * ROOM_LEVEL_SHARE).toInt()) { 0f }
+    val room = levels.sortedArray().dictationRoomLevel()
     val threshold = max(room * VOICE_OVER_ROOM, MINIMUM_VOICE_LEVEL)
     val peaks =
         levels.indices
@@ -79,9 +89,14 @@ private fun findVoice(
             .map { it * DICTATION_LEVEL_FRAME_BYTES }
             .map { conversationDictationPcm16Peak(pcm, it, it + DICTATION_LEVEL_FRAME_BYTES) }
             .sorted()
-    val steady = room > 0f && levels.all { it < room * STEADY_OVER_ROOM }
+    val steadyLimit = room * STEADY_OVER_ROOM
+    val tail = frameLevel(pcm, levels.size * DICTATION_LEVEL_FRAME_BYTES, pcm.size)
+    val steady = room > 0f && tail < steadyLimit && levels.all { it < steadyLimit }
     return ConversationDictationVoice(peaks.size / FRAMES_PER_SECOND, peaks.getOrElse(peaks.size / 2) { 0f }, steady)
 }
+
+/** The quietest fifth of ordered [FloatArray] readings represents the room. */
+internal fun FloatArray.dictationRoomLevel(): Float = getOrElse((size * ROOM_LEVEL_SHARE).toInt()) { 0f }
 
 /** Whether [peak] is so far below the voice at [voiceLevel] that it can only be the room of the same recording. */
 internal fun conversationDictationIsRoomNoise(

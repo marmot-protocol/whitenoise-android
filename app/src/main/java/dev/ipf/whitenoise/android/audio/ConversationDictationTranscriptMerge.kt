@@ -67,6 +67,43 @@ internal fun fillConversationDictationGaps(
     return joinWords(merged)
 }
 
+/**
+ * Keeps the ordered words of both readings when the pieces cannot safely replace the first reading. Between shared
+ * words, take the piece's words first: they are the part of the recording the recognizer already revisited.
+ */
+internal fun preserveConversationDictationWords(
+    first: String,
+    pieces: String,
+): String {
+    if (pieces.isBlank()) return first
+    if (first.isBlank()) return pieces
+    if (first == pieces) return pieces
+    val firstWords = transcriptWords(first)
+    val pieceWords = transcriptWords(pieces)
+    if (firstWords.isEmpty() || pieceWords.isEmpty()) return appendConversationDictationSegment(pieces, first)
+    if (pieceWords.keepsWords(firstWords)) return pieces
+    if (firstWords.keepsWords(pieceWords)) return first
+    if (firstWords.size.toLong() * pieceWords.size > MAX_RECOVERY_ALIGNMENT_PAIRS) {
+        return appendConversationDictationSegment(pieces, first)
+    }
+
+    val merged = mutableListOf<TranscriptWord>()
+    var firstEnd = 0
+    var pieceEnd = 0
+    for (run in SharedRuns(firstWords, pieceWords, preserveAll = true).find()) {
+        merged += pieceWords.subList(pieceEnd, run.second)
+        merged += firstWords.subList(firstEnd, run.first)
+        firstEnd = run.first + run.length
+        pieceEnd = run.second + run.length
+        merged += pieceWords.subList(run.second, pieceEnd)
+    }
+    merged += pieceWords.subList(pieceEnd, pieceWords.size)
+    merged += firstWords.subList(firstEnd, firstWords.size)
+    return joinWords(merged)
+}
+
+private const val MAX_RECOVERY_ALIGNMENT_PAIRS = 1_000_000L
+
 /** Chooses for a stretch between two shared runs, which begins with null after a piece without words. */
 private fun mergeStretch(
     first: List<TranscriptWord>,
@@ -88,7 +125,11 @@ private fun mergeStretch(
 private class SharedRuns(
     private val first: List<TranscriptWord>,
     private val pieces: List<TranscriptWord?>,
+    preserveAll: Boolean = false,
 ) {
+    private val droppedWordCost = if (preserveAll) 0L else DROPPED_WORD_COST
+    private val minimumRun = if (preserveAll) 1 else GAP_ANCHOR_WORDS
+    private val requireGapOrLongRun = !preserveAll
     private val lengths = Array(first.size + 1) { IntArray(pieces.size + 1) }
     private val scores = Array(first.size + 1) { LongArray(pieces.size + 1) }
     private val firstGap = pieces.indexOf(null)
@@ -100,7 +141,7 @@ private class SharedRuns(
     /** Scores every pair of places from the end, then follows the best choice from the start. */
     fun find(): List<SharedRun> {
         for (i in first.indices.reversed()) {
-            scores[i][pieces.size] = scores[i + 1][pieces.size] - DROPPED_WORD_COST
+            scores[i][pieces.size] = scores[i + 1][pieces.size] - droppedWordCost
             for (j in pieces.indices.reversed()) {
                 if (first[i].key == pieces[j]?.key) lengths[i][j] = lengths[i + 1][j + 1] + 1
                 scores[i][j] = maxOf(otherScore(i, j), runScore(i, j) ?: Long.MIN_VALUE)
@@ -123,7 +164,7 @@ private class SharedRuns(
                     j += length
                 }
                 scores[i][j + 1] -> j++
-                scores[i + 1][j] - if (gapAt(j)) 0 else DROPPED_WORD_COST -> i++
+                scores[i + 1][j] - if (gapAt(j)) 0 else droppedWordCost -> i++
                 else -> {
                     i++
                     j++
@@ -144,7 +185,8 @@ private class SharedRuns(
         val length = lengths[i][j]
         val touchesGap = gapAt(j - 1) || gapAt(j + length)
         val long = length >= ANCHOR_WORDS && lettersBefore[i + length] - lettersBefore[i] >= ANCHOR_LETTERS
-        if (length < GAP_ANCHOR_WORDS || !touchesGap && !long) return null
+        val anchored = touchesGap || long
+        if (length < minimumRun || requireGapOrLongRun && !anchored) return null
         return length * WORD_SCORE + placeScore(i, j) + scores[i + length][j + length]
     }
 
@@ -168,8 +210,8 @@ private class SharedRuns(
             maxOf(scores[i + 1][j], scores[i][j + 1])
         } else {
             maxOf(
-                scores[i + 1][j] - DROPPED_WORD_COST,
-                scores[i + 1][j + 1] - if (first[i].key == pieces[j]?.key) 0 else DROPPED_WORD_COST,
+                scores[i + 1][j] - droppedWordCost,
+                scores[i + 1][j + 1] - if (first[i].key == pieces[j]?.key) 0 else droppedWordCost,
                 scores[i][j + 1],
             )
         }
@@ -208,10 +250,12 @@ private fun appendAfterCut(
 internal fun conversationDictationKeepsWords(
     text: String,
     first: String,
-): Boolean {
-    val words = transcriptWords(first).iterator()
+): Boolean = transcriptWords(text).keepsWords(transcriptWords(first))
+
+private fun List<TranscriptWord>.keepsWords(first: List<TranscriptWord>): Boolean {
+    val words = first.iterator()
     var wanted = if (words.hasNext()) words.next().key else return true
-    for (word in transcriptWords(text)) {
+    for (word in this) {
         if (word.key != wanted) continue
         if (!words.hasNext()) return true
         wanted = words.next().key
