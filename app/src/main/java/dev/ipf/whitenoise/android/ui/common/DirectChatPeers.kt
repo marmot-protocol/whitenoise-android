@@ -36,7 +36,7 @@ internal fun rememberDirectChatPeers(
     accountRef: String,
     ownIds: Set<String>,
     accountWide: ProfileAccountWideGroupsHolder? = null,
-): Set<String> {
+): List<String> {
     val controller = appState.groupPresentationChatsController?.takeIf { it.boundAccountRef == accountRef }
     val readable = controller?.takeIf { accountRef == appState.activeAccountRef }
     val holder = accountWide ?: rememberAccountWideChats(appState, accountRef)
@@ -55,13 +55,13 @@ internal fun rememberDirectChatPeers(
         }
     ReadDirectChatMembers(appState, readable, holder, older)
     val peers =
-        remember(loaded, older) {
-            activeDirectMessagePeers(sortChatListItems((loaded + older).filter { it.isPair() }), emptySet())
+        remember(loaded, older, ownIds) {
+            activeDirectMessagePeers(sortChatListItems((loaded + older).filter { it.isPair() }), ownIds).toList()
         }
     val blocks = appState.runtimeMirrors.blocks
-    return remember(peers, ownIds, accountRef, blocks.accountRef, blocks.revision) {
+    return remember(peers, accountRef, blocks.accountRef, blocks.revision) {
         val blocked = { person: String -> blocks.accountRef == accountRef && blocks.isBlocked(person) }
-        (peers - ownIds).filterNotTo(linkedSetOf(), blocked)
+        peers.filterNot(blocked)
     }
 }
 

@@ -30,8 +30,11 @@ internal fun groupPickerPerson(
         }
     val person =
         if (refreshOnMiss) {
+            val live = appState.contactDisplayNameCachedOrNull(id)
+            if (live == null) appState.requestProfile(id)
             candidate.copy(
-                displayName = selectedMemberDisplayName(candidate, appState),
+                displayName = selectedMemberDisplayName(candidate, live),
+                displayNameIsRealName = live != null || candidate.displayNameIsRealName,
                 npub = appState.npubForDisplay(id).ifBlank { candidate.npub },
             )
         } else {
@@ -117,11 +120,7 @@ internal fun rememberNewMessagePeople(
     ) {
         val displayed =
             if (resolvedIdentifier) {
-                resolvedHex
-                    ?.let {
-                        val npub = appState.npubForDisplay(it)
-                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), npub, isLookedUp = true))
-                    }.orEmpty()
+                listOfNotNull(resolvedHex?.let(appState::resolvedRecipient))
             } else {
                 matches
             }

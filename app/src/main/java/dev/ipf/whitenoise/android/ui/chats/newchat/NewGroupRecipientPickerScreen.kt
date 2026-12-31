@@ -230,11 +230,7 @@ private fun rememberNewGroupPickerMatches(
         profileRevision,
     ) {
         if (identifier && resolutionHex != null) {
-            resolvedHex
-                ?.let { hex ->
-                    val npub = appState.npubForDisplay(hex)
-                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), npub, isLookedUp = true))
-                }.orEmpty()
+            listOfNotNull(resolvedHex?.let(appState::resolvedRecipient))
         } else {
             recipientDirectoryMatches(
                 query,

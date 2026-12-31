@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.PeoplePictures
 import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.networkDisplayNameFallback
@@ -146,6 +147,18 @@ private fun WhiteNoiseAppState.presentLocalRecipient(
         displayNameIsRealName = name != null,
         npub = npub,
         localChatAvatarUrl = publishedAvatar,
+    )
+}
+
+/** A resolved key can display a generated label without claiming it as the person's name. */
+internal fun WhiteNoiseAppState.resolvedRecipient(accountIdHex: String): RecipientSearch.Candidate {
+    val name = authoredDisplayNameOrNull(accountIdHex)
+    return RecipientSearch.Candidate(
+        accountIdHex = accountIdHex,
+        displayName = name ?: networkDisplayName(accountIdHex),
+        npub = npubForDisplay(accountIdHex),
+        isLookedUp = true,
+        displayNameIsRealName = name != null,
     )
 }
 

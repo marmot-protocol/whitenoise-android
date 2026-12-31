@@ -515,8 +515,9 @@ internal class AppProfilePresentations(
                 profileDisplayNameReader ?: { marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(it) } },
         )
 
-    /** Publishes sanitized authoritative metadata, including explicit profile-field removal. */
+    /** Publishes a successful local read, including explicit profile-field removal. */
     internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) {
+        if (seed.nameUnread) return
         val presentation =
             ProfilePresentation(
                 displayName = seed.displayName,

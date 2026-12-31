@@ -301,13 +301,7 @@ internal fun ContactPickerScreen(
                             )
                         val resolvedAccountIdHex = resolvedHex.lowercase(Locale.ROOT)
                         val isSelected = resolvedAccountIdHex in selectedHexes
-                        val candidate =
-                            RecipientSearch.Candidate(
-                                accountIdHex = resolvedAccountIdHex,
-                                displayName = appState.displayName(resolvedAccountIdHex),
-                                npub = appState.npubForDisplay(resolvedAccountIdHex),
-                                isLookedUp = true,
-                            )
+                        val candidate = appState.resolvedRecipient(resolvedAccountIdHex)
                         if (
                             shouldAutoSelectResolvedIdentifier(
                                 autoSelectResolvedIdentifier = autoSelectResolvedIdentifier,

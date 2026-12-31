@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.core.LookalikeMatch
 import dev.ipf.whitenoise.android.core.LookalikeSeverity
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
+import dev.ipf.whitenoise.android.state.MAX_STORED_PROFILES
 import dev.ipf.whitenoise.android.state.TrustedContactIndex
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collectTrustedContactIndex
@@ -92,7 +93,9 @@ private fun rememberLookalikeIndex(
     if (accountRef == null || follows == null || unavailable) return null
     val accounts = appState.accounts
     val own = remember(accounts) { accounts.mapTo(hashSetOf()) { it.accountIdHex.lowercase() } }
-    val peers = rememberDirectChatPeers(appState, accountRef, own, accountWide)
+    val orderedPeers = rememberDirectChatPeers(appState, accountRef, own, accountWide)
+    val storedPeers = remember(orderedPeers) { orderedPeers.take(MAX_STORED_PROFILES) }
+    val peers = remember(orderedPeers) { orderedPeers.toSet() }
     val dismissals = appState.lookalikeDismissalPreferences
     val snapshot by dismissals.state.collectAsState()
     val marks by appState.myAgentsStore.revision.collectAsState()
@@ -101,7 +104,9 @@ private fun rememberLookalikeIndex(
     val pictureChanges = remember { AvatarCacheChanges.publicPictureRevision.debounce(PICTURE_CACHE_SETTLE_MS) }
     val pictures by pictureChanges.collectAsState(initialPictureRevision)
     return key(appState, accountRef, active, appState.runtimeGeneration, own) {
-        LaunchedEffect(peers, appState.profiles.revisions.epoch) { appState.profiles.readStoredProfiles(peers) }
+        LaunchedEffect(storedPeers, appState.profiles.revisions.epoch) {
+            appState.profiles.readStoredProfiles(storedPeers)
+        }
         val profiles = appState.profileRevisionForCompose
         val revision = remember(follows, peers, marks, profiles, pictures, dispatcher) { Any() }
         val built by produceState<Pair<Any, TrustedContactIndex>?>(null, revision) {

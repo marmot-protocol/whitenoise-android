@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.STR
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.WARNING
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.directRow
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.roster
+import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -67,7 +69,41 @@ class DirectChatPeersTest {
         awaitWarned(STRANGER)
     }
 
-    /** So does a chat whose kind the list leaves open, once its members show that it is a direct one. */
+    /** Once a self-only roster is confirmed, the name in the row cannot keep its former peer trusted. */
+    @Test
+    fun aConfirmedSelfOnlyDirectChatForgetsItsFormerPeer() = assertRosterOverridesDirectRow(roster())
+
+    /** An old direct row cannot keep trust when its confirmed roster has more than two people. */
+    @Test
+    fun aConfirmedGroupRosterOverridesAnOlderDirectRow() = assertRosterOverridesDirectRow(roster(KNOWN, STRANGER))
+
+    /** Opens the warning rows, then reads the actual roster under an older row still marked direct. */
+    private fun assertRosterOverridesDirectRow(members: List<AppGroupMemberRecordFfi>) {
+        val readRoster = CompletableDeferred<Unit>()
+        val confirmed = CompletableDeferred<Unit>()
+        fixture.rosters[OLDER] = members
+        fixture.complete = { listOf(directRow(OLDER, KNOWN)) }
+        fixture.show(composeRule) {
+            val holder = rememberAccountWideChats(fixture.state, fixture.state.activeAccountRef)
+            val snapshot = holder.current().snapshot
+            LaunchedEffect(snapshot) {
+                if (snapshot != null) {
+                    readRoster.await()
+                    check(snapshot.readMembersLocally(setOf(OLDER)).isEmpty())
+                    confirmed.complete(Unit)
+                }
+            }
+            ProvideLookalikeRows(fixture.state, accountWide = holder) {
+                Column { PEOPLE.forEach { Row(it) } }
+            }
+        }
+        awaitWarned(STRANGER)
+        readRoster.complete(Unit)
+        awaitIdling("the confirmed roster") { confirmed.isCompleted }
+        awaitWarned(KNOWN, STRANGER)
+    }
+
+    /** When the list leaves the kind open, the chat counts once its members show that it is a direct one. */
     @Test
     fun anOlderChatOfUnknownKindCountsOnceItsMembersAreRead() {
         fixture.rosters[OLDER] = roster(KNOWN)
@@ -125,6 +161,25 @@ class DirectChatPeersTest {
         fixture.load(id = MANY.last().reversed(), person = MANY.last()) { ranked(MANY.last()) }
         // The loaded row can have its own person's name read, so only the others say who was chosen.
         assertNamesRead(MANY.dropLast(1), among = MANY.dropLast(1))
+    }
+
+    /** Resolving a newer chat can move a known person into the range the app reads. */
+    @Test
+    fun aNewerChatMovesItsAlreadyKnownPeerIntoTheNameRead() {
+        val duplicate = "e1".repeat(32)
+        val rosterReady = CompletableDeferred<Unit>()
+        startColdWithManyChats {}
+        fixture.rosters[duplicate] = roster(MANY.last())
+        fixture.duringRosterRead = { if (it == duplicate) rosterReady.await() }
+        fixture.complete = {
+            MANY.map { person -> directRow(person.reversed(), person) { ranked(person) } } +
+                directRow(duplicate) { copy(activitySortAt = (MANY.size + 1).toULong()) }
+        }
+        showRows()
+        awaitIdling("the first names") { namesShown() == NAMES_READ }
+        assertTrue(MANY.last() !in fixture.nameReads)
+        rosterReady.complete(Unit)
+        awaitIdling("the known peer's name") { MANY.last() in fixture.nameReads }
     }
 
     /** The names are read for the screen, so closing it ends the work. */

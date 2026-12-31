@@ -13,11 +13,14 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performTextReplacement
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
@@ -128,6 +131,28 @@ class KnownNamesScreensTest {
         awaitCount(banner, 1)
     }
 
+    /** A foreground read that failed leaves the contact's name available to retry on a new screen. */
+    @Test
+    fun aProfileReadsAContactNameAfterAnEarlierForegroundReadFailed() {
+        startCold(STRANGER)
+        fixture.duringNameRead = { error("name failed") }
+        val warmed = CompletableDeferred<Unit>()
+        var open by mutableStateOf(false)
+        show {
+            LaunchedEffect(Unit) {
+                fixture.state.profiles.warmProfilePresentationsBlocking(listOf(KNOWN))
+                warmed.complete(Unit)
+            }
+            if (open) ProfileSheet(fixture.state, STRANGER, { _, _ -> }, {}, {})
+        }
+        composeRule.waitUntil(WAIT_MS) { warmed.isCompleted }
+        fixture.names[KNOWN] = NAME
+        fixture.duringNameRead = {}
+        composeRule.runOnIdle { open = true }
+        arrival.complete(Unit)
+        awaitCount(banner, 1)
+    }
+
     /** So does New chat among its suggestions. */
     @Test
     fun newChatKnowsAnOlderDirectChat() {
@@ -184,6 +209,24 @@ class KnownNamesScreensTest {
         awaitCount(hasText(WARNING), 1)
     }
 
+    /** A generated label from a pasted key makes no name claim in New message. */
+    @Test
+    fun newMessageDoesNotWarnAboutAGeneratedLabel() {
+        assertOnlyAnAuthoredNameWarns { NewMessageScreen(fixture.state, {}, {}, { _, _ -> }) }
+    }
+
+    /** The group recipient picker also distinguishes generated labels from claimed names. */
+    @Test
+    fun newGroupDoesNotWarnAboutAGeneratedLabel() {
+        assertOnlyAnAuthoredNameWarns { NewGroupRecipientPickerScreen(fixture.state, selected, {}, {}) }
+    }
+
+    /** The contact picker uses the same rule for pasted keys. */
+    @Test
+    fun contactPickerDoesNotWarnAboutAGeneratedLabel() {
+        assertOnlyAnAuthoredNameWarns { ContactPickerScreen(fixture.state, "Add", selected, {}, {}) }
+    }
+
     /** AI Agents needs the list for its agents and to warn about one that copies an older contact's stored name. */
     @Test
     fun aiAgentsReadsTheListOnce() {
@@ -234,6 +277,24 @@ class KnownNamesScreensTest {
         arrival.complete(Unit)
         Thread.sleep(SETTLE_MS)
         awaitCount(banner, 1)
+    }
+
+    /** Opens the pasted key's row and checks it before and after the same label becomes a published name. */
+    private fun assertOnlyAnAuthoredNameWarns(content: @Composable () -> Unit) {
+        startCold()
+        val state = fixture.state
+        state.setContactNickname(KNOWN, NAME)
+        state.profiles.defaultPseudonyms.putIfCurrent(STRANGER, NAME) { true }
+        show(content)
+        arrival.complete(Unit)
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(STRANGER)
+        awaitCount(hasText(NAME, substring = true), 1)
+        assertListRead(times = 1)
+        awaitCount(hasText(WARNING, substring = true), 0)
+        composeRule.runOnIdle {
+            state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(STRANGER, null, NAME, null))
+        }
+        awaitCount(hasText(WARNING, substring = true), 1)
     }
 
     /** Starts over after a cold start, with stored profiles of [people] under the same name and of nobody else. */

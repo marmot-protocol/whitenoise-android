@@ -16,6 +16,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.Locale
 
+private const val DIRECT_MEMBER_COUNT = 2
+
 private val lookalikeDismissalLock = Any()
 private var lookalikeDismissalHolder: Pair<Context, LookalikeDismissalPreferences>? = null
 
@@ -174,7 +176,8 @@ internal fun activeDirectMessagePeers(
     chatItems.forEach { item ->
         if (item.isAcceptedDirectMessage()) {
             val peer =
-                (item.otherMemberAccount ?: item.presentationOtherMemberAccount)
+                item
+                    .directMessagePeer()
                     ?.trim()
                     ?.lowercase(Locale.ROOT)
             if (!peer.isNullOrEmpty() && peer !in ownIds) {
@@ -183,6 +186,12 @@ internal fun activeDirectMessagePeers(
         }
     }
     return peers
+}
+
+/** Reads a chat's current peer, using the display projection only until a roster is available. */
+private fun ChatListItem.directMessagePeer(): String? {
+    val roster = memberSnapshot ?: return otherMemberAccount ?: presentationOtherMemberAccount
+    return otherMemberAccount?.takeIf { roster.memberCount == DIRECT_MEMBER_COUNT }
 }
 
 /** Builds a [TrustedContactReference] merging saved nickname, cached profile names, and NIP-05 fields. */
