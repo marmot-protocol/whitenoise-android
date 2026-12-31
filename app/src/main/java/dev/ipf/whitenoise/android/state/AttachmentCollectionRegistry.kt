@@ -36,13 +36,13 @@ internal class AttachmentCollectionRegistry(
     private val lock = Any()
     val draftReleaseJournal = CollectionDraftReleaseJournal(lock, journal, onDraftOriginalsReleased)
     val admissions = CollectionAdmissionFence(lock)
-    val discards = CollectionDiscardTargets(lock, state)
 
     /** A paused operation may still be finishing a seed or upload. Only its runner holds this per-send lock. */
     val runners = KeyedMutexPool()
 
     /** Every live operation by id. */
     val operations: StateFlow<Map<String, AttachmentCollectionOperation>> = state.asStateFlow()
+    val discards = CollectionDiscardTargets(lock, state)
 
     /** The current time, shared with the runner so journal timestamps agree. */
     fun now(): Long = clock()

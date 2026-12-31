@@ -2,8 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
-import dev.ipf.whitenoise.android.state.CollectionDiscardTarget
 import dev.ipf.whitenoise.android.state.AttachmentCollectionRegistry
+import dev.ipf.whitenoise.android.state.CollectionDiscardTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.OptimisticSendDiscard
