@@ -128,6 +128,26 @@ class DepartedMessageNoticeTest {
         assertOpenTargetsAfterWholeHistory(gone = false) { ids ->
             ids.forEach { optimisticMessages["msg:$it"] = pending(it) }
         }
+        assertOpenTargetsAfterWholeHistory(gone = false) { ids -> ids.forEach { accept(it, "token-$it") } }
+    }
+
+    /** An accepted send whose row was removed since protects its message no longer. */
+    @Test
+    fun anAcceptedSendWithoutARowDoesNotKeepItsMessage() =
+        assertOpenTargetsAfterWholeHistory(gone = true) { ids ->
+            ids.forEach {
+                accept(it, "token-$it")
+                optimisticMessages.remove("msg:token-$it")
+            }
+        }
+
+    /** The send of [token] was accepted as [id], and its row still has the token because its own row did not arrive. */
+    private fun ConversationController.accept(
+        id: String,
+        token: String,
+    ) {
+        optimisticMessages["msg:$token"] = pending(token)
+        acceptedPendingTextOptimisticIds[id] = token
     }
 
     /** The optimistic row of a send with the event ID [id]. */

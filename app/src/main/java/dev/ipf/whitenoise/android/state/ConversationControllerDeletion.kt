@@ -42,6 +42,8 @@ private fun ConversationController.openTargetsMissingFrom(page: TimelinePageFfi?
         missing -= wholeHistory.messages.mapTo(HashSet()) { it.messageIdHex }
         missing -= pendingProjectionsAwaitingBridge.keys
         missing -= optimisticMessages.values.mapTo(HashSet()) { it.record.messageIdHex }
+        // An accepted text keeps its send token on its row until its own row arrives.
+        missing -= acceptedPendingTextOptimisticIds.filterValues { "msg:$it" in optimisticMessages }.keys
     }
     return missing
 }
