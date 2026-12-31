@@ -308,6 +308,42 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         assertStopped(expired)
     }
 
+    /**
+     * MDK still holds the shown session's expired turn, and neither it nor the other session's running one is loaded.
+     * The menu stops the running one.
+     */
+    @Test
+    fun theMenuStopsAnotherSessionsTurnBehindAnExpiredOne() {
+        val running = openBehindAnExpiringTurn(expiry = 5uL)
+        await { working.map { it.rowId } == listOf(running.messageIdHex) }
+        stopInMenu()
+        assertStopped(running)
+    }
+
+    /** So do the details, whose activity page does not reach back to either. */
+    @Test
+    fun detailsStopAnotherSessionsTurnBehindAnExpiredOne() {
+        val running = openBehindAnExpiringTurn(expiry = 5uL)
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { stops(claude) == 1 }
+        stopInDetails()
+        assertStopped(running)
+    }
+
+    /** The other session's turn is found once the shown one expires, with nothing else happening in the chat. */
+    @Test
+    fun aTurnThatExpiresInAQuietChatUncoversAnotherSessions() {
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        val running = openBehindAnExpiringTurn(expiry.toULong())
+        settle()
+        assertEquals(listOf("n1"), working.map { it.turn })
+
+        waitPast(expiry)
+        await { working.map { it.rowId } == listOf(running.messageIdHex) }
+        stopInMenu()
+        assertStopped(running)
+    }
+
     /** A page that lost its stream still lists a turn the chat has seen invalidated. Its Stop does not come back. */
     @Test
     fun aStalePageDoesNotBringBackAnInvalidatedTurnsStop() {
@@ -442,6 +478,20 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
                 ?.turn
                 ?.rowId == turn.messageIdHex
         }
+    }
+
+    /**
+     * Opens a chat whose shown session works on a turn that disappears at [expiry], and gives the turn another session
+     * works on. Only the sessions' rows are loaded, and the activity page has neither turn.
+     */
+    private fun openBehindAnExpiringTurn(expiry: ULong): TimelineMessageRecordFfi {
+        val running = claude.turn("o1", "old", 2)
+        val expiring = shownTurn.copy(retentionExpiresAt = expiry)
+        val sessions = listOf(claude.session("old", 1), claude.session("new", 7))
+        native.records = listOf(sessions.first(), running, sessions.last(), expiring)
+        native.offPage = setOf(running.messageIdHex, expiring.messageIdHex)
+        openOnTurn(expiring, sessions)
+        return running
     }
 
     /** Opens Codex's page while only the activity page holds its turn, since its reads fail. */

@@ -190,7 +190,7 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
 }
 
 /** Whether [row] has expired. A loaded row counts until the transcript hides it, which can wait for the reader. */
-private fun ConversationController.hasDisappeared(row: TimelineMessageRecordFfi): Boolean {
+internal fun ConversationController.hasDisappeared(row: TimelineMessageRecordFfi): Boolean {
     val expired = isRetentionExpiredForSearch(row, nowMillis = System.currentTimeMillis())
     return expired && agentTimeline.rows.none { it.source.usable && it.source.messageId == row.messageIdHex }
 }

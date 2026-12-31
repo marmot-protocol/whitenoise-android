@@ -21,9 +21,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.ui.conversation.forwardEligibilityRefreshDelayMillis
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -110,10 +113,11 @@ internal class ConversationAgentSessions(
 
     /**
      * Reads the agents until cancelled: once at the start, when the agents or the loaded agent rows change, when the
-     * runtime reports a session or turn change in this chat, and on [refresh]. Reads are throttled and failed agents
-     * retried as [agentSelectorReadLoop] does. A chat without agents waits for one before following runtime changes.
-     * The first read waits for the runtime's stream, since only lookups made while it is open are kept.
-     * A restart, such as after the screen stops, keeps the last good reads until new ones succeed.
+     * runtime reports a session or turn change in this chat, when a turn of the last reads expires, and on [refresh].
+     * Reads are throttled and failed agents retried as [agentSelectorReadLoop] does. A chat without agents waits for
+     * one before following runtime changes. The first read waits for the runtime's stream, since only lookups made
+     * while it is open are kept. A restart, such as after the screen stops, keeps the last good reads until new ones
+     * succeed.
      */
     suspend fun follow() {
         val account = account ?: return
@@ -129,6 +133,7 @@ internal class ConversationAgentSessions(
                         requests.trySend(Unit)
                     }
             }
+            launch { refreshAtExpiry() }
             launch {
                 var present = emptySet<String>()
                 snapshotFlow { agents.mapTo(HashSet()) { it.lowercase() } }
@@ -142,6 +147,20 @@ internal class ConversationAgentSessions(
             withTimeoutOrNull(AGENT_STREAM_OPEN_WAIT_MS) { opened.await() }
             agentSelectorReadLoop(requests, { agents }, ::readAndPublish)
         }
+    }
+
+    /**
+     * Reads again when a turn of the last reads expires. MDK can hold its row much longer and reports nothing, while
+     * the agent may still work on a turn of another session that only the next read looks for.
+     */
+    private suspend fun refreshAtExpiry() {
+        snapshotFlow { reads.values.flatMapTo(HashSet()) { read -> read.turns.mapNotNull { it.expiresAt } } }
+            .collectLatest { expiries ->
+                while (true) {
+                    delay(forwardEligibilityRefreshDelayMillis(expiries, System.currentTimeMillis()) ?: break)
+                    refresh()
+                }
+            }
     }
 
     /**

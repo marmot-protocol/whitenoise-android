@@ -486,6 +486,19 @@ class AgentRowLookupTest {
         assertEquals(running.messageIdHex, openTurn())
     }
 
+    /** So is one that disappeared while its row is still stored, as the newest turn or behind an ended one. */
+    @Test
+    fun anOpenTurnThatDisappearedIsPassed() {
+        val running = rows.turn("a1", "a", 1)
+        val expired = rows.turn("b1", "b", 2)
+        val ended = rows.turn("c1", "c", 3).finished()
+        for (newest in listOf(expired, ended)) {
+            native.records = listOf(running, expired, ended).filter { it.timelineAt <= newest.timelineAt }
+            val behind = look { openTurnBehind(newest) { it.messageIdHex == expired.messageIdHex } }
+            assertEquals(running.messageIdHex, behind?.messageIdHex)
+        }
+    }
+
     /** The search goes no further back for having passed one. */
     @Test
     fun theSearchPastAClosedSessionsTurnIsBounded() {

@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentRowLookup
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.currentSession
+import dev.ipf.whitenoise.android.state.hasDisappeared
 import dev.ipf.whitenoise.android.state.isOpen
 import dev.ipf.whitenoise.android.state.lookUpAgent
 import dev.ipf.whitenoise.android.state.openSessionName
@@ -381,8 +382,8 @@ internal suspend fun ConversationController.readAgentSession(agent: String): Age
 /**
  * Reads [agent]'s current session and its [shownTurn], looking through the whole chat when needed, as read [serial].
  * For the session's own turn it looks no further back than the session's row. It also looks up what each session with a
- * turn known to be open works on, since an agent can work in several. When the shown turn has ended, it also looks some
- * pages back for one still open that nothing has shown yet.
+ * turn known to be open works on, since an agent can work in several. When the shown turn has ended or disappeared, it
+ * also looks some pages back for one still open that nothing has shown yet.
  * Null when the session read fails. When only the turn read fails the result is [previous] with the new session, and
  * when the look into some of the sessions fails it has those [unread][AgentSelectorRead.unread]. Both keep the serial
  * of [previous], so the agent is read again. Only the second has its own [began][AgentSelectorRead.began], since its
@@ -398,7 +399,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
         val session = currentSession()
         runCatchingCancellable {
             val turn = shownTurn(session?.let { row -> ownTurn(row) }) { newest(AGENT_TURN_ITEM) }
-            val behind = runCatchingCancellable { openTurnBehind(turn) }
+            val behind = runCatchingCancellable { openTurnBehind(turn, ::hasDisappeared) }
             val sessions = known.openSessionsWith(turn, behind.getOrNull())
             val looks = sessions.associateWith { runCatchingCancellable { runningTurn(it) } }
             val unread = looks.filterValues { it.isFailure }.keys
