@@ -15,6 +15,8 @@ class SavedRecipientPictureTest {
                 person("bb").copy(isLookedUp = true),
                 person("cc").copy(displayNameIsRealName = false),
                 person("dd").copy(isLookedUp = true, displayNameIsRealName = false),
+                person("ee").copy(hasNickname = true),
+                person("ff").copy(hasNickname = true, isLookedUp = true),
             )
         assertEquals(people, restoredRecipients(people.flatMap(::savedRecipient)))
     }

@@ -92,15 +92,18 @@ class SelectedMembersReviewScreenTest {
         composeRule.onNodeWithText("Camille Example").assertIsDisplayed()
     }
 
+    /** A pasted key can keep its identity after recreation and lose a private nickname when it is cleared. */
     @Test fun clearedNicknameDoesNotBecomeARealNameInSelectedGroup() {
         val state = appState()
-        val selected = frozenPlaceholderMember.copy(displayName = "Camille Example", hasNickname = true)
-        state.setContactNickname(selected.accountIdHex, selected.displayName)
-        assertEquals(selected.displayName, groupPickerPerson(state, selected).candidate.displayName)
+        val id = frozenPlaceholderMember.accountIdHex
+        val nickname = "Camille Example"
+        state.setContactNickname(id, nickname)
+        val selected = restoredRecipients(savedRecipient(state.resolvedRecipient(id))).single()
+        assertEquals(nickname, groupPickerPerson(state, selected).candidate.displayName)
 
         state.setContactNickname(selected.accountIdHex, "")
         val updated = groupPickerPerson(state, selected).candidate
-        assertNotEquals(selected.displayName, updated.displayName)
+        assertNotEquals(nickname, updated.displayName)
         assertFalse(updated.displayNameIsRealName)
     }
 

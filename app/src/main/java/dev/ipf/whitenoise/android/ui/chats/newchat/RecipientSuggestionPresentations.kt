@@ -138,13 +138,15 @@ private fun WhiteNoiseAppState.presentLocalRecipient(
     val publishedName = if (cached == null || cached == ProfilePresentation.Empty) local?.name else cached.displayName
     val publishedAvatar = cached.avatarWithLocalFallback(local?.avatarUrl)
     val accountLabel = accounts.firstOrNull { it.accountIdHex == id }?.label
+    val nickname = contactNickname(id)
     val name =
-        contactNickname(id) ?: publishedName ?: profiles.notificationDisplayNameHint(id)
+        nickname ?: publishedName ?: profiles.notificationDisplayNameHint(id)
             ?: networkDisplayNameFallback(accountLabel, id) { "" }.takeIf(String::isNotEmpty)
     val npub = profiles.cachedNpub(id) ?: local?.npub.orEmpty()
     return candidate.copy(
         displayName = name ?: local?.pseudonym ?: npub.shortRecipientKey().orEmpty(),
         displayNameIsRealName = name != null,
+        hasNickname = nickname != null,
         npub = npub,
         localChatAvatarUrl = publishedAvatar,
     )
@@ -152,13 +154,15 @@ private fun WhiteNoiseAppState.presentLocalRecipient(
 
 /** A resolved key can display a generated label without claiming it as the person's name. */
 internal fun WhiteNoiseAppState.resolvedRecipient(accountIdHex: String): RecipientSearch.Candidate {
-    val name = authoredDisplayNameOrNull(accountIdHex)
+    val nickname = contactNickname(accountIdHex)
+    val name = authoredDisplayNameOrNull(accountIdHex, nickname)
     return RecipientSearch.Candidate(
         accountIdHex = accountIdHex,
         displayName = name ?: networkDisplayName(accountIdHex),
         npub = npubForDisplay(accountIdHex),
         isLookedUp = true,
         displayNameIsRealName = name != null,
+        hasNickname = nickname != null,
     )
 }
 

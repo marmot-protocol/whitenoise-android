@@ -86,6 +86,24 @@ class RecipientSuggestionPresentationsTest {
         composeRule.runOnIdle { assertFalse(PEER_B in requests) }
     }
 
+    /** A selected suggestion stops using its frozen nickname once the contact's private name is cleared. */
+    @Test
+    fun selectedSuggestionDropsAClearedNickname() {
+        val nickname = "Private name"
+        val state = fixture.suggestionsState(olderProfile = null)
+        composeRule.runOnUiThread { state.setContactNickname(PEER_B, nickname) }
+        collect(state)
+
+        composeRule.waitUntil(WAIT_MS) { suggestions.any { it.accountIdHex == PEER_B && it.displayName == nickname } }
+        composeRule.runOnIdle {
+            val selected = suggestions.single { it.accountIdHex == PEER_B }
+            state.setContactNickname(PEER_B, "")
+            val updated = groupPickerPerson(state, selected).candidate
+            assertFalse(updated.displayName == nickname)
+            assertFalse(updated.displayNameIsRealName)
+        }
+    }
+
     /** A cached miss cannot hide metadata persisted before the next passive picker visit. */
     @Test
     fun passiveSuggestionUsesNewlyStoredProfileAfterACachedMiss() {
