@@ -189,6 +189,16 @@ class AgentSessionReadsTest {
         assertEquals("without a deadline", listOf(later), working())
     }
 
+    /** So does one that the page told while the read that found the turn was still under way. */
+    @Test
+    fun aDeadlineToldDuringAReadCounts() {
+        val read = AgentSelectorRead(null, running, 0uL, serial = reads.begin())
+        reads.learn(emptyList(), expiring = mapOf(running.rowId to 5uL))
+        reads.finish(AGENT, read)
+        assertEquals(emptyList<AgentItem>(), mergeAgentTurns(emptyList(), reads.latest, nowSeconds = 5uL))
+        assertEquals(listOf(5uL), reads.latest.getValue(AGENT).deadlines)
+    }
+
     /** Rows missing from the middle of a page have left the chat, those missing at an end only when it ends there. */
     @Test
     fun onlyRowsThatCannotHaveBeenPushedOffAreRemoved() {

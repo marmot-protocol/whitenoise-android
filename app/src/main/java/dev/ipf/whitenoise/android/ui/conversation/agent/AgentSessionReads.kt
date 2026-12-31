@@ -83,6 +83,12 @@ internal data class AgentSelectorRead(
         )
     }
 
+    /** This read with the [deadlines] an activity page has told for turns it found without one. */
+    fun dated(deadlines: Map<String, ULong>): AgentSelectorRead {
+        val dated = turns.map { it.dated(deadlines) }
+        return copy(turn = turn?.dated(deadlines), turns = dated)
+    }
+
     /** This read with the session that a [newer] one found without finding the turns. */
     fun withSessionOf(newer: AgentSelectorRead): AgentSelectorRead =
         copy(
@@ -113,6 +119,15 @@ private fun AgentSelectorRead.displacedIn(
     turns.filter { old ->
         old.state.isOpen && old.rowId !in gone && learned.turns.none { it.rowId == old.rowId }
     }
+
+/** This turn with the deadline that is [expiring] now, or else its own, or else the one among [deadlines]. */
+private fun AgentItem.dated(
+    deadlines: Map<String, ULong>,
+    expiring: Map<String, ULong> = emptyMap(),
+): AgentItem {
+    val expiry = expiring[rowId] ?: expiresAt ?: deadlines[rowId]
+    return if (expiry == expiresAt) this else copy(expiresAt = expiry)
+}
 
 /** The session this turn names, or null. */
 internal val AgentItem.namedSession: String? get() = session?.takeIf(String::isNotBlank)
@@ -295,7 +310,7 @@ internal class AgentSessionReads {
                     read.unread.isEmpty() && read.began <= last.began -> last.withSessionOf(read)
                     else -> read.completedFrom(last).learning(seen, left)
                 }
-            latest = latest + (key to result)
+            latest = latest + (key to result.dated(deadlines))
             if (last == null) {
                 met = met + (key to seen.filter { it.state.isOpen || !result.knows(it) })
                 lost = lost + (key to lost[key].orEmpty().filter { it.rowId in left })
@@ -340,10 +355,7 @@ internal class AgentSessionReads {
             (met.keys + turns.keys + told.keys).associateWith { agent ->
                 // Of two copies in one version the one seen now counts, since a turn can get its deadline later.
                 val all = turns[agent].orEmpty().withRowsOf(met[agent].orEmpty()).withRowsOf(told[agent].orEmpty())
-                all.filterNot { it.rowId in gone }.map { turn ->
-                    val expiry = expiring[turn.rowId] ?: turn.expiresAt ?: deadlines[turn.rowId]
-                    if (expiry == turn.expiresAt) turn else turn.copy(expiresAt = expiry)
-                }
+                all.filterNot { it.rowId in gone }.map { it.dated(deadlines, expiring) }
             }
         if (known != met) met = known
         known.forEach { (agent, turns) -> over.learn(turns, latest[agent]) }
