@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
@@ -41,6 +42,7 @@ class ConversationChatRepairTest {
     private var stored: SiblingChatRecoveryStatusFfi? = null
     private var readStatus: suspend () -> SiblingChatRecoveryStatusFfi? = { stored }
     private var reads = 0
+    private var invitations = emptyList<GroupRejoinInvitationFfi>()
     private val app = testAppState()
 
     /** A second tap while MDK has not answered sends nothing, and the answer shows without a further read. */
@@ -199,6 +201,33 @@ class ConversationChatRepairTest {
             recovery.refreshGroupRecoveryStatus()
             assertEquals("a finished repair stays shown", R.string.chat_repair_done, recovery.chatRepairNotice?.message)
             assertEquals(1, requests.size)
+        }
+
+    /** Once the last invitation is declined and the read after it fails, only a check is left, never a repair. */
+    @Test
+    fun aDeclinedReviewThatCannotBeReadOffersACheck() =
+        runTest(UnconfinedTestDispatcher()) {
+            val invitation = GroupRejoinInvitationFfi("welcome", "own", epoch = 1uL, localStateToken = "token")
+            invitations = listOf(invitation)
+            stored = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION)
+            val recovery = controller().groupRecovery
+            recovery.refreshGroupRecoveryStatus()
+            readStatus = { error("MDK cannot answer") }
+            recovery.confirmGroupRejoin(invitation)
+            assertEquals(
+                "an offer whose confirmation failed can still be reviewed",
+                R.string.chat_repair_needs_confirmation,
+                recovery.chatRepairNotice?.message,
+            )
+
+            recovery.declineGroupRejoin(invitation)
+            assertEquals(chatRepairUncheckedNotice(checking = false), recovery.chatRepairNotice)
+
+            invitations = emptyList()
+            readStatus = { siblingRepair(SiblingChatRecoveryStateFfi.FAILED) }
+            recovery.recheckChatRepair()
+            assertEquals(R.string.chat_repair_failed, recovery.chatRepairNotice?.message)
+            assertEquals("Retry asked for no repair", 0, requests.size)
         }
 
     /** A read that fails after an overlapping one succeeded still leaves the progress unknown. */
@@ -435,7 +464,7 @@ class ConversationChatRepairTest {
     /** The recovery status of the test's chat with [repair] as its latest repair. */
     private fun recovery(repair: SiblingChatRecoveryStatusFfi?): GroupRecoveryStatusFfi {
         val status = featureRecoveryStatus(groupIdHex = GROUP_ID)
-        return status.copy(siblingRecovery = repair)
+        return status.copy(siblingRecovery = repair, rejoinInvitations = invitations)
     }
 
     /** A conversation whose stored status is [stored] and whose repair request waits for the test's answer. */
@@ -464,13 +493,14 @@ class ConversationChatRepairTest {
             marmotIoDispatcher = Dispatchers.Unconfined,
         )
 
-    /** Records each repair request and leaves it waiting. */
+    /** Records each repair request and leaves it waiting, and accepts that an invitation is declined. */
     private fun runtime(): MarmotInterface =
         Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
             _,
             method,
             arguments,
             ->
+            if (method.name == "declineGroupRejoin") return@newProxyInstance Unit
             check(method.name == "requestSiblingChatResync") { "Unexpected native call: ${method.name}" }
             requests += arguments.dropLast(1)
             @Suppress("UNCHECKED_CAST")

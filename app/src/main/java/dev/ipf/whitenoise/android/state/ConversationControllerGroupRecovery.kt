@@ -116,7 +116,7 @@ internal class ConversationGroupRecovery(
 
     /** The latest repair from another linked device, or why it could not start. Null when none was ever tried. */
     val chatRepairNotice: ChatRepairNotice?
-        get() = chatRepair.notice(groupRecoveryStatus?.siblingRecovery)
+        get() = chatRepair.notice(groupRecoveryStatus)
 
     // Held from before each native call that returns or changes the status until its answer is published, so a call
     // that starts later always has the newer answer. Nothing that opens the chat or sends a message waits for it.
@@ -330,8 +330,9 @@ internal class ConversationGroupRecovery(
                         if (recoveryReadEnded <= begunBefore) readGroupRecoveryStatus(call, throwTransient = true)
                     }
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (failure: Throwable) {
-                rethrowIfCancellation(failure)
                 recoveryLock.withLock { if (recoveryReadEnded <= begunBefore) publishReadFailure(call, failure) }
             }
         }

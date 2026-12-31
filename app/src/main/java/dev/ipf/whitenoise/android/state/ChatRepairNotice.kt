@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
@@ -89,14 +90,18 @@ internal class ChatRepairRequest {
     // The status the refusal left could not be read, so the next one may still show a repair from before the request.
     private var refusalUnread = false
 
-    /** The notice beside MDK's [latest] repair status. */
-    fun notice(latest: SiblingChatRecoveryStatusFfi?): ChatRepairNotice? =
-        when {
-            !running && unchecked && (unanswered || latest?.repairNotice()?.inProgress == true) ->
-                chatRepairUncheckedNotice(checking = checks > 0)
+    /** The notice beside MDK's latest [status]. A review with no invitation left to review is as open as progress. */
+    fun notice(status: GroupRecoveryStatusFfi?): ChatRepairNotice? {
+        val latest = status?.siblingRecovery
+        val reported = latest?.repairNotice()
+        val nothingToReview = reported?.needsConfirmation == true && status.rejoinInvitations.isEmpty()
+        val open = unanswered || nothingToReview || reported?.inProgress == true
+        return when {
+            !running && unchecked && open -> chatRepairUncheckedNotice(checking = checks > 0)
             running || unanswered -> chatRepairRequestedNotice
-            else -> refusal?.takeIf { it.second == latest }?.first ?: latest?.repairNotice()
+            else -> refusal?.takeIf { it.second == latest }?.first ?: reported
         }
+    }
 
     /** The user confirmed a request, so nothing known before it is its result. */
     fun confirmed() {
