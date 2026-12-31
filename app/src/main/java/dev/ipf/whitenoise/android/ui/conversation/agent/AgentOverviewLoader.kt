@@ -74,13 +74,16 @@ internal fun rememberAgentOverviews(
     var ready by remember(history) { mutableStateOf(false) }
     val allRead = current != null && reads != null && reads.keys.containsAll(current)
     if (allRead && !ready) SideEffect { ready = true }
+    val turns = reads?.values.orEmpty().mapNotNull { it.turn }
+    val disappeared = rememberDisappearedTurns(controller, allowedItems.orEmpty() + turns)
     val overviews =
         reads?.takeIf { ready || allRead }?.let { loaded ->
             agentOverviews(
                 loaded.values.mapNotNull { it.session },
                 allowedItems.orEmpty(),
                 viewer,
-                loaded.values.mapNotNull { it.turn },
+                turns,
+                disappeared,
             )
         }
     return AgentOverviewLoad(overviews, history.disconnected, page) {

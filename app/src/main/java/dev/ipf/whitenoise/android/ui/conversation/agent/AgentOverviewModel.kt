@@ -75,19 +75,21 @@ internal val AgentItem.sessionCanSend: Boolean get() = state.isOpen && !session.
  * Builds an overview for each agent in [sessions], in their order, skipping items that are not sessions. [items] are
  * the agents' loaded items in timeline order; only those of the agent's current session count towards its status.
  * [latestTurns] hold each agent's running or newest turn, which can sit outside the loaded items; see
- * [withLatestTurn].
+ * [withLatestTurn]. The turns in [disappeared], by row, are no work any more; see [rememberDisappearedTurns].
  */
 internal fun agentOverviews(
     sessions: List<AgentItem>,
     items: List<AgentItem>,
     viewerPubkeyHex: String?,
     latestTurns: List<AgentItem> = emptyList(),
+    disappeared: Set<String> = emptySet(),
 ): List<AgentOverview> =
     sessions.mapNotNull { session ->
         val body = session.body as? AgentItemBody.Session ?: return@mapNotNull null
         val own = items.filter { it.agentPubkeyHex.equals(session.agentPubkeyHex, ignoreCase = true) }
         val turn = latestTurns.lastOrNull { it.agentPubkeyHex.equals(session.agentPubkeyHex, ignoreCase = true) }
-        val current = own.withLatestTurn(turn).filter { it.belongsTo(session.session) }
+        val shown = own.withLatestTurn(turn).filterNot { it.rowId in disappeared }
+        val current = shown.filter { it.belongsTo(session.session) }
         AgentOverview(
             session = session,
             body = body,

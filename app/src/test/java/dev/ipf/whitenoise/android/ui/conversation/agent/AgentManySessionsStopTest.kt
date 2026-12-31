@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -283,10 +284,7 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
     /** MDK can hold an expired turn for up to an hour. Its Stop goes when it expires, with nothing else happening. */
     @Test
     fun aTurnThatExpiresInAQuietChatLosesItsStop() {
-        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
-        val expiring = codexTurn.copy(retentionExpiresAt = expiry.toULong())
-        native.records = native.records.map { if (it == codexTurn) expiring else it }
-        open(loaded = native.records.filter { it.sender == claude.sender })
+        val expiry = openOnAnExpiringCodexTurn()
         composeRule.runOnIdle { activity.show(codex.sender) }
         await { stops(codex) == 1 }
         closeDetails()
@@ -296,6 +294,45 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         await { working.map { it.rowId } == listOf(claudeTurn.messageIdHex) }
         settle()
         assertEquals(listOf(claudeTurn.messageIdHex), working.map { it.rowId })
+    }
+
+    /** Its agent stops reading as working then too: on the agent button and in the menu. */
+    @Test
+    fun aTurnThatExpiresInAQuietChatLeavesItsAgentReady() {
+        val expiry = openOnAnExpiringCodexTurn()
+        composeRule.runOnIdle { load(native.records.filter { it.messageIdHex != codexTurn.messageIdHex }) }
+        leave(claude)
+        await { shows("${name(codex)}, working") }
+
+        waitPast(expiry)
+        await { shows("${name(codex)}, ready") }
+        settle()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        await { composeRule.onAllNodesWithText("Ready", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, stops(codex))
+    }
+
+    /** So do the details, whose activity page still lists the turn. */
+    @Test
+    fun aTurnThatExpiresInAQuietChatLeavesItsAgentIdleInDetails() = assertIdleInDetailsAfterExpiry()
+
+    /** And when that page does not reach back to the turn, which only the read finds. */
+    @Test
+    fun aTurnThatExpiresBehindThePageLeavesItsAgentIdleInDetails() {
+        native.offPage = setOf(codexTurn.messageIdHex)
+        assertIdleInDetailsAfterExpiry()
+    }
+
+    /** An expired turn the chat still shows is working, also for a viewer who has no Stop. */
+    @Test
+    fun anExpiredTurnTheChatStillShowsReadsAsWorking() {
+        val expired = codexTurn.copy(retentionExpiresAt = 5uL)
+        native.records = native.records.map { if (it == codexTurn) expired else it }
+        openDetails(codex.sender)
+        composeRule.runOnIdle { controller.group = controller.group.copy(pendingConfirmation = true) }
+        await { stops(codex) == 0 }
+        settle()
+        composeRule.onNodeWithText("Idle").assertDoesNotExist()
     }
 
     /** A turn the chat still shows after it expired, as it does an unread one, keeps its Stop. */
@@ -492,6 +529,34 @@ class AgentManySessionsStopTest : AgentStopRoutesCase() {
         native.offPage = setOf(running.messageIdHex, expiring.messageIdHex)
         openOnTurn(expiring, sessions)
         return running
+    }
+
+    /** Opens a chat that has not loaded Codex's turn, which expires soon, and gives when in seconds. */
+    private fun openOnAnExpiringCodexTurn(): Long {
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        val expiring = codexTurn.copy(retentionExpiresAt = expiry.toULong())
+        native.records = native.records.map { if (it == codexTurn) expiring else it }
+        open(loaded = native.records.filter { it.sender == claude.sender })
+        return expiry
+    }
+
+    /** Codex's details read Idle, without a Stop, once its turn expires with nothing else happening. */
+    private fun assertIdleInDetailsAfterExpiry() {
+        val expiry = openOnAnExpiringCodexTurn()
+        composeRule.runOnIdle { activity.show(codex.sender) }
+        await { stops(codex) == 1 }
+        composeRule.onNodeWithText("Idle").assertDoesNotExist()
+
+        waitPast(expiry)
+        await { stops(codex) == 0 }
+        settle()
+        composeRule.onNodeWithText("Idle").assertExists()
+    }
+
+    /** Whether the agent button, or anything else, is described with [words]. */
+    private fun shows(words: String): Boolean {
+        val described = composeRule.onAllNodesWithContentDescription(words, substring = true)
+        return described.fetchSemanticsNodes().isNotEmpty()
     }
 
     /** Opens Codex's page while only the activity page holds its turn, since its reads fail. */

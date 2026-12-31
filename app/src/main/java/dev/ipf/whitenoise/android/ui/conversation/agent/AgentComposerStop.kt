@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import dev.ipf.whitenoise.android.core.agent.AgentItem
@@ -51,13 +52,40 @@ internal fun mergeAgentTurns(
         (turns.keys + reads.keys).mapNotNull { agent ->
             val read = reads[agent]
             val latest = turns[agent].orEmpty().latestTurns(read).filter { it.state.isOpen }
-            val open = latest.filter { it.rowId in loaded || !it.isExpired(nowSeconds) }
+            val open = latest.filterNot { it.hasDisappeared(loaded, nowSeconds) }
             val shown = read?.shownSession?.let { name -> open.firstOrNull { it.session == name } }
             shown ?: open.lastOrNull()
         }
     val byRow = stops.associateBy { it.rowId }
     val here = known.mapNotNull { byRow[it.rowId] }
     return here.withRowsOf(stops.filter { it !in here }.sortedWith(agentTimelineOrder))
+}
+
+/** Whether this turn has expired by [nowSeconds]. One of the [loaded] rows counts until the chat hides it. */
+private fun AgentItem.hasDisappeared(
+    loaded: Set<String>,
+    nowSeconds: ULong,
+): Boolean = rowId !in loaded && isExpired(nowSeconds)
+
+/**
+ * The rows of the open ones among [items]' turns that have disappeared, by the rule [mergeAgentTurns] has for Stop, so
+ * that an agent never reads as working on a turn that expired. MDK can hold such a row much longer.
+ */
+@Composable
+internal fun rememberDisappearedTurns(
+    controller: ConversationController,
+    items: List<AgentItem>,
+): Set<String> {
+    val turns = items.filter { it.body is AgentItemBody.Turn && it.state.isOpen }
+    val now = rememberForwardEligibilityNowSeconds(turns.mapNotNull { it.expiresAt }.distinct().sorted())
+    val loaded by
+        remember(controller) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                val turnsHere = controller.agentTimeline.rows.usableTurns()
+                turnsHere.mapTo(HashSet()) { it.rowId }
+            }
+        }
+    return turns.filter { it.hasDisappeared(loaded, now) }.mapTo(HashSet()) { it.rowId }
 }
 
 /** The turns among these loaded rows that count, oldest first. */

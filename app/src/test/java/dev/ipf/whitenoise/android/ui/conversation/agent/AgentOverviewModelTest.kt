@@ -163,6 +163,21 @@ class AgentOverviewModelTest {
         assertEquals(AgentStatus.Working, working.status)
     }
 
+    /** A turn that disappeared makes no agent Working, from the page or the read, and still follows a refusal. */
+    @Test
+    fun aDisappearedTurnIsNoWork() {
+        val sessions = listOf(sessionItem(events = Int.MAX_VALUE))
+        val refusal = item(AgentItemBody.Notice(AgentNoticeKind.Refused, null, "not_allowed"), AgentItemState.Done)
+        val turn = item(AgentItemBody.Turn(null), AgentItemState.Running)
+        val gone = setOf(turn.rowId)
+
+        val listed = agentOverviews(sessions, listOf(refusal, turn), VIEWER_ID, listOf(turn), gone).single()
+        assertEquals(AgentStatus.Idle, listed.status)
+        assertNull(listed.refusal)
+        val read = agentOverviews(sessions, emptyList(), VIEWER_ID, listOf(turn), gone).single()
+        assertEquals(AgentStatus.Idle, read.status)
+    }
+
     /** The page's newer version of the turn row wins over the read one; an older version loses. */
     @Test
     fun newerPageVersionOfTheTurnWins() {
