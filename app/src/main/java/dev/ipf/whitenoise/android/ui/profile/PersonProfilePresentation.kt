@@ -1,11 +1,28 @@
 package dev.ipf.whitenoise.android.ui.profile
 
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import kotlinx.coroutines.CancellationException
+
+/** Preserves the profile heading and its name source when opening group creation. */
+internal fun profileGroupRecipient(
+    accountIdHex: String,
+    title: String,
+    npub: String,
+    inviteName: String?,
+    nickname: String?,
+): RecipientSearch.Candidate =
+    RecipientSearch.Candidate(
+        accountIdHex,
+        title,
+        npub,
+        displayNameIsRealName = inviteName != null,
+        hasNickname = nickname != null,
+    )
 
 /** Presentation callbacks expire on account/runtime replacement or disposal; accepted native work keeps its owner. */
 internal class PersonProfileOwner(

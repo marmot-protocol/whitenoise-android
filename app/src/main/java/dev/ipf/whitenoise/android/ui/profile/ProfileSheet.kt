@@ -510,6 +510,8 @@ internal fun ProfileSheet(
                             onBack = { page = ProfileSheetPage.PROFILE },
                         )
                     ProfileSheetPage.GROUPS_HUB -> {
+                        val groupRecipient =
+                            hex?.let { profileGroupRecipient(it, displayTitle, npub, inviteName, contactNickname) }
                         val hasShared = sharedRows.isNotEmpty() || shared.readFailed
                         val promotablePending = promotableGroupsState.loadState != ProfileGroupPickerLoadState.READY
                         val canPromoteTarget =
@@ -548,16 +550,14 @@ internal fun ProfileSheet(
                             },
                             onStartGroup = {
                                 if (owner.canAct()) {
-                                    hex?.let { target ->
-                                        val candidate = RecipientSearch.Candidate(target, displayTitle, npub)
+                                    groupRecipient?.let { candidate ->
                                         owner.leave { onStartGroup(candidate) }
                                     }
                                 }
                             },
                             onStartGroupMeasured = { origin, contour ->
                                 if (owner.canAct()) {
-                                    hex?.let { target ->
-                                        val candidate = RecipientSearch.Candidate(target, displayTitle, npub)
+                                    groupRecipient?.let { candidate ->
                                         owner.leave {
                                             onStartGroupMeasured?.invoke(candidate, origin, contour)
                                                 ?: onStartGroup(candidate)

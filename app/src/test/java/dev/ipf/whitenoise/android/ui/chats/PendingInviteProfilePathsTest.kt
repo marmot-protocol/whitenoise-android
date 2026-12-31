@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.applyGroupState
+import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.InAppLinkHandler
@@ -224,20 +225,33 @@ class PendingInviteProfilePathsTest {
         assertNoRequests()
     }
 
-    /** Starting a group with the person leaves the profile for a page that lists them. */
+    /** Starting a group from the profile preserves the inviter's unnamed identity and never requests their picture. */
     @Test
     fun startGroupFromTheProfileRequestsNothing() {
-        startGroupFromInviterProfile()
+        val invited = InvitedProfileFixture(inviterNamed = false)
+        startGroupFromInviterProfile(invited)
+        composeRule.runOnIdle {
+            assertEquals(false, invited.foreground.initialMember?.displayNameIsRealName)
+        }
         assertNoRequests()
     }
 
-    /** Chat info's Start group lists the same person on the page it opens. */
+    /** Chat info opens New group with the unnamed peer, leaving the formatted invitation title behind. */
     @Test
     fun chatInfoStartGroupRequestsNothing() {
-        showChatInfo(InvitedProfileFixture())
+        val invited = InvitedProfileFixture(inviterNamed = false)
+        showChatInfo(invited)
         composeRule.onNodeWithTag("chat_info.groups").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.start_group").performScrollTo().performClick()
         composeRule.onNodeWithTag("new_group.person.$INVITER").assertExists()
+        composeRule.runOnIdle {
+            val candidate = requireNotNull(invited.foreground.initialMember)
+            assertEquals(false, candidate.displayNameIsRealName)
+            assertEquals(
+                invited.state.defaultPseudonymOrNull(INVITER) ?: invited.state.shortNpub(INVITER),
+                candidate.displayName,
+            )
+        }
         assertNoRequests()
     }
 
@@ -356,8 +370,8 @@ class PendingInviteProfilePathsTest {
     }
 
     /** Opens the page that starts a group with the inviter, from their profile. */
-    private fun startGroupFromInviterProfile() {
-        openInviterProfile()
+    private fun startGroupFromInviterProfile(invited: InvitedProfileFixture = InvitedProfileFixture()) {
+        openInviterProfile(invited)
         composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
         composeRule.onNodeWithTag("person_profile.start_group").performScrollTo().performClick()
         composeRule.onNodeWithTag(PROFILE_SHEET_CONTENT_TAG).assertDoesNotExist()

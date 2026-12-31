@@ -61,6 +61,8 @@ internal class InvitedProfileFixture(
     private val otherMemberKnown: Boolean = false,
     /** Whether [OTHER_ACCOUNT] is signed in on this device as well. */
     private val otherAccount: Boolean = false,
+    /** Whether the inviter has a published name in addition to the picture and banner. */
+    private val inviterNamed: Boolean = true,
 ) {
     val requests = CopyOnWriteArrayList<String>()
 
@@ -244,7 +246,7 @@ internal class InvitedProfileFixture(
     /** The published profile of [person], for the people this account knows. */
     private fun profileOf(person: String): UserProfileMetadataFfi? =
         when (person.lowercase()) {
-            INVITER -> PROFILE
+            INVITER -> if (inviterNamed) PROFILE else PROFILE.copy(name = null, displayName = null)
             OTHER_MEMBER -> OTHER_PROFILE.takeIf { otherMemberKnown }
             else -> null
         }
