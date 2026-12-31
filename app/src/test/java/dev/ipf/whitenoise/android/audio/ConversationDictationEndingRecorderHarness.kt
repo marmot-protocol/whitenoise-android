@@ -200,7 +200,8 @@ internal abstract class ConversationDictationEndingRecorderHarness {
             target: ShortArray,
             waitForSamples: Boolean,
         ): Int {
-            if (!waitForSamples) return 0
+            // The first read always delivers, so a Send right after the start still has something to recognize.
+            if (!waitForSamples && delivered > 0) return 0
             if (delivered == phrases && goesOn.count > 0L) {
                 goesOn.await()
                 target.fill(0)
