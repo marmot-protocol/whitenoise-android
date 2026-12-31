@@ -243,13 +243,9 @@ private fun NostrEventReaderBody(
     preparation: NostrReaderPreparation?,
     onViewImage: ((String) -> Unit)?,
 ) {
-    val blocks =
-        preparation?.blocks ?: remember(document) {
-            document
-                ?.takeUnless { card.literalReaderBody }
-                ?.takeIf(::nostrReaderCanFormat)
-                ?.let(::nostrReaderBlockItems)
-                .orEmpty()
+    val body =
+        preparation?.formattedBody ?: remember(card, document) {
+            nostrReaderFormattedBody(card, document)
         }
     val textChunks =
         preparation?.textChunks ?: remember(card.readerBody, card.summary) {
@@ -259,7 +255,7 @@ private fun NostrEventReaderBody(
         preparation?.media ?: remember(card.imageUrls, card.mediaUrl, document) {
             nostrReaderMediaCandidates(card, document)
         }
-    val images = rememberNostrReaderImagePlacement(card, document, blocks, preparation, media, parsing)
+    val images = rememberNostrReaderImagePlacement(card, body, media, parsing)
     val viewport = remember { LayoutBoundsHolder() }
     val inlineMedia =
         if (card.kind == NostrEventCardKind.Article) {
@@ -287,7 +283,7 @@ private fun NostrEventReaderBody(
             nostrEventReaderStandardItems(
                 card = card,
                 parsing = parsing,
-                blocks = blocks,
+                blocks = body.blocks,
                 textChunks = textChunks,
                 coverUrls = images.covers,
                 inlineMedia = inlineMedia,

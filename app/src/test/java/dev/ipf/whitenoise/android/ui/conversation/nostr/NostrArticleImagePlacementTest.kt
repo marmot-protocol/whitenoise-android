@@ -75,6 +75,49 @@ class NostrArticleImagePlacementTest {
         }
     }
 
+    /** A malformed cover leaves the first valid attachment in the formatted reader. */
+    @Test
+    fun formattedArticleUsesAValidAttachmentWhenCoverUrlIsTooLong() {
+        assertOversizedCoverDoesNotDisplaceAttachments(mdDoc(mdParagraph("Article text")), expectedPanes = 1)
+    }
+
+    /** An unusable cover consumes none of the eight plain-text gallery slots. */
+    @Test
+    @Config(qualifiers = "en-w400dp-h2500dp-mdpi")
+    fun plainTextFallbackKeepsAllAttachmentsWhenCoverUrlIsTooLong() {
+        val quote = List(MARKDOWN_MAX_CONTAINER_SIBLINGS + 1) { mdParagraph("Quoted paragraph") }
+        val document = mdDoc(MarkdownBlockFfi.BlockQuote(quote, ByteArray(quote.size)))
+        assertOversizedCoverDoesNotDisplaceAttachments(document, expectedPanes = MAX_READER_IMAGES)
+    }
+
+    /** Checks what the real gallery requests after one tap with every pane in view. */
+    private fun assertOversizedCoverDoesNotDisplaceAttachments(
+        document: MarkdownDocumentFfi,
+        expectedPanes: Int,
+    ) {
+        val cover = "https://images.example/${"a".repeat(2048)}.png"
+        val attachments = List(MAX_READER_IMAGES) { "https://images.example/attachment-$it.png" }
+        val tags = attachments.map { listOf("imeta", "url $it", "m image/png") }
+        val card = articleWithCover(cover, *tags.toTypedArray())
+        assertEquals(attachments, card.imageUrls)
+        val loads = CopyOnWriteArrayList<String>()
+        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
+            loads += url
+            byteArrayOf()
+        }
+        try {
+            renderScreen(card, document)
+            val actions = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image))
+            actions.assertCountEquals(expectedPanes)
+            actions[0].performClick()
+            composeRule.waitUntil(10_000) { loads.size >= expectedPanes }
+            assertEquals(attachments.take(expectedPanes).toSet(), loads.toSet())
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
     /** Places the signed cover at its literal link when earlier image tags fill the attachment list. */
     @Test
     fun extensionlessCoverRendersAtItsLinkWhenAttachmentSlotsAreFull() {

@@ -4,13 +4,19 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_INLINE_DEPTH
+import dev.ipf.whitenoise.android.ui.linkedImageFragments
 
 /** Retains the native parsed document while bounding the text measured by each lazy item. */
-internal fun nostrReaderBlocks(document: MarkdownDocumentFfi): List<MarkdownBlockFfi> =
+internal fun nostrReaderBlocks(
+    document: MarkdownDocumentFfi,
+    resolveImage: (MarkdownInlineFfi) -> String? = { null },
+): List<MarkdownBlockFfi> =
     document.blocks.flatMap { block ->
         when (block) {
-            is MarkdownBlockFfi.Paragraph -> readerInlineGroups(block.inlines).map { block.copy(inlines = it) }
-            is MarkdownBlockFfi.Heading -> readerInlineGroups(block.inlines).map { block.copy(inlines = it) }
+            is MarkdownBlockFfi.Paragraph ->
+                readerInlineGroups(block.inlines, resolveImage).map { block.copy(inlines = it) }
+            is MarkdownBlockFfi.Heading ->
+                readerInlineGroups(block.inlines, resolveImage).map { block.copy(inlines = it) }
             is MarkdownBlockFfi.CodeBlock ->
                 nostrReaderTextChunks(block.content, keepSlashWithFollowingText = true).map { block.copy(content = it) }
             is MarkdownBlockFfi.MathBlock ->
@@ -46,11 +52,15 @@ internal fun nostrReaderTextChunks(
     return chunks
 }
 
-private fun readerInlineGroups(inlines: List<MarkdownInlineFfi>): List<List<MarkdownInlineFfi>> {
+/** Groups inline fragments so both text length and sibling count stay bounded per lazy item. */
+private fun readerInlineGroups(
+    inlines: List<MarkdownInlineFfi>,
+    resolveImage: (MarkdownInlineFfi) -> String?,
+): List<List<MarkdownInlineFfi>> {
     val groups = mutableListOf<List<MarkdownInlineFfi>>()
     val group = mutableListOf<MarkdownInlineFfi>()
     var size = 0
-    inlines.flatMap { readerInlineFragments(it, 0) }.forEach { inline ->
+    inlines.flatMap { readerInlineFragments(it, 0, resolveImage) }.forEach { inline ->
         val nextSize = inlineTextSize(inline, 0)
         if (group.isNotEmpty() && (size + nextSize > READER_TEXT_BUDGET || group.size >= READER_INLINE_BUDGET)) {
             groups += group.toList()
@@ -68,10 +78,14 @@ private fun readerInlineGroups(inlines: List<MarkdownInlineFfi>): List<List<Mark
 private fun readerInlineFragments(
     inline: MarkdownInlineFfi,
     depth: Int,
+    resolveImage: (MarkdownInlineFfi) -> String?,
 ): List<MarkdownInlineFfi> {
     if (depth >= READER_SPLIT_DEPTH_LIMIT) return listOf(inline)
 
-    fun children(values: List<MarkdownInlineFfi>) = values.flatMap { readerInlineFragments(it, depth + 1) }
+    fun children(values: List<MarkdownInlineFfi>) =
+        values.flatMap {
+            readerInlineFragments(it, depth + 1, resolveImage)
+        }
     return when (inline) {
         is MarkdownInlineFfi.Text -> nostrReaderTextChunks(inline.content).map { inline.copy(content = it) }
         is MarkdownInlineFfi.Code -> nostrReaderTextChunks(inline.content).map { inline.copy(content = it) }
@@ -79,23 +93,30 @@ private fun readerInlineFragments(
         is MarkdownInlineFfi.Emph -> children(inline.children).map { inline.copy(children = listOf(it)) }
         is MarkdownInlineFfi.Strong -> children(inline.children).map { inline.copy(children = listOf(it)) }
         is MarkdownInlineFfi.Strikethrough -> children(inline.children).map { inline.copy(children = listOf(it)) }
-        is MarkdownInlineFfi.Link ->
-            if (nostrLiteralMediaLink(inline) != null || readerKeepsLinkedImageTogether(inline, depth)) {
-                listOf(inline)
-            } else {
-                children(inline.children).map { inline.copy(children = listOf(it)) }
-            }
+        is MarkdownInlineFfi.Link -> readerLinkFragments(inline, depth, resolveImage, ::children)
         else -> listOf(inline)
     }
 }
 
-/** Keeps the surrounding label together so inline rendering sees which text belongs to the image's link. */
-private fun readerKeepsLinkedImageTogether(
+/** Keeps the original linked label and its confirmation when text and media need separate lazy items. */
+private fun readerLinkFragments(
     link: MarkdownInlineFfi.Link,
     depth: Int,
-): Boolean =
-    inlineTextSize(link, depth) <= READER_TEXT_BUDGET &&
-        link.children.any { readerHasImage(it, depth + 1) }
+    resolveImage: (MarkdownInlineFfi) -> String?,
+    splitChildren: (List<MarkdownInlineFfi>) -> List<MarkdownInlineFfi>,
+): List<MarkdownInlineFfi> {
+    if (nostrLiteralMediaLink(link) != null) return listOf(link)
+    val hasImage = link.children.any { readerHasImage(it, depth + 1) }
+    if (hasImage && inlineTextSize(link, depth) <= READER_TEXT_BUDGET) return listOf(link)
+    val fragments = if (hasImage) linkedImageFragments(link, resolveImage, depth) else listOf(link)
+    return fragments.flatMap { fragment ->
+        if (fragment is MarkdownInlineFfi.Link) {
+            splitChildren(fragment.children).map { fragment.copy(children = listOf(it)) }
+        } else {
+            listOf(fragment)
+        }
+    }
+}
 
 /** Finds image syntax under styled text while staying within the renderer's inline depth. */
 private fun readerHasImage(

@@ -81,6 +81,17 @@ private fun splitLinkedImage(
     }
 }
 
+/** Separates a linked image from its authored label before the reader chunks that label. */
+internal fun linkedImageFragments(
+    link: MarkdownInlineFfi.Link,
+    resolve: (MarkdownInlineFfi) -> String?,
+    depth: Int,
+): List<MarkdownInlineFfi> {
+    val parts = splitLinkedImage(link, resolve, depth + 1)
+    // Keep an image-only link intact so its authored alt text remains an action for the outer destination.
+    return if (parts.any { it.inline === link }) listOf(link) else parts.map { it.inline }
+}
+
 /** Carries the authored label's confirmation to each visible fragment of a link. */
 private fun MarkdownInlineFfi.Link.withVisibleLabel(label: List<MarkdownInlineFfi>): MarkdownInlineFfi.Link {
     val external = verdict as? MarkdownLinkVerdictFfi.External

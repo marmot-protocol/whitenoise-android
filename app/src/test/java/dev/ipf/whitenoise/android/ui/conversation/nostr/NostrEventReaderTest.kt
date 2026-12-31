@@ -300,6 +300,32 @@ class NostrEventReaderTest {
         composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
     }
 
+    @Test
+    fun linkedImageBelowTheTextBudgetHasNoExtraLabel() {
+        assertLongLinkedImageHasNoExtraLabel(READER_TEXT_BUDGET - 1)
+    }
+
+    @Test
+    fun linkedImageAcrossTheTextBudgetHasNoExtraLabel() {
+        assertLongLinkedImageHasNoExtraLabel(READER_TEXT_BUDGET)
+    }
+
+    private fun assertLongLinkedImageHasNoExtraLabel(labelLength: Int) {
+        val description = "Photo description"
+        val text = "Long link " + "a".repeat(labelLength - "Long link ".length)
+        val image = mdImage("https://images.example/long-link.png", alt = description)
+        val link = mdLink("https://images.example/destination", listOf(mdText(text), image))
+        renderScreen(card = articleCard(), document = mdParagraphDoc(link))
+
+        val reader = composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
+        reader.performScrollToNode(hasText(text))
+        composeRule.onNodeWithText(text).assertExists()
+        val viewLabel = string(R.string.nostr_event_view_image)
+        reader.performScrollToNode(hasText(viewLabel))
+        composeRule.onAllNodesWithText(viewLabel).assertCountEquals(1)
+        composeRule.onAllNodesWithText(description).assertCountEquals(0)
+    }
+
     /** A quote reserves room for the image and the text below it while loading, failing, and displaying. */
     @Test
     @Config(qualifiers = "en-w360dp-h800dp-mdpi")

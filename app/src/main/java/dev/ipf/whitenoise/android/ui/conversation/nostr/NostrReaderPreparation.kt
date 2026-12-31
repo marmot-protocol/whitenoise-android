@@ -24,7 +24,10 @@ internal data class NostrReaderBlockItem(
 )
 
 /** Decides display-math typesetting eligibility on each original block before splitting into bounded reader chunks. */
-internal fun nostrReaderBlockItems(document: MarkdownDocumentFfi): List<NostrReaderBlockItem> =
+internal fun nostrReaderBlockItems(
+    document: MarkdownDocumentFfi,
+    inlineImages: Map<MarkdownInlineFfi, String> = emptyMap(),
+): List<NostrReaderBlockItem> =
     document.blocks.flatMap { block ->
         if (block is MarkdownBlockFfi.MathBlock) {
             val sanitized = markdownSafeDisplayText(block.content, Int.MAX_VALUE).trimEnd('\n')
@@ -38,17 +41,16 @@ internal fun nostrReaderBlockItems(document: MarkdownDocumentFfi): List<NostrRea
                 )
             }
         } else {
-            nostrReaderBlocks(document.copy(blocks = listOf(block))).map(::NostrReaderBlockItem)
+            nostrReaderBlocks(document.copy(blocks = listOf(block)), inlineImages::get).map(::NostrReaderBlockItem)
         }
     }
 
 internal data class NostrReaderPreparation(
     val document: MarkdownDocumentFfi? = null,
-    val blocks: List<NostrReaderBlockItem> = emptyList(),
+    val formattedBody: NostrReaderFormattedBody = NostrReaderFormattedBody(),
     val textChunks: List<String> = emptyList(),
     val parsing: Boolean = true,
     val media: NostrEventMediaCandidates? = null,
-    val inlineImages: Map<MarkdownInlineFfi, String> = emptyMap(),
 )
 
 /** Prepares the complete body off the main thread and discards cancelled reader work. */
@@ -66,22 +68,12 @@ internal fun rememberNostrReaderPreparation(
                 val textChunks = nostrReaderTextChunks(body)
                 try {
                     val document = if (card.literalReaderBody) null else parseMarkdown(body)
-                    val blocks = document?.takeIf(::nostrReaderCanFormat)?.let(::nostrReaderBlockItems).orEmpty()
-                    val selectedVideo = safeNostrMediaUrl(card.mediaUrl)?.let(::nostrMediaComparisonUri)
                     NostrReaderPreparation(
                         document = document,
-                        blocks = blocks,
+                        formattedBody = nostrReaderFormattedBody(card, document),
                         textChunks = textChunks,
                         parsing = false,
                         media = nostrReaderMediaCandidates(card, document),
-                        inlineImages =
-                            nostrReaderInlineImages(
-                                card,
-                                document,
-                                blocks,
-                                card.articleCoverUrl(selectedVideo),
-                                selectedVideo,
-                            ),
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -109,16 +101,33 @@ internal fun nostrReaderMediaCandidates(
     return discovered.copy(videoUrls = (listOf(selectedVideo) + discovered.videoUrls).take(MAX_READER_IMAGES))
 }
 
-/** Only articles replace their body links. Notes keep their direct media actions. */
-internal fun nostrReaderInlineImages(
+/** Pairs the bounded body with the image nodes the article can display inline. */
+internal data class NostrReaderFormattedBody(
+    val blocks: List<NostrReaderBlockItem> = emptyList(),
+    val inlineImages: Map<MarkdownInlineFfi, String> = emptyMap(),
+)
+
+/** Finds the original image nodes before chunking the reader text around them. */
+internal fun nostrReaderFormattedBody(
     card: NostrEventCardModel,
     document: MarkdownDocumentFfi?,
-    blocks: List<NostrReaderBlockItem>,
-    cover: String?,
-    selectedVideo: URI?,
-): Map<MarkdownInlineFfi, String> {
-    if (card.kind != NostrEventCardKind.Article || blocks.isEmpty()) return emptyMap()
-    return nostrEventInlineImageCandidates(document, cover, selectedVideo, card.imageUrls)
+): NostrReaderFormattedBody {
+    val formatted =
+        document?.takeUnless { card.literalReaderBody }?.takeIf(::nostrReaderCanFormat)
+            ?: return NostrReaderFormattedBody()
+    val selectedVideo = safeNostrMediaUrl(card.mediaUrl)?.let(::nostrMediaComparisonUri)
+    val inlineImages =
+        if (card.kind == NostrEventCardKind.Article) {
+            nostrEventInlineImageCandidates(
+                formatted,
+                card.articleCoverUrl(selectedVideo),
+                selectedVideo,
+                card.imageUrls,
+            )
+        } else {
+            emptyMap()
+        }
+    return NostrReaderFormattedBody(nostrReaderBlockItems(formatted, inlineImages), inlineImages)
 }
 
 internal data class NostrReaderImagePlacement(
@@ -130,23 +139,19 @@ internal data class NostrReaderImagePlacement(
 @Composable
 internal fun rememberNostrReaderImagePlacement(
     card: NostrEventCardModel,
-    document: MarkdownDocumentFfi?,
-    blocks: List<NostrReaderBlockItem>,
-    preparation: NostrReaderPreparation?,
+    body: NostrReaderFormattedBody,
     media: NostrEventMediaCandidates,
     parsing: Boolean,
 ): NostrReaderImagePlacement {
     val selectedVideo = remember(card.mediaUrl) { safeNostrMediaUrl(card.mediaUrl)?.let(::nostrMediaComparisonUri) }
     val cover = remember(card.rawEventData, selectedVideo) { card.articleCoverUrl(selectedVideo) }
-    val inlineImages =
-        preparation?.inlineImages ?: remember(card.kind, card.imageUrls, document, blocks, cover, selectedVideo) {
-            nostrReaderInlineImages(card, document, blocks, cover, selectedVideo)
-        }
-    return remember(card.kind, card.imageUrls, cover, inlineImages, media, blocks.isEmpty(), parsing, selectedVideo) {
+    val inlineImages = body.inlineImages
+    val hasFormattedBody = body.blocks.isNotEmpty()
+    return remember(card.kind, card.imageUrls, cover, inlineImages, media, hasFormattedBody, parsing, selectedVideo) {
         when {
             card.kind != NostrEventCardKind.Article -> NostrReaderImagePlacement(media.imageUrls, emptyMap())
             parsing -> NostrReaderImagePlacement(emptyList(), emptyMap())
-            blocks.isEmpty() -> NostrReaderImagePlacement(articleFallbackImages(cover, media), emptyMap())
+            !hasFormattedBody -> NostrReaderImagePlacement(articleFallbackImages(cover, media), emptyMap())
             else -> nostrReaderImagePlacement(cover, card.imageUrls, inlineImages, selectedVideo)
         }
     }
@@ -158,7 +163,8 @@ private fun NostrEventCardModel.articleCoverUrl(selectedVideo: URI?): String? =
         ?.tags
         ?.firstOrNull { it.firstOrNull() == "image" }
         ?.getOrNull(1)
-        ?.let { nostrEventImageCandidates(listOf(it), null, selectedVideo).firstOrNull() }
+        ?.let(::safeNostrImageMetadataUrl)
+        ?.takeUnless { selectedVideo != null && nostrMediaComparisonUri(it) == selectedVideo }
 
 /** Reserves room for the cover when the reader falls back to text and a bounded gallery. */
 private fun articleFallbackImages(
