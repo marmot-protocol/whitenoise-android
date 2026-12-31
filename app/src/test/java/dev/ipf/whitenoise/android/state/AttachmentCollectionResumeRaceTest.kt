@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
+import dev.ipf.whitenoise.android.ui.conversation.discardPausedCollection
 import dev.ipf.whitenoise.android.ui.conversation.executeBatchDelete
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import kotlinx.coroutines.CompletableDeferred
@@ -190,6 +191,77 @@ class AttachmentCollectionResumeRaceTest {
             deletes.forEach { assertTrue(it.await().isSuccess) }
             assertTrue(fixture.operation == null)
             assertEquals(listOf("note-1.txt"), fixture.server.uploads)
+        }
+
+    /** Cancel sending gets the lock first, while the upload is still held outside it. */
+    @Test
+    fun deleteRecognizesTheOriginalCancelledTokenBeforeTheRunnerRetiresIt() =
+        withRaceServer { fixture ->
+            val held = CompletableDeferred<Unit>()
+            val controller = fixture.controller
+            fixture.server.onAttempt = { if (it == "note-2.txt") held.await() }
+            fixture.send(fixture.filesOnDisk(2))
+            awaitUntil("last upload") { fixture.server.attempts.size == 2 }
+            val op = requireNotNull(fixture.operation)
+            val token = requireNotNull(op.chunks.last().clientToken)
+            val row = controller.optimisticMessages.getValue("msg:$token")
+            try {
+                val waiting =
+                    fixture.state.withGroupCommitLock(fixture.account, fixture.group) {
+                        launch(start = CoroutineStart.UNDISPATCHED) { controller.cancelCollection(op.id) }
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            controller.cancelOptimisticSendResult(row.record)
+                        }
+                    }
+                val result = waiting.await()
+                assertFalse(row.id in controller.optimisticMessages)
+                assertEquals(CollectionChunkState.UPLOADING, fixture.chunkState(1))
+                assertEquals(token, requireNotNull(fixture.operation).chunks.last().clientToken)
+                assertTrue(result.isSuccess)
+            } finally {
+                held.complete(Unit)
+            }
+            awaitUntil("cancel settled") { fixture.operation == null }
+        }
+
+    /** Discard alone withdraws both failed rows, so stale Retry taps cannot become standalone sends. */
+    @Test
+    fun panelDiscardWithdrawsEveryPausedFailedRowBeforeRetry() =
+        withRaceServer { fixture ->
+            fixture.server.rejects += setOf("note-1.txt", "note-2.txt")
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("two failed rows") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            val rows = List(2) { requireNotNull(fixture.failedMessage(it)) }
+            fixture.state.switchMediaSessionForTest("other-account")
+            fixture.state.switchMediaSessionForTest(fixture.account)
+            awaitUntil("paused") { fixture.operation?.paused == true }
+            fixture.controller.discardPausedCollection(requireNotNull(fixture.operation).id)
+            fixture.server.rejects.clear()
+            rows.forEach { fixture.controller.retryFailedSend(it) }
+            assertTrue(rows.none { it.id in fixture.controller.optimisticMessages })
+            assertTrue(fixture.operation == null)
+            assertEquals(listOf("note-3.txt"), fixture.server.uploads)
+        }
+
+    /** A failed-looking bubble can still have an unresolved or accepted native send. */
+    @Test
+    fun panelDiscardLeavesNativeAndUnknownRowsUnderTheirOriginalOwner() =
+        withRaceServer { fixture ->
+            fixture.server.rejects += setOf("note-1.txt", "note-2.txt")
+            fixture.send(fixture.filesOnDisk(3))
+            awaitUntil("two failed rows") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            val rows = List(2) { requireNotNull(fixture.failedMessage(it)) }
+            fixture.state.switchMediaSessionForTest("other-account")
+            fixture.state.switchMediaSessionForTest(fixture.account)
+            awaitUntil("paused") { fixture.operation?.paused == true }
+            val op = requireNotNull(fixture.operation)
+            val phases = fixture.controller.optimisticSendPhases
+            phases[rows.first().id] = OptimisticSendPhase.ACCEPTED_PENDING
+            phases[rows.last().id] = OptimisticSendPhase.ACCEPTANCE_UNKNOWN
+            fixture.controller.discardPausedCollection(op.id)
+            assertEquals(op, fixture.operation)
+            assertTrue(rows.all { it.id in fixture.controller.optimisticMessages })
+            assertEquals(listOf("note-3.txt"), fixture.server.uploads)
         }
 
     /** The panel can discard a paused collection while two row actions are waiting for the same lock. */

@@ -35,6 +35,7 @@ internal class AttachmentCollectionJournal(
     private val ttlMs: Long = ATTACHMENT_COLLECTION_JOURNAL_TTL_MS,
     private val draftSources: CollectionDraftSourceFiles? = null,
     private val unlinkMetadata: (File) -> Unit = { Files.deleteIfExists(it.toPath()) },
+    private val removeDirectory: (File) -> Boolean = File::deleteRecursively,
     private val readFileBytes: (File) -> ByteArray = File::readBytes,
 ) {
     private val root = File(noBackupDirectory, JOURNAL_DIRECTORY)
@@ -184,7 +185,7 @@ internal class AttachmentCollectionJournal(
     /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */
     private fun deleteRecordsUnder(directory: File) {
         directory.walkBottomUp().filter(File::isFile).forEach { deleteRecord(it) }
-        directory.deleteRecursively()
+        removeDirectory(directory)
     }
 
     /** The directory that holds one conversation's records, named by hashes rather than raw ids. */

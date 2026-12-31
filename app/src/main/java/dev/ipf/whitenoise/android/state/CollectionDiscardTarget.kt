@@ -83,7 +83,12 @@ internal fun AttachmentCollectionRegistry.skipWithdrawnChunk(target: CollectionD
                     skipped = true
                     current
                 }
-                chunk == null || chunk.state == CollectionChunkState.ACCEPTED || chunk.clientToken != null -> current
+                chunk == null || chunk.state == CollectionChunkState.ACCEPTED -> current
+                chunk.clientToken != null -> {
+                    // Cancel sending withdrew this exact row under the lock. The runner settles the upload later.
+                    skipped = current.cancelRequested && chunk.clientToken == target.token
+                    current
+                }
                 else -> {
                     skipped = true
                     current.skipItems(chunk.itemIds.toSet(), now())

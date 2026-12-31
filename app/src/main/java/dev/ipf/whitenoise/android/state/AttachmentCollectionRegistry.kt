@@ -274,15 +274,17 @@ internal class CollectionDraftReleaseJournal(
     /** Indicates whether an unrecorded release prevents adopting a stale record for this ID. */
     fun holds(operationId: String): Boolean = synchronized(lock) { operationId in pendingReleases }
 
-    /** Forgets ownership when its conversation or account is deliberately removed. */
+    /** Release draft ownership on sign-out, but keep retrying terminal unlinks without the original payload. */
     fun forget(
         accountRef: String,
         groupIdHex: String? = null,
     ) {
         synchronized(lock) {
             pendingReleases.values.removeAll { pending ->
-                val operation = pending.latest.operation
-                operation.accountRef == accountRef && (groupIdHex == null || operation.groupIdHex == groupIdHex)
+                val write = pending.latest
+                val matches = write.account == accountRef && (groupIdHex == null || write.group == groupIdHex)
+                if (matches) pending.heldThrough.clear()
+                matches && write.record != null
             }
         }
     }
@@ -307,14 +309,9 @@ internal class CollectionDraftReleaseJournal(
 
     /** A successful write acknowledges only the releases already captured when that write was queued. */
     private fun persist(write: JournalWrite): Boolean {
-        val operation = write.operation
         val saved =
             runCatching {
-                if (write.keepRecord) {
-                    journal.write(operation)
-                } else {
-                    journal.delete(operation.accountRef, operation.groupIdHex, operation.id)
-                }
+                write.record?.let(journal::write) ?: journal.delete(write.account, write.group, write.id)
             }.getOrDefault(false)
         if (!saved) {
             scheduleRetry(write)
@@ -322,13 +319,13 @@ internal class CollectionDraftReleaseJournal(
         }
         val released =
             synchronized(lock) {
-                val pending = pendingReleases[operation.id] ?: return@synchronized false
+                val pending = pendingReleases[write.id] ?: return@synchronized false
                 val changed = pending.heldThrough.values.removeAll { it <= write.sequence }
                 // An earlier write cannot acknowledge a later deletion with no originals of its own.
-                if (pending.latest === write && pending.heldThrough.isEmpty()) pendingReleases.remove(operation.id)
+                if (pending.latest === write && pending.heldThrough.isEmpty()) pendingReleases.remove(write.id)
                 changed
             }
-        if (released) onDraftOriginalsReleased(operation.accountRef, operation.groupIdHex)
+        if (released) onDraftOriginalsReleased(write.account, write.group)
         return true
     }
 
@@ -336,7 +333,7 @@ internal class CollectionDraftReleaseJournal(
     private fun scheduleRetry(write: JournalWrite) {
         val delayMillis =
             synchronized(lock) {
-                val pending = pendingReleases[write.operation.id] ?: return
+                val pending = pendingReleases[write.id] ?: return
                 if (pending.latest !== write || write.retryScheduled) return
                 write.retryScheduled = true
                 write.retryDelayMillis.also { write.retryDelayMillis = (it * 2).coerceAtMost(RELEASE_RETRY_MAX_MILLIS) }
@@ -346,7 +343,7 @@ internal class CollectionDraftReleaseJournal(
             val stillLatest =
                 synchronized(lock) {
                     write.retryScheduled = false
-                    pendingReleases[write.operation.id]?.latest === write
+                    pendingReleases[write.id]?.latest === write
                 }
             if (stillLatest) persist(write)
         }, delayMillis, TimeUnit.MILLISECONDS)
@@ -363,17 +360,21 @@ internal class CollectionDraftReleaseJournal(
             }
         return {
             queued.forEach { write ->
-                val retry = synchronized(lock) { pendingReleases[write.operation.id]?.latest === write }
+                val retry = synchronized(lock) { pendingReleases[write.id]?.latest === write }
                 if (retry) runCatching { persist(write) }
             }
         }
     }
 
     private class JournalWrite(
-        val operation: AttachmentCollectionOperation,
-        val keepRecord: Boolean,
+        operation: AttachmentCollectionOperation,
+        keepRecord: Boolean,
         val sequence: Long,
     ) {
+        val account = operation.accountRef
+        val group = operation.groupIdHex
+        val id = operation.id
+        val record = operation.takeIf { keepRecord }
         var retryDelayMillis = RELEASE_RETRY_INITIAL_MILLIS
         var retryScheduled = false
     }
@@ -387,7 +388,7 @@ internal class CollectionDraftReleaseJournal(
         fun matches(
             accountRef: String,
             groupIdHex: String,
-        ): Boolean = latest.operation.accountRef == accountRef && latest.operation.groupIdHex == groupIdHex
+        ): Boolean = latest.account == accountRef && latest.group == groupIdHex
     }
 }
 

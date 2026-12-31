@@ -36,12 +36,24 @@ import java.util.concurrent.atomic.AtomicBoolean
 class AttachmentCollectionJournalFailureTest {
     /** Reopening a chat must not re-adopt a discarded document even if the provider still serves it. */
     @Test
-    fun failedUnlinkKeepsLastDocumentOutOfRestoreUntilRetrySucceeds() =
+    fun failedUnlinkKeepsLastDocumentOutOfRestoreUntilRetrySucceeds() = checkFailedUnlink(signOut = false)
+
+    /** Retaining the account during sign-out must not make the stale provider file recoverable. */
+    @Test
+    fun failedUnlinkSurvivesSignOutAndReactivation() = checkFailedUnlink(signOut = true)
+
+    /** Simulate a provider that still serves the original when metadata removal fails. */
+    private fun checkFailedUnlink(signOut: Boolean) =
         withRaceServer { fixture ->
             val blocked = AtomicBoolean(true)
+            val bulkAttempted = AtomicBoolean()
             val journal =
                 AttachmentCollectionJournal(
                     fixture.state.appContext.noBackupFilesDir,
+                    removeDirectory = {
+                        bulkAttempted.set(true)
+                        false
+                    },
                     unlinkMetadata = { file ->
                         if (blocked.get()) throw IOException("unlink failed")
                         check(file.delete())
@@ -62,6 +74,11 @@ class AttachmentCollectionJournalFailureTest {
                 registry.update(op.id) { it.skipItems(setOf(item.id), registry.now()) }
                 awaitAttachmentCollectionJournal()
                 assertTrue(registry.operations.value.isEmpty())
+                if (signOut) {
+                    registry.forgetAccount(fixture.account)
+                    awaitAttachmentCollectionJournal()
+                    assertTrue(bulkAttempted.get())
+                }
                 val stale = journal.read(fixture.account, fixture.group).single()
                 val storedUri = Uri.parse(stale.items.single().uri)
                 assertEquals("document", resolver.openInputStream(storedUri)?.bufferedReader()?.use { it.readText() })
