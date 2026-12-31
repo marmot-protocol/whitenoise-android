@@ -4,6 +4,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +29,20 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
     @Test
     fun aTurnLeftOpenIsNoWorkOnceALaterOneEnded() = assertIdleAfter(claude.turn("n1", "new", 9).finished())
 
+    /** The details opened from the earlier turn's line agree, also once MDK no longer has the later one. */
+    @Test
+    fun aTurnLeftOpenShowsItsEndOnceTheLaterOneThatEndedIsPruned() {
+        val later = claude.turn("n1", "new", 9).finished()
+        native.records = sessions + left + later
+        open(loaded = sessions + left)
+        await { readTurns() == listOf("n1") }
+        composeRule.onNodeWithTag(left.messageIdHex).performClick()
+        await { composeRule.onAllNodesWithText("Ended", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        prune(later)
+        composeRule.onNodeWithText("Ended", substring = true).assertExists()
+        assertEquals(0, stops(claude))
+    }
+
     /** So does a later turn that has expired and is not loaded. */
     @Test
     fun aTurnLeftOpenIsNoWorkOnceALaterOneExpired() {
@@ -44,15 +59,21 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         settle()
         assertEquals(emptyList<String>(), working.map { it.rowId })
 
-        val before = native.queries.size
-        composeRule.runOnIdle { takeFromChat(closed) }
-        await { native.queries.size > before }
-        settle()
+        prune(closed)
         assertEquals(emptyList<String>(), working.map { it.rowId })
         assertFalse(buttonShowsWork())
         composeRule.runOnIdle { activity.show(claude.sender) }
         settle()
         assertEquals(0, stops(claude))
+    }
+
+    /** The composer and the loading sheet list the agents in this order. */
+    @Test
+    fun theAgentWhoseTurnBeganLastComesFirst() {
+        native.records = sessions + codex.session("x", 2) + left + codex.turn("x1", "x", 9)
+        open()
+        await { working.size == 2 }
+        assertEquals(listOf("x1", "n0"), working.map { it.turn })
     }
 
     /** An agent at work in a session other than the one shown reads as working to a viewer who cannot stop it. */
@@ -122,7 +143,18 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         return read?.turns.orEmpty().map { it.turn }
     }
 
-    /** Claude, whose session has [later] after the turn left open, is idle in its menu, button and details. */
+    /** Has MDK drop [row], and lets the read that follows succeed. */
+    private fun prune(row: TimelineMessageRecordFfi) {
+        val before = native.queries.size
+        composeRule.runOnIdle { takeFromChat(row) }
+        await { native.queries.size > before }
+        settle()
+    }
+
+    /**
+     * Claude, whose session has [later] after the turn left open, is idle in its menu, button and details, and stays so
+     * once MDK no longer has [later].
+     */
     private fun assertIdleAfter(later: TimelineMessageRecordFfi) {
         native.records = sessions + left + later
         open(loaded = sessions + left)
@@ -137,6 +169,12 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         assertFalse(buttonShowsWork())
         composeRule.runOnIdle { activity.show(claude.sender) }
         await { composeRule.onAllNodesWithText("Idle").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, stops(claude))
+
+        prune(later)
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+        assertFalse(buttonShowsWork())
+        composeRule.onNodeWithText("Idle").assertExists()
         assertEquals(0, stops(claude))
     }
 
