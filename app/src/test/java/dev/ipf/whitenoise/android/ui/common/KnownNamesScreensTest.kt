@@ -114,11 +114,27 @@ class KnownNamesScreensTest {
         assertOnlyTheStrangerKeepsTheWarning("creation.person.")
     }
 
+    /** After a cold start it warns about a copied name that only its own suggestions have read. */
+    @Test
+    fun newChatWarnsAboutACopyAfterAColdStart() {
+        startCold(KNOWN, STRANGER)
+        show { NewMessageScreen(fixture.state, {}, {}, { _, _ -> }) }
+        assertOnlyTheStrangerGetsAWarning("creation.person.")
+    }
+
     /** So does the picker for a new group. */
     @Test
     fun theNewGroupPickerKnowsAnOlderDirectChat() {
         show { NewGroupRecipientPickerScreen(fixture.state, selected, {}, {}) }
         assertOnlyTheStrangerKeepsTheWarning("new_group.person.")
+    }
+
+    /** It warns about such a copy as well. */
+    @Test
+    fun theNewGroupPickerWarnsAboutACopyAfterAColdStart() {
+        startCold(KNOWN, STRANGER)
+        show { NewGroupRecipientPickerScreen(fixture.state, selected, {}, {}) }
+        assertOnlyTheStrangerGetsAWarning("new_group.person.")
     }
 
     /** And the same picker inside the flow that creates the group. */
@@ -136,6 +152,15 @@ class KnownNamesScreensTest {
         arrival.complete(Unit)
         awaitCount(hasText(WARNING), 1)
         assertListRead(times = 1)
+    }
+
+    /** That picker warns about such a copy too. */
+    @Test
+    fun theContactPickerWarnsAboutACopyAfterAColdStart() {
+        startCold(KNOWN, STRANGER)
+        show { ContactPickerScreen(fixture.state, "Add", selected, {}, {}) }
+        arrival.complete(Unit)
+        awaitCount(hasText(WARNING), 1)
     }
 
     /** AI Agents needs the list for its agents and to warn about one that copies an older contact's stored name. */
@@ -218,6 +243,13 @@ class KnownNamesScreensTest {
         awaitCount(warningOf(prefix, KNOWN), 0)
         awaitCount(warningOf(prefix, STRANGER), 1)
         assertListRead(times = 1)
+    }
+
+    /** Checks the rows tagged [prefix] and the person's ID once the complete list has arrived. */
+    private fun assertOnlyTheStrangerGetsAWarning(prefix: String) {
+        arrival.complete(Unit)
+        awaitCount(warningOf(prefix, STRANGER), 1)
+        awaitCount(warningOf(prefix, KNOWN), 0)
     }
 
     /** Checks that the complete list was read [times] in all once nothing is left to do. */
