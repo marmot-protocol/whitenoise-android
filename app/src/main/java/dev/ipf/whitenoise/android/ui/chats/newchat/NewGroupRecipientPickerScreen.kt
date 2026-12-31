@@ -51,7 +51,7 @@ internal fun NewGroupRecipientPickerScreen(
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
-        ProvideLookalikeRows(appState) {
+        ProvideLookalikeRows(appState, accountWide = suggestions?.accountWide) {
             NewGroupRecipientAccountScreen(
                 appState,
                 selected,

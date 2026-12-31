@@ -16,7 +16,7 @@ import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
-import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
+import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filter
@@ -151,6 +151,7 @@ internal fun rememberRecipientSuggestions(
         rememberRecipientPresentations(appState, candidates, published),
         pictures,
         SelectedRecipientPictures(pictures, selectedProfiles),
+        chats.accountWide,
     )
 }
 
@@ -161,12 +162,7 @@ private fun rememberRecipientChats(appState: WhiteNoiseAppState): RecipientChats
     val chatsController =
         appState.groupPresentationChatsController?.takeIf { accountRef != null && it.accountRef == accountRef }
     val ownsChats = chatsController != null && appState.ownsRecipientPicker(accountRef, appState.runtimeGeneration)
-    val holder =
-        rememberProfileAccountWideGroups(
-            appState,
-            enabled = ownsChats,
-            refreshRevision = rememberOffWindowRecipientRevision(chatsController),
-        )
+    val holder = rememberAccountWideChats(appState, accountRef)
     val lastRead = holder.value.snapshot
     val chatsRevision = chatsController?.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
@@ -191,7 +187,7 @@ private fun rememberRecipientChats(appState: WhiteNoiseAppState): RecipientChats
             val retained = if (ownsChats) chatsController?.currentProjectedItems().orEmpty() else emptyList()
             mergeForwardTargets(retained, olderChats).filterNot { it.group.archived }
         }
-    return RecipientChats(activeChats, lastRead)
+    return RecipientChats(activeChats, lastRead, holder)
 }
 
 internal fun canSubmitNewChatSheet(

@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.ros
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +37,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "en")
 class DirectChatPeersTest {
     @get:Rule val composeRule = createComposeRule()
-    private val fixture = DirectChatPeersFixture()
+    private var fixture = DirectChatPeersFixture()
 
     @After
     fun close() = fixture.close()
@@ -59,6 +60,51 @@ class DirectChatPeersTest {
         fixture.complete = { listOf(directRow(OLDER)) }
         showRows()
         awaitWarned(STRANGER)
+    }
+
+    /** So does a chat whose kind the list leaves open, once its members show that it is a direct one. */
+    @Test
+    fun anOlderChatOfUnknownKindCountsOnceItsMembersAreRead() {
+        fixture.rosters[OLDER] = roster(KNOWN)
+        fixture.complete = { listOf(directRow(OLDER) { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }) }
+        showRows()
+        awaitWarned(STRANGER)
+    }
+
+    /** With a third member it is a group, which makes nobody known. */
+    @Test
+    fun anOlderChatOfUnknownKindWithMoreMembersDoesNotCount() {
+        fixture.rosters[OLDER] = roster(KNOWN, SOMEONE)
+        assertDoesNotCount { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }
+        assertTrue(OLDER in fixture.rosterReads)
+    }
+
+    /**
+     * After a cold start nothing has read the older person's stored name, and nobody else has that name. A stranger who
+     * copies it is warned about all the same, and no relay is asked.
+     */
+    @Test
+    fun aCopyOfAnOlderPersonIsWarnedAboutAfterAColdStart() {
+        startCold(stored = mapOf(KNOWN to NAME))
+        fixture.complete = { listOf(directRow(OLDER, KNOWN)) }
+        showRows()
+        awaitWarned(STRANGER)
+        assertEquals(emptyList<String>(), fixture.profileRequests.toList())
+    }
+
+    /** An account with very many direct chats has a limited number of names read, the first of the list, each once. */
+    @Test
+    fun onlyTheFirstNamesOfAVeryLongListAreRead() {
+        startCold(stored = emptyMap())
+        val people = List(NAMES_READ + 1) { "%064x".format(it + 1) }
+        fixture.complete = { people.map { directRow(id = it.reversed(), person = it) } }
+        showRows()
+        composeRule.waitUntil(WAIT_MS) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            fixture.nameReads.count { it in people } >= NAMES_READ
+        }
+        settle()
+        assertEquals(people.dropLast(1), fixture.nameReads.filter { it in people }.sorted())
     }
 
     /** Until the read is done both people carry the warning. */
@@ -179,6 +225,12 @@ class DirectChatPeersTest {
         assertEquals(setOf(KNOWN, STRANGER), warned())
     }
 
+    /** Starts over with a store that holds the names in [stored], none of them read yet. */
+    private fun startCold(stored: Map<String, String>) {
+        fixture.close()
+        fixture = DirectChatPeersFixture(stored, cold = true)
+    }
+
     /** Lists the three people with their warnings, as the pickers and the member list do. */
     private fun showRows() {
         fixture.show(composeRule) {
@@ -221,5 +273,7 @@ class DirectChatPeersTest {
     private companion object {
         const val WAIT_MS = 10_000L
         const val SETTLE_MS = 500L
+        const val NAMES_READ = 1_000
+        val SOMEONE = "d4".repeat(32)
     }
 }

@@ -26,20 +26,23 @@ import dev.ipf.whitenoise.android.state.readDefaultPseudonymOffMain
 import dev.ipf.whitenoise.android.state.readNpubPresentationOffMain
 import dev.ipf.whitenoise.android.state.retainedRecipientPictureEvidence
 import dev.ipf.whitenoise.android.ui.common.LocalFollowsNow
+import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
 
-/** Loaded chat rows and the surviving older rows for the current picker session. */
+/** Loaded chat rows and the surviving older rows for the current picker session, read through [accountWide]. */
 internal data class RecipientChats(
     val active: List<ChatListItem>,
     val snapshot: AccountWideForwardTargets?,
+    val accountWide: ProfileAccountWideGroupsHolder,
 )
 
-/** The locally known candidates and the live permission for their pictures. */
+/** The locally known candidates, the live permission for their pictures and the complete chat list behind them. */
 internal data class RecipientSuggestions(
     val candidates: List<RecipientSearch.Candidate>,
     val pictures: PicturePermission,
     val selectedPictures: SelectedRecipientPictures,
+    val accountWide: ProfileAccountWideGroupsHolder,
 )
 
 /** A picker's current permission and the profile publications retained for its selected recipients. */

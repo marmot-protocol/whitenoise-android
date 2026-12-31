@@ -74,6 +74,9 @@ internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     )
 }
 
+/** Far below what the profile cache holds, so reading these names cannot push each other out of it. */
+private const val MAX_STORED_PEER_NAMES = 1_000
+
 /** Persists a caution dismissal for `(candidateHex, matchedHex)` under [accountRef]. */
 internal fun WhiteNoiseAppState.dismissLookalikeWarning(
     accountRef: String?,
@@ -83,7 +86,11 @@ internal fun WhiteNoiseAppState.dismissLookalikeWarning(
     lookalikeDismissalPreferences.dismiss(accountRef, candidateHex, matchedHex)
 }
 
-/** Collects [accountRef]'s local trusted contacts: nicknames, active DMs, 1-hop follows and marked agents. */
+/**
+ * Collects [accountRef]'s local trusted contacts: nicknames, active DMs, 1-hop follows and marked agents. A name this
+ * device has stored but not read yet is read here from local storage, never from relays; the index is built again when
+ * it arrives. That covers the first [MAX_STORED_PEER_NAMES] of [activeDmPeers], which fit in the profile cache.
+ */
 internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
     accountRef: String,
     followedAccountIds: Set<String>,
@@ -92,8 +99,10 @@ internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
 ): TrustedContactIndex {
     val context = currentCoroutineContext()
     val marked = myAgentsStore.marked(settingOwner(accountRef))
-    // A marked agent without a shared chat has no row that loads its stored name, and without one no copy is noticed.
+    // Neither a marked agent without a shared chat nor the person of an older chat has a row that loads the stored
+    // name, and without one no copy is noticed.
     marked.forEach(profiles::ensureProfileMaterialized)
+    activeDmPeers.take(MAX_STORED_PEER_NAMES).forEach(profiles::ensureProfileMaterialized)
     return buildTrustedContactIndex(
         ownAccountIds = ownAccountIds,
         nicknames = contactPictureStore.records.allNicknames(accountRef),
@@ -162,12 +171,12 @@ internal fun buildTrustedContactIndex(
     return TrustedContactIndex(references, trustedIds)
 }
 
-/** Extracts lowercase hex peer IDs from accepted, non-terminal direct messages, excluding [ownIds]. */
+/** Extracts lowercase hex peer IDs from accepted, non-terminal direct messages in list order, excluding [ownIds]. */
 internal fun activeDirectMessagePeers(
     chatItems: List<ChatListItem>,
     ownIds: Set<String>,
 ): Set<String> {
-    val peers = hashSetOf<String>()
+    val peers = linkedSetOf<String>()
     chatItems.forEach { item ->
         if (item.isAcceptedDirectMessage()) {
             val peer =

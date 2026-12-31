@@ -1,14 +1,18 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -18,6 +22,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageScreen
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.GROUP
@@ -29,13 +34,18 @@ import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.WAR
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.directRow
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.roster
 import dev.ipf.whitenoise.android.ui.conversation.ConversationInviteActions
+import dev.ipf.whitenoise.android.ui.conversation.ConversationInvitePreview
+import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.settings.AiAgentsDetailRoute
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +55,8 @@ import org.robolectric.annotation.Config
 
 /**
  * The screens that warn about similar names, each with a namesake whose accepted direct chat only the complete chat
- * list holds. Every test starts with that list unread, so the warning is there first and leaves with the read.
+ * list holds. Every test starts with that list unread, so the warning is there first and leaves with the read. A screen
+ * reads the list once, also when it needs it for more than its warnings.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
@@ -55,6 +66,7 @@ class KnownNamesScreensTest {
     private val fixture = DirectChatPeersFixture()
     private val selected = mutableStateListOf<RecipientSearch.Candidate>()
     private var conversation: ConversationController? = null
+    private var older = directRow(OLDER, KNOWN)
 
     @After
     fun close() {
@@ -73,6 +85,14 @@ class KnownNamesScreensTest {
         assertOnlyTheStrangerKeepsTheWarning("chat_info.member.")
     }
 
+    /** They do so as well when the list does not say that the older chat is a direct one. */
+    @Test
+    fun theMemberListKnowsAnOlderChatOfUnknownKind() {
+        fixture.rosters[OLDER] = roster(KNOWN)
+        older = directRow(OLDER) { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }
+        theMemberListKnowsAnOlderDirectChat()
+    }
+
     /** So does New chat among its suggestions. */
     @Test
     fun newChatKnowsAnOlderDirectChat() {
@@ -87,6 +107,13 @@ class KnownNamesScreensTest {
         assertOnlyTheStrangerKeepsTheWarning("new_group.person.")
     }
 
+    /** And the same picker inside the flow that creates the group. */
+    @Test
+    fun creatingAGroupKnowsAnOlderDirectChat() {
+        show { NewGroupCreationFlow(fixture.state, { _, _ -> }, {}, { 0L }, {}, emptyList(), {}) }
+        assertOnlyTheStrangerKeepsTheWarning("new_group.person.")
+    }
+
     /** And the picker that adds members, whose rows have no tag to tell them apart. */
     @Test
     fun theContactPickerKnowsAnOlderDirectChat() {
@@ -94,6 +121,34 @@ class KnownNamesScreensTest {
         awaitCount(hasText(WARNING), 2)
         arrival.complete(Unit)
         awaitCount(hasText(WARNING), 1)
+        assertListReadOnce()
+    }
+
+    /** AI Agents needs the list for the agents in it and for its warnings. */
+    @Test
+    fun aiAgentsReadsTheListOnce() {
+        show { AiAgentsDetailRoute(fixture.state, SettingsDetail.AiAgents, null, {}, {}, { _, _ -> }, {}) }
+        arrival.complete(Unit)
+        composeRule.waitUntil(WAIT_MS) { fixture.reads.get() > 0 }
+        assertListReadOnce()
+    }
+
+    /** An invitation needs it for its card, which counts shared groups, and for the warning above its answers. */
+    @Test
+    fun anInvitationReadsTheListOnce() {
+        val controller = conversation(pending = true, KNOWN)
+        show {
+            ConversationScope(controller, ACCOUNT_REF, GROUP) {
+                Column {
+                    Box(Modifier.weight(1f)) { ConversationInvitePreview(fixture.state, controller) }
+                    ConversationInviteActions(fixture.state, controller, onAccept = {}, onBack = {})
+                }
+            }
+        }
+        awaitCount(banner, 1)
+        arrival.complete(Unit)
+        awaitCount(banner, 0)
+        assertListReadOnce()
     }
 
     /** An invitation from someone with an older direct chat loses its warning. */
@@ -127,6 +182,15 @@ class KnownNamesScreensTest {
         arrival.complete(Unit)
         awaitCount(warningOf(prefix, KNOWN), 0)
         awaitCount(warningOf(prefix, STRANGER), 1)
+        assertListReadOnce()
+    }
+
+    /** Checks that opening the screen read the complete list one time in all. */
+    private fun assertListReadOnce() {
+        Thread.sleep(SETTLE_MS)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        composeRule.waitForIdle()
+        assertEquals(1, fixture.reads.get())
     }
 
     private fun warningOf(
@@ -140,7 +204,7 @@ class KnownNamesScreensTest {
     private fun show(content: @Composable () -> Unit) {
         fixture.complete = {
             arrival.await()
-            listOf(presentedRow(GROUP), directRow(OLDER, KNOWN))
+            listOf(presentedRow(GROUP), older)
         }
         fixture.show(composeRule) { WhiteNoiseTheme { content() } }
     }

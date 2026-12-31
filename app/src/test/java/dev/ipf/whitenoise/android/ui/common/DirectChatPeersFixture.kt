@@ -23,18 +23,32 @@ import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.cancel
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Three people called Alice who share the loaded [GROUP] with the user: [FRIEND] is followed, [KNOWN] has a direct chat
- * that a test puts into the [complete] chat list, and [STRANGER] has none.
+ * that a test puts into the [complete] chat list, and [STRANGER] has none. This device has the names in [stored], and
+ * unless the start is [cold] the app has read them already.
  */
-internal class DirectChatPeersFixture {
+internal class DirectChatPeersFixture(
+    stored: Map<String, String> = PEOPLE.associateWith { NAME },
+    cold: Boolean = false,
+) {
     /** How often the complete chat list was read. */
     val reads = AtomicInteger()
 
     /** Members of each chat, for the reads that ask for them. */
     val rosters = ConcurrentHashMap<String, List<AppGroupMemberRecordFfi>>()
+
+    /** The chats whose members were read. */
+    val rosterReads: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Everyone without a name in the store who was looked up there, once per lookup. */
+    val nameReads = ConcurrentLinkedQueue<String>()
+
+    /** Everyone whose profile the relays were asked for. */
+    val profileRequests = ConcurrentLinkedQueue<String>()
 
     /** What reading the complete chat list returns. */
     @Volatile
@@ -42,7 +56,12 @@ internal class DirectChatPeersFixture {
 
     val state =
         emptyAppState(
-            profiles = PEOPLE.associateWithTo(mutableMapOf()) { profile(NAME) },
+            profiles = stored.mapValuesTo(mutableMapOf()) { (_, name) -> profile(name) },
+            profileRefresh = { profileRequests.add(it) },
+            profileDisplayName = { person ->
+                nameReads.add(person)
+                null
+            },
             accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_REF, "b9".repeat(32))),
             accountIdHex = { it },
         ).also { state ->
@@ -55,8 +74,10 @@ internal class DirectChatPeersFixture {
                         complete()
                     },
                 )
-            PEOPLE.forEach {
-                state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(it, null, NAME, null))
+            if (!cold) {
+                stored.forEach { (person, name) ->
+                    state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(person, null, name, null))
+                }
             }
         }
 
@@ -73,7 +94,10 @@ internal class DirectChatPeersFixture {
                     emptyList(),
                     emptyList(),
                 ),
-            memberSnapshotLoader = { _, id -> checkNotNull(rosters[id]) { "roster failed" } },
+            memberSnapshotLoader = { _, id ->
+                rosterReads.add(id)
+                checkNotNull(rosters[id]) { "roster failed" }
+            },
         ).also {
             it.applyChatListRow(presentedRow(GROUP).row)
             it.applyLocalGroupDetails(group(GROUP), roster(*PEOPLE.toTypedArray()))

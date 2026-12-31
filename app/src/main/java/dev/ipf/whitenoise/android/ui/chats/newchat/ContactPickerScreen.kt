@@ -53,6 +53,7 @@ import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
+import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
@@ -129,7 +130,8 @@ internal fun ContactPickerScreen(
     val activeHex = appState.activeAccount?.accountIdHex
     val addingMembers = reviewGroup != null
     val selectedIds = remember(selection) { selection.mapTo(mutableSetOf()) { it.accountIdHex } }
-    val (candidates, pictures, reviewPictures) = rememberRecipientSuggestions(appState, activeHex, selectedIds)
+    val suggestions = rememberRecipientSuggestions(appState, activeHex, selectedIds)
+    val (candidates, pictures, reviewPictures) = suggestions
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
             members = selection,
@@ -242,11 +244,7 @@ internal fun ContactPickerScreen(
                 icon = confirmIcon,
                 onClick = {
                     if (canConfirm) {
-                        if (onInitialAdminChange != null || reviewGroup != null) {
-                            reviewingSelection = true
-                        } else {
-                            onConfirm()
-                        }
+                        if (onInitialAdminChange != null || addingMembers) reviewingSelection = true else onConfirm()
                     }
                 },
                 // The outer performance selector wins in benchmark builds; other builds keep the stable tag.
@@ -279,7 +277,7 @@ internal fun ContactPickerScreen(
                 tagPrefix = "contact_picker.filter",
             )
             // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
-            ContactPickerList(appState, listState, Modifier.weight(1f)) {
+            ContactPickerList(appState, suggestions.accountWide, listState, Modifier.weight(1f)) {
                 if (showingSelected || pinSelection) {
                     if (!showingSelected && matches.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.selected)) }
@@ -383,11 +381,12 @@ internal fun ContactPickerScreen(
 @Composable
 private fun ContactPickerList(
     appState: WhiteNoiseAppState,
+    chats: ProfileAccountWideGroupsHolder,
     listState: LazyListState,
     modifier: Modifier,
     content: LazyListScope.() -> Unit,
 ) {
-    ProvideLookalikeRows(appState) {
+    ProvideLookalikeRows(appState, accountWide = chats) {
         WhiteNoiseLazyColumn(
             modifier = modifier.fillMaxWidth().trackWhiteNoiseHeader(listState),
             state = listState,

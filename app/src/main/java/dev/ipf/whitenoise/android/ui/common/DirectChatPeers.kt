@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -11,11 +13,12 @@ import dev.ipf.whitenoise.android.state.activeDirectMessagePeers
 import dev.ipf.whitenoise.android.state.currentProjectedItems
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
-import dev.ipf.whitenoise.android.state.isAcceptedDirectMessage
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
-import dev.ipf.whitenoise.android.ui.chats.newchat.rememberOffWindowRecipientRevision
 import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
-import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
+import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
+
+/** The members of a direct chat, the user included. */
+private const val PAIR = 2
 
 /**
  * The people [accountRef] has an accepted direct chat with, except those it is known to block. The chat list only loads
@@ -32,18 +35,13 @@ internal fun rememberDirectChatPeers(
 ): Set<String> {
     val controller = appState.groupPresentationChatsController?.takeIf { it.boundAccountRef == accountRef }
     val readable = controller?.takeIf { accountRef == appState.activeAccountRef }
-    val holder =
-        accountWide ?: rememberProfileAccountWideGroups(
-            appState,
-            enabled = readable != null,
-            refreshRevision = rememberOffWindowRecipientRevision(readable),
-        )
+    val holder = accountWide ?: rememberAccountWideChats(appState, accountRef)
     val older = rememberOlderDirectChatPeers(appState, holder, enabled = readable != null)
     val loaded = rememberLoadedDirectChatPeers(appState, controller)
     val blocks = appState.runtimeMirrors.blocks
     return remember(loaded, older, ownIds, accountRef, blocks.accountRef, blocks.revision) {
         val blocked = { person: String -> blocks.accountRef == accountRef && blocks.isBlocked(person) }
-        (loaded + older - ownIds).filterNotTo(hashSetOf(), blocked)
+        (loaded + older - ownIds).filterNotTo(linkedSetOf(), blocked)
     }
 }
 
@@ -81,9 +79,24 @@ private fun rememberOlderDirectChatPeers(
     }
 }
 
-/** The accepted direct chats in this list whose other member is not known yet. */
+/** The chats in this list that are, or could turn out to be, direct chats whose other member is not known yet. */
 private fun AccountWideForwardTargets.unnamedDirectChatIds(): Set<String> =
-    missingMemberGroupIds { it.isAcceptedDirectMessage() && listOf(it).directChatPeers().isEmpty() }
+    missingMemberGroupIds { it.couldBeDirectChat() && listOf(it).directChatPeers().isEmpty() }
 
-/** The other people in the accepted direct chats among these. */
-private fun List<ChatListItem>.directChatPeers(): Set<String> = activeDirectMessagePeers(this, emptySet())
+/**
+ * Whether this is a direct chat if it has two members. The list can leave the kind of an unnamed chat open, and only
+ * its members settle it, so this decides what to read and never whom to trust.
+ */
+private fun ChatListItem.couldBeDirectChat(): Boolean {
+    val kind = projection?.conversationKind
+    return GroupProjector.isDm(kind, memberCount = PAIR, group.name)
+}
+
+/**
+ * The other people in the accepted direct chats among these. A chat of open kind counts only with its two members read:
+ * a row that merely names a person is taken for a pair elsewhere, but it can be a group.
+ */
+private fun List<ChatListItem>.directChatPeers(): Set<String> {
+    val pairs = filter { it.memberCount == PAIR || it.projection?.conversationKind == ChatConversationKindFfi.DIRECT }
+    return activeDirectMessagePeers(pairs, emptySet())
+}

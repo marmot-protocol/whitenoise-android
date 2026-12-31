@@ -26,7 +26,9 @@ import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.state.lookalikeDismissalPreferences
 import dev.ipf.whitenoise.android.state.myAgentsStore
 import dev.ipf.whitenoise.android.state.withCachedLookalikeProfile
+import dev.ipf.whitenoise.android.ui.profile.LocalAccountWideChats
 import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
+import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -46,15 +48,25 @@ private const val PICTURE_CACHE_SETTLE_MS = 150L
 
 private val LocalLookalikeIndex = compositionLocalOf<LookalikeIndex?> { null }
 
-/** Share one account-scoped, off-main snapshot across the visible rows of a picker or roster. */
+/**
+ * Share one account-scoped, off-main snapshot across the visible rows of a picker or roster. A screen that already
+ * reads the account's complete chat list outside [content] passes its [accountWide]; [content] finds the list in
+ * [LocalAccountWideChats] either way, so one screen reads it once.
+ */
 @Composable
 internal fun ProvideLookalikeRows(
     appState: WhiteNoiseAppState,
     accountRef: String? = appState.activeAccountRef,
+    accountWide: ProfileAccountWideGroupsHolder? = null,
     content: @Composable () -> Unit,
 ) {
-    val index = rememberLookalikeIndex(appState, accountRef, Dispatchers.Default)
-    CompositionLocalProvider(LocalLookalikeIndex provides index, content = content)
+    val chats = accountWide ?: rememberAccountWideChats(appState, accountRef)
+    val index = rememberLookalikeIndex(appState, accountRef, Dispatchers.Default, chats)
+    CompositionLocalProvider(
+        LocalLookalikeIndex provides index,
+        LocalAccountWideChats provides chats,
+        content = content,
+    )
 }
 
 /** Keep the last snapshot for display while new references load. Only the current revision can enable Dismiss. */

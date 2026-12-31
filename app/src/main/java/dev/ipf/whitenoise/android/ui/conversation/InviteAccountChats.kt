@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardTargets
@@ -14,7 +15,10 @@ import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.missingRetainedForwardTargetMemberGroupIds
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
+import dev.ipf.whitenoise.android.ui.profile.LocalAccountWideChats
+import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
 import dev.ipf.whitenoise.android.ui.profile.personSharedGroupsForProfile
+import dev.ipf.whitenoise.android.ui.profile.rememberAccountWideChats
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 
 /**
@@ -43,7 +47,7 @@ internal fun rememberInviteAccountChats(
     inviterHex: String?,
     enabled: Boolean,
 ): InviteAccountChats {
-    val holder = rememberProfileAccountWideGroups(appState, enabled)
+    val holder = LocalAccountWideChats.current ?: rememberProfileAccountWideGroups(appState, enabled)
     val accountWide = holder.current()
     val accountRef = appState.activeAccountRef
     val chatsRevision = appState.forwardTargetsRevision
@@ -64,6 +68,14 @@ internal fun rememberInviteAccountChats(
     }
     val kept = lastSettled.value.takeUnless { result.settled || accountWide.readFailed }
     return kept ?: result
+}
+
+/** The complete chat list that [controller]'s open invitation shares between its context card and its warning. */
+@Composable
+internal fun rememberInviteChatList(controller: ConversationController): ProfileAccountWideGroupsHolder? {
+    if (!controller.inviteBlocksHistory) return null
+    val appState = controller.appState
+    return rememberAccountWideChats(appState, controller.boundAccountRef ?: appState.activeAccountRef)
 }
 
 /** Holds the newest settled result of one account, runtime and inviter. */
