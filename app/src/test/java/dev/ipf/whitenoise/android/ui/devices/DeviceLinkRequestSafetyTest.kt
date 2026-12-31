@@ -52,6 +52,7 @@ class DeviceLinkRequestSafetyTest {
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertIsEnabled()
     }
 
+    /** A finger that was down before Link became active approves nothing when it lifts; a new tap does. */
     @Test fun aPressBeforeLinkArmsCannotApproveWhenReleasedAfterward() {
         var links = 0
         compose.mainClock.autoAdvance = false
@@ -66,6 +67,7 @@ class DeviceLinkRequestSafetyTest {
         compose.runOnIdle { assertEquals(1, links) }
     }
 
+    /** Link stays off while a decline runs, and a press begun then approves nothing once the decline has failed. */
     @Test fun aPressDuringDeclineCannotApproveWhenTheDeclineFails() {
         var links = 0
         val running = mutableStateOf<DeviceLinkCommand?>(null)

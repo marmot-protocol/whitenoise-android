@@ -118,6 +118,7 @@ class DeviceLinkMismatchTest {
         assertEquals(listOf("p1"), refusedPrompts())
     }
 
+    /** Taps the answer that the emoji differ and waits until the answer is on screen. */
     private fun tapMismatch() {
         compose.onNodeWithTag(DEVICE_LINK_MISMATCH_TAG).performScrollTo().performClick()
         compose.waitForIdle()
@@ -179,8 +180,10 @@ class DeviceLinkMismatchTest {
         const val ACCOUNT = "mismatch"
         val CODES_DIFFER = DeviceLinkEndReasonFfi.CODES_DIFFER
 
+        /** What MDK reports on a device that is being linked. */
         fun newDevice(state: NewDeviceLinkStateFfi) = DeviceLinkSnapshotFfi(state, emptyList(), emptyList())
 
+        /** What MDK reports on a device that is asked to approve the link [id]. */
         fun request(
             id: String,
             state: DeviceLinkPromptStateFfi = DeviceLinkPromptStateFfi.Comparing(fixtureCode()),

@@ -43,6 +43,7 @@ class DeviceLinkControllerTest {
 
         override suspend fun confirmDeviceLinkMatch(accountRef: String) = record("confirm:$accountRef")
 
+        /** Records that the new device reported different codes. */
         override suspend fun reportDeviceLinkMismatch(accountRef: String) = record("mismatch:$accountRef")
 
         override suspend fun cancelDeviceLink(accountRef: String) = record("cancel:$accountRef")
@@ -58,6 +59,7 @@ class DeviceLinkControllerTest {
             promptId: String,
         ) = record("decline:$accountRef:$promptId")
 
+        /** Records which request an approving device reported for different codes. */
         override suspend fun reportDeviceLinkPromptMismatch(
             accountRef: String,
             promptId: String,

@@ -265,7 +265,10 @@ private fun ActiveProfileLinkRequest(
             appState.activeAccountRef == request.accountRef &&
             appState.runtimeGeneration == runtimeGeneration
 
-    // MDK can take the request off the screen before it answers, so the refusal is counted first, once per request.
+    /**
+     * Turns the request down with [answer], a decline or a mismatch report. MDK can take the request off the screen
+     * before it answers, so the refusal is counted first, once per request.
+     */
     fun refuse(answer: suspend DeviceLinkController.(promptId: String) -> Unit) {
         beforeCommand = watcher.snapshots[request.accountRef]
         scope.launch {
