@@ -79,6 +79,7 @@ internal fun rememberMainShellGlobalSearchState(
     accountRef: String?,
     runtimeGeneration: Int,
     recentsOwner: GlobalSearchRecentsOwner = remember { GlobalSearchRecentsOwner() },
+    onInput: () -> Unit = {},
 ): MainShellGlobalSearchStateHolder {
     var globalSearchState by rememberSaveable(stateSaver = GlobalSearchStateSaver) {
         mutableStateOf(GlobalSearchState())
@@ -139,7 +140,10 @@ internal fun rememberMainShellGlobalSearchState(
             ownedReturn
         },
         update = { transform ->
-            applySearchChange(transform(scopedState()))
+            val current = scopedState()
+            val next = transform(current)
+            if (current != next) onInput()
+            applySearchChange(next)
         },
     )
 }

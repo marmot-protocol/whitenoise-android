@@ -3,8 +3,9 @@ package dev.ipf.whitenoise.android.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.notifications.NotificationConversationUnavailableException
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -15,9 +16,6 @@ import dev.ipf.whitenoise.android.state.isStitchedSuccessorOf
 import dev.ipf.whitenoise.android.state.readChatUpgrade
 import dev.ipf.whitenoise.android.state.readNotificationChatListProjection
 import dev.ipf.whitenoise.android.state.runCatchingException
-import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
 
 /**
  * Reopen a stitched conversation under its real identity so the timeline, drafts and actions use a fresh
@@ -92,6 +90,20 @@ internal fun MainShellStateHolder.RestoreChatOnLaunch(
     }
 }
 
+/** Only the shell's activity owner survives App Lock. Never retain the mounted screen or its callbacks. */
+internal class PendingSearchReturn(
+    val groupId: String,
+    val account: String,
+    val runtime: Int,
+    val route: Int,
+) {
+    /** A different account, runtime or destination cannot inherit this handoff. */
+    fun matches(
+        chats: ChatsController,
+        revision: Int,
+    ) = account == chats.appState.activeAccountRef && runtime == chats.appState.runtimeGeneration && route == revision
+}
+
 /** Folder, unread and search changes stay on the list, so they do not advance the route stack. */
 internal class ChatListActions(
     private val cancelRestoration: () -> Unit,
@@ -99,20 +111,13 @@ internal class ChatListActions(
     var revision = 0L
         private set
 
+    var pendingReturn by mutableStateOf<PendingSearchReturn?>(null)
+
     /** A deliberate list action supersedes an older pending chat open. */
     fun changed() {
         revision++
+        pendingReturn = null
         cancelRestoration()
-    }
-
-    /** Recomposition can report the same state. Only new search input takes ownership. */
-    fun search(
-        state: MainShellGlobalSearchStateHolder,
-        transform: (GlobalSearchState) -> GlobalSearchState,
-    ) {
-        val previous = state.navigationRevision()
-        state.update(transform)
-        if (previous != state.navigationRevision()) changed()
     }
 }
 
@@ -125,7 +130,7 @@ internal suspend fun MainShellStateHolder.resolveSavedUpgrade(
     resolveMissingChat(chats, owner, previous) { finishSavedChat(previous, owner, it) }
 }
 
-/** Consume a return once. Restoring the home filters cancels the effect, so the shell scope owns any late read. */
+/** Restore filters once. An interrupted row read resumes when the same shell returns after App Lock. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun MainShellStateHolder.ReturnFromChatSearch(
@@ -135,7 +140,6 @@ internal fun MainShellStateHolder.ReturnFromChatSearch(
     restoreFolder: (String?) -> Unit,
     open: (ChatListItem) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val currentOwner by rememberUpdatedState(listOwner)
     val currentOpen by rememberUpdatedState(open)
     val inChats = sectionState.sectionName == MainSection.Chats.name
@@ -144,13 +148,30 @@ internal fun MainShellStateHolder.ReturnFromChatSearch(
         if (!inChats || (!search.isOpen && selected == null)) {
             val origin = search.finishConversationSearch() ?: return@LaunchedEffect
             restoreFolder(origin.previousFolderId)
-            if (inChats) {
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    reopenSearchOrigin(chats, origin.groupId, search, { currentOwner() }) { currentOpen(it) }
-                }
-            }
+            if (inChats && currentOwner() != null) rememberOrigin(chats, origin.groupId)
         }
     }
+    val pending = listInput.pendingReturn
+    LaunchedEffect(pending, chats, selected, inChats) {
+        if (pending == null || listInput.pendingReturn !== pending) return@LaunchedEffect
+        if (inChats && selected == null && pending.matches(chats, shellNavigator.revision)) {
+            reopenSearchOrigin(chats, pending.groupId, search, { currentOwner() }) {
+                if (listInput.pendingReturn === pending) currentOpen(it)
+            }
+        }
+        // Cancellation leaves the request in the Activity. A newer list action clears it immediately.
+        if (listInput.pendingReturn === pending) listInput.pendingReturn = null
+    }
+}
+
+/** Bind the return to the active account before starting a lookup that may outlive the screen. */
+private fun MainShellStateHolder.rememberOrigin(
+    chats: ChatsController,
+    groupId: String,
+) {
+    val account = chats.boundAccountRef?.takeIf { it == chats.appState.activeAccountRef } ?: return
+    listInput.pendingReturn =
+        PendingSearchReturn(groupId, account, chats.appState.runtimeGeneration, shellNavigator.revision)
 }
 
 /** Return to the search origin only while this navigation still owns the list and no newer search took over. */

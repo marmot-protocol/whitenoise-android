@@ -265,6 +265,7 @@ internal fun MainShell(
             accountRef = appState.activeAccountRef,
             runtimeGeneration = appState.runtimeGeneration,
             recentsOwner = shellStateHolder.globalSearchRecents,
+            onInput = shellStateHolder.listInput::changed,
         )
     // Only the temporary view choice survives conversation navigation; native rows stay screen-owned.
     val unreadFilterAccount = appState.activeAccountRef
@@ -1077,8 +1078,7 @@ internal fun MainShell(
     ) {
         if (selectedChat == null || navAccountStable) shellStateHolder.persistConversationRoute(conversationAccountRef)
     }
-    val controllerChat =
-        selectedChat?.takeIf { navAccountStable && conversationAccountRef != null }
+    val controllerChat = selectedChat?.takeIf { navAccountStable && conversationAccountRef != null }
     val controllerChatId = controllerChat?.id
     val selectedConversationController =
         controllerChat?.let { openChat ->
@@ -1464,7 +1464,8 @@ internal fun MainShell(
                                         }
                                     },
                                     currentSearch = globalSearch.scopedState,
-                                    onGlobalSearchStateChange = { shellStateHolder.listInput.search(globalSearch, it) },
+                                    onGlobalSearchStateChange = globalSearch.update,
+                                    onStartNewMessage = shellStateHolder.listInput::changed,
                                     searchViewport = globalSearch.viewport,
                                     searchRecents = globalSearch.recents,
                                     unreadOnlyFilter = unreadFilter.value,

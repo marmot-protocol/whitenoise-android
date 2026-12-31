@@ -158,13 +158,10 @@ internal fun ChatsScreen(
     onUnreadOnlyFilterChange: ((Boolean) -> Unit)? = null,
     onTtsTransportBodyClick: (() -> Unit)? = null,
     showPlaybackTransport: Boolean = true,
+    onStartNewMessage: () -> Unit = {},
     onGroupCreateSubmitted: () -> Long = { 0L },
-    onGroupCreateCompletedOpen: (ChatListItem, Long, flowOriginHead: ChatListReturnHead?) -> Unit = {
-        item,
-        _,
-        flowOriginHead,
-        ->
-        onOpenGroup(item, null, false, flowOriginHead)
+    onGroupCreateCompletedOpen: (ChatListItem, Long, flowOriginHead: ChatListReturnHead?) -> Unit = { item, _, head ->
+        onOpenGroup(item, null, false, head)
     },
     onGroupCreateFlowSuperseded: () -> Unit = {},
     diagnosticsPrompt: @Composable () -> Unit = {},
@@ -181,8 +178,7 @@ internal fun ChatsScreen(
     SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
-    val newChatFlowOriginHeadState =
-        rememberNewChatFlowOriginHead(appState.activeAccountRef, appState.runtimeGeneration)
+    val flowOriginHead = rememberNewChatFlowOriginHead(appState.activeAccountRef, appState.runtimeGeneration)
     val actionSheetChatIdState =
         remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
     var actionSheetChatId by actionSheetChatIdState
@@ -708,7 +704,7 @@ internal fun ChatsScreen(
             onOpenGroup = onOpenGroup,
         )
     val newChatFlowHead =
-        rememberChatListNewChatFlowHead(newChatFlowOriginHeadState, visibleItems, showArchived, advancedFolder)
+        rememberChatListNewChatFlowHead(flowOriginHead, visibleItems, showArchived, advancedFolder)
 
     /** Remembers a chat or profile opened from global search for the blank search page (#4004). */
     fun recordSearchOpen(entry: GlobalSearchRecent) {
@@ -733,6 +729,7 @@ internal fun ChatsScreen(
     var folderManagerOpen by blockingDialogs.folderManagerOpen
     var newChatFlowLaunch by blockingDialogs.newChatFlowLaunch
     val openNewMessageFlow = {
+        onStartNewMessage()
         newChatFlowHead.captureNewChatFlowOriginHead()
         showNewChatFlow = true
     }
