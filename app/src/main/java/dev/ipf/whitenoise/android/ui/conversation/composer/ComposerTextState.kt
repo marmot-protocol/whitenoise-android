@@ -59,7 +59,8 @@ internal class ComposerTextState(
     ) {
         if (editOwnerId == id) return
         if (preEditState.value == null) preEditState.value = valueState.value
-        updateValue(unsavedEdits.continueMessageRevision(id, this) ?: TextFieldValue(text, TextRange(text.length)))
+        val revision = unsavedEdits.continueMessageRevision(id, this, text)
+        updateValue(revision ?: TextFieldValue(text, TextRange(text.length)))
         editOwnerId = id
         focusRequestedForEdit = false
     }

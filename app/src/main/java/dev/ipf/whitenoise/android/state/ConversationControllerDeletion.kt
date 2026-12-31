@@ -19,14 +19,16 @@ internal fun ConversationController.noteMessagesGone(ids: Collection<String>) {
 }
 
 /** Only the affected composer mode ends. A send still waiting for its authoritative row keeps ownership. */
-private fun ConversationController.endRemovedComposerTargets(ids: Collection<String>) {
+internal fun ConversationController.endRemovedComposerTargets(ids: Collection<String>) {
     val reply = replyingTo?.messageIdHex
     if (reply != null && targetRemoved(reply, ids)) replyingTo = null
     val edit = editingMessageId ?: return
     if (targetRemoved(edit, ids)) {
         editSessionRevision++
         pendingMessageEditHandoff.abandon(pendingEditKey(edit))
-        unsavedEdits.openMessageEditor(edit)?.finishEdit(keepRevision = unsavedEdits.messageRevision(edit) != null)
+        val revision = unsavedEdits.detachedRevision(edit)
+        unsavedEdits.openMessageEditor(edit)?.finishEdit(keepRevision = revision != null)
+        if (revision != null) appState.setDraft(boundAccountRef, group.groupIdHex, revision)
         editingMessageId = null
     }
 }

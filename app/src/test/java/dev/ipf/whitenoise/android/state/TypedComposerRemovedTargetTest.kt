@@ -54,6 +54,8 @@ class TypedComposerRemovedTargetTest {
                 assertNull(chat.editingMessageId)
                 field.finishEdit()
                 assertEquals(typed, field.currentValue)
+                val draft = chat.appState.draftSnapshotFor(chat.boundAccountRef, chat.group.groupIdHex)
+                assertEquals(typed, draft?.textFieldValue)
             }
         }
 
@@ -115,6 +117,50 @@ class TypedComposerRemovedTargetTest {
                 assertEquals(target, chat.editingMessageId)
                 assertEquals(other, chat.replyingTo?.messageIdHex)
                 assertEquals(typed, field.currentValue)
+            }
+        }
+
+    /** Selecting text without changing it must not turn the deleted message into an outgoing draft. */
+    @Test
+    fun selectionAloneRestoresThePreviousDraft() =
+        runBlocking {
+            withSeededController(listOf(row)) { chat ->
+                chat.beginMessageEdit(target)
+                val draft = TextFieldValue("draft")
+                val field = ComposerTextState(draft, unsavedEdits = chat.unsavedEdits)
+                field.beginEdit(target, "old")
+                field.updateValueFromUser(TextFieldValue("old", TextRange(1)))
+                chat.removeLive(target)
+                assertEquals(draft, field.currentValue)
+                assertNull(chat.appState.draftFor(chat.boundAccountRef, chat.group.groupIdHex))
+            }
+        }
+
+    /** A newer share is the draft owner even when a removed edit had unsaved text. */
+    @Test
+    fun removalDoesNotOverwriteANewerDraft() =
+        runBlocking {
+            withSeededController(listOf(row)) { chat ->
+                chat.edit()
+                chat.appState.setDraft(chat.boundAccountRef, chat.group.groupIdHex, TextFieldValue("shared"))
+                chat.removeLive(target)
+                assertEquals("shared", chat.appState.draftFor(chat.boundAccountRef, chat.group.groupIdHex))
+            }
+        }
+
+    /** The first projection can retire a local send and delete it in the very same event. */
+    @Test
+    fun deletedFirstEchoReleasesTheOptimisticReply() =
+        runBlocking {
+            withSeededController(listOf(second)) { chat ->
+                chat.acceptedPendingTextOptimisticIds[target] = "token"
+                chat.optimisticMessages["msg:token"] =
+                    TimelineMessage("msg:token", timelineAppMessage("token"), MessageStatus.Pending)
+                chat.replyingTo = timelineAppMessage("token")
+                val deleted = row.copy(deleted = true, clientToken = "token")
+                val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_DELETED, deleted)
+                chat.applyTimelineChanges(listOf(change))
+                assertNull(chat.replyingTo)
             }
         }
 

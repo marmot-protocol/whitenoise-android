@@ -518,6 +518,7 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
             }
         },
         isMessageDeleted = ::editedMessageDeleted,
+        draftGeneration = { boundAccountRef?.let { appState.composerDraftGeneration(it, group.groupIdHex) } },
     ) { messageId ->
         appState.dictation
             .initializedController()

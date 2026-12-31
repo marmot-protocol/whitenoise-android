@@ -37,10 +37,13 @@ internal class ConversationUnsavedEdits(
     private val onTranslationChanged: () -> Unit = {},
     /** Whether the chat knows that this message was deleted, so text for it can no longer be saved. */
     val isMessageDeleted: (messageId: String) -> Boolean = { false },
+    private val draftGeneration: () -> Long? = { null },
     private val onMessageEditEnded: (messageId: String) -> Unit = {},
 ) {
     private var editedMessageId by mutableStateOf<String?>(null)
     private var messageRevision: TextFieldValue? = null
+    private var originalText: String? = null
+    private var priorDraftGeneration: Long? = null
     private var messageEditor: MessageRevisionEditor? = null
 
     /** The sent message being edited. Cancelling, sending or moving to another message drops the typed revision. */
@@ -50,6 +53,8 @@ internal class ConversationUnsavedEdits(
             val previous = editedMessageId
             if (value == previous) return
             messageRevision = null
+            originalText = null
+            priorDraftGeneration = value?.let { draftGeneration() }
             editedMessageId = value
             previous?.let(onMessageEditEnded)
         }
@@ -85,7 +90,9 @@ internal class ConversationUnsavedEdits(
     fun continueMessageRevision(
         id: String,
         editor: MessageRevisionEditor,
+        original: String,
     ): TextFieldValue? {
+        if (editedMessageId == id && originalText == null) originalText = original
         messageEditor = editor
         return messageRevision(id)
     }
@@ -97,6 +104,12 @@ internal class ConversationUnsavedEdits(
         value: TextFieldValue,
     ) {
         if (id == editedMessageId && editor === messageEditor) messageRevision = value
+    }
+
+    /** Only changed text can replace the draft, and never after an external share or a newer draft write. */
+    fun detachedRevision(id: String): TextFieldValue? {
+        if (priorDraftGeneration != draftGeneration()) return null
+        return messageRevision(id)?.takeUnless { it.text == originalText }
     }
 
     /** What was typed so far in the edit of [id], without the composing region of the closed input connection. */
