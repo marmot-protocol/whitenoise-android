@@ -33,7 +33,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * knew. The read found none of those running. [serial] orders reads, so a caller can tell whether one began after a
  * change it made. A read that has yet to look for the turn everywhere has none. The read could not look up the turns
  * of the sessions in [unread], null being the turns that name none. Such a read keeps the last one's [serial], and
- * [began] is always its own.
+ * [began] is always its own. It decided which turns had expired no earlier than at the unix second [since], so one of
+ * [turns] can expire before anything waits for its deadline.
  */
 internal data class AgentSelectorRead(
     val session: AgentItem?,
@@ -46,9 +47,13 @@ internal data class AgentSelectorRead(
     val serial: Long = 0L,
     val unread: Set<String?> = emptySet(),
     val began: Long = serial,
+    val since: ULong = 0uL,
 ) {
     /** The name of the [session] the agent's surfaces show, or null without one. */
     val shownSession: String? get() = session?.session?.takeIf(String::isNotBlank)
+
+    /** When the [turns] expire, without those this read already took for expired. */
+    val deadlines: List<ULong> get() = turns.mapNotNull { it.expiresAt }.filter { it > since }
 
     /** Whether this read found [item] not running, in the version it has now or a newer one. */
     fun hasChecked(item: AgentItem): Boolean = checked[item.rowId]?.let { item.version <= it } == true
@@ -339,6 +344,9 @@ internal class AgentSessionReads {
     }
 }
 
+/** The unix second it is now. */
+internal fun unixSecondsNow(): ULong = (System.currentTimeMillis().coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong()
+
 /** Runs [read] to its end, and [release] once it has ended, was cancelled or has taken [budgetMillis]. */
 private suspend fun runReleasing(
     budgetMillis: Long,
@@ -364,6 +372,7 @@ private suspend fun runReleasing(
  */
 internal suspend fun ConversationController.readAgentSession(agent: String): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
+    val since = unixSecondsNow()
     return lookUpAgentRows(agent) {
         resuming {
             val session = currentSession(nearby = true)
@@ -375,7 +384,7 @@ internal suspend fun ConversationController.readAgentSession(agent: String): Age
                 }
             // It settles only the turns of sessions with a turn among the rows it read; others may lie further back.
             val looked = known.filter { newestSoFar(AGENT_TURN_ITEM, it.namedSession) != null }
-            selectorRead(session, turn, running, looked)
+            selectorRead(session, turn, running, looked).copy(since = since)
         }
     }
 }
@@ -396,6 +405,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
     serial: Long,
 ): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
+    val since = unixSecondsNow()
     return lookUpAgentRows(agent) {
         val session = currentSession()
         runCatchingCancellable {
@@ -406,7 +416,8 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
             val unread = looks.filterValues { it.isFailure }.keys
             val running = looks.values.mapNotNull { it.getOrNull() }
             val whole = if (unread.isEmpty() && behind.isSuccess) serial else previous.serial
-            selectorRead(session, turn, running, known, unread).copy(serial = whole, began = serial)
+            val read = selectorRead(session, turn, running, known, unread)
+            read.copy(serial = whole, began = serial, since = since)
         }.getOrElse {
             previous.withSessionOf(selectorRead(session, turn = null))
         }
@@ -467,3 +478,5 @@ private fun ConversationController.selectorRead(
         unread = unread,
     )
 }
+
+private const val MILLIS_PER_SECOND = 1_000L

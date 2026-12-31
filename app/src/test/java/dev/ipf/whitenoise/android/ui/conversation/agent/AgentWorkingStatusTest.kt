@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
 
 /** Whether an agent reads as working, in each place that says so, follows the turn that its Stop means. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +61,35 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         assertEquals(0, stops(claude))
     }
 
+    /**
+     * A turn can expire after its read took it for running and before anything waits for its deadline. The turn of
+     * another session, which that read did not look for, is found all the same, with one more read.
+     */
+    @Test
+    fun aTurnThatExpiresDuringItsReadUncoversAnotherSessions() {
+        native.records = listOf(sessions.first(), other.copy(timelineAt = 0uL), sessions.last(), left)
+        native.offPage = setOf(other.messageIdHex, left.messageIdHex)
+        open(loaded = sessions)
+        await { working.map { it.turn } == listOf("n0") }
+        settle()
+
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        val read = CountDownLatch(1)
+        native.heldSenders[claude.sender] = read
+        val before = native.queries.size
+        composeRule.runOnIdle { native.put(claude.turn("n1", "new", 9).copy(retentionExpiresAt = expiry.toULong())) }
+        await { native.queries.drop(before).any { it.sender == claude.sender } }
+        // The read ends while the turn runs, and nothing takes its result until the turn has expired.
+        read.countDown()
+        waitPast(expiry)
+
+        await { working.map { it.rowId } == listOf(other.messageIdHex) }
+        settle()
+        val queries = native.queries.size
+        settle()
+        assertEquals("no read follows another", queries, native.queries.size)
+    }
+
     /** Claude, whose session has [later] after the turn left open, is idle in its menu, button and details. */
     private fun assertIdleAfter(later: TimelineMessageRecordFfi) {
         native.records = sessions + left + later
@@ -88,5 +118,9 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
     private fun buttonShowsWork(): Boolean {
         val described = composeRule.onAllNodesWithContentDescription(", working", substring = true)
         return described.fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private companion object {
+        const val EXPIRY_SECONDS = 6L
     }
 }

@@ -151,13 +151,17 @@ internal class ConversationAgentSessions(
 
     /**
      * Reads again when a turn of the last reads expires. MDK can hold its row much longer and reports nothing, while
-     * the agent may still work on a turn of another session that only the next read looks for.
+     * the agent may still work on a turn of another session that only the next read looks for. That includes a turn
+     * that expired while its own read was still running, once, since the next read starts after that deadline.
      */
     private suspend fun refreshAtExpiry() {
-        snapshotFlow { reads.values.flatMapTo(HashSet()) { read -> read.turns.mapNotNull { it.expiresAt } } }
+        snapshotFlow { reads.values.flatMapTo(HashSet()) { it.deadlines } }
             .collectLatest { expiries ->
+                var now = System.currentTimeMillis()
+                if (expiries.any { it <= unixSecondsNow() }) refresh()
                 while (true) {
-                    delay(forwardEligibilityRefreshDelayMillis(expiries, System.currentTimeMillis()) ?: break)
+                    delay(forwardEligibilityRefreshDelayMillis(expiries, now) ?: break)
+                    now = System.currentTimeMillis()
                     refresh()
                 }
             }
