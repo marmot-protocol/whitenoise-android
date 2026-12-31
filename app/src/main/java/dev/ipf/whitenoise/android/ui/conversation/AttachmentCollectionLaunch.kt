@@ -299,7 +299,7 @@ internal fun ConversationMediaSender.resumeCollection(
     tokenStatus: (suspend (String) -> CollectionTokenStatus?)? = null,
 ) {
     val registry = appState.attachmentCollections
-    val paused = registry.operations.value[operationId]?.takeIf { it.paused } ?: return
+    val held = registry.operations.value[operationId]?.takeIf { it.paused } ?: return
     // Claimed before the first suspension, so a second tap cannot start a second runner for the same chunks.
     if (!claimCollectionResume(operationId)) return
     val sessionEpoch = appState.mediaUploadSessionEpoch()
@@ -309,13 +309,9 @@ internal fun ConversationMediaSender.resumeCollection(
         var keepPdfMetadata = emptySet<Uri>()
         val updated =
             try {
-                val optimistic = appState.optimisticMessages(paused.accountRef, paused.groupIdHex)
-                val statuses =
-                    collectionTokenStatuses(
-                        paused,
-                        { token -> optimistic[collectionChunkKey(token)] != null },
-                        tokenStatus ?: appState.mdkCollectionTokenStatus(paused.accountRef, paused.groupIdHex),
-                    )
+                val lookup = tokenStatus ?: appState.mdkCollectionTokenStatus(held.accountRef, held.groupIdHex)
+                val paused = controller.reconcilePausedPublications(held, lookup) ?: return@launchMutation
+                val statuses = controller.missingCollectionRowStatuses(paused, lookup)
                 if (CollectionTokenStatus.UNRESOLVED in statuses.values) {
                     // Sending on could duplicate a chunk MDK may already hold, so the operation stays paused.
                     appState.present(R.string.error_try_again)

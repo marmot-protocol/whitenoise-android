@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteAttempt
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteFailureCategory
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationKind
@@ -209,15 +210,16 @@ class AttachmentCollectionResumeRaceTest {
                 val waiting =
                     fixture.state.withGroupCommitLock(fixture.account, fixture.group) {
                         launch(start = CoroutineStart.UNDISPATCHED) { controller.cancelCollection(op.id) }
+                        assertEquals(CollectionChunkState.UPLOADING, fixture.chunkState(1))
+                        assertEquals(token, requireNotNull(fixture.operation).chunks.last().clientToken)
                         async(start = CoroutineStart.UNDISPATCHED) {
                             controller.cancelOptimisticSendResult(row.record)
                         }
                     }
                 val result = waiting.await()
                 assertFalse(row.id in controller.optimisticMessages)
-                assertEquals(CollectionChunkState.UPLOADING, fixture.chunkState(1))
-                assertEquals(token, requireNotNull(fixture.operation).chunks.last().clientToken)
                 assertTrue(result.isSuccess)
+                assertEquals(listOf("note-1.txt"), fixture.server.uploads)
             } finally {
                 held.complete(Unit)
             }
@@ -257,7 +259,7 @@ class AttachmentCollectionResumeRaceTest {
             val op = requireNotNull(fixture.operation)
             val controller = fixture.controller
             assertTrue(controller.retainedMediaUploads.get(rows.first().id)?.admissionDispatched == true)
-            controller.retainedMediaUploads.remove(rows.last().id)
+            rows.forEach { controller.retainedMediaUploads.remove(it.id) }
             val probes = mutableListOf<String>()
             controller.discardPausedCollection(op.id) { token ->
                 probes += token
@@ -266,17 +268,55 @@ class AttachmentCollectionResumeRaceTest {
                     else -> CollectionTokenStatus.UNRESOLVED
                 }
             }
-            assertEquals(op, fixture.operation)
             assertEquals(op.chunks.map { it.clientToken }, probes)
-            assertTrue(rows.all { it.id in controller.optimisticMessages })
-            controller.discardPausedCollection(op.id) { token ->
-                when (token) {
-                    op.chunks.first().clientToken -> CollectionTokenStatus.ACCEPTED
-                    else -> CollectionTokenStatus.NOT_ACCEPTED
+            val reopened = fixture.server.openController(fixture.state)
+            try {
+                reopened.retryMembers()
+                val state = fixture.state
+                val sender = ConversationMediaSender(state, reopened, state.appContext, fileBackedLimits = { null }) {}
+                sender.resumeCollection(op.id) { token ->
+                    probes += token
+                    CollectionTokenStatus.UNRESOLVED
+                }
+                awaitUntil("resume checked the remaining row") { !collectionResumeInProgress(op.id) }
+                assertEquals(op.chunks.last().clientToken, probes.drop(2).single())
+                assertEquals(CollectionChunkState.ACCEPTED, fixture.chunkState(0))
+                assertTrue(fixture.operation?.paused == true)
+                assertTrue(rows.first().id !in reopened.optimisticMessages)
+                assertTrue(rows.last().id in reopened.optimisticMessages)
+                assertEquals(op.chunks.last().clientToken, fixture.operation?.chunks?.last()?.clientToken)
+                reopened.discardPausedCollection(op.id) { CollectionTokenStatus.NOT_ACCEPTED }
+                assertTrue(fixture.operation == null)
+                assertEquals(2, fixture.server.attempts.size)
+            } finally {
+                reopened.onCleared()
+            }
+        }
+
+    /** A row Retry must not replan a publish with a fresh token when the original bytes were evicted. */
+    @Test
+    fun retryOfEvictedPublicationWaitsForTheOriginalToken() {
+        val native =
+            nativeBoundary { method, _ ->
+                when (method) {
+                    "localSendStatus" -> LocalSendStatusFfi.Completed(pendingLocalSend(listOf("confirmed")))
+                    else -> error("unexpected call: $method")
                 }
             }
-            assertTrue(rows.first().id in controller.optimisticMessages)
-            assertFalse(rows.last().id in controller.optimisticMessages)
+        withRaceServer(native) { fixture ->
+            fixture.server.onPublish = { error("publish result lost") }
+            fixture.send(fixture.filesOnDisk(2))
+            awaitUntil("failed rows") { fixture.operation?.failedChunks?.size == 2 }
+            val row = requireNotNull(fixture.failedMessage(0))
+            fixture.controller.retainedMediaUploads.remove(row.id)
+            fixture.controller.retryFailedSend(row)
+            awaitUntil("settled or retried") {
+                fixture.chunkState(0) == CollectionChunkState.ACCEPTED || fixture.server.attempts.size > 2
+            }
+            assertEquals(CollectionChunkState.ACCEPTED, fixture.chunkState(0))
+            assertEquals(2, fixture.server.attempts.size)
+            assertTrue(row.id !in fixture.controller.optimisticMessages)
+        }
         }
 
     /** A failed-looking bubble can still have an unresolved or accepted native send. */

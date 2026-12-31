@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.net.Uri
+import dev.ipf.marmotkit.MarmotInterface
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
 import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
@@ -110,10 +111,13 @@ internal fun RaceServer.openController(state: WhiteNoiseAppState): ConversationC
     )
 
 /** Runs [block] with Main on the test scheduler, a scripted [RaceServer], and the fixture cleaned up afterwards. */
-internal fun withRaceServer(block: suspend TestScope.(RaceFixture) -> Unit) =
+internal fun withRaceServer(
+    native: MarmotInterface? = null,
+    block: suspend TestScope.(RaceFixture) -> Unit,
+) =
     runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val state = mediaSendReconciliationAppState()
+        val state = native?.let { scriptedMediaSendAppState(Dispatchers.IO, it) } ?: mediaSendReconciliationAppState()
         val server = RaceServer()
         val controller = server.openController(state)
         try {

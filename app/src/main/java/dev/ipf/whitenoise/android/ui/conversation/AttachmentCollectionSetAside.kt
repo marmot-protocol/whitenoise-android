@@ -233,6 +233,7 @@ internal class CollectionSetAside(
         queued: TimelineMessage,
         controller: ConversationController,
     ) {
+        if (!controller.canRetryCollectionRow(run, queued)) return
         var claimed = false
         registry.update(run.operationId) { current ->
             val live = current.nextChunk?.takeIf { it.id == chunk.id && it.clientToken == chunk.clientToken }
