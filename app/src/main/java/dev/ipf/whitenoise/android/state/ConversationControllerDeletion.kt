@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 
 /** True for an optimistic tombstone or a retained timeline row whose projection is deleted. */
@@ -14,11 +15,54 @@ internal fun ConversationController.noteMessagesGone(ids: Collection<String>) {
     if (ids.isEmpty()) return
     pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds + ids
     window.goneMessageIds += ids
+    endRemovedComposerTargets(ids)
 }
 
-/** A page or an update that holds [messageId] again proves that it is back, for the screen and for later checks. */
-internal fun ConversationController.retirePendingTimelineRemoval(messageId: String) {
-    window.goneMessageIds -= messageId
+/** Only the affected composer mode ends. A send still waiting for its authoritative row keeps ownership. */
+private fun ConversationController.endRemovedComposerTargets(ids: Collection<String>) {
+    val reply = replyingTo?.messageIdHex
+    if (reply != null && targetRemoved(reply, ids)) replyingTo = null
+    val edit = editingMessageId ?: return
+    if (targetRemoved(edit, ids)) {
+        editSessionRevision++
+        pendingMessageEditHandoff.abandon(pendingEditKey(edit))
+        unsavedEdits.openMessageEditor(edit)?.finishEdit(keepRevision = unsavedEdits.messageRevision(edit) != null)
+        editingMessageId = null
+    }
+}
+
+/** A selection made while sending may still name the local token even after its row has left the window. */
+private fun ConversationController.targetRemoved(
+    selected: String,
+    ids: Collection<String>,
+): Boolean {
+    val target = composerTargetId(selected)
+    return (target in ids || selected in ids) &&
+        !localSendOwns(target) &&
+        (target == selected || !localSendOwns(selected))
+}
+
+/** Follow the same token-to-event mapping used for replies, including a confirmed pending edit. */
+private fun ConversationController.composerTargetId(selected: String): String =
+    window.sentReplyIds[selected]
+        ?: pendingMessageEditHandoff.confirmedTarget(pendingEditKey(selected))
+        ?: confirmedReplyTarget(selected)
+
+/** An accepted text keeps its token on the optimistic row until its authoritative row arrives. */
+private fun ConversationController.localSendOwns(id: String): Boolean =
+    id in pendingProjectionsAwaitingBridge ||
+        optimisticMessages.values.any { it.record.messageIdHex == id } ||
+        acceptedPendingTextOptimisticIds[id]?.let { "msg:$it" in optimisticMessages } == true
+
+/** Returning rows retire the removal notice. A deleted row is still a tombstone, not a restored target. */
+internal fun ConversationController.reconcileTimelineRemoval(record: TimelineMessageRecordFfi) {
+    val messageId = record.messageIdHex
+    if (record.deleted) {
+        window.goneMessageIds += messageId
+        endRemovedComposerTargets(setOf(messageId))
+    } else {
+        window.goneMessageIds -= messageId
+    }
     if (messageId in pendingTimelineRemovedMessageIds) {
         pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageId
     }
@@ -36,14 +80,11 @@ internal fun ConversationController.removeDepartedRows(
 /** The open reply and edit that a [page] with the whole history lacks, unless a send of this device still owns them. */
 private fun ConversationController.openTargetsMissingFrom(page: TimelinePageFfi?): Set<String> {
     val wholeHistory = page?.takeUnless { it.hasMoreBefore || it.hasMoreAfter } ?: return emptySet()
-    val open = listOfNotNull(replyingTo?.messageIdHex, editingMessageId).map(::confirmedReplyTarget)
-    val missing = open.filterTo(HashSet()) { isPublishableReplyTarget(it) && it !in window.goneMessageIds }
+    val open = listOfNotNull(replyingTo?.messageIdHex, editingMessageId).map(::composerTargetId)
+    val missing = open.filterTo(HashSet(), ::isPublishableReplyTarget)
     if (missing.isNotEmpty()) {
         missing -= wholeHistory.messages.mapTo(HashSet()) { it.messageIdHex }
-        missing -= pendingProjectionsAwaitingBridge.keys
-        missing -= optimisticMessages.values.mapTo(HashSet()) { it.record.messageIdHex }
-        // An accepted text keeps its send token on its row until its own row arrives.
-        missing -= acceptedPendingTextOptimisticIds.filterValues { "msg:$it" in optimisticMessages }.keys
+        missing.removeAll { localSendOwns(it) }
     }
     return missing
 }

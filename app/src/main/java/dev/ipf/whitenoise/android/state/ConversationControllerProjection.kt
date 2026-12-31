@@ -37,10 +37,10 @@ internal fun ConversationController.recordMembershipProjectionArrival(change: Ti
 
 /** A committed local send can introduce the first retention deadline even before its relay echo. */
 private fun ConversationController.prepareForProjection(
-    messageId: String,
+    record: TimelineMessageRecordFfi,
     localSend: Boolean,
 ) {
-    retirePendingTimelineRemoval(messageId)
+    reconcileTimelineRemoval(record)
     if (localSend) appState.retentionWakes.invalidate()
 }
 
@@ -51,7 +51,7 @@ internal fun ConversationController.upsertProjectedRecord(
     allowDelayedProjection: Boolean = false,
     preparedAction: AppMessageRecordFfi? = null,
 ): AppMessageRecordFfi {
-    prepareForProjection(record.messageIdHex, reconcileOptimistic)
+    prepareForProjection(record, reconcileOptimistic)
     // A publish and its echo can emit the same record. Without this guard,
     // the remove-then-reinsert pair below briefly empties the bubble
     // from the timeline and Compose renders the "vanished + reappeared"

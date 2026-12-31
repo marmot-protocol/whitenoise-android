@@ -21,6 +21,9 @@ internal interface MessageRevisionEditor {
 
     /** Replaces the text and cursor of the field. */
     fun updateValue(value: TextFieldValue)
+
+    /** Restore the prior draft unless the typed revision should remain because its target disappeared. */
+    fun finishEdit(keepRevision: Boolean = false)
 }
 
 /**

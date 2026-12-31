@@ -64,10 +64,10 @@ internal class ComposerTextState(
         focusRequestedForEdit = false
     }
 
-    /** Restore the original selection even after switching directly between two edits. */
-    fun finishEdit() {
+    /** Keep a removed target's typed revision through the exit effect. Normal cancellation restores the old draft. */
+    override fun finishEdit(keepRevision: Boolean) {
         editOwnerId = null
-        preEditState.value?.let(::updateValue)
+        if (!keepRevision) preEditState.value?.let(::updateValue)
         preEditState.value = null
         focusRequestedForEdit = false
     }

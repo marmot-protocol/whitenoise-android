@@ -70,6 +70,7 @@ internal object MediaReplyDraftAdmissionFixture {
         context: Context,
         dispatcher: CoroutineDispatcher,
         boundary: ReplyDraftAdmissionBoundary,
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
     ): WhiteNoiseAppState {
         val repo =
             MessageDraftRepository(
@@ -85,6 +86,7 @@ internal object MediaReplyDraftAdmissionFixture {
             activeAccountRef = ACCOUNT_REF,
             messageDraftRepository = repo,
             initialMarmotRuntime = AppMarmotRuntime("reply-admission-gate", boundary.engine),
+            marmotIoDispatcher = marmotIoDispatcher,
         ).also { state ->
             state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(revision = 1uL, users = emptyList()), ACCOUNT_REF)
             state.profiles.npubs.put(AGENT_HEX, AGENT_NPUB)
