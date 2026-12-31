@@ -75,6 +75,24 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         assertEquals(0, stops(claude))
     }
 
+    /** The rows in MDK alone tell that too. */
+    @Test
+    fun aTurnThatWasNeverLoadedIsNoWorkOnceItsClosedSessionExpired() {
+        val closed = sessions.last().finished()
+        native.records = listOf(sessions.first(), closed, left)
+        native.offPage = setOf(closed.messageIdHex, left.messageIdHex)
+        open(loaded = listOf(sessions.first()))
+        await { activity.sessions?.read(claude.sender) != null }
+        settle()
+        prune(closed)
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+        assertFalse(buttonShowsWork())
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        assertEquals(0, composeRule.onAllNodesWithText("Working", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, stops(claude))
+    }
+
     /** The composer and the loading sheet list the agents in this order. */
     @Test
     fun theAgentWhoseTurnBeganLastComesFirst() {

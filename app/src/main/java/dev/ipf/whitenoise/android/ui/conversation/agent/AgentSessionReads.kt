@@ -489,11 +489,7 @@ internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
         appState.marmotIo {
             val native = this
             appState.lookUpAgent(native, account, group.groupIdHex, agent) {
-                read(native).also {
-                    val open = known.filter { it.state.isOpen }.associate { it.rowId to it.namedSession }
-                    val (ends, met) = history.endings(open)
-                    ends.forEach { (turn, rows) -> agentTimeline.sessionReads.over.learn(turn, rows, met) }
-                }
+                read(native).also { noteEnded(history, known) }
             }
         }
     }.getOrNull()

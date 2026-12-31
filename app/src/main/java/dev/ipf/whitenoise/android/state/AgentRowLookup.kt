@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.agent.AgentTurnPlace
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -218,6 +219,13 @@ internal class AgentRowLookup(
             }
         return ends to places.mapTo(HashSet()) { it.messageIdHex }
     }
+
+    /** Where the turn rows met so far sit. */
+    val turnPlaces: List<AgentTurnPlace>
+        get() =
+            places.filter { it.itemType == AGENT_TURN_ITEM }.map {
+                AgentTurnPlace(it.messageIdHex, agent, it.session?.takeIf(String::isNotBlank), it.epoch, it.timelineAt)
+            }
 
     /** The usable session and turn rows among [messages] that this lookup has not met, nor knows to be older. */
     private fun unmet(messages: List<TimelineMessageRecordFfi>): List<AgentRowPlace> {

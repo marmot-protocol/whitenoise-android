@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.ui.test.onAllNodesWithText
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.sendAgentRequest
@@ -25,15 +26,45 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     private val left = claude.turn("n0", "new", 8)
     private val later = claude.turn("n1", "new", 9).finished()
     private val sessions = listOf(claude.session("old", 0), claude.session("new", 1))
+    private val running = claude.turn("n1", "new", 902)
 
-    /** MDK alone has the turn and its closed session, whose row expires before the turn's. */
+    /** The later turn ran when the chat read it and then expired. Nothing had met the one before it until then. */
     @Test
-    fun aTurnThatWasNeverLoadedStaysOverOnceItsClosedSessionExpired() {
-        val closed = sessions.last().finished()
-        native.records = listOf(sessions.first(), closed, left)
-        openAndRead(loaded = listOf(sessions.first()))
-        change { takeFromChat(closed) }
+    fun aTurnFirstReadOnceItsSuccessorExpiredIsOver() {
+        openBeforeTheEarlierTurn()
+        change { takeFromChat(running) }
         assertOver(left)
+    }
+
+    /** So is one whose successor only the chat's messages showed, since every read failed until it had expired. */
+    @Test
+    fun aTurnFirstReadOnceALoadedSuccessorExpiredIsOver() {
+        native.records = sessions + left + running
+        native.offPage = setOf(left.messageIdHex)
+        native.failingSenders += claude.sender
+        open(loaded = sessions + running)
+        await { working.map { it.rowId } == listOf(running.messageIdHex) }
+        composeRule.runOnIdle {
+            takeFromChat(running)
+            load(sessions)
+        }
+        settle()
+        native.failingSenders -= claude.sender
+        change { native.put(claude.messages(1, from = 950).single()) }
+        assertOver(left)
+    }
+
+    /** A Stop was refused for a later turn that no surface had heard of. Its expiry admits no other Stop. */
+    @Test
+    fun aReplacementThatOnlyAStopMetStillCounts() {
+        native.records = sessions + left
+        openAndRead(loaded = native.records)
+        native.records += later
+        sendStop(left)
+        assertStopped()
+        native.records -= later
+        sendStop(left)
+        assertStopped()
     }
 
     /** The turn that took its place expired. A third one that started then and was deleted does not bring it back. */
@@ -115,7 +146,21 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         settle()
         assertEquals("the latest page did not open anew", 2, pagesOpened)
         assertEquals(emptyList<String>(), working.map { it.rowId })
+        assertEquals(0, composeRule.onAllNodesWithText("Working ·", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, stops(claude))
+    }
+
+    /**
+     * Opens the chat with the later turn [running], whose session has sent its row again. The turn before it is far
+     * behind that row, where no read looks and no page reaches.
+     */
+    private fun openBeforeTheEarlierTurn() {
+        val recent = listOf(claude.session("new", 901), running)
+        native.records = listOf(left) + claude.messages(800, from = 100) + recent
+        native.offPage = setOf(left.messageIdHex)
+        openAndRead(loaded = recent)
+        assertEquals(listOf(running.messageIdHex), working.map { it.rowId })
+        assertEquals("no read went back to it", 0, native.olderPages(claude.sender))
     }
 
     /** Opens the chat with [loaded] and waits for its first read, by which Claude does nothing. */

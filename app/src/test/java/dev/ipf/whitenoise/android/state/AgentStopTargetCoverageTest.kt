@@ -119,14 +119,7 @@ class AgentStopTargetCoverageTest {
             assertNull("a replaced turn", stop("replaced"))
             assertEquals("no search so far", older, timeline.olderPages())
             timeline.records = timeline.records.dropLast(1)
-            val closed = session.copy(agentItem = session.agentItem?.copy(state = AgentItemStateFfi.DONE))
-            timeline.put(closed)
-            history.changed(
-                agentProjectionEvent(
-                    controller.group.groupIdHex,
-                    TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, closed),
-                ),
-            )
+            update(session.finished())
             assertNull("a closed session", stop("closed"))
             assertNull("a closed session's own action", ownAction("closed-own"))
             assertEquals("a closed current session's settings", "accepted", setModel("closed-model"))
@@ -145,6 +138,16 @@ class AgentStopTargetCoverageTest {
             assertEquals("s" to AgentStatus.Idle, statusAfter(first))
             assertNull("the turn left open", stop("replaced"))
             assertEquals("nothing was sent", emptyList<Any>(), published)
+        }
+
+    /** Nor once its closed session was pruned, though only a read of MDK ever found the two. */
+    @Test
+    fun stopIsRefusedOnceItsClosedSessionWasPruned() =
+        withOpenChat {
+            timeline.records = listOf(session.finished()) + timeline.records.drop(1)
+            assertEquals(AgentStatus.Idle, statusAfter(checkNotNull(controller.readAgentSession(agent.sender))).second)
+            timeline.records = timeline.records.drop(1)
+            assertNull("the turn left open", stop("closed"))
         }
 
     /** MDK can hold a turn for a while after it expired. Its Stop is refused, though its row still reads as open. */
@@ -182,14 +185,7 @@ class AgentStopTargetCoverageTest {
             val done = item.copy(state = AgentItemStateFfi.DONE)
             val closed = listOf(done, item.copy(state = AgentItemStateFfi.CANCELLED), done.copy(session = null))
             for ((index, agentItem) in closed.withIndex()) {
-                val row = session.copy(agentItem = agentItem)
-                timeline.put(row)
-                history.changed(
-                    agentProjectionEvent(
-                        controller.group.groupIdHex,
-                        TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row),
-                    ),
-                )
+                update(session.copy(agentItem = agentItem))
                 assertEquals("accepted", newSession("closed-$index"))
                 assertEquals("accepted", setModel("closed-model-$index"))
                 assertNull("a closed session's own action", ownAction("closed-own-$index"))
@@ -495,6 +491,13 @@ class AgentStopTargetCoverageTest {
         val history =
             controller.appState.retainedConversationStates
                 .agentHistory(controller.boundAccountRef, controller.group.groupIdHex)
+
+        /** Has MDK store [row] and tell of it. */
+        fun update(row: TimelineMessageRecordFfi) {
+            timeline.put(row)
+            val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row)
+            history.changed(agentProjectionEvent(controller.group.groupIdHex, change))
+        }
 
         /** Presses the Stop of [target], the chat's turn by default, and returns the request, or null when refused. */
         suspend fun stop(
