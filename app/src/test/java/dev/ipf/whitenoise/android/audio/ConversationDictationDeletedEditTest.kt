@@ -8,7 +8,10 @@ import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
@@ -30,7 +33,7 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
     private lateinit var fixture: Fixture
     private val edits: ConversationUnsavedEdits =
         ConversationUnsavedEdits(isMessageDeleted = { deleted && it == MESSAGE }) {
-            fixture.controller.endMessageEditDictation(ACCOUNT, GROUP, it, messageDeleted = deleted)
+            fixture.controller.endMessageEditDictation(ACCOUNT, GROUP, it.messageId, messageDeleted = deleted)
         }
     private val composer = ComposerTextState(DRAFT, unsavedEdits = edits)
 
@@ -279,6 +282,34 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
         }
     }
 
+    /** A first echo can confirm and delete a pending edit without repeating its client token. */
+    @Test
+    fun firstTombstoneWithoutTokenKeepsTheLiveRecording() {
+        val conversation =
+            ConversationController(
+                appState = conversationAppState(ACCOUNT),
+                initialGroup = conversationTimelineTestGroup(),
+            )
+        val group = conversation.group.groupIdHex
+        val id = "d4".repeat(32)
+        try {
+            conversation.acceptedPendingTextOptimisticIds[id] = MESSAGE
+            val key = "msg:$MESSAGE"
+            conversation.optimisticMessages[key] =
+                TimelineMessage(key, timelineAppMessage(MESSAGE), MessageStatus.Pending)
+            conversation.beginMessageEdit(MESSAGE)
+            startListening(conversation.unsavedEdits, group)
+            conversation.appState.dictation.useController(fixture.controller)
+            fixture.platform.listener.onResult("spoken")
+            val deleted = timelineRecord(messageId = id, timelineAt = 1uL).copy(deleted = true, clientToken = null)
+            conversation.apply(TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_DELETED, deleted))
+            assertEquals(null, conversation.editingMessageId)
+            assertEquals("Unsent draft spoken", fixture.drafts.getValue(ACCOUNT to group).text)
+        } finally {
+            conversation.onCleared()
+        }
+    }
+
     /** The app lets go of the chat before it closes the edit. The words must not depend on asking the chat again. */
     @Test
     fun wordsReachTheDraftWhenTheChatWithTheDeletedEditCloses() {
@@ -287,7 +318,8 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
             deleted = false
             mounted = true
             val conversation = openConversation(timelineRecord(messageId = MESSAGE, timelineAt = 1uL))
-            startListening(conversation.unsavedEdits, conversation.group.groupIdHex)
+            val group = conversation.group.groupIdHex
+            startListening(conversation.unsavedEdits, group, sharedDraft = conversation)
             conversation.appState.dictation.useController(fixture.controller)
             fixture.platform.allowAudioParking = true
             fixture.platform.pendingCallerAudio = true
@@ -301,8 +333,8 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
             mounted = false
             conversation.onCleared()
 
-            val draft = fixture.drafts.getValue(ACCOUNT to conversation.group.groupIdHex).text
-            assertEquals(name, "Unsent draft first words", draft)
+            val draft = conversation.appState.draftFor(ACCOUNT, group)
+            assertEquals(name, "Hello world first words", draft)
             assertEquals(name, 0, fixture.platform.discardedCallerAudio)
         }
     }
@@ -355,8 +387,19 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
         open: ConversationUnsavedEdits,
         group: String,
         composer: ComposerTextState = ComposerTextState(DRAFT, unsavedEdits = open),
+        sharedDraft: ConversationController? = null,
     ) {
-        fixture = fixture(DRAFT, mountedEdits = { open.takeIf { mounted } }, appLocked = { locked })
+        fixture =
+            fixture(
+                DRAFT,
+                mountedEdits = { open.takeIf { mounted } },
+                appLocked = { locked },
+                onDraftRead = {
+                    val value = sharedDraft?.appState?.draftSnapshotFor(ACCOUNT, group)?.textFieldValue
+                    if (value != null) fixture.drafts[ACCOUNT to group] = value
+                },
+                onDraftWritten = { sharedDraft?.appState?.setDraft(ACCOUNT, group, it) },
+            )
         fixture.drafts[ACCOUNT to group] = DRAFT
         composer.beginEdit(MESSAGE, "Hello world")
         val value = composer.valueState.value

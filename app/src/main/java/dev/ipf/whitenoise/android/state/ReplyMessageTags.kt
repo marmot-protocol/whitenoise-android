@@ -88,12 +88,15 @@ internal fun ConversationController.replyTargetForSend(selected: String?): Resul
 internal fun ConversationController.replyAllowsTaggedSend(): Boolean = !snapshotReply().unpublishable
 
 /** Roll back only the clear performed by this send. Deletion and any subsequent selection win. */
-internal fun ConversationController.captureReplyRollback(reply: ReplySnapshot = snapshotReply()): () -> Unit {
+internal fun ConversationController.captureReplyRollback(reply: ReplySnapshot = snapshotReply()): (Boolean) -> Unit {
     val selected = replyingTo?.takeIf { reply.selectionVersion == replySelectionVersion } ?: return {}
     val clearedVersion = replySelectionVersion + 1
-    return {
+    unsavedEdits.pendingReply = reply
+    return { restore ->
+        if (unsavedEdits.pendingReply === reply) unsavedEdits.pendingReply = null
         val ownsClear = replySelectionVersion == clearedVersion && replyingTo == null && editingMessageId == null
-        if (ownsClear && !lostReplyTarget(reply.targetMessageIdHex) && !lostReplyTarget(selected.messageIdHex)) {
+        val available = !lostReplyTarget(reply.targetMessageIdHex) && !lostReplyTarget(selected.messageIdHex)
+        if (restore && ownsClear && available) {
             replyingTo = selected
         }
     }

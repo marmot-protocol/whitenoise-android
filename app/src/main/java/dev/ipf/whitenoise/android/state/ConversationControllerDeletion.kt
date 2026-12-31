@@ -23,6 +23,11 @@ internal fun ConversationController.finishDeletedEcho(
     record: TimelineMessageRecordFfi,
     retiredId: String,
 ) {
+    if (retiredId != record.messageIdHex && isPublishableReplyTarget(record.messageIdHex)) {
+        if (replyingTo?.messageIdHex == retiredId || editingMessageId == retiredId) {
+            window.sentReplyIds[retiredId] = record.messageIdHex
+        }
+    }
     if (record.deleted) endRemovedComposerTargets(setOfNotNull(record.messageIdHex, record.clientToken, retiredId))
 }
 
@@ -38,7 +43,7 @@ private fun ConversationController.endRemovedComposerTargets(ids: Collection<Str
         val revision = unsavedEdits.detachedRevision(edit, draftEmpty)
         unsavedEdits.openMessageEditor(edit)?.finishEdit(keepRevision = revision != null)
         if (revision != null) appState.setDraft(boundAccountRef, group.groupIdHex, revision)
-        editingMessageId = null
+        unsavedEdits.closeRemovedEdit(copiedToDraft = revision != null)
     }
 }
 
@@ -96,7 +101,8 @@ internal fun ConversationController.removeDepartedRows(
 /** The open reply and edit that a [page] with the whole history lacks, unless a send of this device still owns them. */
 private fun ConversationController.openTargetsMissingFrom(page: TimelinePageFfi?): Set<String> {
     val wholeHistory = page?.takeUnless { it.hasMoreBefore || it.hasMoreAfter } ?: return emptySet()
-    val open = listOfNotNull(replyingTo?.messageIdHex, editingMessageId).map(::composerTargetId)
+    val hidden = unsavedEdits.pendingReply?.targetMessageIdHex
+    val open = listOfNotNull(replyingTo?.messageIdHex, editingMessageId, hidden).map(::composerTargetId)
     val missing = open.filterTo(HashSet(), ::isPublishableReplyTarget)
     if (missing.isNotEmpty()) {
         missing -= wholeHistory.messages.mapTo(HashSet()) { it.messageIdHex }

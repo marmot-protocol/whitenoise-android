@@ -242,6 +242,25 @@ class TypedComposerRemovedTargetTest {
             }
         }
 
+    /** A partial page forgets the row but only the subsequent complete page rules out restoring the quote. */
+    @Test
+    fun hiddenQuoteIsCheckedWhenACompletePageFollowsAPartialPage() =
+        runBlocking {
+            withSeededController(listOf(row, second)) { chat ->
+                val account = requireNotNull(chat.boundAccountRef)
+                chat.replyingTo = timelineAppMessage(target)
+                val send = checkNotNull(chat.showTaggedSend(account, chat.snapshotReply()) { it })
+                chat.applyTimelinePage(TimelinePageFfi(listOf(second), true, true), true, updatePagination = true)
+                assertFalse(chat.isMessageKnownGone(target))
+                chat.applyTimelinePage(TimelinePageFfi(listOf(second), false, false), true, updatePagination = true)
+                val accepted = chat.submitTaggedSend(send, maySend = { false }, onNotSent = {}) { error("sent") }
+                assertFalse(accepted)
+                assertTrue(chat.isMessageKnownGone(target))
+                assertNull(chat.replyingTo)
+                assertNull(chat.unsavedEdits.pendingReply)
+            }
+        }
+
     /** Only the real subscription receives these windows. The next native send must be a new text in both cases. */
     @Test
     fun liveWindowsRetireReplyAndEditBeforeTheNextSend() =

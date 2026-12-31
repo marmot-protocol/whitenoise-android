@@ -38,8 +38,18 @@ internal class ConversationUnsavedEdits(
     /** Whether the chat knows that this message was deleted, so text for it can no longer be saved. */
     val isMessageDeleted: (messageId: String) -> Boolean = { false },
     private val captureDraftText: () -> (() -> Boolean) = { { true } },
-    private val onMessageEditEnded: (messageId: String) -> Unit = {},
+    private val onMessageEditEnded: (EndedEdit) -> Unit = {},
 ) {
+    /** A deleted edit can have its current revision in the draft before speech recovery runs. */
+    data class EndedEdit(
+        val messageId: String,
+        val removed: Boolean,
+        val copiedToDraft: Boolean,
+    )
+
+    /** An in-flight send hides its quote. A complete timeline must still be able to retire it. */
+    var pendingReply: ReplySnapshot? = null
+
     private var editedMessageId by mutableStateOf<String?>(null)
     private var messageRevision: TextFieldValue? = null
     private var originalText: String? = null
@@ -50,14 +60,25 @@ internal class ConversationUnsavedEdits(
     var messageId: String?
         get() = editedMessageId
         set(value) {
-            val previous = editedMessageId
-            if (value == previous) return
-            messageRevision = null
-            originalText = null
-            priorTextCurrent = value?.let { captureDraftText() }
-            editedMessageId = value
-            previous?.let(onMessageEditEnded)
+            changeEdit(value)
         }
+
+    /** Capture the removal reason before the optimistic token and editor handoff are forgotten. */
+    fun closeRemovedEdit(copiedToDraft: Boolean) = changeEdit(null, removed = true, copiedToDraft = copiedToDraft)
+
+    private fun changeEdit(
+        value: String?,
+        removed: Boolean = false,
+        copiedToDraft: Boolean = false,
+    ) {
+        val previous = editedMessageId
+        if (value == previous) return
+        messageRevision = null
+        originalText = null
+        priorTextCurrent = value?.let { captureDraftText() }
+        editedMessageId = value
+        if (previous != null) onMessageEditEnded(EndedEdit(previous, removed, copiedToDraft))
+    }
 
     /** The open Edit Group form, or null while that editor is closed, so closing it drops what was typed. */
     var group by mutableStateOf<GroupEditDraft?>(null)

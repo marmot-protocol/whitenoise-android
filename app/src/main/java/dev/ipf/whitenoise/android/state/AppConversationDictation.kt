@@ -381,7 +381,7 @@ internal class AppConversationDictation(
         controller.stagedAttachmentSender
             ?.takeIf(StagedAttachmentSender::hasStagedAttachments)
             ?.let { staged -> return sendDictationWithStagedAttachments(staged, request) }
-        val restore = controller.captureReplyRollback()
+        val finishReply = controller.captureReplyRollback()
         var pendingShown = false
         var durablyAccepted = false
         return try {
@@ -397,7 +397,7 @@ internal class AppConversationDictation(
                 )
             if (!durablyAccepted && !pendingShown) rejectDictationDispatchBeforeTransport(request) else durablyAccepted
         } finally {
-            if (!durablyAccepted && pendingShown) restore()
+            finishReply(!durablyAccepted && pendingShown)
         }
     }
 
@@ -517,16 +517,17 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
         },
         isMessageDeleted = ::editedMessageDeleted,
         captureDraftText = ::captureDraftText,
-    ) { messageId ->
-        val deleted = editedMessageDeleted(messageId)
+    ) { edit ->
+        val deleted = edit.removed || editedMessageDeleted(edit.messageId)
         appState.dictation
             .initializedController()
             ?.endMessageEditDictation(
                 boundAccountRef,
                 group.groupIdHex,
-                messageId,
+                edit.messageId,
                 endedByUser = !deleted,
-                messageDeleted = deleted,
+                // A copied revision carries any words already pasted into the editor. Only recover unsaved speech.
+                messageDeleted = deleted && !edit.copiedToDraft,
             )
     }
 
