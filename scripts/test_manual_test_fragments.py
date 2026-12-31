@@ -104,6 +104,27 @@ class FragmentTest(ManualGuideTestCase):
         revision = self.repo.commit("wrap a case without changing its wording")
         self.assertEqual(fragments.historical_definitions(self.root, revision)["MSG-001"], FIRST)
 
+    def test_historical_definitions_read_all_batches_from_the_requested_revision(self):
+        """Keep exact historical contents across a batch boundary and a newer commit."""
+        self.repo.init_git()
+        self.repo.seed()
+        expected = {"MSG-001": FIRST}
+        for number in range(2, 131):
+            test_id = f"MSG-{number:03d}"
+            line = FIRST.replace("MSG-001", test_id).replace("Send hello", f"Send message {number}")
+            path = self.repo.write_case(test_id, line)
+            if number == 129:
+                path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+            expected[test_id] = line
+        revision = self.repo.commit("add more than a batch of cases")
+        self.repo.case_path("MSG-130").unlink()
+        self.repo.commit("remove one case from the current revision")
+
+        with mock.patch.object(fragments.subprocess, "run", wraps=fragments.subprocess.run) as git:
+            self.assertEqual(fragments.historical_definitions(self.root, revision), expected)
+        batch_calls = [call for call in git.call_args_list if call.args[0][:3] == ["git", "cat-file", "--batch"]]
+        self.assertEqual(len(batch_calls), 2)
+
     def test_case_continuations_cannot_add_a_second_checklist_item(self):
         self.repo.seed()
         path = self.repo.case_path()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -123,29 +124,38 @@ def read_tree(root: Path, revision: str | None, path: str) -> str:
 
 
 def fragment_paths(root: Path, directory: str, revision: str | None = None) -> list[str]:
+    """List fragment paths in the working tree or a named Git revision."""
+    if revision is not None:
+        return sorted(tree_fragment_blobs(root, directory, revision))
     extension = ".md" if directory == CASE_DIR else ".json"
-    if revision is None:
-        folder = root / directory
-        if folder.is_symlink():
-            raise FragmentError(f"{directory}: symlink inputs are not allowed")
-        return sorted(str(p.relative_to(root)) for p in folder.rglob(f"*{extension}") if p.is_file() or p.is_symlink())
+    folder = root / directory
+    if folder.is_symlink():
+        raise FragmentError(f"{directory}: symlink inputs are not allowed")
+    return sorted(str(p.relative_to(root)) for p in folder.rglob(f"*{extension}") if p.is_file() or p.is_symlink())
+
+
+def tree_fragment_blobs(root: Path, directory: str, revision: str) -> dict[str, bytes]:
+    """Map historical fragment paths to their exact regular-file blob IDs."""
+    extension = ".md" if directory == CASE_DIR else ".json"
     result = subprocess.run(
         ["git", "ls-tree", "-rz", "--full-tree", revision, "--", directory],
         cwd=root, capture_output=True, timeout=30,
     )
     if result.returncode:
         raise FragmentError(f"cannot read fragment tree at {revision}")
-    paths = []
+    blobs = {}
     for record in result.stdout.split(b"\0"):
         if not record:
             continue
-        metadata, path = record.split(b"\t", 1)
-        if not path.decode("utf-8").endswith(extension):
+        metadata, raw_path = record.split(b"\t", 1)
+        path = raw_path.decode("utf-8")
+        if not path.endswith(extension):
             continue
-        if metadata.split()[0] != b"100644":
+        mode, _, object_id = metadata.split()
+        if mode != b"100644":
             raise FragmentError("fragment must be a non-executable regular file")
-        paths.append(path.decode("utf-8"))
-    return sorted(paths)
+        blobs[path] = object_id
+    return blobs
 
 
 def parse_case_fragment(path: str, fragment: str) -> tuple[str, str, str]:
@@ -175,10 +185,40 @@ def historical_definitions(root: Path, revision: str) -> dict[str, str]:
         match["id"]: canonical_definition(line)
         for line in text.splitlines() if (match := HISTORICAL_DEFINITION_RE.match(line))
     }
-    for path in fragment_paths(root, CASE_DIR, revision):
-        test_id, _, line = parse_case_fragment(path, read_tree(root, revision, path))
+    for path, fragment in historical_case_fragments(root, revision):
+        test_id, _, line = parse_case_fragment(path, fragment)
         result[test_id] = line
     return result
+
+
+def historical_case_fragments(root: Path, revision: str):
+    """Read the case blobs in bounded batches from their exact Git revision."""
+    blobs = tree_fragment_blobs(root, CASE_DIR, revision)
+    paths = sorted(blobs)
+    batch_size = 128
+    for start in range(0, len(paths), batch_size):
+        batch = paths[start:start + batch_size]
+        requests = b"".join(blobs[path] + b"\n" for path in batch)
+        result = subprocess.run(
+            ["git", "cat-file", "--batch"], cwd=root,
+            input=requests, capture_output=True, timeout=30,
+        )
+        if result.returncode:
+            raise FragmentError(f"cannot read case fragments at {revision}")
+
+        output = io.BytesIO(result.stdout)
+        for path in batch:
+            header = re.fullmatch(rb"([0-9a-f]+) blob (\d+)\n", output.readline())
+            if header is None or header[1] != blobs[path]:
+                raise FragmentError(f"cannot read {path} at {revision}")
+            size = int(header[2])
+            blob = output.read(size)
+            if len(blob) != size or output.read(1) != b"\n":
+                raise FragmentError(f"incomplete read of {path} at {revision}")
+            fragment = blob.decode("utf-8")
+            yield path, fragment.replace("\r\n", "\n").replace("\r", "\n")
+        if output.read(1):
+            raise FragmentError(f"unexpected case fragment output at {revision}")
 
 
 def assemble_guide(text: str, fragments: dict[str, str], *, check_legacy_hash: bool = True) -> str:
