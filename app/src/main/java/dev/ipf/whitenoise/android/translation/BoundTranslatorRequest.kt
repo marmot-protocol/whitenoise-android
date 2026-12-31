@@ -17,6 +17,7 @@ internal suspend fun translateOnBoundTranslator(
     text: String,
     source: String,
     target: String,
+    beforeTextSubmission: () -> Unit = {},
     prepareSubmission: suspend (CompletableDeferred<String>) -> Unit,
 ): String {
     OfflineTranslatorLanguageCatalog.requestFailure(engineVersion, source, target)?.let { failure ->
@@ -28,7 +29,11 @@ internal suspend fun translateOnBoundTranslator(
     val result = CompletableDeferred<String>()
     try {
         prepareSubmission(result)
-        runTranslatorBinderCall { service.translate(text, source, target, translationCallback(result)) }
+        val callback = translationCallback(result)
+        runTranslatorBinderCall {
+            beforeTextSubmission()
+            service.translate(text, source, target, callback)
+        }
         return result.await()
     } finally {
         result.cancel()

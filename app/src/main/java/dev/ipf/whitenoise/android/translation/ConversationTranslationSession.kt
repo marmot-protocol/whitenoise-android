@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -29,11 +30,11 @@ internal data class TranslationSource(
     val recording: String? = null,
 ) {
     /** Use the manual action's configured target or the device language when none is supported. */
-    fun manualRequestSource(): TranslationSource =
+    fun manualRequestSource(fallback: String = OfflineTranslatorLanguageCatalog.systemTarget()): TranslationSource =
         if (OfflineTranslatorLanguageCatalog.supportsTarget(target)) {
             this
         } else {
-            copy(target = OfflineTranslatorLanguageCatalog.systemTarget())
+            copy(target = fallback)
         }
 }
 
@@ -77,6 +78,7 @@ internal class ConversationTranslationSession(
     private val ownerCurrent: () -> Boolean,
     private val detectIncoming: suspend (String) -> String? = { null },
     private val incomingChoice: () -> TranslationChoice = { TranslationChoice(enabled = false, target = null) },
+    val implicitTarget: () -> String = { OfflineTranslatorLanguageCatalog.systemTarget() },
 ) {
     /** This chat's effective automatic translation choice; reading it in composition follows its changes. */
     val incoming: TranslationChoice get() = incomingChoice()
@@ -91,7 +93,7 @@ internal class ConversationTranslationSession(
     private val explicit = mutableSetOf<TranslationSource>()
 
     // Message-specific failures are remembered so these rows do not retry automatically.
-    private val untranslatable = LinkedHashSet<TranslationAttempt>()
+    private val untranslatable = LinkedHashMap<TranslationAttempt, TranslationFailure>()
     private val room = AutomaticTranslationRoom()
     private val slots = Semaphore(2)
     var epoch by mutableStateOf(0L)
@@ -138,19 +140,6 @@ internal class ConversationTranslationSession(
         generation: Long,
     ): Boolean = generation == epoch && ownerCurrent() && pending[source] === currentCoroutineContext().job
 
-    /** Keep completed results in the bounded conversation cache. */
-    private suspend fun publishRendition(
-        source: TranslationSource,
-        generation: Long,
-        rendition: TranslationRendition,
-    ) {
-        if (!currentRequest(source, generation)) return
-        // A part that finishes after the reader switched its message to the original follows that choice. The full
-        // cache may drop the only part that still records it, so it is read first.
-        val chosen = rendition.copy(showTranslation = messageShowsTranslation(source))
-        cache.add(source, chosen, asked = source in explicit, givenUp = replyLanguage::retain)
-    }
-
     /** Translate first and detect source language locally only for a successful incoming rendition. */
     private suspend fun performRequest(
         source: TranslationSource,
@@ -160,10 +149,15 @@ internal class ConversationTranslationSession(
         try {
             slots.withPermit {
                 if (requestGeneration != epoch || !ownerCurrent()) return@withPermit
-                val translated = translateWithPrivacyGate(engine(), source.text, from, source.target)
+                val translated = translateSource(source, from, requestGeneration)
                 if (!currentRequest(source, requestGeneration)) return@withPermit
                 val language = source.incomingRecordedAt?.let { identifyIncoming(source.text, detectIncoming) }
-                publishRendition(source, requestGeneration, TranslationRendition(translated, sourceLanguage = language))
+                if (!currentRequest(source, requestGeneration)) return@withPermit
+                // Read the choice before adding a part can evict the only cached part that records it.
+                val showTranslation = messageShowsTranslation(source)
+                val rendition =
+                    TranslationRendition(translated, showTranslation = showTranslation, sourceLanguage = language)
+                cache.add(source, rendition, asked = source in explicit, givenUp = replyLanguage::retain)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -180,6 +174,23 @@ internal class ConversationTranslationSession(
         }
     }
 
+    /** Give visible automatic work one delayed retry when the provider is temporarily busy. */
+    private suspend fun translateSource(
+        source: TranslationSource,
+        from: String,
+        generation: Long,
+    ): String {
+        val translator = engine()
+        return try {
+            translateWithPrivacyGate(translator, source.text, from, source.target)
+        } catch (error: TranslationException) {
+            if (error.failure != TranslationFailure.ENGINE_BUSY || source in explicit) throw error
+            delay(ENGINE_BUSY_RETRY_MS)
+            if (!currentRequest(source, generation)) throw CancellationException("Translation request retired")
+            translateWithPrivacyGate(translator, source.text, from, source.target)
+        }
+    }
+
     /** Keep other messages moving after a per-message failure. Report it when the reader explicitly asked. */
     private fun recordFailure(
         source: TranslationSource,
@@ -189,8 +200,8 @@ internal class ConversationTranslationSession(
             failure = cause
             return
         }
-        untranslatable.add(TranslationAttempt(source))
-        if (untranslatable.size > MAX_UNTRANSLATABLE) untranslatable.remove(untranslatable.first())
+        untranslatable[TranslationAttempt(source)] = cause
+        if (untranslatable.size > MAX_UNTRANSLATABLE) untranslatable.remove(untranslatable.keys.first())
         if (source in explicit && !translatorFailed) failure = cause
     }
 
@@ -211,6 +222,7 @@ internal class ConversationTranslationSession(
     /** Scrolling cancels unfinished work and keeps the finished result and toggle choice. */
     fun rowExited(source: TranslationSource) {
         cancelPending(source)
+        untranslatable.remove(TranslationAttempt(source), TranslationFailure.ENGINE_BUSY)
         renditions[source]?.let { renditions[source] = it.copy(rowComposed = false) }
         room.left(source)
     }
@@ -250,6 +262,7 @@ internal class ConversationTranslationSession(
 
     private companion object {
         const val MAX_UNTRANSLATABLE = 256
+        const val ENGINE_BUSY_RETRY_MS = 500L
     }
 }
 

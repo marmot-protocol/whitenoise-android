@@ -1,10 +1,30 @@
 package dev.ipf.whitenoise.android.translation
 
 import android.net.ConnectivityManager
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.runShellCommand
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -14,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -21,6 +42,8 @@ import org.junit.runner.RunWith
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
 class PerfectTranslatorOfflineDeviceTest {
+    @get:Rule val composeRule = createComposeRule()
+
     /** Qualify the recovery path before downloading a model into the signed app. */
     @Test
     fun signedProviderWithoutModelKeepsTheOriginalAndBlocksComposerSend() = qualifyProvider(offline = false)
@@ -45,43 +68,147 @@ class PerfectTranslatorOfflineDeviceTest {
                 assertEquals("1", instrumentation.runShellCommand("settings get global airplane_mode_on").trim())
                 assertNull(connectivity.activeNetwork)
             }
-            withContext(Dispatchers.Main) {
-                preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
-                val incoming = ConversationTranslationSession(this, { selectedTranslationEngine(context) }, { true })
-                val composer =
-                    ComposerTranslationState(
-                        scope = this,
-                        engine = { selectedTranslationEngine(context) },
-                        ownerCurrent = { true },
-                        initialTarget = "fr",
-                        onTargetSaved = {},
-                        noticeAccepted = { true },
-                        onNoticeAccepted = {},
-                    )
-                val message = TranslationSource("one", "Hello, how are you today?", "es", "first")
-                val draft = "Good morning. Thank you very much."
-                try {
-                    incoming.request(message)
-                    waitFor { incoming.failure != null || message in incoming.renditions }
-                    composer.toggle()
-                    composer.update(draft)
-                    waitFor { composer.failure != null || composer.outgoingFor(draft) != null }
-                    if (!offline) {
-                        assertEquals(TranslationFailure.MODEL_MISSING, incoming.failure)
-                        assertTrue(incoming.renditions.isEmpty())
-                        assertEquals(TranslationFailure.MODEL_MISSING, composer.failure)
-                        assertNull(composer.outgoingFor(draft))
-                    } else {
-                        assertOfflineTranslations(incoming, composer, message, draft)
-                        assertNull(connectivity.activeNetwork)
-                    }
-                } finally {
+            val group = conversationTimelineTestGroup()
+            val live = ScriptedConversationLiveSubscriptions(emptyList(), group)
+            val app = conversationTimelineTestAppState(live.subscriptions)
+            val controller =
+                composeRule.runOnUiThread { ConversationController(app, group, startOnConstruction = false) }
+            val mainScope = CoroutineScope(coroutineContext + Dispatchers.Main.immediate)
+            val incoming =
+                ConversationTranslationSession(
+                    mainScope,
+                    { selectedTranslationEngine(context) },
+                    { true },
+                    incomingChoice = { TranslationChoice(enabled = false, target = "es") },
+                )
+            val composer =
+                ComposerTranslationState(
+                    scope = mainScope,
+                    engine = { selectedTranslationEngine(context) },
+                    ownerCurrent = { true },
+                    initialTarget = "fr",
+                    onTargetSaved = {},
+                    noticeAccepted = { true },
+                    onNoticeAccepted = {},
+                )
+            try {
+                withContext(Dispatchers.Main) {
+                    preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+                }
+                exerciseTranslationUi(offline, incoming, composer, controller)
+                if (offline) assertNull(connectivity.activeNetwork)
+            } finally {
+                withContext(Dispatchers.Main) {
                     composer.close()
                     incoming.clear()
+                    controller.onCleared()
                     preferences.selectProvider(previous)
                 }
             }
         }
+
+    private suspend fun exerciseTranslationUi(
+        offline: Boolean,
+        incoming: ConversationTranslationSession,
+        composer: ComposerTranslationState,
+        controller: ConversationController,
+    ) {
+        val original = "Hello, how are you today?"
+        val draft = "Good morning. Thank you very much."
+        val row =
+            withContext(Dispatchers.Main) {
+                controller.applyTimelinePage(
+                    timelinePage(timelineRecord(ConversationTimelineTestIds.MESSAGE_A, 10uL, original)),
+                    replaceWindow = true,
+                    updatePagination = true,
+                )
+                controller.timeline.single()
+            }
+        val record = row.record
+        val message =
+            TranslationSource(
+                record.messageIdHex,
+                original,
+                "es",
+                translationSourceRevision(record, null),
+                record.recordedAt,
+            )
+        composeRule.setContent { Fixture(incoming, composer, controller, row, draft) }
+        composeRule.onNodeWithText(original, useUnmergedTree = true).assertIsDisplayed()
+        withContext(Dispatchers.Main) {
+            incoming.translateMessage(message)
+            waitFor { incoming.failure != null || message in incoming.renditions }
+            composer.toggle()
+            composer.update(draft)
+            waitFor { composer.failure != null || composer.outgoingFor(draft) != null }
+            if (offline) assertOfflineTranslations(incoming, composer, message, draft)
+        }
+        if (offline) {
+            val received = composeRule.runOnIdle { incoming.renditions.getValue(message).text }
+            val outgoing = composeRule.runOnIdle { checkNotNull(composer.outgoingFor(draft)) }
+            composeRule.onNodeWithText(received, useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithText(outgoing, useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag(MESSAGE_TRANSLATION_TOGGLE_TEST_TAG).performClick()
+        } else {
+            composeRule.runOnIdle {
+                assertEquals(TranslationFailure.MODEL_MISSING, incoming.failure)
+                assertTrue(incoming.renditions.isEmpty())
+                assertEquals(TranslationFailure.MODEL_MISSING, composer.failure)
+                assertNull(composer.outgoingFor(draft))
+            }
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val recovery = context.getString(R.string.translation_perfect_model_missing)
+            composeRule.onNodeWithText(recovery, useUnmergedTree = true).assertIsDisplayed()
+        }
+        composeRule.onNodeWithText(original, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun Fixture(
+        incoming: ConversationTranslationSession,
+        composer: ComposerTranslationState,
+        controller: ConversationController,
+        row: TimelineMessage,
+        draft: String,
+    ) {
+        WhiteNoiseTheme {
+            CompositionLocalProvider(LocalConversationTranslation provides incoming) {
+                Column {
+                    TimelineRowMessageBubble(
+                        messageIdHex = row.record.messageIdHex,
+                        item = row,
+                        controller = controller,
+                        appState = controller.appState,
+                        highlighted = false,
+                        selectionMode = false,
+                        textSelectionMode = false,
+                        onTextSelectionModeChange = {},
+                        onTextSelectionBoundsChange = {},
+                        batchSelectable = false,
+                        selected = false,
+                        onToggleSelection = {},
+                        rangeDragActive = false,
+                        onDragSelectionStart = {},
+                        onDragSelection = { false },
+                        onDragSelectionEnd = {},
+                        onDragSelectionCancel = {},
+                        quickReactionEmojis = emptyList(),
+                        recentEmojis = emptyList(),
+                        onEmojiUsed = {},
+                        isActionMenuOpen = false,
+                        onActionMenuOpenChange = {},
+                        onReplyPreviewClick = {},
+                        showSenderName = false,
+                        showSenderAvatar = false,
+                        collapseLongMessages = false,
+                        parseMarkdown = { row.record.contentTokens },
+                    )
+                    if (composer.active) ComposerTranslationPreview(composer, draft)
+                }
+            }
+        }
+    }
 
     /** Check words from two target languages and exercise the same session's automatic path. */
     private suspend fun assertOfflineTranslations(

@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.translation
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -40,6 +43,49 @@ class PerfectTranslationStateTest {
                 assertEquals("translated", session.renditions[next]?.text)
                 assertFalse(first in session.renditions)
             }
+        }
+
+    @Test
+    fun aBrieflyBusyProviderRetriesVisibleAutomaticTranslationOnce() =
+        runTest {
+            var calls = 0
+            val session =
+                translationTestSession(backgroundScope) {
+                    if (++calls == 1) throw TranslationException(TranslationFailure.ENGINE_BUSY)
+                    "hola"
+                }
+            val source = TranslationSource("one", "hello", "es", "first")
+            session.requestAutomatic(listOf(source))
+            runCurrent()
+            assertEquals(1, calls)
+            assertFalse(source in session.renditions)
+
+            advanceTimeBy(500)
+            runCurrent()
+            assertEquals(2, calls)
+            assertEquals("hola", session.renditions[source]?.text)
+        }
+
+    /** Manual Translate sends a supported implicit target even if the device locale is excluded. */
+    @Test
+    @Config(qualifiers = "ms")
+    fun manualTranslateUsesTheSelectedProvidersDefaultTarget() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val preferences = TranslationPreferences(context)
+            preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+            assertEquals("ms", OfflineTranslatorLanguageCatalog.systemTarget())
+            val session =
+                ConversationTranslationSession(
+                    scope = backgroundScope,
+                    engine = { error("The pending request is inspected before the engine runs") },
+                    ownerCurrent = { true },
+                    implicitTarget = { OfflineTranslatorLanguageCatalog.systemTarget(preferences.provider()) },
+                )
+            val source = TranslationSource("one", "Bonjour", "", "first")
+            val request = session.translateMessage(source)
+            assertEquals(source.copy(target = "en"), request)
+            assertEquals(setOf(request), session.pendingSources)
         }
 
     /** Specific service rejections tell the user how to recover. */

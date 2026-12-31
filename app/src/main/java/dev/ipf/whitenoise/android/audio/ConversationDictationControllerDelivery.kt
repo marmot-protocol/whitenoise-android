@@ -206,14 +206,11 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
     return if (outgoing.isNullOrBlank()) {
         null
     } else {
-        { admitted ->
+        sendTranscriptIfOriginUnchanged.withTranslatedPayload(outgoing) {
             val stillValid = !translationInvalidatedFor(sessionId) && !replyInvalidatedFor(sessionId)
             val remounted = composerTranslationBinding?.takeIf { it.matches(target) }
             val remountedMatches = remounted == null || remounted.keeps(choice)
-            stillValid &&
-                remountedMatches &&
-                detached?.currentEpoch() == epoch &&
-                sendTranscriptIfOriginUnchanged(admitted.translated(outgoing))
+            stillValid && remountedMatches && detached?.currentEpoch() == epoch
         }
     }
 }
@@ -238,23 +235,17 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
     return if (outgoing.isNullOrBlank()) {
         null
     } else {
-        { admitted ->
+        sendTranscriptIfOriginUnchanged.withTranslatedPayload(outgoing) {
             val stillValid = !translationInvalidatedFor(sessionId) && !replyInvalidatedFor(sessionId)
             val currentBinding = composerTranslationBinding
             val detachedStillCurrent = detachedEpoch != null && detachedFence.currentEpoch() == detachedEpoch
-            val allowed =
-                when {
-                    !stillValid -> false
-                    currentBinding === mountedBinding ->
-                        translation?.currentEpoch() == epoch || (mountedBinding.keeps(choice) && detachedStillCurrent)
-                    currentBinding?.matches(target) != true -> detachedStillCurrent
-                    else -> {
-                        val remountedCurrent =
-                            currentBinding.resolve()?.takeIf { it.choice == choice }?.currentEpoch() != null
-                        remountedCurrent && (detachedEpoch == null || detachedStillCurrent)
-                    }
-                }
-            allowed && sendTranscriptIfOriginUnchanged(admitted.translated(outgoing))
+            when {
+                !stillValid || (detachedEpoch != null && !detachedStillCurrent) -> false
+                currentBinding === mountedBinding ->
+                    translation?.currentEpoch() == epoch || (mountedBinding.keeps(choice) && detachedStillCurrent)
+                currentBinding?.matches(target) != true -> detachedStillCurrent
+                else -> currentBinding.resolve()?.takeIf { it.choice == choice }?.currentEpoch() != null
+            }
         }
     }
 }

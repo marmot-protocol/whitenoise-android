@@ -92,6 +92,23 @@ class TranslationScopedSettingsTest {
         assertEquals(TranslationChoice(false, null), state.translationChoiceForChat("account-c", GROUP))
     }
 
+    @Test
+    @Config(qualifiers = "ms")
+    fun providerUsesAnAvailableFactoryTargetAndKeepsExplicitOverrides() {
+        assertEquals("ms", OfflineTranslatorLanguageCatalog.systemTarget())
+        val state = appState()
+        state.save(SettingScope.Device, enabled = true)
+        assertEquals(TranslationChoice(true, "ms"), state.translationChoiceForChat("account-a", GROUP))
+
+        TranslationPreferences(context).selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+        assertEquals(TranslationChoice(true, "en"), state.translationChoiceForChat("account-a", GROUP))
+        assertEquals(ResolvedSetting("en", SettingSource.Factory, null), state.chat(ownerA).target)
+
+        state.save(SettingScope.Account(ownerA), target = "ms")
+        assertEquals(TranslationChoice(true, "ms"), state.translationChoiceForChat("account-a", GROUP))
+        assertEquals(ResolvedSetting("ms", SettingSource.Account, null), state.chat(ownerA).target)
+    }
+
     /** A saved code outside the catalog, or a malformed one, pauses translation instead of substituting. */
     @Test
     fun unusableTargetsPauseInsteadOfSubstituting() {

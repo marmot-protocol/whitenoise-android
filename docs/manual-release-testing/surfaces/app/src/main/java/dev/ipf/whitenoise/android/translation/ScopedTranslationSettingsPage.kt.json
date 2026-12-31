@@ -107,7 +107,7 @@
       {
         "surface": "Selected provider disclosure",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
-        "anchor": "rememberTranslationProvider().disclosureResource()",
+        "anchor": "provider.disclosureResource()",
         "test_ids": [
           "SET-103",
           "SET-141"

@@ -22,9 +22,13 @@ internal fun WhiteNoiseAppState.translationScope(
 }
 
 /** Automatic translation as it applies at [scope], following the chat, then the account, then the device. */
-internal fun WhiteNoiseAppState.translationSettings(scope: SettingScope = SettingScope.Device): TranslationSettings {
+internal fun WhiteNoiseAppState.translationSettings(
+    scope: SettingScope = SettingScope.Device,
+    provider: TranslationProvider = TranslationPreferences(appContext).provider(),
+): TranslationSettings {
     val enabled = resolveSetting(TRANSLATION_ENABLED_SETTING, scope)
-    return TranslationSettings(enabled, resolveSetting(TRANSLATION_TARGET_SETTING, scope))
+    val target = resolveSetting(TRANSLATION_TARGET_SETTING, scope).forTranslationProvider(provider)
+    return TranslationSettings(enabled, target)
 }
 
 /**
@@ -34,9 +38,10 @@ internal fun WhiteNoiseAppState.translationSettings(scope: SettingScope = Settin
 internal fun WhiteNoiseAppState.translationChoiceForChat(
     accountRef: String?,
     groupIdHex: String,
+    provider: TranslationProvider = TranslationPreferences(appContext).provider(),
 ): TranslationChoice {
     val scope = translationScope(accountRef, groupIdHex)
-    return scope?.let { translationSettings(it).choice } ?: TranslationChoice(enabled = false, target = null)
+    return scope?.let { translationSettings(it, provider).choice } ?: TranslationChoice(enabled = false, target = null)
 }
 
 /**

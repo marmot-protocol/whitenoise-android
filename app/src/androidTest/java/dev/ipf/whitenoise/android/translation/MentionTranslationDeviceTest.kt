@@ -81,7 +81,7 @@ class MentionTranslationDeviceTest {
     private fun run(
         text: String,
         target: String,
-        engine: TranslationEngine = OfflineTranslatorClient(context),
+        engine: TranslationEngine,
     ): String {
         val calls = mutableListOf<Pair<String, String>>()
         val out =
@@ -99,6 +99,19 @@ class MentionTranslationDeviceTest {
     @Test
     fun mentionsLinksCodeAndShortcodesSurviveRealTranslation() {
         assumeTrue("Requires the Offline Translator with EN to ES and DE downloaded", translatorInstalledForTestUser())
+        val preferences = TranslationPreferences(context)
+        val previousProvider = preferences.provider()
+        try {
+            preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
+            val legacy = OfflineTranslatorClient(context)
+            assertEquals("dev.davidv.translator", legacy.identity.packageName)
+            assertProtectedSpansSurvive(legacy)
+        } finally {
+            preferences.selectProvider(previousProvider)
+        }
+    }
+
+    private fun assertProtectedSpansSurvive(engine: TranslationEngine) {
         val cases =
             listOf(
                 "Hello @$npub, how are you today?",
@@ -107,7 +120,7 @@ class MentionTranslationDeviceTest {
             )
         for (target in listOf("es", "de")) {
             for (text in cases) {
-                val out = run(text, target)
+                val out = run(text, target, engine)
                 val protectedSpans = spanPattern.findAll(text).map { it.value }.toList()
                 var cursor = 0
                 for (span in protectedSpans) {

@@ -111,8 +111,8 @@ internal fun TranslationLanguagePicker(
  */
 @Composable
 internal fun TranslationGlobalSettingsContent(appState: WhiteNoiseAppState) {
-    val choice = appState.translationSettings(SettingScope.Device).choice
     val provider = rememberTranslationProvider()
+    val choice = appState.translationSettings(SettingScope.Device, provider).choice
     val preferences = rememberTranslationPreferences()
     var choosingProvider by rememberSaveable { mutableStateOf(false) }
     var pendingProvider by rememberSaveable { mutableStateOf<TranslationProvider?>(null) }

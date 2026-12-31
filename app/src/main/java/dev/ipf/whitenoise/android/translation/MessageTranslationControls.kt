@@ -75,8 +75,8 @@ internal fun rememberMessageTranslationSource(
     // An explicit Translate may have used the device-language fallback. Its request and result already use
     // that target in the session, so the same key can recover the manual choice when the bubble returns.
     val fallbackSource =
-        remember(defaultSource) {
-            defaultSource?.manualRequestSource()?.takeUnless { it == defaultSource }
+        session?.let { current ->
+            defaultSource?.manualRequestSource(current.implicitTarget())?.takeUnless { it == defaultSource }
         }
     val source =
         fallbackSource?.takeIf {
@@ -276,7 +276,7 @@ internal const val MESSAGE_TRANSLATION_PENDING_TEST_TAG = "message-translation-p
  * source the result is keyed under; failures surface as the conversation notice.
  */
 internal fun ConversationTranslationSession.translateMessage(source: TranslationSource): TranslationSource {
-    val request = source.manualRequestSource()
+    val request = source.manualRequestSource(implicitTarget())
     translatedParts(request).forEach(cache::renew)
     showTranslations(request, true)
     if (request !in renditions) {

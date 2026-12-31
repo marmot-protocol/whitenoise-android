@@ -118,7 +118,8 @@ internal class OfflineTranslatorClient(
                     text,
                     source,
                     target,
-                    prepareSubmission,
+                    beforeTextSubmission = ::verifyProviderSelection,
+                    prepareSubmission = prepareSubmission,
                 )
             TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
                 translateOnBoundPerfectTranslator(
@@ -126,18 +127,25 @@ internal class OfflineTranslatorClient(
                     text,
                     source,
                     target,
-                    prepareSubmission,
+                    beforeTextSubmission = ::verifyProviderSelection,
+                    prepareSubmission = prepareSubmission,
                 )
         }
 
     /** Stop before submission or display if the choice or reviewed installed service changed. */
     private suspend fun verifyProvider() {
         withContext(Dispatchers.IO) {
-            if (TranslationPreferences(context).providerSelection() != selection ||
-                discoverOfflineTranslator(context, provider) != service
-            ) {
+            if (discoverOfflineTranslator(context, provider) != service) {
                 throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
             }
+            verifyProviderSelection()
+        }
+    }
+
+    /** Admit the text on the Binder worker using the choice that is current at submission. */
+    private fun verifyProviderSelection() {
+        if (TranslationPreferences(context).providerSelection() != selection) {
+            throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
         }
     }
 }
@@ -157,6 +165,7 @@ internal suspend fun <T> runTranslatorBinderCall(operation: () -> T): T =
         try {
             val future =
                 translatorBinderExecutor.submit {
+                    if (!continuation.isActive) return@submit
                     // Relay the executor's exact outcome; only Binder death changes its public failure type.
                     val result = runCatching(operation)
                     if (result.exceptionOrNull() is RemoteException) {

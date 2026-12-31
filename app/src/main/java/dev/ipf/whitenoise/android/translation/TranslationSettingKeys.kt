@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.SettingCodec
 import dev.ipf.whitenoise.android.state.SettingKey
 import dev.ipf.whitenoise.android.state.SettingLevel
+import dev.ipf.whitenoise.android.state.SettingSource
 
 /**
  * Whether incoming messages are translated automatically. A chat inherits its account's value, which inherits the
@@ -37,6 +38,10 @@ internal object TranslationTargetCodec : SettingCodec<String> {
 
     override fun decode(stored: String): String = stored
 }
+
+/** Use the provider's default only for an unset target. A saved target still belongs to the reader. */
+internal fun ResolvedSetting<String>.forTranslationProvider(provider: TranslationProvider): ResolvedSetting<String> =
+    if (source == SettingSource.Factory) copy(value = OfflineTranslatorLanguageCatalog.systemTarget(provider)) else this
 
 /** Automatic incoming translation at one scope: the switch and the target language, each with its source. */
 internal data class TranslationSettings(

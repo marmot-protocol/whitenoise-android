@@ -12,6 +12,19 @@ import kotlinx.coroutines.launch
 /** One admitted dictation send; true once the transport accepts it. */
 internal typealias ConversationDictationSend = suspend (ConversationDictationSendRequest) -> Boolean
 
+/** Keep the dictated words for recovery and recheck translation ownership at handover. */
+internal fun ConversationDictationSend.withTranslatedPayload(
+    text: String,
+    translationStillCurrent: () -> Boolean,
+): ConversationDictationSend =
+    { request ->
+        val guarded =
+            request.translated(text).copy(
+                beginDispatch = { translationStillCurrent() && request.beginDispatch() },
+            )
+        translationStillCurrent() && this(guarded)
+    }
+
 /**
  * Owns the immutable send claim until admission, rejection or pending transport.
  *

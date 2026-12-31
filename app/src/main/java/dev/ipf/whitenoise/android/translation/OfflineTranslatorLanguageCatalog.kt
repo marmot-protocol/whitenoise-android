@@ -171,10 +171,11 @@ internal object OfflineTranslatorLanguageCatalog {
         return code.takeIf(::supportsTarget)
     }
 
-    /** Use the device language when it was an available target in 0.8.5, or English otherwise. */
-    fun systemTarget(): String =
+    /** Use the device language when the provider offers it and it was a target in 0.8.5, or English otherwise. */
+    fun systemTarget(provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR): String =
         targetFor(Locale.getDefault())?.takeIf { target ->
-            checkNotNull(byCode.getValue(target).targetSince) <= implicitTargetBaseline
+            val introduced = checkNotNull(byCode.getValue(target).targetSince)
+            provider.showsLanguage(target) && introduced <= implicitTargetBaseline
         } ?: FALLBACK_TARGET
 
     /** Whether a request may be submitted: detection (`""`) or a reviewed source, and a reviewed target. */

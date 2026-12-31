@@ -65,8 +65,10 @@ internal fun rememberConversationTranslation(
     val scope = rememberCoroutineScope()
     val runtime = appState.runtimeGeneration
     val active by rememberUpdatedState(routeActive)
+    val provider by rememberUpdatedState(rememberTranslationProvider())
     val detector = IncomingLanguageDetector.shared(context.applicationContext.resources)
-    val incoming = remember(account, group) { derivedStateOf { appState.translationChoiceForChat(account, group) } }
+    val incoming =
+        remember(account, group) { derivedStateOf { appState.translationChoiceForChat(account, group, provider) } }
     val session =
         remember(account, group, runtime) {
             ConversationTranslationSession(
@@ -75,6 +77,7 @@ internal fun rememberConversationTranslation(
                 { active && account != null && appState.translationOwnerCurrent(account, runtime, lifecycle) },
                 detectIncoming = { text -> withContext(Dispatchers.Default) { detector.detect(text) } },
                 incomingChoice = { incoming.value },
+                implicitTarget = { OfflineTranslatorLanguageCatalog.systemTarget(provider) },
             )
         }
     var ownedNotice by remember(session) { mutableStateOf<TransientNotice?>(null) }
