@@ -43,7 +43,7 @@ class DeviceLinkRequestSafetyTest {
     /** Link stays disabled until the code has been on screen for a second. */
     @Test fun linkArmsASecondAfterTheCodeAppears() {
         compose.mainClock.autoAdvance = false
-        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(COMPARING, null, {}, {}, {}) } }
+        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(COMPARING, null, {}, {}, {}, {}) } }
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().assertIsNotEnabled()
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS - 100L)
@@ -52,10 +52,11 @@ class DeviceLinkRequestSafetyTest {
         compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertIsEnabled()
     }
 
+    /** A finger that was down before Link became active approves nothing when it lifts; a new tap does. */
     @Test fun aPressBeforeLinkArmsCannotApproveWhenReleasedAfterward() {
         var links = 0
         compose.mainClock.autoAdvance = false
-        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(COMPARING, null, { links++ }, {}, {}) } }
+        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(COMPARING, null, { links++ }, {}, {}, {}) } }
         compose.mainClock.advanceTimeByFrame()
         val link = compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo().assertIsNotEnabled()
         link.performTouchInput { down(center) }
@@ -66,11 +67,12 @@ class DeviceLinkRequestSafetyTest {
         compose.runOnIdle { assertEquals(1, links) }
     }
 
+    /** Link stays off while a decline runs, and a press begun then approves nothing once the decline has failed. */
     @Test fun aPressDuringDeclineCannotApproveWhenTheDeclineFails() {
         var links = 0
         val running = mutableStateOf<DeviceLinkCommand?>(null)
         compose.mainClock.autoAdvance = false
-        compose.setUiOtherContent { DeviceLinkRequestContent(COMPARING, running.value, { links++ }, {}, {}) }
+        compose.setUiOtherContent { DeviceLinkRequestContent(COMPARING, running.value, { links++ }, {}, {}, {}) }
         compose.mainClock.advanceTimeByFrame()
         val link = compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).performScrollTo()
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS + 100L)
@@ -96,7 +98,7 @@ class DeviceLinkRequestSafetyTest {
     @Test fun theWaitStartsWhenTheCodeAppears() {
         compose.mainClock.autoAdvance = false
         val state = mutableStateOf<DeviceLinkPromptStateFfi>(DeviceLinkPromptStateFfi.Preparing)
-        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, {}) } }
+        compose.setContent { WhiteNoiseTheme { DeviceLinkRequestContent(state.value, null, {}, {}, {}, {}) } }
         compose.mainClock.advanceTimeBy(DEVICE_LINK_ARM_DELAY_MS * 3)
         compose.runOnIdle {
             state.value = COMPARING
@@ -117,6 +119,7 @@ class DeviceLinkRequestSafetyTest {
                 state = COMPARING,
                 running = null,
                 onLink = { error("Link must not be offered") },
+                onMismatch = { error("There is no code to compare") },
                 onDecline = { declines++ },
                 onClose = {},
                 repeated = true,
@@ -127,6 +130,7 @@ class DeviceLinkRequestSafetyTest {
         compose.onNodeWithTag(DEVICE_LINK_CODE_TAG).assertDoesNotExist()
         compose.onNodeWithTag(DEVICE_LINK_LABEL_TAG).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.link_request_link)).assertDoesNotExist()
+        compose.onNodeWithTag(DEVICE_LINK_MISMATCH_TAG).assertDoesNotExist()
         compose
             .onNodeWithTag(DEVICE_LINK_PRIMARY_TAG)
             .performScrollTo()
@@ -140,7 +144,7 @@ class DeviceLinkRequestSafetyTest {
     /** A request this user already approved keeps its own step even when its profile's requests are repeated. */
     @Test fun aRepeatedRequestAlreadyLinkingKeepsItsStep() {
         compose.setUiOtherContent {
-            DeviceLinkRequestContent(DeviceLinkPromptStateFfi.Linking, null, {}, {}, {}, repeated = true)
+            DeviceLinkRequestContent(DeviceLinkPromptStateFfi.Linking, null, {}, {}, {}, {}, repeated = true)
         }
         compose.onNodeWithText(context.getString(R.string.link_request_linking)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.link_request_repeated_title)).assertDoesNotExist()
