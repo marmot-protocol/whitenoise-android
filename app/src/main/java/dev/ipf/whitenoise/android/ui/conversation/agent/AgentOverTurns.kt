@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.AgentRowLookup
 import dev.ipf.whitenoise.android.state.AgentRowPlace
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.hasTimelineRow
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 
 /**
  * The turns of a chat that are over although their own rows still read as open, each with the rows that ended it: the
@@ -56,19 +57,34 @@ internal class AgentOverTurns {
      * Takes what a look at an agent's [history] tells about the open turns it met and the [known] ones. Rows it did not
      * meet keep what they told, since MDK can have pruned them.
      */
-    @Synchronized
     fun learn(
         history: AgentRowLookup,
         known: List<AgentItem>,
+        isPruned: (AgentItem) -> Boolean,
         gone: () -> Set<String>,
     ) {
         val excluded = gone()
         val rows = history.met.filterNot { it.messageIdHex in excluded }
         val met = rows.mapTo(HashSet()) { it.messageIdHex }
         val usable = known.filterNot { it.rowId in excluded || it.firstEventMissing }
-        for ((turn, endings) in history.endings(rows, usable)) {
-            val ends = endingRows(turn, endings.session) - met + endings.rows
-            keep(turn, endings.copy(rows = ends))
+        val learned = history.endings(rows, usable, isPruned)
+        synchronized(this) {
+            val unavailable = gone()
+            for ((turn, endings) in learned) {
+                val ends = endingRows(turn, endings.session) - met + endings.rows - unavailable
+                keep(turn, endings.copy(rows = ends))
+            }
+        }
+    }
+
+    /** A replacement now seen in a different session can no longer end a named session's turn. */
+    @Synchronized
+    fun observeSessions(sessions: Map<String, String?>) {
+        if (sessions.isEmpty()) return
+        for ((turn, endings) in enders.toMap()) {
+            if (endings.session == null) continue
+            val rows = endings.rows.filterKeys { it !in sessions || sessions[it] == endings.session }
+            keep(turn, endings.copy(rows = rows))
         }
     }
 
@@ -130,10 +146,12 @@ private val AgentRowPlace.namedSession: String? get() = session?.takeIf(String::
 private fun AgentRowLookup.endings(
     rows: List<AgentRowPlace>,
     known: List<AgentItem>,
+    isPruned: (AgentItem) -> Boolean,
 ): Map<String, TurnEndings> {
     val turns = rows.filter { it.itemType == AGENT_TURN_ITEM }
     val turnIds = turns.mapTo(HashSet()) { it.messageIdHex }
     val absent = known.filterNot { it.rowId in turnIds }
+    val pruned = HashMap<String, Boolean>()
 
     /** A row without its first event moves once that arrives, so it is no proof. */
     fun List<AgentRowPlace>.ending(session: String?): Map<String, ULong> {
@@ -152,7 +170,10 @@ private fun AgentRowLookup.endings(
             val moment = AgentRowMoment(turn.epoch, turn.timelineAt)
             val remembered =
                 absent.filter {
-                    !turn.firstEventMissing && it.namedSession == turn.namedSession && it.moment.isAfter(moment)
+                    !turn.firstEventMissing &&
+                        it.namedSession == turn.namedSession &&
+                        it.moment.isAfter(moment) &&
+                        pruned.getOrPut(it.rowId) { isPruned(it) }
                 }
             val ends =
                 turns.drop(place + 1).ending(turn.namedSession) + remembered.associate { it.rowId to it.timelineAt }
@@ -166,16 +187,28 @@ private fun AgentRowLookup.endings(
  * so for a read that fails too, since a row that it did meet can be gone at the next look.
  */
 internal fun <T> AgentRowLookup.Look.noting(
-    reads: AgentSessionReads,
+    controller: ConversationController,
+    native: MarmotInterface,
     known: List<AgentItem>,
     read: AgentRowLookup.Look.() -> T,
-): T =
-    try {
+): T {
+    val account = controller.conversationAccountRef ?: return read()
+    val groupId = controller.group.groupIdHex
+    val reads = controller.agentTimeline.sessionReads
+    return try {
         read()
     } finally {
         // Before that, a row that has moved can still be kept where it was.
-        if (caughtUp) reads.over.learn(history, known) { reads.absentRows }
+        if (caughtUp) {
+            val isPruned: (AgentItem) -> Boolean = { turn ->
+                runCatchingCancellable {
+                    !native.hasTimelineRow(account, groupId, turn.rowId, turn.timelineAt)
+                }.getOrDefault(false)
+            }
+            reads.over.learn(history, known, isPruned) { reads.absentRows }
+        }
     }
+}
 
 /**
  * Whether the turn of [row] has a remembered ending in its current session. Asks [native] which ending rows

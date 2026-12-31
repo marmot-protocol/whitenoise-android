@@ -364,6 +364,7 @@ internal class AgentSessionReads {
         lose(displaced)
         if (learned != latest) latest = learned
         over.drop(newlyGone)
+        over.observeSessions(seen.associate { it.rowId to it.namedSession })
         known.forEach { (agent, turns) ->
             val candidates = turns.withRowsOf(latest[agent]?.turns.orEmpty()).withRowsOf(lost[agent].orEmpty())
             over.learn(candidates.filterNot { it.rowId in gone })
@@ -506,7 +507,7 @@ internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
         appState.marmotIo {
             val native = this
             appState.lookUpAgent(native, account, group.groupIdHex, agent) {
-                noting(agentTimeline.sessionReads, known) { read(native) }
+                noting(this@lookUpAgentRows, native, known) { read(native) }
             }
         }
     }.getOrNull()

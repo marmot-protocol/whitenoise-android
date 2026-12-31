@@ -4,8 +4,11 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.state.isUsableAgentWork
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CompletableDeferred
@@ -70,7 +73,11 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
     val update = event.update.update
     val upserts = update.changes.filterIsInstance<TimelineMessageChangeFfi.Upsert>()
     val rows = (update.messages + upserts.map { it.message }).filter(TimelineMessageRecordFfi::mayChangeAgentSession)
-    val usable = rows.filter { it.isUsableAgentWork() }.mapTo(HashSet()) { it.messageIdHex }
+    val sessions =
+        rows.filter { it.isUsableAgentWork() }.associate { row ->
+            row.messageIdHex to row.agentItem?.session?.takeIf(String::isNotBlank)
+        }
+    val usable = sessions.keys
     val tombstones = rows.filter { it.deleted || it.invalidationStatus != null }.map { it.messageIdHex }
     val invalidated =
         update.changes
@@ -79,10 +86,24 @@ private suspend fun ConversationController.noteAgentProjectionChanges(event: Mar
     val unusable = (tombstones + invalidated.map { it.messageIdHex }).toSet() - usable
     if (usable.isNotEmpty() || unusable.isNotEmpty()) {
         withContext(Dispatchers.Main.immediate) {
-            agentTimeline.sessionReads.learn(emptyList(), left = unusable, present = usable)
+            val reads = agentTimeline.sessionReads
+            reads.over.observeSessions(sessions)
+            reads.learn(retaggedTurns(rows), left = unusable, present = usable)
         }
     }
 }
+
+/** Updates known turns that were retagged outside the transcript before a later read can reuse their old session. */
+private fun ConversationController.retaggedTurns(rows: List<TimelineMessageRecordFfi>): List<AgentItem> =
+    rows.filter { it.isUsableAgentItem(AGENT_TURN_ITEM) }.mapNotNull { row ->
+        val tag = checkNotNull(row.agentItem)
+        val session = tag.session?.takeIf(String::isNotBlank)
+        val known = agentTimeline.sessionReads.turnsToCheck(row.sender, emptyList())
+        val before = known.firstOrNull { it.rowId == row.messageIdHex }
+        before
+            ?.takeIf { tag.version.toLong() > it.version && session != it.namedSession }
+            ?.let { agentTimeline.itemFor(row) }
+    }
 
 /**
  * True when the event is a projection update for this account and group that adds, removes or upserts a row which could

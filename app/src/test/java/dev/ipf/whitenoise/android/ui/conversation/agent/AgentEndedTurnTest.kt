@@ -161,6 +161,51 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertWorks(moved)
     }
 
+    /** A transcript update can undo an ending even while the sender history is unavailable. */
+    @Test
+    fun aReplacementMovedToAnotherSessionRestoresWorking() {
+        assertRetaggedReplacementRestoresWorking(showReplacement = true)
+    }
+
+    /** The projection stream also sees a replacement move when it is off the transcript. */
+    @Test
+    fun aReplacementMovedOutsideTheWindowCanBePrunedWithoutHidingStop() {
+        assertRetaggedReplacementRestoresWorking(showReplacement = false)
+    }
+
+    /** Starts with a known replacement, then moves its session and prunes it before history recovers. */
+    private fun assertRetaggedReplacementRestoresWorking(showReplacement: Boolean) {
+        val first = left.copy(sourceEpoch = 5uL)
+        val replacement = later.copy(sourceEpoch = 5uL)
+        val moved = claude.turn("n1", "old", 9, version = 2).finished().copy(sourceEpoch = 5uL)
+        native.records = sessions + first + replacement
+        native.failingSenders += claude.sender
+        open(loaded = native.records)
+        settle()
+        val item = checkNotNull(controller.agentTimeline.itemFor(first))
+        val over = controller.agentTimeline.sessionReads.over
+        assertTrue(item in over)
+
+        change {
+            if (showReplacement) {
+                native.records = sessions + first + moved
+                load(native.records)
+            } else {
+                load(sessions + first)
+                native.put(moved)
+            }
+        }
+        await { item !in over }
+        assertEquals(listOf(first.messageIdHex), working.map { it.rowId })
+
+        change {
+            takeFromChat(moved)
+            load(sessions + first)
+        }
+        recoverReads(claude)
+        assertWorks(first)
+    }
+
     @Test
     fun aKeptReadThatFailsCannotRestoreADeletedReplacement() {
         native.records = sessions + left + later
