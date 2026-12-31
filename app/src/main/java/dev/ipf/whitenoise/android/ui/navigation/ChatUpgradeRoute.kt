@@ -270,7 +270,8 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
     previous: String,
     resolved: (ChatListItem?) -> Unit,
 ): ChatLookup {
-    val membership = chats.materializedGroupsRevision
+    val deletions = chats.locallyDeletedGroupCount
+    var id = previous
     val revision = shellNavigator.revision
     val listRevision = listInput.revision
     val epoch = chats.bindEpoch
@@ -281,14 +282,14 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
             chats.boundAccountRef == owner &&
             chats.appState.activeAccountRef == owner &&
             chats.appState.runtimeGeneration == generation &&
-            chats.materializedGroupsRevision == membership &&
+            chats.locallyDeletedGroupIdsSince(deletions).none { it.equals(id, true) || it.equals(previous, true) } &&
             listInput.revision == listRevision &&
             shellNavigator.revision == revision
 
     val record = if (current()) chats.readChatUpgrade(previous) else null
+    id = record?.takeIf { it.isStitchedSuccessorOf(previous) }?.groupIdHex ?: previous
     currentCoroutineContext().ensureActive()
     if (!current()) return ChatLookup.Finished
-    val id = record?.takeIf { it.isStitchedSuccessorOf(previous) }?.groupIdHex ?: previous
     val loaded = chats.chatItemForGroup(id)
     return if (loaded != null) {
         resolved(loaded)
@@ -298,21 +299,27 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
     }
 }
 
-/** Wait for admitted removals, then reject a snapshot overtaken by a later membership change. */
+/** Only an ambiguous removal requires a fresh read. Unrelated insertions and window evictions are harmless. */
 private suspend fun ChatsController.resolveExactChat(
     owner: String,
     id: String,
     current: () -> Boolean,
     resolved: (ChatListItem?) -> Unit,
 ): ChatLookup {
-    val row = runCatchingException { readAfterRemovals { appState.readNotificationChatListProjection(owner, id) } }
-    currentCoroutineContext().ensureActive()
-    val exact = row.getOrNull()
-    if (current()) {
-        when {
-            exact != null -> resolved(projectChatRow(exact))
-            row.exceptionOrNull() is NotificationConversationUnavailableException -> resolved(null)
-            else -> return ChatLookup.RetryOnRemount
+    while (current()) {
+        val removals = ambiguousMembershipRemovalsRevision
+        val row = runCatchingException { readAfterRemovals { appState.readNotificationChatListProjection(owner, id) } }
+        currentCoroutineContext().ensureActive()
+        if (removals == ambiguousMembershipRemovalsRevision) {
+            val exact = row.getOrNull()
+            if (current()) {
+                when {
+                    exact != null -> resolved(projectChatRow(exact))
+                    row.exceptionOrNull() is NotificationConversationUnavailableException -> resolved(null)
+                    else -> return ChatLookup.RetryOnRemount
+                }
+            }
+            break
         }
     }
     return ChatLookup.Finished

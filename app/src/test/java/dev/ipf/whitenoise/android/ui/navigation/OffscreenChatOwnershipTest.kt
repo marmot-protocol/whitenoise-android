@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.SavedStateHandle
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.MembershipRemoval
+import dev.ipf.whitenoise.android.state.noteMaterializedGroupMembershipChanged
 import dev.ipf.whitenoise.android.state.removeChatRow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -83,10 +85,29 @@ class OffscreenChatOwnershipTest {
             val id = fixture.target.groupIdHex
             fixture.withOffscreenChat(savedRoute(id)) { holder, chats ->
                 val owner = ConversationTimelineTestIds.ACCOUNT_REF
-                remove = { chats.removeChatRow(id) }
+                remove = { chats.removeChatRow(id, removal = MembershipRemoval.LocalDeletion) }
                 val missing = checkNotNull(holder.restoreConversationIfReady(chats, owner))
                 holder.resolveSavedUpgrade(chats, owner, missing)
                 assertNull(holder.selectedChat.value)
+            }
+        }
+
+    /** Filling the seeded list or evicting another chat must not consume the saved return. */
+    @Test fun unrelatedChangesKeepTheRequestedChat() =
+        runTest {
+            for (removal in MembershipRemoval.entries) {
+                val reads = AtomicInteger()
+                lateinit var change: () -> Unit
+                val fixture = ReturnFixture(beforeChatListRow = { if (reads.incrementAndGet() == 1) change() })
+                val id = fixture.target.groupIdHex
+                fixture.withOffscreenChat(savedRoute(id)) { holder, chats ->
+                    val owner = ConversationTimelineTestIds.ACCOUNT_REF
+                    change = { chats.noteMaterializedGroupMembershipChanged(removal, "other") }
+                    val missing = checkNotNull(holder.restoreConversationIfReady(chats, owner))
+                    holder.resolveSavedUpgrade(chats, owner, missing)
+                    assertEquals(id, holder.selectedChat.value?.id)
+                    assertEquals(if (removal == MembershipRemoval.Ambiguous) 2 else 1, reads.get())
+                }
             }
         }
 
