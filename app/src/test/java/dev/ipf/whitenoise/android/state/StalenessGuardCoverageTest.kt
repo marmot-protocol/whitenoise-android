@@ -299,7 +299,7 @@ class StalenessGuardCoverageTest {
                     listOf(
                         "groupRecoveryLifetime.capture",
                         "ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)",
-                        "publishGroupRecoveryStatus(it, accountRef, runtimeGeneration, recoveryEpoch, order)",
+                        "publishGroupRecoveryStatus(it, accountRef, runtimeGeneration, recoveryEpoch, publications)",
                         "takeIf { owns() }",
                     ),
                 "ConversationControllerGroupRecovery.kt:confirmGroupRejoin" to

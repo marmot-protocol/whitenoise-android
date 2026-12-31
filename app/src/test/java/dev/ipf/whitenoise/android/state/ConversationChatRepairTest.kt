@@ -77,18 +77,37 @@ class ConversationChatRepairTest {
             )
         }
 
-    /** A status read that began before the repair finishes after it, and does not bring the old status back. */
+    /** A slow status read that overlaps the repair never brings the old status back, whichever of them began first. */
     @Test
-    fun aSlowReadFromBeforeTheRepairDoesNotReplaceItsAnswer() =
+    fun aSlowReadThatOverlapsTheRepairDoesNotReplaceItsAnswer() =
         runTest(UnconfinedTestDispatcher()) {
-            val slowRead = CompletableDeferred<SiblingChatRecoveryStatusFfi?>()
-            readStatus = { slowRead.await() }
+            for (readFirst in listOf(true, false)) {
+                val slowRead = holdNextRead()
+                val controller = controller()
+                if (readFirst) launch { controller.groupRecovery.refreshGroupRecoveryStatus() }
+                launch { controller.groupRecovery.requestChatRepair() }
+                if (!readFirst) launch { controller.groupRecovery.refreshGroupRecoveryStatus() }
+                stored = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED)
+                answer(siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+                slowRead.complete(siblingRepair(SiblingChatRecoveryStateFfi.HEALED))
+                assertEquals(
+                    "read first: $readFirst",
+                    R.string.chat_repair_running,
+                    controller.groupRecovery.chatRepairNotice?.message,
+                )
+            }
+        }
+
+    /** A read that fails after a later one succeeded does not claim that the recovery check failed. */
+    @Test
+    fun aLateFailedReadDoesNotUndoASuccessfulOne() =
+        runTest(UnconfinedTestDispatcher()) {
+            val slowRead = holdNextRead()
             val controller = controller()
             launch { controller.groupRecovery.refreshGroupRecoveryStatus() }
-            launch { controller.groupRecovery.requestChatRepair() }
-            answer(siblingRepair(SiblingChatRecoveryStateFfi.HEALED))
-            slowRead.complete(siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
-            assertEquals(R.string.chat_repair_done, controller.groupRecovery.chatRepairNotice?.message)
+            controller.groupRecovery.refreshGroupRecoveryStatus()
+            slowRead.completeExceptionally(IllegalStateException("too late"))
+            assertFalse(controller.groupRecoveryReadFailed)
         }
 
     /** The refusal replaces an old result, and the next status MDK reports replaces the refusal. */
@@ -179,6 +198,16 @@ class ConversationChatRepairTest {
             assertEquals(R.string.chat_repair_done, noticeAfter(GROUP_ID))
             assertEquals("missed before the stream opened", R.string.chat_repair_done, noticeAfter(groupIdHex = null))
         }
+
+    /** The next status read waits for the returned answer, and those after it read [stored]. */
+    private fun holdNextRead(): CompletableDeferred<SiblingChatRecoveryStatusFfi?> {
+        val held = CompletableDeferred<SiblingChatRecoveryStatusFfi?>()
+        readStatus = {
+            readStatus = { stored }
+            held.await()
+        }
+        return held
+    }
 
     /** Finishes the repair and then reports [groupIdHex] once, or, when it is null, reports nothing at all. */
     private fun oneEvent(groupIdHex: String?) =

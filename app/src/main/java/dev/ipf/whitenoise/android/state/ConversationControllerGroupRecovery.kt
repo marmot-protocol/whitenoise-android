@@ -24,7 +24,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 
 /** Controller inputs the group recovery owner reads at call time. */
 internal interface ConversationGroupRecoveryHost {
@@ -114,9 +113,8 @@ internal class ConversationGroupRecovery(
     private var chatRepairFailure by mutableStateOf<Pair<ChatRepairNotice, SiblingChatRecoveryStatusFfi?>?>(null)
     private var chatRepairRequested by mutableStateOf(false)
 
-    // Reads and repair answers in the order they began, so one that comes late cannot replace a newer one.
-    private val recoveryReads = AtomicLong()
-    private var publishedRecoveryRead = 0L
+    // Counts published statuses. A read or repair answer that another one overlapped may be older, so it is read again.
+    @Volatile private var recoveryPublications = 0L
 
     /** The latest repair from another linked device, or why it could not start. Null when none was ever tried. */
     val chatRepairNotice: ChatRepairNotice?
@@ -248,7 +246,7 @@ internal class ConversationGroupRecovery(
         val runtimeGeneration = host.runtimeGeneration
         val recoveryEpoch = groupRecoveryLifetime.capture()
         val owns = { ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration) }
-        val order = recoveryReads.incrementAndGet()
+        val publications = recoveryPublications
         groupRecoveryMutationInFlight = true
         chatRepairRequested = true
         chatRepairFailure = null
@@ -257,7 +255,7 @@ internal class ConversationGroupRecovery(
                 runCatchingCancellable { host.marmotIo { requestSiblingChatResync(accountRef, groupIdHex) } }
             val published =
                 result.getOrNull()?.let {
-                    publishGroupRecoveryStatus(it, accountRef, runtimeGeneration, recoveryEpoch, order)
+                    publishGroupRecoveryStatus(it, accountRef, runtimeGeneration, recoveryEpoch, publications)
                 }
             // A failed request can still end an attempt, and any update meanwhile makes the answer stale.
             if (published != true && owns()) refreshGroupRecoveryStatus()
@@ -290,7 +288,7 @@ internal class ConversationGroupRecovery(
             var published = false
             groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
                 if (ownsGroupRecoveryGroup(groupIdHex) && status.groupIdHex == groupIdHex) {
-                    publishedRecoveryRead = recoveryReads.incrementAndGet()
+                    recoveryPublications++
                     groupRecoveryStatus = status
                     groupHistoryNoticeRejoined = rejoined
                     groupRecoveryReadFailed = false
@@ -360,7 +358,7 @@ internal class ConversationGroupRecovery(
         val groupIdHex = host.groupIdHex
         val runtimeGeneration = host.runtimeGeneration
         val recoveryEpoch = groupRecoveryLifetime.capture()
-        val order = recoveryReads.incrementAndGet()
+        val publications = recoveryPublications
         val status =
             try {
                 retryTransientGroupRecoveryRead { groupRecoveryStatusReader(accountRef, groupIdHex) }
@@ -376,33 +374,35 @@ internal class ConversationGroupRecovery(
                         failure = failure,
                     )
                 groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-                    if (ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)) {
+                    val newest = publications == recoveryPublications
+                    if (newest && ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)) {
                         groupRecoveryReadFailed = presentable
                     }
                 }
                 return
             }
-        publishGroupRecoveryStatus(status, accountRef, runtimeGeneration, recoveryEpoch, order)
+        val shown = publishGroupRecoveryStatus(status, accountRef, runtimeGeneration, recoveryEpoch, publications)
+        val overlapped = !shown && publications != recoveryPublications
+        if (overlapped && ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)) refreshGroupRecoveryStatus()
     }
 
     /**
-     * Shows [status] while its account, group, runtime and [recoveryEpoch] still apply and nothing that began after
-     * [order] is shown already. Returns whether it did.
+     * Shows [status] while its account, group, runtime and [recoveryEpoch] still apply and no other status was
+     * published since [publications] was read. Returns whether it did.
      */
     private suspend fun publishGroupRecoveryStatus(
         status: GroupRecoveryStatusFfi,
         accountRef: String,
         runtimeGeneration: Int,
         recoveryEpoch: Long,
-        order: Long,
+        publications: Long,
     ): Boolean {
         val rejoined = status.firstNoticeRejoined { historyNoticesReader(accountRef) }
         var published = false
         groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-            if (order > publishedRecoveryRead &&
-                ownsGroupRecoveryRead(accountRef, status.groupIdHex, runtimeGeneration)
-            ) {
-                publishedRecoveryRead = order
+            val newest = publications == recoveryPublications
+            if (newest && ownsGroupRecoveryRead(accountRef, status.groupIdHex, runtimeGeneration)) {
+                recoveryPublications++
                 groupRecoveryStatus = status
                 groupHistoryNoticeRejoined = rejoined
                 groupRecoveryReadFailed = false
