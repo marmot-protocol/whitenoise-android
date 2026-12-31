@@ -2,6 +2,10 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import dev.ipf.whitenoise.android.notifications.NotificationConversationUnavailableException
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -9,6 +13,10 @@ import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.state.dismissNotificationRouteCardsAsync
 import dev.ipf.whitenoise.android.state.isStitchedSuccessorOf
 import dev.ipf.whitenoise.android.state.readChatUpgrade
+import dev.ipf.whitenoise.android.state.readNotificationChatListProjection
+import dev.ipf.whitenoise.android.state.runCatchingException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 
 /**
  * Reopen a stitched conversation under its real identity so the timeline, drafts and actions use a fresh
@@ -83,24 +91,92 @@ internal fun MainShellStateHolder.RestoreChatOnLaunch(
     }
 }
 
-/** Only the same route, owner and runtime may consume the authenticated replacement after process death. */
+/** Restore only after a definitive row or a confirmed missing group. Transient errors keep the route saved. */
 internal suspend fun MainShellStateHolder.resolveSavedUpgrade(
     chats: ChatsController,
     owner: String,
     previous: String,
 ) {
+    resolveMissingChat(chats, owner, previous) { finishSavedChat(previous, owner, it) }
+}
+
+/** Consume a return once. Restoring the home filters cancels the effect, so the shell scope owns any late read. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun MainShellStateHolder.ReturnFromChatSearch(
+    chats: ChatsController,
+    search: MainShellGlobalSearchStateHolder,
+    listOwner: () -> Long?,
+    restoreFolder: (String?) -> Unit,
+    open: (ChatListItem) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val currentOwner by rememberUpdatedState(listOwner)
+    val currentOpen by rememberUpdatedState(open)
+    val inChats = sectionState.sectionName == MainSection.Chats.name
+    val selected = selectedChat.value
+    LaunchedEffect(search.conversationReturn, search.isOpen, selected, inChats) {
+        if (!inChats || (!search.isOpen && selected == null)) {
+            val origin = search.finishConversationSearch() ?: return@LaunchedEffect
+            restoreFolder(origin.previousFolderId)
+            if (inChats) {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    reopenSearchOrigin(chats, origin.groupId, search, { currentOwner() }) { currentOpen(it) }
+                }
+            }
+        }
+    }
+}
+
+/** Return to the search origin only while this navigation still owns the list and no newer search took over. */
+internal suspend fun MainShellStateHolder.reopenSearchOrigin(
+    chats: ChatsController,
+    groupId: String,
+    search: MainShellGlobalSearchStateHolder,
+    listOwner: () -> Long?,
+    open: (ChatListItem) -> Unit,
+) {
+    val navigation = listOwner() ?: return
+    val owner = chats.boundAccountRef?.takeIf { it == chats.appState.activeAccountRef } ?: return
+    val revision = search.navigationRevision()
+    val loaded = chats.chatItemForGroup(groupId)
+    if (loaded != null) {
+        open(loaded)
+    } else {
+        resolveMissingChat(chats, owner, groupId) { item ->
+            if (item != null && listOwner() == navigation && search.navigationRevision() == revision) open(item)
+        }
+    }
+}
+
+/** The loaded list is a window. Check for upgrades, then project an off-window row without moving that window. */
+private suspend fun MainShellStateHolder.resolveMissingChat(
+    chats: ChatsController,
+    owner: String,
+    previous: String,
+    resolved: (ChatListItem?) -> Unit,
+) {
     val revision = shellNavigator.revision
     val epoch = chats.bindEpoch
     val generation = chats.appState.runtimeGeneration
-    val record = chats.readChatUpgrade(previous)
-    val current =
+
+    fun current() =
         chats.isActiveBindEpoch(epoch) &&
             chats.boundAccountRef == owner &&
             chats.appState.activeAccountRef == owner &&
             chats.appState.runtimeGeneration == generation &&
             shellNavigator.revision == revision
-    if (current) {
-        val replacement = record?.takeIf { it.isStitchedSuccessorOf(previous) }?.groupIdHex
-        finishSavedChat(previous, owner, replacement?.let(chats::chatItemForGroup))
+
+    if (!current()) return
+    val record = chats.readChatUpgrade(previous)
+    if (!current()) return
+    val id = record?.takeIf { it.isStitchedSuccessorOf(previous) }?.groupIdHex ?: previous
+    val loaded = chats.chatItemForGroup(id)
+    if (loaded != null) {
+        resolved(loaded)
+    } else {
+        runCatchingException { chats.appState.readNotificationChatListProjection(owner, id) }
+            .onSuccess { if (current()) resolved(chats.projectChatRow(it)) }
+            .onFailure { if (it is NotificationConversationUnavailableException && current()) resolved(null) }
     }
 }

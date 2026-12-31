@@ -220,7 +220,7 @@ internal class MainShellStateHolder(
         return controller
     }
 
-    /** Returns the saved id when the active snapshot needs an authoritative successor lookup. */
+    /** Returns the saved id when the loaded window lacks the chat and needs an exact lookup. */
     @Suppress("ReturnCount")
     fun restoreConversationIfReady(
         controller: ChatsController,
