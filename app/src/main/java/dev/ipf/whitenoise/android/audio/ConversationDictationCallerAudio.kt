@@ -138,6 +138,11 @@ internal class ConversationDictationCallerAudio internal constructor(
     internal val continuousStreaming: Boolean = false,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
+    /** First confirmed native start. Reattaching a provider or draining buffered audio never reopens this window. */
+    @Volatile
+    var recorderStartedAtMillis: Long? = null
+        private set
+
     private val lastSpeechAt = AtomicLong(NO_SPEECH_AT)
     private val recording = AtomicBoolean(false)
     private val finishing = AtomicBoolean(false)
@@ -175,6 +180,7 @@ internal class ConversationDictationCallerAudio internal constructor(
             releaseRecorder()
             return false
         }
+        recorderStartedAtMillis = elapsedRealtime()
         val chunkSeconds = if (continuousStreaming) "45-60" else "10-15"
         val requestSeconds =
             if (continuousStreaming) CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS else DEFAULT_REQUEST_SECONDS

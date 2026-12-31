@@ -113,6 +113,9 @@ internal interface ConversationDictationRecognitionSession {
 
     fun retryCallerAudioWithContext(): Boolean = false
 
+    /** Elapsed time when the native recorder first reported recording, independent of provider setup or retries. */
+    val recorderStartedAtMillis: Long? get() = null
+
     /** Whether this generation successfully started White Noise-owned microphone capture. */
     fun usesCallerAudioCapture(): Boolean = false
 }

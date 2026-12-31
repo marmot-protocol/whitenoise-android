@@ -17,7 +17,9 @@ internal fun ConversationDictationController.enterListening(
             target = target,
             startedAtElapsedMillis = readyAtElapsedMillis,
         )
-    val openedAt = generation.callerAudioStartedAtMillis ?: readyAtElapsedMillis
+    // A synchronous ready callback can arrive before session.start() returns to the controller.
+    val openedAt =
+        generation.callerAudioStartedAtMillis ?: generation.session?.recorderStartedAtMillis ?: readyAtElapsedMillis
     playListeningCue(sessionId, microphoneOpened = !finishRequested, listeningAtElapsedMillis = openedAt)
 }
 

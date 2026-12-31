@@ -34,6 +34,40 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         assertEquals(f.scheduler.now(), f.platform.listeningCueAtElapsedMillis)
     }
 
+    /** Setup precedes capture. Only the time since the recorder opened counts against the cue. */
+    @Test
+    fun slowSessionSetupStillCuesOnPromptReadiness() {
+        lateinit var clock: FakeTimeoutScheduler
+        val platform =
+            object : FakePlatform() {
+                override fun createSession(
+                    listener: ConversationDictationRecognitionListener,
+                ): ConversationDictationRecognitionSession {
+                    val session = super.createSession(listener)
+                    return object : ConversationDictationRecognitionSession by session {
+                        override var recorderStartedAtMillis: Long? = null
+                            private set
+
+                        override fun start() {
+                            clock.sleepWithoutDispatch(200L)
+                            session.start()
+                            recorderStartedAtMillis = clock.now()
+                            clock.sleepWithoutDispatch(20L)
+                        }
+                    }
+                }
+            }
+        val f = recordingFixture(platform)
+        clock = f.scheduler
+        val expectedStart = clock.now() + 200L
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        clock.advanceBy(40L)
+        platform.listener.onReady()
+
+        assertEquals(1, platform.listeningCues)
+        assertEquals(expectedStart, platform.listeningCueAtElapsedMillis)
+    }
+
     /** The startup watchdog retries recognition while the same microphone has been live for thirty seconds. */
     @Test
     fun callerAudioStartTimeoutKeepsListeningWithoutALateCue() {
