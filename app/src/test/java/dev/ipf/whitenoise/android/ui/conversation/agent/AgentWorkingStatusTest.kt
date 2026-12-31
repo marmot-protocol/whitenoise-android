@@ -63,7 +63,8 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
 
     /**
      * A turn can expire after its read took it for running and before anything waits for its deadline. The turn of
-     * another session, which that read did not look for, is found all the same, with one more read.
+     * another session, which that read did not look for, is found all the same, with one more read. The first read
+     * finds the expired turn alone, which proves that it chose while that turn ran: a later choice looks behind it.
      */
     @Test
     fun aTurnThatExpiresDuringItsReadUncoversAnotherSessions() {
@@ -82,12 +83,22 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         // The read ends while the turn runs, and nothing takes its result until the turn has expired.
         read.countDown()
         waitPast(expiry)
-
+        val another = CountDownLatch(1)
+        native.heldSenders[claude.sender] = another
+        await { readTurns() == listOf("n1") }
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+        another.countDown()
         await { working.map { it.rowId } == listOf(other.messageIdHex) }
         settle()
         val queries = native.queries.size
         settle()
         assertEquals("no read follows another", queries, native.queries.size)
+    }
+
+    /** The turns that Claude's latest read found, by name. */
+    private fun readTurns(): List<String?> {
+        val read = activity.sessions?.read(claude.sender)
+        return read?.turns.orEmpty().map { it.turn }
     }
 
     /** Claude, whose session has [later] after the turn left open, is idle in its menu, button and details. */
