@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -17,12 +18,14 @@ abstract class ConversationDictationRecordedAudioHarness : ConversationDictation
         buffer: ConversationDictationAudioChunkBuffer = continuousBuffer(),
         replyTo: String? = null,
         finishAfterSilenceMillis: Long? = null,
+        mountedEdit: ConversationUnsavedEdits? = null,
         replyAvailable: () -> Boolean = { true },
     ): Fixture {
         val f =
             fixture(
                 draft = TextFieldValue(""),
                 finishAfterSilenceMillis = { finishAfterSilenceMillis },
+                mountedEdits = { mountedEdit },
                 targetReplyAvailable = { replyAvailable() },
                 targetValidationScope = CoroutineScope(Dispatchers.Unconfined),
                 sendTranscriptIfOriginUnchanged = {
@@ -35,7 +38,9 @@ abstract class ConversationDictationRecordedAudioHarness : ConversationDictation
         capture(f, pcm)
         buffer.sealCurrentIfAtLeast(2)
         assertTrue("no request to hear", buffer.hasPending)
-        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), replyTo))
+        val editId = mountedEdit?.messageId
+        val draft = editId?.let { mountedEdit?.openMessageEditor(it)?.currentValue } ?: TextFieldValue("")
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, draft, replyTo, editingMessageId = editId))
         f.platform.listener.onReady()
         return f
     }

@@ -131,13 +131,14 @@ internal fun ConversationDictationController.targetAvailable(
 
 /**
  * Whether recognition may go on for [target], also while its reply is not on screen. A recording that already gave up
- * its reply only needs its chat, whatever reply is open there now.
+ * its reply only needs its chat, whatever reply is open there now. An editor can still show a deleted message,
+ * which keeps recovery controls available even though recognition cannot continue into it.
  */
 internal fun ConversationDictationController.recognitionTargetAvailable(target: ConversationDictationTarget): Boolean =
-    if (target.replyChangedSince) {
-        targetAvailable(target.accountRef, target.groupIdHex)
-    } else {
-        targetAvailable(target, allowDetachedReply = true)
+    when {
+        editedMessageDeleted(target) -> false
+        target.replyChangedSince -> targetAvailable(target.accountRef, target.groupIdHex)
+        else -> targetAvailable(target, allowDetachedReply = true)
     }
 
 /** Safe drain-time availability check that allows an unmounted reply target to finish streaming/sending. */

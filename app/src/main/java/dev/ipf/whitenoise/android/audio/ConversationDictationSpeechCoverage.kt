@@ -55,12 +55,14 @@ private fun frameLevel(
 
 /** The part of a recording that stands out from the room noise in it. */
 internal class ConversationDictationVoice(
-    val seconds: Float,
+    val frames: Int,
     /** Typical loudest sample, 0..1, of a tenth of a second with voice in it. A single loud noise cannot raise it. */
     val level: Float,
     /** Whether no tenth of a second is clearly louder than the room, so there cannot be a voice behind the noise. */
     val steady: Boolean,
-)
+) {
+    val seconds: Float get() = frames / FRAMES_PER_SECOND
+}
 
 /**
  * Finds the voice in [pcm]. Both values are zero when nothing stands out. Null means there is no memory to measure.
@@ -92,7 +94,7 @@ private fun findVoice(
     val steadyLimit = room * STEADY_OVER_ROOM
     val tail = frameLevel(pcm, levels.size * DICTATION_LEVEL_FRAME_BYTES, pcm.size)
     val steady = room > 0f && tail < steadyLimit && levels.all { it < steadyLimit }
-    return ConversationDictationVoice(peaks.size / FRAMES_PER_SECOND, peaks.getOrElse(peaks.size / 2) { 0f }, steady)
+    return ConversationDictationVoice(peaks.size, peaks.getOrElse(peaks.size / 2) { 0f }, steady)
 }
 
 /** The quietest fifth of ordered [FloatArray] readings represents the room. */
@@ -116,6 +118,11 @@ internal fun conversationDictationLetterCount(text: String): Float =
 internal fun ConversationDictationVoice.saysMoreThan(text: String): Boolean =
     seconds >= MINIMUM_JUDGED_VOICE_SECONDS &&
         conversationDictationLetterCount(text) < seconds * MINIMUM_LETTERS_PER_VOICE_SECOND
+
+/** Counts measured speech in the complete replay and its new chunk before accepting punctuation alone. */
+internal fun ConversationDictationAudioRequest.hasEnoughVoiceForWords(): Boolean =
+    pcmParts.sumOf { conversationDictationVoice(it.pcm)?.frames ?: 0 } >=
+        MINIMUM_JUDGED_VOICE_SECONDS * FRAMES_PER_SECOND
 
 /** Han, kana and Hangul characters stand for more speech than one letter. */
 private fun isSyllableCharacter(codePoint: Int): Boolean =

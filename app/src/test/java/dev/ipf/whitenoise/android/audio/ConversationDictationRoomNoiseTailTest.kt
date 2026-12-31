@@ -258,6 +258,47 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
             assertDelivered(f, "? \uD83D\uDE0A", mode)
         }
 
+    @Test
+    fun punctuationCannotSettleReplayWithEightSecondsOfVoiceAcrossBothParts() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(10), anchoredBuffer())
+            capture(f, dictationSpeech(10))
+            finish(f, mode)
+            f.platform.listener.onResult("?")
+            answerPieces(f, null)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(20, seconds(f))
+
+            f.platform.listener.onResult("?")
+
+            assertTrue(f.platform.audioBuffer!!.hasPending)
+            answerPieces(f, dictationWords(24))
+            assertDelivered(f, dictationWords(24), mode)
+        }
+
+    @Test
+    fun quietWordsAddedAtTheEndOfAReplayKeepTheNextUnheardWord() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            capture(f, dictationSpeech(12, voice = 60, room = ROOM))
+            assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+            capture(f, room(4) + dictationPcm(List(10) { 120 }) + room(5))
+            finish(f, mode)
+            val first = dictationWords(18)
+            val extended = "$first speak softly now"
+            f.platform.listener.onResult(first)
+            answerPieces(f, null)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(24, seconds(f))
+            f.platform.listener.onResult(extended)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(10, seconds(f))
+
+            untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.NoMatch) }
+
+            assertEquals(extended, assertKeptForRetry(f).retainedTranscript)
+        }
+
     /** Words that only come out together with the audio before them are still found. */
     @Test
     fun aWordFoundInTheSecondLookIsKept() =

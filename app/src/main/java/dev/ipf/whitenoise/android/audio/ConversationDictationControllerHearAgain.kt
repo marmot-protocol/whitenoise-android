@@ -20,16 +20,21 @@ internal fun ConversationDictationController.hearAgainWhenThin(
     val request = session?.callerAudioRequest() ?: return false
     val pcm = request.chunk.pcm
     val voice = conversationDictationVoice(pcm) ?: return false
-    val previous = recognition.recognizedSpans.lastOrNull()
-    val unchangedReplay =
-        previous != null &&
-            previous.id == request.replacedSpanId &&
-            conversationDictationSameWords(previous.text, recognized)
-    if (unchangedReplay) return false
-    // A replay can change words from earlier speech while the new audio is a pause.
-    if (voice.level > 0f || (request.replacedSpanId == null && conversationDictationLetterCount(recognized) > 0f)) {
-        recognition.voiceLevel = voice.level
-    }
+    val previous =
+        recognition.recognizedSpans
+            .lastOrNull()
+            ?.takeIf { it.id == request.replacedSpanId }
+            ?.text
+    val replay = previous?.let { compareConversationDictationReplayWords(it, recognized) }
+    if (replay == ConversationDictationReplayWords.Unchanged) return false
+    // A correction can come from older audio; words added at the end can come from a newly quiet speaker.
+    val updateVoiceLevel =
+        when {
+            voice.level > 0f -> true
+            replay == null -> conversationDictationLetterCount(recognized) > 0f
+            else -> replay == ConversationDictationReplayWords.Extended
+        }
+    if (updateVoiceLevel) recognition.voiceLevel = voice.level
     if (!voice.saysMoreThan(recognized)) return false
     val milliseconds = pcm.size / 2L * MILLIS_PER_SECOND / CALLER_AUDIO_SAMPLE_RATE_HZ
     val requeued = finishTiming.allowsSecondHearing && recognition.hearAgainInPieces(session, recognized)
@@ -55,7 +60,7 @@ internal fun ConversationDictationController.hasNoWords(recognized: String): Boo
     val replaced = recognition.recognizedSpans.lastOrNull()?.takeIf { it.id == request.replacedSpanId }
     return (replaced != null && conversationDictationLetterCount(replaced.text) > 0f) ||
         recognition.secondHearing.isPiece(request.chunk) ||
-        conversationDictationVoice(request.chunk.pcm)?.saysMoreThan("") == true
+        request.hasEnoughVoiceForWords()
 }
 
 /**

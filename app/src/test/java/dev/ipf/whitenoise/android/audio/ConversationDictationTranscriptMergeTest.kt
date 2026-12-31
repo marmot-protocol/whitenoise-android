@@ -10,6 +10,12 @@ class ConversationDictationTranscriptMergeTest {
     private val train = "The train was forty minutes late."
     private val home = "Then we walked home in the rain."
 
+    @Test
+    fun combiningMarksDistinguishWordsWhileCanonicalSpellingsAlign() {
+        assertEquals("कल कुल", preserveConversationDictationWords("कुल", "कल"))
+        assertEquals("café", preserveConversationDictationWords("cafe\u0301", "café"))
+    }
+
     /** The text between the pieces around the gap is filled in, and nothing is written twice. */
     @Test
     fun theFirstTranscriptFillsTheGapBetweenTwoPieces() {

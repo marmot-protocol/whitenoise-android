@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
+import java.text.Normalizer
+
 /** A shared run must be this long to prove that both transcripts are at the same moment of the audio. */
 private const val ANCHOR_WORDS = 4
 private const val ANCHOR_LETTERS = 12f
@@ -251,13 +253,23 @@ private fun appendAfterCut(
         appendConversationDictationSegment(text, raw.trim())
     }
 
-/** Whether the two readings contain the same ordered words, allowing punctuation and casing changes. */
-internal fun conversationDictationSameWords(
+internal enum class ConversationDictationReplayWords { Unchanged, Extended, Corrected }
+
+/** Compares the ordered words, including whether the replay adds words after the original text. */
+internal fun compareConversationDictationReplayWords(
     first: String,
-    second: String,
-): Boolean =
-    first == second ||
-        transcriptWords(first).map(TranscriptWord::key) == transcriptWords(second).map(TranscriptWord::key)
+    text: String,
+): ConversationDictationReplayWords {
+    if (first == text) return ConversationDictationReplayWords.Unchanged
+    val opening = transcriptWords(first).map(TranscriptWord::key)
+    val words = transcriptWords(text).map(TranscriptWord::key)
+    val addsTrailingWords = words.size > opening.size && words.subList(0, opening.size) == opening
+    return when {
+        opening == words -> ConversationDictationReplayWords.Unchanged
+        addsTrailingWords -> ConversationDictationReplayWords.Extended
+        else -> ConversationDictationReplayWords.Corrected
+    }
+}
 
 /** Whether [text] contains the words of [first] in their original order. */
 internal fun conversationDictationKeepsWords(
@@ -276,6 +288,9 @@ private fun List<TranscriptWord>.keepsWords(first: List<TranscriptWord>): Boolea
     return false
 }
 
+/** Only combining marks attached to a letter or digit count towards its spelling. */
+private val letterOrDigitWithMarks = Regex("[\\p{L}\\p{Nd}]\\p{M}*")
+
 /** Cuts [text] before each space and around each character of a script without spaces. */
 private fun transcriptWords(text: String): List<TranscriptWord> {
     val words = mutableListOf<TranscriptWord>()
@@ -283,13 +298,8 @@ private fun transcriptWords(text: String): List<TranscriptWord> {
 
     /** Adds what was passed since the last word. Punctuation of its own stays with a word next to it. */
     fun finish(end: Int) {
-        val codePoints =
-            text
-                .substring(start, end)
-                .codePoints()
-                .filter(Character::isLetterOrDigit)
-                .toArray()
-        val key = String(codePoints, 0, codePoints.size).lowercase()
+        val spelling = letterOrDigitWithMarks.findAll(text.substring(start, end)).joinToString("") { it.value }
+        val key = Normalizer.normalize(spelling.lowercase(), Normalizer.Form.NFC)
         when {
             key.isNotEmpty() -> words += TranscriptWord(key, text, start, end)
             words.isNotEmpty() -> words += words.removeAt(words.lastIndex).copy(end = end)

@@ -5,6 +5,16 @@ import android.os.Bundle
 import android.speech.SpeechRecognizer
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.resolveConversationDictationReplyTarget
+import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -308,6 +318,55 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
             assertEquals(asked, f.platform.sessions.size)
             assertEquals(held, f.platform.audioBuffer!!.bufferedBytes)
         }
+    }
+
+    @Test
+    fun removingTheMountedReplyKeepsTheUnheardAudioForTheDraft() = assertMountedRemovalKeepsAudio(editing = false)
+
+    @Test
+    fun removingTheMountedEditKeepsTheUnheardAudioForTheDraft() = assertMountedRemovalKeepsAudio(editing = true)
+
+    private fun assertMountedRemovalKeepsAudio(editing: Boolean) {
+        val chat =
+            ConversationController(
+                appState = conversationAppState(ACCOUNT),
+                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = GROUP),
+                accountRefOverride = ACCOUNT,
+            )
+        val message = timelineRecord(messageId = REPLY_MESSAGE_ID, timelineAt = 1uL)
+        val upsert = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.NEW_MESSAGE, message)
+        chat.testApplyLiveTimelineChanges(listOf(upsert))
+        if (editing) {
+            chat.beginMessageEdit(REPLY_MESSAGE_ID)
+            ComposerTextState(TextFieldValue(""), unsavedEdits = chat.unsavedEdits).beginEdit(REPLY_MESSAGE_ID, "hello")
+        } else {
+            chat.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
+        }
+        val reply = REPLY_MESSAGE_ID.takeUnless { editing }
+        val f =
+            recording(dictationSpeech(60), replyTo = reply, mountedEdit = chat.unsavedEdits.takeIf { editing }) {
+                resolveConversationDictationReplyTarget(listOf(chat), ACCOUNT, GROUP, reply).available == true
+            }
+        finish(f)
+        f.platform.listener.onResult("w100000 w100001")
+        answerPieces(f, dictationWords(35))
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        val asked = f.platform.sessions.size
+        val held = f.platform.audioBuffer!!.bufferedBytes
+
+        val removal = TimelineMessageChangeFfi.Remove(REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.PRUNED)
+        chat.testApplyLiveTimelineChanges(listOf(removal))
+        assertEquals(REPLY_MESSAGE_ID, if (editing) chat.editingMessageId else chat.replyingTo?.messageIdHex)
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        f.scheduler.advanceBy(RESTART_MILLIS)
+
+        assertEquals(dictationWords(35), assertKeptForRetry(f).retainedTranscript)
+        assertEquals(asked, f.platform.sessions.size)
+        assertEquals(held, f.platform.audioBuffer!!.bufferedBytes)
+        f.controller.retryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
+        answerPieces(f, dictationWords(35, 35), dictationWords(35, 70))
+        assertDelivered(f, dictationWords(105))
+        chat.onCleared()
     }
 
     /** The reply is deleted while the next attempt waits for its start, after an empty answer and after a failure. */
