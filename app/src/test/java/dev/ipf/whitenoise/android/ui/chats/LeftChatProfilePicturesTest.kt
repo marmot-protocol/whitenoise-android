@@ -178,6 +178,7 @@ class LeftChatProfilePicturesTest {
     /** Replace a URL-only DM with a held selection before the download slot opens. */
     @Test
     fun hiddenSelectionVetoesQueuedNotificationPicture() {
+        composeRule.setContent {} // awaitPictureWork waits for a Compose root before checking the loaders.
         val stage = ChatPictureStage(composeRule)
         try {
             val chat = stage.open(image = stage.elsewhere::answer) { accepted() }

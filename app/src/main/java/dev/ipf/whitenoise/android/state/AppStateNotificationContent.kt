@@ -1121,10 +1121,10 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
                         async(start = CoroutineStart.UNDISPATCHED) {
                             contactDetails.warmPrivateContactAvatar(update.accountRef, update.sender.accountIdHex)
                         }
-                    val row = async { if (needsRow) presentedNotificationItem(update) else null }
+                    if (needsRow) launch { stage.recordPictureRow(presentedNotificationItem(update)) }
                     val content = notificationContentResolution.firstPost.resolve(update, localOnly = true)
                     avatar.await()
-                    content to row.await()
+                    stage.recordContent(content)
                 }
             }
         } else {
@@ -1138,8 +1138,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
             outcome = it.timingOutcome(),
         )
     }
-    val resolved = (result as? NotificationFirstPostContentResult.Resolved)?.value
-    val content = resolved?.first
+    val content = stage.content
     val emojiLabel = appContext.notificationEmojiLabelFormatter()
     return NotificationFirstPost(
         epoch = postEpoch,
@@ -1150,7 +1149,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
         presentation =
             notificationContentPresentation(appContext, update, content, emojiLabel, ::cachedShortNpubOrUnknown),
         emojiLabel = emojiLabel,
-        avatars = readyNotificationAvatars(update, resolved?.second, directConversation),
+        avatars = readyNotificationAvatars(update, stage.pictureRow, directConversation),
     )
 }
 

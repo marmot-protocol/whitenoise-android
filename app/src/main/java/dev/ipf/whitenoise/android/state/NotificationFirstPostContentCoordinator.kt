@@ -157,7 +157,27 @@ internal class NotificationFirstPostContentStage internal constructor(
     internal val owner: Any,
     val startedAtElapsedMillis: Long,
     internal val deadlineAtElapsedMillis: Long,
-)
+    private val now: () -> Long,
+) {
+    // Read independently after the bounded wait. One slow resolver must not discard the other's timely result.
+    @Volatile
+    var pictureRow: ChatListItem? = null
+        private set
+
+    @Volatile
+    var content: NotificationFirstPostContent? = null
+        private set
+
+    /** Never accept a late native return, even if timeout dispatch is delayed. */
+    fun recordPictureRow(row: ChatListItem?) {
+        if (now() < deadlineAtElapsedMillis) pictureRow = row
+    }
+
+    /** Preserve timely text when the row read uses up the remaining budget. */
+    fun recordContent(value: NotificationFirstPostContent) {
+        if (now() < deadlineAtElapsedMillis) content = value
+    }
+}
 
 /** Outcome stamped to reject late resolver completion when timeout dispatch loses its race. */
 private data class NotificationFirstPostContentCompletion<T : Any>(
@@ -197,6 +217,7 @@ internal class NotificationFirstPostContentCoordinator(
             owner = stageOwner,
             startedAtElapsedMillis = startedAt,
             deadlineAtElapsedMillis = startedAt + timeoutMillis,
+            now = elapsedRealtimeMillis,
         )
     }
 

@@ -41,6 +41,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val ACCOUNT_REF = "account-a"
 private const val GROUP_ID = "group-a"
@@ -82,6 +84,41 @@ class NotificationStoredSenderPictureTest {
                 assertEquals(Color.GREEN, senderPixel(card))
                 assertEquals(Color.GREEN, identityPixel(card))
                 assertEquals("no picture host is contacted", emptyList<String>(), downloads.toList())
+            }
+        }
+
+    /** A slow name cannot discard a known receiver row that arrived before the shared deadline. */
+    @Test
+    fun timedOutTextKeepsTheReceiversKnownPicture() =
+        runBlocking {
+            val release = CountDownLatch(1)
+            val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
+            NotificationBootstrapTestFixture(
+                context = context,
+                isDm = true,
+                senderPictureUrl = PICTURE_URL,
+                chatListRows = listOf(directNotificationRow()),
+                keepFirstPostContentDeadline = true,
+                delayFirstNotificationDispatchAfterRuntimeStart = true,
+                notificationFirstPostTimingObserver = events::add,
+                onDisplayName = { call, _ ->
+                    if (call == 1) release.await(5, TimeUnit.SECONDS)
+                    "Alice"
+                },
+            ).use { fixture ->
+                try {
+                    fixture.bootstrap()
+                    seedPicture(PICTURE_URL, Color.MAGENTA)
+                    fixture.releaseNotificationDispatch()
+                    fixture.awaitNotificationPosted()
+                    val event = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
+                    assertEquals("timeout_fallback", event.outcome)
+                    val first = FirstPostRecordingNotificationManager.posts.first()
+                    assertEquals(Color.MAGENTA, senderPixel(first))
+                    assertEquals(Color.MAGENTA, identityPixel(first))
+                } finally {
+                    release.countDown()
+                }
             }
         }
 

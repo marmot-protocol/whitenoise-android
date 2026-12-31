@@ -169,6 +169,7 @@ class ContactPictureSurfacesTest {
     /** Notification warmup cannot bypass an MDK selection, even before any bytes are available. */
     @Test
     fun warmingADirectChatSkipsStoredAndHeldPictures() {
+        composeRule.setContent {} // awaitPictureWork waits for a Compose root before checking the loaders.
         val stored = asset(AvatarAvailabilityFfi.READY, "stored-picture", AvatarAcquisitionStateFfi.IDLE)
         chats.preWarmNotificationAvatars(directRow(stored).withLatestMessage())
         settle()
@@ -360,6 +361,20 @@ class ContactPictureSurfacesTest {
         settle()
         assertFalse(draws(DETAILS_TAG, STORED_COLOR))
         assertTrue(fetchedAvatarUrls.isEmpty())
+    }
+
+    /** A retained Details callback expires before the controller itself clears. */
+    @Test
+    fun conversationTeardownInvalidatesDetailsTap() {
+        val direct = directChat(asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY))
+        var load: (() -> Unit)? = null
+        composeRule.setContent { load = rememberConversationGroupAvatar(fixture.state, direct).loadHeldPicture }
+        val click = composeRule.runOnIdle { checkNotNull(load) }
+        runBlocking { direct.closeLiveSubscriptionsForAccountTeardown(checkNotNull(direct.boundAccountRef)) }
+        assertFalse(direct.controllerCleared)
+        composeRule.runOnIdle { click() }
+        settle()
+        assertTrue(avatars.taps.isEmpty())
     }
 
     /** A native block prevents both passive and deliberate acquisition. */
