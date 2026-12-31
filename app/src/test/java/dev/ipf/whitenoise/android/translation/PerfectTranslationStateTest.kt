@@ -107,4 +107,13 @@ class PerfectTranslationStateTest {
             assertEquals("$failure", notice, recoveryNotice(failure, TranslationProvider.PERFECT_OFFLINE_TRANSLATOR))
         }
     }
+
+    @Test
+    fun composerDeadlineOffersRetryWithoutNamingTheTranslateToggle() {
+        val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        val deadline = TranslationFailure.REQUEST_DEADLINE
+
+        assertEquals(R.string.translation_perfect_busy, composerFailureResource(deadline, provider))
+        assertEquals(R.string.translation_recovery_notice, recoveryNotice(deadline, provider))
+    }
 }

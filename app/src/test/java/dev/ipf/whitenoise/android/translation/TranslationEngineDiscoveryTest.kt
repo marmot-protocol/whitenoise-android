@@ -17,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -188,17 +187,19 @@ class TranslationEngineDiscoveryTest {
             }
         }
 
-    /** A queued Perfect request can expire without blocking automatic translation for later messages. */
+    /** A silent provider stalls its own session. An expired queued message can retry on its next appearance. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     @Config(sdk = [36])
-    fun perfectRequestsTimeOutWhileWaitingForTheClientQueue() =
+    fun perfectQueueDeadlineRetriesWhenTheRowReturnsAndFullBudgetTimeoutSurfaces() =
         runBlocking {
             val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
             installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
             TranslationPreferences(context).selectProvider(provider)
             val binds = AtomicInteger()
             val unbinds = AtomicInteger()
+            val slowSubmission = AtomicBoolean()
+            val slowService = BoundPerfectTranslatorRequestTest.TestService(reply = { slowSubmission.set(true) })
             val service = BoundPerfectTranslatorRequestTest.TestService()
             val boundContext =
                 object : ContextWrapper(context) {
@@ -207,8 +208,10 @@ class TranslationEngineDiscoveryTest {
                         connection: ServiceConnection,
                         flags: Int,
                     ): Boolean {
-                        if (binds.incrementAndGet() > 1) {
-                            connection.onServiceConnected(checkNotNull(intent.component), service)
+                        when (binds.incrementAndGet()) {
+                            1 -> Unit
+                            2 -> connection.onServiceConnected(checkNotNull(intent.component), slowService)
+                            else -> connection.onServiceConnected(checkNotNull(intent.component), service)
                         }
                         return true
                     }
@@ -221,25 +224,31 @@ class TranslationEngineDiscoveryTest {
             val clock = TestCoroutineScheduler()
             val dispatcher = StandardTestDispatcher(clock)
             val requests = CoroutineScope(SupervisorJob() + dispatcher)
+            val stalledSession = ConversationTranslationSession(requests, { client }, ownerCurrent = { true })
             val session = ConversationTranslationSession(requests, { client }, ownerCurrent = { true })
+            val first = TranslationSource("first", "First message", "es")
             val waiting = TranslationSource("waiting", "Second message", "es")
             val later = TranslationSource("later", "Third message", "es")
             Dispatchers.setMain(dispatcher)
             try {
-                val first = requests.async { runCatching { client.translate("First", "en", "es") }.exceptionOrNull() }
+                stalledSession.requestAutomatic(listOf(first))
                 clock.pumpIoUntil { binds.get() == 1 }
+                val queuedMs = provider.requestTimeoutMs * 2 / 3
+                clock.advanceTimeBy(queuedMs)
                 session.requestAutomatic(listOf(waiting))
                 clock.runCurrent()
                 assertTrue(waiting in session.pendingSources)
                 assertEquals(1, binds.get())
-                clock.advanceTimeBy(provider.requestTimeoutMs)
+                clock.advanceTimeBy(provider.requestTimeoutMs - queuedMs)
+                clock.pumpIoUntil { slowSubmission.get() }
+                assertEquals(TranslationFailure.TIMEOUT, stalledSession.failure)
+                assertEquals(listOf(waiting.text, "", waiting.target), slowService.submission)
+
+                clock.advanceTimeBy(queuedMs)
                 clock.runCurrent()
                 assertTrue(session.pendingSources.isEmpty())
-                assertTrue(first.isCompleted)
-                assertEquals(TranslationFailure.REQUEST_DEADLINE, (first.await() as? TranslationException)?.failure)
-                assertEquals(1, binds.get())
-                assertEquals(1, unbinds.get())
-                assertNull(session.renditions[waiting])
+                assertEquals(2, binds.get())
+                assertEquals(2, unbinds.get())
                 assertNull(session.failure)
 
                 session.requestAutomatic(listOf(waiting))
@@ -248,7 +257,13 @@ class TranslationEngineDiscoveryTest {
                 assertEquals("你好", session.renditions[later]?.text)
                 assertEquals(listOf(later.text, "", later.target), service.submission)
                 assertNull(session.renditions[waiting])
-                assertEquals(2, binds.get())
+                assertEquals(3, binds.get())
+
+                session.rowExited(waiting)
+                session.requestAutomatic(listOf(waiting))
+                clock.pumpIoUntil { session.renditions[waiting] != null }
+                assertEquals("你好", session.renditions[waiting]?.text)
+                assertEquals(listOf(waiting.text, "", waiting.target), service.submission)
             } finally {
                 requests.cancel()
                 clock.runCurrent()

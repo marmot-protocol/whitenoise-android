@@ -215,7 +215,7 @@ internal class ComposerTranslationState(
         val current = edit ?: return
         val chosen = target ?: return
         cancelPreview()
-        edits.changeTranslation(current.copy(source = text, target = chosen, retryFailed = false))
+        edits.changeTranslation(current.copy(source = text, target = chosen, retryFailure = null))
     }
 
     /** Translates [text] again. The edit it replaces stays until the new translation arrives, so a failure keeps it. */
@@ -243,7 +243,7 @@ internal class ComposerTranslationState(
             !active -> text
             edited != null ->
                 edited.text.takeIf {
-                    !pending && !edited.retryFailed && it.isNotBlank() && edited.matches(text, target)
+                    !pending && edited.retryFailure == null && it.isNotBlank() && edited.matches(text, target)
                 }
             text.isBlank() -> text
             else -> result?.takeIf { !pending && failure == null && it.source == text && it.target == target }?.text
@@ -315,8 +315,9 @@ internal class ComposerTranslationState(
         } finally {
             if (requestGeneration == generation) {
                 val edited = edit
-                if (failure != null && edited?.retryFailed == false) {
-                    edits.changeTranslation(edited.copy(retryFailed = true))
+                val retryFailure = failure
+                if (edited != null && retryFailure != null && edited.retryFailure != retryFailure) {
+                    edits.changeTranslation(edited.copy(retryFailure = retryFailure))
                 }
                 pending = false
             }
@@ -427,7 +428,7 @@ internal fun ComposerTranslationPreview(
         // A blank draft has nothing to send yet, so the line keeps showing where its translation will appear.
         outgoing = if (dictating) null else state.outgoingFor(text)?.takeIf(String::isNotBlank),
         pending = !dictating && state.pending,
-        failure = state.failure.takeUnless { dictating },
+        failure = (state.failure ?: state.edit?.retryFailure).takeUnless { dictating || state.pending },
         onChooseLanguage = { choosing = true },
         onRetry = state::invalidate,
         onOpenEngine = { openOfflineTranslator(context) },
@@ -437,7 +438,6 @@ internal fun ComposerTranslationPreview(
             ComposerTranslationEditing(
                 text = state.edit?.text,
                 outdated = state.editOutdated(text),
-                retryFailed = state.edit?.retryFailed == true,
                 enabled = !dictating,
                 onChange = state::changeTranslation,
                 onFocused = onFocused,

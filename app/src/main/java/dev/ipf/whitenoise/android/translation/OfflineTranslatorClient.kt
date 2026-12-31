@@ -49,11 +49,28 @@ internal class OfflineTranslatorClient(
                 withTimeoutOrNull(provider.requestTimeoutMs) {
                     translateRequest(text, source, target)
                 } ?: throw TranslationException(TranslationFailure.TIMEOUT)
-            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
-                withTimeoutOrNull(provider.requestTimeoutMs) {
-                    perfectRequests.withPermit { translateRequest(text, source, target) }
-                } ?: throw TranslationException(TranslationFailure.REQUEST_DEADLINE)
+            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR -> translatePerfectRequest(text, source, target)
         }
+
+    /** A request that had to queue can expire without using the provider's full time budget. */
+    private suspend fun translatePerfectRequest(
+        text: String,
+        source: String,
+        target: String,
+    ): String {
+        var deadlineFailure = TranslationFailure.TIMEOUT
+        return withTimeoutOrNull(provider.requestTimeoutMs) {
+            if (!perfectRequests.tryAcquire()) {
+                deadlineFailure = TranslationFailure.REQUEST_DEADLINE
+                return@withTimeoutOrNull perfectRequests.withPermit { translateRequest(text, source, target) }
+            }
+            try {
+                translateRequest(text, source, target)
+            } finally {
+                perfectRequests.release()
+            }
+        } ?: throw TranslationException(deadlineFailure)
+    }
 
     /** Binds for this request only, submitting nothing the discovered release's own catalog cannot resolve. */
     private suspend fun translateRequest(

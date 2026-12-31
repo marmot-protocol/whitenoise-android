@@ -492,8 +492,10 @@ class ComposerTranslationStateTest {
             val returned = state(backgroundScope, edits = edits) { _, _ -> error("the edit is retained") }
             returned.update("hello")
             assertEquals("moin", returned.edit?.text)
+            assertEquals(TranslationFailure.MODEL_MISSING, returned.edit?.retryFailure)
             assertNull(returned.outgoingFor("hello"))
             returned.keepEdit("hello")
+            assertNull(returned.edit?.retryFailure)
             assertEquals("moin", returned.outgoingFor("hello"))
         }
 

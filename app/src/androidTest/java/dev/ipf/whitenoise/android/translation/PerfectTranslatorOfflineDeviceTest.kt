@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.translation
 
+import android.content.Context
 import android.net.ConnectivityManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,10 +30,9 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.outgoingForSubmission
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -45,6 +46,14 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PerfectTranslatorOfflineDeviceTest {
     @get:Rule val composeRule = createComposeRule()
+
+    private val fixtureSettingsName = "perfect-translator-fixture-${System.nanoTime()}"
+
+    /** Remove the chat settings written through the test package's preferences. */
+    @After
+    fun removeFixtureSettings() {
+        InstrumentationRegistry.getInstrumentation().context.deleteSharedPreferences(fixtureSettingsName)
+    }
 
     /** Qualify the recovery path before downloading a model into the signed app. */
     @Test
@@ -72,7 +81,9 @@ class PerfectTranslatorOfflineDeviceTest {
             }
             val group = conversationTimelineTestGroup()
             val live = ScriptedConversationLiveSubscriptions(emptyList(), group)
-            val app = conversationTimelineTestAppState(live.subscriptions)
+            val fixtureSettings =
+                instrumentation.context.getSharedPreferences(fixtureSettingsName, Context.MODE_PRIVATE)
+            val app = conversationTimelineTestAppState(live.subscriptions, preferences = fixtureSettings)
             val chat = checkNotNull(app.translationScope(ConversationTimelineTestIds.ACCOUNT_REF, group.groupIdHex))
             app.saveSetting(TRANSLATION_ENABLED_SETTING, chat, false).getOrThrow()
             app.saveSetting(TRANSLATION_TARGET_SETTING, chat, "es").getOrThrow()
@@ -140,12 +151,14 @@ class PerfectTranslatorOfflineDeviceTest {
             )
         composeRule.setContent { Fixture(incoming, composer, controller, draft) }
         composeRule.onNodeWithText(original, useUnmergedTree = true).assertIsDisplayed()
-        withContext(Dispatchers.Main) {
-            incoming.translateMessage(message)
-            waitFor { incoming.failure != null || message in incoming.renditions }
+        composeRule.runOnIdle { incoming.translateMessage(message) }
+        awaitTranslation("manual incoming") { incoming.failure != null || message in incoming.renditions }
+        composeRule.runOnIdle {
             composer.toggle()
             composer.update(draft)
-            waitFor { composer.failure != null || composer.outgoingFor(draft) != null }
+        }
+        awaitTranslation("composer") { composer.failure != null || composer.outgoingFor(draft) != null }
+        composeRule.runOnIdle {
             if (offline) assertOfflineTranslations(incoming, composer, message, draft)
         }
         if (offline) {
@@ -261,9 +274,12 @@ class PerfectTranslatorOfflineDeviceTest {
         }
         composeRule.onNodeWithText(original, useUnmergedTree = true).assertIsDisplayed()
         app.saveSetting(TRANSLATION_ENABLED_SETTING, chat, true).getOrThrow()
+        composeRule.runOnIdle { assertEquals(TranslationChoice(enabled = true, target = "es"), incoming.incoming) }
+        awaitTranslation("automatic incoming") {
+            incoming.failure != null || incoming.renditions.keys.any { it.messageId == id }
+        }
         val translated =
-            withContext(Dispatchers.Main) {
-                waitFor { incoming.failure != null || incoming.renditions.keys.any { it.messageId == id } }
+            composeRule.runOnIdle {
                 assertNull(incoming.failure)
                 incoming.renditions.entries
                     .single { it.key.messageId == id }
@@ -274,10 +290,15 @@ class PerfectTranslatorOfflineDeviceTest {
         composeRule.onNodeWithText(translated, useUnmergedTree = true).assertIsDisplayed()
     }
 
-    /** Wait for either a rendition or a typed failure while the main dispatcher remains available. */
-    private suspend fun waitFor(predicate: () -> Boolean) {
-        withTimeout(160_000L) {
-            while (!predicate()) delay(100L)
+    /** Advance Compose so the bubble can react to a saved setting while the signed service runs. */
+    private fun awaitTranslation(
+        scenario: String,
+        predicate: () -> Boolean,
+    ) {
+        try {
+            composeRule.waitUntil(timeoutMillis = 160_000L) { composeRule.runOnUiThread(predicate) }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Timed out waiting for $scenario translation", timeout)
         }
     }
 }

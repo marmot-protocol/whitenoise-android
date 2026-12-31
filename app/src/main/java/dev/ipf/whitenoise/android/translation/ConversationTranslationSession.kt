@@ -223,7 +223,11 @@ internal class ConversationTranslationSession(
     /** Scrolling cancels unfinished work and keeps the finished result and toggle choice. */
     fun rowExited(source: TranslationSource) {
         cancelPending(source)
-        untranslatable.remove(TranslationAttempt(source), TranslationFailure.ENGINE_BUSY)
+        val attempt = TranslationAttempt(source)
+        when (untranslatable[attempt]) {
+            TranslationFailure.ENGINE_BUSY, TranslationFailure.REQUEST_DEADLINE -> untranslatable.remove(attempt)
+            else -> Unit
+        }
         renditions[source]?.let { renditions[source] = it.copy(rowComposed = false) }
         room.left(source)
     }
