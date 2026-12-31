@@ -48,8 +48,12 @@ internal class DirectChatPeersFixture(
     /** Members of each chat, for the reads that ask for them. */
     val rosters = ConcurrentHashMap<String, List<AppGroupMemberRecordFfi>>()
 
-    /** The chats whose members were read. */
-    val rosterReads: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** The chats whose members were read, once per read. */
+    val rosterReads = ConcurrentLinkedQueue<String>()
+
+    /** Runs in every such read before it ends. */
+    @Volatile
+    var duringRosterRead: suspend (String) -> Unit = {}
 
     /** Names that this device has without a profile. */
     val names = ConcurrentHashMap<String, String>()
@@ -113,6 +117,7 @@ internal class DirectChatPeersFixture(
                 ),
             memberSnapshotLoader = { _, id ->
                 rosterReads.add(id)
+                duringRosterRead(id)
                 checkNotNull(rosters[id]) { "roster failed" }
             },
         ).also {

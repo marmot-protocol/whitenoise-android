@@ -239,25 +239,25 @@ internal fun ProfileSheet(
     val sharedRows =
         remember(shared.groups, groupTitleCopy) { shared.groups.toSharedGroupRows(appState, groupTitleCopy) }
     val sharedItems = remember(shared.groups) { shared.groups.associateBy { it.group.groupIdHex } }
-    LaunchedEffect(hex, shared.unresolvedGroupIds) {
+    LaunchedEffect(hex, accountWide.snapshot, shared.unresolvedGroupIds) {
         if (owner.canAct() && shared.unresolvedGroupIds.isNotEmpty()) {
             accountWideGroups.requestMembers(shared.unresolvedGroupIds)
         }
     }
     val addableGroupsState = rememberProfileAddableGroupsState(appState, hex, page, accountWide)
     val promotableGroupsState = rememberProfilePromotableGroupsState(appState, hex, page, accountWide)
-    LaunchedEffect(page, addableGroupsState.pendingGroupIds, promotableGroupsState.pendingGroupIds) {
-        val pendingGroupIds =
-            when (page) {
-                ProfileSheetPage.ADD_TO_GROUPS -> addableGroupsState.pendingGroupIds
-                ProfileSheetPage.MAKE_ADMIN -> promotableGroupsState.pendingGroupIds
-                ProfileSheetPage.PROFILE,
-                ProfileSheetPage.CONTACT_SETTINGS,
-                ProfileSheetPage.GROUPS_HUB,
-                ProfileSheetPage.GROUPS_IN_COMMON,
-                ProfileSheetPage.NOTIFICATIONS,
-                -> emptySet()
-            }
+    val pendingGroupIds =
+        when (page) {
+            ProfileSheetPage.ADD_TO_GROUPS -> addableGroupsState.pendingGroupIds
+            ProfileSheetPage.MAKE_ADMIN -> promotableGroupsState.pendingGroupIds
+            ProfileSheetPage.PROFILE,
+            ProfileSheetPage.CONTACT_SETTINGS,
+            ProfileSheetPage.GROUPS_HUB,
+            ProfileSheetPage.GROUPS_IN_COMMON,
+            ProfileSheetPage.NOTIFICATIONS,
+            -> emptySet()
+        }
+    LaunchedEffect(page, accountWide.snapshot, pendingGroupIds) {
         if (pendingGroupIds.isNotEmpty()) {
             accountWideGroups.requestMembers(pendingGroupIds)
         }

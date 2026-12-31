@@ -344,7 +344,7 @@ internal fun GroupDetailsScreen(
                 dmAccountWide,
                 WhiteNoiseAppState::profileAddableGroupsState,
             )
-        LaunchedEffect(showDmAddToGroups, dmAddableGroupsState.pendingGroupIds) {
+        LaunchedEffect(showDmAddToGroups, dmAccountWide.snapshot, dmAddableGroupsState.pendingGroupIds) {
             if (showDmAddToGroups && dmAddableGroupsState.pendingGroupIds.isNotEmpty()) {
                 dmAccountWideGroups.requestMembers(dmAddableGroupsState.pendingGroupIds)
             }
