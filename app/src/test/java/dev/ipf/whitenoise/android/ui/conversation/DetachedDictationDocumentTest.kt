@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.ReplyDraftAdmissionBoundary
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.cancelOptimisticSendResult
 import dev.ipf.whitenoise.android.state.collectionLifecycleController
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import kotlinx.coroutines.Dispatchers
@@ -319,56 +320,95 @@ class DetachedDictationDocumentTest {
     @Test
     fun replacementAfterMissingTransferRead() = upgradePdfReply(duringUpload = false, firstReadMissing = true)
 
+    /** Transfer errors can skip the final destination check even after a replacement has joined. */
+    @Test
+    fun failedUploadAfterReplacement() = upgradePdfReply(duringUpload = true, failedUpload = true)
+
+    /** Retirement while the first read is suspended cannot bring a cancelled dictation back. */
+    @Test
+    fun cancelledReplyStaysDiscardedAfterLookup() =
+        closedDocumentChat("ghostscript") { boundary, state ->
+            val reads = state.detachedChatReads
+            val sender = checkNotNull(reads.sender(ACCOUNT_REF, GROUP_ID))
+            val controller = sender.controller
+            val registry = state.attachmentCollections
+            val request = prefilledRequest(state, boundary, "typed")
+            var cancelled = false
+            val afterCancel =
+                DetachedChatReads(
+                    sender = reads.sender,
+                    group = { _, _ ->
+                        val row = controller.optimisticMessages.values.single()
+                        cancelled = controller.cancelOptimisticSendResult(row.record).isSuccess
+                        registry.invalidateConversation(ACCOUNT_REF, GROUP_ID, retired = true)
+                        null
+                    },
+                    reply = reads.reply,
+                )
+            state.detachedStagedSends.reads = DetachedChatReads({ _, _ -> sender }, reads.group, reads.reply)
+            state.sendDictationTranscriptIfOriginUnchanged(
+                request.copy(onPendingShown = { state.detachedStagedSends.reads = afterCancel }),
+            )
+            joinMutations(state)
+            assertTrue(cancelled)
+            val notices = registry.retiredDictations
+            assertTrue(notices.words.value.isEmpty())
+            assertTrue(notices.refused.value.isEmpty())
+            assertEquals(0, boundary.uploadAttempts)
+            assertNull(boundary.admittedCaption)
+        }
+
     private fun upgradePdfReply(
         duringUpload: Boolean,
+        failedUpload: Boolean = false,
         firstReadMissing: Boolean = false,
-    ) =
-        closedDocumentChat("ghostscript") { boundary, state ->
-            val successor = group().copy(groupIdHex = "ba".repeat(16))
-            val reads = state.detachedChatReads
-            val upgrade = {
-                boundary.moveDraftTo(successor.groupIdHex)
-                state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
-            }
-            if (duringUpload) boundary.onUploadStarted = upgrade
-            val events = mutableListOf<String>()
-            val prior = "already typed"
-            val request = prefilledRequest(state, boundary, prior, events).translated("translation")
-            val queued =
-                request.copy(onPendingShown = {
-                    request.onPendingShown()
-                    if (firstReadMissing) {
-                        state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> null }, reads.reply)
-                    } else if (!duringUpload) {
-                        upgrade()
-                    }
-                })
-            state.sendDictationTranscriptIfOriginUnchanged(queued)
-            joinMutations(state)
-            assertTrue("reply was queued", "pending" in events)
-            assertNull(boundary.admittedCaption)
-            assertNull(boundary.admittedReplyTarget)
-            val notices = state.attachmentCollections.retiredDictations
-            if (firstReadMissing) {
-                assertTrue(notices.words.value.isEmpty())
-                val refusal = notices.refused.value.single()
-                upgrade()
-                state.checkRefusedReply(refusal)
-                state.checkRefusedReply(refusal)
-                joinMutations(state)
-            }
-            val notice = notices.words.value.single()
-            assertEquals(successor.groupIdHex, notice.group)
-            assertEquals("$prior\nspoken", notice.text)
-            notices.discard(notice)
-            assertTrue(notices.words.value.isEmpty())
-            assertEquals(if (duringUpload) 1 else 0, boundary.uploadAttempts)
-            assertNull(boundary.admittedCaption)
-            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
-            assertEquals(prior, boundary.currentDraft?.content)
-            assertNull(boundary.currentDraft?.replyToMessageIdHex)
-            assertEquals(successor.groupIdHex, boundary.currentDraft?.groupIdHex)
+    ) = closedDocumentChat("ghostscript") { boundary, state ->
+        val successor = group().copy(groupIdHex = "ba".repeat(16))
+        val reads = state.detachedChatReads
+        val upgrade = {
+            boundary.moveDraftTo(successor.groupIdHex)
+            state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
         }
+        if (duringUpload) boundary.onUploadStarted = upgrade
+        if (failedUpload) boundary.failNextUploads = 1
+        val events = mutableListOf<String>()
+        val prior = "already typed"
+        val request = prefilledRequest(state, boundary, prior, events).translated("translation")
+        val queued =
+            request.copy(onPendingShown = {
+                request.onPendingShown()
+                if (firstReadMissing) {
+                    state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> null }, reads.reply)
+                } else if (!duringUpload) {
+                    upgrade()
+                }
+            })
+        state.sendDictationTranscriptIfOriginUnchanged(queued)
+        joinMutations(state)
+        assertTrue("reply was queued", "pending" in events)
+        assertNull(boundary.admittedCaption)
+        assertNull(boundary.admittedReplyTarget)
+        val notices = state.attachmentCollections.retiredDictations
+        if (firstReadMissing || failedUpload) {
+            assertTrue(notices.words.value.isEmpty())
+            val refusal = notices.refused.value.single()
+            if (firstReadMissing) upgrade()
+            state.checkRefusedReply(refusal)
+            state.checkRefusedReply(refusal)
+            joinMutations(state)
+        }
+        val notice = notices.words.value.single()
+        assertEquals(successor.groupIdHex, notice.group)
+        assertEquals("$prior\nspoken", notice.text)
+        notices.discard(notice)
+        assertTrue(notices.words.value.isEmpty())
+        assertEquals(if (duringUpload) 1 else 0, boundary.uploadAttempts)
+        assertNull(boundary.admittedCaption)
+        assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+        assertEquals(prior, boundary.currentDraft?.content)
+        assertNull(boundary.currentDraft?.replyToMessageIdHex)
+        assertEquals(successor.groupIdHex, boundary.currentDraft?.groupIdHex)
+    }
 
     /** A saved PDF whose metadata cannot be removed needs an answer nobody can give here, so nothing is sent. */
     @Test

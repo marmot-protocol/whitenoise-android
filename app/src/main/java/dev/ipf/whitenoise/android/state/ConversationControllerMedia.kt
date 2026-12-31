@@ -140,7 +140,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 }
             },
         ) {
-            if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(group.groupIdHex, tempId)
+            if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(this@performMediaUpload, key)
             // Reuse uploaded references after a publish-only failure.
             requireOptimisticSendNotCancelled(key)
             val request = retained.inlineUploadRequest()
@@ -387,6 +387,8 @@ internal suspend fun ConversationController.performMediaUpload(
                 if (BuildConfig.DEBUG) Log.w("DMConversation", "post-acceptance media settlement failed", throwable)
                 return
             }
+            // A failed lookup or transfer can miss an upgrade. Only a live pre-admission row still owns the words.
+            if (!retained.admissionDispatched) retained.detachedAlbum?.deferRecovery(tempId)
             // MDK refuses references whose upload epoch or branch is no longer current (mdk#2891), and
             // reusing them would fail every Retry the same way, so the next attempt uploads again.
             retained.forgetUploadAfter(throwable)

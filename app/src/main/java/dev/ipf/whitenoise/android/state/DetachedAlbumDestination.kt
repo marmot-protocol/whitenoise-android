@@ -29,18 +29,22 @@ internal class DetachedAlbumDestination(
 
     /** Check before transfer and publication. An unavailable lookup leaves the send retryable. */
     suspend fun requireOriginal(
-        current: String,
-        token: String,
+        controller: ConversationController,
+        key: String,
     ) {
         val resolved = resolve()
-        if (resolved == null) {
-            recovery?.let { it.notices.defer(it, token) }
-            error("Cannot verify the original chat")
-        }
-        if (current != group || resolved.isStitchedSuccessorOf(group) || resolved.isRetired) {
+        // Cancel can withdraw the row while this lookup is suspended, before any network transfer.
+        controller.requireOptimisticSendNotCancelled(key)
+        checkNotNull(resolved) { "Cannot verify the original chat" }
+        if (controller.group.groupIdHex != group || resolved.isStitchedSuccessorOf(group) || resolved.isRetired) {
             val successor = resolved.groupIdHex.takeIf { resolved.isStitchedSuccessorOf(group) }
             reject(successor, retired = resolved.isRetired || successor != null)
         }
+    }
+
+    /** A failed transfer can skip the final destination check. Keep Retry until retirement is confirmed. */
+    fun deferRecovery(token: String) {
+        recovery?.let { it.notices.defer(it, token) }
     }
 
     /** Disbanding can be temporary. Only a retired original or a joined replacement ends the send. */
@@ -56,7 +60,7 @@ internal class DetachedAlbumDestination(
             }
             is MarmotKitException.GroupDisbanding -> {
                 rejectIfRetired()
-                recovery?.let { it.notices.defer(it, token) }
+                deferRecovery(token)
             }
             else -> Unit
         }
