@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithTag
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
@@ -57,4 +61,15 @@ internal fun installTeamPicture(
         )
     val frame = MarmotWindowTestFakes.conversationFrame("Team")
     controller.window.install(frame.copy(identities = mapOf(SENDER_HEX to identity)))
+}
+
+/** True when the node tagged [tag] draws a pixel of exactly [color]. */
+internal fun ComposeTestRule.draws(
+    tag: String,
+    color: Int,
+): Boolean {
+    val bitmap = onNodeWithTag(tag, useUnmergedTree = true).captureToImage().asAndroidBitmap()
+    val pixels = IntArray(bitmap.width * bitmap.height)
+    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+    return pixels.any { it == color }
 }
