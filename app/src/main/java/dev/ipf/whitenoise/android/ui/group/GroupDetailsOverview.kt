@@ -211,6 +211,7 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
             seed = controller.avatarColorSeed,
             pictureUrl = groupAvatar.pictureUrl,
             picture = groupAvatar.image,
+            loadHeldPicture = groupAvatar.loadHeldPicture,
             groupAnimation = groupAvatar.groupAnimation,
             archived = controller.presentedArchived,
             readLocalBytes = groupAvatar.readOriginalBytes,

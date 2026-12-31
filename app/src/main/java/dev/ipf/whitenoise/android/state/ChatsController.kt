@@ -454,9 +454,9 @@ class ChatsController private constructor(
         return nextActivitySequence
     }
 
-    internal val chatRowsByGroup = RetainedChatRows { selectedPresentationsByGroup[it]?.peerId }
+    internal val chatRowsByGroup =
+        RetainedChatRows({ it in selectedAvatarAssetsByGroup }) { selectedPresentationsByGroup[it]?.peerId }
     internal var selectedAvatarAssetsByGroup: Map<String, AvatarAssetFfi> = emptyMap()
-
     internal var selectedPresentationsByGroup = emptyMap<String, ConversationPresentationFfi>()
     internal var selectedPreviewsByGroup = emptyMap<String, SelectedChatPreviewFfi>()
     internal var selectedActionsByGroup = emptyMap<String, ChatListRowActionsFfi>()

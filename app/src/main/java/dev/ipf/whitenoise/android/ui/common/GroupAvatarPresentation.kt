@@ -45,6 +45,7 @@ internal data class GroupAvatarPresentation(
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
     /** The chat's own permission, which a download of [pictureUrl] asks when its turn comes. */
     val permission: PicturePermission? = null,
+    val loadHeldPicture: (() -> Unit)? = null,
 )
 
 /** Maximum local read for an evicted animated source, matching the existing encoded avatar budget. */
