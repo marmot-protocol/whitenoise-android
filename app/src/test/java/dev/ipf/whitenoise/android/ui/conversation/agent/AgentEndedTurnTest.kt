@@ -242,8 +242,8 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     }
 
     /**
-     * Opens the whole history while Claude's reads fail. [ended] is gone once they work again, and the turn after it
-     * is the running one.
+     * Opens the whole history while Claude's reads fail. [ended] has expired and is gone once they work again, and the
+     * turn after it is the running one.
      */
     private fun assertWorksOnceGone(ended: TimelineMessageRecordFfi) {
         val running = native.records.last()
@@ -252,6 +252,8 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         composeRule.runOnIdle { load(native.records - running) }
         composeRule.runOnIdle { activity.show(claude.sender) }
         await { pagesOpened == 1 }
+        settle()
+        composeRule.runOnIdle { putOnPage(ended.copy(retentionExpiresAt = 5uL)) }
         settle()
         composeRule.runOnIdle {
             takeFromChat(ended)
