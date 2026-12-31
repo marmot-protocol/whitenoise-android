@@ -144,21 +144,22 @@ internal class ProfileAccountWideGroupsHolder(
 
 /**
  * Keeps one [ProfileAccountWideGroupsHolder] per active account and, once [enabled], reads its snapshot again
- * whenever the controller's chat rows change or the caller's [refreshRevision] advances. A surface that is not showing
- * group lookups never pays for the account-wide read.
+ * whenever the controller's chat rows change or a chat outside them does. A surface that is not showing group lookups
+ * never pays for the account-wide read.
  */
 @Composable
 internal fun rememberProfileAccountWideGroups(
     appState: WhiteNoiseAppState,
     enabled: Boolean,
-    refreshRevision: Long = 0L,
 ): ProfileAccountWideGroupsHolder {
     val scope = rememberCoroutineScope()
     val accountRef = appState.activeAccountRef
     val holder =
         remember(appState, accountRef, appState.runtimeGeneration) { ProfileAccountWideGroupsHolder(appState, scope) }
     val rowsRevision = appState.chatRowsRevision()
-    LaunchedEffect(holder, enabled, rowsRevision, refreshRevision) {
+    val offWindowRevision =
+        rememberOffWindowRecipientRevision(appState.groupPresentationChatsController?.takeIf { enabled })
+    LaunchedEffect(holder, enabled, rowsRevision, offWindowRevision) {
         if (enabled) holder.load()
     }
     return holder
@@ -169,7 +170,7 @@ internal val LocalAccountWideChats = compositionLocalOf<ProfileAccountWideGroups
 
 /**
  * The complete list of [accountRef]'s chats: the one the screen shares, or one read here. It is read only while that
- * account is active, and again when a chat outside the loaded rows changes.
+ * account is active.
  */
 @Composable
 internal fun rememberAccountWideChats(
@@ -182,8 +183,7 @@ internal fun rememberAccountWideChats(
         appState.groupPresentationChatsController?.takeIf {
             !leaving && accountRef == appState.activeAccountRef && it.boundAccountRef == accountRef
         }
-    val offWindow = rememberOffWindowRecipientRevision(readable)
-    return rememberProfileAccountWideGroups(appState, enabled = readable != null, refreshRevision = offWindow)
+    return rememberProfileAccountWideGroups(appState, enabled = readable != null)
 }
 
 /** Projects one profile group picker's state for a target identity from the live controller caches. */

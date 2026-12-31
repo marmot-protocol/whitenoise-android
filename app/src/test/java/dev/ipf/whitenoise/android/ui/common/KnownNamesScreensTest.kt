@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
@@ -21,6 +23,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageScreen
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.KNOWN
+import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.NAME
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.OLDER
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.STRANGER
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.WARNING
@@ -31,6 +34,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationInvitePreview
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
 import dev.ipf.whitenoise.android.ui.settings.AiAgentsDetailRoute
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -54,7 +58,7 @@ import org.robolectric.annotation.Config
 class KnownNamesScreensTest {
     @get:Rule val composeRule = createComposeRule()
     private val arrival = CompletableDeferred<Unit>()
-    private val fixture = DirectChatPeersFixture()
+    private var fixture = DirectChatPeersFixture()
     private val selected = mutableStateListOf<RecipientSearch.Candidate>()
     private var older = directRow(OLDER, KNOWN)
 
@@ -64,12 +68,8 @@ class KnownNamesScreensTest {
     /** Group details warn about the stranger among the members only. */
     @Test
     fun theMemberListKnowsAnOlderDirectChat() {
-        val controller = fixture.conversation(pending = false)
-        show {
-            LaunchedEffect(controller) { controller.retryMembers() }
-            GroupDetailsScreen(fixture.state, controller, onBack = {}, onLeft = {}, autoOpenMembers = true)
-        }
-        assertOnlyTheStrangerKeepsTheWarning("chat_info.member.")
+        showMemberList()
+        assertOnlyTheStrangerKeepsTheWarning(MEMBER)
     }
 
     /** They do so as well when the list does not say that the older chat is a direct one. */
@@ -78,6 +78,31 @@ class KnownNamesScreensTest {
         fixture.rosters[OLDER] = roster(KNOWN)
         older = directRow(OLDER) { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }
         theMemberListKnowsAnOlderDirectChat()
+    }
+
+    /** And when that chat gets loaded while the list is open, where the hidden chat list does not read its members. */
+    @Test
+    fun theMemberListReadsAChatLoadedBehindIt() {
+        fixture.rosters[OLDER] = roster(KNOWN)
+        older = directRow(OLDER) { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }
+        fixture.chats.setChatListVisible(false)
+        showMemberList()
+        awaitCount(warningOf(MEMBER, KNOWN), 1)
+        composeRule.runOnIdle { fixture.chats.applyChatListRow(older.row) }
+        arrival.complete(Unit)
+        awaitCount(warningOf(MEMBER, KNOWN), 0)
+        awaitCount(warningOf(MEMBER, STRANGER), 1)
+    }
+
+    /** An open profile stops warning about a copied name once the only chat with its owner was left elsewhere. */
+    @Test
+    fun anOpenProfileForgetsAnOlderChatLeftElsewhere() {
+        startWithOneCopy()
+        show { ProfileSheet(fixture.state, STRANGER, { _, _ -> }, {}, {}) }
+        arrival.complete(Unit)
+        awaitCount(banner, 1)
+        composeRule.runOnIdle { fixture.leaveElsewhere(OLDER) }
+        awaitCount(banner, 0)
     }
 
     /** So does New chat among its suggestions. */
@@ -111,12 +136,18 @@ class KnownNamesScreensTest {
         assertListReadOnce()
     }
 
-    /** AI Agents needs the list for the agents in it and for its warnings. */
+    /** AI Agents needs the list for its agents and to warn about one that copies an older contact's stored name. */
     @Test
     fun aiAgentsReadsTheListOnce() {
-        show { AiAgentsDetailRoute(fixture.state, SettingsDetail.AiAgents, null, {}, {}, { _, _ -> }, {}) }
-        arrival.complete(Unit)
+        startWithOneCopy()
+        show {
+            CompositionLocalProvider(LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOf(STRANGER))) {
+                AiAgentsDetailRoute(fixture.state, SettingsDetail.AiAgents, null, {}, {}, { _, _ -> }, {})
+            }
+        }
         composeRule.waitUntil(WAIT_MS) { fixture.reads.get() > 0 }
+        arrival.complete(Unit)
+        awaitCount(warningOf("ai_agents.agent.", STRANGER), 1)
         assertListReadOnce()
     }
 
@@ -155,6 +186,21 @@ class KnownNamesScreensTest {
         arrival.complete(Unit)
         Thread.sleep(SETTLE_MS)
         awaitCount(banner, 1)
+    }
+
+    /** Starts over after a cold start, with [STRANGER] under the stored name of [KNOWN] and nobody else called that. */
+    private fun startWithOneCopy() {
+        fixture.close()
+        fixture = DirectChatPeersFixture(stored = listOf(KNOWN, STRANGER).associateWith { NAME }, cold = true)
+    }
+
+    /** Opens the members of the loaded group. */
+    private fun showMemberList() {
+        val controller = fixture.conversation(pending = false)
+        show {
+            LaunchedEffect(controller) { controller.retryMembers() }
+            GroupDetailsScreen(fixture.state, controller, onBack = {}, onLeft = {}, autoOpenMembers = true)
+        }
     }
 
     private fun showInvitationFrom(person: String) {
@@ -209,6 +255,7 @@ class KnownNamesScreensTest {
     private companion object {
         const val WAIT_MS = 10_000L
         const val SETTLE_MS = 500L
+        const val MEMBER = "chat_info.member."
         val banner = hasTestTag(LOOKALIKE_WARNING_BANNER_TAG)
     }
 }

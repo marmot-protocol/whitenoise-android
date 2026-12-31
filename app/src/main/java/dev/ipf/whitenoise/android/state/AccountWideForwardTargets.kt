@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import java.util.Locale
 
@@ -122,12 +123,17 @@ internal class AccountWideForwardTargets(
 
     /**
      * Rejects expired bindings and prefers the current retained window over the account-wide snapshot. Direct chats
-     * whose peer [dmPeerBlocked] rejects are left out.
+     * whose peer [dmPeerBlocked] rejects are left out. A surface that uses only some rows names them with [needed], and
+     * the others are not projected.
      */
     fun items(
         blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks,
+        needed: (ChatListRowFfi) -> Boolean = { true },
         dmPeerBlocked: (ChatListItem) -> Boolean = { controller.isForwardTargetDmPeerBlocked(it, blocks) },
-    ): List<ChatListItem> = if (hasCurrentMembership) eligibleBeyondWindow(presented, dmPeerBlocked) else emptyList()
+    ): List<ChatListItem> {
+        if (!hasCurrentMembership) return emptyList()
+        return eligibleBeyondWindow(presented.filter { needed(it.row) }, dmPeerBlocked)
+    }
 
     /**
      * Recipient chats safe to keep offering while this read's replacement is pending: none after a removal

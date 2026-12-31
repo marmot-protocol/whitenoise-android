@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -31,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /** Who counts as known through a direct chat, whether or not the chat list has loaded that chat. */
 @RunWith(RobolectricTestRunner::class)
@@ -71,6 +73,18 @@ class DirectChatPeersTest {
         awaitWarned(STRANGER)
     }
 
+    /** A loaded one does not wait for the complete list, not even when reading that list fails. */
+    @Test
+    fun aLoadedChatOfUnknownKindCountsOnceItsMembersAreRead() {
+        fixture.rosters[OLDER] = roster(KNOWN)
+        fixture.complete = { error("read failed") }
+        fixture.chats.setChatListVisible(false)
+        val openKind = directRow(OLDER) { copy(conversationKind = ChatConversationKindFfi.UNKNOWN) }
+        fixture.chats.applyChatListRow(openKind.row)
+        showRows()
+        awaitWarned(STRANGER)
+    }
+
     /** With a third member it is a group, which makes nobody known. */
     @Test
     fun anOlderChatOfUnknownKindWithMoreMembersDoesNotCount() {
@@ -96,15 +110,37 @@ class DirectChatPeersTest {
     @Test
     fun onlyTheFirstNamesOfAVeryLongListAreRead() {
         startCold(stored = emptyMap())
-        val people = List(NAMES_READ + 1) { "%064x".format(it + 1) }
-        fixture.complete = { people.map { directRow(id = it.reversed(), person = it) } }
-        showRows()
-        composeRule.waitUntil(WAIT_MS) {
-            shadowOf(android.os.Looper.getMainLooper()).idle()
-            fixture.nameReads.count { it in people } >= NAMES_READ
+        fixture.complete = { MANY.map { person -> directRow(person.reversed(), person) { ranked(person) } } }
+        assertNamesRead(MANY.dropLast(1), among = MANY)
+    }
+
+    /** A loaded chat from the end of the list, as a folder can show, takes no earlier person's place. */
+    @Test
+    fun aLoadedChatFromTheEndOfAVeryLongListTakesNobodysPlace() {
+        startCold(stored = emptyMap())
+        fixture.complete = { MANY.map { person -> directRow(person.reversed(), person) { ranked(person) } } }
+        fixture.load(id = MANY.last().reversed(), person = MANY.last()) { ranked(MANY.last()) }
+        // The loaded row can have its own person's name read, so only the others say who was chosen.
+        assertNamesRead(MANY.dropLast(1), among = MANY.dropLast(1))
+    }
+
+    /** The complete list can be long, so an older chat's row is made once and a group's not at all. */
+    @Test
+    fun anOlderRowIsMadeOnce() {
+        val rows = ConcurrentLinkedQueue<String>()
+        val members = fixture.chats.memberCacheByGroup
+        fixture.chats.memberCacheByGroup =
+            object : Map<String, List<AppGroupMemberRecordFfi>> by members {
+                override fun get(key: String) = members[key].also { rows.add(key) }
+            }
+        val team = "c3".repeat(32)
+        fixture.complete = {
+            listOf(directRow(OLDER, KNOWN), directRow(team) { copy(conversationKind = ChatConversationKindFfi.GROUP) })
         }
+        showRows()
+        awaitWarned(STRANGER)
         settle()
-        assertEquals(people.dropLast(1), fixture.nameReads.filter { it in people }.sorted())
+        assertEquals(listOf(OLDER), rows.filter { it == OLDER || it == team })
     }
 
     /** Until the read is done both people carry the warning. */
@@ -225,6 +261,33 @@ class DirectChatPeersTest {
         assertEquals(setOf(KNOWN, STRANGER), warned())
     }
 
+    /** Checks that of [among] exactly the [expected] people have their stored names read, each once. */
+    private fun assertNamesRead(
+        expected: List<String>,
+        among: List<String>,
+    ) {
+        showRows()
+        val people = among.toSet()
+        awaitIdling("$NAMES_READ names read") { fixture.nameReads.count { it in people } >= NAMES_READ }
+        settle()
+        assertEquals(expected, fixture.nameReads.filter { it in people }.sorted())
+    }
+
+    /** This row at the place in the chat list that [person] has among [MANY]. */
+    private fun ChatListRowFfi.ranked(person: String): ChatListRowFfi {
+        val fromTheEnd = MANY.size - MANY.indexOf(person)
+        return copy(activitySortAt = fromTheEnd.toULong())
+    }
+
+    /** Waits for [condition] while the main thread keeps working. */
+    private fun awaitIdling(
+        message: String,
+        condition: () -> Boolean,
+    ) = composeRule.waitUntil(message, WAIT_MS) {
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        condition()
+    }
+
     /** Starts over with a store that holds the names in [stored], none of them read yet. */
     private fun startCold(stored: Map<String, String>) {
         fixture.close()
@@ -257,11 +320,7 @@ class DirectChatPeersTest {
     /** Waits until exactly [people] carry the warning. */
     private fun awaitWarned(vararg people: String) {
         val expected = people.toSet()
-        val message = "warned about $expected"
-        composeRule.waitUntil(message, WAIT_MS) {
-            shadowOf(android.os.Looper.getMainLooper()).idle()
-            warned() == expected
-        }
+        awaitIdling("warned about $expected") { warned() == expected }
     }
 
     /** Lets work outside the main thread that already started show its result. */
@@ -274,6 +333,10 @@ class DirectChatPeersTest {
         const val WAIT_MS = 10_000L
         const val SETTLE_MS = 500L
         const val NAMES_READ = 1_000
+
         val SOMEONE = "d4".repeat(32)
+
+        /** One person more than have their names read. */
+        val MANY = List(NAMES_READ + 1) { "%064x".format(it + 1) }
     }
 }

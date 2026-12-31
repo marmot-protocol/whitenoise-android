@@ -19,6 +19,8 @@ import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
+import dev.ipf.whitenoise.android.state.noteOffWindowChange
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -112,13 +114,22 @@ internal class DirectChatPeersFixture(
             state.attachChatsController(it)
         }
 
-    /** Loads the direct chat with [person], as a message that arrives in it does. */
+    /** Loads the direct chat with [person], as a message that arrives in it does; [change] changes its row. */
     fun load(
         id: String,
         person: String,
+        change: ChatListRowFfi.() -> ChatListRowFfi = { this },
     ) {
-        chats.applyChatListRow(directRow(id).row)
+        chats.applyChatListRow(directRow(id, change = change).row)
         chats.applyLocalGroupDetails(group(id).copy(name = ""), roster(person))
+    }
+
+    /** Reports that the user left the direct chat [id] on another device while no loaded row shows it. */
+    fun leaveElsewhere(id: String) {
+        val left = SelfMembershipFfi.LEFT
+        complete = { listOf(directRow(id) { copy(selfMembership = left) }) }
+        chats.foldGroupRecordForTest(group(id).copy(name = "", selfMembership = left))
+        chats.noteOffWindowChange(id)
     }
 
     /** Opens the loaded [GROUP], or while [pending] an invitation to it from [inviter]; [close] ends it. */
