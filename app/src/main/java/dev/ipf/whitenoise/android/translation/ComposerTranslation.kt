@@ -215,7 +215,7 @@ internal class ComposerTranslationState(
         val current = edit ?: return
         val chosen = target ?: return
         cancelPreview()
-        edits.changeTranslation(current.copy(source = text, target = chosen))
+        edits.changeTranslation(current.copy(source = text, target = chosen, retryFailed = false))
     }
 
     /** Translates [text] again. The edit it replaces stays until the new translation arrives, so a failure keeps it. */
@@ -242,12 +242,11 @@ internal class ComposerTranslationState(
         return when {
             !active -> text
             edited != null ->
-                edited.text.takeIf { !pending && failure == null && it.isNotBlank() && edited.matches(text, target) }
+                edited.text.takeIf {
+                    !pending && !edited.retryFailed && it.isNotBlank() && edited.matches(text, target)
+                }
             text.isBlank() -> text
-            else ->
-                result
-                    ?.takeIf { !pending && failure == null && it.source == text && it.target == target }
-                    ?.text
+            else -> result?.takeIf { !pending && failure == null && it.source == text && it.target == target }?.text
         }
     }
 
@@ -314,7 +313,13 @@ internal class ComposerTranslationState(
         } catch (_: Exception) {
             if (current(requestGeneration)) failure = TranslationFailure.CONNECTION
         } finally {
-            if (requestGeneration == generation) pending = false
+            if (requestGeneration == generation) {
+                val edited = edit
+                if (failure != null && edited?.retryFailed == false) {
+                    edits.changeTranslation(edited.copy(retryFailed = true))
+                }
+                pending = false
+            }
         }
     }
 
@@ -355,7 +360,7 @@ internal fun rememberComposerTranslation(
                 onTargetSaved = { preferences.setOutgoingTarget(account, group, it) },
                 noticeAccepted = preferences::providerNoticeAccepted,
                 onNoticeAccepted = preferences::acceptProviderNotice,
-                suggestedTarget = { session?.suggestedTarget(currentReplyId) },
+                suggestedTarget = { session?.suggestedTarget(currentReplyId, provider = preferences.provider()) },
                 onChoiceInvalidated = {
                     appState.initializedConversationDictation()?.noteOriginTranslationChoiceInvalidated(account, group)
                 },
@@ -432,6 +437,7 @@ internal fun ComposerTranslationPreview(
             ComposerTranslationEditing(
                 text = state.edit?.text,
                 outdated = state.editOutdated(text),
+                retryFailed = state.edit?.retryFailed == true,
                 enabled = !dictating,
                 onChange = state::changeTranslation,
                 onFocused = onFocused,

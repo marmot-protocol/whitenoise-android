@@ -414,13 +414,14 @@ internal class ReplyLanguageEvidence {
 }
 
 /**
- * The language to offer for the reader's own text, or null to let them choose. The selected reply decides whenever
- * anything is known about its language, also when that leaves no language to offer. Otherwise the recent messages of
- * the chat decide.
+ * The language to offer for the reader's own text, or null to let them choose if [provider] cannot use it.
+ * The selected reply decides whenever its language is known, including when it offers no usable language.
+ * Otherwise the recent messages of the chat decide.
  */
 internal fun ConversationTranslationSession.suggestedTarget(
     replyId: String?,
     nowSeconds: ULong = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()).toULong(),
+    provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR,
 ): String? {
     if (!isCurrent) return null
     val language =
@@ -428,7 +429,9 @@ internal fun ConversationTranslationSession.suggestedTarget(
             is SharedLanguage.One, SharedLanguage.Conflicting -> reply
             SharedLanguage.Unknown -> recentLanguage(replyId, nowSeconds)
         }
-    return (language as? SharedLanguage.One)?.code?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
+    return (language as? SharedLanguage.One)?.code?.takeIf {
+        OfflineTranslatorLanguageCatalog.supportsTarget(it) && provider.showsLanguage(it)
+    }
 }
 
 /** A reply can name an older message, while the evidence of the chat's other messages must be live and recent. */

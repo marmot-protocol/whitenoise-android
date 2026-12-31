@@ -152,5 +152,5 @@ private fun ComposerTranslationEdit.belongsTo(original: String): Boolean = sourc
 /** Whether [other] is this edit, also after its draft was stored and read back. */
 private fun ComposerTranslationEdit.isSameAs(other: ComposerTranslationEdit): Boolean {
     val sameWords = text == other.text && target == other.target
-    return sameWords && belongsTo(other.source)
+    return sameWords && retryFailed == other.retryFailed && belongsTo(other.source)
 }

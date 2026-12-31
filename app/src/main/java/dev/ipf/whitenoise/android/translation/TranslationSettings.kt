@@ -136,9 +136,7 @@ internal fun TranslationGlobalSettingsContent(appState: WhiteNoiseAppState) {
         if (choice.target?.takeIf(provider::showsLanguage) == null) {
             TranslationTargetRecovery(Modifier.padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset))
         }
-        if (provider == TranslationProvider.OFFLINE_TRANSLATOR) {
-            SettingsExplainer(stringResource(R.string.translation_privacy_warning))
-        }
+        SettingsExplainer(stringResource(provider.disclosureResource()))
     }
     if (choosingProvider) {
         TranslationProviderChooser(

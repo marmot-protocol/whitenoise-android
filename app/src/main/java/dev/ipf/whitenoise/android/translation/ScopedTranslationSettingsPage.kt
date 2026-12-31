@@ -42,10 +42,12 @@ internal fun ScopedTranslationSettingsLink(
     tag: String,
     onOpen: () -> Unit,
 ) {
-    val effectiveTarget = target.forTranslationProvider(rememberTranslationProvider())
+    val provider = rememberTranslationProvider()
+    val effectiveTarget = target.forTranslationProvider(provider)
+    val targetAvailable = usableTarget(effectiveTarget.value)?.let(provider::showsLanguage) == true
     val value =
         when {
-            usableTarget(effectiveTarget.value) == null -> stringResource(R.string.translation_choose_language)
+            !targetAvailable -> stringResource(R.string.translation_choose_language)
             automatic.value ->
                 stringResource(
                     R.string.setting_value_with_detail,

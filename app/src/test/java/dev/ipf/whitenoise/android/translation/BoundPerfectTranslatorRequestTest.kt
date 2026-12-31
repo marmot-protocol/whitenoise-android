@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.translation
 
-import androidx.test.core.app.ApplicationProvider
 import app.offlinetranslator.aidl.ITranslationCallback
 import app.offlinetranslator.aidl.ITranslationService
 import kotlinx.coroutines.CompletableDeferred
@@ -73,38 +72,6 @@ class BoundPerfectTranslatorRequestTest {
                     translateOnBoundPerfectTranslator(service, "Hello", "en", "es") {
                         if (++validations == 2) throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
                     }
-                }
-            assertEquals(TranslationFailure.UNVERIFIED_ENGINE, failure)
-            assertNull(service.submission)
-        }
-
-    @Test
-    fun switchingAwayAndBackBeforeWorkerSubmissionRetiresTheRequest() =
-        runBlocking {
-            val service = TestService()
-            val preferences = TranslationPreferences(ApplicationProvider.getApplicationContext())
-            preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
-            val selected = preferences.providerSelection()
-            var validations = 0
-            val failure =
-                failureOf {
-                    translateOnBoundPerfectTranslator(
-                        service,
-                        "Hello",
-                        "en",
-                        "es",
-                        beforeTextSubmission = {
-                            if (preferences.providerSelection() != selected) {
-                                throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
-                            }
-                        },
-                        prepareSubmission = {
-                            if (++validations == 2) {
-                                preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
-                                preferences.selectProvider(selected.provider)
-                            }
-                        },
-                    )
                 }
             assertEquals(TranslationFailure.UNVERIFIED_ENGINE, failure)
             assertNull(service.submission)
@@ -203,7 +170,7 @@ class BoundPerfectTranslatorRequestTest {
         return error.failure
     }
 
-    private class TestService(
+    internal class TestService(
         private val protocol: Int = 1,
         private val installed: Boolean = true,
         private val languages: Array<String> = arrayOf("en", "es", "zh-TW", "fil", "no"),

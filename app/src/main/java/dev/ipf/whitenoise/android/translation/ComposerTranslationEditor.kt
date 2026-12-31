@@ -47,13 +47,15 @@ import kotlinx.coroutines.flow.drop
 
 /**
  * An outgoing translation the person changed by hand. It is current only for the draft [source] and language [target]
- * it was made or kept for. [open] is false once Translate was turned off, which sets the edit aside.
+ * it was made or kept for. [open] is false once Translate was turned off, which sets the edit aside. A failed
+ * retry leaves [retryFailed] set until the person keeps the edit or a new translation replaces it.
  */
 internal data class ComposerTranslationEdit(
     val source: String,
     val target: String,
     val text: String,
     val open: Boolean = true,
+    val retryFailed: Boolean = false,
 ) {
     /** Whether this edit still belongs to exactly this [draft] and [language]. */
     fun matches(
@@ -66,6 +68,7 @@ internal data class ComposerTranslationEdit(
 internal data class ComposerTranslationEditing(
     val text: String? = null,
     val outdated: Boolean = false,
+    val retryFailed: Boolean = false,
     val enabled: Boolean = true,
     val onChange: (String) -> Unit = {},
     val onFocused: () -> Unit = {},
@@ -175,8 +178,8 @@ private fun ComposerTranslationLabel(
 }
 
 /**
- * Why Send is off for an edited translation, and the ways out: translate the original again, or keep an edit that no
- * longer matches it. An edit that is ready to go shows nothing here.
+ * Why Send is off for an edited translation, with actions to translate the original again or keep the edit.
+ * An edit that is ready to go shows nothing here.
  */
 @Composable
 internal fun ComposerTranslationEditNotice(
@@ -185,7 +188,7 @@ internal fun ComposerTranslationEditNotice(
     failure: TranslationFailure?,
 ) {
     val cleared = (editing.text ?: return).isBlank()
-    val problem = failure?.takeIf { !pending }
+    val problem = (failure ?: TranslationFailure.ENGINE.takeIf { editing.retryFailed }).takeUnless { pending }
     val canKeep = (editing.outdated || problem != null) && !cleared
     val message = composerEditStatus(pending, problem, canKeep, rememberTranslationProvider())
     if (message == null && !cleared) return

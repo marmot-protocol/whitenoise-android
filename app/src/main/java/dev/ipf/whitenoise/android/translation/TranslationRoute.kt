@@ -128,7 +128,8 @@ internal fun TranslationOwnerResetEffect(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val reset by rememberUpdatedState(onReset)
-    DisposableEffect(owner, lifecycle) {
+    DisposableEffect(owner, lifecycle, context) {
+        val preferences = TranslationPreferences(context)
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_RESUME) reset()
@@ -139,7 +140,7 @@ internal fun TranslationOwnerResetEffect(
                     context: Context,
                     intent: Intent,
                 ) {
-                    reset()
+                    if (intent.data?.schemeSpecificPart == preferences.provider().packageName) reset()
                 }
             }
         val filter =
@@ -155,7 +156,7 @@ internal fun TranslationOwnerResetEffect(
             }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         lifecycle.addObserver(observer)
-        val stopObservingProvider = TranslationPreferences(context).observeProvider { reset() }
+        val stopObservingProvider = preferences.observeProvider { reset() }
         onDispose {
             stopObservingProvider()
             lifecycle.removeObserver(observer)

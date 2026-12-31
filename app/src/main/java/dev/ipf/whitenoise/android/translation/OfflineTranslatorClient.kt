@@ -44,11 +44,13 @@ internal class OfflineTranslatorClient(
         source: String,
         target: String,
     ): String =
-        when (provider) {
-            TranslationProvider.OFFLINE_TRANSLATOR -> translateRequest(text, source, target)
-            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
-                perfectRequests.withPermit { translateRequest(text, source, target) }
-        }
+        withTimeoutOrNull(provider.requestTimeoutMs) {
+            when (provider) {
+                TranslationProvider.OFFLINE_TRANSLATOR -> translateRequest(text, source, target)
+                TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
+                    perfectRequests.withPermit { translateRequest(text, source, target) }
+            }
+        } ?: throw TranslationException(TranslationFailure.TIMEOUT)
 
     /** Binds for this request only, submitting nothing the discovered release's own catalog cannot resolve. */
     private suspend fun translateRequest(
@@ -67,31 +69,29 @@ internal class OfflineTranslatorClient(
                     translationResult.get().completeExceptionally(TranslationException(TranslationFailure.SERVICE_DIED))
                 }
             try {
-                withTimeoutOrNull(provider.requestTimeoutMs) {
+                verifyProvider()
+                bound =
+                    context.bindService(
+                        Intent(provider.action).setComponent(service.component),
+                        connection,
+                        Context.BIND_AUTO_CREATE,
+                    )
+                if (!bound) throw TranslationException(TranslationFailure.CONNECTION)
+                val connected = connectionResult.await()
+                binder = connected
+                connected.linkToDeath(death, 0)
+                val descriptor = runTranslatorBinderCall { connected.interfaceDescriptor }
+                if (descriptor != provider.descriptor) {
+                    throw TranslationException(TranslationFailure.INCOMPATIBLE_ENGINE)
+                }
+                val prepareSubmission: suspend (CompletableDeferred<*>) -> Unit = {
+                    val previous = translationResult.getAndSet(it)
+                    if (previous !== it) previous.cancel()
                     verifyProvider()
-                    bound =
-                        context.bindService(
-                            Intent(provider.action).setComponent(service.component),
-                            connection,
-                            Context.BIND_AUTO_CREATE,
-                        )
-                    if (!bound) throw TranslationException(TranslationFailure.CONNECTION)
-                    val connected = connectionResult.await()
-                    binder = connected
-                    connected.linkToDeath(death, 0)
-                    val descriptor = runTranslatorBinderCall { connected.interfaceDescriptor }
-                    if (descriptor != provider.descriptor) {
-                        throw TranslationException(TranslationFailure.INCOMPATIBLE_ENGINE)
-                    }
-                    val prepareSubmission: suspend (CompletableDeferred<*>) -> Unit = {
-                        val previous = translationResult.getAndSet(it)
-                        if (previous !== it) previous.cancel()
-                        verifyProvider()
-                    }
-                    val translated = translateBoundService(connected, text, source, target, prepareSubmission)
-                    verifyProvider()
-                    translated
-                } ?: throw TranslationException(TranslationFailure.TIMEOUT)
+                }
+                val translated = translateBoundService(connected, text, source, target, prepareSubmission)
+                verifyProvider()
+                translated
             } catch (_: RemoteException) {
                 throw TranslationException(TranslationFailure.SERVICE_DIED)
             } finally {

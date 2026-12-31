@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.translation
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +52,7 @@ import dev.ipf.whitenoise.android.state.updateSettingInChat
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
@@ -123,6 +126,7 @@ class TranslationSettingsWarningTest {
         assertEquals(TranslationProvider.OFFLINE_TRANSLATOR, preferences.provider())
         composeRule.onNodeWithTag("translation.provider_switch").performClick()
         link.assert(hasText("Perfect Offline Translator"))
+        composeRule.onNodeWithText(context.getString(R.string.translation_perfect_privacy_warning)).assertIsDisplayed()
         assertEquals(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR, TranslationPreferences(context).provider())
         assertEquals(TranslationChoice(true, "be"), state.translationSettings().choice)
         composeRule.onNodeWithTag("translation.target_recovery").assertIsDisplayed()
@@ -263,6 +267,37 @@ class TranslationSettingsWarningTest {
         composeRule.onNode(hasText("Norwegian Nynorsk", substring = true)).assertDoesNotExist()
     }
 
+    /** An inherited language unsupported by the selected app needs a new choice at either scope. */
+    @Test
+    fun scopedSummariesAskForALanguageWhenTheSelectedAppCannotUseTheSavedTarget() {
+        TranslationPreferences(context).selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+        val state = appState()
+        val account = SettingScope.Account(chat.owner)
+        state.save(SettingScope.Device, enabled = true, target = "be")
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                SettingsGroup {
+                    listOf(account, chat).forEachIndexed { index, scope ->
+                        row("scope-$index") { rowContext ->
+                            val settings = state.translationSettings(scope)
+                            ScopedTranslationSettingsLink(
+                                context = rowContext,
+                                automatic = settings.enabled,
+                                target = settings.target,
+                                tag = "summary.$index",
+                                onOpen = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val chooseLanguage = context.getString(R.string.translation_choose_language)
+        composeRule.onNodeWithTag("summary.0").assert(hasText(chooseLanguage))
+        composeRule.onNodeWithTag("summary.1").assert(hasText(chooseLanguage))
+        assertEquals("be", state.translationSettings().target.explicitValue)
+    }
+
     /** A chat whose language left the catalog shows the device screen's recovery beside the engine action. */
     @Test
     fun chatSettingsFooterShowsRecoveryAndTheEngineAction() {
@@ -292,6 +327,32 @@ class TranslationSettingsWarningTest {
         chooseLanguage("Slovak")
         awaitSaved { state.translationChoiceForChat(ACCOUNT, GROUP) == TranslationChoice(true, "sk") }
         assertEquals(TranslationChoice(true, "de"), state.translationChoiceForChat(ACCOUNT, "cd34"))
+    }
+
+    /** Only the currently selected package, and a change of selection, discard the owner's work. */
+    @Test
+    fun inactiveProviderPackageChangesDoNotResetTheExistingTranslationOwner() {
+        val preferences = TranslationPreferences(context)
+        val legacy = TranslationProvider.OFFLINE_TRANSLATOR
+        val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        var resets = 0
+        composeRule.setContent { TranslationOwnerResetEffect(Unit, onReset = { resets++ }) }
+        val initial = composeRule.runOnIdle { resets }
+        packageChanged(perfect)
+        composeRule.runOnIdle { assertEquals(initial, resets) }
+        packageChanged(legacy)
+        composeRule.runOnIdle { assertEquals(initial + 1, resets) }
+        composeRule.runOnIdle { preferences.selectProvider(perfect) }
+        composeRule.runOnIdle { assertEquals(initial + 2, resets) }
+        packageChanged(legacy)
+        composeRule.runOnIdle { assertEquals(initial + 2, resets) }
+        packageChanged(perfect)
+        composeRule.runOnIdle { assertEquals(initial + 3, resets) }
+    }
+
+    private fun packageChanged(provider: TranslationProvider) {
+        val packageUri = Uri.fromParts("package", provider.packageName, null)
+        context.sendBroadcast(Intent(Intent.ACTION_PACKAGE_CHANGED, packageUri))
     }
 
     /** At double font size the engine route and automatic switch remain reachable by scrolling. */

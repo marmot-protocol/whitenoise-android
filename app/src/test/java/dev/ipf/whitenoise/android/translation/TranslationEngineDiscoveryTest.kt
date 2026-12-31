@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.translation
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.ServiceConnection
+import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
@@ -10,14 +13,30 @@ import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.appModuleFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.security.cert.CertificateFactory
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Discovery rejects unsupported identities before any message can reach the service. */
 @RunWith(RobolectricTestRunner::class)
@@ -111,6 +130,121 @@ class TranslationEngineDiscoveryTest {
         )
         assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE, provider)
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun switchingAwayAndBackAtBinderSubmissionStopsTheSelectedEngineFromReceivingText() =
+        runBlocking {
+            val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+            val preferences = TranslationPreferences(context)
+            preferences.selectProvider(provider)
+            val service = BoundPerfectTranslatorRequestTest.TestService()
+            val switchOnWorkerRead = AtomicBoolean(false)
+            val boundContext =
+                object : ContextWrapper(context) {
+                    override fun getApplicationContext(): Context = this
+
+                    override fun getSharedPreferences(
+                        name: String,
+                        mode: Int,
+                    ): SharedPreferences {
+                        // Earlier package and preference checks run on Dispatchers.IO.
+                        if (Thread.currentThread().name == "offline-translator-binder" &&
+                            switchOnWorkerRead.compareAndSet(true, false)
+                        ) {
+                            preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
+                            preferences.selectProvider(provider)
+                        }
+                        return super.getSharedPreferences(name, mode)
+                    }
+
+                    override fun bindService(
+                        intent: Intent,
+                        connection: ServiceConnection,
+                        flags: Int,
+                    ): Boolean {
+                        connection.onServiceConnected(checkNotNull(intent.component), service)
+                        return true
+                    }
+
+                    override fun unbindService(connection: ServiceConnection) = Unit
+                }
+
+            Dispatchers.setMain(Dispatchers.Unconfined)
+            try {
+                withTimeout(5_000L) {
+                    val engine = selectedTranslationEngine(boundContext)
+                    assertEquals("你好", engine.translate("First", "en", "es"))
+                    switchOnWorkerRead.set(true)
+                    val failure = runCatching { engine.translate("Second", "en", "es") }.exceptionOrNull()
+                    assertEquals(TranslationFailure.UNVERIFIED_ENGINE, (failure as? TranslationException)?.failure)
+                    assertEquals(listOf("First", "en", "es"), service.submission)
+                }
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** A waiting Perfect request spends its time budget while the selected service handles an earlier request. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Config(sdk = [36])
+    fun perfectRequestsTimeOutWhileWaitingForTheClientQueue() =
+        runBlocking {
+            val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+            installEngine("1.7.1", 23L, publisherSignature("perfect-translator-public.crt"), provider = provider)
+            TranslationPreferences(context).selectProvider(provider)
+            val binds = AtomicInteger()
+            val unbinds = AtomicInteger()
+            val silentContext =
+                object : ContextWrapper(context) {
+                    override fun bindService(
+                        intent: Intent,
+                        connection: ServiceConnection,
+                        flags: Int,
+                    ): Boolean {
+                        binds.incrementAndGet()
+                        return true
+                    }
+
+                    override fun unbindService(connection: ServiceConnection) {
+                        unbinds.incrementAndGet()
+                    }
+                }
+            val client = OfflineTranslatorClient(silentContext)
+            val clock = TestCoroutineScheduler()
+            val dispatcher = StandardTestDispatcher(clock)
+            val requests = CoroutineScope(SupervisorJob() + dispatcher)
+            Dispatchers.setMain(dispatcher)
+            try {
+                val first = requests.async { runCatching { client.translate("First", "en", "es") }.exceptionOrNull() }
+                withTimeout(5_000L) {
+                    // Discovery uses real IO. Pump its return to Main without advancing either request's deadline.
+                    while (binds.get() == 0) {
+                        clock.runCurrent()
+                        delay(10L)
+                    }
+                }
+                val second = requests.async { runCatching { client.translate("Second", "en", "es") }.exceptionOrNull() }
+                clock.runCurrent()
+                assertEquals(1, binds.get())
+                clock.advanceTimeBy(provider.requestTimeoutMs)
+                clock.runCurrent()
+                assertTrue(second.isCompleted)
+                assertTrue(first.isCompleted)
+                for (request in listOf(first, second)) {
+                    assertEquals(TranslationFailure.TIMEOUT, (request.await() as? TranslationException)?.failure)
+                }
+                assertEquals(1, binds.get())
+                assertEquals(1, unbinds.get())
+            } finally {
+                requests.cancel()
+                clock.runCurrent()
+                Dispatchers.resetMain()
+            }
+        }
 
     private fun assertFailure(
         expected: TranslationFailure,

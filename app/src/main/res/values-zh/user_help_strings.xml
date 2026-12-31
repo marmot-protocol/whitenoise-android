@@ -39,7 +39,7 @@
     <string name="learn_screen_listen_transcribe">通过 Offline Speech to Text 应用&lt;b&gt;将语音消息转为文字&lt;/b&gt;。</string>
     <string name="learn_screen_listen_dictate">点按 + 并选择“听写文本”，即可&lt;b&gt;用说话代替打字&lt;/b&gt;。</string>
     <string name="learn_screen_listen_read">从消息菜单中&lt;b&gt;收听消息朗读&lt;/b&gt;。</string>
-    <string name="learn_screen_language_translate">从消息菜单中，使用在翻译设置中选择的应用&lt;b&gt;在您的设备上翻译消息&lt;/b&gt;。</string>
+    <string name="learn_screen_language_translate">从消息菜单中，使用在翻译设置中选择的应用&lt;b&gt;在你的设备上翻译消息&lt;/b&gt;。</string>
     <string name="learn_screen_language_write">点按 + 并开启“翻译”，即可&lt;b&gt;用你自己的语言书写&lt;/b&gt;。</string>
     <string name="learn_screen_organized_title">井井有条</string>
     <string name="learn_screen_organized_search">点按聊天列表上方的搜索，即可&lt;b&gt;一次搜索所有聊天&lt;/b&gt;；点按聊天名称则只搜索该聊天。</string>
