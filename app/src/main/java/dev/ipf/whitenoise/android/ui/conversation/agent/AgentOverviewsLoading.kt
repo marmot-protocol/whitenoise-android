@@ -31,7 +31,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 /**
  * Agent details until every agent's session has been read, or the retry when the chat's page cannot load. One agent's
  * read can keep failing, so each turn already known to be running keeps its Stop above the state. Details opened for
- * [selectedAgentHex] show that agent alone, and those of a tapped turn always say how it is doing.
+ * [selectedAgentHex] show that agent alone, and those of a tapped turn always say how it is doing. Once that agent is
+ * blocked or has left, they list the other working agents and the Activity row instead.
  *
  * No Stop moves to where another agent's Stop was. The sheet grows upwards, so an agent that starts working joins on
  * top; a full list keeps the row at its top in place and has the new one above it. An agent that stops keeps its row,
@@ -44,11 +45,14 @@ internal fun AgentOverviewsLoading(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
+    onOpenActivity: () -> Unit,
     turns: List<AgentItem> = rememberWorkingAgentTurns(controller, appState).takeUnless { readOnly }.orEmpty(),
     selectedAgentHex: String? = null,
 ) {
-    val tapped = LocalAgentLineTurn.current
-    val working = agentsToList(turns, tapped, selectedAgentHex)
+    val tapped = LocalAgentLineTurn.current?.item?.agentPubkeyHex
+    val opened = tapped ?: selectedAgentHex
+    val left = opened != null && controller.allowedAgents(listOf(opened)).isEmpty()
+    val working = tapped?.takeUnless { left }?.let(::listOf) ?: workingAgents(turns, opened.takeUnless { left })
     val listed = remember(controller, selectedAgentHex) { arrayOf(emptyList<String>()) }
     val heights = remember(controller) { HashMap<String, Int>() }
     val agents = (working - listed[0].toSet()) + listed[0]
@@ -62,7 +66,7 @@ internal fun AgentOverviewsLoading(
     ) {
         items(agents, key = { it }) { hex ->
             if (hex in allowed) {
-                val works = hex in working && tapped?.running != false
+                val works = currentAgentLineTurn(hex)?.running ?: turns.any { it.agentPubkeyHex.equals(hex, true) }
                 val status = if (works) AgentStatus.Working else AgentStatus.Idle
                 Box(Modifier.onSizeChanged { heights[hex] = it.height }) {
                     LoadingAgentRow(hex, status, turns, appState, controller)
@@ -71,20 +75,16 @@ internal fun AgentOverviewsLoading(
                 Spacer(Modifier.height(with(LocalDensity.current) { (heights[hex] ?: 0).toDp() }))
             }
         }
+        if (left) item(key = ACTIVITY_KEY) { AgentActivityLink(onOpenActivity) }
         item(key = LOADING_STATE_KEY) { LoadingState(load) }
     }
 }
 
-/**
- * The agent of the [tapped] turn, which the details name also once it has ended, else the agents working on [turns],
- * only [selected] when the details were opened for one.
- */
-private fun agentsToList(
+/** The agents working on [turns], only [selected] when there is one. */
+private fun workingAgents(
     turns: List<AgentItem>,
-    tapped: AgentLineTurn?,
     selected: String?,
 ): List<String> {
-    if (tapped != null) return listOf(tapped.item.agentPubkeyHex)
     val working = turns.map { it.agentPubkeyHex }.distinctBy { it.lowercase() }
     return working.filter { selected == null || it.equals(selected, ignoreCase = true) }
 }
@@ -133,4 +133,5 @@ private fun LoadingState(load: AgentOverviewLoad) {
 }
 
 internal const val AGENT_OVERVIEWS_LOADING_TAG = "agent.overviews.loading"
+private const val ACTIVITY_KEY = "activity"
 private const val LOADING_STATE_KEY = "state"

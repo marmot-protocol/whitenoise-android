@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -260,6 +261,41 @@ class AgentStopRoutesTest : AgentStopRoutesCase() {
         composeRule.runOnIdle { show(native.records.map { if (it == codexTurn) it.finished() else it }) }
         await { stops(codex) == 0 }
         assertEquals(before, onScreen(detailsStop(claude)))
+    }
+
+    /** While the details of one agent load, blocking it leaves the other agent's Stop and the log in reach. */
+    @Test
+    fun aBlockedAgentLeavesTheOthersStopWhileDetailsLoad() = assertOthersOfferedWhileDetailsLoad { block(claude) }
+
+    /** The same when that agent leaves the chat. */
+    @Test
+    fun aDepartedAgentLeavesTheOthersStopWhileDetailsLoad() = assertOthersOfferedWhileDetailsLoad { leave(claude) }
+
+    private fun assertOthersOfferedWhileDetailsLoad(removeClaude: () -> Unit) {
+        native.failingSenders += codex.sender
+        open(pinned = false)
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        await { native.failures > 1 && stops(claude) == 1 && working.size == 2 }
+        assertEquals("the details are Claude's", 0, stops(codex))
+        composeRule.onNodeWithText("Activity").assertDoesNotExist()
+        val before = onScreen(detailsStop(claude))
+
+        removeClaude()
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
+        assertEquals(0, stops(claude))
+        assertEquals(1, stops(codex))
+        assertFalse("no other Stop may take its place", before.overlaps(onScreen(detailsStop(codex))))
+        composeRule.onNodeWithText("Activity").performClick()
+        await { composeRule.onAllNodesWithText("Agent activity").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertDoesNotExist()
+
+        settle()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        await { stops(codex) == 1 }
+        settle()
+        native.failingSenders -= codex.sender
+        detailsStop(codex).performClick()
+        assertStopped(codexTurn)
     }
 
     /** Nothing in Agent details shows Codex, once called [name], any more. The recorded harness line says Codex too. */

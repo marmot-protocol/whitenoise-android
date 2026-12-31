@@ -452,6 +452,25 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         assertEquals(0, stops(claude))
     }
 
+    /** Once the tapped turn's agent leaves, the details that keep loading offer the other agent's Stop and the log. */
+    @Test
+    fun aDepartedAgentsTurnLeavesTheOtherAgentsStopWhileTheyLoad() {
+        native.records += codexTurn
+        native.failingSenders += codex.sender
+        open()
+        await { working.any { it.agentPubkeyHex == codex.sender } }
+        tap(older)
+        assertEquals(0, stops(codex))
+
+        leave(claude)
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithTag(AGENT_OVERVIEWS_LOADING_TAG).assertExists()
+        composeRule.onNodeWithText("Activity").assertExists()
+        native.failingSenders -= codex.sender
+        detailsStop(codex).performClick()
+        assertStopped(codexTurn)
+    }
+
     /** While a turn's first event is missing the time it started is unknown, so none is shown. */
     @Test
     fun aTurnWithoutItsFirstEventShowsNoTime() {

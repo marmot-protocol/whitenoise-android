@@ -351,7 +351,8 @@ private fun AgentSheetBody(
     val overviews = load.overviews
     when {
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
-        overviews == null -> AgentOverviewsLoading(load, appState, controller, readOnly, turns, selectedAgentHex)
+        overviews == null ->
+            AgentOverviewsLoading(load, appState, controller, readOnly, onOpenLog, turns, selectedAgentHex)
         else ->
             AgentOverviews(
                 overviews = overviews,

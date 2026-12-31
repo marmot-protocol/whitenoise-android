@@ -75,17 +75,23 @@ internal fun AgentOverviewLayout(
         item(key = "page") {
             Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section)) {
                 sections()
-                SettingsGroup {
-                    row("activity") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.agent_overview_activity),
-                            onClick = onOpenActivity,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_history) },
-                        )
-                    }
-                }
+                AgentActivityLink(onOpenActivity)
             }
+        }
+    }
+}
+
+/** The row that opens the activity log. */
+@Composable
+internal fun AgentActivityLink(onOpenActivity: () -> Unit) {
+    SettingsGroup {
+        row("activity") { context ->
+            SettingsLink(
+                context = context,
+                title = stringResource(R.string.agent_overview_activity),
+                onClick = onOpenActivity,
+                leading = { SettingsLeadingIcon(R.drawable.ic_history) },
+            )
         }
     }
 }
