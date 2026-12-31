@@ -34,6 +34,27 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         assertIdleAfter(claude.turn("n1", "new", 9).copy(retentionExpiresAt = 5uL))
     }
 
+    /** So does the end of its session, also once MDK no longer has the session's row and takes the turn for running. */
+    @Test
+    fun aTurnLeftOpenInAClosedSessionIsNoWorkOnceThatSessionExpired() {
+        val closed = sessions.last().finished()
+        native.records = listOf(sessions.first(), closed, left)
+        open()
+        await { activity.sessions?.read(claude.sender) != null }
+        settle()
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+
+        val before = native.queries.size
+        composeRule.runOnIdle { takeFromChat(closed) }
+        await { native.queries.size > before }
+        settle()
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+        assertFalse(buttonShowsWork())
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        assertEquals(0, stops(claude))
+    }
+
     /** An agent at work in a session other than the one shown reads as working to a viewer who cannot stop it. */
     @Test
     fun workInAnotherSessionShowsWithoutSendRights() {

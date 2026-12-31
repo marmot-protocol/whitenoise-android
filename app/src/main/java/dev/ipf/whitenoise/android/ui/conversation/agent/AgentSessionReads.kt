@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
@@ -127,16 +128,23 @@ internal fun List<AgentItem>.latestTurns(read: AgentSelectorRead?): List<AgentIt
     val all = found.values.fold(this) { rows, turn -> rows.withRowsOf(listOf(turn)) }
     val latest =
         all.groupBy { it.namedSession }.mapNotNull { (session, rows) ->
-            val turn = found[session]
-            if (turn == null) {
-                rows.last().takeUnless { read?.hasChecked(it) == true }
-            } else {
-                val since = rows.dropWhile { it.rowId != turn.rowId }
-                since.lastOrNull { it.rowId == turn.rowId || read?.hasChecked(it) != true }
-            }
+            rows.lastTurn(found.values, read).takeUnless { session !in found && read?.hasChecked(it) == true }
         }
     val ids = latest.mapTo(HashSet()) { it.rowId }
     return all.filter { it.rowId in ids }
+}
+
+/**
+ * The last of these turns of one session, oldest first. When the [read] has [found] one of them to be that, only a
+ * later one it did not know can be: MDK alone knows the order of turns of one moment.
+ */
+internal fun List<AgentItem>.lastTurn(
+    found: Collection<AgentItem>,
+    read: AgentSelectorRead?,
+): AgentItem {
+    val ids = found.mapTo(HashSet()) { it.rowId }
+    val since = dropWhile { it.rowId !in ids }
+    return since.lastOrNull { it.rowId in ids || read?.hasChecked(it) != true } ?: last()
 }
 
 /**
@@ -170,6 +178,9 @@ internal class AgentSessionReads {
      */
     var met by mutableStateOf(emptyMap<String, List<AgentItem>>())
         private set
+
+    /** The turns that are over although their rows read as open, which stays true once a read finds them the newest. */
+    val over = AgentOverTurns()
 
     /** Turn rows seen to leave the chat, with the [nextSerial] of that moment, until they are met again. */
     private var gone = emptyMap<String, Long>()
@@ -243,7 +254,8 @@ internal class AgentSessionReads {
 
     /**
      * The turns of [agent] that a read should tell about: those among [loaded], met elsewhere, in the last read or
-     * seen to leave the chat since.
+     * seen to leave the chat since. Which of them are [over] is noted first, since the later one can already be
+     * missing from what the read finds.
      */
     fun turnsToCheck(
         agent: String,
@@ -252,7 +264,9 @@ internal class AgentSessionReads {
         val key = agent.lowercase()
         val own = loaded.filter { it.agentPubkeyHex.lowercase() == key }.withRowsOf(met[key].orEmpty())
         val others = latest[key]?.turns.orEmpty() + lost[key].orEmpty()
-        return others.fold(own) { rows, turn -> rows.withRowsOf(listOf(turn)) }
+        val turns = others.fold(own) { rows, turn -> rows.withRowsOf(listOf(turn)) }
+        over.learn(turns, latest[key])
+        return turns
     }
 
     /**
@@ -319,6 +333,7 @@ internal class AgentSessionReads {
                 all.filterNot { it.rowId in gone }
             }
         if (known != met) met = known
+        known.forEach { (agent, turns) -> over.learn(turns, latest[agent]) }
         val learned = latest.mapValues { (agent, read) -> read.learning(met[agent].orEmpty(), newlyGone) }
         val displaced = latest.mapValues { (agent, read) -> read.displacedIn(learned.getValue(agent), newlyGone) }
         lose(displaced)
@@ -374,14 +389,15 @@ private suspend fun runReleasing(
 internal suspend fun ConversationController.readAgentSession(agent: String): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
     val since = unixSecondsNow()
-    return lookUpAgentRows(agent) {
+    return lookUpAgentRows(agent) { native ->
         resuming {
             val session = currentSession(nearby = true)
             val own = session?.openSessionName?.let { newestSoFar(AGENT_TURN_ITEM, it) }
             val turn = shownTurn(own) { newestSoFar(AGENT_TURN_ITEM) }
             val running =
                 known.openSessionsWith(turn).mapNotNull { name ->
-                    runningTurn(name) { type, session -> newestSoFar(type, session) }
+                    val row = runningTurn(name) { type, session -> newestSoFar(type, session) }
+                    row?.takeUnless { isOver(native, it) }
                 }
             // It settles only the turns of sessions with a turn among the rows it read; others may lie further back.
             val looked = known.filter { newestSoFar(AGENT_TURN_ITEM, it.namedSession) != null }
@@ -407,13 +423,20 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
 ): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
     val since = unixSecondsNow()
-    return lookUpAgentRows(agent) {
+    return lookUpAgentRows(agent) { native ->
         val session = currentSession()
         runCatchingCancellable {
             val turn = shownTurn(session?.let { row -> ownTurn(row) }) { newest(AGENT_TURN_ITEM) }
-            val behind = runCatchingCancellable { openTurnBehind(turn, ::hasDisappeared) }
+            val behind =
+                runCatchingCancellable { openTurnBehind(turn, ::hasDisappeared) { isOver(native, it) } }
             val sessions = known.openSessionsWith(turn, behind.getOrNull())
-            val looks = sessions.associateWith { runCatchingCancellable { runningTurn(it) } }
+            val looks =
+                sessions.associateWith { name ->
+                    runCatchingCancellable {
+                        noteOver(this@lookUpAgentRows, known.filter { it.namedSession == name }, name)
+                        runningTurn(name)?.takeUnless { isOver(native, it) }
+                    }
+                }
             val unread = looks.filterValues { it.isFailure }.keys
             val running = looks.values.mapNotNull { it.getOrNull() }
             val whole = if (unread.isEmpty() && behind.isSuccess) serial else previous.serial
@@ -441,14 +464,20 @@ private fun shownTurn(
     newest: () -> TimelineMessageRecordFfi?,
 ): TimelineMessageRecordFfi? = own?.takeIf { it.agentItem?.isOpen == true } ?: newest()
 
-/** Runs [read] over the chat's history off the main thread; null when it fails or the chat has no account. */
+/**
+ * Runs [read], which gets the runtime too, over the chat's history off the main thread; null when it fails or the chat
+ * has no account.
+ */
 internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
     agent: String,
-    read: AgentRowLookup.Look.() -> T,
+    read: AgentRowLookup.Look.(MarmotInterface) -> T,
 ): T? {
     val account = conversationAccountRef ?: return null
     return runCatchingCancellable {
-        appState.marmotIo { appState.lookUpAgent(this, account, group.groupIdHex, agent, read) }
+        appState.marmotIo {
+            val native = this
+            appState.lookUpAgent(native, account, group.groupIdHex, agent) { read(native) }
+        }
     }.getOrNull()
 }
 

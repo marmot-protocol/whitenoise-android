@@ -75,6 +75,9 @@ internal class ConversationAgentSessions(
     /** Each agent's turns met on the screen that its reads may not know, keyed by lowercase key. */
     val metTurns: Map<String, List<AgentItem>> get() = chatReads.met
 
+    /** The turns that are over although their rows still read as open. */
+    val overTurns: AgentOverTurns get() = chatReads.over
+
     /** [agent]'s last successful read, or null before one succeeds or once the agent is no longer one of [agents]. */
     fun read(agent: String): AgentSelectorRead? = reads[agent.lowercase()]
 

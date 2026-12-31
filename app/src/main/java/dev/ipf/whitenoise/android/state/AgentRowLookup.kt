@@ -515,16 +515,17 @@ private fun TimelineMessageRecordFfi.isOpenWork(): Boolean {
 /**
  * The newest [runningTurn] of any session, for an agent whose [shown] turn is over while it may still work in another
  * session. An open turn of a closed session is over too, as is one that has [disappeared] while its row is still
- * stored, so the search goes on behind it. Null when [shown] is running or missing, or when the [AGENT_CHECK_PAGES]
- * pages before the messages read so far hold no such turn. Only the row of a found turn's session is looked for
- * further back.
+ * stored, and one that is [over] by a row that is gone, so the search goes on behind it. Null when [shown] is running
+ * or missing, or when the [AGENT_CHECK_PAGES] pages before the messages read so far hold no such turn. Only the row of
+ * a found turn's session is looked for further back.
  */
 internal fun AgentRowLookup.Look.openTurnBehind(
     shown: TimelineMessageRecordFfi?,
     disappeared: (TimelineMessageRecordFfi) -> Boolean = { false },
+    over: (TimelineMessageRecordFfi) -> Boolean = { false },
 ): TimelineMessageRecordFfi? =
     resuming {
-        val works = { turn: TimelineMessageRecordFfi -> !disappeared(turn) && isRunning(turn) }
+        val works = { turn: TimelineMessageRecordFfi -> !disappeared(turn) && isRunning(turn) && !over(turn) }
         val passed = HashSet<String?>()
         val candidates =
             generateSequence {

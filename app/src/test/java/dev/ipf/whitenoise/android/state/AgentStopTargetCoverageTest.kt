@@ -133,6 +133,20 @@ class AgentStopTargetCoverageTest {
             assertEquals("one search after the replacement left", 2 * older, timeline.olderPages())
         }
 
+    /** Nor for a turn whose replacement was seen and then pruned, though reads then find it the session's newest. */
+    @Test
+    fun stopIsRefusedOnceTheReplacementWasPruned() =
+        withOpenChat {
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            controller.agentTimeline.sessionReads.learn(listOf(requireNotNull(controller.agentTimeline.itemFor(turn))))
+            timeline.records += agent.turn("t2", "s", 30_000)
+            assertEquals("s" to AgentStatus.Working, statusAfter(first))
+            timeline.records = timeline.records.dropLast(1)
+            assertEquals("s" to AgentStatus.Idle, statusAfter(first))
+            assertNull("the turn left open", stop("replaced"))
+            assertEquals("nothing was sent", emptyList<Any>(), published)
+        }
+
     /** MDK can hold a turn for a while after it expired. Its Stop is refused, though its row still reads as open. */
     @Test
     fun stopIsRefusedForAnExpiredTurn() =
@@ -453,10 +467,11 @@ class AgentStopTargetCoverageTest {
     private fun withOpenChat(block: suspend OpenChat.() -> Unit) =
         runTest {
             val timeline = FakeAgentTimeline()
-            val native = stopNative(timeline::read, mutableListOf())
+            val published = mutableListOf<List<List<String>>>()
+            val native = stopNative(timeline::read, published)
             val app = scriptedMediaSendAppState(StandardTestDispatcher(testScheduler), native)
             val controller = fileBackedController(app) { _, _ -> error("unused") }
-            val chat = OpenChat(timeline, controller)
+            val chat = OpenChat(timeline, controller, published)
             timeline.records = listOf(chat.session, chat.turn) + chat.agent.messages(10_000, from = 3)
             try {
                 controller.retryMembers()
@@ -472,6 +487,7 @@ class AgentStopTargetCoverageTest {
     private class OpenChat(
         val timeline: FakeAgentTimeline,
         val controller: ConversationController,
+        val published: List<List<List<String>>> = emptyList(),
     ) {
         val agent = AgentHistoryRows()
         val session = agent.session("s", 1)

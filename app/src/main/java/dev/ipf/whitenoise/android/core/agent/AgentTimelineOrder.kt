@@ -50,12 +50,6 @@ internal fun List<AgentItem>.withRowsOf(other: List<AgentItem>): List<AgentItem>
     return merged.map { newest.getValue(it.rowId) }
 }
 
-/** The last of these rows after [row]'s place that [counts], or null. [row] is one of them. */
-internal fun List<AgentItem>.lastAfter(
-    row: AgentItem,
-    counts: (AgentItem) -> Boolean,
-): AgentItem? = subList(indexOfFirst { it.rowId == row.rowId } + 1, size).lastOrNull(counts)
-
 private val AgentItem.orderClass: Int
     get() =
         when {

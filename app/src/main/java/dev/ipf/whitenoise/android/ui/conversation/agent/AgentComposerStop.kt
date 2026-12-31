@@ -18,13 +18,15 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowS
  * The turn each agent works on, which is also the one its Stop means, oldest first, from the [window]'s turns, those
  * [met] anywhere in the chat and each agent's latest read in [reads], both by lowercase key. Of the open [latestTurns]
  * it is the one of the session the agent's details name, so that Stop never means another session while that one works,
- * else the last. One that disappeared by [nowSeconds] does not count, unless the window still shows it.
+ * else the last. One that disappeared by [nowSeconds] does not count, unless the window still shows it, nor one that
+ * is [over] by what else the chat has told.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
     reads: Map<String, AgentSelectorRead>,
     met: Map<String, List<AgentItem>> = emptyMap(),
     nowSeconds: ULong = 0uL,
+    over: AgentOverTurns = AgentOverTurns(),
 ): List<AgentItem> {
     val loaded = window.mapTo(HashSet()) { it.rowId }
     val known = met.values.fold(window) { rows, turns -> rows.withRowsOf(turns) }
@@ -33,7 +35,7 @@ internal fun mergeAgentTurns(
         (turns.keys + reads.keys).mapNotNull { agent ->
             val read = reads[agent]
             val latest = turns[agent].orEmpty().latestTurns(read).filter { it.state.isOpen }
-            val open = latest.filterNot { it.hasDisappeared(loaded, nowSeconds) }
+            val open = latest.filterNot { it.rowId in over || it.hasDisappeared(loaded, nowSeconds) }
             val shown = read?.shownSession?.let { name -> open.firstOrNull { it.session == name } }
             shown ?: open.lastOrNull()
         }
@@ -90,7 +92,7 @@ internal fun rememberWorkingAgentTurns(
                 val windowTurns = controller.agentTimeline.rows.usableTurns()
                 val roster = controller.verifiedAgentRoster()
                 // Turns kept from an earlier read leave with their agent.
-                mergeAgentTurns(windowTurns, sessions.reads, sessions.metTurns, now)
+                mergeAgentTurns(windowTurns, sessions.reads, sessions.metTurns, now, sessions.overTurns)
                     .filter { roster == null || it.agentPubkeyHex.lowercase() in roster }
                     .filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
             }

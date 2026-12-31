@@ -297,7 +297,8 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
 
     /**
      * Nor once the later one expires while no read of the agent has succeeded, also when the page updates after that or
-     * MDK takes the row out of the chat.
+     * MDK takes the row out of the chat. A read that succeeds after that finds the tapped turn the newest of its
+     * session, and does not bring it back either.
      */
     @Test
     fun aReplacedTurnKeepsNoStopOnceItsSuccessorExpires() {
@@ -319,6 +320,13 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         }
         closeDetails()
         await { working.filter { it.agentPubkeyHex == claude.sender }.map { it.rowId } == listOf(newer.messageIdHex) }
+        composeRule.runOnIdle { native.put(claude.turn("d1", "d", at = 7_200, version = 2).finished()) }
+        recoverReads(claude)
+        assertEquals(emptyList<String>(), working.filter { it.agentPubkeyHex == claude.sender }.map { it.rowId })
+        composeRule.onNodeWithTag(older.messageIdHex).performClick()
+        settle()
+        assertEquals(0, stops(claude))
+        composeRule.onNodeWithText(status("Ended", older)).assertExists()
     }
 
     /**
@@ -340,6 +348,21 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
         settle()
         assertEquals(0, stops(claude))
         composeRule.onNodeWithText(status("Ended", older)).assertExists()
+    }
+
+    /** A later turn that was deleted, which MDK still holds, replaced nothing: the tapped one gets its Stop back. */
+    @Test
+    fun aTurnWhoseSuccessorWasDeletedIsStoppedAgain() {
+        val next = claude.turn("c2", "c", at = 7_300)
+        open()
+        tap(older)
+        composeRule.runOnIdle { putOnPage(next) }
+        await { stops(claude) == 0 }
+        settle()
+        composeRule.runOnIdle { putOnPage(next.copy(deleted = true)) }
+        await { stops(claude) == 1 }
+        detailsStop(claude).performClick()
+        assertStopped(older)
     }
 
     /** A tapped turn whose row leaves the chat before it ends has ended too. */
