@@ -85,15 +85,14 @@ internal fun ConversationDictationController.keepEndedEditSpeech(
 }
 
 /**
- * Where a failing dictation keeps its words, which is [target] unless its message is gone. The edit of a deleted
- * message takes no more text, so they go to the chat's draft at once and not only on Retry, and the rest of the
- * recording follows them there.
+ * Where a failing dictation keeps its words. When its message is gone, both recovery and the next Retry go to
+ * the chat's draft, even if the first write is refused.
  */
 internal fun ConversationDictationController.reachableTarget(target: ConversationDictationTarget) =
-    if (editedMessageDeleted(target)) {
+    if (messageGone(target)) {
         completion.intent.reset()
         completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
-        draftOf(target)
+        if (target.editingMessageId == null) target.withoutReply() else draftOf(target)
     } else {
         target
     }

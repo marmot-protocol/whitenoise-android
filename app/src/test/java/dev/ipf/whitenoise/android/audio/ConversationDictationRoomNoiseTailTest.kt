@@ -277,7 +277,13 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
         }
 
     @Test
-    fun quietWordsAddedAtTheEndOfAReplayKeepTheNextUnheardWord() =
+    fun quietWordsAddedAtTheEndOfAReplayKeepTheNextUnheardWord() = assertLongerQuietReplayKeepsNextWord(false)
+
+    /** A replay can correct a word while it adds speech from the newly quiet part. */
+    @Test
+    fun aReplayWithACorrectionAndMoreQuietWordsKeepsTheNextUnheardWord() = assertLongerQuietReplayKeepsNextWord(true)
+
+    private fun assertLongerQuietReplayKeepsNextWord(correctFirstWord: Boolean) =
         withPasteAndSend { mode ->
             val f = recording(dictationSpeech(12), anchoredBuffer())
             capture(f, dictationSpeech(12, voice = 60, room = ROOM))
@@ -285,7 +291,8 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
             capture(f, room(4) + dictationPcm(List(10) { 120 }) + room(5))
             finish(f, mode)
             val first = dictationWords(18)
-            val extended = "$first speak softly now"
+            val corrected = if (correctFirstWord) first.replaceFirst("w100000", "corrected") else first
+            val extended = "$corrected speak softly now"
             f.platform.listener.onResult(first)
             answerPieces(f, null)
             f.scheduler.advanceBy(RESTART_MILLIS)

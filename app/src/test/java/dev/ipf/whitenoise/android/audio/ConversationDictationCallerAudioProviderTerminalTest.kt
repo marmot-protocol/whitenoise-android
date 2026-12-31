@@ -186,6 +186,13 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         verifyEarlyPlatformTerminal(null, hasSpeech = false, expectedClaim = ClaimDisposition.SilentFinal, result = " ")
     }
 
+    /** A mark returned before digital silence finishes uses the same final-tail check as an empty result. */
+    @Test
+    fun punctuationOnAnUnfinishedSilentTailKeepsTheExactClaimForCompletion() {
+        verifyEarlyPlatformTerminal(null, hasSpeech = false, expectedClaim = ClaimDisposition.SilentFinal, result = "?")
+        verifyEarlyPlatformTerminal(null, hasSpeech = true, expectedClaim = ClaimDisposition.Requeued, result = "?")
+    }
+
     /** Only a provider error, which reports itself, keeps the broken feed from being reported as well. */
     @Test
     fun speechBearingAndNonemptyPlatformTerminalsStillRequeuePartialInput() {
@@ -380,7 +387,8 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 closeFeed(stream, releaseWrite)
             }
             shadowOf(context.mainLooper).idle()
-            assertEquals(listOf(error?.toConversationDictationFailure()?.name ?: result), terminals)
+            val delivered = result.takeUnless { it == "?" && expectedClaim == ClaimDisposition.SilentFinal }
+            assertEquals(listOf(error?.toConversationDictationFailure()?.name ?: delivered), terminals)
             assertTerminalClaim(session, buffer, pcm, failures, expectedClaim)
         } finally {
             releaseWrite.countDown()

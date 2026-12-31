@@ -19,6 +19,8 @@ abstract class ConversationDictationRecordedAudioHarness : ConversationDictation
         replyTo: String? = null,
         finishAfterSilenceMillis: Long? = null,
         mountedEdit: ConversationUnsavedEdits? = null,
+        replyDeleted: (String?) -> Boolean = { false },
+        allowDraftWrite: () -> Boolean = { true },
         replyAvailable: () -> Boolean = { true },
     ): Fixture {
         val f =
@@ -27,6 +29,8 @@ abstract class ConversationDictationRecordedAudioHarness : ConversationDictation
                 finishAfterSilenceMillis = { finishAfterSilenceMillis },
                 mountedEdits = { mountedEdit },
                 targetReplyAvailable = { replyAvailable() },
+                targetReplyDeleted = replyDeleted,
+                allowDraftWrite = allowDraftWrite,
                 targetValidationScope = CoroutineScope(Dispatchers.Unconfined),
                 sendTranscriptIfOriginUnchanged = {
                     it.beginDispatch().also { accepted -> if (accepted) sent += it.payload }

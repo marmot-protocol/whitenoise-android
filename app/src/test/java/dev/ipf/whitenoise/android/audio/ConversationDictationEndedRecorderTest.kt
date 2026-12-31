@@ -247,6 +247,28 @@ internal class ConversationDictationEndedRecorderTest : ConversationDictationEnd
         assertEquals("first last", drafts["second"]?.text)
     }
 
+    /** Losing audio focus can publish failure before a silenced recorder reports why it closed. */
+    @Test
+    fun theFirstRetryWorksAfterAFocusLossAndALateMuteReport() {
+        phrases = 2
+        silencedMicrophone = true
+        promoteWhileRecording(lost = false)
+        answer("first")
+        session = null
+        openRequest()
+        controller.interruptForAudioFocusLoss()
+        endRecorder()
+
+        val failed = controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.Interrupted, failed.reason)
+        assertTrue(owner.hasPending())
+        retry()
+        answer("last")
+
+        assertTrue("$sent", sent.isEmpty())
+        assertEquals("first last", drafts["second"]?.text)
+    }
+
     /** Taps Retry and lets its request open. */
     private fun retry() {
         timers.clear()

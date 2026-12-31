@@ -27,7 +27,7 @@ internal fun ConversationDictationController.hearAgainWhenThin(
             ?.text
     val replay = previous?.let { compareConversationDictationReplayWords(it, recognized) }
     if (replay == ConversationDictationReplayWords.Unchanged) return false
-    // A correction can come from older audio; words added at the end can come from a newly quiet speaker.
+    // A correction alone can come from older audio. A longer reading can include newly quiet speech.
     val updateVoiceLevel =
         when {
             voice.level > 0f -> true

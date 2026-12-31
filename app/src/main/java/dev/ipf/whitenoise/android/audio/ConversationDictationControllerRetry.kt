@@ -76,6 +76,8 @@ internal fun ConversationDictationController.retainSupersededSendDraft(
 
 /** Retranscribes the sealed audio while preserving its original completion intent. */
 internal fun ConversationDictationController.retryRetainedCallerAudio(failed: ConversationDictationState.Failed) {
+    // A recorder report can arrive after this failure. Retry reads sealed PCM without a microphone.
+    takeCaptureEnd(failed.sessionId)
     state = ConversationDictationState.Starting(failed.sessionId, failed.target)
     armCallerAudioDrainTimeout(failed.sessionId, failed.target)
     recognition.resetFailure()
@@ -98,16 +100,30 @@ internal fun ConversationDictationController.retryRetainedCallerAudio(failed: Co
 }
 
 /**
- * Whether a recognized chunk still has somewhere to go. A user's Retry after the reply or edit is gone writes into the
- * chat's draft, so only the loss of the chat ends that.
+ * Whether a recognized chunk still has somewhere to go. Losing a selected message stops an automatic second hearing
+ * after capture ends. A user's Retry writes to the surviving chat draft.
  */
-internal fun ConversationDictationController.canContinueInto(target: ConversationDictationTarget): Boolean =
-    targetAvailableForDrain(target) ||
+internal fun ConversationDictationController.canContinueInto(target: ConversationDictationTarget): Boolean {
+    val removedDuringSecondHearing = finishRequested && recognition.secondHearing.inProgress && messageGone(target)
+    return !removedDuringSecondHearing &&
         (
-            finishRequested &&
-                recoveryHandedToComposer &&
-                completedTargetValidation(target, includeReply = false) !=
-                ConversationDictationTargetValidation.DefinitelyRemoved
+            targetAvailableForDrain(target) ||
+                (
+                    finishRequested &&
+                        recoveryHandedToComposer &&
+                        completedTargetValidation(target, includeReply = false) !=
+                        ConversationDictationTargetValidation.DefinitelyRemoved
+                )
+        )
+}
+
+/** A mounted chat can tell us that a message is gone even while its reply or edit remains selected. */
+internal fun ConversationDictationController.messageGone(target: ConversationDictationTarget): Boolean =
+    editedMessageDeleted(target) ||
+        (
+            target.replyToMessageIdHex != null &&
+                runCatching { targetReplyDeleted(target.accountRef, target.groupIdHex, target.replyToMessageIdHex) }
+                    .getOrDefault(false)
         )
 
 /** Ends the take because its target is gone. Audio that nobody has recognized yet stays for Retry. */

@@ -139,6 +139,12 @@ internal class ConversationDictationCallerAudioStream(
     /** True only after every byte of this generation's exact chunk was supplied successfully. */
     fun fullyFed(): Boolean = fullyFed.get()
 
+    /** An early mark on a claimed final piece of digital silence covers no speech or intentional punctuation. */
+    fun hasUnfinishedSilentTail(): Boolean {
+        val chunk = claim.request?.chunk ?: return false
+        return !fullyFed.get() && !chunk.hasSpeech && isFinalChunk() && chunk.pcm.all { it == 0.toByte() }
+    }
+
     /** The pipe itself holds the first bytes, so only more than that proves that somebody reads. */
     fun providerReads(): Boolean = writtenBytes.get() > PIPE_CAPACITY_BYTES
 

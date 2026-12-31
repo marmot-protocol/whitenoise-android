@@ -62,7 +62,7 @@ private fun ConversationDictationController.noteQueuedReplyShown(
 }
 
 /** The target of words whose reply was left, which only the draft can still take. */
-private fun ConversationDictationTarget.withoutReply() = copy(replyToMessageIdHex = null, replyChangedSince = true)
+internal fun ConversationDictationTarget.withoutReply() = copy(replyToMessageIdHex = null, replyChangedSince = true)
 
 /** Latches an explicit user translation toggle-off or target switch so a later detach cannot send stale output. */
 internal fun ConversationDictationController.noteOriginTranslationChoiceInvalidated(
@@ -131,12 +131,10 @@ internal fun ConversationDictationController.targetAvailable(
 
 /**
  * Whether recognition may go on for [target], also while its reply is not on screen. A recording that already gave up
- * its reply only needs its chat, whatever reply is open there now. An editor can still show a deleted message,
- * which keeps recovery controls available even though recognition cannot continue into it.
+ * its reply only needs its chat, whatever reply is open there now.
  */
 internal fun ConversationDictationController.recognitionTargetAvailable(target: ConversationDictationTarget): Boolean =
     when {
-        editedMessageDeleted(target) -> false
         target.replyChangedSince -> targetAvailable(target.accountRef, target.groupIdHex)
         else -> targetAvailable(target, allowDetachedReply = true)
     }

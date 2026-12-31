@@ -14,8 +14,9 @@ internal sealed interface ConversationDictationReplyTargetResolution {
 
     data class Mounted(
         val controller: ConversationController,
-        override val available: Boolean,
-    ) : ConversationDictationReplyTargetResolution
+    ) : ConversationDictationReplyTargetResolution {
+        override val available: Boolean = true
+    }
 }
 
 /** The newest controller owns a transient double-mount; a mismatch fails closed instead of using an older composer. */
@@ -35,10 +36,7 @@ internal fun resolveConversationDictationReplyTarget(
             ?.messageIdHex
             .equals(replyToMessageIdHex, ignoreCase = true)
     ) {
-        ConversationDictationReplyTargetResolution.Mounted(
-            controller,
-            available = !controller.lostReplyTarget(replyToMessageIdHex),
-        )
+        ConversationDictationReplyTargetResolution.Mounted(controller)
     } else {
         ConversationDictationReplyTargetResolution.Mismatch
     }

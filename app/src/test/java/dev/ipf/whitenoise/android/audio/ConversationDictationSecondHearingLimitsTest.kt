@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.lostReplyTarget
 import dev.ipf.whitenoise.android.state.resolveConversationDictationReplyTarget
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.state.timelineRecord
@@ -326,7 +327,66 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
     @Test
     fun removingTheMountedEditKeepsTheUnheardAudioForTheDraft() = assertMountedRemovalKeepsAudio(editing = true)
 
-    private fun assertMountedRemovalKeepsAudio(editing: Boolean) {
+    /** The first recovery write can fail while the target remains selected. Retry still goes to the draft. */
+    @Test
+    fun retryAfterADeletedReplyAndARefusedDraftWriteKeepsTheWholeRecording() {
+        assertMountedRemovalKeepsAudio(editing = false, refuseFirstWrite = true)
+    }
+
+    /** The open reply still belongs to the recording when its message disappears, even before recording begins. */
+    @Test
+    fun aDeletedMountedReplyDoesNotStopOrdinaryRecording() {
+        for (removeBeforeStart in listOf(false, true)) {
+            val chat = mountedTarget(editing = false)
+            if (removeBeforeStart) removeMountedMessage(chat)
+            val f =
+                recording(
+                    dictationSpeech(12),
+                    replyTo = REPLY_MESSAGE_ID,
+                    replyDeleted = chat::lostReplyTarget,
+                ) {
+                    val target = resolveConversationDictationReplyTarget(listOf(chat), ACCOUNT, GROUP, REPLY_MESSAGE_ID)
+                    target.available == true
+                }
+            if (!removeBeforeStart) removeMountedMessage(chat)
+            capture(f, dictationSpeech(12))
+            assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+            f.platform.listener.onResult(dictationWords(24))
+            f.scheduler.advanceBy(RESTART_MILLIS)
+
+            assertTrue(f.controller.captureInProgress)
+            assertEquals(2, f.platform.sessions.size)
+            finish(f)
+            f.platform.listener.onResult(dictationWords(24, 24))
+            assertDelivered(f, dictationWords(48))
+            chat.onCleared()
+        }
+    }
+
+    /** An open deleted edit can still record, until the person chooses to finish. */
+    @Test
+    fun aDeletedMountedEditDoesNotStopOrdinaryRecording() {
+        for (removeBeforeStart in listOf(false, true)) {
+            val chat = mountedTarget(editing = true)
+            if (removeBeforeStart) removeMountedMessage(chat)
+            val f = recording(dictationSpeech(12), mountedEdit = chat.unsavedEdits)
+            if (!removeBeforeStart) removeMountedMessage(chat)
+            capture(f, dictationSpeech(12))
+            assertTrue(f.platform.audioBuffer!!.sealCurrentIfAtLeast(2))
+            f.platform.listener.onResult(dictationWords(24))
+            f.scheduler.advanceBy(RESTART_MILLIS)
+
+            assertTrue(f.controller.captureInProgress)
+            assertEquals(2, f.platform.sessions.size)
+            finish(f)
+            f.platform.listener.onResult(dictationWords(24, 24))
+            assertEquals(dictationWords(48), f.drafts.getValue(key()).text)
+            assertFalse(f.platform.audioBuffer!!.hasPending)
+            chat.onCleared()
+        }
+    }
+
+    private fun mountedTarget(editing: Boolean): ConversationController {
         val chat =
             ConversationController(
                 appState = conversationAppState(ACCOUNT),
@@ -342,9 +402,29 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         } else {
             chat.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
         }
+        return chat
+    }
+
+    private fun removeMountedMessage(chat: ConversationController) {
+        val removal = TimelineMessageChangeFfi.Remove(REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.PRUNED)
+        chat.testApplyLiveTimelineChanges(listOf(removal))
+    }
+
+    private fun assertMountedRemovalKeepsAudio(
+        editing: Boolean,
+        refuseFirstWrite: Boolean = false,
+    ) {
+        val chat = mountedTarget(editing)
+        var allowWrite = !refuseFirstWrite
         val reply = REPLY_MESSAGE_ID.takeUnless { editing }
         val f =
-            recording(dictationSpeech(60), replyTo = reply, mountedEdit = chat.unsavedEdits.takeIf { editing }) {
+            recording(
+                dictationSpeech(60),
+                replyTo = reply,
+                mountedEdit = chat.unsavedEdits.takeIf { editing },
+                replyDeleted = chat::lostReplyTarget,
+                allowDraftWrite = { allowWrite },
+            ) {
                 resolveConversationDictationReplyTarget(listOf(chat), ACCOUNT, GROUP, reply).available == true
             }
         finish(f)
@@ -354,8 +434,7 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         val asked = f.platform.sessions.size
         val held = f.platform.audioBuffer!!.bufferedBytes
 
-        val removal = TimelineMessageChangeFfi.Remove(REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.PRUNED)
-        chat.testApplyLiveTimelineChanges(listOf(removal))
+        removeMountedMessage(chat)
         assertEquals(REPLY_MESSAGE_ID, if (editing) chat.editingMessageId else chat.replyingTo?.messageIdHex)
         f.platform.listener.onError(ConversationDictationFailure.NoMatch)
         f.scheduler.advanceBy(RESTART_MILLIS)
@@ -363,7 +442,16 @@ class ConversationDictationSecondHearingLimitsTest : ConversationDictationRecord
         assertEquals(dictationWords(35), assertKeptForRetry(f).retainedTranscript)
         assertEquals(asked, f.platform.sessions.size)
         assertEquals(held, f.platform.audioBuffer!!.bufferedBytes)
-        f.controller.retryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
+        assertEquals(if (refuseFirstWrite) "" else dictationWords(35), f.drafts.getValue(key()).text)
+        allowWrite = true
+        if (refuseFirstWrite) {
+            assertFalse(f.controller.recoveryHandedToComposer)
+            assertTrue(f.controller.canRetryRetainedAudio)
+            f.controller.retry()
+        } else {
+            assertTrue(f.controller.recoveryHandedToComposer)
+            f.controller.retryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
+        }
         answerPieces(f, dictationWords(35, 35), dictationWords(35, 70))
         assertDelivered(f, dictationWords(105))
         chat.onCleared()

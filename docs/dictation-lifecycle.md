@@ -244,7 +244,9 @@ after 390 seconds and counts as a timeout. A speech service that stops reading i
 for 30 seconds during a recording also counts as a timeout, even if the service then
 closes its end of the audio pipe. After a timeout, the request is repeated at most
 twice. Any accepted answer resets the count, and after those seven attempts or the third
-timeout, the recording ends visibly with all audio kept for Retry.
+timeout, the recording ends visibly with all audio kept for Retry. Retry over sealed
+audio can proceed after a microphone mute reported while an already failed recording
+was closing.
 
 White Noise retries a server error even before the first text, because a cold or
 restarting speech service may report one. A problem that only the user can solve ends
@@ -372,24 +374,26 @@ the draft, the audio stays for Retry, and the chat receives no message.
 
 When a cut relies on the nearby background estimate, the final draft keeps words
 from both hearings to guard against cutting through soft speech and deleting real repetitions.
-The readings can contain different written forms of the same words, such as "11" and "eleven".
+Filling a gap also keeps unique words from the other pieces. The readings can contain
+different written forms of the same words, such as "11" and "eleven".
 Without reliable timing both can appear. For other cuts, the transcript with more letters
 stays, either the first one or the one from the pieces. The request-wide background
 estimate can include quiet speech. A cut using that estimate can lose a first-pass word
 if the longer replacement omits it.
 A piece is let go after one attempt only if it is steady noise from start to end
-(no tenth of a second is 1.5 times as loud as the background). The comparison also
-checks a shorter final read without counting it as a full tenth of a second. Speech
-over a fan therefore keeps its attempts and its audio. Any other piece that gives no words is tried
+(every tenth of a second is less than 1.5 times as loud as the background).
+White Noise then checks every 25 milliseconds, including a partial final window,
+for a short word that crosses the boundary between two readings. Speech over a fan
+keeps its attempts and its audio. Any other piece that gives no words is tried
 up to three times within its own limits, so the pieces are never joined back into the
 long request. A piece with even one short word counts as spoken. A result with only
 punctuation counts as no words for a piece and for a request with at least 8 seconds of
 voice. It also counts as no words when it would replace words already recognized from
 the same audio (the replay of a pause together with the words before it). A context replay
 with the same words leaves the voice reference unchanged even when punctuation or
-capitalization changes. A replay that corrects earlier words also keeps that reference
-when the new audio measures below the voice floor. In a fresh request, recognized
-speech below the floor resets the reference so a later unheard quiet word keeps its
+capitalization changes. Below the voice floor, a replay with corrections alone also
+keeps that reference. A replay with more words, including one with earlier corrections,
+or a fresh result with words updates the reference so a later quiet word keeps its
 audio for Retry. A short replay
 of a span containing only punctuation can add a symbol, such as an emoji after a
 question mark. After three
@@ -422,8 +426,9 @@ preserves the words from the first transcript and the pieces that already gave w
 
 After Paste or Send, every resolved piece renews the answer limit described above,
 just as any other request does. If capture reports a final piece of all-zero audio,
-the split settles at the end of that piece once the capture buffer releases it.
-This lets a longer, corrected transcript replace the shorter first transcript before
+the split settles at the end of that piece once the capture buffer releases it. A result with
+only punctuation before an all-zero final piece has been fed remains eligible for the same
+silence check as an empty result. This lets a longer, corrected transcript replace the shorter first transcript before
 delivery. No audio is split a second time, so each waiting
 request (at most 14 in a full 10-minute buffer) starts at most one second hearing.
 
@@ -441,9 +446,12 @@ recording and a Retry by the person start with a fresh five minutes.
 A speech app that hangs still ends in Retry. The pieces replace the request in the
 buffer, so a second hearing holds no more audio than before. If there is not enough
 memory to measure the voice, or to plan or cut the pieces, the first text is accepted.
-If the reply or the edited message disappears during a second hearing and the chat is
-still there, dictation ends before the next request, even after an answer without
-words. The text and the unheard audio stay for Retry. If the chat itself was removed,
+When the open chat knows a reply or edit target was removed, active dictation and
+ordinary recognition can continue. During a second hearing of finished audio, White
+Noise stops before the next request, even after an answer without words. The known
+transcript stays with the chat and Retry takes the remaining audio into its draft,
+including after a refused first write. Send still checks the original reply target.
+If the chat itself was removed,
 White Noise discards the recording, and only words that are not in any draft stay
 readable. The second hearing applies only to speech apps that receive live audio in
 requests of up to 60 seconds, and only to requests of at least 12 seconds; apps that

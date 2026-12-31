@@ -99,11 +99,15 @@ internal class AndroidConversationDictationPlatformSession(
                 override fun onResults(results: Bundle?) {
                     if (!acceptTerminal()) return
                     val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    val empty = transcript.isNullOrBlank()
+                    val markOnSilentTail =
+                        !transcript.isNullOrBlank() &&
+                            conversationDictationLetterCount(transcript) == 0f &&
+                            callerAudio?.hasUnfinishedSilentTail() == true
+                    val text = transcript.takeUnless { markOnSilentTail }
                     deliverAfterCallerAudioCloses(
-                        if (empty) ProviderTerminal.EmptyRecognition else ProviderTerminal.Result,
+                        if (text.isNullOrBlank()) ProviderTerminal.EmptyRecognition else ProviderTerminal.Result,
                     ) {
-                        listener.onResult(transcript)
+                        listener.onResult(text)
                     }
                 }
 

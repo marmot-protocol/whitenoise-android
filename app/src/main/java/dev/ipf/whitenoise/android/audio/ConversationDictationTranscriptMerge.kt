@@ -255,7 +255,7 @@ private fun appendAfterCut(
 
 internal enum class ConversationDictationReplayWords { Unchanged, Extended, Corrected }
 
-/** Compares the ordered words, including whether the replay adds words after the original text. */
+/** Compares words in order and identifies a longer replay even if it also corrects the first transcript. */
 internal fun compareConversationDictationReplayWords(
     first: String,
     text: String,
@@ -263,10 +263,9 @@ internal fun compareConversationDictationReplayWords(
     if (first == text) return ConversationDictationReplayWords.Unchanged
     val opening = transcriptWords(first).map(TranscriptWord::key)
     val words = transcriptWords(text).map(TranscriptWord::key)
-    val addsTrailingWords = words.size > opening.size && words.subList(0, opening.size) == opening
     return when {
         opening == words -> ConversationDictationReplayWords.Unchanged
-        addsTrailingWords -> ConversationDictationReplayWords.Extended
+        words.size > opening.size -> ConversationDictationReplayWords.Extended
         else -> ConversationDictationReplayWords.Corrected
     }
 }

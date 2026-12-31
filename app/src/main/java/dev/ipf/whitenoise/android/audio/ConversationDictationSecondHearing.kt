@@ -87,10 +87,8 @@ internal data class ConversationDictationSecondHearing(
         val shorter = conversationDictationLetterCount(text) < conversationDictationLetterCount(first.text)
         val unresolvedGap = request.gaps.isNotEmpty() && (filled == null || shorter)
         return when {
-            !complete || unresolvedGap ->
+            !complete || unresolvedGap || request.preserveFirstWords ->
                 before + first.copy(text = preserveConversationDictationWords(first.text, pieces.joinedDictation()))
-            request.preserveFirstWords ->
-                before + first.copy(text = preserveConversationDictationWords(first.text, text))
             shorter -> before + first
             filled != null -> before + first.copy(text = filled)
             else -> spans

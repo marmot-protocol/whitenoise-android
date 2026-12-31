@@ -370,6 +370,22 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         assertEquals(dictationWords(20), assertKeptForRetry(f).retainedTranscript)
     }
 
+    /** An 80 ms word straddles two level frames and neither whole frame is 1.5 times as loud as the fan. */
+    @Test
+    fun aShortWordAcrossTwoFramesIsNotTakenForTheFan() {
+        val fan = dictationPcm(List(440) { FAN })
+        val word = dictationPcm(listOf(FAN * 2))
+        val frame = DICTATION_LEVEL_FRAME_BYTES
+        word.copyInto(fan, 200 * frame - frame * 2 / 5, endIndex = frame * 4 / 5)
+        val f = recording(dictationSpeech(16, voice = 6_000, room = FAN) + fan)
+        f.controller.paste()
+
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        answerPieces(f, dictationWords(20), null, null, null)
+
+        assertEquals(dictationWords(20), assertKeptForRetry(f).retainedTranscript)
+    }
+
     /** Only a fan runs after the last word. It has no voice, so it does not use up attempts and stop the rest. */
     @Test
     fun aPieceWithOnlyAFanGoesAtOnceAfterAMinuteWithoutWords() {
@@ -433,6 +449,20 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
         answerPieces(f, "Keep the", "near the console. Write down what happens next.")
 
         assertDelivered(f, "Keep the password near the console. Write down what happens next.")
+    }
+
+    /** A gap filled from the first hearing must not replace a different word heard after the cut. */
+    @Test
+    fun fillingAGapAtANearbyCutKeepsTheWordsFromBothHearings() {
+        val f = recording(dictationPcm(speechWithSofterBoundary(1_000)))
+        val shared = "see the bright light over the old desk"
+        val firstTail = "after you finish work"
+        f.controller.paste()
+        f.platform.listener.onResult("Get ready to $shared $firstTail")
+
+        answerPieces(f, null, null, null, "$shared tonight")
+
+        assertDelivered(f, "Get ready to $shared tonight $firstTail")
     }
 
     private fun speechWithSofterBoundary(amplitude: Int): List<Int> =

@@ -58,7 +58,7 @@ internal class ConversationDictationVoice(
     val frames: Int,
     /** Typical loudest sample, 0..1, of a tenth of a second with voice in it. A single loud noise cannot raise it. */
     val level: Float,
-    /** Whether no tenth of a second is clearly louder than the room, so there cannot be a voice behind the noise. */
+    /** Whether even brief changes in level stay below the limit for steady noise. */
     val steady: Boolean,
 ) {
     val seconds: Float get() = frames / FRAMES_PER_SECOND
@@ -92,9 +92,19 @@ private fun findVoice(
             .map { conversationDictationPcm16Peak(pcm, it, it + DICTATION_LEVEL_FRAME_BYTES) }
             .sorted()
     val steadyLimit = room * STEADY_OVER_ROOM
-    val tail = frameLevel(pcm, levels.size * DICTATION_LEVEL_FRAME_BYTES, pcm.size)
-    val steady = room > 0f && tail < steadyLimit && levels.all { it < steadyLimit }
+    val steady = room > 0f && levels.all { it < steadyLimit } && staysBelowSteadyLimit(pcm, steadyLimit)
     return ConversationDictationVoice(peaks.size, peaks.getOrElse(peaks.size / 2) { 0f }, steady)
+}
+
+/** Shorter readings keep a brief word from being averaged into two adjacent room-noise frames. */
+private fun staysBelowSteadyLimit(
+    pcm: ByteArray,
+    limit: Float,
+): Boolean {
+    val window = DICTATION_LEVEL_FRAME_BYTES / 4
+    return (0 until pcm.size step window).none { start ->
+        frameLevel(pcm, start, minOf(start + window, pcm.size)) >= limit
+    }
 }
 
 /** The quietest fifth of ordered [FloatArray] readings represents the room. */

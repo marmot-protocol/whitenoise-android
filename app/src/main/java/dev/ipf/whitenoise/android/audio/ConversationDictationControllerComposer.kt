@@ -3,6 +3,12 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationState.Failed
 
+/** Whether the dictation target can still accept text, treating a failed check as unavailable. */
+internal fun ConversationDictationController.targetAvailableOrFalse(
+    accountRef: String,
+    groupIdHex: String,
+): Boolean = runCatching { targetAvailable(accountRef, groupIdHex) }.getOrDefault(false)
+
 /**
  * An explicit fresh Dictate gesture never opens a decision dialog and never destroys an earlier recording. A failure
  * that is still on screen is settled first, and audio that was not transcribed is set aside for its own chat.

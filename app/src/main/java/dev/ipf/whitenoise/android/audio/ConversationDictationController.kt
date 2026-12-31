@@ -72,6 +72,8 @@ internal class ConversationDictationController internal constructor(
         groupIdHex: String,
         replyToMessageIdHex: String?,
     ) -> Boolean? = { _, _, _ -> true },
+    internal val targetReplyDeleted: (accountRef: String, groupIdHex: String, replyToMessageIdHex: String?) -> Boolean =
+        { _, _, _ -> false },
     internal val targetValidator: (
         suspend (accountRef: String, groupIdHex: String) -> ConversationDictationTargetValidation
     )? = null,
@@ -125,6 +127,8 @@ internal class ConversationDictationController internal constructor(
         targetAvailable: (accountRef: String, groupIdHex: String) -> Boolean,
         targetReplyAvailable: (accountRef: String, groupIdHex: String, replyToMessageIdHex: String?) -> Boolean? =
             { _, _, _ -> true },
+        targetReplyDeleted: (accountRef: String, groupIdHex: String, replyToMessageIdHex: String?) -> Boolean =
+            { _, _, _ -> false },
         targetValidator: suspend (accountRef: String, groupIdHex: String) -> ConversationDictationTargetValidation,
         targetValidationScope: CoroutineScope,
         onBeforeRecognition: (ConversationDictationTarget) -> Unit,
@@ -155,6 +159,7 @@ internal class ConversationDictationController internal constructor(
         mountedEdits = mountedEdits,
         targetAvailable = targetAvailable,
         targetReplyAvailable = targetReplyAvailable,
+        targetReplyDeleted = targetReplyDeleted,
         targetValidator = targetValidator,
         targetValidationScope = targetValidationScope,
         onBeforeRecognition = onBeforeRecognition,
@@ -344,12 +349,6 @@ internal class ConversationDictationController internal constructor(
     internal fun callerAudioHasPendingOr(default: Boolean): Boolean =
         runCatching(platform::callerAudioHasPending)
             .getOrDefault(default)
-
-    /** Whether the dictation target can still accept text, treating a failed check as unavailable. */
-    internal fun targetAvailableOrFalse(
-        accountRef: String,
-        groupIdHex: String,
-    ): Boolean = runCatching { targetAvailable(accountRef, groupIdHex) }.getOrDefault(false)
 
     /** Whether recovery can retranscribe sealed audio without reopening capture. */
     val canRetryRetainedAudio: Boolean
