@@ -235,15 +235,17 @@ internal class ConversationGroupRecovery(
         try {
             recoveryLock.withLock {
                 val call = captureRecoveryCall() ?: return
+                // MDK can start or finish finding a copy on its own while the user confirms or this call waits.
+                if (groupRecoveryStatus?.siblingRecovery?.isActive == true) return
                 chatRepair.sent()
                 runCatchingCancellable { host.marmotIo { requestSiblingChatResync(call.accountRef, call.groupIdHex) } }
                     .onSuccess { publishGroupRecoveryStatus(call, it) }
                     .onFailure { failure ->
                         // A failed request can still end an attempt, so the refusal stands beside the status it left.
-                        readGroupRecoveryStatus(call)
+                        val read = readGroupRecoveryStatus(call)
                         if (ownsRecovery(call)) {
                             Log.w("DMConversation", releaseFailureMarker("GROUP_CHAT_REPAIR", failure))
-                            chatRepair.refused(failure, groupRecoveryStatus?.siblingRecovery)
+                            chatRepair.refused(failure, groupRecoveryStatus?.siblingRecovery, read)
                         }
                     }
             }
@@ -332,21 +334,22 @@ internal class ConversationGroupRecovery(
 
     /**
      * Reads and publishes the status for a [caller] that still applies and holds [recoveryLock]. With [throwTransient]
-     * a failure that is worth another attempt is thrown and not shown.
+     * a failure that is worth another attempt is thrown and not shown. Returns whether a status was published.
      */
     private suspend fun readGroupRecoveryStatus(
         caller: GroupRecoveryCall,
         throwTransient: Boolean = false,
-    ) {
-        val call = captureRecoveryCall()?.takeIf { ownsRecovery(caller) } ?: return
+    ): Boolean {
+        val call = captureRecoveryCall()?.takeIf { ownsRecovery(caller) } ?: return false
         val read = ++recoveryReadsBegun
-        runCatchingCancellable { groupRecoveryStatusReader(call.accountRef, call.groupIdHex) }
-            .onSuccess { publishGroupRecoveryStatus(call, it) }
-            .onFailure { failure ->
-                if (throwTransient && isTransientRuntimeWorkerError(failure)) throw failure
-                publishReadFailure(call, failure)
-            }
+        val result = runCatchingCancellable { groupRecoveryStatusReader(call.accountRef, call.groupIdHex) }
+        result.exceptionOrNull()?.let { failure ->
+            if (throwTransient && isTransientRuntimeWorkerError(failure)) throw failure
+            publishReadFailure(call, failure)
+        }
+        val published = result.getOrNull()?.let { publishGroupRecoveryStatus(call, it) } == true
         recoveryReadEnded = read
+        return published
     }
 
     /**
@@ -379,7 +382,7 @@ internal class ConversationGroupRecovery(
             groupRecoveryStatus = status
             groupHistoryNoticeRejoined = rejoined
             groupRecoveryReadFailed = false
-            chatRepair.answered()
+            chatRepair.answered(status.siblingRecovery)
             host.freshGroupCreations.settle(call.accountRef, call.groupIdHex, call.runtimeGeneration)
         }
     }

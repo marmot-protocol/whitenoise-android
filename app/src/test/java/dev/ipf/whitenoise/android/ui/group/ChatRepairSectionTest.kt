@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -103,6 +106,29 @@ class ChatRepairSectionTest {
         composeRule.onNodeWithText("Restore group").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf<Any?>(ACCOUNT_REF, "welcome", "token"), confirmed)
+    }
+
+    /** When MDK starts repairing by itself while the question is open, there is nothing left to confirm. */
+    @Test
+    fun aRepairThatStartsMeanwhileCannotBeConfirmed() {
+        var current by mutableStateOf<GroupRecoveryStatusFfi>(status)
+        composeRule.setUiOtherContent {
+            ChatRepairCard(
+                notice = null,
+                status = current,
+                busy = false,
+                ownerKey = Unit,
+                onRepair = { error("a repair is already running") },
+                inviterName = { it },
+                inviterIdentity = { it },
+                onConfirmRejoin = {},
+                onDeclineRejoin = {},
+            )
+        }
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsEnabled()
+        current = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsNotEnabled()
     }
 
     /** A failed repair stays retryable and also says that some of the user's messages may be missing elsewhere. */

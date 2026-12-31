@@ -139,7 +139,7 @@ internal fun ChatRepairCard(
                 }
             },
             onDismiss = { confirming = false },
-            confirmEnabled = !busy,
+            confirmEnabled = !busy && !active,
         )
     }
 }

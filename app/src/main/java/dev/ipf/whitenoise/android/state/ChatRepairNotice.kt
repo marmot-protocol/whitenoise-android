@@ -72,6 +72,9 @@ internal class ChatRepairRequest {
     // The last request MDK did not accept, with the repair status it left, so any newer status replaces it.
     private var refusal by mutableStateOf<Pair<ChatRepairNotice, SiblingChatRecoveryStatusFfi?>?>(null)
 
+    // The status the refusal left could not be read, so the next one may still show a repair from before the request.
+    private var refusalUnread = false
+
     /** The notice beside MDK's [latest] repair status. */
     fun notice(latest: SiblingChatRecoveryStatusFfi?): ChatRepairNotice? =
         when {
@@ -90,17 +93,23 @@ internal class ChatRepairRequest {
         unanswered = true
     }
 
-    /** A status was published. */
-    fun answered() {
+    /** A status was published with [latest]. */
+    fun answered(latest: SiblingChatRecoveryStatusFfi?) {
         unanswered = false
+        if (refusalUnread) {
+            refusalUnread = false
+            refusal = refusal?.takeUnless { latest?.isActive == true }?.copy(second = latest)
+        }
     }
 
-    /** MDK did not accept the request and left the repair at [latest]. */
+    /** MDK did not accept the request and left the repair at [latest], or at an unknown status unless it was [read]. */
     fun refused(
         failure: Throwable,
         latest: SiblingChatRecoveryStatusFfi?,
+        read: Boolean,
     ) {
         unanswered = false
+        refusalUnread = !read
         refusal = chatRepairRefusal(failure) to latest
     }
 

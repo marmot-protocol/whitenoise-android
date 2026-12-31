@@ -114,6 +114,40 @@ class ConversationChatRepairTest {
             assertEquals(R.string.chat_repair_refused_not_linked, controller.groupRecovery.chatRepairNotice?.message)
         }
 
+    /** Nothing was known before the refusal, so a success read afterwards may be old. Only newer progress replaces it. */
+    @Test
+    fun aRefusalOutlivesAnOldSuccessThatWasNeverRead() =
+        runTest(UnconfinedTestDispatcher()) {
+            val controller = controller()
+            readStatus = { error("MDK cannot answer") }
+            controller.groupRecovery.refreshGroupRecoveryStatus()
+            launch { controller.groupRecovery.requestChatRepair() }
+            refuse("not_trusted_device_group")
+
+            readStatus = { stored }
+            stored = siblingRepair(SiblingChatRecoveryStateFfi.HEALED)
+            controller.groupRecovery.refreshGroupRecoveryStatus()
+            assertEquals(R.string.chat_repair_refused_not_linked, controller.groupRecovery.chatRepairNotice?.message)
+
+            stored = siblingRepair(SiblingChatRecoveryStateFfi.HEALED, updatedAt = 9uL)
+            controller.groupRecovery.refreshGroupRecoveryStatus()
+            assertEquals(R.string.chat_repair_done, controller.groupRecovery.chatRepairNotice?.message)
+        }
+
+    /** When MDK turns out to be repairing by itself, a request that waited for that status is not sent. */
+    @Test
+    fun aRepairThatStartedMeanwhileMakesTheRequestUnnecessary() =
+        runTest(UnconfinedTestDispatcher()) {
+            val slowRead = holdNextRead()
+            val controller = controller()
+            launch { controller.groupRecovery.refreshGroupRecoveryStatus() }
+            launch { controller.groupRecovery.requestChatRepair() }
+            slowRead.complete(siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+            assertEquals(0, requests.size)
+            assertFalse(controller.groupRecoveryMutationInFlight)
+            assertEquals(R.string.chat_repair_running, controller.groupRecovery.chatRepairNotice?.message)
+        }
+
     /** A group update makes the answer stale. If the read after it fails too, the earlier success stays hidden. */
     @Test
     fun aDroppedAnswerDoesNotBringTheOldSuccessBack() =
