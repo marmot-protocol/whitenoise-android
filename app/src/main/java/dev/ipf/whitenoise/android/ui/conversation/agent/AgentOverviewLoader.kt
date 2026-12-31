@@ -41,13 +41,15 @@ internal fun rememberAgentOverviews(
     val blocks = appState.runtimeMirrors.blocks
     val viewer = controller.conversationAccountIdHex
     var attempt by remember(controller) { mutableIntStateOf(0) }
-    val history = remember(controller, attempt) { ActivityHistoryWindow() }
+    val removals = remember(controller) { mutableStateOf(AgentTurnRemovals()) }
+    val history = remember(controller, attempt) { ActivityHistoryWindow(removals) }
     history.CollectWhileStarted { open(account) }
+    var page by remember(controller) { mutableStateOf(AgentPageTurns()) }
     val items by produceState<List<AgentItem>?>(null, history, controller) {
         val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
-        history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { (inputs, deleted) ->
+        history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { (inputs, deleted, gone) ->
             val replacement = withContext(Dispatchers.Default) { pageItems.items(inputs.orEmpty(), deleted) }
-            if (inputs != null) value = replacement
+            if (inputs != null) value = replacement.also { page = page.next(it, gone + deleted) }
         }
     }
     val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
@@ -65,7 +67,7 @@ internal fun rememberAgentOverviews(
         if (!senders.isNullOrEmpty()) appState.rememberKnownAgents(account, senders)
     }
     val sessions = rememberConversationAgentSessions(controller)
-    sessions.See(senders.orEmpty())
+    sessions.See(senders.orEmpty(), page)
     // Reads kept from an earlier read leave with their agent.
     val current = senders?.mapTo(HashSet()) { it.lowercase() }
     val reads = current?.let { keys -> sessions.reads.filterKeys { it in keys } }
@@ -81,7 +83,7 @@ internal fun rememberAgentOverviews(
                 loaded.values.mapNotNull { it.turn },
             )
         }
-    return AgentOverviewLoad(overviews, history.disconnected) {
+    return AgentOverviewLoad(overviews, history.disconnected, page) {
         attempt++
         sessions.refresh()
     }

@@ -41,7 +41,7 @@ internal fun <T> MonthSectionedColumn(
     row: @Composable (T, ZoneId) -> Unit,
 ) {
     if (sections.isEmpty()) {
-        EmptyPlaceholder(emptyLabel)
+        SharedContentEmptyState(emptyLabel)
         return
     }
     SettingsNativeViewport { viewport ->

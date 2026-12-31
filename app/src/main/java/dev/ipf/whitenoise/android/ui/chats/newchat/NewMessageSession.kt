@@ -15,6 +15,7 @@ internal class NewMessageSession(
     private val friends: MutableState<Boolean> = mutableStateOf(false),
     private val currentOwner: () -> Boolean,
 ) {
+    @Volatile
     private var active = true
     private val page = StalenessGuard()
 

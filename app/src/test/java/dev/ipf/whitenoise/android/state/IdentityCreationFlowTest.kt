@@ -37,7 +37,9 @@ class IdentityCreationFlowTest {
             }
             val accept: (AccountSummaryFfi) -> Unit = { accepts += 1 }
             assertTrue(runCatching { coordinator.createQualifyAndAccept(create, qualify, accept) }.isFailure)
+            assertTrue(coordinator.awaitingAcceptance)
             assertEquals(account, coordinator.createQualifyAndAccept(create, qualify, accept))
+            assertFalse(coordinator.awaitingAcceptance)
             assertEquals(1, creations)
             assertEquals(2, qualifications)
             assertEquals(1, accepts)

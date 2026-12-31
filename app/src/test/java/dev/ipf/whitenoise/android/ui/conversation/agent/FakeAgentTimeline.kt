@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.state.AgentLiveness
 import dev.ipf.whitenoise.android.state.RuntimeEventStream
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -50,8 +51,16 @@ internal class FakeAgentTimeline(
     @Volatile
     var separateChats = false
 
+    /** Rows that newer messages have pushed off the activity page. */
+    @Volatile
+    var offPage = emptySet<String>()
+
     /** Agents whose every read fails. */
     val failingSenders: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Whether a read fails for a reason of the test's own, asked at each read with its query. */
+    @Volatile
+    var failingWhen: (TimelineMessageQueryFfi) -> Boolean = { false }
 
     /** Agents whose reads wait for their latch. */
     val heldSenders = ConcurrentHashMap<String, CountDownLatch>()
@@ -179,7 +188,8 @@ internal class FakeAgentTimeline(
     /** Whether one of the failures above refuses [query]. */
     private fun fails(query: TimelineMessageQueryFfi): Boolean {
         val olderPageFails = failingOlderPages && query.beforeMessageId != null
-        return failing || olderPageFails || query.sender?.let { it in failingSenders } == true
+        val senderFails = query.sender?.let(failingSenders::contains) == true
+        return failing || failingWhen(query) || olderPageFails || senderFails
     }
 
     /** Whether [row] is from the asked sender, holds the searched text and lands inside the asked time range. */
@@ -269,18 +279,31 @@ internal class AgentHistoryRows(
     /** Makes ids of this sender's rows that no other sender's share. */
     private fun id(name: Any) = "$name-${sender.take(8)}"
 
-    /** The usable row of session [name], which landed at [at], reporting [model] when given. */
+    /**
+     * The usable row of session [name], which landed at [at], reporting [model] when given. Each of [choices] is a
+     * setting's id with the values it offers, the first of them current. Only [prompters] may prompt the agent, when
+     * given.
+     */
     fun session(
         name: String,
         at: Int,
         model: String? = null,
         version: Int = 1,
+        choices: Map<String, List<String>> = emptyMap(),
+        prompters: List<String>? = null,
     ): TimelineMessageRecordFfi {
         val item = checkNotNull(session.agentItem)
         val fields = JSONObject(item.fieldsJson)
         val settings = JSONArray()
         model?.let { settings.put(JSONObject().put("id", AGENT_MODEL_SETTING_ID).put("value", it)) }
-        fields.getJSONObject("body").put("settings", settings)
+        choices.forEach { (id, values) ->
+            val setting = JSONObject().put("id", id).put("label", id).put("value", values.first())
+            settings.put(setting.put("options", JSONArray(values)))
+        }
+        val body = fields.getJSONObject("body").put("settings", settings)
+        prompters?.let {
+            body.put("rights", JSONObject().put("prompt", JSONArray(it)).put("approve", "everyone"))
+        }
         return session.copy(
             messageIdHex = id(name),
             timelineAt = at.toULong(),

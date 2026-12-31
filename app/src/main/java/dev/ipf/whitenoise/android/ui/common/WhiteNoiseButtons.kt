@@ -53,6 +53,7 @@ fun WhiteNoiseButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     loadingLabel: String? = null,
+    contentPadding: PaddingValues = WhiteNoiseButtonDefaults.TaskContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     require(!loading || !loadingLabel.isNullOrBlank()) { "A loading primary button needs a visible progress label." }
@@ -62,7 +63,7 @@ fun WhiteNoiseButton(
         enabled = enabled && !loading,
         colors = WhiteNoiseButtonDefaults.colors(loading),
         border = amoledOutlineBorder(enabled || loading),
-        contentPadding = WhiteNoiseButtonDefaults.TaskContentPadding,
+        contentPadding = contentPadding,
     ) {
         if (loading) LoadingContent(checkNotNull(loadingLabel)) else content()
     }

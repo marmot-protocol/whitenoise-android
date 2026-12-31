@@ -1595,6 +1595,9 @@
     <string name="shared_media">Geteilte Medien</string>
     <string name="shared_media_tab_images">Bilder</string>
     <string name="shared_media_tab_videos">Videos</string>
+    <string name="shared_video_download_all">Alle herunterladen</string>
+    <string name="shared_video_download_unmetered">Ungetaktete Verbindung erforderlich</string>
+    <string name="shared_video_download_none">Keine Videos zum Herunterladen</string>
     <string name="shared_media_tab_voice">Sprache</string>
     <string name="shared_media_empty_voice">Noch keine Sprachnachrichten</string>
     <string name="shared_media_empty_files">Noch keine Dateien</string>
@@ -2282,7 +2285,7 @@
     <string name="setup_action_edit_discovery_relays">Anderes Such-Relay versuchen</string>
     <string name="setup_action_continue_anyway">Dieses Gerät verwenden</string>
     <string name="setup_action_cancel_onboarding">Einrichtung abbrechen</string>
-    <string name="setup_finding_missing">Es wurde kein veröffentlichter Eintrag gefunden.</string>
+    <string name="setup_finding_missing">Auf den geprüften Relays wurde kein Eintrag gefunden.</string>
     <string name="setup_finding_malformed">Der veröffentlichte Eintrag konnte nicht gelesen werden.</string>
     <string name="setup_finding_future_dated">Der Eintrag hat einen Zeitstempel in der Zukunft.</string>
     <string name="setup_finding_invalid_relay">Diese Relay-Adresse ist ungültig.</string>
@@ -3230,5 +3233,11 @@
     <string name="explanation_privacy_network_custom">Leitet App-Verbindungen über einen SOCKS5-Proxy mit numerischer IP-Adresse und Port. Push nutzt weiterhin Google Play-Dienste, und authentifizierte Proxys blockieren Karten, Bildsuche, Adressabfragen, öffentliche Medien und Update-Prüfungen.</string>
     <string name="explanation_privacy_network_orbot">Öffnet Orbot, falls installiert, oder orbot.app im Browser zum Installieren.</string>
     <string name="explanation_privacy_network_tor_dns">Löst Hostnamen über Tor auf, damit DNS-Anfragen das Gerät nicht direkt verlassen.</string>
+    <string name="setup_directory">Relays für die Einrichtung</string>
+    <string name="setup_directory_limit">Nur ausgewählte Relays</string>
+    <string name="setup_directory_account">Konto-Relays</string>
+    <string name="setup_directory_extra">Zusätzliche öffentliche Verzeichnisse</string>
+    <string name="setup_directory_retry">Relays erneut laden</string>
+    <string name="setup_directory_explanation">Weitere Verzeichnisse helfen, öffentliche Einträge zu finden und zu veröffentlichen. Mit weniger Relays bleiben vorhandene Listen eventuell unentdeckt. Deine Listen können weitere Relays nennen. Beim Abbrechen bleiben Veröffentlichungen erhalten.</string>
 </resources>
 

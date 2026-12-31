@@ -597,11 +597,27 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "conversation/agent",
       "policy": "ordinary",
       "test_ids": [
+        "CON-064",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewsLoading.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "conversation/agent",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-059",
         "CON-064",
         "SCR-001",
         "SCR-002",
@@ -618,21 +634,6 @@
       "policy": "ordinary",
       "test_ids": [
         "CON-072",
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
-      "calls": {
-        "fadingVerticalScroll": 1
-      },
-      "family": "conversation/agent",
-      "policy": "ordinary",
-      "test_ids": [
-        "CON-081",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -1410,6 +1411,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
+      },
+      "family": "onboarding",
+      "policy": "Scroll the relay choice, explanation and host lists within the dialog. Keep Save and Cancel outside the viewport.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "ONB-026"
       ]
     },
     {

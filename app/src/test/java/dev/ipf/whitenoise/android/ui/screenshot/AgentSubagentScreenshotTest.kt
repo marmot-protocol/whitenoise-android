@@ -97,7 +97,7 @@ class AgentSubagentScreenshotTest : ShotsComposeTest() {
 
     @Composable
     private fun bar(state: SubagentBarState) {
-        AgentRunningBarContent(needsYou = null, working = emptyList(), subagents = state, onOpenSubagent = { opened++ })
+        AgentRunningBarContent(needsYou = null, subagents = state, onOpenSubagent = { opened++ })
     }
 
     @Composable

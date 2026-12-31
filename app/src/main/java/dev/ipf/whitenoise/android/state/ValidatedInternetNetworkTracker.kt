@@ -20,19 +20,25 @@ internal fun NetworkCapabilities.providesPhysicalInternet(): Boolean =
     hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
         hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
 
-/** Capability facts extracted from the active default network for offline vs connecting classification. */
+/** Capability facts extracted from the active default network for connectivity and bulk downloads. */
 internal data class DefaultNetworkCapabilities(
     val isVpn: Boolean = false,
     val hasCaptivePortal: Boolean = false,
     val isValidated: Boolean = false,
+    val hasUnmeteredInternet: Boolean = false,
 )
 
-/** Extracts VPN, captive-portal, and validation flags from Android's active default network capabilities. */
+/** Extracts connectivity and unmetered internet facts from Android's active default network capabilities. */
 internal fun defaultNetworkCapabilitiesFor(caps: NetworkCapabilities): DefaultNetworkCapabilities =
     DefaultNetworkCapabilities(
         isVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
         hasCaptivePortal = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
         isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+        hasUnmeteredInternet =
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING),
     )
 
 /** Classifies the default network for media downloads. */
@@ -153,9 +159,17 @@ internal class ActiveDefaultNetworkTracker {
 
 internal const val FOREGROUND_RELAY_WAKE_MIN_INTERVAL_MILLIS = 2_500L
 
+/** Identifies one uninterrupted span of unmetered connectivity. */
+internal class UnmeteredAttachmentRoute
+
 /** Tracks default-network VPN, captive-portal, and lost-validation state on the current default handle. */
 internal class DefaultNetworkCapabilityTracker {
+    @Volatile
     var capabilities = DefaultNetworkCapabilities()
+        private set
+
+    @Volatile
+    var unmeteredAttachmentRoute: UnmeteredAttachmentRoute? = null
         private set
     var validationLost = false
         private set
@@ -163,7 +177,7 @@ internal class DefaultNetworkCapabilityTracker {
 
     /** Seeds initial capability and validation state for the currently active default network. */
     fun seed(caps: DefaultNetworkCapabilities) {
-        capabilities = caps
+        publish(caps)
         wasValidatedOnCurrentHandle = !caps.isVpn && caps.isValidated
         validationLost = false
     }
@@ -195,8 +209,15 @@ internal class DefaultNetworkCapabilityTracker {
                 validationLost = true
             }
         }
-        capabilities = nextCaps
+        publish(nextCaps)
         return nextCaps != previousCaps || validationLost != previousLost
+    }
+
+    /** A later eligible route never restores the permission that an earlier loss revoked. */
+    private fun publish(caps: DefaultNetworkCapabilities) {
+        unmeteredAttachmentRoute =
+            if (caps.hasUnmeteredInternet) unmeteredAttachmentRoute ?: UnmeteredAttachmentRoute() else null
+        capabilities = caps
     }
 
     /** Mirrors physical upstream validation loss when the active default network is a VPN tunnel. */

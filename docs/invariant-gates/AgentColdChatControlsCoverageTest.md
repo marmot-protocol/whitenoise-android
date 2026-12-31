@@ -4,7 +4,7 @@
 
 ## Invariant
 
-Cold positively seeded active member chats show and admit non-secret agent controls (composer Stop, Needs-you bar, model selector, model-change retry, and `sendAgentRequest`) immediately via `canSendAgentControl` without waiting for `membersVerified`, while preserving `inviteAcceptanceResolutionPending`, `showsBlockedLeave`, `outboundBlockedByBlockOrInvite`, `window.allowsSend`, and verified-roster secret-answer checks (`allowsSecretAnswerTo` and live `secretAnswersAllowed`).
+Cold positively seeded active member chats show and admit non-secret agent controls (Stop, Needs-you bar, model selector, model-change retry, and `sendAgentRequest`) immediately via `canSendAgentControl` without waiting for `membersVerified`, while preserving `inviteAcceptanceResolutionPending`, `showsBlockedLeave`, `outboundBlockedByBlockOrInvite`, `window.allowsSend`, and verified-roster secret-answer checks (`allowsSecretAnswerTo` and live `secretAnswersAllowed`).
 
 ## Owning primitive or boundary
 

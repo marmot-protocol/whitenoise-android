@@ -1,0 +1,122 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentSessionSetting.optionText",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "fun AgentSessionSetting.optionText(",
+        "test_ids": [
+          "CON-064",
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_permission_ask_first",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_permission_ask_first",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_approval_policy_on_request",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_approval_policy_on_request",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_sandbox_workspace_write",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_sandbox_workspace_write",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_approval_policy_never",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_approval_policy_never",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_approval_policy_on_failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_approval_policy_on_failure",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_approval_policy_untrusted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_approval_policy_untrusted",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_permission_accept_edits",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_permission_accept_edits",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_permission_auto",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_permission_auto",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_permission_bypass",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_permission_bypass",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_permission_dont_ask",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_permission_dont_ask",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_permission_plan",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_permission_plan",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_sandbox_full_access",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_sandbox_full_access",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_sandbox_read_only",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOptionText.kt",
+        "anchor": "R.string.agent_sandbox_read_only",
+        "test_ids": [
+          "CON-064"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

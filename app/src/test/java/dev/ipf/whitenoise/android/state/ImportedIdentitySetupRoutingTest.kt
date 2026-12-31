@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
-import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -300,13 +299,9 @@ class ImportedIdentitySetupRoutingTest {
             }
         }
 
-    /**
-     * A sign-in that turns the choice on replaces the saved discovery list, on the nsec and Amber paths. A default
-     * sign-in to an account MDK already keeps restricted, whose checks have started, runs the saved setup and keeps any
-     * relay the person entered. A fresh attempt for such an account is narrowed instead (SetupDiscoverySignInTest).
-     */
+    /** Automatic sign-ins must never designate the default relays as explicit user selections. */
     @Test
-    fun onlyARestrictedSignInReplacesTheSavedDiscoveryList() =
+    fun neitherSignInOverwritesTheSavedDiscoveryList() =
         runBlocking {
             val identity = "nsec1" + "q".repeat(58)
             for (restricted in listOf(true, false)) {
@@ -321,12 +316,8 @@ class ImportedIdentitySetupRoutingTest {
                     }
                     for (fixture in listOf(nsec, amber)) {
                         fixture.awaitSetupRun()
-                        val replaced = fixture.calls.contains("setOnboardingDiscoveryRelays")
-                        assertEquals("sign-in with selectedRelaysOnly=$restricted", restricted, replaced)
-                        if (restricted) {
-                            val arguments = fixture.callArguments.getValue("setOnboardingDiscoveryRelays")
-                            assertEquals(MarmotClient.bootstrapRelays, arguments[1])
-                        }
+                        assertTrue(fixture.calls.contains("runOnboarding"))
+                        assertFalse(fixture.calls.contains("setOnboardingDiscoveryRelays"))
                     }
                 } finally {
                     listOf(nsec, amber).forEach { runWithMainLooperPumping { it.state.accountSetup.close() } }

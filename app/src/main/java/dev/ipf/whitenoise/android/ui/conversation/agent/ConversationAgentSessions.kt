@@ -18,6 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import kotlinx.coroutines.CompletableDeferred
@@ -49,6 +50,9 @@ internal class ConversationAgentSessions(
     private var met by mutableStateOf(emptyList<String>())
     private val requests = Channel<Unit>(Channel.CONFLATED)
 
+    /** The turns last taken from an activity page. */
+    private var pageTurns = emptySet<AgentItem>()
+
     /** Agents with at least one finished read, successful or not, keyed by lowercase key. */
     val attempted: Set<String> get() = chatReads.attempted
 
@@ -65,6 +69,9 @@ internal class ConversationAgentSessions(
     /** The serial the next read will carry, so a caller can wait for a read that starts after a change it made. */
     val nextSerial: Long get() = chatReads.nextSerial
 
+    /** Each agent's turns met on the screen that its reads may not know, keyed by lowercase key. */
+    val metTurns: Map<String, List<AgentItem>> get() = chatReads.met
+
     /** [agent]'s last successful read, or null before one succeeds or once the agent is no longer one of [agents]. */
     fun read(agent: String): AgentSelectorRead? = reads[agent.lowercase()]
 
@@ -73,6 +80,27 @@ internal class ConversationAgentSessions(
         val known = met.mapTo(HashSet()) { it.lowercase() }
         val new = found.filter { it.lowercase() !in known }.distinctBy { it.lowercase() }
         if (new.isNotEmpty()) met = met + new
+    }
+
+    /**
+     * Takes what [turns], oldest first, such as those on an activity page, tell about the reads' own, and which turn
+     * rows are [gone] from the chat. Reads again when one of them is open and no read has told about it.
+     */
+    fun learn(
+        turns: List<AgentItem>,
+        gone: Set<String>,
+    ) {
+        if (chatReads.learn(turns, gone)) refresh()
+    }
+
+    /**
+     * Takes what an activity [page] tells that it did not tell before. A page that lost its stream keeps its last copy
+     * of a turn, which must not bring back one the chat has since seen to leave.
+     */
+    fun learn(page: AgentPageTurns) {
+        val turns = page.turns.filterNot { it in pageTurns }
+        pageTurns = page.turns.toSet()
+        learn(turns, page.gone)
     }
 
     /** Asks for a read of every agent, such as after the viewer changes a setting. */
@@ -95,7 +123,11 @@ internal class ConversationAgentSessions(
             launch { observeAgentSessionChanges(controller, account, group, requests, opened) }
             launch {
                 snapshotFlow { agentRowStamp(controller.agentTimeline.rows) }
-                    .collect { requests.trySend(Unit) }
+                    .collect {
+                        val rows = controller.agentTimeline.rows
+                        learn(rows.usableTurns(), rows.unusableTurnIds())
+                        requests.trySend(Unit)
+                    }
             }
             launch {
                 var present = emptySet<String>()
@@ -123,7 +155,7 @@ internal class ConversationAgentSessions(
                 ?: controller.readAgentSession(agent).also { chatReads.finish(agent, it) }
                 ?: return false
         val read = controller.readAgentSessionAndTurn(agent, known, serial)
-        chatReads.finish(agent, read)
+        if (chatReads.finish(agent, read)) refresh()
         return read?.serial == serial
     }
 }
@@ -189,22 +221,34 @@ internal fun rememberSeenAgents(controller: ConversationController): State<List<
     return rememberUpdatedState(seen)
 }
 
-/** Adds [found] to the chat's agents after this composition. */
+/**
+ * Adds [found] to the chat's agents after this composition, and what the activity [page] tells about their turns, for
+ * a surface that shows one.
+ */
 @Composable
-internal fun ConversationAgentSessions.See(found: Collection<String>) {
-    SideEffect { see(found) }
+internal fun ConversationAgentSessions.See(
+    found: Collection<String>,
+    page: AgentPageTurns? = null,
+) {
+    SideEffect {
+        see(found)
+        page?.let(::learn)
+    }
 }
 
-/** One loaded agent row's identity and version, so a read can tell whether the loaded rows changed since it began. */
+/**
+ * One loaded agent row's identity, version and whether it still counts, so a new read can follow each change of the
+ * loaded rows.
+ */
 internal data class AgentRowVersion(
     val messageIdHex: String,
     val version: ULong,
-    val deleted: Boolean,
+    val usable: Boolean,
 )
 
 /** The loaded timeline's agent rows, in order. */
 internal fun agentRowStamp(timeline: List<AgentTimelineRow>): List<AgentRowVersion> =
     timeline.map { row ->
         val source = row.source
-        AgentRowVersion(source.messageId, source.item.version, source.deleted)
+        AgentRowVersion(source.messageId, source.item.version, source.usable)
     }

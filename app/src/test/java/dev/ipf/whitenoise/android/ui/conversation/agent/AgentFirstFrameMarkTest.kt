@@ -4,6 +4,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.AgentTimelinePresentation
@@ -69,7 +70,8 @@ class AgentFirstFrameMarkTest {
             "claude-sonnet-4" to AgentLab.Anthropic,
         ).forEach { (model, lab) ->
             val marks = windowMarks(rows(model, harness = "antigravity-acp-server"), emptySet(), listOf(agent))
-            assertEquals("model $model", SeenAgentMark(SESSION, lab, model), marks[agent])
+            val label = if (model == "claude-sonnet-4") "Sonnet 4" else model
+            assertEquals("model $model", SeenAgentMark(SESSION, lab, model, label), marks[agent])
         }
     }
 
