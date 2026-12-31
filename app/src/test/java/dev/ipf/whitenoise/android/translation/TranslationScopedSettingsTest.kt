@@ -100,13 +100,24 @@ class TranslationScopedSettingsTest {
         state.save(SettingScope.Device, enabled = true)
         assertEquals(TranslationChoice(true, "ms"), state.translationChoiceForChat("account-a", GROUP))
 
-        TranslationPreferences(context).selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+        val preferences = TranslationPreferences(context)
+        val perfect = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        preferences.selectProvider(perfect)
         assertEquals(TranslationChoice(true, "en"), state.translationChoiceForChat("account-a", GROUP))
         assertEquals(ResolvedSetting("en", SettingSource.Factory, null), state.chat(ownerA).target)
 
         state.save(SettingScope.Account(ownerA), target = "ms")
-        assertEquals(TranslationChoice(true, "ms"), state.translationChoiceForChat("account-a", GROUP))
+        val choice = state.translationChoiceForChat("account-a", GROUP)
+        assertEquals(TranslationChoice(true, null), choice)
         assertEquals(ResolvedSetting("ms", SettingSource.Account, null), state.chat(ownerA).target)
+        val source = TranslationSource("message", "Hallo", choice.target.orEmpty())
+        assertEquals("en", source.manualRequestSource(OfflineTranslatorLanguageCatalog.systemTarget(perfect)).target)
+
+        state.save(SettingScope.Chat(ownerA, OTHER_GROUP), target = "be")
+        assertEquals(TranslationChoice(true, null), state.translationChoiceForChat("account-a", OTHER_GROUP))
+        preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
+        assertEquals(TranslationChoice(true, "ms"), state.translationChoiceForChat("account-a", GROUP))
+        assertEquals(TranslationChoice(true, "be"), state.translationChoiceForChat("account-a", OTHER_GROUP))
     }
 
     @Test

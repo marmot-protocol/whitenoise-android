@@ -108,12 +108,12 @@ class ComposerTranslationStateTest {
                     ownerCurrent = { true },
                     initialTarget = null,
                     suggestedTarget = { session.suggestedTarget(reply.messageId, now, provider) },
+                    selectedProvider = { provider },
                 )
             state.toggle()
             assertEquals("ka", state.target)
-            state.toggle()
             provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
-            state.toggle()
+            state.providerChanged()
             state.update("Hello")
             advanceTimeBy(1_000L)
             runCurrent()
@@ -492,7 +492,7 @@ class ComposerTranslationStateTest {
             val returned = state(backgroundScope, edits = edits) { _, _ -> error("the edit is retained") }
             returned.update("hello")
             assertEquals("moin", returned.edit?.text)
-            assertEquals(TranslationFailure.MODEL_MISSING, returned.edit?.retryFailure)
+            assertEquals(TranslationFailure.MODEL_MISSING, returned.edit?.retryFailure?.cause)
             assertNull(returned.outgoingFor("hello"))
             returned.keepEdit("hello")
             assertNull(returned.edit?.retryFailure)

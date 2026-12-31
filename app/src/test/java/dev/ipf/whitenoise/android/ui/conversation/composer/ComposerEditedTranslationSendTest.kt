@@ -15,6 +15,8 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.translation.TranslationException
 import dev.ipf.whitenoise.android.translation.TranslationFailure
+import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.translation.TranslationProvider
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -119,6 +121,39 @@ class ComposerEditedTranslationSendTest : ComposerTranslationSendTestCase() {
 
         composeRule.onNodeWithTag("composer.translation.keep").performClick()
         composeRule.onNodeWithTag("translation.engine").assertDoesNotExist()
+        send.performClick()
+        composeRule.runOnIdle { assertEquals(listOf(EDITED), sent) }
+    }
+
+    @Test
+    fun switchingProvidersRetainsTheEditWithoutTheOldRecoveryAction() {
+        val preferences = TranslationPreferences(context)
+        var installed = true
+        val translation =
+            translateMode {
+                if (!installed) throw TranslationException(TranslationFailure.MISSING_ENGINE)
+            }
+        render(translation)
+        editTranslation(translation, EDITED)
+        composeRule.onNode(draftEditor).performTextReplacement("Hello again")
+        composeRule.runOnIdle { installed = false }
+        composeRule.onNodeWithTag("composer.translation.again").performClick()
+        awaitMain { translation.failure == TranslationFailure.MISSING_ENGINE }
+        composeRule.onNode(draftEditor).performTextReplacement(DRAFT)
+        composeRule.onNodeWithTag("translation.engine").assertExists()
+        composeRule.runOnIdle {
+            preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+            translation.providerChanged()
+        }
+
+        composeRule.onNodeWithTag("translation.engine").assertDoesNotExist()
+        composeRule.onNodeWithTag("composer.translation.notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("composer.translation.again").assertExists()
+        val send = composeRule.onNodeWithContentDescription(context.getString(R.string.send))
+        send.assertDoesNotExist()
+        composeRule.onNode(draftEditor).performImeAction()
+        composeRule.runOnIdle { assertTrue(sent.isEmpty()) }
+        composeRule.onNodeWithTag("composer.translation.keep").performClick()
         send.performClick()
         composeRule.runOnIdle { assertEquals(listOf(EDITED), sent) }
     }

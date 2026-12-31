@@ -71,6 +71,7 @@ internal class ComposerTranslationState(
     private val suggestedTarget: () -> String? = { null },
     private val onChoiceInvalidated: () -> Unit = {},
     private val edits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
+    private val selectedProvider: () -> TranslationProvider = { TranslationProvider.OFFLINE_TRANSLATOR },
 ) {
     /** True while the translation line is shown and Send delivers only its current translation. */
     var active by mutableStateOf(edits.translation?.open == true)
@@ -90,7 +91,7 @@ internal class ComposerTranslationState(
     private var savedTarget = initialTarget?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
 
     /** The selected or suggested outgoing language for the current compose session. */
-    var target by mutableStateOf(savedTarget ?: edit?.target)
+    var target by mutableStateOf((savedTarget ?: edit?.target)?.takeIf(::supportsTarget))
         private set
 
     /** The latest translation, which Send may use only while it still matches the editor and target. */
@@ -104,6 +105,10 @@ internal class ComposerTranslationState(
     /** Why the latest request produced no translation, or null. */
     var failure by mutableStateOf<TranslationFailure?>(null)
         private set
+
+    /** Recovery for the selected provider. A retained edit still requires confirmation after a switch. */
+    val visibleFailure: TranslationFailure?
+        get() = failure ?: edit?.retryFailure?.takeIf { it.provider == selectedProvider() }?.cause
 
     /** Bumped by every external reset so the composer asks for its current text again. */
     var epoch by mutableLongStateOf(0L)
@@ -155,7 +160,7 @@ internal class ComposerTranslationState(
 
     /** Saves [code] as this chat's outgoing language and retranslates the current text. */
     fun selectTarget(code: String) {
-        if (!OfflineTranslatorLanguageCatalog.supportsTarget(code) || code == savedTarget) return
+        if (!supportsTarget(code) || code == savedTarget) return
         savedTarget = code
         onTargetSaved(code)
         if (code == target) return
@@ -170,6 +175,16 @@ internal class ComposerTranslationState(
         result = null
         epoch += 1
     }
+
+    /** Recheck a mounted composer before it asks the new provider for another preview. */
+    fun providerChanged() {
+        target = (savedTarget ?: target ?: edit?.target)?.takeIf(::supportsTarget)
+        invalidate()
+    }
+
+    private fun supportsTarget(code: String): Boolean =
+        OfflineTranslatorLanguageCatalog.supportsTarget(code) &&
+            selectedProvider().showsLanguage(code)
 
     /**
      * Requests [text] once typing settles, unless the shown translation already matches it. An edited translation is
@@ -265,10 +280,7 @@ internal class ComposerTranslationState(
     /** Turns translate mode on and asks the composer for its current text. */
     private fun open() {
         edits.translations.setOpen(true)
-        target =
-            savedTarget
-                ?: edits.translation?.target
-                ?: suggestedTarget()?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
+        target = (savedTarget ?: edits.translation?.target ?: suggestedTarget())?.takeIf(::supportsTarget)
         active = true
         invalidate()
     }
@@ -292,6 +304,7 @@ internal class ComposerTranslationState(
         requestGeneration: Long,
         settle: Long,
     ) {
+        val provider = selectedProvider()
         try {
             delay(settle)
             if (!current(requestGeneration)) return
@@ -309,7 +322,7 @@ internal class ComposerTranslationState(
         } finally {
             if (requestGeneration == generation) {
                 val edited = edit
-                val retryFailure = failure
+                val retryFailure = failure?.let { ComposerTranslationRetryFailure(it, provider) }
                 if (edited != null && retryFailure != null && edited.retryFailure != retryFailure) {
                     edits.changeTranslation(edited.copy(retryFailure = retryFailure))
                 }
@@ -376,7 +389,7 @@ internal fun ComposerTranslationPreview(
         // A blank draft has nothing to send yet, so the line keeps showing where its translation will appear.
         outgoing = if (dictating) null else state.outgoingFor(text)?.takeIf(String::isNotBlank),
         pending = !dictating && state.pending,
-        failure = (state.failure ?: state.edit?.retryFailure).takeUnless { dictating || state.pending },
+        failure = state.visibleFailure.takeUnless { dictating || state.pending },
         onChooseLanguage = { choosing = true },
         onRetry = state::invalidate,
         onOpenEngine = { openOfflineTranslator(context) },
@@ -386,6 +399,7 @@ internal fun ComposerTranslationPreview(
             ComposerTranslationEditing(
                 text = state.edit?.text,
                 outdated = state.editOutdated(text),
+                retryFailed = state.edit?.retryFailure != null,
                 enabled = !dictating,
                 onChange = state::changeTranslation,
                 onFocused = onFocused,

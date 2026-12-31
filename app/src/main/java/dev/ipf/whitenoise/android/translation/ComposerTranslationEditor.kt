@@ -55,7 +55,7 @@ internal data class ComposerTranslationEdit(
     val target: String,
     val text: String,
     val open: Boolean = true,
-    val retryFailure: TranslationFailure? = null,
+    val retryFailure: ComposerTranslationRetryFailure? = null,
 ) {
     /** Whether this edit still belongs to exactly this [draft] and [language]. */
     fun matches(
@@ -64,10 +64,17 @@ internal data class ComposerTranslationEdit(
     ): Boolean = source == draft && target == language
 }
 
+/** A failed edit retry keeps the original provider for its recovery message. */
+internal data class ComposerTranslationRetryFailure(
+    val cause: TranslationFailure,
+    val provider: TranslationProvider,
+)
+
 /** The hand-edited text of the top line, null while the engine's own text is shown, and what its controls do. */
 internal data class ComposerTranslationEditing(
     val text: String? = null,
     val outdated: Boolean = false,
+    val retryFailed: Boolean = false,
     val enabled: Boolean = true,
     val onChange: (String) -> Unit = {},
     val onFocused: () -> Unit = {},
@@ -188,9 +195,9 @@ internal fun ComposerTranslationEditNotice(
 ) {
     val cleared = (editing.text ?: return).isBlank()
     val problem = failure.takeUnless { pending }
-    val canKeep = (editing.outdated || problem != null) && !cleared
-    val message = composerEditStatus(pending, problem, canKeep, rememberTranslationProvider())
-    if (message == null && !cleared) return
+    val canKeep = (editing.outdated || editing.retryFailed || problem != null) && !cleared
+    val message = composerEditStatus(pending, problem, editing.outdated && !cleared, rememberTranslationProvider())
+    if (message == null && !canKeep && !cleared) return
     Column(Modifier.fillMaxWidth()) {
         if (message != null) {
             Text(
@@ -213,13 +220,13 @@ internal fun ComposerTranslationEditNotice(
 private fun composerEditStatus(
     pending: Boolean,
     failure: TranslationFailure?,
-    canKeep: Boolean,
+    outdated: Boolean,
     provider: TranslationProvider,
 ): Int? =
     when {
         pending -> R.string.translation_loading
         failure != null -> composerFailureResource(failure, provider)
-        canKeep -> R.string.translation_composer_outdated
+        outdated -> R.string.translation_composer_outdated
         else -> null
     }
 

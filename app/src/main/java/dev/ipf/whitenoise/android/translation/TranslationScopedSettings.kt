@@ -40,8 +40,10 @@ internal fun WhiteNoiseAppState.translationChoiceForChat(
     groupIdHex: String,
     provider: TranslationProvider = TranslationPreferences(appContext).provider(),
 ): TranslationChoice {
-    val scope = translationScope(accountRef, groupIdHex)
-    return scope?.let { translationSettings(it, provider).choice } ?: TranslationChoice(enabled = false, target = null)
+    val scope = translationScope(accountRef, groupIdHex) ?: return TranslationChoice(enabled = false, target = null)
+    val choice = translationSettings(scope, provider).choice
+    // Keep the stored target for settings and for when the user returns to a provider that can use it.
+    return choice.copy(target = choice.target?.takeIf(provider::showsLanguage))
 }
 
 /**

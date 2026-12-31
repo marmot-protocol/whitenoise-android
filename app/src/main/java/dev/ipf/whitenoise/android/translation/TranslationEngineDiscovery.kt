@@ -20,6 +20,31 @@ internal data class VerifiedTranslationService(
     val engineVersion: String,
 )
 
+/** An installed app can be replaced while its finished translation waits to be sent. */
+internal data class TranslationProviderInstallation(
+    val firstInstallTime: Long,
+    val lastUpdateTime: Long,
+    val versionCode: Long,
+    val enabled: Boolean,
+)
+
+/** Read the selected app's lifetime without resolving or binding its service. */
+internal fun Context.translationProviderInstallation(provider: TranslationProvider): TranslationProviderInstallation? =
+    runCatching {
+        val info =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(provider.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                packageManager.getPackageInfo(provider.packageName, 0)
+            }
+        TranslationProviderInstallation(
+            firstInstallTime = info.firstInstallTime,
+            lastUpdateTime = info.lastUpdateTime,
+            versionCode = info.longVersionCode,
+            enabled = info.applicationInfo?.enabled == true,
+        )
+    }.getOrNull()
+
 /** Never uses another package or trusts a self-declared local capability. */
 internal fun discoverOfflineTranslator(
     context: Context,

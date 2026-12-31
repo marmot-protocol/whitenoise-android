@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.hardware.biometrics.BiometricManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
@@ -30,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
@@ -474,6 +477,41 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
         assertNull(original.currentEpoch())
         preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+        assertNull(original.currentEpoch())
+        assertTrue(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch() != null)
+    }
+
+    @Test
+    fun replacingTheProviderInvalidatesDetachedDictationEvenAtTheSameVersion() {
+        val appState = fixture(attachConversationController = false).appState
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        val preferences = TranslationPreferences(context)
+        preferences.acceptProviderNotice()
+        preferences.selectProvider(provider)
+        val target =
+            ConversationDictationTarget(
+                accountRef = ACCOUNT_REF,
+                groupIdHex = GROUP_ID,
+                capturedDraft = TextFieldValue(""),
+                capturedDraftRevision = 0L,
+                mode = ConversationDictationMode.InApp,
+            )
+        val choice = ConversationDictationTranslationChoice("de")
+        val info =
+            PackageInfo().apply {
+                packageName = provider.packageName
+                setLongVersionCode(23L)
+                firstInstallTime = 100L
+                lastUpdateTime = 100L
+                applicationInfo = ApplicationInfo().apply { packageName = provider.packageName }
+            }
+        val packages = shadowOf(context.packageManager)
+        packages.installPackage(info)
+        val original = checkNotNull(appState.dictation.detachedDictationTranslation(target, choice))
+        assertTrue(original.currentEpoch() != null)
+        info.lastUpdateTime = 200L
+        packages.installPackage(info)
         assertNull(original.currentEpoch())
         assertTrue(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch() != null)
     }

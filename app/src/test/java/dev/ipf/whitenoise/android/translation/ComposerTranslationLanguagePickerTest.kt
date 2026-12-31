@@ -135,6 +135,44 @@ class ComposerTranslationLanguagePickerTest {
         scope.cancel()
     }
 
+    @Test
+    fun switchingProvidersReopensThePickerWhenTheMountedTargetIsUnsupported() {
+        val preferences = TranslationPreferences(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val state =
+            ComposerTranslationState(
+                scope = scope,
+                engine = { error("unused") },
+                ownerCurrent = { true },
+                initialTarget = null,
+                suggestedTarget = { "ka" },
+                selectedProvider = preferences::provider,
+            ).also { it.toggle() }
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    TranslationOwnerResetEffect(
+                        state,
+                        onReset = state::invalidate,
+                        onProviderChanged = state::providerChanged,
+                    )
+                    ComposerTranslationPreview(state, "")
+                }
+            }
+            composeRule.onNodeWithTag("translation.language.search").assertDoesNotExist()
+            composeRule.runOnIdle {
+                assertEquals("ka", state.target)
+                preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+            }
+            composeRule.onNodeWithTag("translation.language.search").assertExists()
+            type("German")
+            composeRule.onNodeWithTag("translation.language.de").performClick()
+            composeRule.runOnIdle { assertEquals("de", state.target) }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     /** Without asPage the picker opens the in-chat sheet and saves the chosen language. */
     @Test
     fun settingsPickerOpensTheSheetAndSaves() {

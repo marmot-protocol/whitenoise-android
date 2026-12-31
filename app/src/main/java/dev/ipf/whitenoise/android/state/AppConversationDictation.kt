@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.translation.OfflineTranslatorLanguageCatalog
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.translation.isTranslationProviderNoticeAccepted
 import dev.ipf.whitenoise.android.translation.translateWithPrivacyGate
+import dev.ipf.whitenoise.android.translation.translationProviderInstallation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -200,15 +201,17 @@ internal class AppConversationDictation(
 
         val preferences = TranslationPreferences(appContext)
         val provider = preferences.providerSelection()
+        val installation = appContext.translationProviderInstallation(provider.provider)
 
-        /** A detached draft can be sent only by its original account, runtime and provider selection. */
+        /** The original account, runtime and provider must also own the translation at dispatch. */
         fun originValid(): Boolean =
             preferences.providerSelection() == provider &&
                 host.currentRuntimeGeneration == runtime &&
                 !host.appLockScreenVisible &&
                 !host.appLockEvaluationPending &&
                 isTranslationProviderNoticeAccepted(appContext) &&
-                host.accounts.any { it.label == target.accountRef && it.signedOut != true }
+                host.accounts.any { it.label == target.accountRef && it.signedOut != true } &&
+                appContext.translationProviderInstallation(provider.provider) == installation
         if (targetLanguage == null || !originValid()) return null
         return ConversationDictationTranslation(
             choice = choice,

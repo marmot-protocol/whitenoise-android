@@ -151,12 +151,18 @@ internal fun rememberComposerTranslation(
                     appState.initializedConversationDictation()?.noteOriginTranslationChoiceInvalidated(account, group)
                 },
                 edits = edits,
+                selectedProvider = preferences::provider,
             )
         }
     LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
     val editOpen by remember(edits) { derivedStateOf { edits.translation?.open == true } }
     LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
-    TranslationOwnerResetEffect(state, onReset = state::invalidate, onDispose = { state.close(userInitiated = false) })
+    TranslationOwnerResetEffect(
+        state,
+        onReset = state::invalidate,
+        onDispose = { state.close(userInitiated = false) },
+        onProviderChanged = state::providerChanged,
+    )
     return state
 }
 
@@ -180,11 +186,13 @@ internal fun WhiteNoiseAppState.translationOwnerCurrent(
 internal fun TranslationOwnerResetEffect(
     owner: Any,
     onReset: () -> Unit,
+    onProviderChanged: () -> Unit = onReset,
     onDispose: () -> Unit = onReset,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val reset by rememberUpdatedState(onReset)
+    val providerChanged by rememberUpdatedState(onProviderChanged)
     DisposableEffect(owner, lifecycle, context) {
         val preferences = TranslationPreferences(context)
         val observer =
@@ -213,7 +221,7 @@ internal fun TranslationOwnerResetEffect(
             }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         lifecycle.addObserver(observer)
-        val stopObservingProvider = preferences.observeProvider { reset() }
+        val stopObservingProvider = preferences.observeProvider { providerChanged() }
         onDispose {
             stopObservingProvider()
             lifecycle.removeObserver(observer)
