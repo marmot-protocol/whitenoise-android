@@ -107,8 +107,8 @@ internal class RuntimeDeviceLink(
     override suspend fun reportDeviceLinkMismatch(accountRef: String) =
         appState.withAccountLifetime {
             check(appState.activeAccountRef == accountRef)
-            appState.unconfirmedLinkOwner = null
-            io { reportDeviceLinkMismatch(accountRef) }
+            // Until MDK has the report the link is still open, so a profile switch must still cancel it.
+            io { reportDeviceLinkMismatch(accountRef) }.also { appState.unconfirmedLinkOwner = null }
         }
 
     /** Cancels this device's link. */
