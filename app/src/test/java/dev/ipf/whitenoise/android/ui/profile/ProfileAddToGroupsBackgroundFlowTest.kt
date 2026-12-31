@@ -494,7 +494,7 @@ private class BackgroundInviteRuntimeFixture(
                 -> null
                 "attachmentHistoryVersion" -> 0uL
                 "subscribeEvents" -> Unit
-                else -> reject("Unexpected native method $name")
+                else -> emptyInviteRosterReply(name, args, selfRef, ::reject)
             }
         } as MarmotInterface
 

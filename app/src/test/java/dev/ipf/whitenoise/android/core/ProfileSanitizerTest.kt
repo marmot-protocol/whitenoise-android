@@ -6,7 +6,9 @@ import dev.ipf.whitenoise.android.ui.previewTake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
+import kotlin.random.Random
 
 class ProfileSanitizerTest {
     @Test
@@ -279,4 +281,42 @@ class ProfileSanitizerTest {
         }
 
     private fun tagCancel(): String = String(Character.toChars(0xE007F))
+
+    /**
+     * Plain ASCII takes a shortcut. A leading zero-width space, which cleaning removes, sends the same text the long
+     * way, so both must agree for every mix of printable, blank and control characters and around the length limit.
+     */
+    @Test
+    fun plainTextShortcutsMatchTheFullCleaning() {
+        val random = Random(SHORTCUT_SEED)
+        val alphabet = "aZ09 .-_~!  \t\n\r\u0000\u001F\u007Fé\u0301".toList()
+        val generated = List(4_000) { List(random.nextInt(0, 7)) { alphabet.random(random) }.joinToString("") }
+        val lengths =
+            listOf(79, 80, 81).flatMap { listOf("a".repeat(it), "a".repeat(it - 1) + " ", "a ".repeat(it / 2)) }
+        val named = listOf("", " ", "Alice", "Alice B", " Alice", "Alice ", "A  B", "A\tB", "A\u007FB", "~", "!")
+        val everyAscii = (0..127).flatMap { code -> listOf("${code.toChar()}", "a${code.toChar()}b") }
+        for (raw in generated + lengths + named + everyAscii) {
+            val longWay = "\u200B$raw"
+            assertEquals(raw, ProfileSanitizer.displayName(longWay), ProfileSanitizer.displayName(raw))
+            assertEquals(raw, ProfileSanitizer.stripUnsafe(longWay), ProfileSanitizer.stripUnsafe(raw))
+            assertEquals(
+                raw,
+                ProfileSanitizer.stripUnsafeDisplayText(longWay),
+                ProfileSanitizer.stripUnsafeDisplayText(raw),
+            )
+        }
+    }
+
+    /** The point of the shortcut: text that needs no cleaning is returned as it is, without a copy. */
+    @Test
+    fun plainTextIsReturnedWithoutACopy() {
+        val plain = String("Alice Baker".toCharArray())
+        assertSame(plain, ProfileSanitizer.displayName(plain))
+        assertSame(plain, ProfileSanitizer.stripUnsafe(plain))
+        assertSame(plain, ProfileSanitizer.stripUnsafeDisplayText(plain))
+    }
+
+    private companion object {
+        const val SHORTCUT_SEED = 6512
+    }
 }

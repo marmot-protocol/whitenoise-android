@@ -35,6 +35,28 @@ class GroupChangeAdmissionTest {
             assertEquals(2, attempts.count)
         }
 
+    /** Closing a gap does not grant permission to override a separate delivery refusal. */
+    @Test
+    fun recoveredChangeStillAsksBeforeOverridingAnUndeliveredCommit() =
+        runTest {
+            val attempts =
+                scripted(MarmotKitException.GroupCatchingUp(GROUP), MarmotKitException.GroupCommitUndelivered(GROUP))
+            val result =
+                admitGroupChange(
+                    catchUp = { true },
+                    ask = { cautions ->
+                        asked += cautions
+                        GroupChangeAnswer.Continue
+                    },
+                    acknowledge = { acknowledged.addAll(it) },
+                    change = { attempts.attempt() },
+                )
+            assertEquals("done", result)
+            assertEquals(3, attempts.count)
+            assertEquals(listOf(GroupChangeCaution.Undelivered), asked)
+            assertEquals(listOf(GroupChangeCaution.Undelivered), acknowledged)
+        }
+
     /** A change can need both acknowledgements; each is asked once and the third attempt goes through. */
     @Test
     fun aChangeCanNeedBothAcknowledgements() =

@@ -59,9 +59,8 @@ subprojects {
 
         // Reuse compilation/analysis outputs, but execute assertions in each
         // fresh CI job, including screenshot comparisons against the baselines.
-        outputs.doNotCacheIf("CI test assertions must execute") {
-            providers.environmentVariable("CI").orNull == "true"
-        }
+        val isCi = providers.environmentVariable("CI").map { it == "true" }.getOrElse(false)
+        outputs.doNotCacheIf("CI test assertions must execute") { isCi }
     }
 }
 

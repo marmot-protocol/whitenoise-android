@@ -43,6 +43,7 @@ internal class RuntimeMirrors(
     val agentMessageTargets = AgentMessageTargetPreferences(preferences)
     val hiddenMessageStoreRecovery = HiddenMessageStoreRecovery()
     val externalTreeInviteOwners = PendingExternalTreeInviteOwners()
+    val agentHistoryScans = AgentHistoryScans()
 
     /** Advances on each runtime publication, the first attach included, which `runtimeGeneration` does not cover. */
     val externalTreeInviteRuntime = mutableIntStateOf(0)

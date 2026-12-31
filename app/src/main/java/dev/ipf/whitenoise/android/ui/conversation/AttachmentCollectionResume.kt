@@ -7,6 +7,18 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 
+/** Waits for Cancel and for the old runner to yield a paused collection to this session. */
+internal suspend fun WhiteNoiseAppState.awaitPausedCollectionForResume(
+    operationId: String,
+    sessionEpoch: Long,
+): AttachmentCollectionOperation? {
+    val registry = attachmentCollections
+    registry.cancellations.awaitRecording(operationId)
+    return registry.runners.withLock(operationId) {
+        registry.operations.value[operationId]?.takeIf { it.paused && stillOwnsPausedCollection(it, sessionEpoch) }
+    }
+}
+
 /** A token answer or PDF consent can arrive after this collection or account session changes. */
 internal fun WhiteNoiseAppState.stillOwnsPausedCollection(
     paused: AttachmentCollectionOperation,

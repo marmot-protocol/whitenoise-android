@@ -66,11 +66,12 @@ internal fun ConversationController.submitBatchDelete(
     priorRetryState: BatchDeleteRetryState?,
     onAccepted: () -> Unit,
 ) {
-    if (controllerCleared || attempts.isEmpty()) return
+    val unavailable = controllerCleared || attempts.isEmpty()
+    if (unavailable || !ownsPreparedBatchDelete() || restrictsLocalMessageActions) return
     val presentation = batchDeletePresentation
-    if (!ownsPreparedBatchDelete() || restrictsLocalMessageActions) return
     if (!presentation.submissionGuard.tryStart()) return
-    val distinctAttempts = attempts.distinctBy { it.selection.action.messageId }
+    val distinctAttempts = attempts.distinctBy { it.selection.action.messageId }.map { captureBatchTarget(it) }
+    val targets = distinctAttempts.associate { it.selection.action.messageId to it.collectionTarget }
     prepareBatchDelete(distinctAttempts)
     presentation.inFlight.value = true
     onAccepted()
@@ -92,7 +93,7 @@ internal fun ConversationController.submitBatchDelete(
                 ) {
                     executeBatchDelete(
                         attempts = distinctAttempts,
-                        deleteForEveryone = { commitPreparedBatchDelete(it, onDispatch) },
+                        deleteForEveryone = { commitPreparedBatchDelete(it, onDispatch, targets[it.messageIdHex]) },
                         hideLocally = { commitPreparedBatchLocalHide(it, onDispatch) },
                         onOutcome = { outcome ->
                             completedOutcomes += outcome
@@ -141,7 +142,8 @@ internal fun ConversationController.prepareBatchDelete(attempts: List<BatchDelet
                 record.messageIdHex == attempt.selection.action.messageId &&
                 group.groupIdHex == record.groupIdHex &&
                 when (attempt.operation) {
-                    BatchDeleteOperationKind.DeleteForEveryone -> capability.canDeleteForEveryone
+                    BatchDeleteOperationKind.DeleteForEveryone ->
+                        capability.canDeleteForEveryone || canRetryWithdrawnFile(attempt)
                     BatchDeleteOperationKind.HideLocally -> capability.canDeleteForMe
                 }
         }
@@ -156,17 +158,18 @@ internal fun ConversationController.prepareBatchDelete(attempts: List<BatchDelet
 internal suspend fun ConversationController.commitPreparedBatchDelete(
     record: AppMessageRecordFfi,
     onDispatch: () -> Unit = {},
+    collectionTarget: CollectionDiscardTarget? = null,
 ): Result<Unit> =
     runCatchingCancellable {
         val account = requireNotNull(boundAccountRef)
         val target = record.messageIdHex
         checkPreparedBatchDelete(target)
         if (isOptimisticMessageId(target)) {
-            cancelOptimisticSendResult(record, beforeWithdrawal = {
+            cancelOptimisticSendResult(record, capturedTarget = collectionTarget) {
                 requirePreparedBatchDeleteOwner()
                 onDispatch()
                 true
-            }).getOrThrow()
+            }.getOrThrow()
         } else {
             commitPreparedBatchRemoteDelete(account, record, onDispatch)
         }

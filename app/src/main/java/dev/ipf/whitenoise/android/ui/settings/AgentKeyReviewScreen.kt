@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
@@ -170,16 +169,7 @@ internal fun AgentKeyReviewScreen(
                 lineLimits = TextFieldLineLimits.SingleLine,
                 emojiAction = false,
             )
-            if (canonicalKey != null) {
-                SettingsExplainer(stringResource(R.string.ai_agent_key_compare))
-                FullPublicKey(
-                    npub = canonicalKey,
-                    // Aligned with the explainers and the field's text, not the field's outline.
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset),
-                    testTag = "ai_agents.checked_key",
-                    textAlign = TextAlign.Start,
-                )
-            }
+            (result as? AgentKeyCheck.Valid)?.let { AgentKeyToCompare(it) }
         }
     }
 }
@@ -210,6 +200,7 @@ private fun PasteAgentKey(
 internal sealed interface AgentKeyCheck {
     data class Valid(
         val npub: String,
+        val accountIdHex: String,
     ) : AgentKeyCheck
 
     data object Invalid : AgentKeyCheck
@@ -233,7 +224,7 @@ internal fun checkAgentKey(
     return when {
         member == null -> AgentKeyCheck.Invalid
         member.accountIdHex.equals(ownAccountId, ignoreCase = true) -> AgentKeyCheck.OwnKey
-        else -> AgentKeyCheck.Valid(member.npub)
+        else -> AgentKeyCheck.Valid(member.npub, member.accountIdHex)
     }
 }
 

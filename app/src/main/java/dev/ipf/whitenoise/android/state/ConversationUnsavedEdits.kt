@@ -32,6 +32,8 @@ internal interface MessageRevisionEditor {
 internal class ConversationUnsavedEdits(
     translations: () -> ComposerTranslationDraft = ::ComposerTranslationDraft,
     private val onTranslationChanged: () -> Unit = {},
+    /** Whether the chat knows that this message was deleted, so text for it can no longer be saved. */
+    val isMessageDeleted: (messageId: String) -> Boolean = { false },
     private val onMessageEditEnded: (messageId: String) -> Unit = {},
 ) {
     private var editedMessageId by mutableStateOf<String?>(null)

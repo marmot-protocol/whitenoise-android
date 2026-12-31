@@ -95,9 +95,27 @@ class MarmotMaintenanceLifecycleCoverageTest {
         assertTrue(reconnectRefresh.contains("refreshMissedDeviceLinkAttempts(it.label)"))
         val refresh = link.functionBody("refreshMissedDeviceLinkAttempts")
         assertTrue(refresh.contains("readPostLinkHistory(accountRef)"))
-        assertTrue(
-            refresh.contains("reportWork?.invoke(snapshot?.chatProgress?.any { it.isJoiningChats() }, receiving)"),
-        )
+        assertTrue(refresh.contains("postLinkSignalRead(accountRef)"))
+        assertTrue(refresh.contains("reportWork?.invoke(snapshot?.postLinkSignal(linkedAtMs), receiving)"))
+        val signal = link.functionBody("postLinkSignal")
+        assertTrue(signal.contains("chatProgress.any { it.isJoiningChats() }"))
+        assertTrue(signal.contains("NewDeviceLinkStateFfi.WaitingForOtherDevice"))
+        assertTrue(signal.contains("NewDeviceLinkStateFfi.Joining"))
+        assertTrue(signal.contains("isPendingDeviceGroupMove()"))
+        assertTrue(signal.contains("NewDeviceLinkStateFfi.Linked"))
         assertTrue(binding.contains("it.state is ChatHistoryImportStateFfi.Receiving"))
+        val setForeground = lifecycle.functionBody("setAppInForeground")
+        assertTrue(setForeground.contains("syncPostLinkBudgetLocked("))
+        val setActive = lifecycle.functionBody("setPostLinkActiveLocked")
+        assertTrue(setActive.contains("if (!appInForeground && !owner.exhausted && owner.expiry == null)"))
+        val requestsFile = appModuleSource("$root/DeviceLinkRequests.kt")
+        val requests = requestsFile.functionBody("runtimeLinkRequests")
+        assertTrue(requests.contains("maintenanceLifecycle.postLinkWatcherRead(account)"))
+        val watcherRefresh = requestsFile.functionBody("refresh")
+        assertTrue(
+            watcherRefresh.indexOf("beginLinkRead(account)") in 0 until watcherRefresh.indexOf("read(account)"),
+        )
+        assertTrue(lifecycle.contains("var linkReadSequence"))
+        assertTrue(lifecycle.contains("var historyReadSequence"))
     }
 }

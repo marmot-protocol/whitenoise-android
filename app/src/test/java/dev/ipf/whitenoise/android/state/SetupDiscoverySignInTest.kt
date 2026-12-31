@@ -115,8 +115,7 @@ class SetupDiscoverySignInTest {
 
     /**
      * After a restricted setup is cancelled, a default sign-in still keeps the account off the public indexers:
-     * Amber and NIP-46 pass only White Noise relays into begin, and nsec (or NIP-46 without a pre-known account ID)
-     * narrows the fresh attempt before running.
+     * Amber and NIP-46 submit the narrower list when known. MDK filters saved lists for all three paths.
      */
     @Test
     fun defaultSignInAfterCancelledRestrictedSetupStaysOffPublicIndexers() =
@@ -148,11 +147,8 @@ class SetupDiscoverySignInTest {
                 assertEquals(MarmotClient.bootstrapRelays, nip46Options.discoveryRelays)
                 for (fixture in listOf(nsec, amber, nip46, nip46NoHint)) {
                     fixture.awaitSetupRun()
-                    assertTrue(fixture.calls.contains("setOnboardingDiscoveryRelays"))
-                    assertEquals(
-                        MarmotClient.bootstrapRelays,
-                        fixture.callArguments.getValue("setOnboardingDiscoveryRelays")[1],
-                    )
+                    assertTrue(fixture.calls.contains("runOnboarding"))
+                    assertFalse(fixture.calls.contains("setOnboardingDiscoveryRelays"))
                 }
             } finally {
                 listOf(nsec, amber, nip46, nip46NoHint).forEach { runOnMain { it.state.accountSetup.close() } }
@@ -161,11 +157,10 @@ class SetupDiscoverySignInTest {
 
     /**
      * If a fresh default nsec sign-in to an already-restricted account is interrupted before its controller mounts,
-     * resuming it through `routeIfPending` still narrows its discovery list before running; resuming an in-progress
-     * restricted setup keeps any relay the person entered.
+     * resuming must preserve explicit choices and let MDK filter any implicit indexers.
      */
     @Test
-    fun interruptedFreshDefaultNsecSignInNarrowsOnResumeWhileInProgressKeepsSavedRelays() =
+    fun interruptedAndInProgressSignInsKeepSavedDiscoveryOnResume() =
         runBlocking {
             val interrupted = Fixture(savedRestricted = true, freshAttempt = true)
             val inProgress = Fixture(savedRestricted = true, freshAttempt = false)
@@ -184,11 +179,8 @@ class SetupDiscoverySignInTest {
 
                 runOnMain { interrupted.state.accountSetup.routeIfPending(SIGN_IN_ACCOUNT_HEX) }
                 interrupted.awaitSetupRun()
-                assertTrue(interrupted.calls.contains("setOnboardingDiscoveryRelays"))
-                assertEquals(
-                    MarmotClient.bootstrapRelays,
-                    interrupted.callArguments.getValue("setOnboardingDiscoveryRelays")[1],
-                )
+                assertTrue(interrupted.calls.contains("runOnboarding"))
+                assertFalse(interrupted.calls.contains("setOnboardingDiscoveryRelays"))
 
                 runOnMain { inProgress.state.accountSetup.routeIfPending(SIGN_IN_ACCOUNT_HEX) }
                 inProgress.awaitSetupRun()

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_picture_download">Descargar imagen</string>
+    <string name="document_pictures_allow">Permitir</string>
+    <string name="document_pictures_downloading">Descargando imágenes</string>
+    <string name="document_pictures_website">¿Permitir imágenes de este sitio web?</string>
+    <string name="document_pictures_websites">¿Permitir imágenes de estos sitios web?</string>
+    <string name="document_source_picture">[imagen, %1$s]</string>
+</resources>

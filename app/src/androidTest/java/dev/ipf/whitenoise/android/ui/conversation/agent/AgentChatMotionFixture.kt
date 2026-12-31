@@ -99,7 +99,7 @@ internal class AgentChatMotionFixture(
         output = "$FIRST_LINE\nSummit overlook\nPine grove\n$LAST_LINE"
     }
 
-    /** The local turn uses the same request progress in its row and in the composer. */
+    /** The local turn uses the same request progress in its row and in the agent menu. */
     fun startTurn() {
         turn = turn.copy(state = AgentItemState.Running, version = turn.version + 1)
     }
@@ -131,7 +131,6 @@ internal class AgentChatMotionFixture(
                     )
                 }
             }
-        val stop = stringResource(R.string.agent_turn_stop)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().weight(1f).padding(Dimens.spaceLg), contentAlignment = Alignment.BottomStart) {
                 ActivityRows()
@@ -145,7 +144,6 @@ internal class AgentChatMotionFixture(
                 appState = appState,
                 composerTranslation = null,
                 agentSelector = slot,
-                agentStop = if (turn.state.isOpen) sender.composerStopAction(ATLAS, stop) else null,
             )
         }
         if (details) Details()
@@ -171,9 +169,17 @@ internal class AgentChatMotionFixture(
                 session = session,
                 targeted = targeted == atlasKey,
                 allowRemoteAvatarFetch = false,
+                stop = if (turn.state.isOpen) sender.stopActions(ATLAS, enabled = true) else null,
             )
         if (!group) return listOf(atlas)
-        val river = atlas.copy(pubkeyHex = riverKey, name = RIVER, session = "south", targeted = targeted == riverKey)
+        val river =
+            atlas.copy(
+                pubkeyHex = riverKey,
+                name = RIVER,
+                session = "south",
+                targeted = targeted == riverKey,
+                stop = null,
+            )
         return listOf(atlas, river)
     }
 

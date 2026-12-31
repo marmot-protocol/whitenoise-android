@@ -452,6 +452,7 @@ class OpenedInviteBlockedZeroFetchGuardTest {
     /** Verifies conversation avatar, event-card, preview, and media surfaces remain wired to the shared guards. */
     @Test
     fun conversationSurfacesStayWiredToZeroFetchGuards() {
+        val ui = "src/main/java/dev/ipf/whitenoise/android/ui"
         val expectations =
             listOf(
                 "src/main/java/dev/ipf/whitenoise/android/ui/common/DurableAvatar.kt" to
@@ -492,12 +493,11 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewSwitcher.kt" to
                     "allowRemoteAvatarFetch = allowRemoteAvatarFetchOf(hex)",
-                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt" to
-                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
-                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
-                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
-                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt" to
-                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
+                "$ui/group/GroupMemberRoster.kt" to "allowRemoteAvatarFetch = picture.allowed",
+                "$ui/group/GroupMembers.kt" to "allowRemoteAvatarFetch = picture.allowed",
+                "$ui/group/GroupMemberSelectionUi.kt" to "allowRemoteAvatarFetch = picture.allowed",
+                "$ui/conversation/composer/MentionPicker.kt" to "allowRemoteAvatarFetch = picture.allowed",
+                "$ui/conversation/ConversationParticipantAvatar.kt" to "page?.remotePictureBlockedFor(seed) != true",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
                     "allowRemoteFetch = appState.allowsRemoteMemberAvatar(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/CompleteReactionDetailsSheet.kt" to

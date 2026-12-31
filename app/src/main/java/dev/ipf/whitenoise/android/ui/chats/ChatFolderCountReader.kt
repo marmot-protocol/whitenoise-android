@@ -7,11 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import dev.ipf.whitenoise.android.core.GroupTitleCopy
-import dev.ipf.whitenoise.android.core.chatListItemTitle
+import dev.ipf.whitenoise.android.core.AccountChatTitles
 import dev.ipf.whitenoise.android.core.referencesDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
-import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.LoadedFolderCount
 import dev.ipf.whitenoise.android.state.LoadedFolderCounts
@@ -21,12 +19,10 @@ import dev.ipf.whitenoise.android.state.LoadedFolderRequest
 import dev.ipf.whitenoise.android.state.LoadedFolderRows
 import dev.ipf.whitenoise.android.state.LoadedFolderTitles
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
 import dev.ipf.whitenoise.android.state.heldRowsMayMissChats
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import kotlinx.coroutines.flow.filterNotNull
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Folder counts as a screen may read them: MarmotKit's exact count at once, otherwise the latest evaluation of the
@@ -104,7 +100,7 @@ internal fun rememberChatFolderCounts(
         ) {
             countable?.let { counted ->
                 val account = counted.accountRef
-                val chatTitles = AccountChatTitles(appState, counted, titles.copy)
+                val chatTitles = AccountChatTitles(appState, account, counted.runtimeGeneration, titles.copy)
                 val every =
                     LoadedFolderInput(
                         rows = rows,
@@ -152,40 +148,4 @@ private fun WhiteNoiseAppState.folderInput(
         titles = input.titles.takeIf { rule.referencesDisplayTitle() },
         native = nativeFolderMembership(accountRef, folderId)?.let { LoadedFolderCount(it.ids.size, it.unreadCount) },
     )
-}
-
-/**
- * Chat titles as [owner]'s list shows them, for a worker. They use that account's own nicknames, so a switch during a
- * round cannot mix in another account's. Reading one requests nothing: the names a round misses are requested after it,
- * while its account and runtime are still the current ones, and that request then stays with them.
- */
-private class AccountChatTitles(
-    private val appState: WhiteNoiseAppState,
-    private val owner: LoadedFolderOwner,
-    private val copy: GroupTitleCopy,
-) {
-    private val accountRef = owner.accountRef
-    private val missingNames = ConcurrentHashMap.newKeySet<String>()
-
-    /** The title of [item], from cached names only. */
-    fun title(item: ChatListItem): String =
-        chatListItemTitle(
-            item = item,
-            contactNickname = { appState.contactNicknameFor(accountRef, it) },
-            memberTitle = { member ->
-                appState.contactDisplayNameCachedOrNull(accountRef, member) ?: run {
-                    missingNames += member
-                    appState.profiles.cachedUnnamedTitle(member)
-                }
-            },
-            copy = copy,
-        )
-
-    /** Requests the names that were missing, unless [owner] is no longer the current one. Called on the main thread. */
-    fun requestMissingNames() {
-        val missing = missingNames.toList()
-        missingNames.clear()
-        val current = appState.activeAccountRef == accountRef && appState.runtimeGeneration == owner.runtimeGeneration
-        if (current) appState.requestProfiles(missing)
-    }
 }

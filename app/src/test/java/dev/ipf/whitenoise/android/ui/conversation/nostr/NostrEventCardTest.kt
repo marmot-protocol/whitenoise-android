@@ -1,17 +1,33 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,7 +35,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -29,6 +48,9 @@ import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.linkFixture
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdImage
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -38,12 +60,93 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NostrEventCardTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    /** Exercises the displayed tap targets and the independent copy control. */
+    @Test
+    fun articleTitleAndBylineOpenTheReaderWithoutStealingCopy() {
+        val card =
+            noteCard().copy(
+                kind = NostrEventCardKind.Article,
+                eventKind = 30_023,
+                title = "A public article",
+                summary = "An article preview",
+                readerBody = "The complete article",
+            )
+        val opened = mutableListOf<NostrEventCardModel?>()
+        var copied = 0
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                TestCard(
+                    state = NostrEventCardState.Loaded(card),
+                    onOpen = { opened += it },
+                    onCopy = { copied++ },
+                )
+            }
+        }
+        val openLabel = string(R.string.nostr_event_read_article)
+        val cardAction =
+            SemanticsMatcher("card opens the article") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == openLabel
+            }
+        composeRule.onNode(cardAction).assertHasClickAction()
+        composeRule
+            .onNodeWithContentDescription(openLabel)
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+        composeRule.onNodeWithText("A public article", useUnmergedTree = true).performTouchInput { click() }
+        composeRule.onNodeWithText("Alex", useUnmergedTree = true).performTouchInput { click() }
+        composeRule.onNodeWithContentDescription(string(R.string.nostr_event_copy)).performTouchInput { click() }
+        assertEquals(listOf(card, card), opened)
+        assertEquals(1, copied)
+    }
+
+    /** A pending image keeps its taps inside the pane while the card title still opens the reader. */
+    @Test
+    fun tappingPendingCardImageDoesNotOpenTheReader() {
+        val pending = CompletableDeferred<ByteArray>()
+        val downloads = AtomicInteger()
+        val card =
+            noteCard().copy(
+                kind = NostrEventCardKind.Article,
+                eventKind = 30_023,
+                title = "Article with a loading image",
+                imageUrls = listOf("https://images.example/pending-card"),
+            )
+        var opens = 0
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            downloads.incrementAndGet()
+            pending.await()
+        }
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    TestCard(state = NostrEventCardState.Loaded(card), onOpen = { opens++ })
+                }
+            }
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performTouchInput { click() }
+            composeRule.waitUntil(10_000) { downloads.get() == 1 }
+            composeRule
+                .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performTouchInput { click() }
+            assertEquals(0, opens)
+            composeRule
+                .onNodeWithText("Article with a loading image", useUnmergedTree = true)
+                .performTouchInput { click() }
+            assertEquals(1, opens)
+            assertEquals(1, downloads.get())
+        } finally {
+            pending.cancel()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+            AvatarImageLoader.clear()
+        }
+    }
 
     @Test
     fun bodyOnlyImageOffersAnExplicitCardActionWithoutFetching() {
@@ -190,6 +293,153 @@ class NostrEventCardTest {
             composeRule.runOnIdle { assertEquals(0, downloads.get()) }
         } finally {
             AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** Failure retains a full-height touch target inside the production card's short-window clipping boundary. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h440dp-mdpi")
+    fun compactImageRetryStaysVisibleAndTappableAtDoubleTextSize() = assertCompactImageRetry(fontScale = 2f)
+
+    /** A titled card keeps its expansion route when split screen clips its failed image controls. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun expandingAShortArticleMakesItsImageRetryReachableAtDoubleTextSize() {
+        val url = "https://images.example/article-retry.png"
+        val article =
+            noteCard().copy(
+                kind = NostrEventCardKind.Article,
+                eventKind = 30_023,
+                title = "A public article with a photograph",
+                summary = "A preview of the article",
+                imageUrls = listOf(url),
+                readerBody = "The original article",
+            )
+        val document = mdDoc(mdParagraph(mdImage(url)))
+        var height by mutableIntStateOf(800)
+        val window =
+            object : WindowInfo {
+                override val isWindowFocused: Boolean = true
+                override val containerSize: IntSize get() = IntSize(360, height)
+            }
+        var opened by mutableStateOf<NostrEventCardModel?>(null)
+        val downloads = AtomicInteger()
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            downloads.incrementAndGet()
+            byteArrayOf()
+        }
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 2f), LocalWindowInfo provides window) {
+                    WhiteNoiseTheme {
+                        Box(Modifier.height(height.dp)) {
+                            val selected = opened
+                            if (selected == null) {
+                                TestCard(state = NostrEventCardState.Loaded(article), onOpen = { opened = it })
+                            } else {
+                                NostrEventReaderScreen(
+                                    card = selected,
+                                    document = document,
+                                    parsing = false,
+                                    authorDisplayName = { "Alex" },
+                                    mentionDisplayName = { null },
+                                    onNostrProfileTap = {},
+                                    onDismiss = { opened = null },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            assertShortArticleCanRetry(article, { height = 320 }, { opened }, downloads)
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    private fun assertShortArticleCanRetry(
+        article: NostrEventCardModel,
+        shrink: () -> Unit,
+        opened: () -> NostrEventCardModel?,
+        downloads: AtomicInteger,
+    ) {
+        val viewLabel = string(R.string.nostr_event_view_image)
+        val retryLabel = string(R.string.retry)
+        composeRule.onNodeWithText(viewLabel).performTouchInput { click() }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(retryLabel).assertIsDisplayed()
+
+        composeRule.runOnIdle(shrink)
+        composeRule.onNodeWithText(retryLabel).assertIsNotDisplayed()
+        composeRule.onNodeWithTag(NOSTR_CARD_EXPAND_TAG).assertIsDisplayed().performTouchInput { click() }
+        composeRule.runOnIdle { assertEquals(article, opened()) }
+
+        val reader = composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
+        reader.performScrollToNode(hasText(viewLabel))
+        composeRule.onNodeWithText(viewLabel).assertIsDisplayed().performTouchInput { click() }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+        reader.performScrollToNode(hasText(retryLabel))
+        composeRule
+            .onNodeWithText(retryLabel)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(96.dp)
+            .performTouchInput { click() }
+        composeRule.waitUntil(10_000) { downloads.get() == 3 }
+    }
+
+    /** Keeps a touch on the visible failure reason in the card and leaves Retry usable. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h440dp-mdpi")
+    fun tappingCompactImageFailureKeepsTheReaderClosed() = assertCompactImageRetry(fontScale = 1f)
+
+    private fun assertCompactImageRetry(fontScale: Float) {
+        val downloads = AtomicInteger()
+        var opens = 0
+        AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+            downloads.incrementAndGet()
+            byteArrayOf()
+        }
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                    WhiteNoiseTheme {
+                        val card =
+                            noteCard().copy(
+                                summary = "Short note",
+                                imageUrls = listOf("https://images.example/retry"),
+                            )
+                        TestCard(state = NostrEventCardState.Loaded(card), onOpen = { opens++ })
+                    }
+                }
+            }
+            composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).performTouchInput { click() }
+            val retryLabel = string(R.string.retry)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+            val retry = composeRule.onNodeWithText(retryLabel).assertIsDisplayed()
+            retry.assertHeightIsAtLeast(48.dp * fontScale)
+            val failure = string(R.string.nostr_event_image_failed)
+            if (fontScale == 1f) {
+                composeRule.onNodeWithText(failure, useUnmergedTree = true).assertIsDisplayed().performTouchInput {
+                    click()
+                }
+                composeRule.runOnIdle { assertEquals(0, opens) }
+            } else {
+                retry.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, failure))
+            }
+            retry.performTouchInput { click() }
+            composeRule.waitUntil(10_000) { downloads.get() == 2 }
+            composeRule.runOnIdle { assertEquals(0, opens) }
+        } finally {
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+            AvatarImageLoader.clear()
         }
     }
 

@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
@@ -98,6 +100,161 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
             assertEquals(1, pendingCallbacks)
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+        }
+
+    /** A reply to a message that was deleted meanwhile is refused, and the words stay in the draft. */
+    @Test
+    fun mountedReplyToADeletedMessageIsNotSent() =
+        runBlocking {
+            val fixture = fixture()
+            val appState = fixture.appState
+            val controller = fixture.conversationController
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            controller.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+            val request =
+                dictationRequest(appState, "typed").copy(replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID)
+            val removal =
+                TimelineMessageChangeFfi.Remove(CONFIRMED_REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.entries.first())
+            controller.applyTimelineChanges(listOf(removal))
+
+            assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+            assertEquals(0, fixture.calls.send.get())
+            assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /**
+     * The chat can learn of the deletion after the first check, while a photo is still being prepared or a mention
+     * looked up. The second check sees only what the chat still knows then.
+     */
+    @Test
+    fun replyThatTheChatKnowsAsDeletedAtHandoverIsNotSent() {
+        for (withPhoto in listOf(true, false)) {
+            runBlocking {
+                val fixture = fixture()
+                val appState = fixture.appState
+                val controller = fixture.conversationController
+                val change = TimelineRemoveReasonFfi.entries.first()
+                val removal = TimelineMessageChangeFfi.Remove(CONFIRMED_REPLY_MESSAGE_ID, change)
+                appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+                controller.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+                var claims = 0
+                var rejected = 0
+                val request =
+                    dictationRequest(appState, "typed").copy(
+                        replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
+                        reserveDispatch = {
+                            if (!withPhoto) controller.applyTimelineChanges(listOf(removal))
+                            true
+                        },
+                        beginDispatch = {
+                            claims += 1
+                            true
+                        },
+                        onDispatchRejectedBeforeTransport = { rejected += 1 },
+                    )
+                if (withPhoto) {
+                    controller.stagedAttachmentSender =
+                        StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { _, handover, onResult ->
+                            controller.applyTimelineChanges(listOf(removal))
+                            onResult(handover.claim())
+                        }
+                }
+
+                assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+                assertEquals("photo=$withPhoto", 0, claims)
+                assertEquals(1, rejected)
+                assertEquals(0, fixture.calls.send.get())
+                assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            }
+        }
+    }
+
+    /**
+     * A reply chosen on the user's own message while that was being sent names it by its send token. The message then
+     * gets its event ID and is deleted under that ID while a photo is prepared.
+     */
+    @Test
+    fun replyChosenByItsSendTokenIsNotSentAfterThatMessageIsDeleted() {
+        val token = "send-token"
+        val row = hydratedRecord(CONFIRMED_REPLY_MESSAGE_ID, 10uL, "mine").copy(clientToken = token)
+        val removal =
+            TimelineMessageChangeFfi.Remove(CONFIRMED_REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.entries.first())
+        val deletions =
+            mapOf<String, (ConversationController) -> Unit>(
+                "row removed" to { it.applyTimelineChanges(listOf(removal)) },
+                "row marked" to { it.upsertProjectedRecord(row.copy(deleted = true)) },
+            )
+        for ((name, delete) in deletions) {
+            runBlocking {
+                val fixture = fixture()
+                val controller = fixture.conversationController
+                fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+                controller.upsertProjectedRecord(row)
+                controller.publishTimelineFromIndexes()
+                controller.replyingTo = timelineAppMessage(token)
+                var claimed: Boolean? = null
+                controller.stagedAttachmentSender =
+                    StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { _, handover, onResult ->
+                        delete(controller)
+                        controller.publishTimelineFromIndexes()
+                        claimed = handover.claim()
+                        onResult(claimed == true)
+                    }
+                val request = dictationRequest(fixture.appState, "typed").copy(replyToMessageIdHex = token)
+
+                assertFalse(name, fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+                assertEquals(name, false, claimed)
+                assertEquals(0, fixture.calls.send.get())
+                assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+                assertEquals(token, controller.replyingTo?.messageIdHex)
+            }
+        }
+    }
+
+    /** A chat that opens after Send began can already know that the replied-to message is gone. */
+    @Test
+    fun replyThatAReopenedChatKnowsAsDeletedIsNotSent() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            val appState = fixture.appState
+            val controller = fixture.conversationController
+            val removal =
+                TimelineMessageChangeFfi.Remove(CONFIRMED_REPLY_MESSAGE_ID, TimelineRemoveReasonFfi.entries.first())
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            controller.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+            var rejected = 0
+            val request =
+                dictationRequest(appState, "typed").copy(
+                    replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
+                    onDispatchRejectedBeforeTransport = { rejected += 1 },
+                )
+            controller.applyTimelineChanges(listOf(removal))
+            fixture.calls.onSelectedDraftRead = { appState.attachConversationController(controller) }
+
+            assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+            assertEquals(0, fixture.calls.send.get())
+            assertEquals(1, rejected)
+            assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** A replied-to message that is only outside the loaded part of the chat is not lost. */
+    @Test
+    fun mountedReplyToAMessageOutsideTheWindowIsSent() =
+        runBlocking {
+            val fixture = fixture()
+            val appState = fixture.appState
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            fixture.conversationController.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+            val request =
+                dictationRequest(appState, "typed").copy(replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID)
+
+            assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+            assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
         }
 
     /** Detaching after the dispatch claim still delivers a confirmed reply via process transport. */

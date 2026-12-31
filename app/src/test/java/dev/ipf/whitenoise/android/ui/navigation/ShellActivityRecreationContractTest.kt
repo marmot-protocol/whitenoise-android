@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.content.ClipboardManager
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,12 +21,15 @@ import dev.ipf.whitenoise.android.PushWakeRecoveryStart
 import dev.ipf.whitenoise.android.PushWakeRecoveryStartTest
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.detachFrom
+import dev.ipf.whitenoise.android.state.AgentPromptAction
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.publishNpubPresentation
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -38,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -113,6 +118,50 @@ class ShellActivityRecreationContractTest {
         }
     }
 
+    /**
+     * The Copy tap that created the account survives a turned screen and a recreated Activity while its key is still
+     * loading, and then copies exactly once.
+     */
+    @Test fun aWaitingSetupPromptSurvivesRotationAndRecreationAndCopiesOnce() {
+        val fixture = ReturnFixture()
+        val setup = fixture.appState.firstRunChats
+        runBlocking { setup.recordCreated(ConversationTimelineTestIds.ACCOUNT_REF, "Cedar Wren") }
+        setup.queue(WelcomeAction.ConnectAgent.name, prompt = AgentPromptAction.Copy)
+        val seededBootstrap = CompletableDeferred<Unit>()
+        seedReadyStartup(fixture.appState, seededBootstrap)
+        ContractShellTestApplication.fixtureAppState = fixture.appState
+        val application = ApplicationProvider.getApplicationContext<WhiteNoiseApplication>()
+        val clipboard = application.getSystemService(ClipboardManager::class.java)
+        clipboard.clearPrimaryClip()
+        var copies = 0
+        clipboard.addPrimaryClipChangedListener { if (clipboard.hasPrimaryClip()) copies++ }
+        val npub = "npub1" + "a".repeat(58)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitCondition { agentsShown() }
+                RuntimeEnvironment.setQualifiers("+land")
+                scenario.onActivity { it.onConfigurationChanged(it.resources.configuration) }
+                awaitCondition { agentsShown() }
+                scenario.recreate()
+                awaitCondition { agentsShown() }
+                assertEquals("nothing is copied before the key is known", 0, copies)
+                scenario.onActivity {
+                    fixture.appState.profiles.publishNpubPresentation(ConversationTimelineTestIds.ACCOUNT_ID, npub)
+                }
+                awaitCondition { copies > 0 }
+                val copied = checkNotNull(clipboard.primaryClip).getItemAt(0)
+                assertTrue(copied.text.contains(npub))
+                scenario.recreate()
+                awaitCondition { agentsShown() }
+                assertEquals("the tap copies once", 1, copies)
+            }
+        } finally {
+            seededBootstrap.complete(Unit)
+            application.mainShellProcessState.release()
+            ContractShellTestApplication.fixtureAppState = null
+        }
+    }
+
     /** Opens chat details on [scenario]'s Activity, recreates it, and checks what the new Activity shows. */
     private fun detailsSurviveRecreation(
         scenario: ActivityScenario<MainActivity>,
@@ -173,6 +222,12 @@ class ShellActivityRecreationContractTest {
     private fun messageShown(): Boolean {
         val carriers = composeRule.onAllNodes(hasText(CONVERSATION_MESSAGE, substring = true))
         return carriers.fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** True while AI agents is composed. */
+    private fun agentsShown(): Boolean {
+        val copy = composeRule.onAllNodesWithTag("ai_agents.copy_setup_prompt")
+        return copy.fetchSemanticsNodes().isNotEmpty()
     }
 
     /** True while the chat details list is composed. */

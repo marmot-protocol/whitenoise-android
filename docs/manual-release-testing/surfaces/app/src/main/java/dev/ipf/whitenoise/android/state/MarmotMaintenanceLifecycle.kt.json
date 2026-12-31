@@ -13,9 +13,9 @@
         ]
       },
       {
-        "surface": "Per-account maintenance wakes for linking and history import",
+        "surface": "Per-account maintenance wakes for linking, moves, pre-inventory wait, and history import with background-only budget countdown",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MarmotMaintenanceLifecycle.kt",
-        "anchor": "internal class MarmotMaintenanceLifecycle(",
+        "anchor": "fun postLinkSignalRead(",
         "test_ids": [
           "SET-061"
         ]

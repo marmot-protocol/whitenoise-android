@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
@@ -135,6 +136,40 @@ internal fun NewMessageScreen(
     }
 }
 
+/** Keeps one prewarm scope per resolved query while lookup follows the chat revision effect. */
+@Composable
+internal fun rememberRecipientPreparation(
+    session: NewMessageSession,
+    preparationKey: NewMessageRecipientPreparationKey?,
+): NewMessageRecipientPreparationCoordinator =
+    key(
+        preparationKey?.accountRef,
+        preparationKey?.runtimeGeneration,
+        preparationKey?.query,
+        preparationKey?.recipientId,
+    ) {
+        val prewarmScope = rememberCoroutineScope()
+        val coordinator = remember(session) { NewMessageRecipientPreparationCoordinator(prewarmScope) }
+        DisposableEffect(coordinator) { onDispose { coordinator.clear() } }
+        coordinator
+    }
+
+/** Keeps the resolved recipient stable while its presentation reference warms. */
+private fun WhiteNoiseAppState.recipientPreparationKey(
+    accountRef: String,
+    runtimeGeneration: Int,
+    query: String,
+    resolvedHex: String,
+): NewMessageRecipientPreparationKey =
+    NewMessageRecipientPreparationKey(
+        accountRef = accountRef,
+        runtimeGeneration = runtimeGeneration,
+        query = query,
+        targetReference = npubForDisplay(resolvedHex).ifBlank { resolvedHex },
+        chatRevision = forwardTargetsRevision,
+        recipientId = resolvedHex,
+    )
+
 /** Opens the recipient picker and records a content-free compose observation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // One captured UI/native callback owner.
@@ -156,7 +191,6 @@ private fun NewMessageAccountScreen(
         remember(accountRef) {
             NewMessageSession(friendsPage) { appState.ownsRecipientPicker(accountRef, runtimeGeneration) }
         }
-    val preparationCoordinator = remember(session) { NewMessageRecipientPreparationCoordinator() }
     val contactsLoadAttempt =
         remember(session) {
             appState.beginHostPerformance(HostPerformanceOperationFfi.CONTACTS_LOAD)
@@ -176,7 +210,6 @@ private fun NewMessageAccountScreen(
     var startChatError by remember { mutableStateOf<StartChatErrorUiState?>(null) }
     DisposableEffect(session) {
         onDispose {
-            preparationCoordinator.clear()
             contactsLoadAttempt.cancel()
             session.dispose()
             scannerSession = null
@@ -266,20 +299,14 @@ private fun NewMessageAccountScreen(
     }
     val identifierPreparationKey =
         if (identifierQuery && accountRef != null && resolvedHex != null) {
-            NewMessageRecipientPreparationKey(
-                accountRef = accountRef,
-                runtimeGeneration = runtimeGeneration,
-                query = query,
-                targetReference = appState.npubForDisplay(resolvedHex).ifBlank { resolvedHex },
-                chatRevision = appState.forwardTargetsRevision,
-            )
+            appState.recipientPreparationKey(accountRef, runtimeGeneration, query, resolvedHex)
         } else {
             null
         }
+    val preparationCoordinator = rememberRecipientPreparation(session, identifierPreparationKey)
     LaunchedEffect(identifierPreparationKey) {
         val key = identifierPreparationKey
         if (key == null) {
-            preparationCoordinator.clear()
             profileTimingKey = null
             return@LaunchedEffect
         }
@@ -290,8 +317,8 @@ private fun NewMessageAccountScreen(
                 scope = this,
                 key = key,
                 prewarm = {
-                    session.currentValue {
-                        appState.prewarmNewMessageRecipient(key.accountRef, key.targetReference)
+                    appState.prewarmNewMessageRecipient(key.accountRef, key.targetReference, session) {
+                        queryState.text.toString() == key.query
                     }
                 },
                 lookup = {

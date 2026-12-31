@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionSetAside.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Retry failed on a send that ended with failures",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionSetAside.kt",
+        "anchor": "fun ConversationController.retryFailedCollectionChunks(",
+        "test_ids": [
+          "MED-131"
+        ]
+      },
+      {
+        "surface": "Skip failed on a send that ended with failures",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionSetAside.kt",
+        "anchor": "fun ConversationController.skipFailedCollectionChunks(",
+        "test_ids": [
+          "MED-131"
+        ]
+      },
+      {
+        "surface": "Files waiting for a connection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionSetAside.kt",
+        "anchor": "suspend fun awaitConnection(",
+        "test_ids": [
+          "MED-132"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

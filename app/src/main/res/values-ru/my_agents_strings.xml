@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_agent_badge_label">Ваш агент</string>
+    <string name="my_agent_badge_description">Ваш ИИ-агент</string>
+    <string name="my_agent_private">Эту отметку видите только вы</string>
+    <string name="my_agent_confirm_title">Это ваш агент?</string>
+    <string name="my_agent_confirm_message">Сравните этот ключ с ключом вашего агента на вашем компьютере.</string>
+    <string name="my_agent_confirm_action">Ключи совпадают</string>
+    <string name="agent_list_title">Агенты в ваших чатах</string>
+    <string name="agent_can_reply">Вы можете ему писать</string>
+    <string name="agent_view_only">Только просмотр</string>
+    <string name="agent_offline">Не в сети</string>
+    <string name="agent_standing_ask_and_approve">Вы можете давать указания и одобрять</string>
+    <string name="agent_standing_ask">Вы можете давать указания</string>
+    <string name="agent_standing_approve">Вы можете одобрять</string>
+    <string name="agent_standing_not_reported">Не указано</string>
+</resources>

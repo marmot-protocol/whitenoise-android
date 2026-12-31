@@ -49,7 +49,6 @@ import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -57,6 +56,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.conversation.ConversationParticipantAvatar
 import dev.ipf.whitenoise.android.ui.conversation.LocalProfileOpening
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -381,12 +381,11 @@ private fun ReactionParticipantRow(
     val subtitle = if (mine) removeHint.takeIf { onRemove != null } else shortIdentity.takeUnless { it == displayName }
     val supporting = reactionParticipantSupporting(mine, subtitle, npub)
     val leading: @Composable () -> Unit = {
-        PersonAvatar(
+        ConversationParticipantAvatar(
             title = displayName,
             seed = participant.sender,
             size = 40.dp,
             pictureUrl = appState.contactAvatarSource(participant.sender, accountRef = accountRef),
-            followedAccount = participant.sender,
             allowRemoteFetch = allowRemoteAvatarFetch,
         )
     }

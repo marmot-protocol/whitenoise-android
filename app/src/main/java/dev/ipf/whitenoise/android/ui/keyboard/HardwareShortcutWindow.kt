@@ -42,6 +42,12 @@ internal class HardwareShortcutWindowCallback(
         return original.dispatchTouchEvent(event)
     }
 
+    /** Observes stationary mouse or touchpad button changes before forwarding Android's event unchanged. */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        router.mouseButtonChords.observe(event)
+        return original.dispatchGenericMotionEvent(event)
+    }
+
     /** Adds the messaging shortcuts available right now after the activity's own groups. */
     override fun onProvideKeyboardShortcuts(
         data: MutableList<KeyboardShortcutGroup>?,

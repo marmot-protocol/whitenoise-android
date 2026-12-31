@@ -187,7 +187,7 @@ class WhiteNoiseAppState private constructor(
     initialMarmotRuntime: AppMarmotRuntime?,
     internal val notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription,
     internal val notificationDispatcher: CoroutineDispatcher,
-    private val marmotIoDispatcher: CoroutineDispatcher,
+    internal val marmotIoDispatcher: CoroutineDispatcher,
     private val marmotTransferDispatcher: CoroutineDispatcher,
     internal val notificationCardCancellationDispatcher: CoroutineDispatcher,
     internal val notificationReceiverTimeoutMillis: () -> Long,
@@ -2459,7 +2459,7 @@ class WhiteNoiseAppState private constructor(
                 downloadAttachmentPlaintextSource(
                     request = resolved,
                     reference = match.reference,
-                    priority = priority,
+                    priority = checkedDownloadPriority(priority, resolved),
                     demandIntent = AttachmentDemandIntent.Observe,
                 ).use { }
             }
@@ -2828,7 +2828,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun createIdentity() = profileSignUp.createIdentityWithoutProfile()
 
     /** Publishes the suggested first-run name as a new identity, then opens its Chats. */
-    internal fun startFirstRunSetup() = firstRunChats.connect(this, profileSignUp) { phase = AppPhase.Ready }
+    internal fun startFirstRunSetup(limit: Boolean) = firstRunChats.connect(this, limit) { phase = AppPhase.Ready }
 
     /** Activates a new identity atomically; only [firstRun] setup keeps install-only entry until Chats opens. */
     private suspend fun activateCreatedIdentity(
@@ -3898,12 +3898,12 @@ class WhiteNoiseAppState private constructor(
     fun updateMediaQuality(quality: MediaQuality) = settings.updateMediaQuality(quality)
 
     /**
-     * Whether an incoming attachment of [type] should be fetched/decrypted
-     * automatically given the active account's matrix and every network the
-     * live connection currently matches (most-restrictive rule, issue #407).
+     * Apply Android saver restrictions and the active account's route rules to automatic loads,
+     * including stickers and GIFs. A user's explicit download does not use this gate.
      */
     fun shouldAutoDownloadMedia(type: MediaAutoDownloadType): Boolean =
         !automaticAttachmentDownloadsPaused() &&
+            !systemSaverRestrictsAutoDownloads &&
             settings.mediaAutoDownloadMatrix.shouldAutoDownload(type, activeNetworkTypes())
 
     /**

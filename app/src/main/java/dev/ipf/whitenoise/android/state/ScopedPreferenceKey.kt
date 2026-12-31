@@ -45,14 +45,19 @@ internal data class ScopedPreferenceKey private constructor(
         private const val ACCOUNT = 'a'
         private const val CHAT = 'c'
         private const val SEPARATOR = ':'
-        private val SETTING_ID = Regex("[a-z0-9_.]+")
+
+        /** Whether [id] is `[a-z0-9_.]+`. Checked without a regex because every setting read builds a key. */
+        private fun isSettingId(id: String): Boolean {
+            if (id.isEmpty()) return false
+            return id.all { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' }
+        }
 
         /** Normalizes [scope]'s identifiers, or returns null when any is blank or cannot be stored unambiguously. */
         fun of(
             scope: SettingScope,
             settingId: String,
         ): ScopedPreferenceKey? {
-            if (!SETTING_ID.matches(settingId)) return null
+            if (!isSettingId(settingId)) return null
             val normalized =
                 when (scope) {
                     SettingScope.Device -> scope
@@ -115,10 +120,14 @@ internal data class ScopedPreferenceKey private constructor(
 
         /** Trimmed lowercase identifier, matching the existing account and group hex convention. */
         fun normalizedId(value: String): String? =
-            value
-                .trim()
-                .lowercase(Locale.ROOT)
-                .takeIf { it.isNotEmpty() && SEPARATOR !in it && it.none(Char::isWhitespace) }
+            if (value.isNotEmpty() && value.all { it in 'a'..'z' || it in '0'..'9' }) {
+                value // Already canonical, as nearly every caller's ID is.
+            } else {
+                value
+                    .trim()
+                    .lowercase(Locale.ROOT)
+                    .takeIf { it.isNotEmpty() && SEPARATOR !in it && it.none(Char::isWhitespace) }
+            }
 
         /** Appends [owner] as `<label length>:<label>:<account ID>`, so any label text decodes unambiguously. */
         private fun StringBuilder.appendOwner(owner: SettingOwner): StringBuilder =

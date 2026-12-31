@@ -233,7 +233,7 @@ class AttachmentCollectionColdCancelCoverageTest {
             try {
                 controller.retryMembers()
                 val queued = seedCollectionChunk(controller)
-                val operation = trackedChunk(state, controller, queued, CollectionChunkState.UPLOADING)
+                val operation = trackedChunk(state, controller, queued)
                 val blockedWrite = if (cancelCanCommit) null else blockCollectionWrite(state, operation)
                 val sending = async(start = CoroutineStart.UNDISPATCHED) { controller.uploadQueued(queued) }
                 try {
@@ -280,10 +280,18 @@ class AttachmentCollectionColdCancelCoverageTest {
             try {
                 controller.retryMembers()
                 val queued = seedCollectionChunk(controller)
-                val operation = trackedChunk(state, controller, queued, CollectionChunkState.FAILED)
+                val operation = trackedChunk(state, controller, queued)
                 controller.uploadQueued(queued)
                 val failed = controller.optimisticMessages.getValue(queued.key)
                 assertEquals(MessageStatus.Failed, failed.status)
+                state.attachmentCollections.update(operation.id) {
+                    it.withChunkState(
+                        it.chunks[1].id,
+                        CollectionChunkState.FAILED,
+                        CollectionItemState.FAILED,
+                        it.updatedAtMs,
+                    )
+                }
 
                 val cancellations =
                     withBlockedCollectionJournal(folder.newFolder(), operation) {
@@ -298,6 +306,11 @@ class AttachmentCollectionColdCancelCoverageTest {
                                 }
                             }
                         runCurrent()
+                        val live =
+                            state.attachmentCollections.operations.value
+                                .getValue(operation.id)
+                        assertEquals(CollectionChunkState.FAILED, live.chunks[1].state)
+                        assertTrue(retries.none { it.isCompleted })
                         assertEquals(MessageStatus.Failed, controller.optimisticMessages[queued.key]?.status)
                         assertEquals(1, uploadAttempts.get())
                         listOf(cancel) + retries
@@ -328,21 +341,14 @@ class AttachmentCollectionColdCancelCoverageTest {
         state: WhiteNoiseAppState,
         controller: ConversationController,
         queued: ConversationController.QueuedAttachmentSend,
-        chunkState: CollectionChunkState,
     ): AttachmentCollectionOperation {
         val now = state.attachmentCollections.now()
         val operation = partlyAcceptedCollection(queued.account, controller.group.groupIdHex, now)
         val chunkId = operation.chunks[1].id
-        val itemState =
-            if (chunkState == CollectionChunkState.FAILED) {
-                CollectionItemState.FAILED
-            } else {
-                CollectionItemState.UPLOADING
-            }
         val tracked =
             operation
                 .withChunkToken(chunkId, queued.tempId, now)
-                .withChunkState(chunkId, chunkState, itemState, now)
+                .withChunkState(chunkId, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, now)
         assertTrue(state.attachmentCollections.start(tracked))
         return tracked
     }

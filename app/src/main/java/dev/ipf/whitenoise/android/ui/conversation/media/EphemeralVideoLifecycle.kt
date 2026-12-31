@@ -155,7 +155,7 @@ internal fun videoPermissionRecoveryEffect(
     val intent = intentState.value
     val wasLocal = remember(state) { mutableStateOf(hasLocal) }
     LaunchedEffect(state, hasLocal, cancelledByReader, intent, state.failed) {
-        val becameLocal = hasLocal && !wasLocal.value
+        val becameLocal = binding.materializeAutomatically && hasLocal && !wasLocal.value
         wasLocal.value = hasLocal
         if (hasLocal || cancelledByReader) state.clearPolicyBlock()
         if (becameLocal && intent == AttachmentMaterializationIntent.Idle && !state.failed) {
@@ -488,18 +488,21 @@ internal fun rememberVideoTileTransfer(
     val hasLocal =
         availability.hasLocalFile || availability.cachedPlaintextOnEntry || availability.retainedPlaintextOnEntry
     videoPermissionRecoveryEffect(binding, state, intentState, policyAllowsMaterialization, hasLocal, cancelledByReader)
+    val confirmedGalleryVideo = binding.gridTile && !binding.materializeAutomatically && binding.epoch != 0uL
     return rememberTileTransfer(
         controller = binding.controller,
         messageIdHex = binding.messageIdHex,
         attachmentIndex = binding.attachmentIndex,
         reference = binding.reference,
-        mine = binding.mine,
+        mine = binding.mine && !confirmedGalleryVideo,
         suppressed = cancelledByReader,
-        observeNative = startDownload,
+        observeNative = startDownload || binding.batchDownloading,
         failedLocally = state.failed && !availability.hasLocalFile && !state.loading,
         storageBlockedLocally = state.storageFailed && state.failed && !availability.hasLocalFile && !state.loading,
         idleRemoteReady = availability.isIdleRemoteReady(startDownload),
         policyBlockReason = state.policyBlockReason,
-        interactiveActive = intentState.value.readerRequested,
+        interactiveActive = intentState.value.readerRequested || binding.batchDownloading,
+        showIdleFailure = !binding.materializeAutomatically,
+        showIdleStorageBlock = confirmedGalleryVideo,
     )
 }

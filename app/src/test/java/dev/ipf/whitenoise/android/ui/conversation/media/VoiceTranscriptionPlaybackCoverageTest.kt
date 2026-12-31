@@ -490,10 +490,12 @@ class VoiceTranscriptionPlaybackCoverageTest {
         useAppTranscripts("alice")
         dictate(ConversationDictationState.Listening(1L, dictationTarget, 0L))
         showTranscription()
-        settle()
+        awaitOnMainThread { toggle.waitsForDictation }
         assertEquals(0, runtime.materializationAttempts.get())
 
-        requestFromMenu()
+        composeRule.runOnIdle { checkNotNull(toggle.menuAction(scope)).invoke() }
+        // A queued automatic request is already idle. Wait for the manual result as well.
+        awaitOnMainThread { scope.result(ATTACHMENT) != null && !toggle.working }
         assertFailureShown(R.string.audio_transcription_provider_missing)
         assertEquals(1, runtime.materializationAttempts.get())
     }

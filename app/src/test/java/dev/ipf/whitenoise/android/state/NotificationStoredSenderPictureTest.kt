@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Looper
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
@@ -29,7 +30,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,9 +41,15 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val ACCOUNT_REF = "account-a"
 private const val GROUP_ID = "group-a"
+
+/** A known receiver row without a selected MDK asset for legacy notification picture fixtures. */
+internal fun directNotificationRow(group: String = GROUP_ID) =
+    notificationChatListRow().copy(groupIdHex = group, conversationKind = ChatConversationKindFfi.DIRECT)
 
 /**
  * #6081: a direct chat's notification draws its sender from the picture MDK stores for the chat and contacts no
@@ -81,23 +87,95 @@ class NotificationStoredSenderPictureTest {
             }
         }
 
-    /** A picture on hold is not stored, so the notification keeps its published-address fallback (mdk#4888). */
+    /** A slow name cannot discard a known receiver row that arrived before the shared deadline. */
     @Test
-    fun heldPictureKeepsThePublishedFallback() =
+    fun timedOutTextKeepsTheReceiversKnownPicture() =
         runBlocking {
-            withNotification(held(), storedBytes = null) {
-                awaitSenderPixel(Color.MAGENTA)
-                assertTrue(PICTURE_URL in downloads)
+            val release = CountDownLatch(1)
+            val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
+            NotificationBootstrapTestFixture(
+                context = context,
+                isDm = true,
+                senderPictureUrl = PICTURE_URL,
+                chatListRows = listOf(directNotificationRow()),
+                keepFirstPostContentDeadline = true,
+                delayFirstNotificationDispatchAfterRuntimeStart = true,
+                notificationFirstPostTimingObserver = events::add,
+                onDisplayName = { call, _ ->
+                    if (call == 1) release.await(5, TimeUnit.SECONDS)
+                    "Alice"
+                },
+            ).use { fixture ->
+                try {
+                    fixture.bootstrap()
+                    seedPicture(PICTURE_URL, Color.MAGENTA)
+                    fixture.releaseNotificationDispatch()
+                    fixture.awaitNotificationPosted()
+                    val event = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
+                    assertEquals("timeout_fallback", event.outcome)
+                    val first = FirstPostRecordingNotificationManager.posts.first()
+                    assertEquals(Color.MAGENTA, senderPixel(first))
+                    assertEquals(Color.MAGENTA, identityPixel(first))
+                } finally {
+                    release.countDown()
+                }
             }
         }
 
-    /** A stored copy that can no longer be read falls back to the published address instead of the monogram. */
+    /** A public preview may already have decoded this URL while a different account was open. */
     @Test
-    fun unreadableStoredPictureFallsBackToThePublishedAddress() =
+    fun inactiveAccountsHeldPictureNeverUsesThePublicCache() = checkWarmCache(held())
+
+    /** Losing the presented row while the membership row is readable must also fail closed. */
+    @Test
+    fun unknownSelectionNeverUsesThePublicCache() = checkWarmCache(null)
+
+    /** A warm receiver-owned asset wins on the first write, even if another account cached the same reference. */
+    @Test
+    fun inactiveAccountsStoredPictureAppearsOnTheFirstWrite() =
+        runBlocking {
+            withNotification(ready(), storedBytes = null, warmCache = true) {
+                val first = FirstPostRecordingNotificationManager.posts.first()
+                assertEquals(Color.GREEN, senderPixel(first))
+                assertEquals(Color.GREEN, identityPixel(first))
+                assertEquals(emptyList<String>(), downloads.toList())
+            }
+        }
+
+    /** Check every platform write so a late correction cannot hide a first-post leak. */
+    private fun checkWarmCache(selection: AvatarAssetFfi?) =
+        runBlocking {
+            withNotification(selection, storedBytes = null, warmCache = true) {
+                settle()
+                val posts = FirstPostRecordingNotificationManager.posts
+                check(posts.isNotEmpty())
+                for (card in posts) {
+                    for (color in listOf(Color.MAGENTA, Color.BLUE, Color.GREEN)) {
+                        assertNotEquals("sender", color, senderPixel(card))
+                        assertNotEquals("conversation", color, identityPixel(card))
+                    }
+                }
+                assertEquals(emptyList<String>(), downloads.toList())
+            }
+        }
+
+    /** A held picture must stay under the native policy in the late notification refresh. */
+    @Test
+    fun heldPictureDoesNotContactTheHost() =
+        runBlocking {
+            withNotification(held(), storedBytes = null) {
+                settle()
+                assertEquals(emptyList<String>(), downloads.toList())
+            }
+        }
+
+    /** A failed read of the selected asset must not start a parallel URL acquisition. */
+    @Test
+    fun unreadableStoredPictureKeepsThePlaceholder() =
         runBlocking {
             withNotification(ready(), storedBytes = null) {
-                awaitSenderPixel(Color.MAGENTA)
-                assertTrue(PICTURE_URL in downloads)
+                settle()
+                assertEquals(emptyList<String>(), downloads.toList())
             }
         }
 
@@ -137,9 +215,10 @@ class NotificationStoredSenderPictureTest {
      * row reports [membership], or MDK holds no row for the chat when it is null.
      */
     private suspend fun withNotification(
-        asset: AvatarAssetFfi,
+        asset: AvatarAssetFfi?,
         storedBytes: ByteArray?,
         membership: SelfMembershipFfi? = SelfMembershipFfi.MEMBER,
+        warmCache: Boolean = false,
         block: suspend () -> Unit,
     ) {
         val published = png(Color.MAGENTA)
@@ -149,8 +228,21 @@ class NotificationStoredSenderPictureTest {
                 context = context,
                 isDm = true,
                 senderPictureUrl = PICTURE_URL,
-                onPresentedRows = { listOfNotNull(membership?.let { directRow(asset, peer, it) }) },
-                onChatListRow = { _, _ -> membership?.let { directRow(asset, peer, it).row } },
+                delayFirstNotificationDispatchAfterRuntimeStart = warmCache,
+                accounts =
+                    if (warmCache) {
+                        listOf(
+                            StateRecords.accountSummary("account-b", "other"),
+                            StateRecords.accountSummary(ACCOUNT_REF, "self"),
+                        )
+                    } else {
+                        emptyList()
+                    },
+                onPresentedRows = { account ->
+                    val selected = if (account == ACCOUNT_REF) asset else ready()
+                    listOfNotNull(selected?.let { membership?.let { directRow(selected, peer, it) } })
+                },
+                onChatListRow = { _, _ -> membership?.let { directRow(asset ?: ready(), peer, it).row } },
                 onReadAvatarAssets = { _, _ -> listOfNotNull(storedBytes?.let(::storedPayload)) },
                 profileImageDownload = { url, _ ->
                     downloads += url
@@ -160,9 +252,27 @@ class NotificationStoredSenderPictureTest {
         peer = fixture.update.sender.accountIdHex
         fixture.use {
             it.bootstrap()
+            if (warmCache) {
+                assertEquals("account-b", it.appState.activeAccountRef)
+                check(it.appState.chatsController == null)
+                seedPicture(PICTURE_URL, Color.MAGENTA)
+                seedPicture(checkNotNull(ready().cacheKey("account-b")), Color.BLUE)
+                seedPicture(checkNotNull(ready().cacheKey(ACCOUNT_REF)), Color.GREEN)
+                it.releaseNotificationDispatch()
+            }
             it.awaitNotificationPosted()
             block()
         }
+    }
+
+    /** Give each decoded source a distinct color. */
+    private fun seedPicture(
+        key: String,
+        color: Int,
+    ) {
+        val image = Bitmap.createBitmap(PICTURE_PX, PICTURE_PX, Bitmap.Config.ARGB_8888)
+        image.eraseColor(color)
+        AvatarImageLoader.putCached(key, image.asImageBitmap())
     }
 
     /** MDK's presented direct chat with [peer], drawn from [asset], in which the account has [membership]. */
@@ -293,6 +403,7 @@ class NotificationStoredSenderPictureTest {
         context.getSystemService(NotificationManager::class.java).cancel(key.tag, key.id)
         AvatarImageLoader.clear()
         AvatarImageLoader.resetProfileImageFetcherForTests()
+        FirstPostRecordingNotificationManager.posts.clear()
         downloads.clear()
     }
 

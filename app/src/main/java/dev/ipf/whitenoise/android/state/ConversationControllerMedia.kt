@@ -369,11 +369,7 @@ internal suspend fun ConversationController.performMediaUpload(
             // Cancel stopped a file-backed transfer before admission: settle it as cancelled, not failed.
             if (retained.consumeTransferCancelRequest() && !optimisticSendIsMdkOwnedOrUnknown(key)) {
                 sendHostAttempt.cancel()
-                optimisticSendPhases[key] = OptimisticSendPhase.CANCELLED
-                optimisticCancellationGeneration.value += 1
-                discardedDuringRetry.remove(key)
-                removeCancelledOptimisticSend(key, tempId)
-                trimCancelledSendTombstones()
+                settleStoppedTransfer(key, tempId)
                 return
             }
             if (discardedDuringRetry.remove(key)) {
@@ -393,7 +389,8 @@ internal suspend fun ConversationController.performMediaUpload(
             retained.forgetUploadAfter(throwable)
             // A failed bubble offers Retry, not the bytes of the attempt that failed.
             retained.clearTransferProgress()
-            optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
+            val failure = failedMediaItem(key, optimistic, order, pending)
+            optimisticMessages[key] = failure.copy(mediaAdmissionDispatched = retained.admissionDispatched)
             optimisticSendPhases[key] = OptimisticSendPhase.FAILED
             failOptimisticChatListPreview(tempId)
             // Failed bubble shown but bytes are retained for a possible

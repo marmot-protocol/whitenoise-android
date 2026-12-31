@@ -28,6 +28,7 @@ class RecipientIdentityCoverageTest {
     private val otherRows =
         mapOf(
             "ui/group/GroupRosterMutationUi.kt" to "Pending invite status has only an avatar seed.",
+            "ui/settings/AgentDetailsScreen.kt" to "The row names a chat shared with the agent.",
             "ui/settings/BlockedUsersScreen.kt" to "This list unblocks an account.",
             "ui/share/ShareChatPickerAccountSheet.kt" to "The account switcher selects the sender.",
         )

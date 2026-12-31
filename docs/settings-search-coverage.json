@@ -622,10 +622,17 @@
           "declaration": "\"review_agent_key\"",
           "represented_by": "AiAgents.review_agent_key"
         }
-      ],
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentSetupPromptActions.kt": {
+      "controls": [],
       "non_row_controls": [
         {
           "anchor": "testTag(\"ai_agents.copy_setup_prompt\")",
+          "represented_by": "AiAgents.setup_prompt"
+        },
+        {
+          "anchor": "testTag(\"ai_agents.share_setup_prompt\")",
           "represented_by": "AiAgents.setup_prompt"
         }
       ]
@@ -1151,6 +1158,10 @@
     "AgentKeyReview": {
       "owner": "The agent key check, a page reached from the AI Agents Review agent key row",
       "catalog_id": "AiAgents.review_agent_key"
+    },
+    "AgentDetails": {
+      "owner": "One agent the account shares chats with, an entity page reached from the AI Agents list",
+      "catalog_id": "home.AiAgents"
     },
     "ChatDefaults": {
       "catalog_id": "Account.chat_defaults"

@@ -329,14 +329,19 @@ class MediaScrollCacheCoverageTest {
             "fun isLocalReady(localFile: File?): Boolean = localFile != null || cachedDeferredReady" in video,
         )
 
-        val grid = appModuleSource("$root/ui/conversation/media/MediaVideoGridTile.kt")
+        val grid =
+            appModuleSource("$root/ui/conversation/media/MediaVideoGridTile.kt").functionBody("MediaVideoGridTile")
         assertTrue(
             "MediaVideoGridTile must check shared load.isLocalReady readiness",
             "load.isLocalReady(localFile)" in grid,
         )
         assertTrue(
-            "MediaVideoGridTile must drive play disc from load.readyToPlay",
-            "load.readyToPlay(localFile)" in grid,
+            "MediaVideoGridTile must count retained bytes only in the explicit-download gallery",
+            "val readyPlay = load.readyToPlay(localFile, includeRetained = !materializeAutomatically)" in grid,
+        )
+        assertTrue(
+            "MediaVideoGridTile must drive the play disc from the computed readiness",
+            Regex("""VideoGridTilePlayDisc\(\s*readyPlay = readyPlay,""").containsMatchIn(grid),
         )
     }
 

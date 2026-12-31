@@ -1,0 +1,44 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentIdentity.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentIdentityRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentIdentity.kt",
+        "anchor": "fun AgentIdentityRow(",
+        "test_ids": [
+          "CON-059",
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "AgentIdentityWithStop",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentIdentity.kt",
+        "anchor": "fun AgentIdentityWithStop(",
+        "test_ids": [
+          "CON-059",
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "AgentDetailsStop",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentIdentity.kt",
+        "anchor": "fun AgentDetailsStop(",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_overview_no_session_status",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentIdentity.kt",
+        "anchor": "R.string.agent_overview_no_session_status",
+        "test_ids": [
+          "CON-059",
+          "CON-064"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -126,9 +126,7 @@ internal fun MainShell(
             chatsController,
         )
     val retainedAccountAvatars = rememberRetainedAccountAvatarPixels(appState)
-    var quickAccountSwitchTransition by remember {
-        mutableStateOf<QuickAccountSwitchTransition?>(null)
-    }
+    var quickAccountSwitchTransition by remember { mutableStateOf<QuickAccountSwitchTransition?>(null) }
     var nextQuickAccountSwitchRequestId by remember { mutableLongStateOf(0L) }
 
     /** Invalidates an in-flight quick switch and restores the account the user chose most recently. */
@@ -196,6 +194,7 @@ internal fun MainShell(
             }
         }
     }
+    MobileDownloadNoticeEffect(appState)
     shellStateHolder.RestoreChatOnLaunch(chatsController, appState.activeAccountRef)
     // The route is read from the single route owner and changed only through `shellNav` events.
     val sectionName = shellStateHolder.sectionState.sectionName
@@ -1078,7 +1077,7 @@ internal fun MainShell(
     // only after account ownership is stable so an account-switch frame cannot
     // save the previous account's group under the destination account.
     LaunchedEffect(
-        selectedChat?.group?.groupIdHex,
+        selectedChat?.group?.groupIdHex to selectedChatOpenContext.openedFromAgent,
         conversationAccountRef,
         navAccountStable,
     ) {
@@ -1375,7 +1374,7 @@ internal fun MainShell(
                 exitingConversationContent = content
                 selectedChatJustCreated = false
                 selectedChatOpenedAsDmHint = false
-                shellNav(panes.closeEvent)
+                shellNav(shellStateHolder.conversationCloseEvent(panes))
             }
 
             // A pane that slides over the other brings its chat along, so the chat must not animate inside it too.
@@ -1599,12 +1598,11 @@ internal fun MainShell(
                                         // list scroll state exists to snapshot from Settings.
                                         commitExplicitConversationOpen(item.group.groupIdHex)
                                         selectedChatOpenedAsDmHint = false
-                                        shellNav(
-                                            ShellNavEvent.JumpToConversation(
-                                                routeOf(item, selectedChatOpenContext),
-                                            ),
-                                        )
-                                        updateSettingsViewport(SettingsHomeViewportEvent.OpenConversation)
+                                        val open = shellStateHolder.settingsConversationEvent(item)
+                                        shellNav(open)
+                                        if (open is ShellNavEvent.JumpToConversation) {
+                                            updateSettingsViewport(SettingsHomeViewportEvent.OpenConversation)
+                                        }
                                     },
                                     stack = settingsStack,
                                     firstRunHelpRoot = firstRunHelpRoot,
@@ -1630,7 +1628,8 @@ internal fun MainShell(
             }
             val currentMainRoute by rememberUpdatedState(mainRoute)
             val movableMainRoute = remember { movableContentOf { currentMainRoute() } }
-            TwoPaneChatFrame(splitFrame, { movableMainRoute() }, panes, shellStateHolder.paneStops) {
+            val listPane = @Composable { shellStateHolder.ListPaneBesideConversation(panes) { movableMainRoute() } }
+            TwoPaneChatFrame(splitFrame, listPane, panes, shellStateHolder.paneStops) {
                 ConversationRouteAnimatedContent(
                     transition = routeTransition,
                     routeForwardDirection = routeForwardDirection,
@@ -1681,14 +1680,11 @@ internal fun MainShell(
                                             commitNotificationReadThrough()
                                             // The global surface now owns this request. Returning to the origin
                                             // must not revive a broad request in the single-chat navigator.
-                                            content.surfaceState?.let { origin ->
-                                                origin.searchOpen.value = false
-                                                origin.searchState.value =
-                                                    dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
-                                                        .closeSearch(request)
-                                            }
+                                            content.surfaceState?.endConversationSearch(request)
                                             selectedChatListFolderId = null
                                             backOutOfConversation(content)
+                                            // The results show in Chats, also for a chat opened beside Settings.
+                                            shellNav(ShellNavEvent.ReturnToChats)
                                         }
                                     },
                                     playbackTransport = {
@@ -1779,7 +1775,7 @@ internal fun MainShell(
                                         shellNav(ShellNavEvent.ReturnToChats)
                                     },
                                     // Beside the chat list, system Back leaves the app as it does from the list.
-                                    systemBackClosesConversation = !panes.both,
+                                    systemBackClosesConversation = shellStateHolder.systemBackClosesConversation(panes),
                                 )
                             }
                         }

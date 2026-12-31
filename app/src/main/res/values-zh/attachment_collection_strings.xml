@@ -2,14 +2,15 @@
 <resources>
     <string name="attachment_collection_reselect">请重新选择或再次分享后发送。</string>
     <string name="attachment_collection_progress">正在发送附件：已发送 %1$d / %2$d</string>
-    <string name="attachment_collection_blocked">有一条消息发送失败。后续附件会等待你重试或跳过它。</string>
     <string name="attachment_collection_paused">发送已中断：已发送 %1$d / %2$d。</string>
     <string name="attachment_collection_skip_failed">跳过失败项</string>
     <string name="attachment_collection_resume">继续</string>
     <string name="attachment_collection_cancel">取消发送</string>
     <string name="attachment_collection_show_items">显示项目</string>
     <string name="attachment_collection_hide_items">隐藏项目</string>
-    <string name="attachment_collection_not_sent">%1$d/%2$d 项未发送</string>
+    <string name="attachment_collection_sent_failed">已发送 %1$d / %2$d，%3$d 项失败</string>
+    <string name="attachment_collection_retry_failed">重试失败项</string>
+    <string name="attachment_collection_waiting_connection">正在等待网络连接</string>
     <string name="attachment_collection_hide_details">隐藏详细信息</string>
     <string name="attachment_collection_state_queued">等待中</string>
     <string name="attachment_collection_state_preparing">准备中</string>

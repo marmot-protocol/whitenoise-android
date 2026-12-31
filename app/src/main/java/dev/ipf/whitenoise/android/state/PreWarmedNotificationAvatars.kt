@@ -113,7 +113,7 @@ private typealias ContactSlot = Pair<String, String>
  * [storedConversationBitmap] holds the pixels the chat list decoded for the row's stored selected avatar (#3635).
  * [identityContact] is the peer whose private picture the chat row shows instead (#3635). The snapshot never holds
  * that private picture: the card records the peer, and each write applies the choice current at that moment.
- * [senderStored] marks [senderAvatarBitmap] as MDK's stored copy, which needs no download (#6081).
+ * [senderSelected] preserves MDK ownership even if the late row read fails or the first post has no pixels.
  */
 internal data class PreWarmedNotificationAvatars(
     val senderAvatarUrl: String?,
@@ -122,8 +122,10 @@ internal data class PreWarmedNotificationAvatars(
     val groupAvatarBitmap: Bitmap? = null,
     val storedConversationBitmap: Bitmap? = null,
     val identityContact: String? = null,
-    val senderStored: Boolean = false,
+    val senderSelected: Boolean = false,
 ) {
+    val senderStored: Boolean get() = senderSelected && senderAvatarBitmap != null
+
     /**
      * Chooses the card image from the same immutable snapshot as the sender image: the picture the chat list shows
      * for the row first (#3635), then the sender's picture for a direct chat or the group's own picture for a group.

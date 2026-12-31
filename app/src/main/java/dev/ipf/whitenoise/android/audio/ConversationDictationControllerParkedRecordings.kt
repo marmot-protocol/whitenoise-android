@@ -8,14 +8,15 @@ internal fun ConversationDictationController.hasParkedComposerAudio(
     groupIdHex: String,
 ): Boolean = parkedRecoveries.any { it.belongsTo(accountRef, groupIdHex) }
 
-/** Whether a dictation for this chat is running or queued, or left a recording that waits. */
+/** Whether a dictation for this chat is running, queued or still sending, or left a recording that waits. */
 internal fun ConversationDictationController.holdsDictationFor(
     accountRef: String,
     groupIdHex: String,
 ): Boolean =
     isOwnedBy(accountRef, groupIdHex) ||
         hasParkedComposerAudio(accountRef, groupIdHex) ||
-        followUp.queue.any { it.target.matchesConversation(accountRef, groupIdHex) }
+        followUp.queue.any { it.target.matchesConversation(accountRef, groupIdHex) } ||
+        asideDeliveries.all.any { it.target.matchesConversation(accountRef, groupIdHex) }
 
 /** The receipt of this chat's newest set-aside recording, the ones before it follow once that one is settled. */
 internal fun ConversationDictationController.parkedComposerAccess(
@@ -90,7 +91,7 @@ internal fun ConversationDictationController.restoreParkedRecovery(
     val slot = parkedRecoveries.indexOfFirst { it.isShownBy(access) }
     val parked = parkedRecoveries.getOrNull(slot)
     if (parked == null || foregroundMicrophoneRequired) return false
-    if (!runCatching { targetAvailable(parked.failure.target) }.getOrDefault(false)) return false
+    if (!recoveryTargetAvailable(parked.failure.target)) return false
     // The recording being retried frees one place, which a later failure still on screen can take. A dictation that
     // already waits its turn goes on after the retry, because either of them needs the controller.
     parkedRecoveries.removeAt(slot)

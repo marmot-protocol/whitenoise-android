@@ -414,7 +414,8 @@ internal fun MediaFileBubble(
                 account = controller.boundAccountRef.toString(),
                 source = "$pillKey:${reference.sourceEpoch}:${reference.ciphertextSha256}",
                 actions = actions,
-                loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+                withHtmlBytes = { withHtmlReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine, it) },
+                retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
                 // The renderer reads a private copy that no FileProvider path exposes and is deleted on close.
                 withPdfFile = { use ->
                     check(actions.isCurrent())
@@ -426,11 +427,11 @@ internal fun MediaFileBubble(
                         use(file)
                     }
                 },
+                locked = { appState.appLock.screenVisible },
                 onOpenExternal = {
                     if (actions.isCurrent()) {
                         readerOpen = false
-                        openRequested =
-                            controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
+                        openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
                     }
                 },
                 onDismiss = { readerOpen = false },
@@ -452,17 +453,9 @@ internal fun MediaFileBubble(
             candidate = textCandidate,
             appState = appState,
             speechContext = TextAttachmentSpeechContext(senderKey, senderDisplayName, messageIdHex, attachmentIndex),
-            // One byte past the preview limit is enough to tell an over-limit file apart, so the reader never
-            // reads the rest of a large file onto the heap.
-            loadBytes = {
-                loadTextReaderBytes(
-                    controller = controller,
-                    messageIdHex = messageIdHex,
-                    attachmentIndex = attachmentIndex,
-                    reference = reference,
-                    mine = mine,
-                )
-            },
+            // Reading stops at the preview limit, so the reader never puts a large file on the heap.
+            loadBytes = { loadTextReaderBytes(controller, messageIdHex, attachmentIndex, reference, mine) },
+            retryLoad = { retryReaderLoad(controller, messageIdHex, attachmentIndex, it) },
             onOpenExternal = openExternal@{
                 readerOpen = false
                 openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)

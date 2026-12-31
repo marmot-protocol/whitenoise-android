@@ -164,7 +164,12 @@ class MainThreadConfinementCoverageTest {
         assertTrue("persisted profile reads must stay on marmotIo", "marmotIo" in persistedProfileRead)
         val refresh = profiles.functionSection("refreshProfile")
         assertTrue("profile refresh reads must stay on marmotIo", "marmotIo" in refresh)
-        assertTrue("profile refresh publication must resume on Main", "withContext(Dispatchers.Main.immediate)" in refresh)
+        assertTrue("use the shared publisher", "publishRefresh(accountIdHex, owner, profile)" in refresh)
+        val publisher = profiles.functionSection("publishRefresh")
+        val main = publisher.indexOf("withContext(Dispatchers.Main.immediate)")
+        val guard = publisher.indexOf("if (isCurrentRefresh(owner)) {")
+        val apply = publisher.indexOf("applyProfilePresentation(")
+        assertTrue("publish the current profile on Main", main >= 0 && guard > main && apply > guard)
     }
 
     /** Each widget store access hops to IO, except the blocking account cleanup that already runs there. */

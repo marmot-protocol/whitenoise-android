@@ -95,8 +95,10 @@ credentials and public build inputs. Existing detekt findings remain frozen in
 With the queue precheck switch unset, ready PRs into `master` run the complete Zapstore unit,
 Roborazzi, coverage and Android lint checks. Play compilation and flavor-sensitive
 unit tests run separately. Both distributions retain Android-test Kotlin
-compilation. Tooling runs ktlint, detekt, signing/security contracts and Baseline
-Profile verification. Legacy drafts defer the heavier ready lanes. Pushes to
+compilation. Build contracts runs ktlint, detekt and dependency submission
+qualification in `tooling`, signing/label/detekt-probe/dependency-resolution
+fixtures in `contracts`, and Baseline Profile verification in `baseline`. Legacy
+drafts defer the heavier ready lanes. Pushes to
 `develop` and `master` and scheduled and manual core runs execute both
 distributions. Separate runners shorten the serial path while repeating setup.
 Compare wall time and summed runner minutes. Local contributors can use
@@ -135,7 +137,7 @@ risk-selected supplemental campaign, including on merge groups. Separate release
 conservative qualification policy;
 release qualification remains tied to the exact release candidate.
 
-Each full unit suite runs as four parallel shards per distribution, using measured
+Each full unit suite runs as six parallel shards per distribution, using measured
 class weights where available and a class-name hash for unmeasured classes
 (`-PciTestShard`/`-PciTestShardCount`). A
 separate `coverage` job merges the Zapstore shards' Kover binary reports
@@ -154,11 +156,16 @@ build-cache entries `compile-tests` wrote or read (`FROM-CACHE`) from a one-day
 `unit-compile-cache-<flavor>` artifact and compile any source set that is missing
 from it or from their restored cache; compare both wall time and summed job
 durations when measuring CI performance.
-Only `develop` and `master` pushes save Gradle caches; PR runs restore them
-read-only. Assertions execute on every fresh runner. The separate MarmotKit
-cache retains one writer: Zapstore shard 0 when it runs. Only Zapstore shard 0
-writes the unit lane's Gradle cache; Play shard 0, the other shards,
-`compile-tests`, `compose-compiler`, and `secondary-variant` restore it
+Only non-schedule runs on `develop` and `master` (pushes and `workflow_dispatch`;
+scheduled runs, PRs, and merge groups stay read-only) save Gradle caches.
+Assertions execute on every fresh runner. The separate MarmotKit cache retains
+one writer: Zapstore shard 0 when it runs. Each `compile-tests` flavor writes
+its own Gradle cache with `cache-cleanup: always` when it runs (verified `master`
+push reuse skips `compile-tests`), allowing unchanged main, unit-test, and
+`androidTest` tasks—including Play and Zapstore `androidTest`—to reuse `FROM-CACHE`
+outputs when inputs match and the shared entry has not been evicted. In the unit
+lane, only Zapstore shard 0 writes the unit Gradle cache; Play shard 0, the other
+shards, `coverage`, `compose-compiler`, and `secondary-variant` restore caches
 read-only.
 Prechecks and docs-only runs do not write it. GitHub's ephemeral runner
 bounds read-only daemon lifetime;

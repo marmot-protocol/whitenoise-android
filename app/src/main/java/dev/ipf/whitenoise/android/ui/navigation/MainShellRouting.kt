@@ -30,6 +30,8 @@ internal data class ConversationOpenContext(
     val notificationOpenRequestId: Long = 0L,
     // A chat-list or search-result tap. Its transcript stays blank until anchored, with no loading screen (#4688).
     val chatListOpen: Boolean = false,
+    // The agent whose Settings page listed the chat. Back beside that page closes the chat before the page.
+    val openedFromAgent: String? = null,
     val notificationRouteTraceRequestId: Long? = null,
     // Message notification taps advance this cursor only after the destination
     // freezes its pre-read unread projection. Back commits it immediately when

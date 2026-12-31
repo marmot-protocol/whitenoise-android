@@ -195,6 +195,20 @@ class AttachmentCollectionJourneyAndroidTest {
         PhotoCollectionRecoveryFixture(composeRule).verify(acceptedBeforeFailure = 0, removeSource = true)
     }
 
+    /** Twelve PDFs and one EPUB with two uploads rejected: the rest arrive and Retry failed sends the two (#6519). */
+    @Test
+    @ManualDeviceFixture
+    fun sendsEveryOtherFileWhenTwoOfThirteenFail() {
+        FileCollectionFailureFixture(composeRule).verifyFailedFilesAreSetAsideAndRetriedTogether()
+    }
+
+    /** Losing the network mid-send makes the remaining files wait and finish when it returns (#6519). */
+    @Test
+    @ManualDeviceFixture
+    fun remainingFilesWaitForTheConnection() {
+        FileCollectionFailureFixture(composeRule).verifyRemainingFilesWaitForTheConnection()
+    }
+
     private companion object {
         const val MEDIA_COUNT = 70
         const val DOCUMENT_COUNT = 30

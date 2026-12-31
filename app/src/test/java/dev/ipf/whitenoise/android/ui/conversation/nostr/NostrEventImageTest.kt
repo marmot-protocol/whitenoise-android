@@ -10,6 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -182,7 +185,7 @@ class NostrEventImageTest {
         val requested = composeRule.onNodeWithTag("image-envelope").fetchSemanticsNode().boundsInRoot
         assertTrue(requested.height > initial.height)
         pending.complete(null)
-        composeRule.onNodeWithText(string(R.string.nostr_event_image_failed)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.retry)).assertIsDisplayed()
         assertEquals(requested, composeRule.onNodeWithTag("image-envelope").fetchSemanticsNode().boundsInRoot)
         composeRule.onNodeWithText(string(R.string.retry)).performClick()
         composeRule.waitForIdle()
@@ -209,6 +212,35 @@ class NostrEventImageTest {
     }
 
     @Test
+    fun inlineImageExposesItsAltTextWhileWaitingForConsentAndDuringLoading() {
+        val pending = CompletableDeferred<ImageBitmap?>()
+        val alt = "Sunlight across the lake"
+        var downloads = 0
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NostrEventImagePane(
+                    url = "https://images.example/described",
+                    altText = alt,
+                    compact = true,
+                    loadImage = { _, _ ->
+                        downloads++
+                        pending.await()
+                    },
+                )
+            }
+        }
+
+        val action = composeRule.onNodeWithText(string(R.string.nostr_event_view_image))
+        action.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, alt))
+        composeRule.runOnIdle { assertEquals(0, downloads) }
+        action.performClick()
+        composeRule.onNodeWithContentDescription(alt).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(1, downloads) }
+        pending.complete(null)
+    }
+
+    /** A successful retry leaves one tap target and reuses the loaded bitmap fullscreen. */
+    @Test
     fun failedImageCanRetryAndOpenFullscreenWithoutAnotherDownload() {
         val downloads = AtomicInteger()
         val recoveredImage = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888).asImageBitmap()
@@ -229,7 +261,8 @@ class NostrEventImageTest {
         }
         composeRule.runOnIdle { assertEquals(2, downloads.get()) }
         composeRule.onNodeWithText(failureLabel).assertDoesNotExist()
-        composeRule.onNodeWithText(viewLabel).performClick()
+        composeRule.onNodeWithText(viewLabel).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(viewLabel).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.close)).assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(2, downloads.get()) }
     }

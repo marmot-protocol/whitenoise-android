@@ -7,12 +7,12 @@ import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
-import dev.ipf.whitenoise.android.ui.conversation.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
 import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
 
@@ -96,7 +96,10 @@ internal suspend fun ConversationController.sendAgentRequest(
                     }
                     outstanding ?: run {
                         if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
-                            check(appState.lookUpAgent(this, account, groupId, target.agent) { isCurrentTurn(item) })
+                            val turn =
+                                appState.lookUpAgent(this, account, groupId, target.agent) { currentTurn(item) }
+                            // The turn's deadline can pass while the history is read, so it is checked last.
+                            check(turn != null && !hasDisappeared(turn))
                         }
                         admitAgentRequest(account, groupId, target, event, token)
                     }
@@ -186,21 +189,38 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
     return currentSession?.messageIdHex == target.rowId && takesRequest
 }
 
-/** Checks the exact session and turn the Stop action showed after the admission history has been read. */
-internal fun AgentRowLookup.Look.isCurrentTurn(shown: AgentItem): Boolean {
+/** Whether [row] has expired. A loaded row counts until the transcript hides it, which can wait for the reader. */
+private fun ConversationController.hasDisappeared(row: TimelineMessageRecordFfi): Boolean {
+    val expired = isRetentionExpiredForSearch(row, nowMillis = System.currentTimeMillis())
+    return expired && agentTimeline.rows.none { it.source.usable && it.source.messageId == row.messageIdHex }
+}
+
+/**
+ * The row of the turn the Stop action showed while its exact session and turn still run, or null. It is checked after
+ * the admission history has been read.
+ */
+internal fun AgentRowLookup.Look.currentTurn(shown: AgentItem): TimelineMessageRecordFfi? {
     val session = shown.session?.takeIf(String::isNotBlank)
-    val turn = shown.turn?.takeIf(String::isNotBlank) ?: return false
+    val turn = shown.turn?.takeIf(String::isNotBlank) ?: return null
     confirm(AGENT_TURN_ITEM, session = session)
+    return runningTurn(session)?.takeIf { row ->
+        row.messageIdHex == shown.rowId && row.agentItem?.session == shown.session && row.agentItem?.turn == turn
+    }
+}
+
+/**
+ * The turn [session] is working on, or null when its newest one has ended or the session is closed. Without a name it
+ * is the agent's newest turn, if that one names no session either. [find] gives the newest row of a type and session.
+ */
+internal fun AgentRowLookup.Look.runningTurn(
+    session: String?,
+    find: (itemType: String, session: String?) -> TimelineMessageRecordFfi? = { type, name -> newest(type, name) },
+): TimelineMessageRecordFfi? {
+    val row = find(AGENT_TURN_ITEM, session)
+    val item = row?.agentItem?.takeIf { it.isOpen && it.session?.takeIf(String::isNotBlank) == session }
     // Hermes has one session per sender. A session row may be missing from the local history.
-    val currentSession = session?.let { newest(AGENT_SESSION_ITEM, it)?.agentItem }
-    return currentSession?.isOpen != false &&
-        newest(AGENT_TURN_ITEM, session)?.let { row ->
-            val item = row.agentItem
-            row.messageIdHex == shown.rowId &&
-                item?.isOpen == true &&
-                item.session == shown.session &&
-                item.turn == turn
-        } == true
+    val current = item?.session?.takeIf(String::isNotBlank)?.let { find(AGENT_SESSION_ITEM, it)?.agentItem }
+    return row?.takeIf { item != null && current?.isOpen != false }
 }
 
 /** Running and waiting items still accept their controls. */

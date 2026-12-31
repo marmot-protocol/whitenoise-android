@@ -5,20 +5,25 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -29,8 +34,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.rightClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -49,9 +56,15 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.common.ObscuredTouchGuard
+import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
+import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutRouter
+import dev.ipf.whitenoise.android.ui.keyboard.LocalHardwareShortcutRouter
+import dev.ipf.whitenoise.android.ui.keyboard.installHardwareShortcuts
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
@@ -63,7 +76,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Exercises one OS touchscreen stream across the real conversation's separate action-popup windows. */
+/** Exercises Android input across the real conversation's separate action-popup windows. */
 @PullRequestDeviceSmoke
 @RunWith(AndroidJUnit4::class)
 class ConversationDragSelectionPopupAndroidTest {
@@ -89,6 +102,164 @@ class ConversationDragSelectionPopupAndroidTest {
     @Test
     fun hydratedOwnRowsKeepSelectionDuringHeldPopupHandoff() {
         assertHeldSelection(ownRows(hydrated = true), scenario = "hydrated-sent-overflow")
+    }
+
+    /** A secondary mouse click opens the real window for the clicked message. */
+    @Test
+    fun rightClickOpensActionsForTheClickedMessage() =
+        withMouseActionConversation { target ->
+            val targetText = composeRule.onNodeWithText("Second message", useUnmergedTree = true)
+            targetText.assertIsDisplayed().performMouseInput { click() }
+            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+            targetText.performMouseInput { rightClick() }
+            composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+            val inOverlay = hasAnyAncestor(hasTestTag(FOCUSED_OVERLAY_FRAME_TEST_TAG))
+            composeRule
+                .onNode(inOverlay and hasContentDescription("Second message", substring = true))
+                .assertIsDisplayed()
+            composeRule
+                .onNode(inOverlay and hasContentDescription("First message", substring = true))
+                .assertDoesNotExist()
+            saveScreenshot("secondary-click-message-actions")
+            assertSecondaryClickDismissesTextSelectionBeforeOpeningAnotherMenu(target.messageIdHex)
+        }
+
+    /** Android reports an inserted primary press through generic motion even when the pointer stays still. */
+    @Test
+    fun stationaryMouseChordDoesNotOpenMessageActions() = assertStationaryMouseChord(protectedWindow = false)
+
+    /** A conversation mounted beside protected settings still observes the native chord. */
+    @Test
+    fun stationaryMouseChordUnderInputProtectionDoesNotOpenMessageActions() {
+        assertStationaryMouseChord(protectedWindow = true)
+    }
+
+    /** Rejects both mouse-button orders and a wheel chord while preserving standalone inputs. */
+    private fun assertStationaryMouseChord(protectedWindow: Boolean) =
+        withMouseActionConversation(protectedWindow = protectedWindow) {
+            val target = composeRule.onNodeWithText("Second message", useUnmergedTree = true).assertIsDisplayed()
+            val point = target.fetchSemanticsNode().boundsInWindow.center
+            val mouse = StationaryMousePress(composeRule.activity.window, point)
+            val menu = composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG)
+            val primary = MotionEvent.BUTTON_PRIMARY
+            val secondary = MotionEvent.BUTTON_SECONDARY
+            val wheel = MotionEvent.BUTTON_TERTIARY
+            val pastHoldThreshold = ViewConfiguration.getLongPressTimeout() + 100L
+            for ((first, second) in listOf(primary to secondary, secondary to primary, secondary to wheel)) {
+                composeRule.runOnUiThread {
+                    mouse.press(first)
+                    mouse.press(second)
+                }
+                try {
+                    composeRule.mainClock.advanceTimeBy(pastHoldThreshold)
+                    menu.assertDoesNotExist()
+                } finally {
+                    composeRule.runOnUiThread {
+                        mouse.release(first)
+                        mouse.release(second)
+                    }
+                }
+                menu.assertDoesNotExist()
+            }
+            composeRule.runOnUiThread { mouse.press(primary) }
+            composeRule.mainClock.advanceTimeBy(pastHoldThreshold)
+            menu.assertIsDisplayed()
+            composeRule.runOnUiThread { mouse.release(primary) }
+            val label = composeRule.activity.getString(R.string.close)
+            val close = menu.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }
+            composeRule.runOnIdle { assertTrue(close.action()) }
+            menu.assertDoesNotExist()
+            composeRule.runOnUiThread {
+                mouse.press(secondary)
+                mouse.release(secondary)
+            }
+            menu.assertIsDisplayed()
+        }
+
+    /** Hosts a loaded conversation behind the same window input callback as the app's Activity. */
+    private fun withMouseActionConversation(
+        protectedWindow: Boolean = false,
+        check: (TimelineMessageRecordFfi) -> Unit,
+    ) {
+        val group = conversationTimelineTestGroup()
+        val members = conversationTimelineMemberSnapshot()
+        val previous = timelineRecord("7".repeat(64), 1uL, "First message")
+        val target = timelineRecord("8".repeat(64), 2uL, "Second message")
+        val page = timelinePage(previous, target)
+        val scripted =
+            ScriptedConversationLiveSubscriptions(listOf(ScriptedConversationTimelineSubscription(page)), group)
+        val appState = conversationTimelineTestAppState(scripted.subscriptions)
+        val controller =
+            ConversationController(
+                appState = appState,
+                initialGroup = group,
+                initialMemberSnapshot = members,
+                startOnConstruction = false,
+            )
+        val window = composeRule.activity.window
+        val originalCallback = window.callback
+        val router = HardwareShortcutRouter()
+        val protectInput = mutableStateOf(protectedWindow)
+        val showConversation = mutableStateOf(!protectedWindow)
+        try {
+            composeRule.runOnUiThread {
+                installHardwareShortcuts(window, router)
+                runBlocking { controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true) }
+                controller.markAuthoritativeTimelinePublishedForTest()
+            }
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    CompositionLocalProvider(LocalHardwareShortcutRouter provides router) {
+                        if (protectInput.value) ProtectDialogInput {}
+                        if (showConversation.value) {
+                            ConversationScreen(
+                                appState = appState,
+                                chat = ChatListItem(group, null, null, 2, memberSnapshot = members),
+                                controller = controller,
+                                onBack = {},
+                            )
+                        }
+                    }
+                }
+            }
+            if (protectedWindow) {
+                composeRule.runOnIdle {
+                    assertTrue(window.callback is ObscuredTouchGuard)
+                    showConversation.value = true
+                }
+            }
+
+            check(target)
+        } finally {
+            try {
+                if (protectedWindow) {
+                    composeRule.runOnUiThread { protectInput.value = false }
+                    composeRule.waitForIdle()
+                }
+            } finally {
+                retireController(controller, originalCallback)
+            }
+        }
+    }
+
+    /** The first secondary click clears text selection and the second opens the other row's menu. */
+    private fun assertSecondaryClickDismissesTextSelectionBeforeOpeningAnotherMenu(selectedMessageId: String) {
+        val more = composeRule.activity.getString(R.string.more_message_actions)
+        val selectText = composeRule.activity.getString(R.string.select_text)
+        composeRule.onNodeWithText(more).performScrollTo().performClick()
+        composeRule.onNodeWithText(selectText).performScrollTo().performClick()
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+        val selectedRow = composeRule.onNodeWithTag(messageBubbleRowTestTag(selectedMessageId), useUnmergedTree = true)
+        selectedRow.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        val otherText = composeRule.onNodeWithText("First message", useUnmergedTree = true)
+        otherText.performMouseInput { rightClick() }
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+        selectedRow.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+
+        otherText.performMouseInput { rightClick() }
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+        val inOverlay = hasAnyAncestor(hasTestTag(FOCUSED_OVERLAY_FRAME_TEST_TAG))
+        composeRule.onNode(inOverlay and hasContentDescription("First message", substring = true)).assertIsDisplayed()
     }
 
     /** Select from retained history, then open and dismiss the real batch Forward picker. */

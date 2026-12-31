@@ -25,5 +25,5 @@
     <string name="explanation_diagnostics_usage">Teilt die Nutzung von Funktionen und die App-Leistung für alle Profile auf diesem Gerät, mit einer temporären Sitzungs-ID und einer zurücksetzbaren Installations-ID. Konto- oder Gruppen-IDs sind nie enthalten.</string>
     <string name="explanation_diagnostics_logs">Teilt bereinigte technische Protokolle zu Gruppen aller Profile auf diesem Gerät mit White Noise, getrennt von der Nutzungsfreigabe. Beim Ausschalten werden neue Aufzeichnungen und Uploads gestoppt.</string>
     <string name="explanation_gestures_pull_unread">Wenn du die Chatliste nach unten ziehst, werden nur ungelesene Chats angezeigt. „Alle anzeigen“ bringt die vollständige Liste zurück.</string>
-    <string name="explanation_data_usage_download_switch">Erlaubt automatische Downloads in dieser Art von Netzwerk. Jede passende Netzwerkregel muss es erlauben; manuelle Downloads funktionieren immer.</string>
+    <string name="explanation_data_usage_download_switch">Wähle die Netze für automatische Downloads. Bei Roaming gilt die Roaming-Einstellung. Manuelle Downloads sind immer möglich.</string>
 </resources>

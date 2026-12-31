@@ -120,9 +120,14 @@ internal class AccountWideForwardTargets(
             return controller.retainedGroupIds().all { it in presentedIds && it !in deletedIds }
         }
 
-    /** Rejects expired bindings and prefers the current retained window over the account-wide snapshot. */
-    fun items(blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks): List<ChatListItem> =
-        if (hasCurrentMembership) eligibleBeyondWindow(presented, blocks) else emptyList()
+    /**
+     * Rejects expired bindings and prefers the current retained window over the account-wide snapshot. Direct chats
+     * whose peer [dmPeerBlocked] rejects are left out.
+     */
+    fun items(
+        blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks,
+        dmPeerBlocked: (ChatListItem) -> Boolean = { controller.isForwardTargetDmPeerBlocked(it, blocks) },
+    ): List<ChatListItem> = if (hasCurrentMembership) eligibleBeyondWindow(presented, dmPeerBlocked) else emptyList()
 
     /**
      * Recipient chats safe to keep offering while this read's replacement is pending: none after a removal
@@ -170,13 +175,13 @@ internal class AccountWideForwardTargets(
     /** Projects the [rows] the retained window does not hold, keeping the eligible forward targets. */
     private fun eligibleBeyondWindow(
         rows: List<PresentedChatRowFfi>,
-        blocks: BlockListMirror,
+        dmPeerBlocked: (ChatListItem) -> Boolean,
     ): List<ChatListItem> {
         val accountId = controller.boundAccountIdHex()
         return rows
             .filterNot { controller.containsGroup(it.row.groupIdHex) }
             .map { controller.projectPresentedRow(it, accountId) }
-            .filter { isEligibleForwardTarget(it, accountId, controller.isForwardTargetDmPeerBlocked(it, blocks)) }
+            .filter { isEligibleForwardTarget(it, accountId, dmPeerBlocked(it)) }
     }
 
     /**

@@ -220,6 +220,25 @@ class FirstRunChatsTest {
             assertNull(preferences.getString(FirstRunChats.PENDING_ACTION, null))
         }
 
+    /** The latest submitted choice follows the unfinished attempt and expires on activation. */
+    @Test
+    fun pendingRestrictionSurvivesRestartUntilChangedOrCompleted() =
+        runTest {
+            val first = FirstRunChats(preferences)
+            first.prepare(freshInstall = true) { "Cedar Wren" }
+            assertFalse(first.connect(restricted = true) { error("Offline") })
+            val retry = FirstRunChats(preferences)
+            retry.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertNull(retry.createdAccount)
+            assertTrue(retry.directoryRestricted)
+            assertFalse(retry.connect(restricted = false) { error("Offline") })
+            val changed = FirstRunChats(preferences)
+            changed.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertFalse(changed.directoryRestricted)
+            assertTrue(changed.connect(restricted = true) { changed.recordCreated(createdAccount, it) })
+            assertFalse(FirstRunChats(preferences).directoryRestricted)
+        }
+
     @Test
     fun aColdRetryKeepsTheContactThatStartedSetup() =
         runTest {
@@ -303,6 +322,39 @@ class FirstRunChatsTest {
             assertNull(setup.takePendingAction())
             assertEquals("npub1friend", setup.takePendingProfile())
             assertNull(setup.takePendingProfile())
+        }
+
+    /** The setup prompt tap survives setup and runs once, and a later tap replaces it. */
+    @Test
+    fun aQueuedPromptTapRunsOnce() =
+        runTest {
+            val setup = FirstRunChats(preferences)
+            setup.prepare(freshInstall = true) { "Cedar Wren" }
+            setup.queue("ConnectAgent", prompt = AgentPromptAction.Share)
+            assertTrue(setup.connect { setup.recordCreated(createdAccount, it) })
+            assertEquals(AgentPromptAction.Share, setup.promptTap.take())
+            assertNull(setup.promptTap.take())
+
+            setup.queue("ConnectAgent", prompt = AgentPromptAction.Copy)
+            setup.queue("Support")
+            assertNull(setup.promptTap.take())
+        }
+
+    /** After a failed setup and a restart, Retry still opens the page, but nothing is copied or shared by itself. */
+    @Test
+    fun aRestartKeepsTheAgentPageButForgetsThePromptTap() =
+        runTest {
+            val setup = FirstRunChats(preferences)
+            setup.prepare(freshInstall = true) { "Cedar Wren" }
+            setup.queue("ConnectAgent", prompt = AgentPromptAction.Copy)
+            assertFalse(setup.connect { error("offline") })
+
+            val reopened = FirstRunChats(preferences)
+            reopened.prepare(freshInstall = false) { error("the saved name is used") }
+            assertTrue(reopened.failed)
+            assertTrue(reopened.connect { reopened.recordCreated(createdAccount, it) })
+            assertEquals("ConnectAgent", reopened.takePendingAction())
+            assertNull(reopened.promptTap.take())
         }
 
     @Test

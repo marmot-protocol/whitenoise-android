@@ -189,16 +189,6 @@ class AgentItemDetailsScreenshotTest : ShotsComposeV2Test() {
         capture(name)
     }
 
-    /** The working agents' list names the worker and keeps turn details out of its row. */
-    @Test fun workingListNamesAgentAndHidesTurnMeta() {
-        val running = turn(started = "user", input = 12_345, output = 340).copy(state = AgentItemState.Running)
-        show(dark = false) { AgentWorkingList(listOf(AgentWorkingTurn(running, "Codex", actions()))) }
-        composeRule.onNodeWithText("Codex").assertExists()
-        composeRule.onNodeWithText("Started by", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("12K in", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("340 out", substring = true).assertDoesNotExist()
-    }
-
     /** An approval whose command was cut says so on the card, not only in the opened activity line. */
     @Test fun approvalCardNamesACutCommand() {
         val body = AgentItemBody.Approval(emptyList(), null)

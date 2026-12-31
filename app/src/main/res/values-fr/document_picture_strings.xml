@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_picture_download">Télécharger l’image</string>
+    <string name="document_pictures_allow">Autoriser</string>
+    <string name="document_pictures_downloading">Téléchargement des images</string>
+    <string name="document_pictures_website">Autoriser les images de ce site web ?</string>
+    <string name="document_pictures_websites">Autoriser les images de ces sites web ?</string>
+    <string name="document_source_picture">[image, %1$s]</string>
+</resources>

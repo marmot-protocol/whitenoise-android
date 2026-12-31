@@ -17,7 +17,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.activityHistoryRows
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentDraftInserted
 import dev.ipf.whitenoise.android.ui.conversation.agent.answerRecipient
 import dev.ipf.whitenoise.android.ui.conversation.agent.awaitRequestTimeout
-import dev.ipf.whitenoise.android.ui.conversation.agent.composerStopAction
+import dev.ipf.whitenoise.android.ui.conversation.agent.stopActions
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineRowVisible
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +86,7 @@ class AgentActivityRelayDeviceTest {
         block: AgentRowLookup.Look.() -> T,
     ): T = AgentRowLookup(group, agent).look({ viewerRuntime.timelineMessages(viewer.label, it) }, block)
 
-    /** Exercise the composer action, the retained timer, cold history reconstruction and the send lock. */
+    /** Exercise the menu Stop, the retained timer, cold history reconstruction and the send lock. */
     private suspend fun AgentRelayGroup.verifyStopRetry(
         controller: ConversationController,
         turn: AgentItem,
@@ -98,20 +98,22 @@ class AgentActivityRelayDeviceTest {
                 launch { complete(controller.sendAgentRequest(turn, request, token)) }
             }
 
-        fun stop() = sender.composerStopAction("Agent", "Stop")
-        stop().onStop()
+        fun stop() = sender.stopActions("Agent", enabled = true)
+
+        fun stopping() = stop().status != AgentRequestStatus.Idle
+        stop().onSend(AgentRequest.Interrupt(words = "Stop"))
         while (progress.nextDeadline == null) delay(100L)
         val first = withContext(Dispatchers.IO) { awaitAgentRequest(agentRuntime, agent.label, group) }
-        assertTrue(stop().stopping)
+        assertTrue(stopping())
         progress.awaitRequestTimeout(requireNotNull(progress.nextDeadline))
-        assertFalse(stop().stopping)
+        assertFalse(stopping())
         assertTrue(sender.noResponse)
 
         val cold = AgentRequestProgress()
         restoreRequests(cold, target)
         assertTrue(cold.noResponse(target.rowId))
         assertEquals(setOf(first.messageIdHex), cold.admittedEventIds)
-        stop().onStop()
+        stop().onSend(AgentRequest.Interrupt(words = "Stop"))
         val second =
             withContext(Dispatchers.IO) {
                 awaitAgentRequest(agentRuntime, agent.label, group, first.messageIdHex)
@@ -122,10 +124,10 @@ class AgentActivityRelayDeviceTest {
         restoreRequests(cold, target)
         assertFalse(cold.noResponse(target.rowId))
         restoreRequests(progress, target)
-        assertTrue(stop().stopping)
+        assertTrue(stopping())
         settleStop(second.messageIdHex, 4)
         restoreRequests(progress, target)
-        assertFalse(stop().stopping)
+        assertFalse(stopping())
         assertFalse(sender.noResponse)
     }
 
