@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Looper
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
@@ -9,10 +11,13 @@ import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** A removed target stops directing the next typed message, without erasing what the person typed. */
@@ -195,6 +200,77 @@ class TypedComposerRemovedTargetTest {
                 chat.removeLive(target)
                 assertEquals(typed, field.currentValue)
                 assertEquals(typed, app.draftSnapshotFor(chat.boundAccountRef, group)?.textFieldValue)
+            }
+        }
+
+    /** A failed attempt cannot shadow the server ID when the later tombstone has no token. */
+    @Test
+    fun refusedReplyFollowsTheNextConfirmedUploadThroughDeletion() =
+        runBlocking {
+            withSeededController(listOf(second)) { chat ->
+                chat.replyingTo = timelineAppMessage("token")
+                assertTrue(chat.replyTargetForSend("token").isFailure)
+                val confirmed = row.copy(clientToken = "token")
+                val added = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.NEW_MESSAGE, confirmed)
+                chat.applyTimelineChanges(listOf(added))
+                assertEquals("token", chat.replyingTo?.messageIdHex)
+                val deleted = row.copy(deleted = true)
+                val removed = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_DELETED, deleted)
+                chat.applyTimelineChanges(listOf(removed))
+                assertNull(chat.replyingTo)
+            }
+        }
+
+    /** Deletion while a sticker is awaiting admission overrides the sticker's failure rollback. */
+    @Test
+    fun refusedTaggedSendCannotRestoreADeletedReply() =
+        runBlocking {
+            withSeededController(listOf(row)) { chat ->
+                val account = requireNotNull(chat.boundAccountRef)
+                chat.appState.setDraft(account, chat.group.groupIdHex, typed)
+                chat.replyingTo = timelineAppMessage(target)
+                val send = checkNotNull(chat.showTaggedSend(account, chat.snapshotReply()) { it })
+                assertNull(chat.replyingTo)
+                chat.removeLive(target)
+                var refused = false
+                val accepted =
+                    chat.submitTaggedSend(send, maySend = { false }, onNotSent = { refused = true }) { error("sent") }
+                assertFalse(accepted)
+                assertTrue(refused)
+                assertNull(chat.replyingTo)
+                assertEquals(typed, chat.appState.draftSnapshotFor(account, chat.group.groupIdHex)?.textFieldValue)
+            }
+        }
+
+    /** Only the real subscription receives these windows. The next native send must be a new text in both cases. */
+    @Test
+    fun liveWindowsRetireReplyAndEditBeforeTheNextSend() =
+        runBlocking {
+            for (tombstone in listOf(true, false)) {
+                val seed = listOf(row, second)
+                val script = ScriptedConversationTimelineSubscription(TimelinePageFfi(seed, false, false))
+                val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+                val engine =
+                    ConversationActionFixtures.native { name, args ->
+                        if (name != "sendTextWithClientToken") throw UnsupportedOperationException(name)
+                        sent += args[2] as String
+                        LocalSendAcceptanceFfi(args[3] as String, hexId(4))
+                    }
+                val runtime = AppMarmotRuntime("test", engine)
+                withSeededController(seed, subscription = script, runtime = runtime) { chat ->
+                    val field = chat.edit()
+                    chat.replyingTo = timelineAppMessage(target)
+                    val rows = if (tombstone) listOf(row.copy(deleted = true), second) else listOf(second)
+                    script.emitWindow(TimelinePageFfi(rows, false, false))
+                    awaitConversationCondition { script.nextWindowCallCount >= 2 }
+                    awaitConversationCondition {
+                        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10))
+                        chat.editingMessageId == null && chat.replyingTo == null
+                    }
+                    assertEquals(typed, field.currentValue)
+                    chat.send(field.currentValue.text)
+                    assertEquals(listOf(typed.text), sent)
+                }
             }
         }
 

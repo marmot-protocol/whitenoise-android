@@ -39,9 +39,8 @@ internal fun ConversationController.showTaggedSend(
     val record = describe(optimisticTextRecord(token, "", replyTarget, nowSeconds()))
     val order = insertPendingRow(record, localPoll = localPoll)
     optimisticSendPhases["msg:$token"] = OptimisticSendPhase.WAITING
-    val selected = replyingTo
+    val restore = captureReplyRollback(reply)
     clearSentReply(reply)
-    val clearedVersion = replySelectionVersion
     publishTimelineFromIndexes()
     return TaggedPendingSend(
         account = account,
@@ -49,7 +48,7 @@ internal fun ConversationController.showTaggedSend(
         tags = replyTarget?.let(::replyMessageTags).orEmpty(),
         record = record,
         timelineOrder = order,
-        restoreReply = { if (replySelectionVersion == clearedVersion) replyingTo = selected },
+        restoreReply = restore,
     )
 }
 

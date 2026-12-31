@@ -55,8 +55,8 @@ private fun ConversationController.targetRemoved(
 
 /** Follow the same token-to-event mapping used for replies, including a confirmed pending edit. */
 private fun ConversationController.composerTargetId(selected: String): String =
-    window.sentReplyIds[selected]
-        ?: pendingMessageEditHandoff.confirmedTarget(pendingEditKey(selected))
+    pendingMessageEditHandoff.confirmedTarget(pendingEditKey(selected))
+        ?: window.sentReplyIds[selected]?.takeIf(::isPublishableReplyTarget)
         ?: confirmedReplyTarget(selected)
 
 /** An accepted text keeps its token on the optimistic row until its authoritative row arrives. */
@@ -68,6 +68,11 @@ private fun ConversationController.localSendOwns(id: String): Boolean =
 /** Returning rows retire the removal notice. A deleted row is still a tombstone, not a restored target. */
 internal fun ConversationController.reconcileTimelineRemoval(record: TimelineMessageRecordFfi) {
     val messageId = record.messageIdHex
+    val token = record.clientToken
+    val selected = replyingTo?.messageIdHex == token || editingMessageId == token
+    if (token != null && selected && isPublishableReplyTarget(messageId)) {
+        window.sentReplyIds[token] = messageId
+    }
     if (record.deleted) {
         window.goneMessageIds += messageId
         endRemovedComposerTargets(setOf(messageId))

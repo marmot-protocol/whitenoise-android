@@ -33,7 +33,10 @@ import kotlinx.coroutines.withContext
 internal fun ConversationController.removeCancelledOptimisticSend(
     optimisticKey: String,
     tempId: String,
-) = discardOptimisticSend(optimisticKey, tempId, OptimisticSendDiscard.CANCELLED)
+) {
+    discardOptimisticSend(optimisticKey, tempId, OptimisticSendDiscard.CANCELLED)
+    noteMessagesGone(setOf(tempId))
+}
 
 /**
  * Drops one optimistic send from Android presentation state. [discard]

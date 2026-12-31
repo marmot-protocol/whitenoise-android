@@ -263,6 +263,22 @@ class ConversationDictationDeletedEditTest : ConversationDictationControllerHarn
         }
     }
 
+    /** Removal during listening preserves the speech before the person has pressed Paste or Stop. */
+    @Test
+    fun deletionWhileListeningRecoversSpeechInTheOriginalChat() {
+        val conversation = openConversation(timelineRecord(messageId = MESSAGE, timelineAt = 1uL))
+        val group = conversation.group.groupIdHex
+        try {
+            startListening(conversation.unsavedEdits, group)
+            conversation.appState.dictation.useController(fixture.controller)
+            fixture.platform.listener.onResult("spoken")
+            conversation.apply(TimelineMessageChangeFfi.Remove(MESSAGE, TimelineRemoveReasonFfi.PRUNED))
+            assertEquals("Unsent draft spoken", fixture.drafts.getValue(ACCOUNT to group).text)
+        } finally {
+            conversation.onCleared()
+        }
+    }
+
     /** The app lets go of the chat before it closes the edit. The words must not depend on asking the chat again. */
     @Test
     fun wordsReachTheDraftWhenTheChatWithTheDeletedEditCloses() {

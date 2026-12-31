@@ -37,13 +37,13 @@ internal class ConversationUnsavedEdits(
     private val onTranslationChanged: () -> Unit = {},
     /** Whether the chat knows that this message was deleted, so text for it can no longer be saved. */
     val isMessageDeleted: (messageId: String) -> Boolean = { false },
-    private val draftGeneration: () -> Long? = { null },
+    private val captureDraftText: () -> (() -> Boolean) = { { true } },
     private val onMessageEditEnded: (messageId: String) -> Unit = {},
 ) {
     private var editedMessageId by mutableStateOf<String?>(null)
     private var messageRevision: TextFieldValue? = null
     private var originalText: String? = null
-    private var priorDraftGeneration: Long? = null
+    private var priorTextCurrent: (() -> Boolean)? = null
     private var messageEditor: MessageRevisionEditor? = null
 
     /** The sent message being edited. Cancelling, sending or moving to another message drops the typed revision. */
@@ -54,7 +54,7 @@ internal class ConversationUnsavedEdits(
             if (value == previous) return
             messageRevision = null
             originalText = null
-            priorDraftGeneration = value?.let { draftGeneration() }
+            priorTextCurrent = value?.let { captureDraftText() }
             editedMessageId = value
             previous?.let(onMessageEditEnded)
         }
@@ -112,7 +112,7 @@ internal class ConversationUnsavedEdits(
         draftEmpty: Boolean,
     ): TextFieldValue? {
         // Settling an earlier send can advance the generation without writing any replacement text.
-        if (!draftEmpty && priorDraftGeneration != draftGeneration()) return null
+        if (!draftEmpty && priorTextCurrent?.invoke() != true) return null
         return messageRevision(id)?.takeUnless { it.text == originalText }
     }
 
