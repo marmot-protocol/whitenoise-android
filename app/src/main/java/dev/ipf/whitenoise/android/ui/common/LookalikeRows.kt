@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import dev.ipf.whitenoise.android.state.collectTrustedContactIndex
 import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.state.lookalikeDismissalPreferences
 import dev.ipf.whitenoise.android.state.myAgentsStore
+import dev.ipf.whitenoise.android.state.readStoredProfiles
 import dev.ipf.whitenoise.android.state.withCachedLookalikeProfile
 import dev.ipf.whitenoise.android.ui.profile.LocalAccountWideChats
 import dev.ipf.whitenoise.android.ui.profile.ProfileAccountWideGroupsHolder
@@ -99,6 +101,7 @@ private fun rememberLookalikeIndex(
     val pictureChanges = remember { AvatarCacheChanges.publicPictureRevision.debounce(PICTURE_CACHE_SETTLE_MS) }
     val pictures by pictureChanges.collectAsState(initialPictureRevision)
     return key(appState, accountRef, active, appState.runtimeGeneration, own) {
+        LaunchedEffect(peers, appState.profiles.revisions.epoch) { appState.profiles.readStoredProfiles(peers) }
         val profiles = appState.profileRevisionForCompose
         val revision = remember(follows, peers, marks, profiles, pictures, dispatcher) { Any() }
         val built by produceState<Pair<Any, TrustedContactIndex>?>(null, revision) {

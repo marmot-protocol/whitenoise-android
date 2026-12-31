@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasAnyAncestor
@@ -122,6 +125,48 @@ class DirectChatPeersTest {
         fixture.load(id = MANY.last().reversed(), person = MANY.last()) { ranked(MANY.last()) }
         // The loaded row can have its own person's name read, so only the others say who was chosen.
         assertNamesRead(MANY.dropLast(1), among = MANY.dropLast(1))
+    }
+
+    /** The names are read for the screen, so closing it ends the work. */
+    @Test
+    fun leavingTheScreenStopsReadingNames() {
+        val left = CompletableDeferred<Unit>()
+        var shown by mutableStateOf(true)
+        startColdWithManyChats { if (fixture.nameReads.size > SOME) left.await() }
+        fixture.show(composeRule) { if (shown) ProvideLookalikeRows(fixture.state) {} }
+        awaitIdling("more than $SOME names read") { fixture.nameReads.size > SOME }
+        composeRule.runOnIdle { shown = false }
+        composeRule.waitForIdle()
+        left.complete(Unit)
+        settle()
+        assertEquals(SOME + 1, fixture.nameReads.size)
+    }
+
+    /** Somebody who comes on screen meanwhile gets a name at once. */
+    @Test
+    fun aNameOnScreenDoesNotWaitForTheOthers() {
+        val finished = CompletableDeferred<Unit>()
+        startColdWithManyChats { person -> if (person != SOMEONE) finished.await() }
+        showRows()
+        awaitIdling("names being read") { fixture.nameReads.isNotEmpty() }
+        settle()
+        val profiles = fixture.state.profiles
+        composeRule.runOnIdle { profiles.profilePresentation(SOMEONE) }
+        awaitIdling("the name on screen") { profiles.cachedPresentation(SOMEONE) != null }
+        finished.complete(Unit)
+    }
+
+    /** Every published name builds the comparison again, so the names of a group come together. */
+    @Test
+    fun namesArriveInGroups() {
+        val finished = CompletableDeferred<Unit>()
+        startColdWithManyChats { if (fixture.nameReads.size > SOME) finished.await() }
+        showRows()
+        awaitIdling("more than $SOME names read") { fixture.nameReads.size > SOME }
+        settle()
+        assertEquals(0, namesShown())
+        finished.complete(Unit)
+        awaitIdling("all names shown") { namesShown() == NAMES_READ }
     }
 
     /** The complete list can be long, so an older chat's row is made once and a group's not at all. */
@@ -279,6 +324,16 @@ class DirectChatPeersTest {
         return copy(activitySortAt = fromTheEnd.toULong())
     }
 
+    /** Starts over with a direct chat with each of [MANY] and no names, and runs [duringNameRead] in every lookup. */
+    private fun startColdWithManyChats(duringNameRead: suspend (String) -> Unit) {
+        startCold(stored = emptyMap())
+        fixture.duringNameRead = duringNameRead
+        fixture.complete = { MANY.map { person -> directRow(person.reversed(), person) } }
+    }
+
+    /** How many of [MANY] the app has the result of a lookup for. */
+    private fun namesShown(): Int = MANY.count { fixture.state.profiles.cachedPresentation(it) != null }
+
     /** Waits for [condition] while the main thread keeps working. */
     private fun awaitIdling(
         message: String,
@@ -334,6 +389,8 @@ class DirectChatPeersTest {
         const val SETTLE_MS = 500L
         const val NAMES_READ = 1_000
 
+        /** Fewer names than are published together. */
+        const val SOME = 20
         val SOMEONE = "d4".repeat(32)
 
         /** One person more than have their names read. */

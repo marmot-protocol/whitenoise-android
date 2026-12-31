@@ -74,9 +74,6 @@ internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
     )
 }
 
-/** Far below what the profile cache holds, so reading these names cannot push each other out of it. */
-private const val MAX_STORED_PEER_NAMES = 1_000
-
 /** Persists a caution dismissal for `(candidateHex, matchedHex)` under [accountRef]. */
 internal fun WhiteNoiseAppState.dismissLookalikeWarning(
     accountRef: String?,
@@ -87,9 +84,8 @@ internal fun WhiteNoiseAppState.dismissLookalikeWarning(
 }
 
 /**
- * Collects [accountRef]'s local trusted contacts: nicknames, active DMs, 1-hop follows and marked agents. A name this
- * device has stored but not read yet is read here from local storage, never from relays; the index is built again when
- * it arrives. That covers the first [MAX_STORED_PEER_NAMES] of [activeDmPeers], which fit in the profile cache.
+ * Collects [accountRef]'s local trusted contacts: nicknames, active DMs, 1-hop follows and marked agents. It uses the
+ * names the app has read; [readStoredProfiles] reads the others of [activeDmPeers], and the index is then built again.
  */
 internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
     accountRef: String,
@@ -99,10 +95,8 @@ internal suspend fun WhiteNoiseAppState.collectTrustedContactIndex(
 ): TrustedContactIndex {
     val context = currentCoroutineContext()
     val marked = myAgentsStore.marked(settingOwner(accountRef))
-    // Neither a marked agent without a shared chat nor the person of an older chat has a row that loads the stored
-    // name, and without one no copy is noticed.
+    // A marked agent without a shared chat has no row that loads its stored name, and without one no copy is noticed.
     marked.forEach(profiles::ensureProfileMaterialized)
-    activeDmPeers.take(MAX_STORED_PEER_NAMES).forEach(profiles::ensureProfileMaterialized)
     return buildTrustedContactIndex(
         ownAccountIds = ownAccountIds,
         nicknames = contactPictureStore.records.allNicknames(accountRef),

@@ -55,6 +55,10 @@ internal class DirectChatPeersFixture(
     /** Everyone without a name in the store who was looked up there, once per lookup. */
     val nameReads = ConcurrentLinkedQueue<String>()
 
+    /** Runs in every such lookup before it ends. */
+    @Volatile
+    var duringNameRead: suspend (String) -> Unit = {}
+
     /** Everyone whose profile the relays were asked for. */
     val profileRequests = ConcurrentLinkedQueue<String>()
 
@@ -70,6 +74,7 @@ internal class DirectChatPeersFixture(
             profileRefresh = { profileRequests.add(it) },
             profileDisplayName = { person ->
                 nameReads.add(person)
+                duringNameRead(person)
                 null
             },
             accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_REF, "b9".repeat(32))),
