@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -13,6 +14,7 @@ import dev.ipf.whitenoise.android.state.readChatUpgrade
 /**
  * Reopen a stitched conversation under its real identity so the timeline, drafts and actions use a fresh
  * controller. An unstitched predecessor is re-read on open because the notice can age without a stream event.
+ * The shell comes here with the open chat, or with null as soon as it closes, so this also notes each opening.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -20,6 +22,7 @@ internal fun MainShellStateHolder.FollowChatUpgrade(
     controller: ConversationController?,
     chats: ChatsController,
 ) {
+    remember(controller) { controller?.attachmentPresentation?.apply { beginVisit() } }
     if (controller == null || !controller.ownsRetainedForegroundPresentation) return
     val selected = selectedChat.value ?: return
     val previousId = selected.id

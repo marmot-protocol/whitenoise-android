@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.webkit.WebView
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,25 +22,34 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentBodyRemovalFfi
+import dev.ipf.marmotkit.AttachmentBodyRemovalStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.whitenoise.android.state.AttachmentCancellationState
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.applyProjection
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.projectedMediaMessage
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
+import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.applyRetentionSweepOutcomes
 import dev.ipf.whitenoise.android.state.clearDecryptedAttachmentCopies
+import dev.ipf.whitenoise.android.state.evictAttachmentBodies
+import dev.ipf.whitenoise.android.state.evictAttachmentCopies
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.reconcileDisplayThumbnails
 import dev.ipf.whitenoise.android.state.removeMediaDiskCacheTags
 import dev.ipf.whitenoise.android.state.removeMessageDisplayThumbnails
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.navigation.FollowChatUpgrade
+import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,8 +84,13 @@ class HtmlFileStillTest {
     private lateinit var controller: ConversationController
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val file = reference(0).copy(mediaType = "text/html", fileName = "page.html")
+    private val secondFile = reference(1).copy(mediaType = "text/html", fileName = "another.html")
     private val messageId = qualifiedRequest(0).messageIdHex
+    private var showAnother by mutableStateOf(false)
     private var visible by mutableStateOf(true)
+
+    /** False while the chat closes, when its content is still on the screen. */
+    private var open by mutableStateOf(true)
     private var content by mutableStateOf<(@Composable () -> Unit)?>(null)
 
     /** Shows a downloaded HTML file in the visible conversation. */
@@ -86,7 +101,21 @@ class HtmlFileStillTest {
         fixture.verifyHtml()
         fixture.retainNatively(0, "<h1>Day overview</h1>".toByteArray())
         controller = chat()
-        compose.setContent { WhiteNoiseTheme { if (visible) Card() else content?.invoke() } }
+        val shell = MainShellStateHolder(fixture.state, SavedStateHandle())
+        val chats = ChatsController(fixture.state)
+        compose.setContent {
+            shell.FollowChatUpgrade(controller.takeIf { open }, chats)
+            WhiteNoiseTheme {
+                if (visible) {
+                    Column {
+                        Card()
+                        if (showAnother) Card(1)
+                    }
+                } else {
+                    content?.invoke()
+                }
+            }
+        }
         compose.waitForIdle()
     }
 
@@ -145,6 +174,61 @@ class HtmlFileStillTest {
     /** As [aLowStillHasItsPlaceBeforeItIsRead], for a page that fills its still. */
     @Test
     fun aHighStillHasItsPlaceBeforeItIsRead() = assertArrivesWithoutMoving(HTML_STILL_ASPECT) { highPicture() }
+
+    /** The cold read retries an unavailable native snapshot without losing the stored shape. */
+    @Test
+    fun aTransientRetentionFailureKeepsTheReservedStill() {
+        save()
+        await(::stored)
+        val probes = AtomicInteger()
+        val retry = CountDownLatch(1)
+        hide()
+        val still =
+            compose.runOnIdle {
+                fixture.state.clearInMemoryMediaCaches()
+                HtmlFileStill(target(chat()), scope).also { assertNull(checkNotNull(it.frame).bitmap) }
+            }
+        fixture.onNativeSnapshot = {
+            if (probes.incrementAndGet() == 1) throw java.io.IOException("native snapshot unavailable")
+            retry.await(10, TimeUnit.SECONDS)
+        }
+        try {
+            scope.launch { still.follow() }
+            await { probes.get() >= 2 }
+            val waiting = compose.runOnIdle { checkNotNull(still.frame) }
+            assertNull(waiting.bitmap)
+            retry.countDown()
+            await { compose.runOnIdle { still.frame?.bitmap != null } }
+            assertEquals(waiting.aspect, compose.runOnIdle { checkNotNull(still.frame).aspect }, 0.001f)
+        } finally {
+            retry.countDown()
+            fixture.onNativeSnapshot = {}
+        }
+    }
+
+    /** Manage Storage removes the chosen still while another attachment in the chat stays visible. */
+    @Test
+    fun removeFromManageStorageHidesOnlyTheChosenStill() =
+        assertExplicitRemoval {
+            val selected = listOf(firstStoredAttachment())
+            fixture.state.evictAttachmentCopies(MediaDownloadIntegrationFixture.ACCOUNT, selected)
+        }
+
+    /** Cleanup journal replay reaches a mounted card too, even when Manage Storage never saw that card. */
+    @Test
+    fun replayingExplicitRemovalHidesOnlyTheChosenStill() =
+        assertExplicitRemoval {
+            val file = firstStoredAttachment()
+            val removal =
+                AttachmentBodyRemovalFfi(
+                    file.groupIdHex,
+                    file.messageIdHex,
+                    file.sourceMessageIdHex,
+                    0u,
+                    AttachmentBodyRemovalStateFfi.REMOVED,
+                )
+            fixture.state.evictAttachmentBodies(MediaDownloadIntegrationFixture.ACCOUNT, listOf(removal)) { true }
+        }
 
     /** A still stored without its shape would move the chat, so its card stays plain. */
     @Test
@@ -249,10 +333,59 @@ class HtmlFileStillTest {
     /** An account switch while the reader is open saves nothing for either account. */
     @Test
     fun anAccountSwitchSavesNothing() {
-        compose.runOnIdle { fixture.activateAccount("another-synthetic-account") }
+        compose.runOnIdle { fixture.activateAccount(OTHER_ACCOUNT) }
         save()
         settle()
         assertFalse(stored())
+        assertPlain()
+    }
+
+    /**
+     * A chat that is opened again before it has closed keeps its controller and maybe its content. Its cards change as
+     * in any other chat that is opened again, but not while it closes.
+     */
+    @Test
+    fun aChatOpenedAgainWhileItClosesShowsTheStill() {
+        save()
+        await(::stored)
+        compose.runOnIdle { open = false }
+        settle()
+        assertPlain()
+        compose.runOnIdle { open = true }
+        awaitStill()
+    }
+
+    /** The same when the content is gone, but the controller is not. */
+    @Test
+    fun aRetainedChatShowsTheStillTheNextTime() {
+        save()
+        await(::stored)
+        compose.runOnIdle { open = false }
+        hide()
+        compose.runOnIdle {
+            visible = true
+            open = true
+        }
+        awaitStill()
+    }
+
+    /** A switch while the page is being copied saves nothing either, for the account that was left or the new one. */
+    @Test
+    fun anAccountSwitchDuringTheCopySavesNothing() {
+        val copies = AtomicInteger()
+        save(
+            still = {
+                fixture.activateAccount(OTHER_ACCOUNT)
+                picture()
+            },
+            copied = { copies.incrementAndGet() },
+        )
+        await { copies.get() == 1 }
+        settle()
+        assertFalse(stored())
+        assertNull(fixture.thumbnails.shapeOf(key(OTHER_ACCOUNT)))
+        assertNull(compose.runOnIdle { fixture.state.cachedMediaThumbnail(key()) })
+        assertNull(compose.runOnIdle { fixture.state.cachedMediaThumbnail(key(OTHER_ACCOUNT)) })
         assertPlain()
     }
 
@@ -261,7 +394,7 @@ class HtmlFileStillTest {
     fun anAccountSwitchHidesTheStill() {
         showStill()
         compose.runOnIdle {
-            fixture.activateAccount("another-synthetic-account")
+            fixture.activateAccount(OTHER_ACCOUNT)
             fixture.state.clearInMemoryMediaCaches()
         }
         awaitPlain()
@@ -338,6 +471,35 @@ class HtmlFileStillTest {
         assertEquals(card, card().getBoundsInRoot())
     }
 
+    /** Removes the first of two displayed files through a production cleanup entry point. */
+    private fun assertExplicitRemoval(remove: suspend () -> Unit) {
+        fixture.retainNatively(1, "<h1>Another page</h1>".toByteArray())
+        save()
+        save(index = 1)
+        await { stored() && fixture.thumbnails.shapeOf(key(index = 1)) != null }
+        reopenChat()
+        compose.runOnIdle { showAnother = true }
+        await { shown().fetchSemanticsNodes().size == 2 }
+        val kept = compose.onNodeWithTag(fileAttachmentCardTestTag(qualifiedRequest(1).messageIdHex, 0))
+        val remaining = kept.getBoundsInRoot()
+        scope.launch { remove() }
+        await { shown().fetchSemanticsNodes().size == 1 && !stored() }
+        assertTrue(fixture.thumbnails.shapeOf(key(index = 1)) != null)
+        assertEquals(remaining.bottom - remaining.top, kept.getBoundsInRoot().let { it.bottom - it.top })
+    }
+
+    /** The native storage row for the first file. */
+    private fun firstStoredAttachment() =
+        StoredAttachment(
+            MediaDownloadIntegrationFixture.GROUP,
+            messageId,
+            checkNotNull(qualifiedRequest(0).sourceMessageIdHex),
+            attachmentIndex = 0,
+            bytes = 24,
+            mediaType = "text/html",
+            receivedAtSeconds = 1,
+        )
+
     /** Runs the app's own check of the store once MDK says the file is in [phase]. */
     private fun assertStaysAfterCleaning(phase: AttachmentTransferStateFfi) {
         showStill()
@@ -373,26 +535,29 @@ class HtmlFileStillTest {
 
     /** The chat with its one file. A still is only stored for a message that has reached the relays. */
     private fun chat() =
-        fixture.groupController().also {
-            applyProjection(
-                it,
-                projectedMediaMessage(1u, file).copy(
-                    messageIdHex = messageId,
-                    sourceMessageIdHex = checkNotNull(qualifiedRequest(0).sourceMessageIdHex),
-                    groupIdHex = MediaDownloadIntegrationFixture.GROUP,
-                    direction = "received",
-                ),
-            )
+        fixture.groupController().also { chat ->
+            listOf(file, secondFile).forEachIndexed { index, reference ->
+                val request = qualifiedRequest(index)
+                applyProjection(
+                    chat,
+                    projectedMediaMessage((index + 1).toULong(), reference).copy(
+                        messageIdHex = request.messageIdHex,
+                        sourceMessageIdHex = checkNotNull(request.sourceMessageIdHex),
+                        groupIdHex = request.groupIdHex,
+                        direction = "received",
+                    ),
+                )
+            }
         }
 
     /** The production card, with a time so its last row can be found. */
     @Composable
     @Suppress("FunctionNaming")
-    private fun Card() =
+    private fun Card(index: Int = 0) =
         MediaFileBubble(
-            messageIdHex = messageId,
+            messageIdHex = qualifiedRequest(index).messageIdHex,
             attachmentIndex = 0,
-            reference = file,
+            reference = if (index == 0) file else secondFile,
             controller = controller,
             appState = fixture.state,
             senderKey = "sender",
@@ -406,12 +571,23 @@ class HtmlFileStillTest {
         still: () -> Bitmap? = ::picture,
         current: () -> Boolean = { true },
         copied: () -> Unit = {},
+        index: Int = 0,
     ) = compose.runOnIdle {
         val page = WebView(ApplicationProvider.getApplicationContext<Context>())
-        HtmlFileStill(target(controller), scope) { still() }.save(page, current, copied)
+        HtmlFileStill(target(controller, index), scope) { still() }.save(page, current, copied)
     }
 
-    private fun target(chat: ConversationController) = FileCardTarget(chat, messageId, 0, file, mine = false, "sender")
+    private fun target(
+        chat: ConversationController,
+        index: Int = 0,
+    ) = FileCardTarget(
+        chat,
+        qualifiedRequest(index).messageIdHex,
+        0,
+        if (index == 0) file else secondFile,
+        mine = false,
+        "sender",
+    )
 
     /** What the reader is given for the file now, or null when it need not wait for a still. */
     private fun saver() = compose.runOnIdle { HtmlFileStill(target(controller), scope) { null }.saver { true } }
@@ -451,12 +627,16 @@ class HtmlFileStillTest {
         }
 
     /** A page with content down to its lower edge. */
-    private fun highPicture() = picture().apply { for (y in 0 until height) setPixel(y, y, Color.BLUE) }
+    private fun highPicture() =
+        createBitmap(768, (768 / HTML_STILL_ASPECT).toInt()).apply {
+            eraseColor(Color.RED)
+            for (y in 0 until height) setPixel(y, y, Color.BLUE)
+        }
 
-    private fun key(): String {
-        val (account, group) = MediaDownloadIntegrationFixture.ACCOUNT to MediaDownloadIntegrationFixture.GROUP
-        return mediaCacheKey(account, group, messageId, 0)
-    }
+    private fun key(
+        account: String = MediaDownloadIntegrationFixture.ACCOUNT,
+        index: Int = 0,
+    ) = mediaCacheKey(account, MediaDownloadIntegrationFixture.GROUP, qualifiedRequest(index).messageIdHex, 0)
 
     private fun stored() = fixture.thumbnails.shapeOf(key()) != null
 
@@ -484,6 +664,7 @@ class HtmlFileStillTest {
 
     private companion object {
         const val TIME = "9:41"
+        const val OTHER_ACCOUNT = "another-synthetic-account"
 
         /** The shape of the lowest still, which [picture] gives: all it shows is on its first line. */
         const val LOW_STILL = 5f

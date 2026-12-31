@@ -100,6 +100,12 @@ internal class HtmlFileChatFixture(
     /** The test tag of the card of file [index]. */
     fun card(index: Int) = fileAttachmentCardTestTag(messageId(index), 0)
 
+    /** The card identity used by the reader for a capture. */
+    fun captureTarget(index: Int): FileCardTarget {
+        val file = files[index]
+        return FileCardTarget(controller, messageId(index), 0, reference(index), file.sent, SENDER)
+    }
+
     /** The production bubble of file [index]. */
     @Composable
     @Suppress("FunctionNaming")

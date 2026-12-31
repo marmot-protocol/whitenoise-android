@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -41,6 +42,10 @@ internal class HtmlReaderSession(
 
     /** The opening page that needs no more copying, also after a look at the source. */
     var copiedPage by mutableStateOf<LocalHtmlDocument?>(null)
+
+    /** The page as the file opened, while its copy is still wanted. */
+    val pageToCopy: LocalHtmlDocument?
+        get() = if (state.page == null) null else state.openingPage?.takeUnless { it === copiedPage }
 }
 
 /** One session per opened file, ended with the reader. */
@@ -73,7 +78,7 @@ internal fun rememberHtmlReaderSession(
 /** Gets the browser that has drawn a page, and calls the function it is given once it needs the page no more. */
 internal typealias HtmlPageDrawn = (WebView, () -> Unit) -> Unit
 
-/** The longest time that a page which never draws keeps the reader from its download buttons. */
+/** The longest time that a page which never draws keeps the reader from its download buttons and its pictures. */
 private const val COVER_MILLIS = 3_000L
 
 /** The Rendered and Source bodies of an HTML file. [onPageDrawn] gets the page as the file opened, once it is drawn. */
@@ -97,7 +102,13 @@ internal fun HtmlDocumentReader(
         runCatchingCancellable { withHtmlBytes(state::open) }.onFailure { state.fail(htmlReaderError(it)) }
         if (state.canDownload) session.requests++
     }
-    HtmlPictureDownloads(session, actions, locked)
+    val pageToCopy = if (onPageDrawn == null) null else session.pageToCopy
+    LaunchedEffect(pageToCopy, sourceTab) {
+        if (pageToCopy == null || sourceTab) return@LaunchedEffect
+        delay(COVER_MILLIS)
+        session.copiedPage = pageToCopy
+    }
+    HtmlPictureDownloads(session, actions, locked, copying = pageToCopy != null)
     val error = state.error
     val page = state.page
     val source = state.source
@@ -116,7 +127,8 @@ internal fun HtmlDocumentReader(
 
 /**
  * The [page] in its browser. While [onPageDrawn] copies the page as the file opened, that page covers this one if it
- * differs: it has no download buttons, which chat could not offer. Both have the same layout, so nothing moves.
+ * differs: it has no download buttons, which chat could not offer. Both have the same layout and reading position, so
+ * nothing moves when the cover goes.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -129,25 +141,26 @@ private fun RenderedHtml(
     val state = session.state
     val opening = state.openingPage
     val drawn: ((WebView) -> Unit)? =
-        onPageDrawn?.let { copy -> { view -> copy(view) { session.copiedPage = opening } } }
-    val covered = drawn != null && opening != null && opening !== page && session.copiedPage !== opening
-    val show: @Composable (LocalHtmlDocument, ((WebView) -> Unit)?) -> Unit = { document, onDrawn ->
+        onPageDrawn?.let { copy ->
+            { view -> copy(view) { if (view.isAttachedToWindow) session.copiedPage = opening } }
+        }
+    val cover = session.pageToCopy.takeIf { drawn != null && it !== page }
+    val reading = remember { ReadingPosition() }
+    val show: @Composable (LocalHtmlDocument, Boolean, ((WebView) -> Unit)?) -> Unit = { document, behind, onDrawn ->
         LocalHtmlView(
             document,
             Modifier.fillMaxSize(),
             onLink = { if (actions.isCurrent()) session.follow(it) },
             onUnavailable = { state.fail(HtmlReaderError.Unavailable) },
+            reading = reading,
+            behind = behind,
             onDrawn = onDrawn,
         )
     }
     Box(Modifier.fillMaxSize()) {
-        show(page, drawn.takeIf { page === opening })
-        if (covered) {
-            show(checkNotNull(opening), drawn)
-            LaunchedEffect(opening) {
-                delay(COVER_MILLIS)
-                session.copiedPage = opening
-            }
+        show(page, cover != null, drawn.takeIf { page === opening })
+        if (cover != null) {
+            show(cover, false, drawn)
         } else if (state.downloading) {
             HtmlPictureProgress(Modifier.align(Alignment.Center))
         }
@@ -169,7 +182,7 @@ private fun HtmlReaderSession.follow(link: String) {
 
 /**
  * Runs each requested download only while the reader is open, on screen, unlocked and current. Losing any of those
- * cancels it, and coming back never restarts it.
+ * cancels it, and coming back never restarts it. It waits for as long as the opening page is still [copying].
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -177,11 +190,14 @@ private fun HtmlPictureDownloads(
     session: HtmlReaderSession,
     actions: TextAttachmentNativeActions,
     locked: () -> Boolean,
+    copying: Boolean,
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val waits by rememberUpdatedState(copying)
     LaunchedEffect(session, session.requests) {
         if (session.requests == 0) return@LaunchedEffect
         runWhile({ actions.isCurrent() && !locked() && lifecycle.isAtLeast(Lifecycle.State.STARTED) }) {
+            snapshotFlow { waits }.first { !it }
             session.state.download()
         }
     }

@@ -11,6 +11,7 @@ import android.webkit.WebView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.graphics.createBitmap
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleMaxWidth
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -19,8 +20,8 @@ import kotlin.math.abs
 /** Longest edge of a page's still: the largest size the encrypted display thumbnails keep, so text stays sharp. */
 internal const val HTML_STILL_EDGE_PX = MediaPipeline.THUMBNAIL_MAX_EDGE_PX
 
-/** A still is as wide as the page and at most two thirds as tall, which on a phone is no taller than a photo. */
-internal const val HTML_STILL_ASPECT = 3f / 2f
+/** At the widest bubble, a still still fits within a photo's height, including after a window resize. */
+internal val HTML_STILL_ASPECT = MessageBubbleMaxWidth.value / SINGLE_MEDIA_MAX_EXTENT_DP
 
 /** A window that is closing may never draw again. */
 private const val CAPTURE_TIMEOUT_MILLIS = 2_000L
@@ -54,7 +55,7 @@ internal fun htmlStillSize(
 /**
  * Copies the top of the page in [page] from the reader's window, as the user sees it, into one picture of a bounded
  * size. The browser is never asked to draw a second time: outside its window it squeezes a page with margins. Null
- * when the page is not at its top or left the screen. Call on the main thread.
+ * when the user touched the page, so that it may be moved, or when it left the screen. Call on the main thread.
  */
 internal suspend fun captureHtmlStill(page: WebView): Bitmap? {
     val (width, height) = htmlStillSize(page.width, page.height) ?: return null
@@ -73,8 +74,8 @@ internal suspend fun captureHtmlStill(page: WebView): Bitmap? {
     }
 }
 
-/** False once the user scrolled, or the page left the reader, whose window then shows something else. */
-private fun View.showsItsTop() = isAttachedToWindow && scrollY == 0
+/** False once the page may have moved, or left the reader, whose window then shows something else. */
+private fun WebView.showsItsTop() = isAttachedToWindow && scrollY == 0 && (this as? HtmlPageBrowser)?.touched != true
 
 /** Copies the first [height] of [width] parts of this view from its window, or gives null when that fails. */
 private suspend fun View.copyTop(
@@ -126,8 +127,13 @@ internal fun Bitmap.finished(): Bitmap {
         inner.firstOrNull { isPlain(lower[it - top]) } ?: inner.firstOrNull { comesBack(lower[it - top]) }
             ?: return this
     val empty = lower[gap - top]
-    val row = IntArray(width)
-    val last = (gap downTo 0).firstOrNull { y -> !line(y, row).looksLike(empty) } ?: return this
+    // Each line is compared with the one below it, because a gradient from top to bottom changes on its way.
+    var below = empty
+    val last =
+        (gap downTo 0).firstOrNull { y ->
+            val above = line(y)
+            !above.looksLike(below).also { below = above }
+        } ?: return this
     val end = (last + 1 + margin).coerceAtLeast(width / LEAST_HEIGHT).coerceAtMost(height)
     for (y in gap until end) setPixels(empty, 0, width, 0, y, width, 1)
     return Bitmap.createBitmap(this, 0, 0, width, end)

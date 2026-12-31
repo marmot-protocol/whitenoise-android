@@ -12,16 +12,20 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.children
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,7 +37,9 @@ import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
@@ -73,6 +79,34 @@ class LocalHtmlPicturesDeviceTest {
         assertEquals(1, requested.get())
     }
 
+    /** An already allowed picture paints in the reader only after the clean opening pixels have been copied. */
+    @Test
+    fun anAllowedPicturePaintsAfterTheStillIsCopied() {
+        val still = AtomicReference<Bitmap?>()
+        val fetches = AtomicInteger()
+        val page =
+            "<body style='margin:0;background:#fff'><h1>Garden</h1>" +
+                "<img src='https://pictures.example/x' width=100% height=150 alt=Garden>"
+        open(
+            page,
+            allowedHost = "pictures.example",
+            onStill = still::set,
+        ) {
+            checkNotNull(still.get()) { "the fetch began before the copy" }
+            fetches.incrementAndGet()
+            pictureBytes
+        }
+        awaitPainted(Color.MAGENTA)
+        val captured = checkNotNull(still.get())
+        assertEquals(1, fetches.get())
+        assertFalse(
+            "the downloaded picture is missing from the still",
+            (0 until captured.height step 4).any { row ->
+                (0 until captured.width step 4).any { col -> captured.getPixel(col, row) == Color.MAGENTA }
+            },
+        )
+    }
+
     /** The page is loaded again to show its pictures, scrolled as far down as before. */
     @Test
     fun aDownloadKeepsTheScrollOffset() {
@@ -94,6 +128,32 @@ class LocalHtmlPicturesDeviceTest {
         rule.waitUntil("a new page near $offset", WAIT_MILLIS) {
             onBrowser { it != null && it !== first && abs(it.scrollY - offset) < 50 } == true
         }
+    }
+
+    /**
+     * While the page is copied for chat it covers the one with the picture buttons. Where the user scrolled meanwhile
+     * is where the page with the buttons goes on.
+     */
+    @Test
+    fun scrollingDuringTheCopyIsKept() {
+        val filler = "<p>" + "Tomatoes and beans. ".repeat(2_000) + "</p>"
+        var copied: (() -> Unit)? = null
+        open("<body style='margin:0'><img src='https://a.example/x' width=100%>$filler", { _, done -> copied = done })
+        rule.waitUntil("the page as it opened", WAIT_MILLIS) { copied != null }
+        val offset = checkNotNull(onBrowsers { (_, cover) -> cover.apply { scrollTo(0, height) }.scrollY })
+        assertTrue(offset > 0)
+        val positions = CopyOnWriteArrayList<Int>()
+        rule.runOnUiThread {
+            val root = rule.activity.window.decorView
+            root.viewTreeObserver.addOnPreDrawListener {
+                browsersIn(root).singleOrNull()?.let { positions += it.scrollY }
+                true
+            }
+            checkNotNull(copied)()
+        }
+        rule.waitUntil("the other page", WAIT_MILLIS) { positions.isNotEmpty() }
+        Thread.sleep(500)
+        assertTrue("no frame shows another part than $offset: $positions", positions.all { abs(it - offset) < 50 })
     }
 
     /** A picture whose size the sender gave takes exactly the space its button held. */
@@ -136,6 +196,24 @@ class LocalHtmlPicturesDeviceTest {
         rule.runOnUiThread { result = block(browserIn(rule.activity.window.decorView)) }
         return result
     }
+
+    /** Runs [block] with every page of the reader, the one on top last. */
+    private fun <T> onBrowsers(block: (List<WebView>) -> T): T? {
+        var result: T? = null
+        rule.runOnUiThread { result = block(browsersIn(rule.activity.window.decorView)) }
+        return result
+    }
+
+    private fun browsersIn(view: View): List<WebView> =
+        if (view is WebView) {
+            listOf(view)
+        } else {
+            (view as? ViewGroup)
+                ?.children
+                ?.flatMap(::browsersIn)
+                ?.toList()
+                .orEmpty()
+        }
 
     /** The browser in [view]. */
     private fun browserIn(view: View): WebView? {
@@ -232,9 +310,14 @@ class LocalHtmlPicturesDeviceTest {
     /** Opens [html] in the production reader body with the app's real picture decoder. */
     private fun open(
         html: String,
+        onPageDrawn: HtmlPageDrawn? = null,
+        allowedHost: String? = null,
+        onStill: ((Bitmap?) -> Unit)? = null,
         fetch: HtmlPictureFetch = { error("no request expected") },
     ): HtmlDocumentState {
         val actions = TextAttachmentNativeActions(sourceIsCurrent = { true }, shareSource = null, saveSource = null)
+        val allowed = AllowedPictureWebsites()
+        allowedHost?.let { allowed.allow("account", listOf(it)) }
         val state =
             HtmlDocumentState(
                 account = "account",
@@ -242,25 +325,42 @@ class LocalHtmlPicturesDeviceTest {
                 labels = HtmlPictureLabels("Download picture", "Retry"),
                 isCurrent = actions::isCurrent,
                 sourcePicture = { "" },
-                allowed = AllowedPictureWebsites(),
+                allowed = allowed,
                 fetch = fetch,
             )
         val session = HtmlReaderSession(state)
         rule.setContent {
-            WhiteNoiseTheme {
-                Column {
-                    HtmlDocumentReader(
-                        session = session,
-                        name = "page.html",
-                        sourceTab = false,
-                        actions = actions,
-                        withHtmlBytes = { it(readForHtmlReader(AttachmentPlaintext.Bytes(html.toByteArray()))) },
-                        retryLoad = { it() },
-                        locked = { false },
-                        onOpenExternal = null,
-                    )
+            val scope = rememberCoroutineScope()
+            val capture: HtmlPageDrawn? =
+                onStill?.let {
+                    { page, done ->
+                        scope.launch {
+                            try {
+                                it(captureHtmlStill(page))
+                            } finally {
+                                done()
+                            }
+                        }
+                    }
                 }
-                HtmlReaderDialogs(session, actions)
+            WhiteNoiseTheme {
+                val reader: @Composable () -> Unit = {
+                    Column {
+                        HtmlDocumentReader(
+                            session = session,
+                            name = "page.html",
+                            sourceTab = false,
+                            actions = actions,
+                            withHtmlBytes = { it(readForHtmlReader(AttachmentPlaintext.Bytes(html.toByteArray()))) },
+                            retryLoad = { it() },
+                            locked = { false },
+                            onOpenExternal = null,
+                            onPageDrawn = capture ?: onPageDrawn,
+                        )
+                    }
+                    HtmlReaderDialogs(session, actions)
+                }
+                if (capture == null) reader() else Dialog({}, DialogProperties(usePlatformDefaultWidth = false), reader)
             }
         }
         rule.waitUntil(WAIT_MILLIS) { state.page != null || state.error != null }

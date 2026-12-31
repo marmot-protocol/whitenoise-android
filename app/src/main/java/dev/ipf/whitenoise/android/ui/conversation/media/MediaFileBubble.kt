@@ -156,9 +156,9 @@ internal fun MediaFileBubble(
     val still = rememberHtmlFileStill(fileTarget, documentKind)
     // The persisted Cancel keeps automatic work stopped across navigation. Only an accepted Retry clears it.
     val cancelledByUser = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
-    val (presentationProgress, captureRetryProgress) =
+    val (shownProgress, captureRetryProgress) =
         rememberFileCardNativeProgress(fileTarget, observeNative, hostTransferState, cancelledByUser)
-    val presentedState = attachmentFilePresentationState(hostTransferState, presentationProgress, cancellationState)
+    val presentedState = attachmentFilePresentationState(hostTransferState, shownProgress, cancellationState)
     val heldUntilDelivered = ownFileHeldUntilDelivered(presentedState, awaitingDelivery)
     val transferState = if (heldUntilDelivered) AttachmentTransferState.Resolving else presentedState
     // Later cache writes and evictions still reconcile controller-owned state without re-hiding first-frame cards.
@@ -357,14 +357,13 @@ internal fun MediaFileBubble(
             onFailure = {},
         )
     }
-    Surface(
-        color = look.color,
-        shape = look.shape,
+    Box(
+        propagateMinConstraints = true,
         modifier =
             look.size
                 .onGloballyPositioned { activationBounds[0] = it.motionBoundsOnScreen(view) }
                 .testTag(fileAttachmentCardTestTag(messageIdHex, attachmentIndex))
-                // No highlight here: it is drawn inside the Surface's clip, so the outline is not clipped twice.
+                // No highlight here: it is drawn below, inside the clip of the shape that the user sees.
                 .combinedClickable(
                     interactionSource = cardPress,
                     indication = null,
@@ -375,36 +374,38 @@ internal fun MediaFileBubble(
                     onClick = activate,
                 ),
     ) {
-        val showTransferState = mine || firstFrameCacheResolved
-        val cancel = { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
-        Box(Modifier.pressFeedbackInsideClip(cardPress), propagateMinConstraints = true) {
-            if (frame == null) {
-                MediaFileBubbleContent(
-                    reference = reference,
-                    presentation = presentation,
-                    transferState = transferState.takeIf { showTransferState },
-                    timestampText = timestampText,
-                    showStatus = showStatus,
-                    status = status,
-                    footerWarningText = footerWarningText,
-                    openPending = opening && showTransferState,
-                    nativeProgress = presentationProgress.takeUnless { heldUntilDelivered },
-                    cancellationState = cancellationState,
-                    untrustedSenderBlocked = policy.untrustedSenderBlocked,
-                    policyBlockReason = policy.retainedPolicyBlockReason,
-                    onCancelTransfer = cancel.takeUnless { heldUntilDelivered },
-                )
-            } else {
-                HtmlStillContent(
-                    frame,
-                    fileTarget,
-                    HtmlStillFooter(timestampText, status.takeIf { showStatus }, footerWarningText),
-                    fileTarget
-                        .tileTransfer(transferState, presentationProgress, cancellationState, cancelledByUser, policy)
-                        .takeIf { showTransferState && !heldUntilDelivered },
-                    look.textInset,
-                    onDownload = activate,
-                )
+        Surface(color = look.color, shape = look.shape) {
+            val showTransferState = mine || firstFrameCacheResolved
+            val cancel = { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
+            Box(Modifier.pressFeedbackInsideClip(cardPress), propagateMinConstraints = true) {
+                if (frame == null) {
+                    MediaFileBubbleContent(
+                        reference = reference,
+                        presentation = presentation,
+                        transferState = transferState.takeIf { showTransferState },
+                        timestampText = timestampText,
+                        showStatus = showStatus,
+                        status = status,
+                        footerWarningText = footerWarningText,
+                        openPending = opening && showTransferState,
+                        nativeProgress = shownProgress.takeUnless { heldUntilDelivered },
+                        cancellationState = cancellationState,
+                        untrustedSenderBlocked = policy.untrustedSenderBlocked,
+                        policyBlockReason = policy.retainedPolicyBlockReason,
+                        onCancelTransfer = cancel.takeUnless { heldUntilDelivered },
+                    )
+                } else {
+                    HtmlStillContent(
+                        frame,
+                        fileTarget,
+                        HtmlStillFooter(timestampText, status.takeIf { showStatus }, footerWarningText),
+                        fileTarget
+                            .tileTransfer(transferState, shownProgress, cancellationState, cancelledByUser, policy)
+                            .takeIf { showTransferState && !heldUntilDelivered },
+                        look.textInset,
+                        onDownload = activate,
+                    )
+                }
             }
         }
     }

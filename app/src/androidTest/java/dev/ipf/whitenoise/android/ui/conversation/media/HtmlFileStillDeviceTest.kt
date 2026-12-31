@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -37,14 +41,17 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -110,12 +117,15 @@ class HtmlFileStillDeviceTest {
     @Test
     fun theStillHasNoDownloadButtons() {
         AllowedPictureWebsites.ofThisProcess.allow(ConversationTimelineTestIds.ACCOUNT_REF, listOf("pictures.invalid"))
-        val picture = "<p><img src='https://pictures.invalid/1' width=100 height=30></p>"
-        val style = "margin:0;color:#fff;background:${css(TOP)}"
-        show(HtmlChatFile("<body style='$style'><h1>Garden</h1>$picture<h1>End</h1></body>", sent = false))
+        val picture = "<div style='height:38px'><img src='https://pictures.invalid/1' width=100 height=30></div>"
+        val style = "margin:0;color:#fff;background:${css(TOP)};text-align:center"
+        // Both headings must fit inside the bounded capture, along with the picture's empty slot.
+        val heading = "margin:0;font-size:26px;line-height:36px"
+        val html = "<body style='$style'><h1 style='$heading'>Garden</h1>$picture<h1 style='$heading'>End</h1></body>"
+        show(HtmlChatFile(html, sent = false))
         open()
         rule.waitUntil("a stored still", WAIT_MILLIS) { chat.stored(0) }
-        rule.waitUntil("the reader's buttons", WAIT_MILLIS) { painted(Color.WHITE) }
+        rule.waitUntil("the reader displays the page", WAIT_MILLIS) { painted(TOP) }
         Espresso.pressBack()
         rule.waitUntil(WAIT_MILLIS) { browser() == null }
         rule.runOnUiThread { chat.reopen() }
@@ -131,6 +141,58 @@ class HtmlFileStillDeviceTest {
             }
         val lines = drawn.zipWithNext().count { (above, here) -> here && !above }
         assertEquals("only the two headings are drawn", 2, lines)
+    }
+
+    /** Leave a draw suspended, switch to Source and let the next rendered view complete the real capture. */
+    @Test
+    fun goingToSourceDuringCaptureLetsTheReplacementSaveTheStill() {
+        val attempts = AtomicInteger()
+        val cancellations = AtomicInteger()
+        val html = page(TOP)
+        rule.runOnUiThread { chat = HtmlFileChatFixture(HtmlChatFile(html, sent = false)) }
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            val actions =
+                remember {
+                    TextAttachmentNativeActions(sourceIsCurrent = { true }, shareSource = null, saveSource = null)
+                }
+            val still =
+                remember {
+                    HtmlFileStill(chat.captureTarget(0), scope) { view ->
+                        if (attempts.incrementAndGet() == 1) {
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                cancellations.incrementAndGet()
+                            }
+                        }
+                        captureHtmlStill(view)
+                    }
+                }
+            WhiteNoiseTheme {
+                DocumentAttachmentViewer(
+                    kind = DocumentAttachmentKind.Html,
+                    name = "page.html",
+                    account = ConversationTimelineTestIds.ACCOUNT_REF,
+                    source = "file",
+                    actions = actions,
+                    withHtmlBytes = { it(readForHtmlReader(AttachmentPlaintext.Bytes(html.toByteArray()))) },
+                    retryLoad = { it() },
+                    withPdfFile = {},
+                    locked = { false },
+                    onOpenExternal = null,
+                    onDismiss = {},
+                    onPageDrawn = still.saver(actions::isCurrent),
+                )
+            }
+        }
+        rule.waitUntil("the original copy starts", WAIT_MILLIS) { attempts.get() == 1 }
+        rule.onNodeWithText(rule.activity.getString(R.string.document_source)).performClick()
+        rule.waitUntil("the original view is detached", WAIT_MILLIS) { browser() == null }
+        rule.onNodeWithText(rule.activity.getString(R.string.document_rendered)).performClick()
+        rule.waitUntil("the replacement saves a still", WAIT_MILLIS) { chat.stored(0) }
+        assertEquals(2, attempts.get())
+        assertEquals(1, cancellations.get())
     }
 
     /**
@@ -153,13 +215,38 @@ class HtmlFileStillDeviceTest {
     }
 
     /**
+     * A swipe before the copy can move a part of the page that scrolls by itself, or the page sideways, while the page
+     * still counts as at its top. Such a page gives no still, so that chat never shows another part of it.
+     */
+    @Test
+    fun aPageThatWasTouchedGivesNoStill() {
+        val stills = CopyOnWriteArrayList<Bitmap?>()
+        val tall = "<div style='height:300vh;background:${css(BELOW)}'></div>"
+        val part = "<div style='height:100vh;overflow:auto;background:${css(TOP)}'>$tall</div>"
+        read("<body style='margin:0'>$part</body>", { 1f }, stills::add, beforeCopy = {
+            val at = SystemClock.uptimeMillis()
+            val move = MotionEvent.ACTION_MOVE
+            val swipe = listOf(MotionEvent.ACTION_DOWN, move, move, move, MotionEvent.ACTION_UP)
+            for ((step, action) in swipe.withIndex()) {
+                val y = it.height * (0.8f - 0.1f * step)
+                val event = MotionEvent.obtain(at, at + 20L * step, action, it.width / 2f, y, 0)
+                it.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        })
+        rule.waitUntil(WAIT_MILLIS) { stills.size == 1 }
+        assertEquals("the page itself did not scroll", 0, onBrowser { it.scrollY })
+        assertNull(stills.single())
+    }
+
+    /**
      * A page with margins keeps its shape: the only thing on it is where and as large as its author put it. The
      * window blocks screenshots here, as a chat's may, which must not turn the still black.
      */
     @Test
     fun theStillKeepsThePagesShape() {
         val stills = CopyOnWriteArrayList<Bitmap?>()
-        val place = "position:absolute;left:40px;top:60px;width:200px;height:100px"
+        val place = "position:absolute;left:40px;top:50px;width:200px;height:80px"
         val box = "<div style='$place;background:${css(TOP)}'></div>"
         read("<body style='margin:0;background:#fff'>$box</body>", { 1f }, stills::add, SecureFlagPolicy.SecureOn)
         rule.waitUntil(WAIT_MILLIS) { stills.size == 1 }
@@ -167,10 +254,10 @@ class HtmlFileStillDeviceTest {
         val still = checkNotNull(stills.single())
         val scale = still.width / checkNotNull(onBrowser { it.width / it.resources.displayMetrics.density })
         val end = still.copy(Bitmap.Config.ARGB_8888, true).finished().height
-        assertEquals("the still ends with the page's content", 160 * scale + still.width / 32, end.toFloat(), 4f)
-        val across = (0 until still.width).filter { near(still.getPixel(it, (110 * scale).toInt()), TOP) }
+        assertEquals("the still ends with the page's content", 130 * scale + still.width / 32, end.toFloat(), 4f)
+        val across = (0 until still.width).filter { near(still.getPixel(it, (90 * scale).toInt()), TOP) }
         val down = (0 until still.height).filter { near(still.getPixel((140 * scale).toInt(), it), TOP) }
-        val edges = listOf(40 to across.first(), 240 to across.last(), 60 to down.first(), 160 to down.last())
+        val edges = listOf(40 to across.first(), 240 to across.last(), 50 to down.first(), 130 to down.last())
         edges.forEach { (css, pixel) -> assertEquals("the edge at $css", css * scale, pixel.toFloat(), 3f) }
         val last = still.getPixel(still.width - 1, still.height / 4)
         assertTrue("a scroll bar is not part of the page", near(last, Color.WHITE))
@@ -254,6 +341,7 @@ class HtmlFileStillDeviceTest {
         textSize: () -> Float,
         onStill: (Bitmap?) -> Unit,
         screenshots: SecureFlagPolicy = SecureFlagPolicy.SecureOff,
+        beforeCopy: (WebView) -> Unit = {},
     ) {
         val page = runBlocking { LocalHtmlPolicy.sanitize(html) }
         rule.setContent {
@@ -261,6 +349,7 @@ class HtmlFileStillDeviceTest {
             Dialog({}, DialogProperties(usePlatformDefaultWidth = false, securePolicy = screenshots)) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize())) {
                     LocalHtmlView(page, Modifier.fillMaxSize(), onLink = {}, onUnavailable = {}) { browser ->
+                        beforeCopy(browser)
                         scope.launch { onStill(captureHtmlStill(browser)) }
                     }
                 }

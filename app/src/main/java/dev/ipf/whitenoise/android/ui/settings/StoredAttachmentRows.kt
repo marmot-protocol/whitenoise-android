@@ -55,10 +55,10 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.chats.GlobalAttachmentViewerHost
 import dev.ipf.whitenoise.android.ui.chats.LibraryViewerContent
 import dev.ipf.whitenoise.android.ui.chats.rememberGlobalAttachmentOpener
+import dev.ipf.whitenoise.android.ui.common.FileNameText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
-import dev.ipf.whitenoise.android.ui.common.fileNameOverflow
 import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -184,14 +184,12 @@ private fun StoredAttachmentRow(
         trailingContent = { StoredAttachmentCheck(title, selected, enabled, onToggle) },
         colors = storedAttachmentRowColors(context, selected),
         content = {
-            Text(
-                // Its own paragraph, laid out by the name's direction, so a name in another script cannot reorder the
-                // row; the sanitized name holds no direction controls.
-                text = name ?: kindLabel,
+            // Its own paragraph, laid out by the name's direction, so a name in another script cannot reorder the
+            // row; the sanitized name holds no direction controls.
+            FileNameText(
+                name = name ?: kindLabel,
                 color = MaterialTheme.colorScheme.onSurface.dimmedUnless(enabled),
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                maxLines = 1,
-                overflow = fileNameOverflow(name.orEmpty()),
             )
         },
     )

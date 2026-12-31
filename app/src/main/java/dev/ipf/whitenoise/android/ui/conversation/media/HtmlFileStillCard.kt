@@ -36,7 +36,8 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
 import dev.ipf.whitenoise.android.state.cancelAttachmentTransfer
-import dev.ipf.whitenoise.android.ui.common.fileNameOverflow
+import dev.ipf.whitenoise.android.ui.common.FileNameText
+import dev.ipf.whitenoise.android.ui.conversation.messages.CaptionGapTop
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
@@ -94,7 +95,7 @@ internal fun fileCardLook(
 
 /**
  * Takes the place of a file's card, and the inset around it. The card that [ownsFooter] ends with the bubble's last
- * line, so it also takes the gap that belongs above a caption: the line is then as far from the edge as below a photo.
+ * line, so the card reaches into the gap above a caption. Its last line then has the same inset as below a photo.
  */
 private fun Modifier.fillBubble(ownsFooter: Boolean) =
     layout { measurable, constraints ->
@@ -107,7 +108,8 @@ private fun Modifier.fillBubble(ownsFooter: Boolean) =
                 ConversationMessageMetrics.RichContentCanvasWidth.roundToPx()
             }
         val card = measurable.measure(Constraints.fixedWidth(width + 2 * inset))
-        layout(width, (card.height - inset - below).coerceAtLeast(0)) { card.place(-inset, -inset) }
+        val height = (card.height - inset).coerceAtLeast(0)
+        layout(width, height, mapOf(CaptionGapTop to height - below)) { card.place(-inset, -inset) }
     }
 
 /** Gives a still its whole width and the height that [aspect] asks for, but never more than a photo has. */
@@ -215,13 +217,14 @@ private fun HtmlStillCaption(
     // On black the name is as bright as on a plain card. Other bubbles have a colour of their own to stand out from.
     val nameColor = if (accent == null) LocalContentColor.current else MaterialTheme.colorScheme.onSurface
     val title: @Composable (Modifier) -> Unit = { modifier ->
-        Text(
-            text = name,
-            style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.ContentOrLtr),
-            fontWeight = FontWeight.SemiBold,
+        FileNameText(
+            name = name,
+            style =
+                MaterialTheme.typography.titleSmall.copy(
+                    textDirection = TextDirection.ContentOrLtr,
+                    fontWeight = FontWeight.SemiBold,
+                ),
             color = nameColor,
-            maxLines = 1,
-            overflow = fileNameOverflow(name),
             modifier = modifier,
         )
     }

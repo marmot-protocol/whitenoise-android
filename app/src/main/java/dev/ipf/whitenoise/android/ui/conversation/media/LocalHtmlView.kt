@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.Context
 import android.graphics.Color
 import android.net.http.SslError
 import android.os.Message
 import android.view.ActionMode
+import android.view.MotionEvent
 import android.webkit.ClientCertRequest
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -33,7 +35,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The only browser entry point: receives a fresh-tree projection, never sender HTML. [onDrawn] gets the browser once it
- * can draw the page, still at the top, before an earlier reading position is restored.
+ * can draw the page, still at the top, before an earlier reading position is restored. A page [behind] another one with
+ * the same [reading] position takes that position over once the other is gone.
  */
 @Suppress("DEPRECATION", "FunctionNaming")
 @Composable
@@ -42,11 +45,13 @@ internal fun LocalHtmlView(
     modifier: Modifier = Modifier,
     onLink: (String) -> Unit,
     onUnavailable: () -> Unit,
+    reading: ReadingPosition = remember { ReadingPosition() },
+    behind: Boolean = false,
     onDrawn: ((WebView) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
-    val reading = remember { ReadingPosition() }
+    val covered by rememberUpdatedState(behind)
     val drawn by rememberUpdatedState(onDrawn)
     val view =
         remember(document, fontScale) {
@@ -54,14 +59,7 @@ internal fun LocalHtmlView(
             // loadDataWithBaseURL arrives as one main-frame data: request. Later ones get a picture or are refused.
             val documentPending = AtomicBoolean(true)
             runCatching {
-                object : WebView(context) {
-                    override fun startActionMode(callback: ActionMode.Callback?): ActionMode? = null
-
-                    override fun startActionMode(
-                        callback: ActionMode.Callback?,
-                        type: Int,
-                    ): ActionMode? = null
-                }.also { created = it }.apply {
+                HtmlPageBrowser(context).also { created = it }.apply {
                     setBackgroundColor(Color.BLACK)
                     settings.apply {
                         javaScriptEnabled = false
@@ -168,9 +166,13 @@ internal fun LocalHtmlView(
     DisposableEffect(view) {
         if (view == null) onUnavailable()
         onDispose {
-            view?.let(reading::save)
+            view?.takeUnless { covered }?.let(reading::save)
             view?.release()
         }
+    }
+    DisposableEffect(behind) {
+        if (!behind) view?.let(reading::takeOver)
+        onDispose {}
     }
     // A replacement WebView needs a new host: AndroidView never reruns its factory.
     // A WebView can paint past its bounds until its first full frame, which would cover the viewer's controls.
@@ -204,6 +206,30 @@ private class LocalHtmlChromeClient : WebChromeClient() {
     }
 }
 
+/** The browser of one page, without the actions that text selection offers. */
+internal class HtmlPageBrowser(
+    context: Context,
+) : WebView(context) {
+    /**
+     * True once the user touched the page. It may then be moved or zoomed, also in ways that [getScrollY] does not
+     * tell, such as a part that scrolls by itself.
+     */
+    var touched = false
+        private set
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        touched = true
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun startActionMode(callback: ActionMode.Callback?): ActionMode? = null
+
+    override fun startActionMode(
+        callback: ActionMode.Callback?,
+        type: Int,
+    ): ActionMode? = null
+}
+
 /** Calls [action] once this browser has a size and can draw the page it finished loading. */
 private fun WebView.afterDrawing(action: (WebView) -> Unit) =
     doOnLayout {
@@ -224,7 +250,7 @@ private fun WebView.release() {
 
 /** Where the reader was in a page, so that the same page with its downloaded pictures opens there. Best effort only. */
 @Suppress("DEPRECATION")
-private class ReadingPosition {
+internal class ReadingPosition {
     private var top = 0f
 
     /** Remembers the position of [view], which is about to be replaced. */
@@ -238,12 +264,17 @@ private class ReadingPosition {
         view.postVisualStateCallback(
             0,
             object : WebView.VisualStateCallback() {
-                override fun onComplete(requestId: Long) {
-                    // The browser does not limit this itself. Its page height can still be missing here.
-                    val end = view.contentHeight * view.scale - view.height
-                    view.scrollTo(0, (if (end > 0) minOf(top * view.scale, end) else top * view.scale).toInt())
-                }
+                override fun onComplete(requestId: Long) = scroll(view)
             },
         )
+    }
+
+    /** Scrolls [view], which was behind another page, at once if it can, so that its top does not show in between. */
+    fun takeOver(view: WebView) = if (top > 0f && view.contentHeight > 0) scroll(view) else restore(view)
+
+    private fun scroll(view: WebView) {
+        // The browser does not limit this itself. Its page height can still be missing here.
+        val end = view.contentHeight * view.scale - view.height
+        view.scrollTo(0, (if (end > 0) minOf(top * view.scale, end) else top * view.scale).toInt())
     }
 }

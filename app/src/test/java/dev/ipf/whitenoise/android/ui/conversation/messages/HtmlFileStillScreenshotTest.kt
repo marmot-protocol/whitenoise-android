@@ -13,9 +13,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -36,6 +41,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.HTML_STILL_EDGE_PX
 import dev.ipf.whitenoise.android.ui.conversation.media.SINGLE_MEDIA_MAX_EXTENT_DP
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentCardTestTag
 import dev.ipf.whitenoise.android.ui.conversation.media.finished
+import dev.ipf.whitenoise.android.ui.conversation.media.htmlStillSize
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
 import dev.ipf.whitenoise.android.ui.screenshot.setScaledContent
@@ -83,6 +89,30 @@ class HtmlFileStillScreenshotTest : MessageBubbleScreenshotFixtures() {
     @Config(qualifiers = "en-rUS-w360dp-h1000dp-mdpi")
     fun amoledLargeRtl() = capture("amoled_large_rtl", ShotsLook.AmoledLargeRtl)
 
+    /** Long Hebrew and Arabic names keep their extension below the still, in a chat of either direction. */
+    @Test
+    fun rightToLeftNames() {
+        val hebrew = "\u05EA\u05D5\u05DB\u05E0\u05D9\u05EA \u05D4\u05D2\u05D9\u05E0\u05D4 ".repeat(4).trim()
+        val arabic = "\u062A\u0642\u0631\u064A\u0631 ".repeat(8).trim()
+        val named =
+            listOf(hebrew, arabic).mapIndexed { index, name -> htmlMessage(index + 5, "$name.html", mine = index == 1) }
+        named.forEach {
+            appState.cacheMediaPlaintext(key(it), byteArrayOf(1, 2, 3, 4))
+            appState.cacheMediaThumbnail(key(it), page(Color.WHITE, Color.BLACK, lines = 0), HTML_STILL_EDGE_PX)
+        }
+        composeRule.setScaledContent(ShotsLook.Light) {
+            Column {
+                for ((direction, message) in LayoutDirection.entries.zip(named)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        InertMessageBubble(message, controller, appState)
+                    }
+                }
+            }
+        }
+        composeRule.awaitFileCardActionsReady(expectedCards = named.size)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/html_file_still_right_to_left_names.png")
+    }
+
     private fun capture(
         name: String,
         look: ShotsLook,
@@ -112,6 +142,36 @@ class HtmlFileStillScreenshotTest : MessageBubbleScreenshotFixtures() {
 
         assertEquals(MessageBubbleMaxWidth, still.right - still.left)
         assertEquals(SINGLE_MEDIA_MAX_EXTENT_DP, (still.bottom - still.top).value, 1f)
+    }
+
+    /** When capture finds a gap above a cut line, the wide card shows the whole last line and its lower margin. */
+    @Test
+    @Config(qualifiers = "en-rUS-w900dp-h720dp-mdpi")
+    fun aWideScreenPreservesTheCapturedLowerMargin() {
+        val (width, height) = checkNotNull(htmlStillSize(560, 900))
+        val bitmap =
+            Bitmap
+                .createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                .apply {
+                    eraseColor(Color.WHITE)
+                    val brush = Paint().apply { color = Color.BLACK }
+                    Canvas(this).apply {
+                        drawRect(100f, 170f, 460f, 200f, brush)
+                        drawRect(100f, 245f, 460f, 290f, brush)
+                    }
+                }.finished()
+        appState.cacheMediaPlaintext(key(lightPage), byteArrayOf(1, 2, 3, 4))
+        appState.cacheMediaThumbnail(key(lightPage), bitmap, HTML_STILL_EDGE_PX)
+        composeRule.setScaledContent(ShotsLook.Light) { Chat(listOf(lightPage)) }
+        composeRule.awaitFileCardActionsReady(expectedCards = 1)
+        val pixels =
+            composeRule
+                .onNodeWithTag(HTML_FILE_STILL_TEST_TAG, useUnmergedTree = true)
+                .captureToImage()
+                .toPixelMap()
+        assertEquals(bitmap.height, pixels.height)
+        assertEquals(androidx.compose.ui.graphics.Color.Black, pixels[pixels.width / 2, 185])
+        assertEquals(androidx.compose.ui.graphics.Color.White, pixels[pixels.width / 2, pixels.height - 2])
     }
 
     @Composable

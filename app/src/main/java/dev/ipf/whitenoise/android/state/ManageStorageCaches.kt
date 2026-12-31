@@ -61,7 +61,9 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentCopies(
 ) {
     val keys = items.map { mediaCacheKey(account, it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
     withContext(Dispatchers.Main.immediate) { keys.forEach(::removeMediaMemoryCacheEntry) }
-    withContext(Dispatchers.IO) { keys.forEach { runCatchingCancellable { removeMediaDiskCacheEntry(it) } } }
+    withContext(Dispatchers.IO) {
+        keys.forEach { runCatchingCancellable { removeMediaDiskCacheEntry(it, retireShown = true) } }
+    }
 }
 
 /** Sums the sizes of the files directly inside [directory]. */

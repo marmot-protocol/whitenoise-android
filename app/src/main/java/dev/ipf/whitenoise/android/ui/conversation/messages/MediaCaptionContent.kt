@@ -7,7 +7,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.unit.dp
+
+/** Where the gap above a caption starts, for media that ends inside this gap with a line of its own. */
+internal val CaptionGapTop = HorizontalAlignmentLine(::maxOf)
+
+/** How far this media reaches into the gap above a caption, which is not at all without a [CaptionGapTop]. */
+internal fun Placeable.reachIntoCaptionGap(): Int {
+    val top = this[CaptionGapTop]
+    return if (top == AlignmentLine.Unspecified) 0 else height - top
+}
 
 /** Places visual media inside the prototype bubble inset above a padded caption. */
 @Composable

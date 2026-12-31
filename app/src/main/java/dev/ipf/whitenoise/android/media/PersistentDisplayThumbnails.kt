@@ -371,32 +371,30 @@ internal class PersistentDisplayThumbnails(
     }
 
     /** Retires every size, including slots hydrated after a process restart and not currently in memory. */
-    fun remove(attachmentKey: String) =
-        invalidate(attachmentKey = attachmentKey) {
-            thumbnailDecodeBuckets.forEach { disk.remove(slot(attachmentKey, it)) }
-        }
+    fun remove(
+        attachmentKey: String,
+        retireShown: Boolean = false,
+    ) = invalidate(attachmentKey = attachmentKey, shownPredicate = { retireShown }) {
+        thumbnailDecodeBuckets.forEach { disk.remove(slot(attachmentKey, it)) }
+    }
 
     /** Checks all persisted sizes and epochs, retaining failed deletion targets for the next journal replay. */
-    fun checkedRemoveSources(predicate: (DisplayThumbnailSource) -> Boolean): Boolean {
-        var complete = false
-        invalidate(sourcePredicate = predicate) {
-            complete =
-                disk.checkedForEachStoredEntry { stored, bytes ->
-                    val parsed = parseHeader(bytes)
-                    if (parsed == null || predicate(parsed.source)) {
-                        val removed = disk.checkedRemoveStoredEntry(stored)
-                        if (removed && parsed != null) {
-                            val indexKey = slot(parsed.source.attachmentKey, parsed.edge)
-                            synchronized(sourceIndex) { sourceIndex.remove(indexKey) }
-                        }
-                        removed
-                    } else {
-                        true
-                    }
+    fun checkedRemoveSources(
+        predicate: (DisplayThumbnailSource) -> Boolean,
+        retireShown: (DisplayThumbnailSource) -> Boolean = { true },
+    ): Boolean =
+        invalidate(sourcePredicate = predicate, shownPredicate = retireShown) {
+            disk.checkedForEachStoredEntry { stored, bytes ->
+                val parsed = parseHeader(bytes)
+                if (parsed != null && !predicate(parsed.source)) return@checkedForEachStoredEntry true
+                val removed = disk.checkedRemoveStoredEntry(stored)
+                if (removed && parsed != null) {
+                    val indexKey = slot(parsed.source.attachmentKey, parsed.edge)
+                    synchronized(sourceIndex) { sourceIndex.remove(indexKey) }
                 }
+                removed
+            }
         }
-        return complete
-    }
 
     /** Uses the persisted ciphertext tags to retire derivatives of unloaded expired messages. */
     fun removeByCiphertextTags(tags: Set<String>) {
@@ -411,13 +409,14 @@ internal class PersistentDisplayThumbnails(
         }
 
     /** Fences matching requests before disk work and again after it, including requests admitted during removal. */
-    private fun invalidate(
+    private fun <T> invalidate(
         attachmentKey: String? = null,
         tags: Set<String> = emptySet(),
         messagePrefixes: Set<String> = emptySet(),
         sourcePredicate: ((DisplayThumbnailSource) -> Boolean)? = null,
-        block: () -> Unit,
-    ) {
+        shownPredicate: (DisplayThumbnailSource) -> Boolean = { true },
+        block: () -> T,
+    ): T {
         val global = attachmentKey == null && tags.isEmpty() && messagePrefixes.isEmpty() && sourcePredicate == null
         val matches: (DisplayThumbnailSource) -> Boolean = {
             sourcePredicate?.invoke(it) == true ||
@@ -436,7 +435,7 @@ internal class PersistentDisplayThumbnails(
                 fence.retireMatching(matches)
             }
         }
-        try {
+        return try {
             synchronized(publicationLock) { block() }
         } finally {
             synchronized(requestLock) {
@@ -449,7 +448,7 @@ internal class PersistentDisplayThumbnails(
                     messagePrefixes.forEach(removingMessages::decrementFence)
                     tags.forEach(removingTags::decrementFence)
                 }
-                if (attachmentKey == null && sourcePredicate == null) shown.retireMatching { global || matches(it) }
+                shown.retireMatching { (global || matches(it)) && shownPredicate(it) }
                 removalsCompleted.value += 1L
             }
         }

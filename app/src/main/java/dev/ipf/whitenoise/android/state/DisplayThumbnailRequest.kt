@@ -160,11 +160,14 @@ internal suspend fun WhiteNoiseAppState.persistDisplayThumbnail(
 }
 
 /** All original-removal callers also retire every derivative size, including in-flight producers. Run off main. */
-internal fun WhiteNoiseAppState.removeMediaDiskCacheEntry(key: String) {
+internal fun WhiteNoiseAppState.removeMediaDiskCacheEntry(
+    key: String,
+    retireShown: Boolean = false,
+) {
     try {
         diskMediaCache.remove(key)
     } finally {
-        displayThumbnails.remove(key)
+        displayThumbnails.remove(key, retireShown)
     }
 }
 

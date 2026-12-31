@@ -64,5 +64,7 @@ internal fun Modifier.focusedMediaFootprint(
         val height =
             (if (focused) lookaheadSize.height else child.height)
                 .coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(width, height) { child.placeRelative(if (mine) width - child.width else 0, 0) }
+        layout(width, height, mapOf(CaptionGapTop to height - child.reachIntoCaptionGap())) {
+            child.placeRelative(if (mine) width - child.width else 0, 0)
+        }
     }

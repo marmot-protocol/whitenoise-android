@@ -25,9 +25,9 @@ class HtmlPageStillTest {
     /** A still keeps the page's own pixels, and a large screen or a long page needs no more than a bounded size. */
     @Test
     fun theSizeIsThePagesOwnUpToABound() {
-        assertEquals("sharp at the width of a bubble", 1080 to 720, htmlStillSize(1080, 2000))
-        assertEquals(1280 to 853, htmlStillSize(4000, 30_000))
-        assertEquals("a reader wider than tall shows less", 1000 to 500, htmlStillSize(1000, 500))
+        assertEquals("sharp at the width of a bubble", 1080 to 493, htmlStillSize(1080, 2000))
+        assertEquals(1280 to 585, htmlStillSize(4000, 30_000))
+        assertEquals("a reader wider than tall shows less", 1000 to 400, htmlStillSize(1000, 400))
         assertEquals(1280 to 1, htmlStillSize(4000, 1))
         assertNull(htmlStillSize(0, 800))
         assertNull(htmlStillSize(800, 0))
@@ -119,7 +119,8 @@ class HtmlPageStillTest {
             for (y in end until long.height) {
                 assertTrue("$name: only the page below it", (0 until WIDE).all { long.getPixel(it, y) == ground(it) })
             }
-            assertEquals("$name: no empty band", TOP + 5 * STEP + LINE + 33, page(ground, lines = 6).finished().height)
+            val short = page(ground, lines = 6).finished()
+            assertEquals("$name: no empty band", TOP + 5 * STEP + LINE + 33, short.height)
         }
     }
 
@@ -131,6 +132,36 @@ class HtmlPageStillTest {
 
         assertEquals(TOP + 14 * STEP + LINE + 33, page.finished().height)
     }
+
+    /** A gradient from top to bottom has another colour on each line, which is not content either. */
+    @Test
+    fun aGradientFromTopToBottomLeavesNoEmptyBand() {
+        val page = page({ Color.WHITE }, lines = 6)
+        for (y in 0 until page.height) {
+            for (x in 0 until WIDE) if (page.getPixel(x, y) == Color.WHITE) page.setPixel(x, y, shade(y))
+        }
+
+        val still = page.finished()
+
+        assertEquals(TOP + 5 * STEP + LINE + 33, still.height)
+        val lastLine = still.height - 1
+        assertEquals("the margin has the page's own colours", shade(lastLine), still.getPixel(0, lastLine))
+    }
+
+    /** A block of one colour is content, although each of its lines looks like a line of an empty page. */
+    @Test
+    fun aBlockOfOneColourStaysOnThePage() {
+        val page = blue(60)
+        for (y in 20..39) (0 until 40).forEach { page.setPixel(it, y, Color.RED) }
+
+        val still = page.finished()
+
+        assertEquals(41, still.height)
+        assertEquals(Color.RED, still.getPixel(0, 39))
+    }
+
+    /** The colour of line [y] of a page that gets darker from top to bottom. */
+    private fun shade(y: Int) = Color.rgb(250 - y / 4, 250 - y / 4, 250 - y / 8)
 
     /** The browser varies a gradient's colours from line to line, which is not content. */
     @Test

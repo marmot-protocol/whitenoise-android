@@ -40,6 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +50,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowWebView
 import java.util.Collections
 
 /** The real reader body: a request is made only after the websites were allowed, and ends once it may not go on. */
@@ -177,6 +181,127 @@ class HtmlPictureDownloadControlsTest {
         assertEquals("only the page with its pictures", 1, browsers())
     }
 
+    /** The pictures of an allowed website wait until the page as it opened is copied, or its copy failed. */
+    @Test
+    @Config(shadows = [DrawnWebView::class])
+    fun allowedPicturesWaitForTheCopy() {
+        val copied = showWaiting()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertTrue("nothing is requested before the copy", requested.isEmpty())
+        compose.runOnIdle { copied.single()() }
+        awaitRequest()
+        assertEquals(listOf("https://a.example/0"), requested.toList())
+    }
+
+    /** A copy that is skipped at once, as for a file that is no longer current, holds nothing back. */
+    @Test
+    @Config(shadows = [DrawnWebView::class])
+    fun aSkippedCopyHoldsNothingBack() {
+        allowed.allow("account", listOf("a.example"))
+        show("a.example", onPageDrawn = { _, copied -> copied() })
+        assertTrue("the page has not drawn yet", requested.isEmpty())
+        val opened = compose.mainClock.currentTime
+        drawOpeningPage()
+        awaitRequest()
+        assertTrue(compose.mainClock.currentTime - opened < 1_000)
+    }
+
+    /** A page that never draws or a copy that never ends holds the pictures back for three seconds, on either tab. */
+    @Test
+    fun aStuckCopyHoldsThePicturesForThreeSecondsAtMost() {
+        allowed.allow("account", listOf("a.example"))
+        show("a.example", onPageDrawn = { _, _ -> })
+        compose.mainClock.autoAdvance = false
+        sourceTab = true
+        compose.mainClock.advanceTimeBy(2_500)
+        assertTrue(requested.isEmpty())
+        compose.mainClock.advanceTimeBy(700)
+        compose.waitUntil(5_000) { requested.isNotEmpty() }
+    }
+
+    /** A file that needs no still asks for its allowed pictures at once. */
+    @Test fun withoutACopyNothingWaits() {
+        allowed.allow("account", listOf("a.example"))
+        val opened = compose.mainClock.currentTime
+        show("a.example")
+        awaitRequest()
+        assertTrue(compose.mainClock.currentTime - opened < 1_000)
+    }
+
+    /** Locking the app while the pictures wait for the copy drops them. */
+    @Test
+    @Config(shadows = [DrawnWebView::class])
+    fun lockingDropsWaitingPictures() = assertDroppedBy { locked = true }
+
+    /** The same for a file or account that is no longer the current one. */
+    @Test
+    @Config(shadows = [DrawnWebView::class])
+    fun losingTheFileOrAccountDropsWaitingPictures() = assertDroppedBy { current = false }
+
+    /** The same for a closed reader. */
+    @Test
+    @Config(shadows = [DrawnWebView::class])
+    fun leavingTheReaderDropsWaitingPictures() = assertDroppedBy { shown = false }
+
+    /** The same for an app in the background. */
+    @Test
+    @Config(shadows = [DrawnWebView::class])
+    fun leavingTheAppDropsWaitingPictures() = assertDroppedBy { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+
+    /** Makes the [change] while pictures wait for the copy, which then ends and must not bring them back. */
+    private fun assertDroppedBy(change: () -> Unit) {
+        val copied = showWaiting()
+        compose.runOnIdle(change)
+        compose.waitForIdle()
+        compose.runOnIdle { copied.single()() }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            locked = false
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.waitForIdle()
+        assertTrue("nothing may be requested any more", requested.isEmpty())
+    }
+
+    /** A page that was scrolled while it covered the one with the buttons hands its position over. */
+    @Test
+    @Config(shadows = [DrawnWebView::class])
+    fun thePageUnderTheCoverTakesItsPositionOver() {
+        var copied: (() -> Unit)? = null
+        show("a.example", onPageDrawn = { _, done -> copied = done })
+        val (page, cover) = compose.runOnIdle { allBrowsers() }
+        drawOpeningPage()
+        compose.runOnIdle {
+            shadowOf(page).webViewClient.onPageFinished(page, null)
+            assertEquals(0, page.scrollY)
+            cover.scrollTo(0, 400)
+            checkNotNull(copied)()
+        }
+        compose.waitForIdle()
+        assertSame(page, compose.runOnIdle { allBrowsers() }.single())
+        assertEquals(400, compose.runOnIdle { page.scrollY })
+    }
+
+    /** Opens a file with a picture of an allowed website, whose first page is being copied, and gives the copies. */
+    private fun showWaiting(): List<() -> Unit> {
+        val copied = mutableListOf<() -> Unit>()
+        allowed.allow("account", listOf("a.example"))
+        show("a.example", onPageDrawn = { _, done -> copied += done })
+        drawOpeningPage()
+        assertEquals(1, copied.size)
+        return copied
+    }
+
+    /** Has the browser on top report that it has drawn its page. */
+    private fun drawOpeningPage() {
+        compose.runOnIdle {
+            val opening = allBrowsers().last()
+            shadowOf(opening).webViewClient.onPageFinished(opening, null)
+        }
+    }
+
     /** Nothing but the page is on the screen, whatever was left out of it. */
     @Test fun nothingStandsAboveThePage() {
         show("a.example", before = "<link rel=stylesheet href='https://a.example/s'><iframe></iframe><p>x</p>")
@@ -297,12 +422,15 @@ class HtmlPictureDownloadControlsTest {
     private fun browser() = checkNotNull(root?.let(::browserIn))
 
     /** How many pages lie on each other in the reader. */
-    private fun browsers(): Int {
+    private fun browsers() = allBrowsers().size
+
+    /** The pages in the reader, with the one on top at the end. */
+    private fun allBrowsers(): List<WebView> {
         val views =
             generateSequence(listOfNotNull(root)) { level ->
                 level.filterIsInstance<ViewGroup>().flatMap { it.children }.takeIf { it.isNotEmpty() }
             }
-        return views.flatten().count { it is WebView }
+        return views.flatten().filterIsInstance<WebView>().toList()
     }
 
     /** The browser in [view]. */
@@ -377,5 +505,22 @@ class HtmlPictureDownloadControlsTest {
             compose.waitForIdle()
             state.page != null && root?.let(::browserIn) != null
         }
+    }
+
+    /** A browser that has drawn whatever it was given, in its real size. */
+    @Implements(WebView::class)
+    internal class DrawnWebView : ShadowWebView() {
+        /** Answers at once, as there is nothing to draw. */
+        @Implementation
+        @Suppress("unused", "ProtectedMemberInFinalClass")
+        protected fun postVisualStateCallback(
+            requestId: Long,
+            callback: WebView.VisualStateCallback,
+        ) = callback.onComplete(requestId)
+
+        /** The page is not zoomed. */
+        @Implementation
+        @Suppress("unused", "ProtectedMemberInFinalClass", "FunctionOnlyReturningConstant")
+        protected fun getScale() = 1f
     }
 }

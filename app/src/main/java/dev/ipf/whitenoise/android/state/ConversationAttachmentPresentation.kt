@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -33,6 +36,16 @@ internal class ConversationAttachmentPresentation(
 
     /** Cache keys of the HTML files whose still was saved since this chat was opened. Their cards change next time. */
     val newStills = mutableSetOf<String>()
+
+    /** Counts how often this chat was opened. A chat that is opened again while it still closes stays the same one. */
+    var visit by mutableIntStateOf(0)
+        private set
+
+    /** The user opened the chat, so the cards may show what was saved during an earlier visit. */
+    fun beginVisit() {
+        newStills.clear()
+        visit++
+    }
 
     /** Releases UI waiters; explicit native cancellation is a separate user action. */
     fun dispose() = scope.cancel()
