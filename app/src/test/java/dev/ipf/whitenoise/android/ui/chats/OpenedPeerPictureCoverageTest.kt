@@ -2,14 +2,13 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainSource
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Invariant gate (#6567): an opened DM peer profile picture is reused consistently across Chats,
  * the DM conversation header, and conversation details/edit while failing closed for blocked accounts,
- * withheld invites/left chats, private contact overrides and non-missing durable assets.
+ * withheld invites/left chats, private contact overrides and all native selections.
  */
 class OpenedPeerPictureCoverageTest {
     /** Chat rows, DM header, and details/edit all wire the shared opened-peer fallback. */
@@ -34,25 +33,15 @@ class OpenedPeerPictureCoverageTest {
         )
     }
 
-    /** Reuse applies to any missing non-blocked acquisition state, not only HELD_FOR_POLICY. */
+    /** A public cache entry is never evidence that MDK released a selected picture. */
     @Test
-    fun openedPeerPictureAllowsNonBlockedMissingAcquisitionsAndFailsClosedOnGuards() {
+    fun openedPeerPictureExcludesNativeSelectionsAndFailsClosedOnGuards() {
         val source = mainSource("ui/chats/OpenedPeerPicture.kt")
-        val reuseBody = source.functionBody("allowsOpenedPeerReuse")
-        assertTrue(
-            "allowsOpenedPeerReuse must require MISSING availability",
-            reuseBody.contains("AvatarAvailabilityFfi.MISSING"),
-        )
-        assertTrue(
-            "allowsOpenedPeerReuse must exclude HELD_FOR_BLOCKED_ACCOUNT",
-            reuseBody.contains("acquisition != AvatarAcquisitionStateFfi.HELD_FOR_BLOCKED_ACCOUNT"),
-        )
-        assertFalse(
-            "allowsOpenedPeerReuse must not restrict reuse exclusively to HELD_FOR_POLICY",
-            reuseBody.contains("== AvatarAcquisitionStateFfi.HELD_FOR_POLICY"),
-        )
-
         val eligibleBody = source.functionBody("eligiblePeer")
+        assertTrue(
+            "A selected asset must exclude profile reuse, including on an unhydrated or filtered header",
+            eligibleBody.contains("asset != null") && eligibleBody.contains("header?.avatarAsset != null"),
+        )
         assertTrue(
             "eligiblePeer must fail closed on disallowed fetch, overrides, withheld or owned pictures, and non-DMs",
             eligibleBody.contains("!allowRemoteFetch") &&

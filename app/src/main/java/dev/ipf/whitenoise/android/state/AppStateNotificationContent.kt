@@ -1169,18 +1169,18 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
  */
 internal fun WhiteNoiseAppState.readyNotificationAvatars(update: NotificationUpdateFfi): PreWarmedNotificationAvatars {
     if (appLock.coversApp) return PreWarmedNotificationAvatars(null, null)
-    val senderUrl =
-        profiles.cachedAvatarUrl(update.sender.accountIdHex) ?: update.sender.pictureUrl
     val item = notificationChatListItem(update)
+    val sender = update.sender.accountIdHex
+    val url = profiles.cachedAvatarUrl(sender) ?: update.sender.pictureUrl
     val group = item?.group
-    val ready = readyNotificationAvatarSnapshot(senderUrl, group?.avatarUrl)
+    val ready = readyNotificationAvatarSnapshot(url.takeUnless { item.selectsPictureOf(sender) }, group?.avatarUrl)
     val encryptedKey = group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) }
     return ready
         .copy(
             groupAvatarBitmap =
                 ready.groupAvatarBitmap ?: GroupAvatarImageLoader.peek(encryptedKey)?.asAndroidBitmap(),
         ).withChatRow(item, update.accountRef)
-        .withStoredSender(item, update.sender.accountIdHex)
+        .withStoredSender(item, sender)
 }
 
 /**

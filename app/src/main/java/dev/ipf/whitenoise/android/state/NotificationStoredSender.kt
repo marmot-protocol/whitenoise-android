@@ -9,6 +9,9 @@ internal fun ChatListItem.selectedPicturePeer(): String? {
     return privatePictureContact()
 }
 
+/** Check the selected peer before looking in the public URL cache. */
+internal fun ChatListItem?.selectsPictureOf(sender: String): Boolean = this?.selectedPicturePeer().equals(sender, true)
+
 /** Only a readable selection can provide initial pixels or a local cache warmup. */
 internal fun ChatListItem.storedPicturePeer(): String? {
     if (selectedAvatarAsset?.isRenderable() != true) return null
@@ -17,16 +20,18 @@ internal fun ChatListItem.storedPicturePeer(): String? {
 
 /**
  * #6081: draws [sender] from the pixels the chat list decoded for MDK's stored copy when [item] is their direct chat,
- * so the first post's sender and conversation pictures match. Without those pixels the snapshot is unchanged.
+ * so the first post's sender and conversation pictures match. A selected picture without decoded pixels stays blank.
  */
 internal fun PreWarmedNotificationAvatars.withStoredSender(
     item: ChatListItem?,
     sender: String,
-): PreWarmedNotificationAvatars =
-    storedConversationBitmap
-        ?.takeIf { item?.storedPicturePeer().equals(sender, ignoreCase = true) }
-        ?.let { copy(senderAvatarBitmap = it, senderStored = true) }
-        ?: this
+): PreWarmedNotificationAvatars {
+    if (item.selectsPictureOf(sender)) {
+        val stored = storedConversationBitmap?.takeIf { item?.storedPicturePeer() != null }
+        return copy(senderAvatarUrl = null, senderAvatarBitmap = stored, senderSelected = true)
+    }
+    return this
+}
 
 /**
  * #6081: MDK's stored copy of a notification sender's picture. While [held], the sender's published address is not
@@ -49,7 +54,7 @@ internal fun PreWarmedNotificationAvatars.storedSenderPicture(
 ): StoredSenderPicture {
     val stored = row?.takeIf { it.storedPeer.equals(sender, ignoreCase = true) }
     return StoredSenderPicture(
-        held = senderStored || stored != null,
+        held = senderSelected || stored != null,
         loader = stored?.storedLoader.takeUnless { senderStored },
     )
 }

@@ -323,10 +323,11 @@ internal fun rememberConversationGroupAvatar(
         remember(appState, controller, asset, controller.boundAccountRef, appState.runtimeGeneration, lifetime) {
             appState.retainedAvatarBytesReader(asset, controller.boundAccountRef)
         }
+    val opened = OpenedConversationPeerInput(controller, asset, selected, peer, privatePicture != null)
     val selectedByNative = controller.window.header != null || item?.selectedAvatarAsset != null
     if (privatePicture == null && asset == null && selectedByNative) {
         // An explicit placeholder, removal or identity mismatch must not resurrect older group bytes.
-        return GroupAvatarPresentation(null, null)
+        return GroupAvatarPresentation(null, null).withOpenedConversationPeerPicture(appState, opened)
     }
     val matchingItem =
         item?.takeIf {
@@ -346,10 +347,8 @@ internal fun rememberConversationGroupAvatar(
             allowRemoteFetch = !controller.headerRemoteAvatarFetchBlocked(peer),
         )
     return presentation
-        .withOpenedConversationPeerPicture(
-            appState,
-            OpenedConversationPeerInput(controller, asset, selected, peer, privatePicture != null),
-        ).copy(
+        .withOpenedConversationPeerPicture(appState, opened)
+        .copy(
             loadHeldPicture = selection.load,
             profileOwner = peer?.takeIf { presentation.pictureUrl != null && !presentation.legacyPublicUrl },
             readOriginalBytes =

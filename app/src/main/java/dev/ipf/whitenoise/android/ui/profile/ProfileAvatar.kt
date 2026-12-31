@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -36,50 +37,52 @@ internal data class ProfileAvatar(
     val clickable: Boolean get() = available || load != null
 }
 
-/** Use only the target of this exact profile photo. A group-owned image cannot authorize its member. */
-private fun WhiteNoiseAppState.profileAsset(
+/** A URL mismatch may be a profile update in flight. Keep the target authoritative but disable the tap. */
+private data class ProjectedProfilePicture(
+    val asset: AvatarAssetFfi,
+    val url: String?,
+)
+
+private fun WhiteNoiseAppState.profilePicture(
     account: String,
     peer: String,
-    url: String,
-    page: ConversationController?,
-): AvatarAssetFfi? {
-    val live = page?.takeIf { it.boundAccountRef == account && !it.controllerCleared }
-    return live?.memberAsset(this, peer, url) ?: directPeerAsset(account, peer, url)
+    origin: ChatPictures?,
+): ProjectedProfilePicture? {
+    val live = origin?.page?.takeIf { it.boundAccountRef == account && !it.controllerCleared }
+    val fromChat = origin?.takeIf { it.accountRef == account }
+    return live?.memberPicture(this, peer)
+        ?: fromChat?.let { rowPicture(account, peer, it.groupIdHex) }
+        ?: loadedChats(account)
+            .firstOrNull { it.isDm() && it.avatarAccount == peer }
+            ?.let { rowPicture(account, peer, it.group.groupIdHex) }
 }
 
-private fun ConversationController.memberAsset(
-    state: WhiteNoiseAppState,
+private fun WhiteNoiseAppState.rowPicture(
+    account: String,
     peer: String,
-    url: String,
-): AvatarAssetFfi? {
-    val identity = window.identities[peer]
-    val remote = identity?.avatar as? SelectedAvatarFfi.RemoteImage
-    val member =
-        identity?.avatarAsset?.takeIf {
-            identity.accountIdHex == peer && ProfileSanitizer.protocolImageUrl(remote?.url) == url
-        }
-    if (member != null) return member
-    val header = window.header?.selected
-    val picture = header?.avatar as? SelectedAvatarFfi.RemoteImage
-    return conversationGroupAvatarAsset(state, this)?.takeIf {
-        header?.peerId == peer &&
-            header.avatarSource.isPeerSourced() &&
-            ProfileSanitizer.protocolImageUrl(picture?.url) == url
+    groupId: String,
+): ProjectedProfilePicture? {
+    val row = currentGroupAvatarItem(account, groupId) ?: return null
+    val selected = row.selectedAvatarIsPersonPicture && row.selectedPresentation?.peerId == peer
+    return row.selectedAvatarAsset?.takeIf { selected }?.let {
+        val allowed = chatListAvatarFetchEligibility(row, account).allowConversationRemoteFetch
+        ProjectedProfilePicture(it, row.selectedAvatarUrl.takeIf { allowed })
     }
 }
 
-private fun WhiteNoiseAppState.directPeerAsset(
-    account: String,
+private fun ConversationController.memberPicture(
+    state: WhiteNoiseAppState,
     peer: String,
-    url: String,
-): AvatarAssetFfi? {
-    val dm = loadedChats(account).firstOrNull { it.isDm() && it.avatarAccount == peer } ?: return null
-    val current = currentGroupAvatarItem(account, dm.group.groupIdHex) ?: return null
-    return current.selectedAvatarAsset?.takeIf {
-        current.selectedAvatarIsPersonPicture &&
-            current.selectedPresentation?.peerId == peer &&
-            current.selectedAvatarUrl == url &&
-            chatListAvatarFetchEligibility(current, account).allowConversationRemoteFetch
+): ProjectedProfilePicture? {
+    val identity = window.identities[peer]?.takeIf { it.accountIdHex == peer }
+    val member =
+        identity?.avatarAsset?.let {
+            ProjectedProfilePicture(it, (identity.avatar as? SelectedAvatarFfi.RemoteImage)?.url)
+        }
+    val header = window.header?.selected?.takeIf { it.peerId == peer && it.avatarSource.isPeerSourced() }
+    return member ?: header?.let {
+        val remote = it.avatar as? SelectedAvatarFfi.RemoteImage
+        conversationGroupAvatarAsset(state, this)?.let { asset -> ProjectedProfilePicture(asset, remote?.url) }
     }
 }
 
@@ -95,23 +98,28 @@ internal fun rememberProfileAvatar(
     val surface = LocalPicturePermission.current
     val origin = (surface as? ProfilePictures)?.person ?: surface
     // A chat behind an independently opened profile does not own its picture.
-    val page = (origin as? ChatPictures)?.page
+    val chat = origin as? ChatPictures
+    val page = chat?.page
     if (url == null || account == null || peer == null) return ProfileAvatar()
     val privatePhoto = PrivateContactAvatarLoader.isPrivate(url)
     val blocked = appState.profilePictureBlocked(account, peer, page)
+    val projected = appState.profilePicture(account, peer, chat)
     if (privatePhoto) {
-        val source = appState.privateProfilePicture(account, peer, page, url, blocked)
+        val source =
+            if (blocked || projected != null) PrivateContactAvatarLoader.withoutPublishedFallback(url) else url
         return ProfileAvatar(source, available = rememberOpenedProfileAvatar(appState, owner, peer, source))
     }
     if (blocked) return ProfileAvatar()
-    val asset = appState.profileAsset(account, peer, url, page)
-    if (asset == null) {
+    if (projected == null) {
         return ProfileAvatar(url, available = rememberOpenedProfileAvatar(appState, owner, peer, url))
     }
+    val expected = ProfileSanitizer.protocolImageUrl(projected.url) ?: return ProfileAvatar()
+    if (expected != ProfileSanitizer.protocolImageUrl(url)) return ProfileAvatar()
+    val asset = projected.asset
     val permission = rememberProfilePermission(appState, account, peer, surface, page)
     val selection =
         rememberAvatarSelection(appState, account, asset) {
-            owner.canAct() && permission.allows(peer) && appState.profileAsset(account, peer, url, page) == asset
+            owner.canAct() && permission.allows(peer) && appState.profilePicture(account, peer, chat) == projected
         }
     val image =
         rememberDurableAvatar(
@@ -122,24 +130,16 @@ internal fun rememberProfileAvatar(
             permission = permission,
             pictureOwner = peer,
         )
+    val lifetime = AvatarImageLoader.currentCacheLifetime()
+    val reader =
+        remember(appState, selection.asset, account, appState.runtimeGeneration, lifetime) {
+            appState.retainedAvatarBytesReader(selection.asset, account)
+        }
     return ProfileAvatar(
         image = image,
-        readBytes = appState.retainedAvatarBytesReader(selection.asset, account),
+        readBytes = reader,
         load = selection.load,
     )
-}
-
-/** A missing private file must not start a parallel acquisition of a native selection. */
-private fun WhiteNoiseAppState.privateProfilePicture(
-    account: String,
-    peer: String,
-    page: ConversationController?,
-    source: String,
-    blocked: Boolean,
-): String? {
-    val published = PrivateContactAvatarLoader.publishedFallback(source) ?: return source
-    if (!blocked && profileAsset(account, peer, published, page) == null) return source
-    return PrivateContactAvatarLoader.withoutPublishedFallback(source)
 }
 
 private fun WhiteNoiseAppState.profilePictureBlocked(

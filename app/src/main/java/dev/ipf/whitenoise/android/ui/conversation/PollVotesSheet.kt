@@ -35,7 +35,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PollVoteRow
 import dev.ipf.whitenoise.android.state.PollVotesPager
@@ -50,7 +49,6 @@ import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.subscribeEventsOwned
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.design.KeyboardPreservingBottomSheet
@@ -287,14 +285,13 @@ private fun PollVoterItem(
             )
         },
         leadingContent = {
-            Avatar(
+            ConversationParticipantAvatar(
                 title = name,
                 seed = id,
                 size = WhiteNoiseSizes.AvatarCompact,
                 // A blocked voter keeps a monogram, so their picture is never fetched for this list.
                 pictureUrl = if (blocked) null else avatarUrl(id),
-                pictureDomain = AvatarImageLoader.publicProfiles(),
-                followedAccount = id,
+                allowRemoteFetch = !blocked,
             )
         },
         trailingContent =

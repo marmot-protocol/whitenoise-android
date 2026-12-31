@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,11 +35,14 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatPictures
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ContactPictureReference
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.state.cacheKey
@@ -47,6 +51,7 @@ import dev.ipf.whitenoise.android.state.profileInvite
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
 import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.common.HoldInvitePictures
+import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
@@ -56,6 +61,9 @@ import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.members
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.testTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.timelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageSenderAvatarSlot
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsSenderAvatarUrl
+import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsContent
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsHeader
 import dev.ipf.whitenoise.android.ui.profile.PersonProfileOwner
 import dev.ipf.whitenoise.android.ui.profile.ProfileAvatar
@@ -65,8 +73,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -208,25 +216,73 @@ class ContactPictureSurfacesTest {
         val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
         val team = teamChat(held)
         val ready = storedReply(held)
-        val owner = PersonProfileOwner { true }
+        var owner by mutableStateOf(PersonProfileOwner { true })
+        var url by mutableStateOf("https://profiles.example/new.png")
         val taps = avatars.taps
         avatars.reply = ready
         var picture: ProfileAvatar? = null
         composeRule.setContent {
             HoldInvitePictures(fixture.state, team, team.profileInvite, SENDER_HEX) {
-                picture = rememberProfileAvatar(fixture.state, owner, SENDER_HEX, SENDER_PICTURE_URL)
+                picture = rememberProfileAvatar(fixture.state, owner, SENDER_HEX, url)
             }
         }
         settle()
+        assertNull(picture?.url)
+        assertNull(picture?.load)
         assertTrue(taps.isEmpty())
+        composeRule.runOnIdle { url = SENDER_PICTURE_URL }
         val click = composeRule.runOnIdle { checkNotNull(picture?.load) }
         composeRule.runOnIdle { click() }
         composeRule.waitUntil(5_000) { picture?.image != null }
-        assertNotNull(picture?.readBytes)
+        val reader = composeRule.runOnIdle { checkNotNull(picture?.readBytes) }
+        composeRule.runOnIdle { owner = PersonProfileOwner { true } }
+        composeRule.runOnIdle { assertSame(reader, picture?.readBytes) }
         assertNull(picture?.url)
         assertNull(picture?.load)
         assertTrue(fetchedAvatarUrls.isEmpty())
         assertEquals(listOf(team.boundAccountRef to listOf(held.target)), taps.toList())
+    }
+
+    /** Opening message details and reactions is passive, even when a profile URL is already known. */
+    @Test
+    fun heldParticipantStaysUnderNativePolicyInDetailsAndReactions() {
+        val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
+        val team = teamChat(held)
+        val state = fixture.state
+        val pictures = ChatPictures(state, team.boundAccountRef, team.group.groupIdHex, team)
+        var details by mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalPicturePermission provides pictures) {
+                    if (details) {
+                        MessageDetailsScreen(
+                            record = timelineMessage(SENDER_HEX).record,
+                            status = MessageStatus.Received,
+                            mine = false,
+                            senderDisplayName = "Mallory",
+                            senderNpub = "npub1probe",
+                            senderAvatarUrl = messageDetailsSenderAvatarUrl(team, state, SENDER_HEX),
+                            reactions = emptyList(),
+                            recipients = emptyList(),
+                            attachmentLabels = emptyList(),
+                            onDismissRequest = {},
+                            onCopy = {},
+                            mentionDisplayName = null,
+                        )
+                    } else {
+                        ReactionDetailsContent(listOf(ReactionParticipant(SENDER_HEX, "👍", 1uL)), state, null)
+                    }
+                }
+            }
+        }
+        settle()
+        assertTrue(avatars.passive.isNotEmpty())
+        avatars.passive.clear()
+        composeRule.runOnIdle { details = false }
+        settle()
+        assertEquals(setOf(team.boundAccountRef to listOf(held.target)), avatars.passive.toSet())
+        assertTrue(avatars.taps.isEmpty())
+        assertTrue(fetchedAvatarUrls.isEmpty())
     }
 
     /** A private override stays local even if its file disappears while MDK holds the published picture. */
