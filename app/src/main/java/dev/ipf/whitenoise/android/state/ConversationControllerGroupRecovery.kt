@@ -329,9 +329,8 @@ internal class ConversationGroupRecovery(
                         if (recoveryReadEnded <= begunBefore) readGroupRecoveryStatus(call, throwTransient = true)
                     }
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
             } catch (failure: Throwable) {
+                rethrowIfCancellation(failure)
                 recoveryLock.withLock { if (recoveryReadEnded <= begunBefore) publishReadFailure(call, failure) }
             }
         }
@@ -389,11 +388,12 @@ internal class ConversationGroupRecovery(
     }
 
     /** Snapshots the account, group, runtime generation and group lifetime before a call. Null when it may not run. */
-    private fun captureRecoveryCall(): GroupRecoveryCall? =
-        host.conversationAccountRef
-            ?.let { account ->
-                GroupRecoveryCall(account, host.groupIdHex, host.runtimeGeneration, groupRecoveryLifetime.capture())
-            }?.takeIf(::ownsRecovery)
+    private fun captureRecoveryCall(): GroupRecoveryCall? {
+        val account = host.conversationAccountRef ?: return null
+        val runtime = host.conversationRuntimeGeneration
+        val call = GroupRecoveryCall(account, host.groupIdHex, runtime, groupRecoveryLifetime.capture())
+        return call.takeIf(::ownsRecovery)
+    }
 
     /** Whether the account, group and runtime of [call] are still the ones shown, checked again before publication. */
     @Suppress("MaxLineLength") // One call reads best as a single predicate.

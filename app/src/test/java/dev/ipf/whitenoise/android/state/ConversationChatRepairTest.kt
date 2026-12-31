@@ -179,6 +179,28 @@ class ConversationChatRepairTest {
             assertEquals("no check asked for a repair", 1, requests.size)
         }
 
+    /** Progress that can no longer be read is not shown as progress: Retry reads what became of it. */
+    @Test
+    fun progressThatCannotBeReadOffersACheck() =
+        runTest(UnconfinedTestDispatcher()) {
+            val recovery = controller().groupRecovery
+            launch { recovery.requestChatRepair() }
+            answer(siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
+            assertEquals(R.string.chat_repair_looking, recovery.chatRepairNotice?.message)
+
+            readStatus = { error("MDK cannot answer") }
+            recovery.refreshGroupRecoveryStatus()
+            assertEquals(chatRepairUncheckedNotice(checking = false), recovery.chatRepairNotice)
+            readStatus = { siblingRepair(SiblingChatRecoveryStateFfi.HEALED) }
+            recovery.recheckChatRepair()
+            assertEquals(R.string.chat_repair_done, recovery.chatRepairNotice?.message)
+
+            readStatus = { error("MDK cannot answer") }
+            recovery.refreshGroupRecoveryStatus()
+            assertEquals("a finished repair stays shown", R.string.chat_repair_done, recovery.chatRepairNotice?.message)
+            assertEquals(1, requests.size)
+        }
+
     /** Not every group update reads the status, so a stale answer is always followed by one read, shared if it can. */
     @Test
     fun aStaleAnswerIsFollowedByOneRead() =
@@ -267,9 +289,9 @@ class ConversationChatRepairTest {
                     launch { controller.groupRecovery.requestChatRepair() }
                     left(controller)
                     reply()
-                    assertNull(controller.groupRecoveryStatus?.siblingRecovery)
-                    val shown = controller.groupRecovery.chatRepairNotice
-                    assertTrue("neither the answer nor the refusal shows", shown == null || shown.needsCheck)
+                    assertNull(controller.groupRecoveryStatus)
+                    assertEquals("a replaced runtime is not read either", 0, reads)
+                    assertEquals(chatRepairUncheckedNotice(checking = false), controller.groupRecovery.chatRepairNotice)
                     assertFalse(controller.groupRecoveryMutationInFlight)
                 }
             }

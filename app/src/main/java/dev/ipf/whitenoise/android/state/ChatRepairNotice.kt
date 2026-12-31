@@ -16,14 +16,14 @@ internal data class ChatRepairNotice(
     val isError: Boolean = false,
     /** The other device's copy replaces this one only after the user accepts one of the rejoin invitations. */
     val needsConfirmation: Boolean = false,
-    /** MDK took the request, but its result could not be read. Only another check, never a repair, is offered. */
+    /** What became of the repair could not be read. Only another check, never a repair, is offered. */
     val needsCheck: Boolean = false,
 )
 
 /** Shown from the tap until MDK answers the request. */
 internal val chatRepairRequestedNotice = ChatRepairNotice(R.string.chat_repair_looking, inProgress = true)
 
-/** Shown when the result of a sent request could not be read, with progress while it is [checking] again. */
+/** Shown when what became of a repair could not be read, with progress while it is [checking] again. */
 internal fun chatRepairUncheckedNotice(checking: Boolean) =
     ChatRepairNotice(R.string.group_recovery_check_failed, inProgress = checking, isError = true, needsCheck = true)
 
@@ -76,8 +76,12 @@ internal class ChatRepairRequest {
     // Sent to MDK, and neither answered nor followed by any newer status yet.
     private var unanswered by mutableStateOf(false)
 
-    // Status checks that run or wait, and whether all of them ended while the request was still unanswered.
+    // Status checks that run or wait, the answers published so far, and whether a check ended without one since.
     private var checks by mutableIntStateOf(0)
+    private var answers = 0
+    private var missed = false
+
+    // No check is left that could still say what became of the repair.
     private var unchecked by mutableStateOf(false)
 
     // The last request MDK did not accept, with the repair status it left, so any newer status replaces it.
@@ -89,7 +93,8 @@ internal class ChatRepairRequest {
     /** The notice beside MDK's [latest] repair status. */
     fun notice(latest: SiblingChatRecoveryStatusFfi?): ChatRepairNotice? =
         when {
-            !running && unanswered && unchecked -> chatRepairUncheckedNotice(checking = checks > 0)
+            !running && unchecked && (unanswered || latest?.repairNotice()?.inProgress == true) ->
+                chatRepairUncheckedNotice(checking = checks > 0)
             running || unanswered -> chatRepairRequestedNotice
             else -> refusal?.takeIf { it.second == latest }?.first ?: latest?.repairNotice()
         }
@@ -103,17 +108,20 @@ internal class ChatRepairRequest {
     /** MDK is being asked now, so every status published from here on is newer than the request. */
     fun sent() {
         unanswered = true
+        missed = false
         unchecked = false
     }
 
     /** Whether MDK was asked and no newer status is known yet, so one must be read. */
     val needsStatus: Boolean get() = unanswered
 
-    /** Runs [check], a status read with its retries. The result is unknown once no check is left to bring it. */
+    /** Runs [check], a status read with its retries. The result is unknown once the last one ends without an answer. */
     suspend fun checking(check: suspend () -> Unit) {
+        val before = answers
         checks++
         try {
             check()
+            if (answers == before) missed = true
         } finally {
             checks--
             noteUnchecked()
@@ -122,12 +130,16 @@ internal class ChatRepairRequest {
 
     /** Remembers that nothing runs any more that could still answer the request. */
     private fun noteUnchecked() {
-        if (unanswered && !running && checks == 0) unchecked = true
+        val unread = unanswered || missed
+        if (unread && !running && checks == 0) unchecked = true
     }
 
     /** A status was published with [latest]. */
     fun answered(latest: SiblingChatRecoveryStatusFfi?) {
+        answers++
         unanswered = false
+        missed = false
+        unchecked = false
         if (refusalUnread) {
             refusalUnread = false
             refusal = refusal?.takeUnless { latest?.isActive == true }?.copy(second = latest)
