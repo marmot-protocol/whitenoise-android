@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
@@ -128,14 +129,18 @@ internal class ComposerDraftExpansionBridge(
         return claimed
     }
 
-    /** Restores a definite failure and publishes a revision so the mounted field rehydrates. */
-    fun restoreAfterTerminalFailure(token: DraftSendClearToken) {
+    /** Restores a definite failure and returns the draft token that a later Retry may clear. */
+    fun restoreAfterTerminalFailure(
+        token: DraftSendClearToken,
+        dictationText: String? = null,
+    ): DraftSendClearToken {
+        var retryClear = token
         draftWriter.runIfCurrent(token.accountRef, token.groupIdHex, token.generation) {
             sentPresentation.restore(token)
-            val original = token.recoveryDraft?.textFieldValue?.text
+            val original = dictationText ?: token.recoveryDraft?.textFieldValue?.text
             translations.of(token.accountRef, token.groupIdHex).refuse(token.translationEdit, original.orEmpty())
-            token.recoveryDraft?.let { recovery ->
-                draftStore.restoreSnapshot(token.accountRef, token.groupIdHex, recovery)
+            if (dictationText == null) {
+                token.recoveryDraft?.let { draftStore.restoreSnapshot(token.accountRef, token.groupIdHex, it) }
             }
             expansionRetention.onSendTerminalFailure(
                 token.accountRef,
@@ -143,8 +148,20 @@ internal class ComposerDraftExpansionBridge(
                 token.generation.value,
                 token.composerExpansionRevision,
             )
+            if (dictationText != null) {
+                val value = TextFieldValue(dictationText, TextRange(dictationText.length))
+                val generation =
+                    writeDraftIfCurrent(token.accountRef, token.groupIdHex, token.generation.value, value)
+                        ?: return@runIfCurrent
+                retryClear =
+                    token.copy(
+                        generation = MessageDraftGeneration(generation),
+                        recoveryDraft = draftStore.getDraft(token.accountRef, token.groupIdHex),
+                    )
+            }
             onDraftPresentationChanged(token.accountRef, token.groupIdHex, false)
         }
+        return retryClear
     }
 
     /**

@@ -1,10 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -176,6 +184,90 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                 appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
             )
         }
+
+    /** A translated pending send restores the original words only while it still owns the reserved draft. */
+    @Test
+    fun rejectedMountedDictationRecoversOriginalWordsUnlessTheDraftChanged() =
+        runTest {
+            for (typedWhilePending in listOf(false, true)) {
+                val appState = appState()
+                val gate = SendGate()
+                val controller =
+                    textController(appState) { _, _, _, _ ->
+                        gate.pause()
+                        throw MarmotKitException.Publish("relay rejected event")
+                    }
+                val generation = appState.composerDraftExpansionBridge.generation(ACCOUNT_REF, GROUP_ID)
+                val request = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "original words")
+                val translated = request.translated("translated words")
+                val send = async { appState.sendMountedDictationText(controller, translated) }
+                gate.entered.await()
+                val pending = controller.timeline.single()
+                assertEquals("translated words", pending.record.plaintext)
+                assertNull(appState.draftFor(ACCOUNT_REF, GROUP_ID))
+                if (typedWhilePending) appState.setDraft(GROUP_ID, TextFieldValue("next message"))
+
+                gate.open()
+                assertFalse(send.await())
+                assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+                assertEquals(
+                    if (typedWhilePending) "next message" else "original words",
+                    appState.draftFor(ACCOUNT_REF, GROUP_ID),
+                )
+            }
+        }
+
+    /** A successful Retry consumes the restored draft, while edits made during Retry keep their own draft. */
+    @Test
+    fun acceptedDictationRetryClearsOnlyTheRestoredDraft() =
+        runMainFixtureTest { cleanup ->
+            for (typedWhileRetrying in listOf(false, true)) {
+                val gateway = InMemoryMessageDraftGateway()
+                val appState = appStateWithNativeDrafts(gateway, StandardTestDispatcher(testScheduler))
+                val gate = SendGate()
+                cleanup.releaseOnCleanup(gate)
+                var attempts = 0
+                val controller =
+                    cleanup.track(
+                        textController(appState) { _, _, _, _ ->
+                            attempts += 1
+                            if (attempts == 1) throw MarmotKitException.Publish("relay rejected event")
+                            gate.pause()
+                            successfulSendSummary()
+                        },
+                    )
+                val bridge = appState.composerDraftExpansionBridge
+                val generation = bridge.generation(ACCOUNT_REF, GROUP_ID)
+                val request = ConversationDictationSendRequest(ACCOUNT_REF, GROUP_ID, generation, "", "original words")
+                assertFalse(appState.sendMountedDictationText(controller, request.translated("translated words")))
+                bridge.flushText(ACCOUNT_REF, GROUP_ID)
+                assertEquals("original words", gateway.current?.content)
+
+                val retry = async { controller.retryFailedSend(controller.timeline.single()) }
+                gate.entered.await()
+                val expected = if (typedWhileRetrying) "next message" else null
+                if (expected != null) appState.setDraft(GROUP_ID, TextFieldValue(expected))
+                gate.open()
+                retry.await()
+                bridge.flushText(ACCOUNT_REF, GROUP_ID)
+                runCurrent()
+                assertEquals(MessageStatus.Sent, controller.timeline.single().status)
+                assertEquals(expected, appState.draftFor(ACCOUNT_REF, GROUP_ID))
+                assertEquals(expected, gateway.current?.content)
+            }
+        }
+
+    private fun appStateWithNativeDrafts(
+        gateway: InMemoryMessageDraftGateway,
+        dispatcher: CoroutineDispatcher,
+    ) = WhiteNoiseAppState(
+        context = ApplicationProvider.getApplicationContext(),
+        draftStore = DraftStore(StateBNoDrafts),
+        accountIdHexResolver = { ACCOUNT_ID },
+        accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
+        activeAccountRef = ACCOUNT_REF,
+        messageDraftRepository = MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), dispatcher),
+    )
 
     /** A stale durable callback cannot remove geometry selected for a newer draft generation. */
     @Test

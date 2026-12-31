@@ -109,10 +109,7 @@ class ConversationDictationBackgroundSendCoverageTest : ConversationDictationCon
             case.assertDelivered()
         }
 
-    /**
-     * The request that carries a translation also carries the words as dictated. A send that is refused after the
-     * handover gives those back, so the draft never holds a translation that the next send would translate again.
-     */
+    /** The translated request carries the original words through either mounted or detached handover. */
     @Test
     fun aTranslatedSendKeepsTheWordsAsDictatedForTheDraft() =
         runTest {

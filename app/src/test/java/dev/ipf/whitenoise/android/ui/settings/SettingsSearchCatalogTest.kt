@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +24,13 @@ class SettingsSearchCatalogTest {
             .first { File(it, "app/src/main").isDirectory }
     private val catalog = settingsSearchCatalog()
     private val inventory = JSONObject(File(root, "docs/settings-search-coverage.json").readText())
+
+    /** Translation discloses the active provider on the settings page reached from search. */
+    @Test fun automaticTranslationSearchOmitsTheProviderSpecificWarning() {
+        val automatic = catalog.single { it.id == "ChatDefaults.translation.enabled" }
+        assertEquals(SettingsDetail.ChatDefaults, automatic.destination)
+        assertNull(automatic.summaryRes)
+    }
 
     @Test fun independentDestinationAndSourceControlInventoryHasNoUnreviewedGaps() {
         val ids = catalog.map { it.id }.toSet()
