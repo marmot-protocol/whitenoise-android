@@ -65,7 +65,7 @@
       {
         "surface": "A sent-message revision continues after App Lock",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
-        "anchor": "unsavedEdits.continueMessageRevision(id, this)",
+        "anchor": "unsavedEdits.continueMessageRevision(id, this, text)",
         "test_ids": [
           "SEC-029"
         ]
