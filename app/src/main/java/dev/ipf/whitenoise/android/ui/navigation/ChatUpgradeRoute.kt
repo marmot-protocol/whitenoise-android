@@ -277,12 +277,17 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
     val epoch = chats.bindEpoch
     val generation = chats.appState.runtimeGeneration
 
-    fun current() =
+    fun deleted(target: String): Boolean {
+        val removed = chats.locallyDeletedGroupIdsSince(deletions)
+        return removed.any { it.equals(previous, true) || it.equals(id, true) || it.equals(target, true) }
+    }
+
+    fun current(target: String = id) =
         chats.isActiveBindEpoch(epoch) &&
             chats.boundAccountRef == owner &&
             chats.appState.activeAccountRef == owner &&
             chats.appState.runtimeGeneration == generation &&
-            chats.locallyDeletedGroupIdsSince(deletions).none { it.equals(id, true) || it.equals(previous, true) } &&
+            !deleted(target) &&
             listInput.revision == listRevision &&
             shellNavigator.revision == revision
 
@@ -303,16 +308,16 @@ private suspend fun MainShellStateHolder.resolveMissingChat(
 private suspend fun ChatsController.resolveExactChat(
     owner: String,
     id: String,
-    current: () -> Boolean,
+    current: (String) -> Boolean,
     resolved: (ChatListItem?) -> Unit,
 ): ChatLookup {
-    while (current()) {
+    while (current(id)) {
         val removals = ambiguousMembershipRemovalsRevision
         val row = runCatchingException { readAfterRemovals { appState.readNotificationChatListProjection(owner, id) } }
         currentCoroutineContext().ensureActive()
         if (removals == ambiguousMembershipRemovalsRevision) {
             val exact = row.getOrNull()
-            if (current()) {
+            if (current(exact?.groupIdHex ?: id)) {
                 when {
                     exact != null -> resolved(projectChatRow(exact))
                     row.exceptionOrNull() is NotificationConversationUnavailableException -> resolved(null)

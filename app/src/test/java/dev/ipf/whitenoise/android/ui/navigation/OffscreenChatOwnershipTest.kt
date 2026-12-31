@@ -92,6 +92,23 @@ class OffscreenChatOwnershipTest {
             }
         }
 
+    /** A projection can identify the successor for the first time after the separate upgrade lookup. */
+    @Test fun deletionOfTheReturnedSuccessorAlsoWins() =
+        runTest {
+            val previous = "ff".repeat(16)
+            val successor = ConversationTimelineTestIds.GROUP_ID
+            lateinit var remove: () -> Unit
+            val fixture = ReturnFixture(exactSuccessorId = successor, beforeChatListRow = { remove() })
+            fixture.withOffscreenChat(savedRoute(previous)) { holder, chats ->
+                val owner = ConversationTimelineTestIds.ACCOUNT_REF
+                remove = { chats.removeChatRow(successor, removal = MembershipRemoval.LocalDeletion) }
+                val missing = checkNotNull(holder.restoreConversationIfReady(chats, owner))
+                holder.resolveSavedUpgrade(chats, owner, missing)
+                assertTrue(chats.locallyDeletedGroupIdsSince(0).contains(successor))
+                assertNull(holder.selectedChat.value)
+            }
+        }
+
     /** Filling the seeded list or evicting another chat must not consume the saved return. */
     @Test fun unrelatedChangesKeepTheRequestedChat() =
         runTest {
