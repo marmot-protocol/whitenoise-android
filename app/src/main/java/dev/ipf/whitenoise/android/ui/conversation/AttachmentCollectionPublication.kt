@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionDiscardTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.OptimisticSendDiscard
@@ -62,16 +63,28 @@ internal suspend fun ConversationController.resolvePublication(
     return status
 }
 
+/** Delete can transfer a skipped caption too, even while the runner waits on its own status probe. */
+internal suspend fun ConversationController.canDeleteCaptionCarrier(
+    target: CollectionDiscardTarget?,
+    key: String,
+): Boolean {
+    val row = optimisticMessages[key]
+    val operation = target?.let { appState.attachmentCollections.operations.value[it.operationId] }
+    val carrier = operation?.liveCaption?.text?.isNotBlank() == true && operation.unsentChunk(target.token)?.carriesCaption == true
+    return !carrier || row?.status != MessageStatus.Failed || canHandOverCaption(operation.id, row)
+}
+
 /** Only a local failure or confirmed non-acceptance can free the caption for another file. */
 internal suspend fun ConversationController.canHandOverCaption(
     operationId: String,
     row: TimelineMessage,
 ): Boolean {
-    if (optimisticSendIsMdkOwnedOrUnknown(row.id)) return false
-    if (!row.mediaAdmissionDispatched) return true
     val operation = appState.attachmentCollections.operations.value[operationId] ?: return false
-    val lookup = appState.mdkCollectionTokenStatus(operation.accountRef, operation.groupIdHex)
-    return resolvePublication(operationId, row, lookup) == CollectionTokenStatus.NOT_ACCEPTED
+    return when {
+        optimisticSendIsMdkOwnedOrUnknown(row.id) -> false
+        !row.mediaAdmissionDispatched -> true
+        else -> confirmNonAcceptance(operation, row)
+    }
 }
 
 /** A live runner reaches this point for both row and batch Retry. Eviction must never mint a second accepted send. */
@@ -80,14 +93,21 @@ internal suspend fun ConversationController.canRetryCollectionRow(
     row: TimelineMessage,
 ): Boolean {
     val interrupted = row.mediaAdmissionDispatched && row.status == MessageStatus.Failed
-    if (!interrupted || retainedMediaUploads.get(row.id) != null) {
-        return true
-    }
-    val lookup = appState.mdkCollectionTokenStatus(run.accountRef, run.groupIdHex)
-    val status = resolvePublication(run.operationId, row, lookup)
-    if (status == CollectionTokenStatus.UNRESOLVED) {
+    val operation = appState.attachmentCollections.operations.value[run.operationId]
+    return !interrupted || retainedMediaUploads.get(row.id) != null ||
+        (operation != null && confirmNonAcceptance(operation, row))
+}
+
+/** Pause before another file can retire the composer draft, which alone retains caption text across restart. */
+private suspend fun ConversationController.confirmNonAcceptance(
+    operation: AttachmentCollectionOperation,
+    row: TimelineMessage,
+): Boolean {
+    val lookup = appState.mdkCollectionTokenStatus(operation.accountRef, operation.groupIdHex)
+    val status = resolvePublication(operation.id, row, lookup)
+    if (status == CollectionTokenStatus.UNRESOLVED && optimisticMessages[row.id] === row) {
         val registry = appState.attachmentCollections
-        registry.update(run.operationId) { current ->
+        registry.update(operation.id) { current ->
             if (current.unsentChunk(row.record.messageIdHex) == null) current else current.copy(paused = true)
         }
         appState.present(R.string.error_try_again)

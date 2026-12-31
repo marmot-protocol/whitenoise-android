@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
+import dev.ipf.whitenoise.android.ui.conversation.canDeleteCaptionCarrier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -159,6 +160,8 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
                 phase == OptimisticSendPhase.CANCELLED -> {
                     settleCancelledDelete(token, target, stopTransferAtOnce, beforeWithdrawal)
                 }
+                stopTransferAtOnce && !canDeleteCaptionCarrier(target, optimisticKey) ->
+                    Result.failure(IllegalStateException("Cannot withdraw an unconfirmed caption"))
                 optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
                     withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
                 else -> Result.failure(IllegalStateException("Message is already owned by MarmotKit"))

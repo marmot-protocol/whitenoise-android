@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.LocalSendStatusFfi
+import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
+import dev.ipf.whitenoise.android.ui.conversation.ownedByComposerDraft
 import dev.ipf.whitenoise.android.ui.conversation.retryFailedCollectionChunks
+import dev.ipf.whitenoise.android.ui.conversation.withTokenStatuses
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
@@ -11,6 +14,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** A lost admission response leaves the original token authoritative even before a projection arrives. */
@@ -30,13 +36,45 @@ class AttachmentCollectionFailureCaptionTest {
             assertEquals(2, fixture.server.attempts.size)
         }
 
-    /** An unanswered probe keeps the caption with the retryable first row and lets file two go on without it. */
+    /** A Delete overtaking a delayed handover probe must not send an accepted caption twice. */
+    @Test
+    fun deletingWhileTheFirstProbeWaitsDoesNotHandOffAnAcceptedCaption() {
+        val probes = AtomicInteger()
+        val release = CountDownLatch(1)
+        val native =
+            nativeBoundary { method, _ ->
+                check(method == "localSendStatus")
+                if (probes.incrementAndGet() == 1) check(release.await(10, TimeUnit.SECONDS))
+                LocalSendStatusFfi.Completed(pendingLocalSend(listOf("accepted")))
+            }
+        withRaceServer(native) { fixture ->
+            fixture.server.onPublish = {
+                if (fixture.server.publishes.size == 1) error("lost admission response")
+            }
+            fixture.send(fixture.filesOnDisk(2), CAPTION)
+            try {
+                awaitUntil("first probe started") { probes.get() == 1 }
+                fixture.controller.discardFailedSend(requireNotNull(fixture.failedMessage(0)))
+            } finally {
+                release.countDown()
+            }
+            awaitUntil("second file delivered") { fixture.operation == null }
+            assertEquals(listOf(CAPTION, null), fixture.server.publishes)
+        }
+    }
+
+    /** After a restart an absent original must return the whole send to the caption-bearing draft. */
     @Test
     fun unansweredProbeKeepsTheOriginalTokenAndCaption() =
         lostPublish({ error("status unavailable") }) { fixture, original ->
             assertEquals(original, fixture.failedMessage(0))
             assertEquals(listOf(true, false), fixture.captionFlags())
-            assertEquals(listOf(CAPTION, null), fixture.server.publishes)
+            assertEquals(listOf(CAPTION), fixture.server.publishes)
+            val paused = requireNotNull(fixture.operation)
+            assertTrue(paused.paused)
+            val restored = decodeCollectionOperation(encodeCollectionOperation(paused, withUris = true))
+            val absent = mapOf(original.record.messageIdHex to CollectionTokenStatus.NOT_ACCEPTED)
+            assertTrue(restored.withTokenStatuses(absent, fixture.registry.now()).ownedByComposerDraft)
         }
 
     /** A confirmed absence lets the second file carry the caption and the first retry without it. */
@@ -73,8 +111,8 @@ class AttachmentCollectionFailureCaptionTest {
             fixture.send(fixture.filesOnDisk(2), CAPTION)
             awaitWithinTheMoment("first failure") { fixture.failedMessage(0) != null }
             val original = requireNotNull(fixture.failedMessage(0))
-            awaitUntil("second file sent") {
-                fixture.operation == null || fixture.operation?.phase == CollectionOperationPhase.BLOCKED
+            awaitUntil("send completed or stopped") {
+                fixture.operation?.phase != CollectionOperationPhase.RUNNING
             }
             assertEquals(original.record.messageIdHex, probed.get())
             verify(fixture, original)

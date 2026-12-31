@@ -398,9 +398,9 @@ internal suspend fun ConversationController.skipCollectionChunk(
             ?.chunks
             ?.firstOrNull { it.id == chunkId } ?: return
     if (chunk.state.isSettled) return
-    chunk.clientToken?.let { token -> timeline.firstOrNull { it.id == collectionChunkKey(token) } }?.let {
-        discardFailedSend(it)
-    }
+    // Withdrawal owns the skip. A refused Delete must never fall through and transfer its caption anyway.
+    val queued = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
+    if (queued != null) return discardFailedSend(queued)
     registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
 }
 
