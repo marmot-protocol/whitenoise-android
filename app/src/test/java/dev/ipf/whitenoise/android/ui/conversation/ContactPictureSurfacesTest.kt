@@ -194,7 +194,7 @@ class ContactPictureSurfacesTest {
         settle()
         assertTrue(taps.isEmpty())
         composeRule.onNodeWithTag(DETAILS_TAG).assertIsEnabled().performClick()
-        composeRule.waitUntil(5_000) { taps.isNotEmpty() }
+        composeRule.awaitAvatarRequest { taps.isNotEmpty() }
         composeRule.runOnIdle { installHeader(direct, ready) }
         settle()
         assertTrue(draws(DETAILS_TAG, STORED_COLOR))
@@ -234,7 +234,7 @@ class ContactPictureSurfacesTest {
         composeRule.runOnIdle { url = SENDER_PICTURE_URL }
         val click = composeRule.runOnIdle { checkNotNull(picture?.load) }
         composeRule.runOnIdle { click() }
-        composeRule.waitUntil(5_000) { picture?.image != null }
+        composeRule.awaitAvatarRequest { picture?.image != null }
         val reader = composeRule.runOnIdle { checkNotNull(picture?.readBytes) }
         composeRule.runOnIdle { owner = PersonProfileOwner { true } }
         composeRule.runOnIdle { assertSame(reader, picture?.readBytes) }
@@ -357,7 +357,7 @@ class ContactPictureSurfacesTest {
         avatars.reply = wrong
         composeRule.setContent { WhiteNoiseTheme { Details(direct) } }
         composeRule.onNodeWithTag(DETAILS_TAG).performClick()
-        composeRule.waitUntil(5_000) { taps.isNotEmpty() }
+        composeRule.awaitAvatarRequest { taps.isNotEmpty() }
         settle()
         assertFalse(draws(DETAILS_TAG, STORED_COLOR))
         assertTrue(fetchedAvatarUrls.isEmpty())

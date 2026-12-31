@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.os.Looper
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import org.robolectric.Shadows.shadowOf
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Intercept the two real binding methods while keeping the fixture's byte store and block list. */
@@ -43,3 +46,10 @@ internal class AvatarRequestRecorder(
         }
     }
 }
+
+/** Compose advances frames, but Robolectric also needs to deliver the tap's Main dispatcher checks. */
+internal fun ComposeTestRule.awaitAvatarRequest(condition: () -> Boolean) =
+    waitUntil(5_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        condition()
+    }
