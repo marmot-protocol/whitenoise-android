@@ -33,7 +33,10 @@ import kotlinx.coroutines.withContext
 internal fun ConversationController.removeCancelledOptimisticSend(
     optimisticKey: String,
     tempId: String,
-) = discardOptimisticSend(optimisticKey, tempId, OptimisticSendDiscard.CANCELLED)
+) {
+    if (optimisticSendPhases[optimisticKey] == OptimisticSendPhase.CANCELLED) skipPausedPhotos(tempId)
+    discardOptimisticSend(optimisticKey, tempId, OptimisticSendDiscard.CANCELLED)
+}
 
 /**
  * Drops one optimistic send from Android presentation state. [discard]

@@ -29,6 +29,35 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationBackgroundSendCoverageTest : ConversationDictationControllerHarness() {
+    /** The replacement notice owns the words. A false transport result must not also write them to the draft. */
+    @Test
+    fun separateNoticeEndsDispatchWithoutRestoringTheOldDraft() =
+        runTest {
+            var retained = false
+            var reclaimed = false
+            val f =
+                fixture(
+                    draft = TextFieldValue("Old"),
+                    targetValidationScope = this,
+                    sendTranscriptIfOriginUnchanged = { request ->
+                        assertTrue(request.reserveDispatch())
+                        retained = request.takeForNotice()
+                        reclaimed = request.takeForNotice()
+                        false
+                    },
+                )
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+            f.controller.send()
+            f.platform.listener.onResult("words")
+            advanceUntilIdle()
+            assertTrue(retained)
+            assertEquals(false, reclaimed)
+            f.controller.paste()
+            advanceUntilIdle()
+            assertEquals("", f.drafts.getValue(key()).text)
+            assertEquals(ConversationDictationState.Idle, f.controller.state)
+        }
+
     /** Send on the card translates and sends once although the paused composer refuses to translate. */
     @Test
     fun sendFromTheCardTranslatesAndSendsOnce() =
@@ -78,6 +107,27 @@ class ConversationDictationBackgroundSendCoverageTest : ConversationDictationCon
 
             assertEquals(listOf("de: dictated"), case.sent)
             case.assertDelivered()
+        }
+
+    /**
+     * The request that carries a translation also carries the words as dictated. A send that is refused after the
+     * handover gives those back, so the draft never holds a translation that the next send would translate again.
+     */
+    @Test
+    fun aTranslatedSendKeepsTheWordsAsDictatedForTheDraft() =
+        runTest {
+            for (away in listOf(true, false)) {
+                val case = BackgroundCase(this)
+                if (away) case.leaveForAnotherApp()
+                case.f.controller.send()
+                case.recognize("dictated")
+                runCurrent()
+                case.composerAnswer.complete("de: dictated")
+                advanceUntilIdle()
+
+                assertEquals(listOf(if (away) "detached de: dictated" else "de: dictated"), case.sent)
+                assertEquals(listOf("dictated"), case.forTheDraft)
+            }
         }
 
     /** Turning translation off or choosing another language keeps the words in the draft and says so. */
@@ -154,6 +204,9 @@ class ConversationDictationBackgroundSendCoverageTest : ConversationDictationCon
     ) {
         val composerAnswer = CompletableDeferred<String>()
         val sent = mutableListOf<String>()
+
+        /** What each handed-over request would give back to the draft, were its send refused later. */
+        val forTheDraft = mutableListOf<String>()
         var detachedAllowed = true
         private var resumed = true
         private var blocked = 0
@@ -163,7 +216,12 @@ class ConversationDictationBackgroundSendCoverageTest : ConversationDictationCon
                 targetValidator = { _, _ -> membership },
                 targetValidationScope = scope,
                 sendTranscriptIfOriginUnchanged = { request ->
-                    request.beginDispatch().also { if (it) sent += request.payload }
+                    request.beginDispatch().also {
+                        if (it) {
+                            sent += request.payload
+                            forTheDraft += request.recoveryText
+                        }
+                    }
                 },
                 detachedTranslation = { _, choice ->
                     ConversationDictationTranslation(choice, { 1L.takeIf { detachedAllowed } }) { source ->

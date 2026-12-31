@@ -218,7 +218,19 @@ internal enum class CollectionOperationPhase {
 internal class LiveCollectionCaption(
     val text: String?,
     val draftClear: DraftSendClearToken?,
-)
+) {
+    /** Closed-chat albums keep their original admission guard across Resume. */
+    var destination: DetachedAlbumDestination? = null
+
+    /** The sender can finish cleanup before a collector sees the accepted operation. */
+    @Volatile var accepted: Boolean = false
+        private set
+
+    /** Called by the registry while committing the transition, never by a speculative plan. */
+    fun recordAcceptance() {
+        accepted = true
+    }
+}
 
 /**
  * One user-initiated send of up to [ATTACHMENT_COLLECTION_MAX_ITEMS] occurrences into one conversation.
@@ -357,7 +369,7 @@ internal data class AttachmentCollectionOperation(
 
     /** Nothing else holds the photos Send took early, so they wait until the person resumes or discards them. */
     val outlivesExpiry: Boolean
-        get() = sentEarly && phase != CollectionOperationPhase.FINISHED
+        get() = sentEarly && phase != CollectionOperationPhase.FINISHED && items.any { it.uri.isNotEmpty() }
 
     /** The operation's coarse state for presentation and the runner. */
     val phase: CollectionOperationPhase

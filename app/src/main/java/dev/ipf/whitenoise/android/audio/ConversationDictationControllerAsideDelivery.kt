@@ -137,21 +137,22 @@ private fun ConversationDictationController.makeWayAfterAsideSend() {
     if (!foregroundMicrophoneRequired) makeWayForFollowUp(failed)
 }
 
-/** A message that was handed over ends its dictation, in the session slot or beside it. */
+/** A send can finish in a recovery notice. Only a delivered message consumes the reply target. */
 internal fun ConversationDictationController.completeDelivery(
     sessionId: Long,
     target: ConversationDictationTarget,
+    delivered: Boolean = true,
 ) {
     val delivery = asideDeliveries.of(sessionId)
     if (delivery == null) {
-        complete(target)
+        complete(target, delivered)
         return
     }
     conversationDictationDiagnostic("event=session_finished outcome=completed aside_session=$sessionId")
     delivery.completion.dispatch.finishDispatch()
     asideDeliveries.remove(delivery)
     publishDraftRevision(target)
-    clearConsumedFollowUpReply(target)
+    if (delivered) clearConsumedFollowUpReply(target) else followUp.undelivered += delivery.key
     // A recording for this chat waited for exactly this message, and what holds the slot may make way for it.
     if (stepAsideForWaitingRecording()) return
     makeWayAfterAsideSend()

@@ -223,8 +223,8 @@ internal class ConversationMediaSender(
         val outgoingCaption = admission.publishedCaption(caption).takeIf { it.isNotBlank() }
         val sendDrafts = controller.beginOutgoingSend(imageSlots.map { it.id } + documentUris.map { it.toString() })
         val pickCount = imageSlots.size + documentUris.size
-        if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotos.keys)) {
-            // Several picks become one ordered collection operation, sent as bounded chunks (#2576).
+        if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotos.keys, admission.detached)) {
+            // A detached send needs the collection’s original-chat guard and caption recovery even for one pick.
             val request =
                 CollectionSendRequest(
                     imageSlots,

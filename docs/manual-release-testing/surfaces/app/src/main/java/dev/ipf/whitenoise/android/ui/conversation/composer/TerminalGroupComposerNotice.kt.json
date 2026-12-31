@@ -4,6 +4,22 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "RetiredDictationActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "fun RetiredDictationActions(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "SuccessorDictationNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "fun SuccessorDictationNotice(",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
         "surface": "TerminalGroupComposerNotice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "fun TerminalGroupComposerNotice(",
@@ -22,6 +38,54 @@
       }
     ],
     "settings_controls": [
+      {
+        "surface": "string:dictation_unsaved_changed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_changed",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_text",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_upgraded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_upgraded",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "Retired chat — Show the unsent words",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_show",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "Retired chat — Identify the unsaved dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.dictation_unsaved_title",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
+      {
+        "surface": "Retired chat — Discard the unsent words",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.discard",
+        "test_ids": [
+          "DIC-008"
+        ]
+      },
       {
         "surface": "Chat upgrade — group upgrade dismiss message",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",

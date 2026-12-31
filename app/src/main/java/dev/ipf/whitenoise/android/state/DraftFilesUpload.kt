@@ -176,12 +176,12 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
             sendComposerDraftFiles(account, group, references, upload, admission)
         }
         retained.admitsPreparedMedia ->
-            admitLocalSend(account, group, admission.token) {
+            admitPreparedSelection(account, group, retained, admission.token) { original ->
                 val consuming =
                     if (retained.draftHandling == RetainedDraftHandling.COMPOSER_SELECTION && admission.ownsCaption()) {
                         exactInlineDraftRevision(account, group, retained).takeIf { admission.ownsCaption() }
                     } else {
-                        null
+                        original
                     }
                 sendPreparedMediaWithClientToken(
                     account,

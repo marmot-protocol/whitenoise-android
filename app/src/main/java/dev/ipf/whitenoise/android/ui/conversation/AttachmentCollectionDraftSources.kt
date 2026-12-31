@@ -164,7 +164,8 @@ internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
                     }
                 }
             }
-        } + attachmentCollections.draftReleaseJournal.ownedOriginals(account, group) + sendOwnedDraftIds(account, group)
+        } + attachmentCollections.draftReleaseJournal.ownedOriginals(account, group) +
+        sendOwnedDraftIds(account, group) + detachedStagedSends.ownedDraftIds(account, group)
 
 /** Copies stored bodies from their selected native revision before the collection accepts the composer shelf. */
 internal suspend fun WhiteNoiseAppState.copyStoredCollectionSources(

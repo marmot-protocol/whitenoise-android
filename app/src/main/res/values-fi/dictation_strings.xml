@@ -23,6 +23,8 @@
     <string name="dictation_audio_state_unavailable">Säilytettyä ääntä ei voitu tarkistaa. Säilytä se ja yritä uudelleen.</string>
     <string name="dictation_original_conversation">Viimeistele sanelu alkuperäisessä keskustelussa.</string>
     <string name="dictation_unsaved_title">Sanelua ei tallennettu</string>
+    <string name="dictation_unsaved_upgraded">Alkuperäinen keskustelu päättyi. Kopioi teksti, jos tarvitset sitä vielä.</string>
+    <string name="dictation_unsaved_changed">Liitteet muuttuivat. Kopioi teksti, jos tarvitset sitä vielä.</string>
     <string name="dictation_unsaved_text">Et voi enää kirjoittaa sen keskusteluun. Kopioi teksti, jos tarvitset sitä vielä.</string>
     <string name="dictation_unsaved_show">Näytä teksti</string>
     <string name="dictation_provider_missing">Asenna Offline Speech to Text sanellaksesi tällä laitteella.</string>

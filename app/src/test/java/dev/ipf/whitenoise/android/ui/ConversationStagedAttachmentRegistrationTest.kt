@@ -4,14 +4,23 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.CollectionRecoveryTarget
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +70,43 @@ class ConversationStagedAttachmentRegistrationTest {
         composeRule.runOnIdle { mounted = false }
         composeRule.waitForIdle()
         assertNull("leaving composition withdraws the send", controller.stagedAttachmentSender)
+    }
+
+    /** Opening only the replacement must show the old caption without taking over the editable composer. */
+    @Test fun successorKeepsTypingSeparateFromTheOldDictation() {
+        val app = appState()
+        val current = group()
+        val controller = ConversationController(appState = app, initialGroup = current)
+        controller.markAuthoritativeTimelinePublishedForTest()
+        val registry = app.attachmentCollections
+        val notices = registry.retiredDictations
+        val target = CollectionRecoveryTarget(ACCOUNT_REF, "a3".repeat(32), registry.admissions)
+        notices.recover(target, "Old caption", retiredInStorage = true)
+        notices.redirect(notices.words.value.single(), current.groupIdHex)
+        var mounted by mutableStateOf(true)
+        composeRule.setUiOtherContent {
+            if (mounted) {
+                ConversationScreen(
+                    appState = app,
+                    chat = ChatListItem(current, null, null, 2, null),
+                    controller = controller,
+                    onBack = {},
+                )
+            }
+        }
+        val composer = composeRule.onNode(hasSetTextAction())
+        composer.performTextInput("New draft")
+        composeRule.onNodeWithText("Show text").performClick()
+        composeRule.onNodeWithText("Old caption").assertIsDisplayed()
+        composeRule.onNodeWithText("The original chat ended.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.onNodeWithText("Show text").assertDoesNotExist()
+        composer.assertTextContains("New draft")
+        composeRule.runOnIdle { mounted = false }
+        composeRule.waitForIdle()
+        assertTrue(notices.words.value.isEmpty())
+        controller.onCleared()
     }
 
     /** A signed-in app state with one running local account and no persisted drafts. */

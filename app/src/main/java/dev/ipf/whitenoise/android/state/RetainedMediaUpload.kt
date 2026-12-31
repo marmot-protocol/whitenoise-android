@@ -56,6 +56,7 @@ internal class RetainedMediaUpload(
     private var ended = false
     private var stagedReplyCanRollback: Boolean = stagedReplyDraft != null
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
+    var detachedAlbum: DetachedAlbumDestination? = null
 
     /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
     var checksAgentModelBeforePublish: Boolean = false
@@ -194,6 +195,8 @@ internal class RetainedMediaUpload(
         if (isStaleMediaReferenceEpoch(failure)) {
             releaseUnadmittedUpload()
             uploadedReferences = null
+            // A definite refusal ends the attempt. Check the chat again before Retry transfers any bytes.
+            if (detachedAlbum != null && failure.suppressed.isEmpty()) admissionDispatched = false
         }
     }
 

@@ -93,7 +93,10 @@ internal fun ConversationDictationController.usesLocalDraftOnlyDelivery(target: 
         requestedDeliveryMode == ConversationDictationDeliveryMode.PasteIntoDraft
 
 /** Releases durable ownership and publishes a completion revision for the origin composer. */
-internal fun ConversationDictationController.complete(target: ConversationDictationTarget) {
+internal fun ConversationDictationController.complete(
+    target: ConversationDictationTarget,
+    delivered: Boolean = true,
+) {
     conversationDictationDiagnostic("event=session_finished outcome=completed")
     completion.dispatch.finishDispatch()
     val sessionId = state.sessionId
@@ -134,8 +137,8 @@ internal fun ConversationDictationController.complete(target: ConversationDictat
     resetTranscriptSession()
     publishDraftRevision(target)
     state = ConversationDictationState.Idle
-    if (sent) clearConsumedFollowUpReply(target)
-    promoteFollowUp(previousDelivered = true)
+    if (sent && delivered) clearConsumedFollowUpReply(target)
+    promoteFollowUp(previousDelivered = delivered)
 }
 
 /** Saves text locally even when reply or network validation prevents sending. */

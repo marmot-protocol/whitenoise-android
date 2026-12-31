@@ -17,7 +17,11 @@ import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerDraft
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.detachedStagedSends
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -386,6 +390,36 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals("typed", app.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
+    /** The picker opens after the empty shelf check, while the final native draft read is outstanding. */
+    @Test
+    fun unsavedPickBeforeTheFirstTextClaimKeepsTheTranscript() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            val app = fixture.appState
+            app.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val reading = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            fixture.calls.onSelectedDraftRead = {
+                reading.complete(Unit)
+                runBlocking { withTimeout(5_000L) { release.await() } }
+            }
+            var rejected = false
+            val request = dictationRequest(app, "typed").copy(onDispatchRejectedBeforeTransport = { rejected = true })
+            val result = async { app.sendDictationTranscriptIfOriginUnchanged(request) }
+            try {
+                withTimeout(5_000L) { reading.await() }
+                app.detachedStagedSends.noteComposerShown(ACCOUNT_REF, GROUP_ID)
+                app.detachedStagedSends.noteLeftUnstored(ACCOUNT_REF, GROUP_ID)
+            } finally {
+                release.complete(Unit)
+            }
+
+            assertFalse(result.await())
+            assertTrue(rejected)
+            assertEquals(0, fixture.calls.tokenSend.get())
+            assertEquals("typed", app.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
     /** Existing token ownership survives later draft and recipient changes. */
     @Test
     fun detachedDictationRetryRecoversAdmittedSendAfterDraftAndTargetChange() =
@@ -396,6 +430,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             val request = dictationRequest(fixture.appState, "typed")
             var probeReads = 0
             fixture.calls.onTokenSendAttempt = {
+                fixture.appState.detachedStagedSends.noteComposerShown(ACCOUNT_REF, GROUP_ID)
                 fixture.appState.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, "a0".repeat(32))
                 fixture.calls.selectedDraft =
                     SelectedMessageDraftContentFfi(

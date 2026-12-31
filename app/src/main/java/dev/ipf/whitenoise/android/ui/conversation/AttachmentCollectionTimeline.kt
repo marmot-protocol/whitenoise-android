@@ -153,10 +153,11 @@ internal fun rememberAttachmentCollectionTimeline(
     val registry = controller.appState.attachmentCollections
     val account = controller.collectionAccount()
     val groupIdHex = controller.group.groupIdHex
-    val gone = controller.group.isRetired || controller.group.unrecoverable
+    val retired = controller.group.isRetired
+    val gone = retired || controller.group.unrecoverable
     val boundAccount = controller.boundAccountRef
-    LaunchedEffect(registry, boundAccount, groupIdHex, gone) {
-        if (gone && boundAccount != null) registry.invalidateConversation(boundAccount, groupIdHex)
+    LaunchedEffect(registry, boundAccount, groupIdHex, gone, retired) {
+        if (gone && boundAccount != null) registry.invalidateConversation(boundAccount, groupIdHex, retired = retired)
     }
     val registered by registry.operations.collectAsState()
     val operations = remember(registered, account, groupIdHex) { registered.forConversation(account, groupIdHex) }
@@ -376,7 +377,15 @@ internal fun CollectionTimelineDetails(
                 onSkipFailed = { appState.launchMutation { controller.skipFailedCollectionChunks(operation.id) } },
                 onCancel = { appState.launchMutation { controller.cancelCollection(operation.id) } },
                 onResume = { details.resume(operation.id) },
-                onDiscard = { appState.launchMutation { controller.discardPausedCollection(operation.id) } },
+                onDiscard = {
+                    appState.launchMutation {
+                        if (operation.sentEarly) {
+                            controller.cancelCollection(operation.id, discardPausedOnly = true)
+                        } else {
+                            controller.discardPausedCollection(operation.id)
+                        }
+                    }
+                },
             ),
     )
 }
