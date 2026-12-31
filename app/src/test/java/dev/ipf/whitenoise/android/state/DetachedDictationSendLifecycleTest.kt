@@ -197,6 +197,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 var claimed: Boolean? = null
                 controller.stagedAttachmentSender =
                     StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { _, handover, onResult ->
+                        assertEquals(name, token, controller.replyingTo?.messageIdHex)
                         delete(controller)
                         controller.publishTimelineFromIndexes()
                         claimed = handover.claim()
@@ -209,7 +210,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 assertEquals(name, false, claimed)
                 assertEquals(0, fixture.calls.send.get())
                 assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(token, controller.replyingTo?.messageIdHex)
+                assertNull(name, controller.replyingTo)
             }
         }
     }
