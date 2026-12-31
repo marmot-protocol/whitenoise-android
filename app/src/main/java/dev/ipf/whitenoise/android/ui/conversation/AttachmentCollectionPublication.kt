@@ -62,6 +62,18 @@ internal suspend fun ConversationController.resolvePublication(
     return status
 }
 
+/** Only a local failure or confirmed non-acceptance can free the caption for another file. */
+internal suspend fun ConversationController.canHandOverCaption(
+    operationId: String,
+    row: TimelineMessage,
+): Boolean {
+    if (optimisticSendIsMdkOwnedOrUnknown(row.id)) return false
+    if (!row.mediaAdmissionDispatched) return true
+    val operation = appState.attachmentCollections.operations.value[operationId] ?: return false
+    val lookup = appState.mdkCollectionTokenStatus(operation.accountRef, operation.groupIdHex)
+    return resolvePublication(operationId, row, lookup) == CollectionTokenStatus.NOT_ACCEPTED
+}
+
 /** A live runner reaches this point for both row and batch Retry. Eviction must never mint a second accepted send. */
 internal suspend fun ConversationController.canRetryCollectionRow(
     run: CollectionRun,

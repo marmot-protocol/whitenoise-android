@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.cancelOptimisticSendResult
 import dev.ipf.whitenoise.android.state.captionHandover
+import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withCaptionHandedOver
 import dev.ipf.whitenoise.android.state.withChunkState
@@ -299,10 +300,10 @@ internal suspend fun ConversationController.handCaptionOver(
     val queued = key?.let { optimisticMessages[it] }
     when {
         key == null -> move()
-        queued?.status == MessageStatus.Failed ->
+        queued?.status == MessageStatus.Failed && canHandOverCaption(operationId, queued) ->
             // A Retry can overtake this while it waits for the lock, so nothing is stopped before the move is sure.
             cancelOptimisticSendResult(queued.record, optimisticKeyOverride = key, stopTransferAtOnce = false) {
-                optimisticMessages[key]?.status == MessageStatus.Failed && move()
+                optimisticMessages[key] === queued && !optimisticSendIsMdkOwnedOrUnknown(key) && move()
             }
         else -> Unit
     }
