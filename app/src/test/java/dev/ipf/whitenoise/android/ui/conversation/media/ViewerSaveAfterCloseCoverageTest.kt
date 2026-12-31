@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.AppText
@@ -242,9 +243,10 @@ class ViewerSaveAfterCloseCoverageTest {
                 account = ACCOUNT_REF,
                 source = MESSAGE_ID,
                 actions = readerActions(reference),
-                loadBytes = { PAYLOAD },
+                withHtmlBytes = { it(HtmlReaderBytes.of(AttachmentPlaintext.Bytes(PAYLOAD))) },
                 retryLoad = { reload -> reload() },
                 withPdfFile = {},
+                locked = { false },
                 onOpenExternal = null,
                 onDismiss = { shown = false },
             )

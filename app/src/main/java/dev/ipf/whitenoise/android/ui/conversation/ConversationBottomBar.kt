@@ -285,7 +285,6 @@ internal fun ConversationBottomBar(
                                         attachmentSheetState = composerAttachmentSheet,
                                         attachmentContent = attachmentContent?.let { { it(limits) } },
                                         hasPendingAttachments = composerAttachments.hasPending,
-                                        agentStop = agentChrome.stop,
                                         agentSelector = slot,
                                         attachmentsPreparing = attachmentsPreparing,
                                         onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),

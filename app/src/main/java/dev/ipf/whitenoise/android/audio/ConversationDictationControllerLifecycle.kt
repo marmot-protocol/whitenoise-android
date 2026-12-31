@@ -97,16 +97,26 @@ internal fun ConversationDictationController.acknowledgeSealedAudioReady(
     sessionToken: String,
 ) {
     val available = platform.recognitionAvailable()
+    val continues = canContinueInto(current.target)
     if (!ownsDurableSession(current.sessionId, sessionToken)) return
-    if (available) {
-        acknowledgeDurableServiceReady(current.sessionId, current.target)
-    } else {
-        failWithRetainedCallerAudio(
-            current.sessionId,
-            current.target,
-            ConversationDictationFailure.ProviderUnavailable,
-        )
+    when {
+        !continues -> endWithoutTarget(current.sessionId, current.target)
+        available -> acknowledgeDurableServiceReady(current.sessionId, current.target)
+        else ->
+            failWithRetainedCallerAudio(
+                current.sessionId,
+                current.target,
+                ConversationDictationFailure.ProviderUnavailable,
+            )
     }
+}
+
+/** The chat went away before the service was ready. Speech that was already recorded stays for Retry. */
+internal fun ConversationDictationController.endUnavailableStart(
+    sessionId: Long,
+    sessionToken: String,
+) {
+    if (ownsDurableSession(sessionId, sessionToken)) abortSessionPreservingTranscript("target_unavailable")
 }
 
 internal fun ConversationDictationController.acknowledgeDurableServiceReady(

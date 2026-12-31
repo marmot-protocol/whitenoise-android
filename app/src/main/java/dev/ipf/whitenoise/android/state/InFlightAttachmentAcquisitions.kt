@@ -57,12 +57,14 @@ internal class InFlightAttachmentAcquisitions(
      * finishes, or a new owner replaces it before it has finished stopping, any such demand it never consumed is
      * dropped, so a later owner of the key does not inherit it (#4901). Work
      * [admissible] refuses, since a user Cancel superseded it, throws [AttachmentTransferCancelledByUserException].
+     * [skipWhenOwned] keeps a batch from changing or waiting on a slot another request acquired first.
      */
     fun acquire(
         cacheKey: String,
         priority: AttachmentDownloadPriority,
         foreground: Boolean = false,
         admissible: () -> Boolean = { true },
+        skipWhenOwned: Boolean = false,
         block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
     ): Deferred<AttachmentAcquisitionOutcome> =
         synchronized(lock) {
@@ -70,6 +72,7 @@ internal class InFlightAttachmentAcquisitions(
             // neither join an owner nor register one once the Cancel has stopped them (#4901).
             if (!admissible()) throw AttachmentTransferCancelledByUserException()
             entries[cacheKey]?.takeIf { it.isActive }?.let { active ->
+                if (skipWhenOwned) throw AttachmentAcquisitionAlreadyOwnedException()
                 when {
                     // Only an explicit promotion escalates, so passive durable work keeps its pause grace.
                     priority == AttachmentDownloadPriority.Interactive -> gate.promote(cacheKey)
@@ -131,3 +134,6 @@ internal class InFlightAttachmentAcquisitions(
         owners.forEach { it.cancel() }
     }
 }
+
+/** A batch lost a slot to another consumer before it could acquire it. */
+internal class AttachmentAcquisitionAlreadyOwnedException : CancellationException("attachment already owned")

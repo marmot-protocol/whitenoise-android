@@ -86,6 +86,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "New Message recipient prewarm and existing chat refresh",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewChatFlow.kt",
+        "anchor": "val identifierPreparationKey =",
+        "test_ids": [
+          "NCH-001"
+        ]
+      },
+      {
         "surface": "DM trace attribution and owner-approved diagnostic export",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewChatFlow.kt",
         "anchor": "val identifierDiagnostic =",

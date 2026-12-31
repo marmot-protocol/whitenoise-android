@@ -21,20 +21,48 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
 ) {
     val target = state.target
     val sessionId = state.sessionId
-    if (accountRef != null) noteAsideReplyShown(accountRef, groupIdHex, replyToMessageIdHex, editingMessageId)
+    if (accountRef != null) {
+        noteAsideReplyShown(accountRef, groupIdHex, replyToMessageIdHex, editingMessageId)
+        noteQueuedReplyShown(accountRef, groupIdHex, replyToMessageIdHex, editingMessageId)
+    }
     if (target == null || sessionId == null || accountRef == null) return
     val activeOrigin =
         inActiveRecognitionState &&
             !sendHoldsDraft &&
             target.matchesConversation(accountRef, groupIdHex)
-    val mismatched =
-        if (target.editingMessageId != null || editingMessageId != null) {
-            target.editingMessageId != editingMessageId
-        } else {
-            !target.replyToMessageIdHex.equals(replyToMessageIdHex, ignoreCase = true)
-        }
+    val mismatched = !target.isShownBy(replyToMessageIdHex, editingMessageId)
     if (activeOrigin && mismatched) originReplyInvalidatedSessionId = sessionId
 }
+
+/**
+ * Takes the reply from the recordings that wait for this chat if its composer shows something else as it closes. By the
+ * time of their turn nobody could tell any more, and Send would publish them with the reply that the person left.
+ */
+private fun ConversationDictationController.noteQueuedReplyShown(
+    accountRef: String,
+    groupIdHex: String,
+    shownReplyId: String?,
+    shownEditId: String?,
+) {
+    followUp.queue =
+        followUp.queue.map { pending ->
+            val target = pending.target
+            val recorded = pending.phase != ConversationDictationFollowUpOwner.Phase.Arming
+            val ownsReply = recorded && target.editingMessageId == null
+            if (
+                ownsReply &&
+                target.matchesConversation(accountRef, groupIdHex) &&
+                !target.isShownBy(shownReplyId, shownEditId)
+            ) {
+                pending.copy(target = target.withoutReply())
+            } else {
+                pending
+            }
+        }
+}
+
+/** The target of words whose reply was left, which only the draft can still take. */
+private fun ConversationDictationTarget.withoutReply() = copy(replyToMessageIdHex = null, replyChangedSince = true)
 
 /** Latches an explicit user translation toggle-off or target switch so a later detach cannot send stale output. */
 internal fun ConversationDictationController.noteOriginTranslationChoiceInvalidated(
@@ -101,6 +129,49 @@ internal fun ConversationDictationController.targetAvailable(
     }
 }
 
+/**
+ * Whether recognition may go on for [target], also while its reply is not on screen. A recording that already gave up
+ * its reply only needs its chat, whatever reply is open there now.
+ */
+internal fun ConversationDictationController.recognitionTargetAvailable(target: ConversationDictationTarget): Boolean =
+    if (target.replyChangedSince) {
+        targetAvailable(target.accountRef, target.groupIdHex)
+    } else {
+        targetAvailable(target, allowDetachedReply = true)
+    }
+
 /** Safe drain-time availability check that allows an unmounted reply target to finish streaming/sending. */
 internal fun ConversationDictationController.targetAvailableForDrain(target: ConversationDictationTarget): Boolean =
-    runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false)
+    runCatching { recognitionTargetAvailable(target) }.getOrDefault(false)
+
+/**
+ * Whether kept speech can still join its chat. Recovery only pastes, so a lost reply rules out Send and nothing else,
+ * while an edit must be open to receive text.
+ */
+internal fun ConversationDictationController.recoveryTargetAvailable(target: ConversationDictationTarget): Boolean =
+    runCatching {
+        if (target.editingMessageId == null) {
+            targetAvailable(target.accountRef, target.groupIdHex)
+        } else {
+            targetAvailable(target)
+        }
+    }.getOrDefault(false)
+
+/** The queued target with the draft as it is now. Speech whose reply is gone can still join that draft. */
+internal fun ConversationDictationController.promotedTarget(
+    queued: ConversationDictationTarget,
+    draft: ConversationDictationDraftSnapshot,
+): ConversationDictationTarget? {
+    val target =
+        queued.copy(
+            capturedDraft = draft.value.copy(composition = null),
+            capturedDraftRevision = draft.revision,
+            finishAfterSilenceMillis = finishAfterSilenceMillis()?.takeIf { millis -> millis > 0L },
+            silenceDeliveryMode = silenceDeliveryMode(),
+        )
+    return when {
+        targetAvailableForDrain(target) -> target
+        recoveryTargetAvailable(target) -> target.withoutReply()
+        else -> null
+    }
+}

@@ -89,12 +89,13 @@ internal fun ConversationDictationController.requestComposerStart(
     }
 }
 
+/** A microphone that is still closing, or a delivery with unknown outcome, hides Retry although audio is kept. */
 internal fun ConversationDictationController.failedComposerPhase(failed: Failed): ConversationDictationComposerPhase =
     when {
         foregroundMicrophoneRequired -> ConversationDictationComposerPhase.ClosingMicrophone
         failed.reason == ConversationDictationFailure.DeliveryUnknown || hasUnrecoveredTranscript ->
             ConversationDictationComposerPhase.Protected
-        !runCatching { targetAvailable(failed.target) }.getOrDefault(false) ->
+        !recoveryTargetAvailable(failed.target) ->
             ConversationDictationComposerPhase.TargetUnavailable
         else ->
             when (runCatching(platform::callerAudioHasPending).getOrNull()) {

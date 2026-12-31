@@ -18,7 +18,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,12 +26,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.offset
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
-import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
+import dev.ipf.whitenoise.android.ui.common.agentBadgeDescription
+import dev.ipf.whitenoise.android.ui.common.showsAgentBadge
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** Tags the whole sender header, name and any inline photo, so tests can measure it in every layout. */
@@ -79,7 +78,7 @@ internal fun SenderHeaderAboveTextBubble(senderNameLabel: @Composable (insideBub
 
 /**
  * Group message sender-name header: shows the sender's display name and, when the sender is a known AI agent,
- * pairs it with the compact [AgentAccountBadge] and includes the localized agent label in the merged row text.
+ * pairs it with the compact [AgentIdentityBadge] and includes the localized agent label in the merged row text.
  * A [leadingPhoto] is decorative and never changes the header's height.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -98,8 +97,8 @@ internal fun MessageSenderNameHeader(
     // Decorative sender photo before the name (wide group messages), drawn at the name's line height.
     leadingPhoto: (@Composable (size: Dp) -> Unit)? = null,
 ) {
-    val isAgent = isKnownAgentAccount(senderAccountIdHex)
-    val agentDescription = stringResource(R.string.agent_account_badge_description)
+    val isAgent = showsAgentBadge(senderAccountIdHex)
+    val agentDescription = agentBadgeDescription(senderAccountIdHex)
     val mergedLabel = if (isAgent) "$displayName, $agentDescription" else displayName
     val labelModifier =
         modifier
@@ -128,7 +127,7 @@ internal fun MessageSenderNameHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                AgentAccountBadge(compact = true)
+                AgentIdentityBadge(senderAccountIdHex, compact = true)
             }
         leadingPhoto == null ->
             EmojiLabel(

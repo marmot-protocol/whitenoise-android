@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.media.pdf.pdfFixture
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.SHARED_DOC_ID
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.joinMutations
@@ -16,12 +19,14 @@ import dev.ipf.whitenoise.android.ui.conversation.registeredSender
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +70,63 @@ class StagedReplyTakenBackTest {
 
             assertEquals(listOf("claimed", "published", "upload", "accepted true"), events)
             assertEquals("spoken", boundary.admittedCaption)
+        }
+
+    /**
+     * The reply was chosen on a message that was still being sent. It gets its event ID after Send began and is deleted
+     * while the draft with the document is stored, so no loaded row leads from its send token to it anymore.
+     */
+    @Test
+    fun aReplyConfirmedAfterSendBeganIsNotSentOnceItIsDeleted() =
+        stagedReply { boundary, controller, staged ->
+            val token = "send-token"
+            val state = controller.appState
+            controller.replyingTo = replyRecord(token)
+            boundary.onReplyStaged = {
+                // The draft is stored off the main thread; the send continues there only after this removal.
+                backgroundScope.launch {
+                    val removed = TimelineMessageChangeFfi.Remove(TARGET, TimelineRemoveReasonFfi.PRUNED)
+                    controller.applyTimelineChanges(listOf(removed))
+                }
+            }
+            val drops = ComposerImageDropImport(backgroundScope, { "" }, { uri, _ -> uri }, {})
+            val prepared = staged.registeredSender(drops)
+            controller.stagedAttachmentSender =
+                StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { caption, handover, onResult ->
+                    controller.upsertProjectedRecord(hydratedRecord(TARGET, 10uL, "mine").copy(clientToken = token))
+                    controller.publishTimelineFromIndexes()
+                    backgroundScope.launch {
+                        onResult(prepared.sendWithCaption(caption, handover::claim, handover::published))
+                    }
+                }
+            state.attachConversationController(controller)
+            val request =
+                ConversationDictationSendRequest(
+                    accountRef = ConversationMediaSendFixtures.ACCOUNT_REF,
+                    groupIdHex = MediaReplyDraftAdmissionFixture.GROUP_ID,
+                    expectedDraftRevision =
+                        state.composerDraftGeneration(
+                            ConversationMediaSendFixtures.ACCOUNT_REF,
+                            MediaReplyDraftAdmissionFixture.GROUP_ID,
+                        ),
+                    expectedDraftText = "",
+                    payload = "spoken",
+                    replyToMessageIdHex = token,
+                )
+
+            val accepted = state.sendDictationTranscriptIfOriginUnchanged(request)
+            joinMutations(state)
+
+            assertEquals("the draft was stored before the claim", "spoken", boundary.stagedCaption)
+            assertFalse("its row is gone", controller.timeline.any { it.record.messageIdHex == TARGET })
+            assertFalse(accepted)
+            assertEquals(0, boundary.uploadAttempts)
+            assertNull(boundary.admittedCaption)
+            assertEquals("spoken", boundary.currentDraft?.content)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+            assertEquals(1, staged.pendingDocumentUris.size)
+            assertEquals(token, controller.replyingTo?.messageIdHex)
+            assertEquals("no message is pending", emptySet<String>(), controller.optimisticMessages.keys)
         }
 
     /** Dictates over the staged document through the sender it registers, noting when its owner is asked and told. */

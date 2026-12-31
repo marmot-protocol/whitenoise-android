@@ -1,0 +1,59 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "SharedVideoDownloadAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
+        "anchor": "fun SharedVideoDownloadAction(",
+        "test_ids": [
+          "MED-037"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:media_downloading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
+        "anchor": "R.string.media_downloading",
+        "test_ids": [
+          "MED-037"
+        ]
+      },
+      {
+        "surface": "string:shared_content_page_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
+        "anchor": "R.string.shared_content_page_failed",
+        "test_ids": [
+          "MED-037"
+        ]
+      },
+      {
+        "surface": "string:shared_video_download_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
+        "anchor": "R.string.shared_video_download_all",
+        "test_ids": [
+          "MED-037"
+        ]
+      },
+      {
+        "surface": "string:shared_video_download_none",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
+        "anchor": "R.string.shared_video_download_none",
+        "test_ids": [
+          "MED-037"
+        ]
+      },
+      {
+        "surface": "string:shared_video_download_unmetered",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedVideoDownloads.kt",
+        "anchor": "R.string.shared_video_download_unmetered",
+        "test_ids": [
+          "MED-037"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

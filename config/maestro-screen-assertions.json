@@ -1539,7 +1539,7 @@
           "selector": {
             "id": "composer.agent.menu"
           },
-          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and More settings closes it.",
+          "scope": "Actual composer opens the agent menu over two synthetic working agents, each with its own Stop; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
           "entry_assertion": {
             "id": "composer.agent.menu"
           },
@@ -1549,29 +1549,6 @@
         }
       ],
       "remaining": "Generated fixtures have no chat with an agent session, so CON-072 still covers menus built from live sessions and requests sent to the agent."
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
-      "symbol": "AgentWorkingPopup",
-      "bindings": [
-        {
-          "case": "presentation-extra-composer-agent-selector",
-          "selector": {
-            "text": "Stop Claude Code",
-            "childOf": {
-              "id": "agent.working.list"
-            }
-          },
-          "scope": "The production working-agent popup opens from the collapsed row, exposes both named Stop controls for synthetic turns and closes on Back.",
-          "entry_assertion": {
-            "id": "agent.working.list"
-          },
-          "opened_by": {
-            "id": "agent.working.summary"
-          }
-        }
-      ],
-      "remaining": "CON-081 covers live Stop delivery and closing the popup when a working agent leaves or the chat changes."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEmojiKeyboard.kt",
@@ -1768,6 +1745,25 @@
             "text": "Couldn't open file"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedLibraryViewer.kt",
+      "symbol": "SharedLibraryViewer",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-shared-viewer",
+          "selector": {
+            "text": "Fixture shared gallery.png"
+          },
+          "scope": "The shared gallery viewer presents the selected tile with locally seeded image bytes. Back clears its selection.",
+          "entry_assertion": {
+            "text": "Fixture shared gallery.png"
+          },
+          "opened_by": {
+            "text": "Open fixture gallery attachment"
+          }
         }
       ]
     },
@@ -3131,6 +3127,26 @@
           "scope": "return transition screen remains visible; host exit does not qualify route completion."
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/DirectoryDraft.kt",
+      "symbol": "DirectoryAction",
+      "bindings": [
+        {
+          "case": "onboarding",
+          "selector": {
+            "text": "Account relays"
+          },
+          "scope": "Open Setup relays before key import and check the restriction and account destinations without sending a request.",
+          "entry_assertion": {
+            "text": "Selected relays only"
+          },
+          "opened_by": {
+            "text": "Setup relays"
+          }
+        }
+      ],
+      "remaining": "Confirm the effective selection on retry, after restart and across accounts with the native runtime."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
@@ -8914,6 +8930,24 @@
             "text": "Network & proxy"
           }
         }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+      "symbol": "MyAgentConfirmDialog",
+      "bindings": [],
+      "remaining": "Marking an agent requires a chat with an agent on another installation. PRO-026 covers the full key, Cancel and Keys match from the agent page and the profile. MyAgentMarkTest and MyAgentsScreenshotTest cover the dialog.",
+      "second_device": [
+        "PRO-026"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
+      "symbol": "HtmlPictureWebsites",
+      "bindings": [],
+      "remaining": "The list of websites appears when a picture that a received HTML file links from a website is tapped. The file comes from another installation and its pictures from public websites. HtmlPictureDownloadControlsTest covers its words, Cancel and Allow, and manual MED-130 covers a device.",
+      "second_device": [
+        "MED-130"
       ]
     }
   ]

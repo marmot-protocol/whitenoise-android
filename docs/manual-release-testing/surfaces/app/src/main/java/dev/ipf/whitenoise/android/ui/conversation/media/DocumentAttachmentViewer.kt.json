@@ -60,14 +60,6 @@
         ]
       },
       {
-        "surface": "R.string.document_html_omitted",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
-        "anchor": "R.string.document_html_omitted",
-        "test_ids": [
-          "MED-056"
-        ]
-      },
-      {
         "surface": "R.string.document_rendered",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
         "anchor": "R.string.document_rendered",

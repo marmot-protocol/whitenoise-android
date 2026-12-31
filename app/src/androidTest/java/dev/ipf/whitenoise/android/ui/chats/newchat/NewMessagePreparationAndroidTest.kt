@@ -39,7 +39,7 @@ class NewMessagePreparationAndroidTest {
                     profileStarted.complete(Unit)
                     releaseProfile.await()
                 }
-                NewMessageRecipientPreparationCoordinator()
+                NewMessageRecipientPreparationCoordinator(this)
                     .prepare(
                         scope = this,
                         key = NewMessageRecipientPreparationKey("account", 1, target.npub, target.npub, 0),

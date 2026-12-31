@@ -47,19 +47,23 @@ internal abstract class ContactDetailsResidueFixture {
     protected var onAccountInventory: (() -> Unit)? = null
     protected val application: Application = RuntimeEnvironment.getApplication()
     protected var failDetailCommits = false
+    protected var failMarkCommits = false
     private val context: Context =
         object : ContextWrapper(application) {
             /** Returns this wrapper so store helpers see the failable preferences override. */
             override fun getApplicationContext(): Context = this
 
-            /** Wraps the encrypted contact-details preferences so tests can inject commit failures. */
+            /** Wraps the contact-details and agent-mark preferences so tests can inject commit failures. */
             override fun getSharedPreferences(
                 name: String,
                 mode: Int,
             ): SharedPreferences {
                 val delegate = super.getSharedPreferences(name, mode)
-                if (name != ContactDetailsSecureStore.SECURE_PREFERENCES_NAME) return delegate
-                return failableCommits(delegate)
+                return when (name) {
+                    ContactDetailsSecureStore.SECURE_PREFERENCES_NAME -> failableCommits(delegate) { failDetailCommits }
+                    MyAgentsStore.PREFS_NAME -> failableCommits(delegate) { failMarkCommits }
+                    else -> delegate
+                }
             }
         }
 
@@ -229,13 +233,16 @@ internal abstract class ContactDetailsResidueFixture {
         running = !signedOut,
     )
 
-    /** Fails commits without writing while [failDetailCommits] is set. */
-    private fun failableCommits(delegate: SharedPreferences): SharedPreferences =
+    /** Fails commits without writing while [failing] says so. */
+    private fun failableCommits(
+        delegate: SharedPreferences,
+        failing: () -> Boolean,
+    ): SharedPreferences =
         object : SharedPreferences by delegate {
             override fun edit(): SharedPreferences.Editor {
                 val editor = delegate.edit()
                 return object : SharedPreferences.Editor by editor {
-                    override fun commit(): Boolean = !failDetailCommits && editor.commit()
+                    override fun commit(): Boolean = !failing() && editor.commit()
                 }
             }
         }

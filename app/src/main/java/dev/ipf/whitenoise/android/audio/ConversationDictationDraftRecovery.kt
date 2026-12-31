@@ -29,6 +29,10 @@ internal class ConversationDictationDraftRecovery(
 
     private var receipt: Receipt? = null
 
+    /** Whether the host refused the last write, as it does while the app is locked. */
+    var writeRefused = false
+        private set
+
     private data class DeferredRestoration(
         val session: Long,
         val target: ConversationDictationTarget,
@@ -154,6 +158,7 @@ internal class ConversationDictationDraftRecovery(
         repeat(DICTATION_DRAFT_WRITE_ATTEMPTS) {
             if (result == RecoveryAttempt.Retry) result = recoverAttempt(session, target, text, effectiveOptions)
         }
+        writeRefused = result == RecoveryAttempt.Retry
         val outcome = result.toResult()
         if (outcome != Result.Unavailable && pending != null) deferredRestoration = null
         // Preserve historical ownership through failed reads, while protecting uncertain recovery.

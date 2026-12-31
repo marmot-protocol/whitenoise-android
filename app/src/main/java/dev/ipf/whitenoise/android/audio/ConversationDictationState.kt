@@ -17,6 +17,8 @@ internal data class ConversationDictationTarget(
     val editingMessageId: String? = null,
     /** The person edited this chat's translation after the recording was queued, whatever choice it had captured. */
     val translationEditedSince: Boolean = false,
+    /** Its reply closed or another one opened while the recording waited. The text joins the draft without a reply. */
+    val replyChangedSince: Boolean = false,
 ) {
     /** Dictated text joins the original, which no longer matches a waiting edited translation, so Send must wait. */
     val waitsForTranslationChoice: Boolean

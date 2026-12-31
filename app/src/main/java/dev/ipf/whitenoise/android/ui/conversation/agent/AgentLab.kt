@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 
 /** The lab behind an agent's model, whose mark the composer's agent button shows. */
@@ -8,9 +9,6 @@ internal enum class AgentLab {
     Anthropic,
     Google,
 }
-
-/** The session setting that names the agent's model. */
-internal const val AGENT_MODEL_SETTING_ID = "model"
 
 /**
  * The lab that makes [model], or null when the name is not one this app recognises. Names compare without case. A

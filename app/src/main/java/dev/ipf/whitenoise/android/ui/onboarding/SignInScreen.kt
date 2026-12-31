@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.isBunkerLink
+import dev.ipf.whitenoise.android.ui.onboarding.setup.DirectoryDraft
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
@@ -65,6 +66,7 @@ internal fun SignInContent(
     onSignInValue: ((String) -> Unit)? = null,
     onSystemBackWhileBusy: (() -> Unit)? = null,
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
+    directory: DirectoryDraft? = null,
     groupSignerOptions: Boolean = false,
     topBarActions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -153,6 +155,7 @@ internal fun SignInContent(
                     onBunkerClipboardPaste = { field.clipboardPaste = it },
                 )
             }
+            directory?.Action(enabled = !busy)
             if (grouped) {
                 SignerOptions(busy, onUseRemoteSigner, amberLabel.takeIf { amberSignerAvailable }, onLoginWithAmber)
             } else if (onUseRemoteSigner != null) {
@@ -168,11 +171,7 @@ internal fun SignInContent(
         }
     }
     if (recoveryConsentVisible && !busy) {
-        SignInRecoveryConsentDialog(
-            ownerKey = identity,
-            onConfirm = onRecoveryConsentConfirm,
-            onDismiss = onRecoveryConsentDismiss,
-        )
+        SignInRecoveryConsentDialog(identity, onRecoveryConsentConfirm, onRecoveryConsentDismiss)
     }
 }
 

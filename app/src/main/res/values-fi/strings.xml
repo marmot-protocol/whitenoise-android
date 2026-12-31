@@ -1797,6 +1797,9 @@
     <string name="shared_media">Jaettu media</string>
     <string name="shared_media_tab_images">Kuvat</string>
     <string name="shared_media_tab_videos">Videot</string>
+    <string name="shared_video_download_all">Lataa kaikki</string>
+    <string name="shared_video_download_unmetered">Vaatii rajoittamattoman yhteyden</string>
+    <string name="shared_video_download_none">Ei ladattavia videoita</string>
     <string name="shared_media_tab_voice">Ääni</string>
     <string name="shared_media_empty_voice">Ei vielä ääniviestejä</string>
     <string name="shared_media_empty_files">Ei vielä tiedostoja</string>
@@ -2393,7 +2396,7 @@
     <string name="setup_action_edit_discovery_relays">Kokeile toista hakurelettä</string>
     <string name="setup_action_continue_anyway">Ymmärrän, jatka</string>
     <string name="setup_action_cancel_onboarding">Peruuta käyttöönotto</string>
-    <string name="setup_finding_missing">Julkaistua tietuetta ei löytynyt.</string>
+    <string name="setup_finding_missing">Tarkistetuista releistä ei löytynyt tietuetta.</string>
     <string name="setup_finding_malformed">Julkaistua tietuetta ei voitu lukea.</string>
     <string name="setup_finding_future_dated">Tietueen aikaleima on tulevaisuudessa.</string>
     <string name="setup_finding_invalid_relay">Tämän releen osoite on virheellinen.</string>
@@ -2983,7 +2986,6 @@
     <string name="emoji_name_marmot_angry">Vihainen murmeli</string>
     <string name="document_rendered">Näkymä</string>
     <string name="document_source">Lähdekoodi</string>
-    <string name="document_html_omitted">Kuvat, tyylit ja upotettu sisältö jätetään pois.</string>
     <string name="document_html_unavailable">Tätä HTML-tiedostoa ei voi esikatsella. Se voi olla liian suuri tai monimutkainen tai käyttää merkistökoodausta, jota ei tueta.</string>
     <string name="document_pdf_unavailable">Tätä PDF-tiedostoa ei voi esikatsella. Se voi olla vioittunut, suojattu tai liian suuri.</string>
     <string name="document_pdf_page">Sivu %1$d/%2$d</string>
@@ -3300,5 +3302,11 @@
     <string name="explanation_privacy_network_custom">Reitittää sovelluksen yhteydet numeerisen IP-osoitteen ja portin SOCKS5-välityspalvelimen kautta. Push käyttää yhä Google Play -palveluja, ja tunnistetietoja vaativat välityspalvelimet estävät kartat, kuvahaun, osoitehaut, julkisen median ja päivitystarkistukset.</string>
     <string name="explanation_privacy_network_orbot">Avaa Orbotin, jos se on asennettu, tai avaa orbot.app selaimessa sen asentamiseksi.</string>
     <string name="explanation_privacy_network_tor_dns">Pyytää välityspalvelinta selvittämään isäntänimet Torin kautta, jotta DNS-haut eivät lähde suoraan laitteelta.</string>
+    <string name="setup_directory">Käyttöönoton releet</string>
+    <string name="setup_directory_limit">Vain valitut releet</string>
+    <string name="setup_directory_account">Tilin releet</string>
+    <string name="setup_directory_extra">Muut julkiset hakemistot</string>
+    <string name="setup_directory_retry">Lataa releet uudelleen</string>
+    <string name="setup_directory_explanation">Muut hakemistot auttavat löytämään ja julkaisemaan julkisia tietoja. Jos releitä on vähemmän, osa listoista voi jäädä löytymättä. Listoissasi voi olla muitakin releitä. Peruuttaminen ei poista julkaistuja tietoja.</string>
 </resources>
 

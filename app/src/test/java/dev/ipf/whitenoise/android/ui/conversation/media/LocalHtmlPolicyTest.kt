@@ -51,6 +51,49 @@ class LocalHtmlPolicyTest {
             "<template><style>p{}</style><img src=x></template><xmp><img src=x></xmp>",
         )
 
+    private val networkHints =
+        listOf(
+            "<link rel=preconnect href=https://evil.example>",
+            "<link rel=dns-prefetch href=//evil.example>",
+            "<LiNk ReL='PreConnect dns-prefetch' HREF='https://evil.example' crossorigin />",
+            "<link/rel=preconnect/href=https://evil.example>",
+            "<link\trel=pre&#99;onnect\nhref=&#104;ttps://evil.example",
+            "<link rel=\"preconnect\" href=\"https://evil.example\"<p>",
+            "</link><link rel=dns-prefetch href=https://evil.example></link>",
+            "<svg:link rel=preconnect href=https://evil.example />",
+            "&lt;link rel=preconnect href=https://evil.example&gt;",
+            "<meta http-equiv=Link content='<https://evil.example>; rel=preconnect'>",
+            "<MeTa http-equiv=refresh content='0;url=https://evil.example'>",
+            "<meta http-equiv=x-dns-prefetch-control content=on>",
+            "<BaSe href=https://evil.example/>",
+        )
+
+    // Each place receives every hint above at '@'.
+    private val hintPlaces =
+        listOf(
+            "@",
+            "<html><head>@</head><body>text</body></html>",
+            "<head><title>t</title>@<style>p{}</style></head><p>text</p>",
+            "<body><p>before @ after</p></body>",
+            "</body></html>@",
+            "<svg>@<rect width=1 height=1 /></svg>",
+            "<svg><title>@</title><desc>@</desc><text>@</text></svg>",
+            "<svg><foreignObject>@</foreignObject></svg>",
+            "<svg><style>@</style></svg><style>@</style>",
+            "<svg><![CDATA[@]]></svg>",
+            "<math><mtext>@</mtext><annotation-xml encoding=text/html>@</annotation-xml></math>",
+            "<custom-el>@<another>@</another></custom-el>",
+            "<noscript>@</noscript><template>@</template><noembed>@</noembed><noframes>@</noframes>",
+            "<select><option>@</option></select><textarea>@</textarea><xmp>@</xmp><title>@</title>",
+            "<iframe>@</iframe><object>@</object><video>@</video><picture>@<img src=https://a.example/x></picture>",
+            "<table>@<tr>@<td>@</td></tr></table>",
+            "<details><summary>@</summary>@</details><a href=https://ok.example/>@</a>",
+            "<!-- --!>@<!-->@<!--->@",
+            "<img src=https://a.example/x alt=\"@\"><img src=https://a.example/y alt='@'>",
+            "<p title=\"@\" aria-label='@' style=\"@\">text</p>",
+            "<plaintext>@",
+        )
+
     private val allowedTags =
         (
             "html head body meta style a abbr article aside b blockquote br caption cite code col colgroup dd " +
@@ -60,6 +103,14 @@ class LocalHtmlPolicyTest {
                 "desc title marker lineargradient radialgradient clippath"
         ).split(' ').toSet()
     private val forbiddenAttribute = Regex("(?i)on.*|.*:.*|src|srcset|srcdoc|background|action|poster|data|ping")
+
+    private val labels = HtmlPictureLabels("Download", "Retry")
+
+    /** What the browser gets before any picture is ready: every picture is still a button or an icon. */
+    private suspend fun shownPage(source: String): LocalHtmlDocument {
+        val page = LocalHtmlPolicy.sanitize(source)
+        return page.withPictures(emptyMap(), page.linked.mapTo(mutableSetOf()) { it.name }, emptySet(), labels)
+    }
 
     private fun bodyInvariants(
         source: String,
@@ -81,16 +132,40 @@ class LocalHtmlPolicyTest {
         for (style in styles) assertFalse(source, '<' in style.data())
     }
 
+    /** Nothing that loads, runs or sends survives the rebuild. */
     @Test fun hostileContentHasNoSenderResourcesOrActiveMarkup() =
         runTest {
             for (source in hostile) {
-                val result = LocalHtmlPolicy.sanitize(source)
-                assertTrue(source, result.omitted)
+                val result = shownPage(source)
+                assertTrue(source, result.omitted || result.linked.isNotEmpty())
                 bodyInvariants(source, result)
                 // Inline style url() survives by design; the CSP and blocked network loads contain it.
                 val body = Jsoup.parse(result.html).body()
                 body.select("[style]").removeAttr("style")
                 assertFalse(source, "evil.example" in body.html())
+            }
+        }
+
+    /**
+     * A browser follows `<link rel=preconnect>` and `<link rel=dns-prefetch>` past the content policy, blocked network
+     * loads and request interception alike, so nothing but this allowlist keeps them from telling the sender's server.
+     */
+    @Test fun senderMarkupNeverYieldsLinkMetaOrBase() =
+        runTest {
+            val own = Jsoup.parse(LocalHtmlPolicy.sanitize("", ORIGIN).html).select("meta").outerHtml()
+            for (tag in networkHints) {
+                for (place in hintPlaces) {
+                    val source = place.replace("@", tag)
+                    val page = LocalHtmlPolicy.sanitize(source, ORIGIN)
+                    val waiting = page.linked.mapTo(mutableSetOf()) { it.name }
+                    val html = page.withPictures(emptyMap(), waiting, emptySet(), labels).html
+                    val output = Jsoup.parse(html)
+                    assertEquals(source, 0, output.select("link, base, *|link, *|base").size)
+                    assertEquals(source, own, output.select("meta, *|meta").outerHtml())
+                    // Nor may the text hold one that another parser could read differently.
+                    val written = Regex("(?i)<[\\s/]*(?:link|base|meta)").findAll(html).count()
+                    assertEquals(source, output.select("meta").size, written)
+                }
             }
         }
 
@@ -105,17 +180,22 @@ class LocalHtmlPolicyTest {
                     "<ul><li><center><li>inner</li></center>after</li></ul>",
                 )
             for (source in hostile + unwrappedNesting + AGENT_OVERVIEW) {
-                val html = LocalHtmlPolicy.sanitize(source).html
-                val reparsed = Jsoup.parse(html)
-                reparsed.outputSettings().prettyPrint(false).escapeMode(Entities.EscapeMode.base)
-                assertEquals(source, html, reparsed.html())
-                val first = Jsoup.parse(html)
+                val html = shownPage(source).html
+                assertEquals(source, html, exactly(html).html())
+                val first = exactly(html)
                 first.select("a[href]").removeAttr("href")
                 val second = LocalHtmlPolicy.sanitize(first.html())
                 assertFalse(source, second.omitted)
-                assertEquals(source, first.body().html(), Jsoup.parse(second.html).body().html())
+                assertEquals(source, first.body().html(), exactly(second.html).body().html())
             }
         }
+
+    /** The page, printed later without any added white space. */
+    private fun exactly(html: String): Document {
+        val page = Jsoup.parse(html)
+        page.outputSettings().prettyPrint(false).escapeMode(Entities.EscapeMode.base)
+        return page
+    }
 
     @Test fun senderStylesheetFollowsPolicyInOneHeadBlock() =
         runTest {
@@ -260,6 +340,8 @@ class LocalHtmlPolicyTest {
         }
 
     private companion object {
+        const val ORIGIN = "https://0123456789abcdef.invalid"
+
         const val AGENT_OVERVIEW =
             "<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport " +
                 "content='width=device-width'><title>Overview</title><style>.card{border:1px solid #333}" +

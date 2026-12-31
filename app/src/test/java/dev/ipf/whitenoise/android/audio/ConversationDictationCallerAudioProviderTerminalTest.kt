@@ -186,6 +186,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         verifyEarlyPlatformTerminal(null, hasSpeech = false, expectedClaim = ClaimDisposition.SilentFinal, result = " ")
     }
 
+    /** Only a provider error, which reports itself, keeps the broken feed from being reported as well. */
     @Test
     fun speechBearingAndNonemptyPlatformTerminalsStillRequeuePartialInput() {
         verifyEarlyPlatformTerminal(
@@ -196,7 +197,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         verifyEarlyPlatformTerminal(
             SpeechRecognizer.ERROR_CLIENT,
             hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
+            expectedClaim = ClaimDisposition.RequeuedWithoutPipeFailure,
         )
         verifyEarlyPlatformTerminal(
             null,
@@ -206,6 +207,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         )
     }
 
+    /** Unwritten audio is queued again whether the pipe or the provider failed first. */
     @Test
     fun independentWriteFaultsAndSpeechBearingBrokenPipesStillRequeue() {
         verifyEarlyPlatformTerminal(
@@ -229,7 +231,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         verifyEarlyPlatformTerminal(
             SpeechRecognizer.ERROR_CLIENT,
             hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
+            expectedClaim = ClaimDisposition.RequeuedWithoutPipeFailure,
             writeFault = WriteFault(OsConstants.EPIPE),
         )
     }
@@ -301,6 +303,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         SilentFinal,
         SilentWithFollowingSpeech,
         Requeued,
+        RequeuedWithoutPipeFailure,
     }
 
     private data class WriteFault(
@@ -420,6 +423,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         recognizer.triggerOnError(duplicate)
     }
 
+    /** Checks what became of the claimed audio and whether the broken feed was reported. */
     private fun assertTerminalClaim(
         session: AndroidConversationDictationPlatformSession,
         buffer: ConversationDictationAudioChunkBuffer,
@@ -429,8 +433,10 @@ class ConversationDictationCallerAudioProviderTerminalTest {
     ) {
         assertFalse(session.callerAudioFullyFed())
         assertNull(session.acknowledgeCallerAudio("partial"))
-        if (expectedClaim == ClaimDisposition.Requeued) {
-            assertEquals(listOf(ConversationDictationCallerAudioFailure.PipeFailed), failures)
+        val pipeFailed = listOf(ConversationDictationCallerAudioFailure.PipeFailed)
+        val unreported = expectedClaim == ClaimDisposition.RequeuedWithoutPipeFailure
+        if (unreported || expectedClaim == ClaimDisposition.Requeued) {
+            assertEquals(if (unreported) emptyList() else pipeFailed, failures)
             assertNull(session.callerAudioRequest())
             assertArrayEquals(pcm, checkNotNull(buffer.poll()).pcm)
         } else {

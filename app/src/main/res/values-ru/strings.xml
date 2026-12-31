@@ -1679,6 +1679,9 @@
     <string name="shared_media">Общие медиафайлы</string>
     <string name="shared_media_tab_images">Изображения</string>
     <string name="shared_media_tab_videos">Видео</string>
+    <string name="shared_video_download_all">Скачать все</string>
+    <string name="shared_video_download_unmetered">Требуется безлимитное подключение</string>
+    <string name="shared_video_download_none">Нет видео для скачивания</string>
     <string name="shared_media_tab_voice">Голос</string>
     <string name="shared_media_empty_voice">Пока нет голосовых сообщений</string>
     <string name="shared_media_empty_files">Пока нет файлов</string>
@@ -2380,7 +2383,7 @@
     <string name="setup_action_edit_discovery_relays">Попробовать другое реле для поиска</string>
     <string name="setup_action_continue_anyway">Использовать это устройство</string>
     <string name="setup_action_cancel_onboarding">Отменить настройку</string>
-    <string name="setup_finding_missing">Опубликованная запись не найдена.</string>
+    <string name="setup_finding_missing">На проверенных реле запись не найдена.</string>
     <string name="setup_finding_malformed">Не удалось прочитать опубликованную запись.</string>
     <string name="setup_finding_future_dated">Временная метка записи находится в будущем.</string>
     <string name="setup_finding_invalid_relay">Адрес этого реле недействителен.</string>
@@ -3025,7 +3028,6 @@
     <string name="emoji_name_marmot_angry">Сердитый сурок</string>
     <string name="document_rendered">Просмотр</string>
     <string name="document_source">Исходный текст</string>
-    <string name="document_html_omitted">Изображения, стили и встроенное содержимое пропущены.</string>
     <string name="document_html_unavailable">Не удалось показать HTML. Возможно, файл слишком большой, сложный или использует неподдерживаемую кодировку.</string>
     <string name="document_pdf_unavailable">Не удалось показать PDF. Возможно, файл повреждён, защищён или слишком большой.</string>
     <string name="document_pdf_page">Страница %1$d из %2$d</string>
@@ -3356,5 +3358,11 @@
     <string name="explanation_privacy_network_custom">Направляет подключения приложения через SOCKS5-прокси с числовым IP-адресом и портом. Push по-прежнему использует сервисы Google Play, а прокси с авторизацией блокируют карты, поиск изображений, проверку адресов, публичные медиа и проверку обновлений.</string>
     <string name="explanation_privacy_network_orbot">Открывает Orbot, если он установлен, или открывает orbot.app в браузере для установки.</string>
     <string name="explanation_privacy_network_tor_dns">Просит прокси разрешать имена хостов через Tor, чтобы DNS-запросы не уходили напрямую с устройства.</string>
+    <string name="setup_directory">Реле для настройки</string>
+    <string name="setup_directory_limit">Только выбранные реле</string>
+    <string name="setup_directory_account">Реле аккаунта</string>
+    <string name="setup_directory_extra">Дополнительные публичные каталоги</string>
+    <string name="setup_directory_retry">Загрузить реле снова</string>
+    <string name="setup_directory_explanation">Дополнительные каталоги помогают находить и публиковать открытые данные. Если реле меньше, некоторые списки могут остаться незамеченными. Ваши списки могут содержать другие реле. Отмена не удалит опубликованные данные.</string>
 </resources>
 

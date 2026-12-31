@@ -37,7 +37,7 @@ class DmLookupAttributionTest {
                         }
                     }
                     if (prepare) {
-                        val coordinator = NewMessageRecipientPreparationCoordinator()
+                        val coordinator = NewMessageRecipientPreparationCoordinator(this)
                         coordinator
                             .prepare(
                                 this,

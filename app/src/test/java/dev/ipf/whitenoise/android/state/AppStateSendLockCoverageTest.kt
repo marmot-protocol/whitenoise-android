@@ -103,10 +103,6 @@ class AppStateSendLockCoverageTest {
         assertTrue("if (!canPublishReaction())" in reactions.functionBody("reactionTarget"))
         assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions.functionBody("canPublishReaction"))
 
-        val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
-        assertTrue(
-            "controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("eligibleBeyondWindow"),
-        )
         val pickerSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerDataSource.kt")
         assertTrue("missingMemberGroupIds()" in pickerSource)

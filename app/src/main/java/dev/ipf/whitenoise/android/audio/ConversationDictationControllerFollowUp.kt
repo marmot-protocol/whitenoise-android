@@ -106,6 +106,7 @@ internal fun ConversationDictationController.queueDictation(
             outgoingTranslation = outgoingTranslation,
             editingMessageId = editingMessageId,
             translationEditedSince = false,
+            replyChangedSince = false,
         )
     if (followUp.queue.isEmpty()) {
         followUp.resetChain()
@@ -148,11 +149,29 @@ internal fun ConversationDictationController.armFollowUpCapture() {
     if (started) {
         playListeningCue(pending.sessionId)
         followUp.replaceNewest(pending.copy(phase = Phase.Capturing))
+        runCatching {
+            platform.followUpCaptures()?.onFollowUpClosed(pending.sessionId) { sealEndedFollowUp(pending.sessionId) }
+        }
         // A dictation that only has its Send left does not make this recording wait for it.
         stepAsideForWaitingRecording()
     } else {
         followUp.removeNewest()
         finishPlaybackInterruption(pending.sessionId)
+    }
+}
+
+/**
+ * A recorder that stopped by itself hears nothing more, so its recording must not look open until it is promoted.
+ * Promotion can also come first. A recording that is live by then finishes as one that was cut short.
+ */
+private fun ConversationDictationController.sealEndedFollowUp(sessionId: Long) {
+    val pending = followUp.pending
+    if (pending?.sessionId == sessionId && pending.phase == Phase.Capturing) {
+        sealFollowUp()
+    } else if (finishRequested || state.sessionId != sessionId) {
+        finishPlaybackInterruption(sessionId)
+    } else {
+        finishRetainedCutShort(sessionId)
     }
 }
 

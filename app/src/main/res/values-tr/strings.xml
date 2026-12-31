@@ -1583,6 +1583,9 @@
     <string name="shared_media">Paylaşılan medya</string>
     <string name="shared_media_tab_images">Görseller</string>
     <string name="shared_media_tab_videos">Videolar</string>
+    <string name="shared_video_download_all">Tümünü indir</string>
+    <string name="shared_video_download_unmetered">Tarifesiz bağlantı gerekli</string>
+    <string name="shared_video_download_none">İndirilecek video yok</string>
     <string name="shared_media_tab_voice">Ses</string>
     <string name="shared_media_empty_voice">Henüz sesli mesaj yok</string>
     <string name="shared_media_empty_files">Henüz dosya yok</string>
@@ -2260,7 +2263,7 @@
     <string name="setup_action_edit_discovery_relays">Başka bir keşif rölesi dene</string>
     <string name="setup_action_continue_anyway">Bu cihazı kullan</string>
     <string name="setup_action_cancel_onboarding">Kurulumu iptal et</string>
-    <string name="setup_finding_missing">Yayınlanmış kayıt bulunamadı.</string>
+    <string name="setup_finding_missing">Kontrol edilen rölelerde kayıt bulunamadı.</string>
     <string name="setup_finding_malformed">Yayınlanan kayıt okunamadı.</string>
     <string name="setup_finding_future_dated">Kaydın zaman damgası gelecekteki bir tarihi gösteriyor.</string>
     <string name="setup_finding_invalid_relay">Bu röle adresi geçersiz.</string>
@@ -2883,7 +2886,6 @@
     <string name="emoji_name_marmot_angry">Kızgın dağ sıçanı</string>
     <string name="document_rendered">Görünüm</string>
     <string name="document_source">Kaynak</string>
-    <string name="document_html_omitted">Resimler, stiller ve gömülü içerik gösterilmez.</string>
     <string name="document_html_unavailable">Bu HTML önizlenemiyor. Çok büyük, karmaşık olabilir veya desteklenmeyen bir kodlama kullanıyor olabilir.</string>
     <string name="document_pdf_unavailable">Bu PDF önizlenemiyor. Hasarlı, korumalı veya çok büyük olabilir.</string>
     <string name="document_pdf_page">Sayfa %1$d / %2$d</string>
@@ -3208,5 +3210,11 @@
     <string name="explanation_privacy_network_custom">Uygulama bağlantılarını sayısal IP adresi ve bağlantı noktasına sahip bir SOCKS5 proxy üzerinden yönlendirir. Push, Google Play Hizmetleri’ni kullanmaya devam eder; kimlik doğrulamalı proxy’ler haritaları, görsel aramayı, adres sorgularını, herkese açık medyayı ve güncelleme denetimlerini engeller.</string>
     <string name="explanation_privacy_network_orbot">Kuruluysa Orbot’u açar, değilse kurmak için tarayıcıda orbot.app sayfasını açar.</string>
     <string name="explanation_privacy_network_tor_dns">DNS sorgularının cihazdan doğrudan çıkmaması için alan adlarını Tor üzerinden çözer.</string>
+    <string name="setup_directory">Kurulum röleleri</string>
+    <string name="setup_directory_limit">Yalnızca seçilen röleler</string>
+    <string name="setup_directory_account">Hesap röleleri</string>
+    <string name="setup_directory_extra">Ek herkese açık dizinler</string>
+    <string name="setup_directory_retry">Röleleri yeniden yükle</string>
+    <string name="setup_directory_explanation">Ek dizinler herkese açık kayıtları bulmaya ve yayımlamaya yardımcı olur. Daha az röle kullanırsanız bazı listeler bulunamayabilir. Listeleriniz başka röleler içerebilir. İptal etmek önceki yayınları silmez.</string>
 </resources>
 

@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,13 +31,13 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentLoading
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentViewerError
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentViewerFrame
+import dev.ipf.whitenoise.android.ui.conversation.media.HtmlPictureProgress
+import dev.ipf.whitenoise.android.ui.conversation.media.HtmlPictureWebsites
 import dev.ipf.whitenoise.android.ui.conversation.media.HtmlReaderError
-import dev.ipf.whitenoise.android.ui.conversation.media.LocalHtmlPolicy
-import dev.ipf.whitenoise.android.ui.conversation.media.LocalHtmlView
 import dev.ipf.whitenoise.android.ui.conversation.media.PdfPageImage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "w360dp-h780dp-mdpi")
@@ -79,23 +79,39 @@ class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
             DocumentViewerError(R.string.document_pdf_unavailable, {}, {})
         }
 
-    @Test fun htmlRenderedNotice() =
-        render("html_rendered_notice", DocumentAttachmentKind.Html) {
-            Text(
-                stringResource(R.string.document_html_omitted),
-                color = Color.White,
-                modifier = Modifier.padding(12.dp),
-            )
-            // Robolectric covers native chrome, not Chromium layout or document-directed networking.
-            val document =
-                remember {
-                    runBlocking {
-                        LocalHtmlPolicy.sanitize("<h1>Meeting notes</h1><p>Bring a book.</p><img src=x>")
-                    }
-                }
-
-            LocalHtmlView(document, Modifier.fillMaxSize(), {}, {})
+    /** The page keeps the whole reader while pictures arrive under the spinner of a loading chat photo. */
+    @Test fun htmlPicturesDownloading() {
+        composeRule.mainClock.autoAdvance = false
+        render(null, DocumentAttachmentKind.Html, amoled = true) {
+            Box(Modifier.fillMaxSize()) { HtmlPictureProgress(Modifier.align(Alignment.Center)) }
         }
+        composeRule.mainClock.advanceTimeBy(600)
+        captureScreenRoboImage("src/test/snapshots/document_html_pictures_downloading.png")
+    }
+
+    /** The list of websites to confirm. */
+    @Test fun htmlPictureWebsites() {
+        composeRule.setContent {
+            ShotsScaledTheme(darkTheme = true) {
+                HtmlPictureWebsites(listOf("example.com", "images.example.org", "example.net"), {}, {})
+            }
+        }
+        composeRule.waitForIdle()
+        captureScreenRoboImage("src/test/snapshots/document_html_picture_websites.png")
+    }
+
+    /** The longest names wrap, in the black theme, from right to left and with the largest text. */
+    @Test fun htmlPictureLongWebsiteLargeRtl() {
+        RuntimeEnvironment.setFontScale(2f)
+        val website = "pictures-of-the-community-garden.and-everything-that-grows-there.example.org"
+        composeRule.setContent {
+            ShotsScaledTheme(darkTheme = true, amoled = true, layoutDirection = LayoutDirection.Rtl) {
+                HtmlPictureWebsites(listOf(website), {}, {})
+            }
+        }
+        composeRule.waitForIdle()
+        captureScreenRoboImage("src/test/snapshots/document_html_picture_long_website_large_rtl.png")
+    }
 
     @Test fun htmlSourceLight() =
         render("html_source_light", DocumentAttachmentKind.Html, source = true, dark = false) {
@@ -153,12 +169,13 @@ class DocumentAttachmentViewerScreenshotTest : ShotsComposeV2Test() {
         rtl: Boolean = false,
         font: Float = 1f,
         staged: Boolean = false,
+        amoled: Boolean = false,
         body: @Composable ColumnScope.() -> Unit,
     ) {
         composeRule.setContent {
             ShotsScaledTheme(
                 darkTheme = dark,
-                amoled = false,
+                amoled = amoled,
                 fontScale = font,
                 layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {

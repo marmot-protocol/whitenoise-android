@@ -14,7 +14,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +29,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.SubagentBarState
+import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -84,7 +84,7 @@ internal fun rememberAgentWaitingItems(
         remember(waiting, sessions, loadedSessions, viewer, members, membersVerified) {
             sessions
                 ?.let { read ->
-                    agentWaitingForViewer(waiting, loadedSessions + read, viewer) { agent ->
+                    agentWaitingForViewer(waiting, loadedSessions, read, viewer) { agent ->
                         secretAnswersAllowed(membersVerified, members, agent)
                     }
                 }.orEmpty()
@@ -94,22 +94,22 @@ internal fun rememberAgentWaitingItems(
 }
 
 /**
- * The waiting [items] the viewer can answer from their cards: the agent's latest session in [sessions] lets
- * [viewerPubkeyHex] approve or answer, and a question takes an answer here, so neither one answered by chat message nor
- * a secret one where [secretAnswers] refuses its agent, matching [AgentQuestionCard]. MDK timeline order selects the
- * newest session, and its highest version supplies the rights. An agent without a session here has not stated rights,
- * so its items stay out.
+ * The waiting [items] the viewer can answer from their cards: the agent's latest session lets [viewerPubkeyHex] approve
+ * or answer, and a question takes an answer here, so neither one answered by chat message nor a secret one where
+ * [secretAnswers] refuses its agent, matching [AgentQuestionCard]. That session is the last in MDK's order of the
+ * [loadedSessions], oldest first, and the agent's one of [readSessions], in its newest version. An agent without a
+ * session here has not stated rights, so its items stay out.
  */
 internal fun agentWaitingForViewer(
     items: List<AgentItem>,
-    sessions: List<AgentItem>,
+    loadedSessions: List<AgentItem>,
+    readSessions: List<AgentItem>,
     viewerPubkeyHex: String?,
     secretAnswers: (agentPubkeyHex: String) -> Boolean,
 ): List<AgentItem> =
     agentWaitingItems(items).filter { item ->
-        val agentSessions = sessions.filter { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
-        val latestSessionId = agentSessions.maxWithOrNull(sessionTimelineOrder)?.itemId
-        val session = agentSessions.filter { it.itemId == latestSessionId }.maxByOrNull { it.version }
+        fun List<AgentItem>.ofAgent() = filter { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
+        val session = loadedSessions.ofAgent().withRowsOf(readSessions.ofAgent()).lastOrNull()
         val rights = (session?.body as? AgentItemBody.Session ?: return@filter false).rights
         when (val body = item.body) {
             is AgentItemBody.Question ->
@@ -119,9 +119,6 @@ internal fun agentWaitingForViewer(
             else -> rights.allowsApprove(viewerPubkeyHex)
         }
     }
-
-private val sessionTimelineOrder =
-    compareBy<AgentItem> { it.timelineAt }.thenBy { it.rowId }
 
 /** The usable session items of [agents] among these timeline rows, which change when a session gets a new version. */
 private fun List<AgentTimelineRow>.loadedSessionItems(agents: List<String>): List<AgentItem> =
@@ -148,23 +145,14 @@ internal data class AgentNeedsYou(
     val onReview: () -> Unit,
 )
 
-/** One working agent's turn with its name and the Stop for it. */
-@Immutable
-internal data class AgentWorkingTurn(
-    val turn: AgentItem,
-    val name: String,
-    val actions: AgentItemActions,
-)
-
 /**
  * Sits above the composer and keeps what needs the viewer in reach: a Review row that jumps to the oldest waiting
- * approval or question the viewer may answer among the loaded rows. In groups, the working row names a lone worker
- * beside its Stop, or opens the Stop list when several agents work.
+ * approval or question the viewer may answer among the loaded rows, and the subagent row. An agent that only works adds
+ * nothing here: a row that came and went with every turn would move Jump to newest and put its own control in the way.
  */
 @Composable
 internal fun AgentRunningBar(
     waiting: List<AgentItem>,
-    working: List<AgentItem>,
     controller: ConversationController,
     agentActivity: ConversationAgentActivity?,
     onReview: (String) -> Unit,
@@ -174,16 +162,13 @@ internal fun AgentRunningBar(
     val account = controller.conversationAccountRef
     val blocks = appState.runtimeMirrors.blocks
     val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
-    val allowedWorking = working.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val subagents = rememberSubagentBar(controller, allowedWaiting)
-    val named = allowedWorking.size > 1 || (!controller.isDirectConversation && allowedWorking.isNotEmpty())
-    // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
+    // Same gate as the agent selector and its Stop: no answers to review while sending is unavailable.
     val canSend = controller.canSendAgentControl && !controller.group.pendingConfirmation
     // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
     val ownWaiting = allowedWaiting.filterNot { it.rowId in subagents.waitingRowIds }
     val subagentState = subagents.state
-    val idle = (ownWaiting.isEmpty() || !canSend) && !named
-    if (idle && subagentState == null) return
+    if ((ownWaiting.isEmpty() || !canSend) && subagentState == null) return
     val needsYou =
         ownWaiting.firstOrNull()?.takeIf { canSend }?.let { first ->
             AgentNeedsYou(
@@ -193,47 +178,18 @@ internal fun AgentRunningBar(
                 onReview = { onReview(first.rowId) },
             )
         }
-    val turns =
-        if (named) {
-            allowedWorking.map { turn ->
-                key(turn.rowId) {
-                    val requests =
-                        rememberAgentRequestSender(turn, controller, appState, rememberAgentRequestProgress(controller))
-                    val name = appState.displayNameForAccount(account, turn.agentPubkeyHex)
-                    AgentWorkingTurn(
-                        turn = turn,
-                        name = name,
-                        actions =
-                            AgentItemActions(
-                                agentName = name,
-                                enabled = canSend,
-                                status = requests.status,
-                                noResponse = requests.noResponse,
-                                onSend = requests::send,
-                            ),
-                    )
-                }
-            }
-        } else {
-            emptyList()
-        }
-    // Another chat or account starts with the working list closed.
-    key(controller, account) {
-        AgentRunningBarContent(
-            needsYou = needsYou,
-            working = turns,
-            modifier = modifier,
-            subagents = subagentState,
-            onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
-        )
-    }
+    AgentRunningBarContent(
+        needsYou = needsYou,
+        modifier = modifier,
+        subagents = subagentState,
+        onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
+    )
 }
 
 /** The bar's rows, drawn from resolved names and actions. */
 @Composable
 internal fun AgentRunningBarContent(
     needsYou: AgentNeedsYou?,
-    working: List<AgentWorkingTurn>,
     modifier: Modifier = Modifier,
     subagents: SubagentBarState? = null,
     onOpenSubagent: () -> Unit = {},
@@ -256,20 +212,6 @@ internal fun AgentRunningBarContent(
             )
         }
         subagents?.let { AgentSubagentRow(it, onOpenSubagent) }
-        when (working.size) {
-            0 -> Unit
-            1 -> {
-                val worker = working.single()
-                Surface(
-                    shape = RoundedCornerShape(Radii.md),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    AgentWorkingRow(worker, title = stringResource(R.string.agent_working_description, worker.name))
-                }
-            }
-            else -> AgentWorkingSummary(working)
-        }
     }
 }
 
@@ -342,4 +284,3 @@ private fun AgentNeedsYouRow(
 
 internal const val AGENT_NEEDS_YOU_TAG = "agent.needs_you"
 internal const val AGENT_SUBAGENTS_TAG = "agent.subagents"
-internal const val AGENT_WORKING_TAG = "agent.working"

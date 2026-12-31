@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 /** Owns one recognizer generation and retires callbacks before Android session teardown. */
 internal class ConversationDictationGenerationOwner(
-    private val cancelDeadline: () -> Unit,
+    private val deadlines: ConversationDictationRecognitionDeadlines,
 ) {
     private var nextId = 0L
     var activeId: Long? = null
@@ -18,6 +18,9 @@ internal class ConversationDictationGenerationOwner(
     var providerEnded = false
         private set
 
+    /** A request is open, or White Noise still records for the next one while no request is. */
+    val inProgress: Boolean get() = activeId != null || callerAudioEndpointingActive
+
     fun begin(): Long {
         val id = ++nextId
         activeId = id
@@ -32,9 +35,9 @@ internal class ConversationDictationGenerationOwner(
         session = created
     }
 
-    /** Cancels the provider generation deadline and records when readiness was observed. */
+    /** Cancels the provider's start deadline and records when readiness was observed. */
     fun ready(now: Long): Long {
-        cancelDeadline()
+        deadlines.cancelStartup()
         readyAtElapsedMillis = now
         return now
     }
@@ -54,7 +57,7 @@ internal class ConversationDictationGenerationOwner(
 
     /** Cancels the generation deadline and detaches callbacks before returning the retired session. */
     fun retire(): ConversationDictationRecognitionSession? {
-        cancelDeadline()
+        deadlines.cancelGeneration()
         val retired = session
         session = null
         activeId = null

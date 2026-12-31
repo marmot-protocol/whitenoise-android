@@ -4,6 +4,7 @@ import java.net.IDN
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.URL
 import java.text.Normalizer
 import java.util.Locale
 
@@ -382,3 +383,13 @@ object HostSafety {
     private const val IPV6_GLOBAL_MASK = 0xE000
     private const val IPV6_GLOBAL_PREFIX = 0x2000
 }
+
+/** This address with its host in the ASCII form that lookups, certificates and host checks use. */
+internal fun URL.withAsciiHost(): URL =
+    if (host.all { it.code < ASCII_END }) {
+        this
+    } else {
+        URL(toString().replaceFirst(host, IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES)))
+    }
+
+private const val ASCII_END = 0x80

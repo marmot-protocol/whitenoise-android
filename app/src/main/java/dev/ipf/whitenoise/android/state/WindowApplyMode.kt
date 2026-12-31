@@ -91,7 +91,7 @@ internal fun PreparedWindowApply.planCommit(
     pendingProjectionIds: Set<String>,
     liveIndexMutationRevision: Long? = null,
 ): WindowApplyCommitPlan {
-    // Only rows the page proved gone depart (see `departedRetainedIds`), and only while a concurrent
+    // Only rows the page proved gone depart (see `rowsProvedGone`), and only while a concurrent
     // writer has not already removed them; rows the window merely slid past are retained.
     val departedIds =
         if (this.departedIds.isEmpty()) emptySet() else this.departedIds.filterTo(HashSet()) { it in liveRecords }
@@ -237,12 +237,7 @@ internal fun prepareWindowApply(
         } else {
             authoritativeOrder.filter { (id, ordinal) -> heldOrder[id] != ordinal }
         }
-    val departedIds =
-        if (mode == WindowApplyMode.EXTEND) {
-            departedRetainedIds(page, heldOrder, authoritativeOrder, snapshot.pendingProjectionIds)
-        } else {
-            emptySet()
-        }
+    val departedIds = rowsProvedGone(page, heldOrder, snapshot.pendingProjectionIds)
     val carriedTokens =
         if (mode == WindowApplyMode.EXTEND) {
             heldBefore.markdownTokensFor(page.messages.mapTo(linkedSetOf()) { it.messageIdHex })
@@ -357,13 +352,6 @@ private object WindowApplyPreparationSupport {
                 !dev.ipf.whitenoise.android.core.MessageProjector
                     .isControlMutationKind(rec.kind)
         }
-}
-
-/** A page that holds [messageId] again retires its pending removal, without copying the set for every other row. */
-internal fun ConversationController.retirePendingTimelineRemoval(messageId: String) {
-    if (messageId in pendingTimelineRemovedMessageIds) {
-        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageId
-    }
 }
 
 /**

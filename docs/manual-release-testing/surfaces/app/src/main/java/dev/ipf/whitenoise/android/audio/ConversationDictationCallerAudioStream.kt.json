@@ -14,7 +14,7 @@
       {
         "surface": "Dictation caller-audio chunks keep a stable identity across recognizer generations",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationCallerAudioStream.kt",
-        "anchor": "fun chunkId(): Long? = chunk.get()?.chunkId",
+        "anchor": "fun chunkId(): Long? = claim.request?.chunk?.chunkId",
         "test_ids": [
           "DIC-002"
         ]

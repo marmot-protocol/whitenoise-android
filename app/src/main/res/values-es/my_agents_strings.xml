@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_agent_badge_label">Tu agente</string>
+    <string name="my_agent_badge_description">Tu agente de IA</string>
+    <string name="my_agent_private">Solo tú ves esta marca</string>
+    <string name="my_agent_confirm_title">¿Es tu agente?</string>
+    <string name="my_agent_confirm_message">Compara esta llave con la de tu agente en tu equipo.</string>
+    <string name="my_agent_confirm_action">Las llaves coinciden</string>
+    <string name="agent_list_title">Agentes en tus conversaciones</string>
+    <string name="agent_can_reply">Puedes escribirle</string>
+    <string name="agent_view_only">Solo ver</string>
+    <string name="agent_offline">Desconectado</string>
+    <string name="agent_standing_ask_and_approve">Puedes dar instrucciones y aprobar</string>
+    <string name="agent_standing_ask">Puedes dar instrucciones</string>
+    <string name="agent_standing_approve">Puedes aprobar</string>
+    <string name="agent_standing_not_reported">Sin información</string>
+</resources>

@@ -1324,7 +1324,7 @@ class ConversationController(
      * [start]'s teardown (#279).
      */
     fun onCleared() {
-        cancelMessageEdit()
+        leaveMessageEdit()
         timelineSession.dispose {
             memberRosterRefreshGeneration.advance()
             timelineWindowGeneration.advance()
@@ -2648,7 +2648,7 @@ class ConversationController(
         val hadOptimisticMessages = optimisticMessages.isNotEmpty()
         val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
         val rowReplacementBase = captureRowReplacementBase(prepared, commitPlan, fastExtend)
-        commitPlan.departedIds.forEach(::removeProjectedRecord)
+        removeDepartedRows(commitPlan.departedIds, applied)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
         installAuthoritativeOrder(prepared, fastExtend = fastExtend)
         applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)

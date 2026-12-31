@@ -9,13 +9,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
 import dev.ipf.whitenoise.android.ui.conversation.ConversationComposerAttachments
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelGate
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerModelSendCheckFor
 
 internal class ComposerAgentChrome(
     val status: @Composable () -> Unit,
-    val stop: ComposerStopAction?,
     val modelGate: ComposerModelGate?,
     val recipientPreview: @Composable (String) -> ComposerAgentRecipientPreview?,
 )
@@ -52,7 +50,6 @@ internal fun rememberComposerAgentChrome(
     captureAttachmentOwner: () -> () -> Boolean,
     onReviewAgentItem: (String) -> Unit,
 ): ComposerAgentChrome {
-    val working = rememberWorkingAgentTurns(controller, controller.appState)
     val sessions = rememberComposerModelSessions(controller)
     val progress = rememberAgentRequestProgress(controller)
     val target = activity?.messageTarget?.pubkeyHex
@@ -63,10 +60,10 @@ internal fun rememberComposerAgentChrome(
     // A Send that waits only for the model check's read has no recipient preview, so the check pins it to its draft.
     val captureTap = remember(controller) { { controller.captureTap(latestCapture()) } }
     val status: @Composable () -> Unit =
-        remember(controller, working, activity, onReviewAgentItem, target, textState, sessions, canFollowUp) {
+        remember(controller, activity, onReviewAgentItem, target, textState, sessions, canFollowUp) {
             {
                 val waiting = rememberAgentWaitingItems(controller, controller.appState)
-                AgentRunningBar(waiting, working, controller, activity, onReviewAgentItem)
+                AgentRunningBar(waiting, controller, activity, onReviewAgentItem)
                 ComposerAgentModelStatus(controller, target, textState, sessions, canFollowUp)
             }
         }
@@ -78,15 +75,9 @@ internal fun rememberComposerAgentChrome(
                 null
             }
         }
-    val stop =
-        if (controller.isDirectConversation) {
-            rememberComposerStopAction(working, controller, controller.appState)
-        } else {
-            null
-        }
     val recipientPreview = rememberComposerAgentRecipientPreviewSlot(controller, target, captureAttachmentOwner)
-    return remember(status, stop, modelGate, recipientPreview) {
-        ComposerAgentChrome(status, stop, modelGate, recipientPreview)
+    return remember(status, modelGate, recipientPreview) {
+        ComposerAgentChrome(status, modelGate, recipientPreview)
     }
 }
 

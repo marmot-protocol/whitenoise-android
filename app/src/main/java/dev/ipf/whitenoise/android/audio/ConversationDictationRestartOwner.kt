@@ -12,6 +12,7 @@ internal class ConversationDictationRestartOwner {
     private var permissionRetryUsed = false
 
     val shortSettle = ConversationDictationShortSettle()
+    val recordingRetries = ConversationDictationRecordingRetryBudget()
 
     val pending: Boolean get() = reserved
 
@@ -73,9 +74,35 @@ internal class ConversationDictationRestartOwner {
         return delay
     }
 
+    /** Restores every retry budget. A pending restart is not cancelled here. */
     fun resetPolicy() {
+        recordingRetries.reset()
         consecutiveNoSpeech = 0
         disconnectRetries = 0
         permissionRetryUsed = false
+    }
+}
+
+/** Counts the repeated requests beside a running recording since the provider last recognized audio. */
+internal class ConversationDictationRecordingRetryBudget {
+    private var retries = 0
+    private var timeouts = 0
+
+    /** The next wait before asking a provider again beside a running recording, or null when the budget is used up. */
+    fun nextDelay(
+        delays: LongArray,
+        maxTimeouts: Int,
+        timedOut: Boolean,
+    ): Long? {
+        val delay = delays.getOrNull(retries)?.takeUnless { timedOut && timeouts >= maxTimeouts } ?: return null
+        retries += 1
+        if (timedOut) timeouts += 1
+        return delay
+    }
+
+    /** Recognized audio proves that the provider works again. */
+    fun reset() {
+        retries = 0
+        timeouts = 0
     }
 }

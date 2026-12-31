@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
-import java.io.ByteArrayInputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** The only browser entry point: receives a fresh-tree projection, never sender HTML. */
@@ -40,10 +39,11 @@ internal fun LocalHtmlView(
 ) {
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
+    val reading = remember { ReadingPosition() }
     val view =
         remember(document, fontScale) {
             var created: WebView? = null
-            // loadDataWithBaseURL arrives as one main-frame data: request; every later request is refused.
+            // loadDataWithBaseURL arrives as one main-frame data: request. Later ones get a picture or are refused.
             val documentPending = AtomicBoolean(true)
             runCatching {
                 object : WebView(context) {
@@ -65,8 +65,9 @@ internal fun LocalHtmlView(
                         allowFileAccessFromFileURLs = false
                         allowUniversalAccessFromFileURLs = false
                         blockNetworkLoads = true
-                        blockNetworkImage = true
-                        loadsImagesAutomatically = false
+                        // Both only let the pictures answered below paint. blockNetworkLoads still stops the network.
+                        blockNetworkImage = false
+                        loadsImagesAutomatically = true
                         cacheMode = WebSettings.LOAD_NO_CACHE
                         safeBrowsingEnabled = false
                         setGeolocationEnabled(false)
@@ -109,21 +110,16 @@ internal fun LocalHtmlView(
                         }
                     webViewClient =
                         object : WebViewClient() {
-                            private fun denied() =
-                                WebResourceResponse(
-                                    "text/plain",
-                                    "UTF-8",
-                                    403,
-                                    "Forbidden",
-                                    emptyMap(),
-                                    ByteArrayInputStream(byteArrayOf()),
-                                )
+                            override fun onPageFinished(
+                                view: WebView,
+                                url: String?,
+                            ) = reading.restore(view)
 
                             override fun shouldInterceptRequest(
                                 view: WebView?,
                                 request: WebResourceRequest?,
                             ): WebResourceResponse? =
-                                denied().takeUnless {
+                                document.pictureResponse(request).takeUnless {
                                     request != null &&
                                         request.isForMainFrame &&
                                         request.method == "GET" &&
@@ -134,7 +130,7 @@ internal fun LocalHtmlView(
                             override fun shouldInterceptRequest(
                                 view: WebView?,
                                 url: String?,
-                            ): WebResourceResponse = denied()
+                            ): WebResourceResponse = deniedHtmlResponse()
 
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
@@ -184,14 +180,44 @@ internal fun LocalHtmlView(
     DisposableEffect(view) {
         if (view == null) onUnavailable()
         onDispose {
-            view?.apply {
-                stopLoading()
-                removeAllViews()
-                destroy()
-            }
+            view?.let(reading::save)
+            view?.release()
         }
     }
     // A replacement WebView needs a new host: AndroidView never reruns its factory.
     // A WebView can paint past its bounds until its first full frame, which would cover the viewer's controls.
     if (view != null) key(view) { AndroidView(factory = { view }, modifier = modifier.clipToBounds()) }
+}
+
+/** Ends this browser, which cannot be used again. */
+private fun WebView.release() {
+    stopLoading()
+    removeAllViews()
+    destroy()
+}
+
+/** Where the reader was in a page, so that the same page with its downloaded pictures opens there. Best effort only. */
+@Suppress("DEPRECATION")
+private class ReadingPosition {
+    private var top = 0f
+
+    /** Remembers the position of [view], which is about to be replaced. */
+    fun save(view: WebView) {
+        top = view.scrollY / view.scale
+    }
+
+    /** Scrolls [view] once its page is laid out. */
+    fun restore(view: WebView) {
+        if (top == 0f) return
+        view.postVisualStateCallback(
+            0,
+            object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    // The browser does not limit this itself. Its page height can still be missing here.
+                    val end = view.contentHeight * view.scale - view.height
+                    view.scrollTo(0, (if (end > 0) minOf(top * view.scale, end) else top * view.scale).toInt())
+                }
+            },
+        )
+    }
 }

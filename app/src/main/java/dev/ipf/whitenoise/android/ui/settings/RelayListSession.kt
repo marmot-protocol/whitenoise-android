@@ -156,6 +156,11 @@ internal fun WhiteNoiseAppState.ownsRelayLists(session: RelayListSession): Boole
  */
 internal suspend fun WhiteNoiseAppState.mayPublishRelayEdits(owner: RelayListOwner?): Boolean {
     while (signOutInProgress || wipeInProgress) snapshotFlow { signOutInProgress || wipeInProgress }.first { !it }
+    return canPublishRelayEditsNow(owner)
+}
+
+/** Recheck without suspending when teardown might have started while the caller waited for the account lock. */
+internal fun WhiteNoiseAppState.canPublishRelayEditsNow(owner: RelayListOwner?): Boolean {
     if (owner == null || captureHostPerformanceRuntimeOwner()?.runtime !== owner.runtime) return false
     return accountSession.copyLifetimes.isCurrent(owner.account, owner.copy) && signedInAccountEligible(owner.account)
 }

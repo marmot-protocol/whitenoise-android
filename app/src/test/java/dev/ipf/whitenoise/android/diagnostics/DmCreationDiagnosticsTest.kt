@@ -53,7 +53,7 @@ class DmCreationDiagnosticsTest {
             DmCreationDiagnostics.setEnabled(true)
             try {
                 val interaction = DmCreationInteraction()
-                val coordinator = NewMessageRecipientPreparationCoordinator()
+                val coordinator = NewMessageRecipientPreparationCoordinator(this)
                 val finishPrewarm = CompletableDeferred<Unit>()
                 val preparation =
                     coordinator.prepare(
@@ -93,7 +93,7 @@ class DmCreationDiagnosticsTest {
             val records = mutableListOf<Map<String, Any>>()
             val old = DmCreationInteraction(records::add)
             val replacement = DmCreationInteraction(records::add)
-            val coordinator = NewMessageRecipientPreparationCoordinator()
+            val coordinator = NewMessageRecipientPreparationCoordinator(this)
             coordinator.prepare(
                 this,
                 NewMessageRecipientPreparationKey("a", 1, "q", "x", 0),

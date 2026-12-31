@@ -30,6 +30,7 @@ import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
@@ -346,6 +347,8 @@ internal class ReturnFixture(
     private val holdsChat: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
     private val searchableMessages: List<TimelineMessageRecordFfi> = emptyList(),
     inMemoryShareDrafts: Boolean = false,
+    /** Who else is in the target's chat, in its member list and in the roster an open conversation reads. */
+    private val otherTargetMembers: List<String> = emptyList(),
 ) {
     val unreadSnapshotReads = AtomicInteger()
     val avatarReads = AtomicInteger()
@@ -440,7 +443,7 @@ internal class ReturnFixture(
             arrayOf(MarmotInterface::class.java),
         ) { proxy, method, args ->
             when (method.name.substringBefore('-')) {
-                "groupRoster" -> conversationTimelineGroupRoster()
+                "groupRoster" -> targetRoster()
                 "groupMembers" ->
                     listOf(
                         AppGroupMemberRecordFfi(
@@ -448,7 +451,7 @@ internal class ReturnFixture(
                             ConversationTimelineTestIds.ACCOUNT_REF,
                             true,
                         ),
-                    )
+                    ) + othersIn(args?.getOrNull(1)).map { AppGroupMemberRecordFfi(it, null, false) }
                 "groupDetails" -> groupDetails(args?.getOrNull(1) as? String)
                 "timelineMessages" -> searchMessages((args!![1] as TimelineMessageQueryFfi).search)
                 "chatListRow" -> {
@@ -510,6 +513,30 @@ internal class ReturnFixture(
             else -> error("Unexpected return-fixture call: $name")
         }
 
+    /** The members besides the user, who only the target's chat has. */
+    private fun othersIn(groupIdHex: Any?): List<String> {
+        val target = groupIdHex == ConversationTimelineTestIds.GROUP_ID
+        return if (target) otherTargetMembers else emptyList()
+    }
+
+    /** The user alone, or with [otherTargetMembers]. */
+    private fun targetRoster(): GroupRosterFfi {
+        val roster = conversationTimelineGroupRoster()
+        val self = roster.members.single()
+        val others =
+            otherTargetMembers.map {
+                self.copy(
+                    memberIdHex = it,
+                    account = null,
+                    local = false,
+                    isAdmin = false,
+                    isSelf = false,
+                    npub = "npub-other",
+                )
+            }
+        return roster.copy(members = roster.members + others, memberCount = (others.size + 1).toUInt())
+    }
+
     /** Answers the fixed test group unless rows were given their own groups. */
     private fun groupDetails(requestedGroupIdHex: String?): GroupDetailsFfi {
         val groupIdHex =
@@ -521,7 +548,7 @@ internal class ReturnFixture(
     private fun groupDetailsFor(groupIdHex: String) =
         GroupDetailsFfi(
             group = conversationTimelineTestGroup().copy(groupIdHex = groupIdHex),
-            members = emptyList(),
+            members = if (othersIn(groupIdHex).isEmpty()) emptyList() else targetRoster().members,
             mlsState =
                 AppGroupMlsStateFfi(
                     groupIdHex = groupIdHex,

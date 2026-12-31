@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -97,6 +98,18 @@ class SignUpPartialPublicationRecoveryTest {
         idleUntil { f.publications.get() == 1 }
         assertEquals(listOf(true, true), f.creationChoices.toList())
         assertEquals(1, f.starts.get())
+    }
+
+    /** Cancelling a restricted draft must not narrow a different profile's default setup. */
+    @Test
+    fun cancelledDraftDoesNotSetTheNextAccountsChoice() {
+        val f = Fixture { AccountSetupReadinessFfi.NETWORK_READY }
+        f.signUp.begin(selectedRelaysOnly = true)
+        assertTrue(f.signUp.dismiss())
+        f.signUp.begin()
+        checkNotNull(f.app.pendingProfileSignUp).submit(SignUpProfileDraft("Bob", "About", PHOTO))
+        idleUntil { f.creationChoices.isNotEmpty() }
+        assertEquals(listOf(false), f.creationChoices.toList())
     }
 
     /** The legacy no-profile creation carries the choice to MDK too. */

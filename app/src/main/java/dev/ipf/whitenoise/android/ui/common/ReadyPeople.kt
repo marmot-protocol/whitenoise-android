@@ -154,14 +154,17 @@ internal val LocalReadyPeople = compositionLocalOf { ReadyPeople.None }
 internal val LocalReadyPeopleSource = staticCompositionLocalOf<ReadyPeopleSource?> { null }
 
 /**
- * Supplies [LocalFollowedPeople], [LocalReadyPeople], [LocalReadyPeopleSource] and [LocalKnownAgentAccounts], and the
- * [LocalPeoplePictures] that every screen starts from with the [LocalFollowsNow] it asks.
+ * Supplies [LocalFollowedPeople], [LocalReadyPeople], [LocalReadyPeopleSource], [LocalKnownAgentAccounts],
+ * [LocalMyAgents] and [LocalMyAgentMarks], and the [LocalPeoplePictures] that every screen starts from with the
+ * [LocalFollowsNow] it asks.
  */
 @Composable
 internal fun peopleRelationshipsFor(appState: WhiteNoiseAppState): Array<ProvidedValue<*>> {
     val followed = rememberFollowedPeople(appState)
     val source = rememberReadyPeopleSource(appState, followed)
     val knownAgents = rememberKnownAgentAccounts(appState)
+    val myAgents = rememberMyAgents(appState)
+    val myAgentMarks = rememberMyAgentMarks(appState)
     val follows = rememberFollowsNow(followed)
     val pictures = rememberPeoplePictures(appState, follows)
     return arrayOf(
@@ -169,6 +172,8 @@ internal fun peopleRelationshipsFor(appState: WhiteNoiseAppState): Array<Provide
         LocalReadyPeopleSource provides source,
         LocalReadyPeople provides (source?.people ?: ReadyPeople.None),
         LocalKnownAgentAccounts provides knownAgents,
+        LocalMyAgents provides myAgents,
+        LocalMyAgentMarks provides myAgentMarks,
         LocalFollowsNow provides follows,
         LocalPeoplePictures provides pictures,
         LocalPicturePermission provides pictures,

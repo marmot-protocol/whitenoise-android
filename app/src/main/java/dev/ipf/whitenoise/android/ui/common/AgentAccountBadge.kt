@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -38,6 +39,17 @@ import kotlinx.coroutines.withContext
 internal const val AGENT_ACCOUNT_BADGE_TEST_TAG = "agent-account-badge"
 
 internal val LocalKnownAgentAccounts = compositionLocalOf { KnownAgentAccounts.None }
+
+/** Shows [accountId] as an agent in [content], also when the bounded store of observed agents no longer holds it. */
+@Composable
+internal fun WithKnownAgent(
+    accountId: String,
+    content: @Composable () -> Unit,
+) {
+    val known = LocalKnownAgentAccounts.current
+    val withAgent = remember(known, accountId) { known.with(setOf(accountId)) }
+    CompositionLocalProvider(LocalKnownAgentAccounts provides withAgent, content = content)
+}
 
 /** Whether [accountId] is a known AI agent account for the active account. */
 @Composable

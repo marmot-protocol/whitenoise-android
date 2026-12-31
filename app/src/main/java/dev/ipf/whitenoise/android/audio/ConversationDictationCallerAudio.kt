@@ -18,6 +18,7 @@ import kotlin.math.max
 /** The PCM layout White Noise captures in and declares to the provider. */
 internal const val CALLER_AUDIO_SAMPLE_RATE_HZ = 16_000
 internal const val CALLER_AUDIO_CHANNEL_COUNT = 1
+private const val MILLIS_PER_SECOND = 1_000L
 
 /** Keep one second of following audio before exposing the newest sentence boundary. */
 internal const val CALLER_AUDIO_MINIMUM_TAIL_BYTES = CALLER_AUDIO_SAMPLE_RATE_HZ * 2
@@ -42,6 +43,13 @@ internal enum class ConversationDictationCallerAudioFailure {
     BufferFull,
     CaptureFailed,
     PipeFailed,
+
+    /** The service is still there but has stopped reading its audio. */
+    PipeStalled,
+    ;
+
+    /** Whether one request lost its pipe while the recording itself is unharmed. */
+    val pipeOnly: Boolean get() = this == PipeFailed || this == PipeStalled
 }
 
 /** Narrow capture-device boundary that keeps lifecycle behavior directly testable off-device. */
@@ -115,7 +123,7 @@ private class AndroidConversationDictationAudioCaptureDevice(
  * Recognition generations attach one provider stream at a time. Capture is split into immutable
  * sentence-aware fresh chunks bounded at 15 seconds. It remains active while the provider returns a
  * final and the next recognizer is created. Contextual requests may replay up to 30 seconds.
- * Queued, in-flight and recognized-context PCM is bounded to 90 seconds;
+ * Queued, in-flight and recognized-context PCM is bounded to [MAX_DICTATION_BUFFER_SECONDS];
  * overflow stops capture instead of silently dropping a read.
  */
 @Suppress("TooManyFunctions")
@@ -173,7 +181,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         conversationDictationDiagnostic(
             "event=caller_audio_started sample_rate=$CALLER_AUDIO_SAMPLE_RATE_HZ " +
                 "channels=$CALLER_AUDIO_CHANNEL_COUNT encoding=pcm16 chunk_seconds=$chunkSeconds " +
-                "request_seconds=$requestSeconds buffer_seconds=90",
+                "request_seconds=$requestSeconds buffer_seconds=$MAX_DICTATION_BUFFER_SECONDS",
         )
         captureThreadStarted.set(true)
         thread(name = "dictation-caller-audio-capture", isDaemon = true, block = ::capture)
@@ -272,6 +280,12 @@ internal class ConversationDictationCallerAudio internal constructor(
     /** Includes partial, queued, and in-flight audio until acknowledged or discarded. */
     fun hasPending(): Boolean = buffer.hasPending
 
+    /** Wipes speech that already has its text; see [ConversationDictationAudioRequestLedger.forgetRecognized]. */
+    fun forgetRecognized() = buffer.requests.forgetRecognized()
+
+    /** Playing time of all audio still held, including a request in flight and recognized audio kept as context. */
+    fun pendingMillis(): Long = synchronized(buffer) { buffer.bufferedBytes } * MILLIS_PER_SECOND / PCM_BYTES_PER_SECOND
+
     /** Parking requires both sealed samples and acknowledged native recorder release. */
     val closed: Boolean get() = captureClosed.get()
 
@@ -293,7 +307,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     internal fun acknowledgeFailure(failure: ConversationDictationCallerAudioFailure): Boolean =
         when {
             discarded.get() -> false
-            failure == ConversationDictationCallerAudioFailure.PipeFailed -> true
+            failure.pipeOnly -> true
             pendingFailure == failure -> {
                 pendingFailure = null
                 true
@@ -301,10 +315,15 @@ internal class ConversationDictationCallerAudio internal constructor(
             else -> false
         }
 
-    /** An explicit sealed-audio Retry accepts an existing recorder failure, not a future one. */
+    /**
+     * Accepts the existing failure of an ended recorder, not a future one, so that its audio can be recognized.
+     * Returns true when there was one, which means that the recording ended before the user finished it.
+     */
     @Synchronized
-    internal fun acknowledgeRetainedFailure() {
-        if (finishing.get() && !recording.get()) pendingFailure = null
+    internal fun acknowledgeRetainedFailure(): Boolean {
+        val retained = pendingFailure != null && finishing.get() && !recording.get()
+        if (retained) pendingFailure = null
+        return retained
     }
 
     /** The feeder shares the capture's monotonic clock, including deterministic stall tests. */
@@ -355,6 +374,9 @@ internal class ConversationDictationCallerAudio internal constructor(
         } catch (_: RuntimeException) {
             progress.stopReason = "exception=RuntimeException"
             failure = unexpectedCaptureFailure()
+        } catch (_: OutOfMemoryError) {
+            // The buffer keeps every read it stored, so the recording ends as it does without room for more.
+            onBufferFull(mayHoldSpeech = true, progress)
         } finally {
             samples.fill(0)
             encoded.fill(0)
@@ -392,12 +414,12 @@ internal class ConversationDictationCallerAudio internal constructor(
             recording.get() && !discarded.get() && !captureSealed.get()
         }
 
-    /** Nothing audible may be lost unnoticed, but room noise without room for it is no reason to stop. */
+    /** Quiet words may hide in anything but digital silence, so only that may be left out without a visible stop. */
     private fun onBufferFull(
-        readHasSpeech: Boolean,
+        mayHoldSpeech: Boolean,
         progress: CallerAudioProgress,
     ) {
-        if (!readHasSpeech) {
+        if (!mayHoldSpeech) {
             progress.recordSkipped(buffer.bufferedBytes)
             return
         }
@@ -421,7 +443,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         val readHasSpeech = peak >= CALLER_AUDIO_SPEECH_PEAK
         val readHasSpeechEvidence = peak >= MIN_SPEECH_EVIDENCE_PEAK
         if (!buffer.append(encoded, bytes, hasSpeech = readHasSpeechEvidence)) {
-            onBufferFull(readHasSpeech, progress)
+            onBufferFull(readHasSpeechEvidence, progress)
             return currentChunkHasSpeech
         }
 

@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentModelChange
@@ -36,6 +37,7 @@ import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
+import dev.ipf.whitenoise.android.state.namesBeside
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
 import dev.ipf.whitenoise.android.state.reportedModelLabel
@@ -118,7 +120,7 @@ internal fun rememberComposerAgentMentions(
 
 /**
  * The chat's agent reads for agents with a model selection. Each choice is checked against the first read that starts
- * after it was made, and against every read after that.
+ * after it was made, and against every read after that, even when a look into one of the agent's other sessions failed.
  */
 @Composable
 internal fun rememberComposerModelSessions(controller: ConversationController): Map<String, AgentSelectorRead> {
@@ -138,7 +140,7 @@ internal fun rememberComposerModelSessions(controller: ConversationController): 
             }
             val since = remember(change) { sessions.nextSerial }
             LaunchedEffect(change) { sessions.refresh() }
-            val read = sessions.read(change.target.agent)?.takeIf { it.serial >= since }
+            val read = sessions.read(change.target.agent)?.takeIf { it.began >= since }
             LaunchedEffect(change, read) { if (read != null) progress.observeSelectorSession(change, read) }
         }
     }
@@ -222,9 +224,10 @@ internal fun ComposerAgentModelStatus(
     val canToggleFollowUp = singleRecipientCanFollowUp && mayPrompt && recipients.singleOrNull() == selected
     val freshTurnRequired = selected.status == AgentModelChangeStatus.Confirmed && activeTurn != null
     val retry = rememberModelRetry(controller, selected, read)
+    val (chosenModel, reportedModel) = selected.namesBeside(current)
     AgentModelComposerNotice(
         name = agentName,
-        model = selected.displayValue,
+        model = chosenModel,
         status = selected.status,
         freshTurnRequired = freshTurnRequired,
         followUpSelected = selected.followUpTurnRowId == activeTurn && activeTurn != null,
@@ -234,7 +237,7 @@ internal fun ComposerAgentModelStatus(
             } else {
                 null
             },
-        currentModel = current?.displayModel?.takeIf { mayPrompt },
+        currentModel = reportedModel?.takeIf { mayPrompt },
         onUseCurrent =
             current?.takeIf { mayPrompt }?.let { session ->
                 { progress.useCurrentModel(selected, session) }

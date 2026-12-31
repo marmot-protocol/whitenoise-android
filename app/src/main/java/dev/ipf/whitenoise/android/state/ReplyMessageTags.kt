@@ -77,6 +77,8 @@ internal fun ConversationController.confirmedReplyTarget(selected: String): Stri
  */
 internal fun ConversationController.replyTargetForSend(selected: String?): Result<String?> {
     val target = selected?.takeIf(String::isNotBlank)?.let { confirmedReplyTarget(it) }
+    // The row that maps a send token to this event ID can leave before the send is published.
+    if (selected != null && target != null) window.sentReplyIds[selected] = target
     if (target == null || isPublishableReplyTarget(target)) return Result.success(target)
     appState.present(R.string.reply_target_not_sent)
     return Result.failure(IllegalStateException("reply target has no event id yet"))

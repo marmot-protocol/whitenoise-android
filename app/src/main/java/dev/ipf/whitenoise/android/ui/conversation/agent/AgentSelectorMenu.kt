@@ -10,11 +10,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -28,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,8 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
-import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -195,9 +195,8 @@ private fun agentSelectorPageContent(
     onDetails: (String?) -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
-    val goFromPage: (AgentSelectorPage) -> Unit = { next ->
-        if (currentPopup().acceptsInput && isPageLive()) onNavigate(next)
-    }
+    val accepts = { currentPopup().acceptsInput && isPageLive() }
+    val goFromPage: (AgentSelectorPage) -> Unit = { next -> if (accepts()) onNavigate(next) }
     val openOptionsFromPage: (AgentSelectorEntry, AgentSessionSetting) -> Unit = { entry, setting ->
         goFromPage(AgentSelectorPage.Options(entry.pubkeyHex, entry.session, setting.id))
     }
@@ -207,7 +206,7 @@ private fun agentSelectorPageContent(
     when (target) {
         ResolvedAgentPage.Root ->
             AgentSelectorMenuContent(
-                entries = entries,
+                entries = entries.map { it.stoppingWhile(accepts) },
                 onSetting = openOptionsFromPage,
                 onOpenAgent = { entry -> goFromPage(AgentSelectorPage.Agent(entry.pubkeyHex)) },
                 onDetails = { closeDetailsFromPage(entries.singleOrNull()?.pubkeyHex) },
@@ -215,12 +214,12 @@ private fun agentSelectorPageContent(
                 onTarget = currentPopup().closingTarget(onDismiss, onTarget, isPageLive),
                 onPickTarget =
                     onTarget?.let { target ->
-                        { entry -> if (currentPopup().acceptsInput && isPageLive()) target(entry) }
+                        { entry -> if (accepts()) target(entry) }
                     },
             )
         is ResolvedAgentPage.Agent ->
             AgentSelectorAgentPageContent(
-                entry = target.entry,
+                entry = target.entry.stoppingWhile(accepts),
                 onBack = { goFromPage(AgentSelectorPage.Root) },
                 onSetting = { setting -> openOptionsFromPage(target.entry, setting) },
                 onDetails = { closeDetailsFromPage(target.entry.pubkeyHex) },
@@ -233,10 +232,9 @@ private fun agentSelectorPageContent(
                 setting = target.setting,
                 onBack = { goFromPage(parent) },
                 onChoose = { value ->
-                    val livePopup = currentPopup()
-                    if (livePopup.acceptsInput && isPageLive()) {
+                    if (accepts()) {
                         val latest = resolveSetting(target.key)
-                        chooseAgentOption(livePopup, value, latest, parent, onNavigate, onDismiss, onSet)
+                        chooseAgentOption(currentPopup(), value, latest, parent, onNavigate, onDismiss, onSet)
                     }
                 },
                 modifier = pageModifier,
@@ -287,9 +285,10 @@ private fun PopupSurfaceMotion.closingTarget(
 
 /**
  * Root popup content: for a single agent, shows its compact header, optional group target toggle, a changeable Model
- * and Reasoning effort, and More settings for the rest; for several agents, a compact one-row-per-agent list, then
- * Agent details for the general overview. With [onPickTarget], each row's mention toggle picks or clears the agent
- * the viewer's messages mention and keeps the menu open. Tapping the rest of the row opens the agent's settings.
+ * and Reasoning effort, and Agent details for the rest; for several agents, a compact one-row-per-agent list, then
+ * Agent details for the general overview. A working agent has its own Stop beside its name. With [onPickTarget], each
+ * row's mention toggle picks or clears the agent the viewer's messages mention and keeps the menu open. Tapping the
+ * rest of the row opens the agent's settings.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -317,8 +316,7 @@ internal fun AgentSelectorMenuContent(
     }
     Column(
         modifier
-            .boundedIntrinsicWidth(IntrinsicSize.Max)
-            .widthIn(min = AgentMenuMinWidth, max = AgentMenuMaxWidth)
+            .width(AgentMenuWidth)
             .fadingVerticalScroll(rememberScrollState())
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
@@ -331,12 +329,14 @@ internal fun AgentSelectorMenuContent(
                 shadowElevation = MenuDefaults.ShadowElevation,
             ) {
                 entries.forEachIndexed { index, entry ->
-                    AgentSelectorSummaryRow(
-                        entry = entry,
-                        position = index to entries.size,
-                        onClick = { onOpenAgent(entry) },
-                        onTarget = onPickTarget?.let { pick -> { pick(entry) } },
-                    )
+                    key(entry.pubkeyHex) {
+                        AgentSelectorSummaryRow(
+                            entry = entry,
+                            position = index to entries.size,
+                            onClick = { onOpenAgent(entry) },
+                            onTarget = onPickTarget?.let { pick -> { pick(entry) } },
+                        )
+                    }
                 }
             }
         }
@@ -369,6 +369,10 @@ internal fun AgentSelectorAgentPageContent(
     )
 }
 
+/**
+ * One agent's compact controls, shown directly when it is the only one or after its row is opened. Its lines and rows
+ * stay those it opened with, because the menu grows upwards and would move the header, Stop and the mention row.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList")
@@ -380,13 +384,15 @@ private fun AgentSelectorSingleAgentBody(
     onTarget: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val quick = entry.quickSettings
+    val opening = remember(entry.pubkeyHex) { entry }
+    val quick = entry.quickSettingsSince(opening)
+    val header = entry.copy(label = opening.label)
+    val noteHasRoom = opening.promptHolders != null
     // A Model row without a value leaves the header to name the model, or to say there is none yet.
     val hasModelRow = quick.any { it.setting.id == AGENT_MODEL_SETTING_ID && !it.setting.value.isNullOrBlank() }
     Column(
         modifier
-            .boundedIntrinsicWidth(IntrinsicSize.Max)
-            .widthIn(min = AgentMenuMinWidth, max = AgentMenuMaxWidth)
+            .width(AgentMenuWidth)
             .fadingVerticalScroll(rememberScrollState())
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
@@ -401,13 +407,14 @@ private fun AgentSelectorSingleAgentBody(
             val totalRows = backCount + targetCount + quick.size
             if (onBack != null) {
                 AgentSelectorBackHeader(
-                    entry = entry,
+                    entry = header,
                     showModelInSubtitle = !hasModelRow,
                     totalRows = totalRows,
                     onBack = onBack,
+                    noteHasRoom = noteHasRoom,
                 )
             } else {
-                AgentSelectorHeader(entry, showModelInSubtitle = !hasModelRow)
+                AgentSelectorHeader(header, showModelInSubtitle = !hasModelRow, noteHasRoom = noteHasRoom)
             }
             if (onTarget != null) {
                 AgentSelectorTargetRow(
@@ -420,20 +427,24 @@ private fun AgentSelectorSingleAgentBody(
                 AgentSelectorRow(
                     icon = setting.setting.icon,
                     label = setting.setting.label,
-                    value = setting.setting.displayValue,
+                    value = setting.setting.value?.let { setting.setting.optionText(it) },
                     position = (backCount + targetCount + row) to totalRows,
                     enabled = setting.enabled,
                     onClick = { onSetting(setting.setting) },
+                    modifier = Modifier.keepingOpeningHeight(setting.setting.id),
+                    // An agent can report a longer model while the menu is open.
+                    valueLines = if (setting.setting.id == AGENT_MODEL_SETTING_ID) AGENT_VALUE_MAX_LINES else 1,
                 )
             }
         }
-        AgentSelectorDetailsGroup(1, 2, onDetails, moreSettings = true)
+        AgentSelectorDetailsGroup(1, 2, onDetails)
     }
 }
 
 /**
  * One setting's options; the current one is selected and choosing it changes nothing. The first row goes back and
- * names the agent with the setting, so the options read as that agent's in a chat with several.
+ * names the agent with the setting, so the options read as that agent's in a chat with several. An option is never cut
+ * off, because two exact ids can differ only at their end.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -452,8 +463,7 @@ internal fun AgentSelectorOptionsContent(
         shadowElevation = MenuDefaults.ShadowElevation,
         modifier =
             modifier
-                .boundedIntrinsicWidth(IntrinsicSize.Max)
-                .widthIn(min = AgentMenuMinWidth, max = AgentMenuMaxWidth)
+                .width(AgentMenuWidth)
                 .testTag(AGENT_SELECTOR_OPTIONS_TAG),
     ) {
         Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
@@ -486,11 +496,11 @@ internal fun AgentSelectorOptionsContent(
                     selected = option == setting.value,
                     onClick = { onChoose(option) },
                     text = {
+                        val words = setting.optionText(option)
                         Text(
-                            setting.displayOption(option),
+                            words.shown,
+                            modifier = Modifier.speakingExactValue(words.shown, words.exact),
                             style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     shapes = MenuDefaults.itemShape(index + 1, count),
@@ -505,5 +515,6 @@ internal fun AgentSelectorOptionsContent(
 internal const val AGENT_SELECTOR_MENU_TAG = "composer.agent.menu"
 internal const val AGENT_SELECTOR_OPTIONS_TAG = "composer.agent.options"
 internal const val AGENT_SELECTOR_TARGET_ROW_TAG = "composer.agent.menu.target"
-private val AgentMenuMinWidth = 248.dp
-private val AgentMenuMaxWidth = 320.dp
+
+/** Every page has one width, so words that change while the menu is open move no button in it. */
+private val AgentMenuWidth = 320.dp

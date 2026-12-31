@@ -9,6 +9,7 @@ internal fun ConversationDictationController.deliverTranscript(
     target: ConversationDictationTarget,
     transcript: String,
 ) {
+    if (leaveDeletedEdit(target)) return
     keepForEditedTranslation(target)
     // A pressed Paste or Send sets this, and so does the silence timer from the choice stored
     // for automatic completion. Everything else — restoration, a target captured before that
@@ -45,6 +46,7 @@ internal fun ConversationDictationController.completeRecoveredPaste(
     transcript: String,
     failure: ConversationDictationFailure = ConversationDictationFailure.Unknown,
 ) {
+    if (leaveDeletedEdit(target)) return
     when (recoverRecognizedDraftResult(sessionId, target, transcript)) {
         ConversationDictationDraftRecovery.Result.Written,
         ConversationDictationDraftRecovery.Result.AlreadyPresent,
