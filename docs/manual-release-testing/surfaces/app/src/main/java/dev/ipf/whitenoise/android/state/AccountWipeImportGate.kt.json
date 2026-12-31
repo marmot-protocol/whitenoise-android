@@ -1,0 +1,16 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipeImportGate.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Interrupted wipe keeps its journal and gates sign-in by the requested profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipeImportGate.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.settleInterruptedWipes(",
+        "test_ids": [],
+        "coverage_exception": "Stock release covers the normal wipe path in ACC-028. ContactWipeImportGateTest uses an ambiguous native inventory to verify private-key and same-profile Amber sign-in are blocked and a different Amber profile reaches native onboarding. AccountWipeEditorCrashTest verifies the originals and journal remain."
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

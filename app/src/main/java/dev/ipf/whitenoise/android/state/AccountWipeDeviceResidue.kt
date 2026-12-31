@@ -170,8 +170,8 @@ internal suspend fun WhiteNoiseAppState.reconcilePendingLastAccountDeviceResidue
             val journal = accountWipeCleanupJournal()
             val scan = runCatching { journal.scan() }.getOrNull()
             val journalUnreadable = scan == null || scan.hasUnreadable
-            val diskEntries = scan?.entries.orEmpty()
-            val eligibleDisk = diskEntries.filter { it.deviceResiduePending && it.account !in present }
+            val eligibleDisk =
+                scan?.entries.orEmpty().filter { it.canSettleDeviceResidue(present, knownWipedAccount) }
             val eligibleMemory = unrecordedDeviceResidueCleanups.filter { it !in present }
             val hasKnownObligation = knownWipedAccount != null && knownWipedAccount !in present
             val hasReadableObligation = eligibleDisk.isNotEmpty() || eligibleMemory.isNotEmpty()
@@ -273,8 +273,8 @@ internal fun isRetryEligible(
     }
 
 /**
- * Builds the durable pre-removal wipe-journal record, preserving owed cleanup and setting `deviceResiduePending` and
- * `contactPending`.
+ * Builds the durable pre-removal wipe-journal record. Photo originals, contact details, and device residue are
+ * owed from the start so the journal survives a stop immediately after native removal.
  */
 internal fun buildPreparedAccountWipeCleanup(
     existing: AccountWipeCleanup?,
@@ -286,12 +286,11 @@ internal fun buildPreparedAccountWipeCleanup(
         (existing?.voiceOnly == true && existing.removed) ||
             existing?.voicePending == true ||
             accountRef in unrecordedSignedOutVoiceCleanups
-    val editorPending = existing?.editorPending == true || accountRef in unrecordedWipedEditorCleanups
     return AccountWipeCleanup(
         account = accountRef,
         shareAccount = shareAccount,
         removed = owed,
-        editorPending = editorPending,
+        editorPending = true,
         voicePending = voicePending,
         deviceResiduePending = true,
         contactPending = true,

@@ -161,8 +161,14 @@ private class ClearCountingPayloads : EditorEncryptedPayloadStore {
     }
 
     /** Removes [key]. */
-    override fun remove(key: String) {
+    override fun remove(key: String): Boolean {
         entries.remove(key)
+        return true
+    }
+
+    override fun retainOnly(keys: Set<String>): Boolean {
+        entries.keys.retainAll(keys)
+        return true
     }
 
     /** Counts a clear, or fails one while [failClear] is set. */

@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
@@ -23,6 +24,8 @@ import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.notifications.pendingFcmTokenDelete
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -83,6 +86,12 @@ class AccountWipePrivateCleanupTest {
                 "onboardingRecoveryRequired" -> false
                 "onboardingSnapshot" -> null
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                "accountNip65Relays" ->
+                    if (wiped) {
+                        throw MarmotKitException.UnknownAccount(arguments?.firstOrNull() as? String ?: "")
+                    } else {
+                        emptyList<String>()
+                    }
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()
                 "toString" -> "AccountWipePrivateCleanupMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
@@ -243,26 +252,27 @@ class AccountWipePrivateCleanupTest {
 
     /**
      * A native wipe that failed without an outcome keeps its record unconfirmed, so signing that account in again
-     * keeps the drafts it still owns; the account-list retry removes them only once a list no longer has the account.
+     * keeps the drafts it still owns. An unrelated account appearing later is no proof of removal.
      */
     @Test
     fun signingInAnAccountWhoseRemovalWasNeverConfirmedKeepsItsDrafts() =
-        runBlocking {
+        runMainLooperTest {
             val kept = saveVoiceDraft(WIPED)
             val state = appState()
             assertTrue(state.accountWipeCleanupJournal().record(AccountWipeCleanup(WIPED, shareAccount = null)))
             assertTrue(state.clearWipedDrafts(WIPED))
             assertTrue("drafts of an account that was never removed must survive", kept.isFile)
             assertNotNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
-            state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
-            withTimeout(RETRY_TIMEOUT_MS) { while (kept.exists()) delay(RETRY_POLL_MS) }
-            assertNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
+            wiped = true
+            state.reconcileAfterSurvivorRefresh()
+            assertTrue(kept.isFile)
+            assertEquals(false, state.readAccountWipeCleanup { pendingFor(WIPED)?.removed })
         }
 
-    /** A current list without the account confirms its removal even when the retry's delete fails. */
+    /** A retry after confirmed native removal keeps the account closed while the local delete fails. */
     @Test
     fun aFailedRetryForAnAbsentAccountStillKeepsItsSessionClosed() =
-        runBlocking {
+        runMainLooperTest {
             val removed = saveVoiceDraft(WIPED)
             val chatDirectory = checkNotNull(removed.parentFile)
             val state = appState()
@@ -270,11 +280,9 @@ class AccountWipePrivateCleanupTest {
             assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
             assertTrue(chatDirectory.setWritable(false))
             try {
-                val token = state.accountListLifetime.advance()
-                state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), token)
-                withTimeout(RETRY_TIMEOUT_MS) {
-                    while (state.readAccountWipeCleanup { pendingFor(WIPED) }?.removed != true) delay(RETRY_POLL_MS)
-                }
+                state.recordNativeWipeCompleted(WIPED)
+                wiped = true
+                state.reconcileAfterSurvivorRefresh()
                 assertFalse("a session must not open over the removed account's takes", state.clearWipedDrafts(WIPED))
             } finally {
                 assertTrue(chatDirectory.setWritable(true))
@@ -283,6 +291,14 @@ class AccountWipePrivateCleanupTest {
             assertTrue(state.clearWipedDrafts(WIPED))
             assertFalse(removed.exists())
         }
+
+    /** Waits for cleanup scheduled by a refresh that lists the surviving account. */
+    private suspend fun WhiteNoiseAppState.reconcileAfterSurvivorRefresh() {
+        val root = mutationsScope.coroutineContext.job
+        val earlier = root.children.toSet()
+        scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), accountListLifetime.advance())
+        (root.children.toSet() - earlier).joinAll()
+    }
 
     /**
      * A damaged record may hold a confirmed removal: an unconfirmed retry leaves it, and signing the label in again
@@ -320,7 +336,7 @@ class AccountWipePrivateCleanupTest {
             assertTrue(state.notificationDelivery.pushTokenStore.pendingFcmTokenDelete())
         }
 
-    /** A list without the account still deletes its drafts when the journal cannot record the confirmed removal. */
+    /** The process still retries cleanup when the journal cannot record its native confirmation. */
     @Test
     fun aRetryThatCannotRecordTheRemovalStillDeletesTheDrafts() =
         runBlocking {
@@ -330,6 +346,8 @@ class AccountWipePrivateCleanupTest {
             assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
             assertTrue(journalDirectory().setWritable(false))
             try {
+                state.recordNativeWipeCompleted(WIPED)
+                wiped = true
                 val token = state.accountListLifetime.advance()
                 state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), token)
                 withTimeout(RETRY_TIMEOUT_MS) { while (removed.exists()) delay(RETRY_POLL_MS) }
@@ -680,8 +698,14 @@ class AccountWipePrivateCleanupTest {
             return true
         }
 
-        override fun remove(key: String) {
+        override fun remove(key: String): Boolean {
             entries.remove(key)
+            return true
+        }
+
+        override fun retainOnly(keys: Set<String>): Boolean {
+            entries.keys.retainAll(keys)
+            return true
         }
 
         override fun clear() {

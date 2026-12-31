@@ -91,7 +91,10 @@ internal suspend fun WhiteNoiseAppState.wipeAccountAndPurgeVoiceDrafts(account: 
     currentCoroutineContext().ensureActive()
     return withContext(NonCancellable) {
         marmotIo { signOutAndWipe(account) }.also { outcome ->
-            if (outcome.localCleanup.completed) purgeCaptureDrafts(account)
+            if (outcome.localCleanup.completed) {
+                recordNativeWipeCompleted(account)
+                purgeCaptureDrafts(account)
+            }
         }
     }
 }

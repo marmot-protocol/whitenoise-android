@@ -247,29 +247,14 @@ internal fun ChatsController.foldOptimisticChatListBaseline(
     row: ChatListRowFfi,
     acceptBackwardActivity: Boolean = false,
     observesNewActivity: Boolean = false,
+    fromWindowSnapshot: Boolean = false,
 ): ChatListRowFfi {
     val activityCompare = compareChatListActivity(state.baselineRow, row)
-    val match =
-        authoritativeOptimisticPreviewMatch(state, row)
-            ?.takeUnless { acceptBackwardActivity && activityCompare < 0 }
+    val observedMatch = authoritativeOptimisticPreviewMatch(state, row)
+    val match = observedMatch?.takeUnless { acceptBackwardActivity && activityCompare < 0 }
+    val pendingMatch = if (fromWindowSnapshot) observedMatch else match
     acceptDeliveredOptimisticPreview(state, row)
-    // A failed send is terminal: its callback will never report a confirmed
-    // id, so parking an authoritative row against it would strand the row
-    // on FAILED and discard every later update for that message.
-    val pendingEntryKey =
-        match?.entryKey?.takeIf {
-            val entry = state.entries[it]
-            entry != null &&
-                entry.confirmedMessageIdHex == null &&
-                entry.preview.deliveryState != ChatListMessageDeliveryStateFfi.FAILED
-        }
-    if (pendingEntryKey != null) {
-        // The stream can expose the locally committed row before send()
-        // reports whether publishing succeeded. Keep it provisional so a
-        // later failure still restores the pre-send baseline.
-        state.entries[pendingEntryKey] = state.entries.getValue(pendingEntryKey).copy(pendingAuthoritativeRow = row)
-        return row
-    }
+    if (pendingMatch != null) state.parkWaitingEcho(row, pendingMatch)?.let { return it }
     var acceptRow = true
     if (match != null) {
         // A coalesced snapshot can skip every earlier successful send.
@@ -412,17 +397,12 @@ internal fun ChatsController.foldSnapshotKeepingConfirmedSend(
     state: OptimisticChatListPreviewState,
     row: ChatListRowFfi,
 ): Boolean {
-    val confirmedLastMessage =
-        state.baselineRow.lastMessage?.takeIf { baselineLastMessage ->
-            state.confirmedActivitySequenceById.containsKey(baselineLastMessage.messageIdHex) &&
-                row.lastMessage?.messageIdHex != baselineLastMessage.messageIdHex &&
-                compareChatListActivity(state.baselineRow, row) < 0
-        } ?: return false
-    val merged =
-        row.copy(
-            lastMessage = confirmedLastMessage,
-            activitySortAt = state.baselineRow.activitySortAt,
-        )
+    state.baselineRow.lastMessage?.takeIf { baselineLastMessage ->
+        state.confirmedActivitySequenceById.containsKey(baselineLastMessage.messageIdHex) &&
+            row.lastMessage?.messageIdHex != baselineLastMessage.messageIdHex &&
+            compareChatListActivity(state.baselineRow, row) < 0
+    } ?: return false
+    val merged = row.keepingLastMessageOf(state.baselineRow)
     state.baselineRow = merged
     rememberBaselineActivitySequence(state, merged, state.baselineActivitySequence)
     return true
@@ -564,7 +544,9 @@ internal fun ChatsController.commitOptimisticSentPreview(
     // Re-evaluate an echo that arrived while this send was still pending.
     // An exact confirmed id retires this entry; an id mismatch is offered to
     // the next still-pending identical send instead.
-    entry.pendingAuthoritativeRow?.let { row -> foldOptimisticChatListBaseline(state, row) }
+    entry.pendingAuthoritativeRow?.let { row ->
+        foldOptimisticChatListBaseline(state, state.baselineRow.keepingLastMessageOf(row))
+    }
     state.entries[optimisticMessageIdHex]?.let { committedEntry ->
         state.entries.entries.removeAll { (messageIdHex, candidate) ->
             messageIdHex != optimisticMessageIdHex &&
@@ -620,9 +602,10 @@ internal fun ChatsController.rollbackOptimisticSentPreview(
     if (removedFallback) state.failedFallbackEntry = null
     if (!removedReservation && removedEntry == null && !removedFallback) return
     removedEntry
+        ?.takeIf { it.activitySequence > state.baselineActivitySequence }
         ?.pendingAuthoritativeRow
         ?.takeIf { row -> row.lastMessage?.deliveryState == ChatListMessageDeliveryStateFfi.DELIVERED }
-        ?.let { row -> foldOptimisticChatListBaseline(state, row) }
+        ?.let { row -> foldOptimisticChatListBaseline(state, state.baselineRow.keepingLastMessageOf(row)) }
     materializeOptimisticChatListPreview(rowKey, state)
     scheduleRecompute()
 }

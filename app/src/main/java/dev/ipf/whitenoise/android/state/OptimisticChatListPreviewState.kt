@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 
@@ -44,6 +45,25 @@ internal data class OptimisticChatListPreviewState(
         return awaitingSendPreview() || preparedPreviewExists
     }
 
+    /** Parks an echo until publish settles, preserving the newer row when the waiting echo is stale. */
+    internal fun parkWaitingEcho(
+        row: ChatListRowFfi,
+        match: OptimisticChatListPreviewMatch,
+    ): ChatListRowFfi? {
+        val entryKey = match.entryKey
+        val entry = entryKey?.let(entries::get)
+        return when {
+            entryKey == null || entry == null || entry.confirmedMessageIdHex != null -> null
+            entry.preview.deliveryState == ChatListMessageDeliveryStateFfi.FAILED -> null
+            match.activitySequence < baselineActivitySequence -> baselineRow
+            else -> {
+                baselineRow = row.keepingLastMessageOf(baselineRow)
+                entries[entryKey] = entry.copy(pendingAuthoritativeRow = row)
+                row
+            }
+        }
+    }
+
     /** Returns true only after reservations, pending entries, failures, and confirmations are drained. */
     internal fun hasNoOptimisticPreviewWork(): Boolean =
         entries.isEmpty() &&
@@ -79,3 +99,7 @@ internal fun rollbackOptimisticChatListPreview(
     } else {
         current
     }
+
+/** This row's own fields with the last message and sort position of [baseline]. */
+internal fun ChatListRowFfi.keepingLastMessageOf(baseline: ChatListRowFfi): ChatListRowFfi =
+    copy(lastMessage = baseline.lastMessage, activitySortAt = baseline.activitySortAt)

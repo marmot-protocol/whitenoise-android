@@ -9,11 +9,19 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.MediaQuality
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,6 +36,9 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Issue #5965: every encrypted-store read decrypts the whole photo through the Keystore key, so preparing a pick
@@ -50,7 +61,10 @@ class PhotoDraftStagerSourceReadsTest {
     private val gateway = InMemoryMessageDraftGateway()
     private val dispatcher = UnconfinedTestDispatcher()
     private val sessions = EditorSessionStore(InMemoryEditorStrings())
-    private val stager =
+    private val stager = photoStager(dispatcher)
+
+    /** Uses the same source store with the dispatcher supplied by the test. */
+    private fun photoStager(io: CoroutineDispatcher): PhotoDraftStager =
         PhotoDraftStager(
             contentResolver = app.contentResolver,
             sources = sources,
@@ -60,8 +74,8 @@ class PhotoDraftStagerSourceReadsTest {
                     renderDispatcher = dispatcher,
                     memoryBudgetBytes = { Long.MAX_VALUE },
                 ),
-            drafts = MessageDraftRepository(gateway, sessions, dispatcher),
-            ioDispatcher = dispatcher,
+            drafts = MessageDraftRepository(gateway, sessions, io),
+            ioDispatcher = io,
         )
 
     /** Starts every test with no registered picker streams. */
@@ -99,6 +113,60 @@ class PhotoDraftStagerSourceReadsTest {
             assertEquals(2, sources.lease(firstLease)?.references)
             assertEquals(1, payloads.puts)
             assertEquals(0, payloads.gets)
+        }
+
+    /** Runs two picks while the encrypted source write holds its store lock and checks composer responsiveness. */
+    @Test
+    fun aSecondPickDoesNotBlockTheComposerDuringAnEncryptedWrite() =
+        runBlocking {
+            val firstWrite = CompletableDeferred<Unit>()
+            val allowWrite = CountDownLatch(1)
+            val secondAtReservation = CompletableDeferred<Unit>()
+            val bytes = pngBytes()
+            val firstUri = register("held-write", bytes)
+            val secondUri = register("second-pick", bytes)
+            val stager = photoStager(Dispatchers.IO)
+            payloads.beforePut = {
+                firstWrite.complete(Unit)
+                check(allowWrite.await(10, TimeUnit.SECONDS)) { "The test did not release the encrypted write" }
+            }
+            Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { composer ->
+                val first =
+                    launch(composer) {
+                        val result = stager.stage(firstUri, "first", ACCOUNT, GROUP, MediaQuality.Standard)
+                        assertTrue(result is PhotoDraftStageResult.Success)
+                    }
+                try {
+                    withTimeout(5_000) { firstWrite.await() }
+                    var admissions = 0
+                    val second =
+                        launch(composer) {
+                            stager.stage(
+                                secondUri,
+                                "second",
+                                ACCOUNT,
+                                GROUP,
+                                MediaQuality.Standard,
+                                canCommit = {
+                                    if (++admissions == 2) secondAtReservation.complete(Unit)
+                                    true
+                                },
+                            )
+                        }
+                    withTimeout(5_000) {
+                        secondAtReservation.await()
+                        withContext(composer) { assertEquals(1L, allowWrite.count) }
+                    }
+                    second.cancel()
+                    allowWrite.countDown()
+                    second.cancelAndJoin()
+                    first.join()
+                    assertEquals(1, payloads.puts)
+                    assertTrue(sources.reconcileAfterAccountWipe(ACCOUNT, sessions))
+                } finally {
+                    allowWrite.countDown()
+                }
+            }
         }
 
     /** A slot already in the draft recovers its editor source with one read, as before. */
@@ -219,6 +287,7 @@ private class CountingEditorPayloads : EditorEncryptedPayloadStore {
     var puts = 0
     var gets = 0
     var failPuts = false
+    var beforePut = {}
 
     /** Prepares the in-memory delegate. */
     override fun prepare() = delegate.prepare()
@@ -237,12 +306,16 @@ private class CountingEditorPayloads : EditorEncryptedPayloadStore {
         key: String,
         bytes: ByteArray,
     ): Boolean {
+        beforePut()
         puts += 1
         return !failPuts && delegate.put(key, bytes)
     }
 
     /** Removes the stored payload. */
-    override fun remove(key: String) = delegate.remove(key)
+    override fun remove(key: String): Boolean = delegate.remove(key)
+
+    /** Forwards retention to the same payload store used by the staged writes. */
+    override fun retainOnly(keys: Set<String>): Boolean = delegate.retainOnly(keys)
 
     /** Removes every stored payload. */
     override fun clear() = delegate.clear()

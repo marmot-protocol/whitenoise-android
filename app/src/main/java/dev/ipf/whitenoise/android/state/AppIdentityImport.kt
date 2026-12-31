@@ -24,6 +24,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
+/** A read-only signer request can identify the target before the app lets native setup write. */
+internal sealed interface WipeImportTarget {
+    data object PrivateKey : WipeImportTarget
+
+    data object RequestAmberIdentity : WipeImportTarget
+
+    data class AmberIdentity(
+        val accountIdHex: String,
+    ) : WipeImportTarget
+}
+
 /** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
 @Suppress("TooManyFunctions") // Process-wide state bridge for identity import, recovery, and wipe gating.
 internal interface AppIdentityImportHost {
@@ -48,7 +59,7 @@ internal interface AppIdentityImportHost {
     suspend fun <T> withAccountLifetime(block: suspend () -> T): T
 
     /** Finishes or blocks interrupted wipes before a sign-in can restore a wiped account's label. */
-    suspend fun settleInterruptedWipes()
+    suspend fun settleInterruptedWipes(target: WipeImportTarget = WipeImportTarget.PrivateKey)
 
     suspend fun refreshAccounts()
 
@@ -343,7 +354,7 @@ internal class AppIdentityImport(
                     throw CancellationException("Amber owner was replaced")
                 }
             }
-            host.settleInterruptedWipes()
+            host.settleInterruptedWipes(WipeImportTarget.RequestAmberIdentity)
             requireRuntime()
             amberSignInStage = 1
             val reported = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
@@ -356,6 +367,8 @@ internal class AppIdentityImport(
                     withContext(marmotIoDispatcher) { runtime.accountIdHex(reported.pubkey) }
                 }
                     ?: throw MarmotKitException.Runtime("signer returned an invalid public key")
+            host.settleInterruptedWipes(WipeImportTarget.AmberIdentity(pubkeyHex))
+            requireRuntime()
             amberSignInStage = 2
             completeAmberLogin(
                 runtime,

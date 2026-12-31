@@ -306,7 +306,7 @@ internal class ChatListBatchActions(
         owner: ChatListActionOwner,
     ): Boolean =
         when (command) {
-            ChatListBatchCommand.READ -> controller.markAllRead(item, owner)
+            ChatListBatchCommand.READ -> controller.markAllRead(item, owner, fromAuthoritativeRow = true)
             ChatListBatchCommand.UNREAD -> controller.markUnread(item, owner)
             ChatListBatchCommand.PIN -> controller.setPinned(item, true, owner)
             ChatListBatchCommand.UNPIN -> controller.setPinned(item, false, owner)

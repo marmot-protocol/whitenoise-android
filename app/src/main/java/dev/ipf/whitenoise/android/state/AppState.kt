@@ -1095,7 +1095,7 @@ class WhiteNoiseAppState private constructor(
 
                     override suspend fun <T> withAccountLifetime(block: suspend () -> T): T = this@WhiteNoiseAppState.withAccountLifetime(block)
 
-                    override suspend fun settleInterruptedWipes() = this@WhiteNoiseAppState.settleInterruptedWipes()
+                    override suspend fun settleInterruptedWipes(target: WipeImportTarget) = this@WhiteNoiseAppState.settleInterruptedWipes(target)
 
                     override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
 

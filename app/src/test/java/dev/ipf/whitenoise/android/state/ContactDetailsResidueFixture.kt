@@ -6,9 +6,15 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Looper
+import dev.ipf.marmotkit.AccountSetupReadinessFfi
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
+import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +50,10 @@ internal abstract class ContactDetailsResidueFixture {
     protected val privateContact = "ab".repeat(32)
     protected var wiped = false
     protected var amberOnboardingFailure: (() -> Throwable)? = null
+    protected var amberOnboarding: ((String) -> OnboardingSnapshotFfi)? = null
+    protected var createdAccount: AccountSummaryFfi? = null
     protected var onAccountInventory: (() -> Unit)? = null
+    protected var inventoryUnavailable = false
     protected val application: Application = RuntimeEnvironment.getApplication()
     protected var failDetailCommits = false
     protected var failMarkCommits = false
@@ -87,8 +96,13 @@ internal abstract class ContactDetailsResidueFixture {
     }
 
     /** Writes the record a wipe commits before native removal, leaving removal unconfirmed. */
-    protected fun recordUnconfirmedWipe(state: WhiteNoiseAppState) {
-        val record = buildPreparedAccountWipeCleanup(null, leaving, account(leaving).accountIdHex, owed = false)
+    protected fun recordUnconfirmedWipe(
+        state: WhiteNoiseAppState,
+        lastProfile: Boolean = false,
+    ) {
+        val record =
+            buildPreparedAccountWipeCleanup(null, leaving, account(leaving).accountIdHex, owed = false)
+                .copy(fcmTokenDelete = lastProfile)
         assertTrue(state.accountWipeCleanupJournal().record(record))
     }
 
@@ -141,13 +155,13 @@ internal abstract class ContactDetailsResidueFixture {
 
     /** Builds a [WhiteNoiseAppState] backed by the failable-commit test context and the fake engine. */
     protected fun appState(
-        active: String = staying,
+        active: String? = staying,
         identityLoginCalls: IdentityLoginCalls? = null,
     ) = WhiteNoiseAppState(
         context = context,
         draftStore = DraftStore.forContext(context),
         accountIdHexResolver = { null },
-        accounts = listOf(account(leaving), account(staying)),
+        accounts = if (inventoryUnavailable) emptyList() else listOf(account(leaving), account(staying)),
         activeAccountRef = active,
         identityLoginCalls = identityLoginCalls,
     ).also { state ->
@@ -178,11 +192,33 @@ internal abstract class ContactDetailsResidueFixture {
                 }
                 "listAccounts" -> {
                     onAccountInventory?.invoke()
-                    if (wiped) listOf(account(staying)) else listOf(account(leaving), account(staying))
+                    when {
+                        createdAccount != null -> listOf(checkNotNull(createdAccount))
+                        inventoryUnavailable -> emptyList()
+                        wiped -> listOf(account(staying))
+                        else -> listOf(account(leaving), account(staying))
+                    }
                 }
+                "accountNip65Relays" ->
+                    if (inventoryUnavailable || wiped && arguments?.firstOrNull() == leaving) {
+                        failSuspendedCall(arguments, MarmotKitException.UnknownAccount(leaving))
+                    } else {
+                        emptyList<String>()
+                    }
                 "accountIdHex" -> arguments?.first()
                 "beginExternalSignerOnboarding" ->
-                    failSuspendedCall(arguments, checkNotNull(amberOnboardingFailure).invoke())
+                    amberOnboarding?.invoke(arguments?.firstOrNull() as String)
+                        ?: failSuspendedCall(arguments, checkNotNull(amberOnboardingFailure).invoke())
+                "createIdentityWithInitialProfile" -> {
+                    val created = account("created").also { createdAccount = it }
+                    IdentityCreationResultFfi(
+                        created,
+                        arguments?.firstOrNull() as UserProfileMetadataFfi,
+                        AccountSetupReadinessFfi.LOCAL_READY,
+                    )
+                }
+                "accountSetupReadiness" -> AccountSetupReadinessFfi.NETWORK_READY
+                "setAttachmentDownloadPolicy" -> Unit
                 "accountSelectedRelaysOnly" -> false
                 "signInAccount" -> Unit
                 "onboardingRecoveryRequired" -> false
@@ -228,7 +264,12 @@ internal abstract class ContactDetailsResidueFixture {
         signedOut: Boolean = false,
     ) = StateRecords.accountSummary(
         label = label,
-        accountIdHex = if (label == leaving) "a1".repeat(32) else "b2".repeat(32),
+        accountIdHex =
+            when (label) {
+                leaving -> "a1"
+                staying -> "b2"
+                else -> "c3"
+            }.repeat(32),
         signedOut = signedOut,
         running = !signedOut,
     )

@@ -110,7 +110,7 @@ private suspend fun ConversationMediaDraftState.stagePhotoSlot(
                 groupIdHex,
                 appState.mediaQuality,
                 occurrence,
-                canCommit = { canPreparePhoto(slot, accountRef) },
+                canCommit = { canCommitVisualAttachment(slot, accountRef) },
                 onLockedResult = { result -> openedPhoto = handleLockedStageResult(slot, accountRef, result) },
                 beforeCommit = prep::awaitCommitTurn,
                 readGate = prep.photoSourceGate { reservation = it },
@@ -215,13 +215,13 @@ private suspend fun ConversationMediaDraftState.commitVisualAttachment(
     try {
         awaitCommitTurn()
         preparationMutex.withLock {
-            if (!canPreparePhoto(slot, accountRef)) return@withLock
+            if (!canCommitVisualAttachment(slot, accountRef)) return@withLock
             currentCoroutineContext().ensureActive()
             withContext(NonCancellable) {
                 handedOff = true
                 val prepared =
                     stageVisualDraft(appState.messageDraftRepository, groupIdHex, accountRef, slot, pending) {
-                        canPreparePhoto(slot, accountRef)
+                        canCommitVisualAttachment(slot, accountRef)
                     } ?: return@withContext
                 publishPreparedVisual(slot, accountRef, prepared)
             }
@@ -230,6 +230,12 @@ private suspend fun ConversationMediaDraftState.commitVisualAttachment(
         if (!handedOff) pending.closeSourceOffMain()
     }
 }
+
+/** Shares the account-teardown check between editor staging and the generic visual fallback. */
+private fun ConversationMediaDraftState.canCommitVisualAttachment(
+    slot: PendingMediaSlot,
+    accountRef: String,
+): Boolean = canPreparePhoto(slot, accountRef) && !appState.accountSession.teardownSuppression.isSuppressed(accountRef)
 
 /** Reads one document outside [preparationMutex], then persists and publishes it under [preparationMutex]. */
 internal suspend fun ConversationMediaDraftState.prepareDocumentUri(

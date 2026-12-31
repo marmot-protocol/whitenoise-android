@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
@@ -18,6 +19,8 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticRecorder
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -82,14 +85,7 @@ class LastAccountDeviceResidueTest {
     fun preRemovalRefreshPreservesWipeJournalObligationAcrossRestartBeforeAndroidCleanup() =
         runBlocking {
             val dirs = seedAllDeviceDiagnostics()
-            val beforeCrash =
-                WhiteNoiseAppState(
-                    context = context,
-                    draftStore = DraftStore.forContext(context),
-                    accountIdHexResolver = { null },
-                    accounts = listOf(account("only-account")),
-                    activeAccountRef = "only-account",
-                )
+            val beforeCrash = appStateWithEmptyPostWipeRuntime(cachedAccounts = listOf(account("only-account")))
             assertTrue(beforeCrash.prepareAccountWipeCleanup("only-account", shareAccount = null, retireSession = true))
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
 
@@ -100,15 +96,10 @@ class LastAccountDeviceResidueTest {
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
             assertTrue("pre-removal refresh must not delete active diagnostics", dirs.startupFiles.exists())
 
-            // Simulate process restart after native removal committed and before Android cleanup ran.
-            val restarted =
-                WhiteNoiseAppState(
-                    context = context,
-                    draftStore = DraftStore.forContext(context),
-                    accountIdHexResolver = { null },
-                    accounts = emptyList(),
-                    activeAccountRef = null,
-                )
+            // Restart after Android recorded native removal and before cleaning the device residue.
+            assertTrue(beforeCrash.wipeAccountAndPurgeVoiceDrafts("only-account").localCleanup.completed)
+            assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.removed })
+            val restarted = appStateWithEmptyPostWipeRuntime(cachedAccounts = emptyList(), initiallyWiped = true)
             val restartToken = restarted.accountListLifetime.advance()
             restarted.scheduleAccountResidueReconciliation(emptyList(), restartToken)
             withTimeout(5_000) {
@@ -119,6 +110,26 @@ class LastAccountDeviceResidueTest {
             assertFalse(dirs.performance.exists())
             assertFalse(dirs.startupFiles.exists())
             assertFalse(dirs.notificationEmoji.exists())
+        }
+
+    /** Keeps shared diagnostics and the wipe obligation while the native catalog is inconclusive. */
+    @Test
+    fun anUnconfirmedLastProfileWipeKeepsDeviceResidueAcrossInventoryChanges() =
+        runMainLooperTest {
+            val dirs = seedAllDeviceDiagnostics()
+            val state = appStateWithEmptyPostWipeRuntime(cachedAccounts = listOf(account("only-account")))
+            assertTrue(state.prepareAccountWipeCleanup("only-account", shareAccount = null, retireSession = true))
+
+            val root = state.mutationsScope.coroutineContext.job
+            for (listed in listOf(emptyList(), listOf(account("new-account")))) {
+                val earlier = root.children.toSet()
+                state.scheduleAccountResidueReconciliation(listed, state.accountListLifetime.advance())
+                (root.children.toSet() - earlier).joinAll()
+                assertEqualsTrue(state.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
+                assertTrue(dirs.dictation.exists())
+                assertTrue(dirs.startupFiles.exists())
+                assertTrue(dirs.notificationEmoji.exists())
+            }
         }
 
     /**
@@ -398,9 +409,10 @@ class LastAccountDeviceResidueTest {
     @Suppress("UNCHECKED_CAST")
     private fun appStateWithEmptyPostWipeRuntime(
         cachedAccounts: List<AccountSummaryFfi>,
+        initiallyWiped: Boolean = false,
         onPostWipeListAccounts: () -> Unit = {},
     ): WhiteNoiseAppState {
-        var wiped = false
+        var wiped = initiallyWiped
         val marmot =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,
@@ -427,6 +439,12 @@ class LastAccountDeviceResidueTest {
                             cachedAccounts
                         }
                     "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                    "accountNip65Relays" ->
+                        if (wiped) {
+                            throw MarmotKitException.UnknownAccount(arguments?.firstOrNull() as? String ?: "")
+                        } else {
+                            emptyList<String>()
+                        }
                     "accountUnreadSummary", "chatList" -> emptyList<Any>()
                     "toString" -> "LastAccountDeviceResidueMarmotFake"
                     "hashCode" -> System.identityHashCode(proxy)
@@ -444,7 +462,7 @@ class LastAccountDeviceResidueTest {
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
             accounts = cachedAccounts,
-            activeAccountRef = cachedAccounts.first().label,
+            activeAccountRef = cachedAccounts.firstOrNull()?.label,
             initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
         )
     }

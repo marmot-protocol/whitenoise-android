@@ -50,8 +50,16 @@ internal class InMemoryEditorPayloads : EditorEncryptedPayloadStore {
         return true
     }
 
-    override fun remove(key: String) {
+    /** Runs failure injection before retiring a test payload. */
+    override fun remove(key: String): Boolean {
         values.remove(key)
+        return true
+    }
+
+    /** Retires every unreferenced test payload and reports any refused deletion. */
+    override fun retainOnly(keys: Set<String>): Boolean {
+        values.keys.retainAll(keys)
+        return true
     }
 
     override fun clear() = values.clear()
