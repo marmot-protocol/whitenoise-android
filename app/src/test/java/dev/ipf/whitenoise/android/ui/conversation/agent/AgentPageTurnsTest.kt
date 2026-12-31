@@ -311,6 +311,27 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         assertStopped(codexTurn)
     }
 
+    /**
+     * The page learns of a turn's deadline, in the same version, only once it has passed, and leaves the row out. The
+     * details opened from the turn's line, the menu and the button take the turn it had shown before for expired too.
+     */
+    @Test
+    fun aTurnWhoseDeadlineArrivesOnceItHasPassedLosesItsStop() {
+        native.failingSenders += claude.sender
+        open()
+        composeRule.onNodeWithTag(claudeTurn.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+        composeRule.runOnIdle { load(native.records - claudeTurn) }
+        settle()
+        assertEquals(1, stops(claude))
+
+        val passed = System.currentTimeMillis() / 1_000 - 1
+        composeRule.runOnIdle { putOnPage(claudeTurn.copy(retentionExpiresAt = passed.toULong())) }
+        await { stops(claude) == 0 }
+        composeRule.onNodeWithText("Ended", substring = true).assertExists()
+        assertEquals(listOf(codexTurn.messageIdHex), working.map { it.rowId })
+    }
+
     private fun closeDetailsAndOpenMenu() {
         composeRule.onNodeWithContentDescription("Close").performClick()
         await { stops(claude) == 0 }

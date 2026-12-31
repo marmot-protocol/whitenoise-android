@@ -47,9 +47,12 @@ internal fun rememberAgentOverviews(
     var page by remember(controller) { mutableStateOf(AgentPageTurns()) }
     val items by produceState<List<AgentItem>?>(null, history, controller) {
         val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
-        history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { (inputs, deleted, gone) ->
-            val replacement = withContext(Dispatchers.Default) { pageItems.items(inputs.orEmpty(), deleted) }
-            if (inputs != null) value = replacement.also { page = page.next(it, gone + deleted) }
+        history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { shown ->
+            val shownItems =
+                withContext(Dispatchers.Default) { pageItems.items(shown.inputs.orEmpty(), shown.deleted) }
+            if (shown.inputs == null) return@collectLatest
+            page = page.next(shownItems, shown.gone + shown.deleted, shown.deadlines)
+            value = shownItems
         }
     }
     val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }

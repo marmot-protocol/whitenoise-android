@@ -23,31 +23,38 @@ internal data class AgentPageTurns(
      * The same after the page shows [items] and the rows [nowGone] have left the chat or no longer count. A turn that
      * newer messages push off the page is kept, so that one seen to end or to be replaced stays so while the agent's
      * reads fail. So is one that expired, in its place. One that left the chat goes, whether or not it was running.
+     * A kept turn takes its deadline from [deadlines], which can tell of it only once it has passed.
      */
     fun next(
         items: List<AgentItem>,
         nowGone: Set<String>,
+        deadlines: Map<String, ULong> = emptyMap(),
     ): AgentPageTurns {
         val onPage = items.filter { it.body is AgentItemBody.Turn }
         val left = gone + nowGone - onPage.mapTo(HashSet()) { it.rowId }
-        return AgentPageTurns(onPage.withRowsOf(turns.filterNot { it.rowId in left }), left)
+        val kept = turns.filterNot { it.rowId in left }.map { it.copy(expiresAt = deadlines[it.rowId] ?: it.expiresAt) }
+        return AgentPageTurns(onPage.withRowsOf(kept), left)
     }
 }
 
-/** What an activity page gives the overview: its decoder fields, the local deletions and the turn rows now [gone]. */
+/**
+ * What an activity page gives the overview: its decoder fields, the local deletions, the turn rows now [gone] and the
+ * [deadlines] of all that disappear, also of those already left out for that.
+ */
 internal data class AgentOverviewPage(
     val inputs: List<AgentItemReader.Input>?,
     val deleted: Set<String>,
     val gone: Set<String> = emptySet(),
+    val deadlines: Map<String, ULong> = emptyMap(),
 )
 
 /**
  * What an activity window's pages have shown about turn rows that are no longer on them: those [removed] from the chat,
- * unlike the ones newer messages pushed off, and the unix second at which each disappearing one expires.
+ * unlike the ones newer messages pushed off, and in [deadlines] the unix second at which each disappearing one expires.
  */
 internal data class AgentTurnRemovals(
     private val removed: Set<String> = emptySet(),
-    private val deadlines: Map<String, ULong> = emptyMap(),
+    val deadlines: Map<String, ULong> = emptyMap(),
 ) {
     /** The same once [page] has replaced [previous]. */
     fun next(
