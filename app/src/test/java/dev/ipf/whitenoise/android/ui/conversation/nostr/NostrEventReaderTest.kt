@@ -223,7 +223,7 @@ class NostrEventReaderTest {
         val extraTag = "https://images.example/additional-tagged-image.png"
         val lead = "The article starts here"
         renderScreen(
-            card = articleCard().copy(imageUrls = listOf(cover, extraTag)),
+            card = articleWithCover(cover, listOf("imeta", "url $extraTag", "m image/png")),
             document =
                 mdDoc(
                     mdParagraph(lead),

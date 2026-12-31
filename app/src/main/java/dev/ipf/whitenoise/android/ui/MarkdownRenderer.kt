@@ -686,6 +686,7 @@ private fun MarkdownBlockText(
     MarkdownBodyText(
         leafId = if (part == null) path else "$path/part$part",
         text = rememberMarkdownInlineText(text, ctx),
+        modifier = if (part != null && textAlign != null) Modifier.fillMaxWidth() else Modifier,
         style = style,
         textAlign = textAlign,
         onTextLayout = onTextLayout.takeIf { part == null },

@@ -46,9 +46,9 @@ internal fun nostrEventInlineImageCandidates(
     IdentityHashMap<MarkdownInlineFfi, String>().also { candidates ->
         val taggedImages =
             tagged.take(MAX_READER_IMAGES).mapNotNullTo(hashSetOf()) {
-                safeNostrMediaUrl(it)?.let(::nostrMediaComparisonUri)
+                safeNostrMediaUrl(it)?.let(::nostrImageComparisonUri)
             }
-        val coverUri = cover?.let(::nostrMediaComparisonUri)
+        val coverUri = cover?.let(::nostrImageComparisonUri)
         coverUri?.let(taggedImages::add)
         NostrBodyImageCollector(candidates, coverUri, excludedVideo, taggedImages)
             .collect(emptyList(), emptyList(), document)
@@ -77,7 +77,7 @@ private fun nostrInlineImageDestination(
     return url.takeIf {
         inline is MarkdownInlineFfi.Image ||
             nostrLinkedMediaKind(it) == NostrLinkedMediaKind.Image ||
-            nostrMediaComparisonUri(it) in taggedImages
+            nostrImageComparisonUri(it) in taggedImages
     }
 }
 
@@ -106,6 +106,7 @@ private class NostrBodyImageCollector(
     private val excludedVideo: URI? = null,
     private val taggedImages: Set<URI> = emptySet(),
 ) {
+    private val excludedImage = excludedVideo?.let { nostrImageComparisonUri(it.toString()) }
     private val urls = LinkedHashMap<String, NostrLinkedMediaKind>()
     private var placedCover = false
     private var lastOrdinaryImage: MarkdownInlineFfi? = null
@@ -138,7 +139,8 @@ private class NostrBodyImageCollector(
         val safe = safeNostrMediaUrl(raw) ?: return
         if (excludedVideo != null && nostrMediaComparisonUri(safe) == excludedVideo) return
         val resolved = kind ?: nostrLinkedMediaKind(safe)
-        if (resolved != null) urls.putIfAbsent(safe, resolved)
+        val matchesVideo = resolved == NostrLinkedMediaKind.Image && nostrImageComparisonUri(safe) == excludedImage
+        if (resolved != null && !matchesVideo) urls.putIfAbsent(safe, resolved)
     }
 
     /** Bounds both the traversal work and the number of retained media entries. */
@@ -240,11 +242,11 @@ private class NostrBodyImageCollector(
         val images = inlineImages ?: return false
         if (insideLink && inline !is MarkdownInlineFfi.Image) return false
         val url = nostrInlineImageDestination(inline, taggedImages) ?: return false
-        val imageUri = url.takeIf { it.length <= IMAGE_DESTINATION_MAX_CHARS }?.let(::nostrMediaComparisonUri)
+        val imageUri = url.takeIf { it.length <= IMAGE_DESTINATION_MAX_CHARS }?.let(::nostrImageComparisonUri)
         val isCover = imageUri != null && imageUri == cover
         val atLimit = images.size >= MAX_READER_IMAGES
         val slotAvailable = if (isCover) !placedCover else !atLimit
-        if (imageUri != null && imageUri != excludedVideo && slotAvailable) {
+        if (imageUri != null && imageUri != excludedImage && slotAvailable) {
             if (isCover) {
                 if (atLimit) lastOrdinaryImage?.let(images::remove)
                 placedCover = true

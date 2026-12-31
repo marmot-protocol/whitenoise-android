@@ -81,6 +81,25 @@ class NostrArticleImagePlacementTest {
         }
     }
 
+    /** A plain-text article without a cover shows each tagged image once. */
+    @Test
+    fun plainTextFallbackDeduplicatesTaggedImageFragmentsWithoutACover() {
+        val image = "https://images.example/photo.png"
+        val alias = "$image#photo"
+        val card =
+            articleWithCover(
+                null,
+                listOf("imeta", "url $image", "m image/png"),
+                listOf("imeta", "url $alias", "m image/png"),
+            )
+        assertEquals(listOf(image, alias), card.imageUrls)
+        val quote = List(MARKDOWN_MAX_CONTAINER_SIBLINGS + 1) { mdParagraph("Quoted paragraph") }
+        renderScreen(card, mdDoc(MarkdownBlockFfi.BlockQuote(quote, ByteArray(quote.size))))
+
+        composeRule.onNodeWithText(requireNotNull(card.readerBody)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(1)
+    }
+
     /** A malformed cover leaves the first valid attachment in the formatted reader. */
     @Test
     @Config(qualifiers = "en-w400dp-h2500dp-mdpi")
@@ -128,9 +147,9 @@ class NostrArticleImagePlacementTest {
         }
     }
 
-    /** Places the signed cover at its literal link when earlier image tags fill the attachment list. */
+    /** The cover's authored fragment link keeps its inline place even when earlier attachments fill the list. */
     @Test
-    fun extensionlessCoverRendersAtItsLinkWhenAttachmentSlotsAreFull() {
+    fun extensionlessCoverWithFragmentRendersAtItsLinkWhenAttachmentSlotsAreFull() {
         val cover = "https://images.example/photos/cover"
         val tags =
             List(MAX_READER_IMAGES) { index ->
@@ -139,13 +158,26 @@ class NostrArticleImagePlacementTest {
         val card = articleWithCover(cover, *tags.toTypedArray())
         assertEquals(MAX_READER_IMAGES, card.imageUrls.size)
         assertTrue(cover !in card.imageUrls)
-        renderScreen(card, mdDoc(mdParagraph("Before the cover"), mdParagraph(mdLink(cover, cover))))
+        val bodyCover = "$cover#photo"
+        renderScreen(card, mdDoc(mdParagraph("Before the cover"), mdParagraph(mdLink(bodyCover, bodyCover))))
 
         val panes =
             composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(MAX_READER_IMAGES)
         val before = composeRule.onNodeWithText("Before the cover").fetchSemanticsNode().boundsInRoot
         assertTrue(before.bottom <= panes[0].fetchSemanticsNode().boundsInRoot.top)
-        composeRule.onAllNodesWithText(cover).assertCountEquals(0)
+        composeRule.onAllNodesWithText(bodyCover).assertCountEquals(0)
+    }
+
+    /** Tagged photos follow the article when there is no explicit cover. */
+    @Test
+    fun unlinkedTaggedImagesFollowTheArticleWithoutACover() {
+        val tags = List(2) { listOf("imeta", "url https://images.example/tag-$it.png", "m image/png") }
+        val card = articleWithCover(null, *tags.toTypedArray())
+        renderScreen(card, mdDoc(mdParagraph("Article text"), mdParagraph("Closing paragraph")))
+
+        val panes = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(2)
+        val closing = composeRule.onNodeWithText("Closing paragraph").fetchSemanticsNode().boundsInRoot
+        assertTrue(closing.bottom <= panes[0].fetchSemanticsNode().boundsInRoot.top)
     }
 
     /** The signed cover takes precedence when an attachment appears earlier in the event tags. */
@@ -383,7 +415,7 @@ class NostrArticleImagePlacementTest {
 
 /** Maps the original event tags exactly as a resolved article does. */
 internal fun articleWithCover(
-    cover: String,
+    cover: String?,
     vararg earlierTags: List<String>,
 ): NostrEventCardModel =
     NostrEvent(
@@ -391,7 +423,7 @@ internal fun articleWithCover(
         pubkey = "b".repeat(64),
         createdAt = 1,
         kind = 30_023,
-        tags = earlierTags.toList() + listOf(listOf("image", cover)),
+        tags = earlierTags.toList() + listOfNotNull(cover?.let { listOf("image", it) }),
         content = "The article",
         sig = "0".repeat(128),
     ).toCardModel()

@@ -97,6 +97,9 @@ internal fun nostrMediaComparisonUri(url: String): URI {
     return URI(url.replaceRange(start, start + authority.length, authority.substringBeforeLast(':')))
 }
 
+/** A raster image's URL fragment is not part of the HTTP resource request. */
+internal fun nostrImageComparisonUri(url: String): URI = nostrMediaComparisonUri(url.substringBefore('#'))
+
 private const val HTTPS_PORT = 443
 private val PLAYLIST_VIDEO_MIME_TYPES =
     setOf(

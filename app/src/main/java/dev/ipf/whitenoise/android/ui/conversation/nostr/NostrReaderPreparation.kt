@@ -162,24 +162,21 @@ internal fun rememberNostrReaderImagePlacement(
 }
 
 /** An article's explicit cover outranks other image tags, even when it lies beyond the attachment budget. */
-private fun NostrEventCardModel.articleCoverUrl(selectedVideo: URI?): String? =
-    rawEventData
+private fun NostrEventCardModel.articleCoverUrl(selectedVideo: URI?): String? {
+    val excludedImage = selectedVideo?.let { nostrImageComparisonUri(it.toString()) }
+    return rawEventData
         ?.tags
         ?.firstOrNull { it.firstOrNull() == "image" }
         ?.getOrNull(1)
         ?.let(::safeNostrImageMetadataUrl)
-        ?.takeUnless { selectedVideo != null && nostrMediaComparisonUri(it) == selectedVideo }
+        ?.takeUnless { nostrImageComparisonUri(it) == excludedImage }
+}
 
 /** Reserves room for the cover when the reader falls back to text and a bounded gallery. */
 private fun articleFallbackImages(
     cover: String?,
     media: NostrEventMediaCandidates,
-): List<String> {
-    if (cover == null) return media.imageUrls
-    val coverUri = nostrMediaComparisonUri(cover)
-    val otherImages = media.imageUrls.filterNot { nostrMediaComparisonUri(it) == coverUri }
-    return (listOf(cover) + otherImages).take(MAX_READER_IMAGES)
-}
+): List<String> = (listOfNotNull(cover) + media.imageUrls).distinctBy(::nostrImageComparisonUri).take(MAX_READER_IMAGES)
 
 /** Places one cover and puts remaining tagged photos below the article, within the media budget. */
 private fun nostrReaderImagePlacement(
@@ -188,16 +185,11 @@ private fun nostrReaderImagePlacement(
     inline: Map<MarkdownInlineFfi, String>,
     selectedVideo: URI?,
 ): NostrReaderImagePlacement {
-    val inlineUrls = inline.values.mapTo(hashSetOf(), ::nostrMediaComparisonUri)
-    val remaining =
-        nostrEventImageCandidates(tagged, null, selectedVideo)
-            .distinctBy(::nostrMediaComparisonUri)
-            .filterNot { nostrMediaComparisonUri(it) in inlineUrls }
-    val cover =
-        explicitCover?.takeUnless { nostrMediaComparisonUri(it) in inlineUrls }
-            ?: remaining.firstOrNull().takeIf { explicitCover == null }
-    val coverUri = cover?.let(::nostrMediaComparisonUri)
+    val placedImages = inline.values.mapTo(hashSetOf(), ::nostrImageComparisonUri)
+    val cover = explicitCover?.takeIf { placedImages.add(nostrImageComparisonUri(it)) }
     val attachments =
-        remaining.filterNot { nostrMediaComparisonUri(it) == coverUri }.take(MAX_READER_IMAGES - inline.size)
+        nostrEventImageCandidates(tagged, null, selectedVideo)
+            .filter { placedImages.add(nostrImageComparisonUri(it)) }
+            .take(MAX_READER_IMAGES - inline.size)
     return NostrReaderImagePlacement(listOfNotNull(cover), inline, attachments)
 }

@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.linkFixture
+import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdImage
 import dev.ipf.whitenoise.android.ui.mdLink
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -100,12 +101,14 @@ class NostrEventMediaLinkTest {
     @Test
     fun preparedArticleKeepsSelectedVideoOutOfCoverAndInlineImages() {
         val opened = mutableListOf<String>()
-        val card = typedVideoCard(kind = 30_023, videoUrl = VIDEO_PORT_URL)
+        val fragmentLink = "$VIDEO_BODY_URL#t=10"
+        val card = typedVideoCard(kind = 30_023, videoUrl = VIDEO_PORT_URL, imageUrl = fragmentLink)
         val document =
             MarkdownDocumentFfi(
                 listOf(
                     MarkdownBlockFfi.Paragraph(listOf(mdLink(VIDEO_BODY_URL, VIDEO_BODY_URL))),
                     MarkdownBlockFfi.Paragraph(listOf(mdImage(VIDEO_BODY_URL, VIDEO_LABEL))),
+                    MarkdownBlockFfi.Paragraph(listOf(mdAutolink(fragmentLink))),
                 ),
                 false,
                 byteArrayOf(),
@@ -133,6 +136,7 @@ class NostrEventMediaLinkTest {
         }
         composeRule.onNodeWithText(string(R.string.nostr_event_play_video)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertDoesNotExist()
+        composeRule.onNodeWithText(fragmentLink).assertIsDisplayed()
         composeRule.onNodeWithText(VIDEO_LABEL).performTouchInput { click(Offset(10f, center.y)) }
         composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
         composeRule.onNodeWithText(string(R.string.link_confirm_open)).performClick()
@@ -143,12 +147,13 @@ class NostrEventMediaLinkTest {
     private fun typedVideoCard(
         kind: Int,
         videoUrl: String = VIDEO_URL,
+        imageUrl: String = VIDEO_BODY_URL,
     ) = NostrEvent(
         id = "a".repeat(64),
         pubkey = "b".repeat(64),
         createdAt = 1,
         kind = kind,
-        tags = listOf(listOf("imeta", "url $videoUrl", "m video/mp4"), listOf("image", VIDEO_BODY_URL)),
+        tags = listOf(listOf("imeta", "url $videoUrl", "m video/mp4"), listOf("image", imageUrl)),
         content = "![$VIDEO_LABEL]($VIDEO_BODY_URL)",
         sig = "c".repeat(128),
     ).toCardModel()
