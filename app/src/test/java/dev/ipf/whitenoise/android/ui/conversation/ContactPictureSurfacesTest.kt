@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +23,6 @@ import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
-import dev.ipf.marmotkit.AvatarBytesFfi
-import dev.ipf.marmotkit.ConversationIdentityFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
@@ -83,7 +80,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** #6081: one contact's published picture in the chat list, the chat header and a group message, stored and on hold. */
@@ -114,7 +110,7 @@ class ContactPictureSurfacesTest {
         chats = fixture.state.attachChatListKnowing(group(pending = false, name = ""))
         AvatarImageLoader.attachProfileImageFetcher { url, _ ->
             fetchedAvatarUrls += url
-            solidPng(PUBLISHED_COLOR)
+            contactPicturePng(PUBLISHED_COLOR)
         }
     }
 
@@ -134,7 +130,7 @@ class ContactPictureSurfacesTest {
         val stored = asset(AvatarAvailabilityFfi.READY, "stored-picture", AvatarAcquisitionStateFfi.IDLE)
         AvatarImageLoader.decodeAndCache(
             checkNotNull(stored.cacheKey(checkNotNull(fixture.state.activeAccountRef))),
-            solidPng(STORED_COLOR),
+            contactPicturePng(STORED_COLOR),
             AvatarImageLoader.currentCacheLifetime(),
         )
         val direct = directChat(stored)
@@ -147,6 +143,37 @@ class ContactPictureSurfacesTest {
             assertTrue("$tag draws the stored picture", draws(tag, STORED_COLOR))
             assertFalse("$tag draws the published copy", draws(tag, PUBLISHED_COLOR))
         }
+        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+    }
+
+    /** A previous refusal can recover passively on the next MDK revision, without a tap or reopening the chat. */
+    @Test
+    fun previouslyBlockedPictureRecoversOnAllVisibleSurfaces() = checkRecovery(AvatarAcquisitionStateFfi.BLOCKED)
+
+    /** Migration 0275 drops restricted refusals. The first visible demand must also recover an idle target. */
+    @Test
+    fun migratedPictureIsRequestedWhenVisible() = checkRecovery(AvatarAcquisitionStateFfi.IDLE)
+
+    private fun checkRecovery(acquisition: AvatarAcquisitionStateFfi) {
+        val refused = asset(AvatarAvailabilityFfi.MISSING, null, acquisition)
+        var selected by mutableStateOf(refused)
+        val direct = directChat(refused)
+        val team = teamChat(refused)
+        val tags = listOf(LIST_TAG, HEADER_TAG, BUBBLE_TAG)
+        composeRule.setContent { WhiteNoiseTheme { Surfaces(fixture.state, direct, team, selected) } }
+        settle()
+        tags.forEach { assertFalse(draws(it, STORED_COLOR)) }
+        assertEquals(setOf(fixture.state.activeAccountRef to listOf(refused.target)), avatars.passive.toSet())
+
+        val ready = fixture.storedReply(refused, STORED_COLOR)
+        composeRule.runOnIdle {
+            selected = ready
+            installHeader(direct, ready)
+            installTeamPicture(team, ready)
+        }
+        settle()
+        tags.forEach { assertTrue("$it adopted the recovered photo", draws(it, STORED_COLOR)) }
+        assertTrue(avatars.taps.isEmpty())
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
 
@@ -185,7 +212,7 @@ class ContactPictureSurfacesTest {
     @Test
     fun oneDetailsTapUsesTheOpaqueSelectionAndTheNextFrameSurvivesReentry() {
         val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
-        val ready = storedReply(held)
+        val ready = fixture.storedReply(held, STORED_COLOR)
         val direct = directChat(held)
         val taps = avatars.taps
         avatars.reply = held.copy(acquisition = AvatarAcquisitionStateFfi.QUEUED)
@@ -216,7 +243,7 @@ class ContactPictureSurfacesTest {
     fun memberProfileAdoptsAnImmediateReply() {
         val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
         val team = teamChat(held)
-        val ready = storedReply(held)
+        val ready = fixture.storedReply(held, STORED_COLOR)
         var owner by mutableStateOf(PersonProfileOwner { true })
         var url by mutableStateOf("https://profiles.example/new.png")
         val taps = avatars.taps
@@ -352,7 +379,7 @@ class ContactPictureSurfacesTest {
     fun mismatchedTapReplyDoesNotReachTheViewer() {
         val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
         val direct = directChat(held)
-        val wrong = storedReply(held).copy(target = "other-target")
+        val wrong = fixture.storedReply(held, STORED_COLOR).copy(target = "other-target")
         val taps = avatars.taps
         avatars.reply = wrong
         composeRule.setContent { WhiteNoiseTheme { Details(direct) } }
@@ -402,24 +429,6 @@ class ContactPictureSurfacesTest {
             picture = photo.image,
             loadHeldPicture = photo.loadHeldPicture,
             archived = false,
-        )
-    }
-
-    private fun storedReply(held: AvatarAssetFfi): AvatarAssetFfi {
-        val png = solidPng(STORED_COLOR)
-        fixture.onReadAvatarAssets = { references ->
-            val reference = references.single()
-            val size = png.size.toULong()
-            val status = AvatarAvailabilityFfi.READY
-            val payload = AvatarBytesFfi(reference, status, 2uL, size, false, png, "image/png", 64u, 64u)
-            listOf(payload)
-        }
-        return held.copy(
-            availability = AvatarAvailabilityFfi.READY,
-            acquisition = AvatarAcquisitionStateFfi.IDLE,
-            reference = "retained-photo",
-            contentRevision = 2uL,
-            byteCount = png.size.toULong(),
         )
     }
 
@@ -528,16 +537,7 @@ class ContactPictureSurfacesTest {
                 initialGroup = group(pending = false, name = "Team"),
                 initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
             ).also { trackedControllers += it }
-        val identity =
-            ConversationIdentityFfi(
-                accountIdHex = SENDER_HEX,
-                displayName = "Mallory",
-                avatar = SelectedAvatarFfi.RemoteImage(SENDER_PICTURE_URL, "picture-key"),
-                hasCachedProfile = true,
-                avatarAsset = asset,
-            )
-        val frame = MarmotWindowTestFakes.conversationFrame("Team")
-        controller.window.install(frame.copy(identities = mapOf(SENDER_HEX to identity)))
+        installTeamPicture(controller, asset)
         return controller
     }
 
@@ -577,12 +577,6 @@ class ContactPictureSurfacesTest {
     private fun clearLoaders() {
         AvatarImageLoader.clear()
         GroupAvatarImageLoader.clear()
-    }
-
-    /** A lossless single-colour picture. */
-    private fun solidPng(color: Int): ByteArray {
-        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
-        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
     private companion object {
