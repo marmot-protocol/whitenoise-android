@@ -72,7 +72,7 @@ class HtmlMissedPictureTest {
     /** The decoder refuses a damaged or unsupported picture every time, so the page is shown as it always will be. */
     @Test fun aRefusedPictureStillAllowsAStill() =
         runTest {
-            install { bytes, _ -> refuse(bytes) }
+            install { bytes, _ -> refuse(bytes, rejected = true) }
             open(picture(REFUSED_EDGE))
             assertEquals(0, checkNotNull(state.page).pictures.size)
             assertSame(state.page, assertStill())
@@ -95,7 +95,7 @@ class HtmlMissedPictureTest {
         runTest {
             install { bytes, _ ->
                 now += TimeUnit.SECONDS.toNanos(6)
-                refuse(bytes)
+                refuse(bytes, rejected = false)
             }
             open(picture(REFUSED_EDGE))
             assertNotNull(state.page)
@@ -132,9 +132,13 @@ class HtmlMissedPictureTest {
         return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes)
     }
 
-    /** Gives no pixels and remembers it, as the isolated decoder does for a picture it had and could not decode. */
-    private fun refuse(bytes: ByteArray): Bitmap? {
-        refusals.refuse("0:1:0:" + MediaDecodeReply.sha256Hex(bytes), SystemClock.elapsedRealtime() + 60_000)
+    /** Records whether the decoder rejected the picture or stopped before decoding it. */
+    private fun refuse(
+        bytes: ByteArray,
+        rejected: Boolean,
+    ): Bitmap? {
+        val key = "0:1:0:" + MediaDecodeReply.sha256Hex(bytes)
+        refusals.refuse(key, SystemClock.elapsedRealtime() + 60_000, rejected = rejected)
         return null
     }
 
