@@ -14,6 +14,9 @@ internal data class ChatRepairNotice(
     val needsConfirmation: Boolean = false,
 )
 
+/** Shown from the tap until MDK answers the request. */
+internal val chatRepairRequestedNotice = ChatRepairNotice(R.string.chat_repair_looking, inProgress = true)
+
 /**
  * The one place that words MDK's repair states. It has no `else`, so a state that a later MarmotKit adds must be
  * worded here before the app compiles.

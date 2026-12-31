@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.SiblingChatRecoveryStateFfi
 import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -37,6 +38,7 @@ class ConversationChatRepairTest {
     private val requests = mutableListOf<List<Any?>>()
     private var waiting: Continuation<Any?>? = null
     private var stored: SiblingChatRecoveryStatusFfi? = null
+    private var readStatus: suspend () -> SiblingChatRecoveryStatusFfi? = { stored }
     private val app = testAppState()
 
     /** A second tap while MDK has not answered sends nothing, and the answer shows without a further read. */
@@ -48,12 +50,45 @@ class ConversationChatRepairTest {
             launch { controller.groupRecovery.requestChatRepair() }
             assertEquals(listOf(listOf<Any?>(ACCOUNT_REF, GROUP_ID)), requests)
             assertTrue(controller.groupRecoveryMutationInFlight)
-            assertNull(controller.groupRecovery.chatRepairNotice)
-
-            answer(siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
-            assertFalse(controller.groupRecoveryMutationInFlight)
             assertEquals(R.string.chat_repair_looking, controller.groupRecovery.chatRepairNotice?.message)
+
+            answer(siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+            assertFalse(controller.groupRecoveryMutationInFlight)
+            assertEquals(R.string.chat_repair_running, controller.groupRecovery.chatRepairNotice?.message)
             assertEquals(1, requests.size)
+        }
+
+    /** A new request hides the last repair's success, and its late answer never replaces progress that came first. */
+    @Test
+    fun aRetryNeverShowsTheOldSuccessOrAnOlderAnswer() =
+        runTest(UnconfinedTestDispatcher()) {
+            stored = siblingRepair(SiblingChatRecoveryStateFfi.HEALED)
+            val controller = controller()
+            controller.retryGroupRecoveryStatus()
+            launch { controller.groupRecovery.requestChatRepair() }
+            assertEquals(R.string.chat_repair_looking, controller.groupRecovery.chatRepairNotice?.message)
+
+            stored = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION, updatedAt = 9uL)
+            controller.retryGroupRecoveryStatus()
+            answer(siblingRepair(SiblingChatRecoveryStateFfi.PROBING, updatedAt = 8uL))
+            assertEquals(
+                R.string.chat_repair_needs_confirmation,
+                controller.groupRecovery.chatRepairNotice?.message,
+            )
+        }
+
+    /** A status read that began before the repair finishes after it, and does not bring the old status back. */
+    @Test
+    fun aSlowReadFromBeforeTheRepairDoesNotReplaceItsAnswer() =
+        runTest(UnconfinedTestDispatcher()) {
+            val slowRead = CompletableDeferred<SiblingChatRecoveryStatusFfi?>()
+            readStatus = { slowRead.await() }
+            val controller = controller()
+            launch { controller.groupRecovery.refreshGroupRecoveryStatus() }
+            launch { controller.groupRecovery.requestChatRepair() }
+            answer(siblingRepair(SiblingChatRecoveryStateFfi.HEALED))
+            slowRead.complete(siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
+            assertEquals(R.string.chat_repair_done, controller.groupRecovery.chatRepairNotice?.message)
         }
 
     /** The refusal replaces an old result, and the next status MDK reports replaces the refusal. */
@@ -119,14 +154,13 @@ class ConversationChatRepairTest {
 
     /**
      * MDK reports a repair's progress only as a runtime group event, because the group record stays as it was. The
-     * event for this chat re-reads the status, and one for another chat does not.
+     * event for this chat re-reads the status, one for another chat does not, and opening the stream reads what
+     * passed while there was none.
      */
     @Test
     fun aGroupEventShowsTheRepairsProgress() =
         runTest(UnconfinedTestDispatcher()) {
-            stored = siblingRepair(SiblingChatRecoveryStateFfi.HEALED)
-
-            suspend fun noticeAfter(groupIdHex: String): Int? {
+            fun noticeAfter(groupIdHex: String?): Int? {
                 val controller = controller { oneEvent(groupIdHex) }
                 val loop =
                     launch {
@@ -141,16 +175,20 @@ class ConversationChatRepairTest {
                 return controller.groupRecovery.chatRepairNotice?.message
             }
             assertNull(noticeAfter("cc".repeat(32)))
+            stored = null
             assertEquals(R.string.chat_repair_done, noticeAfter(GROUP_ID))
+            assertEquals("missed before the stream opened", R.string.chat_repair_done, noticeAfter(groupIdHex = null))
         }
 
-    private fun oneEvent(groupIdHex: String) =
+    /** Finishes the repair and then reports [groupIdHex] once, or, when it is null, reports nothing at all. */
+    private fun oneEvent(groupIdHex: String?) =
         object : RuntimeEventStream {
             private var sent = false
 
             override suspend fun next(): MarmotEventFfi {
-                if (sent) awaitCancellation()
+                if (sent || groupIdHex == null) awaitCancellation()
                 sent = true
+                stored = siblingRepair(SiblingChatRecoveryStateFfi.HEALED)
                 return MarmotEventFfi.GroupStateUpdated("aa".repeat(32), ACCOUNT_REF, groupIdHex)
             }
 
@@ -172,7 +210,7 @@ class ConversationChatRepairTest {
         ConversationController(
             appState = app,
             initialGroup = conversationTimelineTestGroup(),
-            groupRecoveryStatusReader = { _, _ -> recovery(stored) },
+            groupRecoveryStatusReader = { _, _ -> recovery(readStatus()) },
             groupConvergenceReader = { _, _ -> GroupConvergenceState(false) },
             runtimeEventStreamOpener = events,
             historyNoticesReader = { emptyList() },

@@ -66,7 +66,8 @@ internal fun ChatRepairSection(inputs: GroupDetailsOverviewInputs) {
 
 /**
  * Whether MDK lists another device for this chat's account, read each time the page starts. The repair status is
- * read again then too, since an event can be missed while the app is stopped. An unanswered read offers nothing.
+ * read again then too, since an event can be missed while the app is stopped. Until a read succeeds nothing is
+ * offered, and a later failed read keeps the last answer, so it cannot hide a repair in progress.
  */
 @Composable
 private fun rememberHasOtherDevices(

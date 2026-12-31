@@ -62,8 +62,11 @@ class ChatRepairSectionTest {
         composeRule.onNodeWithTag(CHAT_REPAIR_NOTICE_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
         composeRule.onNodeWithText(app.getString(R.string.chat_repair_confirm_message)).assertIsDisplayed()
+        composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        composeRule.waitForIdle()
         assertEquals(emptyList<List<Any?>>(), requests)
 
+        composeRule.onNodeWithTag(CHAT_REPAIR_ACTION_TAG).performScrollTo().performClick()
         status = status.copy(siblingRecovery = siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
         composeRule.waitForIdle()
