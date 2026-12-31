@@ -150,6 +150,15 @@ class DictationDiagnosticStoreTest {
         }
     }
 
+    @Test
+    fun secondHearingRestartReasonSurvivesTheClosedSchema() {
+        val parsed =
+            requireNotNull(DictationDiagnosticSchema.parse("event=recognizer_restart_scheduled reason=second_hearing"))
+
+        assertEquals("second_hearing", parsed.fields["reason"])
+        assertEquals(0L, parsed.filteredFields)
+    }
+
     /** Readiness, failure causes and taken-back sends stay readable in an export, without any names or text. */
     @Test
     fun speechModelAndHandoverDecisionsSurviveTheClosedSchema() {

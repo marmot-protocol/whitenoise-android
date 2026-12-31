@@ -6,6 +6,8 @@ import kotlin.math.max
 
 private const val PCM16_BYTES_PER_FRAME = 2
 
+private const val DIGITAL_SILENCE_FRAMES = 2 * CALLER_AUDIO_SAMPLE_RATE_HZ
+
 private const val PROGRESS_INTERVAL_MILLIS = 1_000L
 
 private const val BYTE_MASK = 0xFF
@@ -22,7 +24,19 @@ internal class CallerAudioProgress(
     private var intervalPeak = 0f
     private var speechReported = false
     private var skipReported = false
+    private var digitalSilenceFrames = 0
     var stopReason: String? = null
+
+    /** A working microphone always has some noise, so two seconds of exact zeros deserve a closer look. */
+    val silentTooLong: Boolean get() = digitalSilenceFrames >= DIGITAL_SILENCE_FRAMES
+
+    /** Follows the exact zeros of a silenced microphone, also while the buffer has no room for them. */
+    fun listen(
+        frames: Int,
+        peak: Float,
+    ) {
+        digitalSilenceFrames = if (peak == 0f) digitalSilenceFrames + frames else 0
+    }
 
     /** Accumulates byte counts and peak levels, emitting periodic diagnostics without storing speech content. */
     fun record(
@@ -96,9 +110,13 @@ internal fun conversationDictationPeak(
 }
 
 /** Loudest sample of little-endian PCM 16-bit [pcm], on the same 0..1 scale as [conversationDictationPeak]. */
-internal fun conversationDictationPcm16Peak(pcm: ByteArray): Float {
+internal fun conversationDictationPcm16Peak(
+    pcm: ByteArray,
+    start: Int = 0,
+    end: Int = pcm.size,
+): Float {
     var peak = 0
-    for (low in 0 until pcm.size - 1 step PCM16_BYTES_PER_FRAME) {
+    for (low in start until end - 1 step PCM16_BYTES_PER_FRAME) {
         val sample = (pcm[low].toInt() and BYTE_MASK) or (pcm[low + 1].toInt() shl HIGH_BYTE_SHIFT)
         peak = max(peak, abs(sample))
     }

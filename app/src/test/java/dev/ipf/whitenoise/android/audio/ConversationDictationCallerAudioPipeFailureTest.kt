@@ -122,6 +122,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
                 countInputRetry = true,
                 capacityFailure = false,
                 maxRetries = 2,
+                allowsSecondHearing = true,
             ),
         )
 

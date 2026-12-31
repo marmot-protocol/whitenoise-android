@@ -46,16 +46,25 @@ internal enum class ConversationDictationCallerAudioFailure {
 
     /** The service is still there but has stopped reading its audio. */
     PipeStalled,
+
+    /** Android gave the microphone to another app, so the recorder returns silence instead of speech. */
+    Silenced,
     ;
 
     /** Whether one request lost its pipe while the recording itself is unharmed. */
     val pipeOnly: Boolean get() = this == PipeFailed || this == PipeStalled
+
+    /** Whether no more audio can come, unlike after a full buffer that a running request empties. */
+    val endsRecording: Boolean get() = this == CaptureFailed || this == Silenced
 }
 
 /** Narrow capture-device boundary that keeps lifecycle behavior directly testable off-device. */
 internal interface ConversationDictationAudioCaptureDevice {
     val initialized: Boolean
     val recording: Boolean
+
+    /** Whether Android currently replaces this recorder's audio with silence. */
+    val silenced: Boolean get() = false
 
     /** Begins microphone acquisition; the capture owner prevents duplicate starts. */
     fun start()
@@ -94,6 +103,8 @@ private class AndroidConversationDictationAudioCaptureDevice(
 ) : ConversationDictationAudioCaptureDevice {
     override val initialized: Boolean get() = recorder.state == AudioRecord.STATE_INITIALIZED
     override val recording: Boolean get() = recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING
+    override val silenced: Boolean
+        get() = runCatching { recorder.activeRecordingConfiguration?.isClientSilenced }.getOrNull() == true
 
     /** Begins native microphone recording after the owner has checked device initialization. */
     override fun start() = recorder.startRecording()
@@ -323,13 +334,12 @@ internal class ConversationDictationCallerAudio internal constructor(
 
     /**
      * Accepts the existing failure of an ended recorder, not a future one, so that its audio can be recognized.
-     * Returns true when there was one, which means that the recording ended before the user finished it.
+     * Returns the cause so a live recording can report why its microphone stopped.
      */
     @Synchronized
-    internal fun acknowledgeRetainedFailure(): Boolean {
-        val retained = pendingFailure != null && finishing.get() && !recording.get()
-        if (retained) pendingFailure = null
-        return retained
+    internal fun acknowledgeRetainedFailure(): ConversationDictationCallerAudioFailure? {
+        if (!finishing.get() || recording.get()) return null
+        return pendingFailure.also { pendingFailure = null }
     }
 
     /** The feeder shares the capture's monotonic clock, including deterministic stall tests. */
@@ -401,10 +411,10 @@ internal class ConversationDictationCallerAudio internal constructor(
             recording.set(false)
             if (!discarded.get()) buffer.finish()
             val terminalFailure =
-                if (progress.stopReason == "buffer_full") {
-                    ConversationDictationCallerAudioFailure.BufferFull
-                } else {
-                    failure
+                when (progress.stopReason) {
+                    "buffer_full" -> ConversationDictationCallerAudioFailure.BufferFull
+                    SILENCED -> ConversationDictationCallerAudioFailure.Silenced
+                    else -> failure
                 }
             terminalFailure?.let(::reportCaptureFailure)
         }
@@ -448,6 +458,8 @@ internal class ConversationDictationCallerAudio internal constructor(
         val peak = conversationDictationPeak(samples, read)
         val readHasSpeech = peak >= CALLER_AUDIO_SPEECH_PEAK
         val readHasSpeechEvidence = peak >= MIN_SPEECH_EVIDENCE_PEAK
+        progress.listen(read, peak)
+        if (progress.silentTooLong && !finishing.get() && device.silenced) progress.stopReason = SILENCED
         if (!buffer.append(encoded, bytes, hasSpeech = readHasSpeechEvidence)) {
             onBufferFull(readHasSpeechEvidence, progress)
             return currentChunkHasSpeech
@@ -505,29 +517,38 @@ internal class ConversationDictationCallerAudio internal constructor(
             continuousStreaming: Boolean = false,
         ): ConversationDictationCallerAudio? =
             openRecorder()?.let { recorder ->
-                val buffer =
-                    if (continuousStreaming) {
-                        ConversationDictationAudioChunkBuffer(
-                            sessionId = sessionId,
-                            chunkBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
-                            requestBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
-                            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-                            retainAnchor = false,
-                        )
-                    } else {
-                        ConversationDictationAudioChunkBuffer(
-                            sessionId = sessionId,
-                            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-                        )
-                    }
-                ConversationDictationCallerAudio(
-                    device = productionCaptureDevice(recorder),
-                    buffer = buffer,
-                    minSentenceChunkBytes =
-                        if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,
-                    continuousStreaming = continuousStreaming,
-                )
+                forDevice(productionCaptureDevice(recorder), sessionId, continuousStreaming)
             }
+
+        /** Builds the buffer and segment sizes of one capture mode around any PCM source. */
+        fun forDevice(
+            device: ConversationDictationAudioCaptureDevice,
+            sessionId: Long,
+            continuousStreaming: Boolean,
+        ): ConversationDictationCallerAudio {
+            val buffer =
+                if (continuousStreaming) {
+                    ConversationDictationAudioChunkBuffer(
+                        sessionId = sessionId,
+                        chunkBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
+                        requestBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
+                        minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                        retainAnchor = false,
+                    )
+                } else {
+                    ConversationDictationAudioChunkBuffer(
+                        sessionId = sessionId,
+                        minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                    )
+                }
+            return ConversationDictationCallerAudio(
+                device = device,
+                buffer = buffer,
+                minSentenceChunkBytes =
+                    if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,
+                continuousStreaming = continuousStreaming,
+            )
+        }
 
         /** Returns only an initialized microphone recorder and releases failed allocations. */
         private fun openRecorder(): AudioRecord? {
@@ -561,6 +582,7 @@ internal class ConversationDictationCallerAudio internal constructor(
     }
 }
 
+private const val SILENCED = "silenced"
 private const val DEFAULT_REQUEST_SECONDS = 30
 private const val MIN_SENTENCE_CHUNK_SECONDS = 10
 private const val MIN_SENTENCE_CHUNK_BYTES =

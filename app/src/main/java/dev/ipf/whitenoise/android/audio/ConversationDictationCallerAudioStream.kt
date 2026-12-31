@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
-import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
-import android.system.Os
 import android.system.OsConstants
 import java.io.FileDescriptor
 import java.io.IOException
@@ -20,34 +18,6 @@ private const val PIPE_CAPACITY_BYTES = 128L * 1024
 
 /** A provider may load its speech model before it reads on, so its pipe gets as long as a slow start. */
 private const val PIPE_STALL_TIMEOUT_MILLIS = CALLER_AUDIO_START_TIMEOUT_MILLIS
-
-/** Holds the provider's read descriptor and the caller's nonblocking write descriptor. */
-internal class ConversationDictationAudioPipe private constructor(
-    val providerEnd: ParcelFileDescriptor,
-    val writeEnd: ParcelFileDescriptor,
-) {
-    fun close() {
-        runCatching(writeEnd::close)
-        runCatching(providerEnd::close)
-    }
-
-    companion object {
-        fun open(): ConversationDictationAudioPipe? =
-            runCatching {
-                val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
-                val pipe = ConversationDictationAudioPipe(readEnd, writeEnd)
-                runCatching {
-                    // A blocked writer must be able to detect a stalled provider.
-                    val descriptor = writeEnd.fileDescriptor
-                    val flags = Os.fcntlInt(descriptor, OsConstants.F_GETFL, 0)
-                    Os.fcntlInt(descriptor, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
-                }.onFailure { pipe.close() }.getOrThrow()
-                pipe
-            }.onFailure {
-                conversationDictationDiagnostic("event=caller_audio_pipe_failed type=${it.javaClass.simpleName}")
-            }.getOrNull()
-    }
-}
 
 /** One provider request backed by one exact, retryable caller-audio chunk. */
 @Suppress("TooManyFunctions")
@@ -198,6 +168,15 @@ internal class ConversationDictationCallerAudioStream(
             capture.streamSettled(this)
             requeued
         }
+    }
+
+    /** Requeues a fully heard request as smaller ones when it is long enough to split. */
+    fun retryInPieces(): Boolean {
+        val owned = claim.request?.takeIf { fullyFed.get() }
+        // A refused split changes nothing, so this stream then still owns its request.
+        if (owned == null || !buffer.retryInPieces(owned.chunk.chunkId)) return false
+        if (claim.release() != null) capture.streamSettled(this)
+        return true
     }
 
     /** Closes the feeder and relinquishes its lease, retaining unacknowledged PCM by default. */

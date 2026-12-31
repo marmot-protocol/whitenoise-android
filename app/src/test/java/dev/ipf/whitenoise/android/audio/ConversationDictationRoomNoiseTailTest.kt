@@ -1,0 +1,332 @@
+package dev.ipf.whitenoise.android.audio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Someone stops talking and looks for the button. The room in that pause has no words, so it must not end a complete
+ * dictation with an error. Anything louder than that room may be a word nobody recognized, and keeps its audio.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudioHarness() {
+    /** The pause is in the same request as the words, and says nothing about how much text they should give. */
+    @Test
+    fun tenSecondsOfPauseInOneRequestCostNothing() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(20) + room(10))
+            finish(f, mode)
+
+            f.platform.listener.onResult(dictationWords(35))
+
+            assertDelivered(f, dictationWords(35), mode)
+            assertEquals(1, f.platform.sessions.size)
+        }
+
+    @Test
+    fun varyingNoiseInOneRequestKeepsTheTranscriptAndAudioForRetry() =
+        withPasteAndSend { mode ->
+            val noise = dictationPcm(List(140) { if (it % 2 == 0) 2_200 else 300 })
+            val f = recording(dictationSpeech(12) + room(2) + noise)
+            val text =
+                "We met at the station this morning and brought the blue bag with us on the train before leaving for home."
+            finish(f, mode)
+
+            f.platform.listener.onResult(text)
+            answerPieces(f, text)
+            untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.NoMatch) }
+
+            assertEquals(text, assertKeptForRetry(f).retainedTranscript)
+            assertEquals(text, f.drafts.getValue(key()).text)
+        }
+
+    /** The reported failure: the last request holds only the room, and every word is there already. */
+    @Test
+    fun tenSecondsOfPauseAfterALongRequestEndWithoutAnError() =
+        withPasteAndSend { mode ->
+            val f = longRequestThen(room(10), mode)
+
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+
+            assertDelivered(f, dictationWords(80), mode)
+            assertEquals("the pause is asked about once", 2, f.platform.sessions.size)
+        }
+
+    /** The same pause behind several requests that all still wait for their answer. */
+    @Test
+    fun tenSecondsOfPauseBehindSeveralWaitingRequestsEndWithoutAnError() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(60))
+            capture(f, dictationSpeech(60))
+            capture(f, dictationSpeech(60))
+            capture(f, room(10))
+            finish(f, mode)
+
+            f.platform.listener.onResult(dictationWords(90))
+            answerPieces(f, dictationWords(90, 90), dictationWords(90, 180), null)
+
+            assertDelivered(f, dictationWords(270), mode)
+        }
+
+    /** A long pause for thought fills a whole request between two that have words. */
+    @Test
+    fun aRequestOfRoomNoiseBetweenTwoSpokenOnesEndsWithoutAnError() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(60))
+            capture(f, room(60))
+            capture(f, dictationSpeech(20))
+            finish(f, mode)
+
+            f.platform.listener.onResult(dictationWords(90))
+            answerPieces(f, null, dictationWords(30, 90))
+
+            assertDelivered(f, dictationWords(120), mode)
+        }
+
+    /** Some speech apps report the pause as an empty text instead of an error. */
+    @Test
+    fun anEmptyTextForThePauseIsTheSameAnswer() =
+        withPasteAndSend { mode ->
+            val f = longRequestThen(room(10), mode)
+
+            f.platform.listener.onResult("")
+
+            assertDelivered(f, dictationWords(80), mode)
+        }
+
+    /** A final piece of digital silence completes the second hearing even if the provider answered it early. */
+    @Test
+    fun silentFinalPieceKeepsTheLongerCorrectedTranscript() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(18) + dictationPcm(List(220) { 0 }))
+            finish(f, mode)
+            f.platform.listener.onResult("I'll meet")
+            val corrected = "I will meet you at the station tomorrow."
+            answerPieces(f, corrected)
+
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val tail = checkNotNull(f.platform.session.callerAudioRequest()).chunk
+            assertFalse(tail.hasSpeech)
+            assertTrue(checkNotNull(f.platform.audioBuffer).isFinalChunk(tail.chunkId))
+            f.platform.session.callerAudioHasSpeech = tail.hasSpeech
+            f.platform.session.callerAudioFinalChunk = true
+            f.platform.session.callerAudioFeedComplete = false
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+
+            assertDelivered(f, corrected, mode)
+        }
+
+    /** A speech app that needs the words before a pause gets them once before the pause goes. */
+    @Test
+    fun thePauseIsHeardOnceMoreWithTheWordsBeforeItWhereTheyAreAtHand() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            capture(f, room(10))
+            finish(f, mode)
+            f.platform.listener.onResult(dictationWords(18))
+            answerPieces(f, null)
+            assertFalse(f.controller.state is ConversationDictationState.Idle)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(22, seconds(f))
+
+            answerPieces(f, null)
+
+            assertDelivered(f, dictationWords(18), mode)
+            assertEquals(3, f.platform.sessions.size)
+        }
+
+    /** The second look covers the words before the pause too, so a lone question mark must not replace them. */
+    @Test
+    fun punctuationFromTheSecondLookDoesNotReplaceTheWords() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            capture(f, room(10))
+            finish(f, mode)
+            f.platform.listener.onResult(dictationWords(18))
+
+            answerPieces(f, null, "?")
+
+            assertDelivered(f, dictationWords(18), mode)
+        }
+
+    /** A short punctuation-only answer can gain an emoji from the next part of the recording. */
+    @Test
+    fun aPunctuationOnlyAnchorCanGainAnEmojiFromTheSecondLook() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(6), anchoredBuffer())
+            capture(f, room(10))
+            finish(f, mode)
+            f.platform.listener.onResult("?")
+            answerPieces(f, null)
+
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            val replay = f.platform.session.callerAudioRequest()
+            assertTrue(replay?.replacedSpanId != null)
+            f.platform.listener.onResult("? \uD83D\uDE0A")
+
+            assertDelivered(f, "? \uD83D\uDE0A", mode)
+        }
+
+    /** Words that only come out together with the audio before them are still found. */
+    @Test
+    fun aWordFoundInTheSecondLookIsKept() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            capture(f, room(10))
+            finish(f, mode)
+            f.platform.listener.onResult(dictationWords(18))
+
+            answerPieces(f, null, dictationWords(19))
+
+            assertDelivered(f, dictationWords(19), mode)
+        }
+
+    /** Someone who trails off is quieter than the level the app counts as speech, but not as quiet as the room. */
+    @Test
+    fun aMutteredLastWordKeepsItsAudio() =
+        withPasteAndSend { mode ->
+            assertTailIsKept(longRequestThen(room(4) + murmur() + room(5), mode))
+        }
+
+    /** Next to a quiet voice the same room is no longer clearly below it. */
+    @Test
+    fun aQuietVoiceKeepsTheAudioOfItsPause() =
+        withPasteAndSend { mode ->
+            val f = longRequestThen(room(10), mode, dictationSpeech(50, voice = QUIET_VOICE))
+            assertTailIsKept(f)
+        }
+
+    /** A slammed door in the request with the words does not make the quiet voice in it loud. */
+    @Test
+    fun aLoudNoiseDoesNotCountAsTheVoice() =
+        withPasteAndSend { mode ->
+            val spoken = dictationPcm(listOf(DOOR)) + dictationSpeech(50, voice = QUIET_VOICE)
+            assertTailIsKept(longRequestThen(room(10), mode, spoken))
+        }
+
+    /** Above the level of speech nothing is let go, however loud the voice was. */
+    @Test
+    fun aLoudPauseKeepsItsAudioEvenNextToALoudVoice() =
+        withPasteAndSend { mode ->
+            val spoken = dictationSpeech(50, voice = LOUD_VOICE)
+            assertTailIsKept(longRequestThen(dictationPcm(List(100) { SPEECH_LEVEL }), mode, spoken))
+        }
+
+    /** The speech app has to hear all of the pause before its answer counts. */
+    @Test
+    fun aPauseThatWasNotFullyHeardKeepsItsAudio() =
+        withPasteAndSend { mode ->
+            val f = longRequestThen(room(10), mode)
+            assertTailIsKept(f) { it.platform.session.callerAudioFeedComplete = false }
+        }
+
+    /** A speech app that fails says nothing about the pause. */
+    @Test
+    fun aFailureInThePauseIsStillAFailure() =
+        withPasteAndSend { mode ->
+            val f = longRequestThen(room(10), mode)
+            untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.Unknown) }
+
+            val failed = assertKeptForRetry(f)
+            assertEquals(ConversationDictationFailure.Unknown, failed.cause ?: failed.reason)
+        }
+
+    /** The level of the voice is still known when Retry hears the pause that failed before. */
+    @Test
+    fun retryAfterAFailureInThePauseEndsWithoutAnError() {
+        val f = longRequestThen(room(10), ConversationDictationDeliveryMode.PasteIntoDraft)
+        untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.Unknown) }
+
+        f.controller.retry()
+        answerPieces(f, null)
+
+        assertDelivered(f, dictationWords(80))
+    }
+
+    /** Without a voice anywhere nothing says how loud the room may be, so it ends as it always did. */
+    @Test
+    fun aRecordingWithoutAnyVoiceStillEndsWithNoSpeech() =
+        withPasteAndSend { mode ->
+            val f = recording(room(30))
+            finish(f, mode)
+            untilItEnds(f) { f.platform.listener.onError(ConversationDictationFailure.NoMatch) }
+
+            val failed = f.controller.state as ConversationDictationState.Failed
+            assertTrue("${failed.reason}", failed.reason.isEmptyRecognition)
+            assertEquals("", failed.retainedTranscript.orEmpty())
+        }
+
+    /** Answers 50 seconds of [spoken] audio, and leaves the request with [tail] open after Paste or Send. */
+    private fun longRequestThen(
+        tail: ByteArray,
+        mode: ConversationDictationDeliveryMode,
+        spoken: ByteArray = dictationSpeech(50),
+    ): Fixture {
+        val f = recording(spoken)
+        capture(f, tail)
+        finish(f, mode)
+        f.platform.listener.onResult(dictationWords(80))
+        f.scheduler.advanceBy(RESTART_MILLIS)
+        return f
+    }
+
+    /** Every attempt at the last request finds nothing, and then its audio waits for Retry beside the text. */
+    private fun assertTailIsKept(
+        f: Fixture,
+        beforeEachAnswer: (Fixture) -> Unit = {},
+    ) {
+        untilItEnds(f) {
+            beforeEachAnswer(f)
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        }
+        assertEquals(dictationWords(80), assertKeptForRetry(f).retainedTranscript)
+    }
+
+    /** Gives [answer] to every request until the dictation comes to rest. */
+    private fun untilItEnds(
+        f: Fixture,
+        answer: () -> Unit,
+    ) {
+        repeat(ATTEMPTS) {
+            if (f.controller.state is ConversationDictationState.Failed) return
+            answer()
+            f.scheduler.advanceBy(RESTART_MILLIS)
+        }
+        assertTrue("${f.controller.state}", f.controller.state is ConversationDictationState.Failed)
+    }
+
+    /** Length of the audio in the current request, including what is heard a second time as context. */
+    private fun seconds(f: Fixture) =
+        f.platform.session
+            .callerAudioRequest()!!
+            .pcmParts
+            .sumOf { it.pcm.size } / PCM_BYTES_PER_SECOND
+
+    @Suppress("ktlint:standard:function-signature") // One line would pass 120 columns.
+    private fun withPasteAndSend(
+        test: (ConversationDictationDeliveryMode) -> Unit,
+    ) = ConversationDictationDeliveryMode.entries.forEach(test)
+
+    private fun room(seconds: Int) = dictationPcm(List(seconds * 10) { if (it % 2 == 0) ROOM else ROOM / 2 })
+
+    private fun murmur() = dictationPcm(List(10) { MURMUR })
+
+    private fun anchoredBuffer() = ConversationDictationAudioChunkBuffer(sessionId = 1L)
+
+    private companion object {
+        const val ATTEMPTS = 8
+
+        /** Peaks of 16-bit samples. The room is the level measured on a phone in a quiet home. */
+        const val ROOM = 40
+        const val MURMUR = 400
+        const val QUIET_VOICE = 300
+        const val LOUD_VOICE = 20_000
+        const val DOOR = 25_000
+        const val SPEECH_LEVEL = 700
+    }
+}

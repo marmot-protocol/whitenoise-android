@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -83,8 +84,8 @@ class StagedReplyTakenBackTest {
             val state = controller.appState
             controller.replyingTo = replyRecord(token)
             boundary.onReplyStaged = {
-                // The draft is stored off the main thread; the send continues there only after this removal.
-                backgroundScope.launch {
+                // The draft is stored off the main thread. The save returns, and the send goes on, after this removal.
+                runBlocking(Dispatchers.Main) {
                     val removed = TimelineMessageChangeFfi.Remove(TARGET, TimelineRemoveReasonFfi.PRUNED)
                     controller.applyTimelineChanges(listOf(removed))
                 }

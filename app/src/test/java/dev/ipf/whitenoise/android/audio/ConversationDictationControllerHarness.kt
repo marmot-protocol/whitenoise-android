@@ -413,9 +413,9 @@ open class ConversationDictationControllerHarness {
         }
 
         /** The fake recorder never ends by itself, so there is no failure to accept. */
-        override fun acknowledgeRetainedCallerAudioFailure(): Boolean {
+        override fun acknowledgeRetainedCallerAudioFailure(): ConversationDictationCallerAudioFailure? {
             onRetainedCallerAudioRetry()
-            return false
+            return null
         }
 
         /** Supplies capture activity independently of provider callbacks. */
@@ -489,6 +489,7 @@ open class ConversationDictationControllerHarness {
                     retryAudioWithContext = { request?.let { audioBuffer?.requests?.retryWithContext(it) } == true },
                 )
             session.onAudioRetry = { chunk?.let { audioBuffer?.retry(it.chunkId) } }
+            session.onRetryInPieces = { chunk?.let { audioBuffer?.retryInPieces(it.chunkId) } == true }
             sessions += session
             return session
         }
@@ -524,6 +525,7 @@ open class ConversationDictationControllerHarness {
         var callerAudioFinalChunk = false
         var callerAudioRetryAvailable = callerAudioOwned
         var onAudioRetry: () -> Unit = {}
+        var onRetryInPieces: () -> Boolean = { false }
         private val captureFinished = mutableListOf<() -> Unit>()
         private var captureClosed = false
         private var deferredProviderError: ConversationDictationFailure? = null
@@ -635,6 +637,9 @@ open class ConversationDictationControllerHarness {
         }
 
         override fun retryCallerAudioWithContext(): Boolean = retryAudioWithContext()
+
+        /** Splits the audio in the real buffer, or refuses as a session without one does. */
+        override fun retryCallerAudioInPieces(): Boolean = onRetryInPieces()
 
         /** Mirrors whether this fake generation successfully owns White Noise-captured audio. */
         override fun usesCallerAudioCapture(): Boolean = callerAudioOwned

@@ -1,5 +1,24 @@
 package dev.ipf.whitenoise.android.audio
 
+/** A provider request distinguishes newly owned samples from previously recognized context. */
+internal data class ConversationDictationAudioRequest(
+    val chunk: ConversationDictationAudioChunk,
+    val replayParts: List<ConversationDictationAudioChunk> = emptyList(),
+    val replacedSpanId: Long? = null,
+) {
+    val pcmParts: List<ConversationDictationAudioChunk> get() = replayParts + chunk
+    val version: String get() = "${chunk.chunkId}:${chunk.pcm.size}:${replacedSpanId ?: 0L}"
+}
+
+/** The only transcript edit permitted by an acknowledged, fully supplied request. */
+internal data class ConversationDictationAudioSettlement(
+    val spanId: Long,
+    val replacedSpanId: Long?,
+    val transcript: String,
+    /** End of the newly covered audio, which tells whether this was the last piece of a split request. */
+    val lastSampleExclusive: Long = 0L,
+)
+
 /** Releases an acknowledged chunk without retaining a recognized span. */
 internal fun ConversationDictationAudioChunkBuffer.acknowledge(chunkId: Long): Boolean =
     synchronized(this) {
@@ -161,7 +180,12 @@ internal class ConversationDictationAudioRequestLedger(
                 } else {
                     0
                 }
-            ConversationDictationAudioSettlement(latest.spanId, request.replacedSpanId, normalized)
+            ConversationDictationAudioSettlement(
+                latest.spanId,
+                request.replacedSpanId,
+                normalized,
+                chunk.lastSampleExclusive,
+            )
         }
 
     /** Releases retained PCM up to the end of an unanchored request when it matches the live replay cursor. */
@@ -173,7 +197,12 @@ internal class ConversationDictationAudioRequestLedger(
         forgetRecognized()
         chunk.pcm.fill(0)
         buffer.bufferedBytes -= chunk.pcm.size
-        return ConversationDictationAudioSettlement(chunk.chunkId, replacedSpanId, normalized)
+        return ConversationDictationAudioSettlement(
+            chunk.chunkId,
+            replacedSpanId,
+            normalized,
+            chunk.lastSampleExclusive,
+        )
     }
 
     /** A retired attempt drops its leading audio. An exact retry can keep its replay claim. */

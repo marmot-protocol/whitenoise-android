@@ -18,23 +18,6 @@ internal data class ConversationDictationAudioChunk(
     val pcm: ByteArray,
 )
 
-/** A provider request distinguishes newly owned samples from previously recognized context. */
-internal data class ConversationDictationAudioRequest(
-    val chunk: ConversationDictationAudioChunk,
-    val replayParts: List<ConversationDictationAudioChunk> = emptyList(),
-    val replacedSpanId: Long? = null,
-) {
-    val pcmParts: List<ConversationDictationAudioChunk> get() = replayParts + chunk
-    val version: String get() = "${chunk.chunkId}:${chunk.pcm.size}:${replacedSpanId ?: 0L}"
-}
-
-/** The only transcript edit permitted by an acknowledged, fully supplied request. */
-internal data class ConversationDictationAudioSettlement(
-    val spanId: Long,
-    val replacedSpanId: Long?,
-    val transcript: String,
-)
-
 /** Active handle for streaming unsealed PCM directly from the capture buffer. */
 internal data class ConversationDictationLiveFeedHandle(
     val chunkId: Long,
@@ -451,6 +434,23 @@ internal class ConversationDictationAudioChunkBuffer(
         chunk.pcm.fill(0)
         following.pcm.fill(0)
         return merged
+    }
+
+    /**
+     * Returns an in-flight chunk to the front as smaller chunks over the same samples, or changes nothing. A replay
+     * anchor rules this out, because a split would separate an earlier span from its audio.
+     */
+    @Synchronized
+    fun retryInPieces(chunkId: Long): Boolean {
+        val chunk = inFlight[chunkId]?.takeUnless { retainAnchor } ?: return false
+        val pieces = chunk.splitIntoPieces(memory) { ++nextChunkId } ?: return false
+        inFlight.remove(chunkId)
+        clearSealedLiveOwnership(chunkId)
+        requests.cancelContext(chunkId)
+        pieces.asReversed().forEach(queued::addFirst)
+        chunk.pcm.fill(0)
+        notifyBuffer()
+        return true
     }
 
     /** Borrow only contiguous, unclaimed PCM and keep a decodable successor even if Send follows immediately. */

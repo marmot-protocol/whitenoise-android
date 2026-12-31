@@ -1,0 +1,281 @@
+package dev.ipf.whitenoise.android.audio
+
+/** A shared run must be this long to prove that both transcripts are at the same moment of the audio. */
+private const val ANCHOR_WORDS = 4
+private const val ANCHOR_LETTERS = 12f
+
+/** Right next to a gap a shorter run is enough. One word can also end one sentence and begin the next. */
+private const val GAP_ANCHOR_WORDS = 2
+
+/** What a shared word gains, which is more than any choice of place. */
+private const val WORD_SCORE = 1_000_000L
+
+/** What a word of the first transcript costs that the pieces lack or have differently, outside a gap. */
+private const val DROPPED_WORD_COST = 2 * WORD_SCORE
+
+/** One word, or one character of a script without spaces, with the punctuation and the space around it. */
+private data class TranscriptWord(
+    val key: String,
+    val source: String,
+    val start: Int,
+    val end: Int,
+)
+
+/** Equal words that start at [first] in the first transcript and at [second] in the pieces. */
+private class SharedRun(
+    val first: Int,
+    val second: Int,
+    val length: Int,
+)
+
+/**
+ * Fills the places where a piece stayed without words from the first transcript of the same audio.
+ *
+ * [gaps] holds the index in [pieces] before which a piece is missing. Runs of words that both transcripts have show
+ * which part of [first] belongs there. All of that part is kept: when the piece after the gap is spelled too
+ * differently to match, its words appear twice, because [first] can also have ended inside the gap and words that
+ * appear twice are better than lost ones. Everywhere else the longer reading of the same speech stays.
+ *
+ * Null means that a gap has text of the pieces before it but no shared run, so its place in [first] is unknown. With
+ * [endNeedsWords] it also means that [first] has no word left for a gap at the end.
+ */
+internal fun fillConversationDictationGaps(
+    first: String,
+    pieces: List<String>,
+    gaps: Set<Int>,
+    endNeedsWords: Boolean = false,
+): String? {
+    val firstWords = transcriptWords(first)
+    val pieceWords = mutableListOf<TranscriptWord?>()
+    for (index in 0..pieces.size) {
+        if (index in gaps) pieceWords.add(null)
+        pieces.getOrNull(index)?.let { pieceWords += transcriptWords(it) }
+    }
+    val merged = mutableListOf<TranscriptWord>()
+    var firstEnd = 0
+    var pieceEnd = 0
+    for (run in SharedRuns(firstWords, pieceWords).find() + SharedRun(firstWords.size, pieceWords.size, 0)) {
+        val stretch = pieceWords.subList(pieceEnd, run.second)
+        val inFirst = firstWords.subList(firstEnd, run.first)
+        val nothingLeft = endNeedsWords && run.second == pieceWords.size && inFirst.isEmpty()
+        if (nothingLeft || stretch.lastIndexOf(null) > 0) return null
+        merged += mergeStretch(inFirst, stretch)
+        firstEnd = run.first + run.length
+        pieceEnd = run.second + run.length
+        merged += pieceWords.subList(run.second, pieceEnd).filterNotNull()
+    }
+    return joinWords(merged)
+}
+
+/** Chooses for a stretch between two shared runs, which begins with null after a piece without words. */
+private fun mergeStretch(
+    first: List<TranscriptWord>,
+    pieces: List<TranscriptWord?>,
+): List<TranscriptWord> {
+    val heard = pieces.filterNotNull()
+    return when {
+        heard.size < pieces.size -> first + heard
+        first.size > heard.size -> first
+        else -> heard
+    }
+}
+
+/**
+ * The shared runs that cover the most words without crossing each other. A phrase can also be said twice, so a run
+ * that would drop other words of [first] outside a gap has to be longer than what it drops. A short run counts only
+ * right next to a gap. When a run fits in two places, the one that leaves more of [first] for the gap is chosen.
+ */
+private class SharedRuns(
+    private val first: List<TranscriptWord>,
+    private val pieces: List<TranscriptWord?>,
+) {
+    private val lengths = Array(first.size + 1) { IntArray(pieces.size + 1) }
+    private val scores = Array(first.size + 1) { LongArray(pieces.size + 1) }
+    private val firstGap = pieces.indexOf(null)
+    private val lastGap = pieces.lastIndexOf(null)
+
+    /** The letters of [first] before each place. */
+    private val lettersBefore = first.runningFold(0f) { sum, word -> sum + conversationDictationLetterCount(word.key) }
+
+    /** Scores every pair of places from the end, then follows the best choice from the start. */
+    fun find(): List<SharedRun> {
+        for (i in first.indices.reversed()) {
+            scores[i][pieces.size] = scores[i + 1][pieces.size] - DROPPED_WORD_COST
+            for (j in pieces.indices.reversed()) {
+                if (first[i].key == pieces[j]?.key) lengths[i][j] = lengths[i + 1][j + 1] + 1
+                scores[i][j] = maxOf(otherScore(i, j), runScore(i, j) ?: Long.MIN_VALUE)
+            }
+        }
+        return follow()
+    }
+
+    /** Collects the runs on the path with the best score. */
+    private fun follow(): List<SharedRun> {
+        val runs = mutableListOf<SharedRun>()
+        var i = 0
+        var j = 0
+        while (i < first.size && j < pieces.size) {
+            when (scores[i][j]) {
+                runScore(i, j) -> {
+                    val length = lengths[i][j]
+                    runs += SharedRun(i, j, length)
+                    i += length
+                    j += length
+                }
+                scores[i][j + 1] -> j++
+                scores[i + 1][j] - if (gapAt(j)) 0 else DROPPED_WORD_COST -> i++
+                else -> {
+                    i++
+                    j++
+                }
+            }
+        }
+        return runs
+    }
+
+    /** Whether a piece without words belongs at [j]. */
+    private fun gapAt(j: Int) = j in pieces.indices && pieces[j] == null
+
+    /** The best score when a run starts at both places, or null when none does. */
+    private fun runScore(
+        i: Int,
+        j: Int,
+    ): Long? {
+        val length = lengths[i][j]
+        val touchesGap = gapAt(j - 1) || gapAt(j + length)
+        val long = length >= ANCHOR_WORDS && lettersBefore[i + length] - lettersBefore[i] >= ANCHOR_LETTERS
+        if (length < GAP_ANCHOR_WORDS || !touchesGap && !long) return null
+        return length * WORD_SCORE + placeScore(i, j) + scores[i + length][j + length]
+    }
+
+    /** Prefers the place that leaves more of [first] for the gap. */
+    private fun placeScore(
+        i: Int,
+        j: Int,
+    ): Int =
+        when {
+            j < firstGap -> -i
+            j > lastGap -> i
+            else -> 0
+        }
+
+    /** The best score when no run starts at both places. */
+    private fun otherScore(
+        i: Int,
+        j: Int,
+    ): Long =
+        if (gapAt(j)) {
+            maxOf(scores[i + 1][j], scores[i][j + 1])
+        } else {
+            maxOf(
+                scores[i + 1][j] - DROPPED_WORD_COST,
+                scores[i + 1][j + 1] - if (first[i].key == pieces[j]?.key) 0 else DROPPED_WORD_COST,
+                scores[i][j + 1],
+            )
+        }
+}
+
+/** Words that follow each other in one transcript keep what is written between them. */
+private fun joinWords(words: List<TranscriptWord>): String {
+    val text = StringBuilder()
+    var previous: TranscriptWord? = null
+    for (word in words) {
+        val raw = word.source.substring(word.start, word.end)
+        if (previous != null && previous.source === word.source && previous.end == word.start) {
+            text.append(raw)
+        } else {
+            val joined = appendAfterCut(text.toString(), raw)
+            text.clear()
+            text.append(joined)
+        }
+        previous = word
+    }
+    return text.trim().toString()
+}
+
+/** Characters of scripts without spaces follow each other directly, unless [raw] has its own space. */
+private fun appendAfterCut(
+    text: String,
+    raw: String,
+): String =
+    if (text.isNotEmpty() && isUnspaced(text.codePointBefore(text.length)) && isUnspaced(raw.codePointAt(0))) {
+        text + raw.trim()
+    } else {
+        appendConversationDictationSegment(text, raw.trim())
+    }
+
+/** Whether [text] contains the words of [first] in their original order. */
+internal fun conversationDictationKeepsWords(
+    text: String,
+    first: String,
+): Boolean {
+    val words = transcriptWords(first).iterator()
+    var wanted = if (words.hasNext()) words.next().key else return true
+    for (word in transcriptWords(text)) {
+        if (word.key != wanted) continue
+        if (!words.hasNext()) return true
+        wanted = words.next().key
+    }
+    return false
+}
+
+/** Cuts [text] before each space and around each character of a script without spaces. */
+private fun transcriptWords(text: String): List<TranscriptWord> {
+    val words = mutableListOf<TranscriptWord>()
+    var start = 0
+
+    /** Adds what was passed since the last word. Punctuation of its own stays with a word next to it. */
+    fun finish(end: Int) {
+        val codePoints =
+            text
+                .substring(start, end)
+                .codePoints()
+                .filter(Character::isLetterOrDigit)
+                .toArray()
+        val key = String(codePoints, 0, codePoints.size).lowercase()
+        when {
+            key.isNotEmpty() -> words += TranscriptWord(key, text, start, end)
+            words.isNotEmpty() -> words += words.removeAt(words.lastIndex).copy(end = end)
+            else -> return
+        }
+        start = end
+    }
+    var index = 0
+    while (index < text.length) {
+        val codePoint = text.codePointAt(index)
+        if (index > start && startsWord(codePoint, text.codePointBefore(index))) finish(index)
+        index += Character.charCount(codePoint)
+    }
+    finish(text.length)
+    return words
+}
+
+/** Whether [codePoint] after [previous] begins the next word. */
+private fun startsWord(
+    codePoint: Int,
+    previous: Int,
+): Boolean =
+    Character.isWhitespace(codePoint) ||
+        Character.isLetterOrDigit(codePoint) &&
+        !Character.isWhitespace(previous) &&
+        (isUnspaced(codePoint) || isUnspaced(previous))
+
+/** Scripts that write words without spaces between them, with their punctuation. */
+private fun isUnspaced(codePoint: Int): Boolean =
+    when (Character.UnicodeScript.of(codePoint)) {
+        Character.UnicodeScript.HAN,
+        Character.UnicodeScript.HIRAGANA,
+        Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.THAI,
+        Character.UnicodeScript.LAO,
+        Character.UnicodeScript.KHMER,
+        Character.UnicodeScript.MYANMAR,
+        -> true
+        else ->
+            when (Character.UnicodeBlock.of(codePoint)) {
+                Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION,
+                Character.UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS,
+                -> true
+                else -> false
+            }
+    }

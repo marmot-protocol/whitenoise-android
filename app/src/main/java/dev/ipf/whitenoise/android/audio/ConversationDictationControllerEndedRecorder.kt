@@ -4,21 +4,24 @@ package dev.ipf.whitenoise.android.audio
  * Takes the kept report that the recorder of [sessionId] ended by itself, so that the next request recognizes its
  * audio instead of failing. The message can lack its last words, so a Send keeps its text for review.
  */
-internal fun ConversationDictationController.takeEndedRecorder(sessionId: Long): Boolean {
-    val ended = runCatching(platform::acknowledgeRetainedCallerAudioFailure).getOrDefault(false)
-    if (ended) followUp.blockedSendSessionId = sessionId
-    return ended
+internal fun ConversationDictationController.takeCaptureEnd(sessionId: Long): ConversationDictationCallerAudioFailure? {
+    val failure = runCatching(platform::acknowledgeRetainedCallerAudioFailure).getOrNull()
+    if (failure != null) followUp.blockedSendSessionId = sessionId
+    return failure
 }
 
 /**
- * Finishes the live promoted recording [sessionId] if its recorder ended by itself between two requests, where no
- * stream can report that. The next request would ask for the microphone again, and a refusal would cost the audio.
+ * Settles the live promoted recording [sessionId] if its recorder ended between two requests. Silenced recordings
+ * show the microphone warning and keep their audio for Retry. Other ended recordings drain into the draft.
  */
-internal fun ConversationDictationController.finishRetainedCutShort(sessionId: Long): Boolean =
-    !finishRequested &&
-        followUp.promotedRecordingSessionId == sessionId &&
-        takeEndedRecorder(sessionId) &&
-        goOnWithoutRecorder(sessionId)
+internal fun ConversationDictationController.finishRetainedCutShort(sessionId: Long): Boolean {
+    if (finishRequested || followUp.promotedRecordingSessionId != sessionId) return false
+    val target = state.target?.takeIf { state.sessionId == sessionId } ?: return false
+    val failure = takeCaptureEnd(sessionId) ?: return false
+    if (failure != ConversationDictationCallerAudioFailure.Silenced) return goOnWithoutRecorder(sessionId)
+    failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
+    return true
+}
 
 /**
  * Goes on with the audio of [sessionId] after its recorder ended by itself. A finished recording needs no recorder any

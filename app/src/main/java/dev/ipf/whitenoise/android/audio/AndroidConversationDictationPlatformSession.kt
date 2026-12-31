@@ -307,6 +307,9 @@ internal class AndroidConversationDictationPlatformSession(
 
     override fun retryCallerAudioWithContext(): Boolean = callerAudio?.retryWithContext() == true
 
+    /** Splits the current request, when this session feeds the audio itself. */
+    override fun retryCallerAudioInPieces(): Boolean = callerAudio?.retryInPieces() == true
+
     /** Whether White Noise records for this session, known once it has started. */
     override fun usesCallerAudioCapture(): Boolean = callerAudioCapturing
 

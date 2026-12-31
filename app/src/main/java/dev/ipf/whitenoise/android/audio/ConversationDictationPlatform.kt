@@ -116,6 +116,9 @@ internal interface ConversationDictationRecognitionSession {
     /** Elapsed time when the native recorder first reported recording, independent of provider setup or retries. */
     val recorderStartedAtMillis: Long? get() = null
 
+    /** Requeues the exact caller-audio chunk as smaller requests; false when it is too short to split. */
+    fun retryCallerAudioInPieces(): Boolean = false
+
     /** Whether this generation successfully started White Noise-owned microphone capture. */
     fun usesCallerAudioCapture(): Boolean = false
 }
@@ -220,9 +223,9 @@ internal interface ConversationDictationPlatform {
     fun parkCallerAudio(): ConversationDictationParkedAudio? = null
 
     /**
-     * Accepts an existing capture failure without hiding later faults or proving closure. True when there was one.
+     * Accepts an existing capture failure without hiding later faults or proving closure.
      */
-    fun acknowledgeRetainedCallerAudioFailure(): Boolean = false
+    fun acknowledgeRetainedCallerAudioFailure(): ConversationDictationCallerAudioFailure? = null
 
     /** Capture-side quiet time, or null when the provider owns microphone capture. */
     fun callerAudioSilenceMillis(): Long? = null

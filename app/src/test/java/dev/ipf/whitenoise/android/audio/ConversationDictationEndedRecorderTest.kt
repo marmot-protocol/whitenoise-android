@@ -71,6 +71,39 @@ internal class ConversationDictationEndedRecorderTest : ConversationDictationEnd
         assertAnswerWaitsInTheDraft()
     }
 
+    /** Another app takes the microphone from a recording that waited for its turn. Nobody has finished it yet. */
+    @Test
+    fun aPromotedRecordingThatAndroidSilencesKeepsItsAudioForRetry() {
+        silencedMicrophone = true
+        promoteWhileRecording(lost = true)
+        endRecorder()
+
+        assertSilencedRecordingWaitsForRetry()
+    }
+
+    /** The same warning is shown when the recorder stops between recognition requests. */
+    @Test
+    fun aPromotedRecordingSilencedBetweenRequestsKeepsItsAudioForRetry() {
+        silencedMicrophone = true
+        promoteWhileRecording(lost = true)
+        serviceIsBusy()
+        endRecorder(reported = false)
+        passFirstRetry()
+
+        assertSilencedRecordingWaitsForRetry()
+    }
+
+    private fun assertSilencedRecordingWaitsForRetry() {
+        val failed = controller.state as? ConversationDictationState.Failed
+        assertEquals("${controller.state}", ConversationDictationFailure.MicrophoneInUse, failed?.reason)
+        assertTrue("its audio waits", owner.hasPending())
+        assertNull("Retry has not run", drafts["second"])
+
+        heard.reset()
+        retry()
+        assertAnswerWaitsInTheDraft()
+    }
+
     /** Nobody finished yet: the recording must stop visibly, and its audio stays for Retry. */
     @Test
     fun anOrdinaryRecordingStillShowsThatItsRecorderEnded() {

@@ -131,6 +131,11 @@ internal class ConversationDictationFinishTiming {
     private var retries = 0L
     private var settleWaitMillis = 0L
     private var lastResultSample: Long? = null
+    private var secondHearingSince: Long? = null
+    private var secondHearingMillis = 0L
+
+    /** False once second hearings have used up the time they may add between the tap and the transcript. */
+    val allowsSecondHearing: Boolean get() = secondHearingMillis < SECOND_HEARING_BUDGET_MILLIS
 
     /** Keeps the first accepted completion action; a later replacement choice does not restart the clock. */
     fun tap(now: Long) {
@@ -151,9 +156,19 @@ internal class ConversationDictationFinishTiming {
         if (tapAt != null) lastResultAt = now
     }
 
-    /** Counts a recognition generation for the timed tap. */
-    fun generationStarted() {
-        if (tapAt != null) generations += 1
+    /**
+     * Counts a recognition generation for the timed tap. Everything from the start of a generation that hears audio
+     * again to the start of the next one is time spent in second hearings, as far as it lies after the tap.
+     */
+    fun generationStarted(
+        now: Long,
+        hearsAgain: Boolean,
+    ) {
+        tapAt?.let { tap ->
+            generations += 1
+            secondHearingSince?.let { secondHearingMillis += now - maxOf(it, tap) }
+        }
+        secondHearingSince = now.takeIf { hearsAgain }
     }
 
     /** Counts a retry for the timed tap. */
@@ -199,9 +214,12 @@ internal class ConversationDictationFinishTiming {
         retries = 0L
         settleWaitMillis = 0L
         lastResultSample = null
+        secondHearingSince = null
+        secondHearingMillis = 0L
     }
 
     private companion object {
         const val MILLIS_PER_SECOND = 1_000L
+        const val SECOND_HEARING_BUDGET_MILLIS = 300_000L
     }
 }

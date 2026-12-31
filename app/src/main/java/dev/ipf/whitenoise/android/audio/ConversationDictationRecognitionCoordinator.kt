@@ -10,6 +10,8 @@ internal class ConversationDictationRecognitionCoordinator {
 
         data class Retained(
             val requeued: Boolean,
+            /** The audio starts over in smaller requests, which need time of their own. */
+            val inPieces: Boolean = false,
         ) : FailureResolution
     }
 
@@ -21,11 +23,19 @@ internal class ConversationDictationRecognitionCoordinator {
     internal data class Snapshot(
         val spans: List<Span>,
         val nextProviderSpanId: Long,
+        val secondHearing: ConversationDictationSecondHearing = ConversationDictationSecondHearing(),
+        val voiceLevel: Float = 0f,
     )
 
     private val spans = mutableListOf<Span>()
     private var nextProviderSpanId = -1L
     private var retry: Retry? = null
+
+    /** Changes when a request starts over in pieces, and when the last of them is settled. */
+    var secondHearing = ConversationDictationSecondHearing()
+
+    /** How loud the latest audio was that gave words, 0..1. Zero before there was any. */
+    var voiceLevel = 0f
 
     private data class Retry(
         val chunkId: Long?,
@@ -36,16 +46,29 @@ internal class ConversationDictationRecognitionCoordinator {
     )
 
     val transcript: String
-        get() = spans.fold("") { text, span -> appendConversationDictationSegment(text, span.text) }
+        get() = secondHearing.bestOf(spans, nextProviderSpanId).joinedDictation()
 
-    /** Useful provisional text on a failed PCM settlement never changes recognized ownership. */
+    val recognizedSpans: List<Span> get() = spans
+
+    /** Keeps the better transcript once the audio up to [sample], and with it the last piece, is settled. */
+    fun settledThrough(sample: Long) {
+        if (!secondHearing.endsAt(sample)) return
+        val best = secondHearing.bestOf(spans, nextProviderSpanId, complete = true).toList()
+        spans.clear()
+        spans.addAll(best)
+        secondHearing = secondHearing.ended()
+    }
+
+    /**
+     * Useful provisional text on a failed PCM settlement never changes recognized ownership. During a second hearing it
+     * is the better transcript with [text] as the newest piece, so it never drops the first one.
+     */
     fun provisionalTranscript(
         request: ConversationDictationAudioRequest?,
         text: String,
     ): String {
         val retained = if (request?.replacedSpanId == spans.lastOrNull()?.id) spans.dropLast(1) else spans
-        val prefix = retained.fold("") { current, span -> appendConversationDictationSegment(current, span.text) }
-        return appendConversationDictationSegment(prefix, text)
+        return secondHearing.bestOf(retained + Span(nextProviderSpanId, text), nextProviderSpanId).joinedDictation()
     }
 
     fun canAccept(request: ConversationDictationAudioRequest): Boolean {
@@ -60,6 +83,7 @@ internal class ConversationDictationRecognitionCoordinator {
         if (replacement != null) spans.removeAt(spans.lastIndex)
         spans += Span(settlement.spanId, settlement.transcript)
         retry = null
+        settledThrough(settlement.lastSampleExclusive)
         return true
     }
 
@@ -117,24 +141,33 @@ internal class ConversationDictationRecognitionCoordinator {
         val countInputRetry: Boolean,
         val capacityFailure: Boolean,
         val maxRetries: Int,
+        /** False once second hearings took as long as they may after Paste, Send or the silence timer. */
+        val allowsSecondHearing: Boolean,
     )
 
     fun resetFailure() {
         retry = null
     }
 
-    fun snapshot(): Snapshot = Snapshot(spans.toList(), nextProviderSpanId)
+    /** Everything a retained recording needs to continue where it stopped. */
+    fun snapshot(): Snapshot = Snapshot(spans.toList(), nextProviderSpanId, secondHearing, voiceLevel)
 
+    /** Continues from [snapshot] with a fresh retry budget. */
     fun restore(snapshot: Snapshot) {
         spans.clear()
         spans.addAll(snapshot.spans)
         nextProviderSpanId = snapshot.nextProviderSpanId
+        secondHearing = snapshot.secondHearing
+        voiceLevel = snapshot.voiceLevel
         retry = null
     }
 
+    /** Forgets every span and retry, so the next dictation starts empty. */
     fun reset() {
         spans.clear()
         nextProviderSpanId = -1L
+        secondHearing = ConversationDictationSecondHearing()
+        voiceLevel = 0f
         retry = null
     }
 }

@@ -1,0 +1,129 @@
+package dev.ipf.whitenoise.android.audio
+
+import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionCoordinator.FailureInput
+import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionCoordinator.Span
+
+/** Knows which audio is recognized again in pieces, and chooses between the two transcripts of that audio. */
+internal data class ConversationDictationSecondHearing(
+    private val request: Request? = null,
+    /** Audio before this sample was already heard in pieces, so it is never split a second time. */
+    private val heardThrough: Long = 0L,
+) {
+    /** One request that is being recognized again, because its first transcript missed words. */
+    internal data class Request(
+        val firstTranscript: String,
+        val throughSample: Long,
+        val spansBefore: Int,
+        /** How many pieces had words before each one with a voice in it that never returned a word. */
+        val gaps: Set<Int> = emptySet(),
+        /** A silent piece leaves no span to anchor the next gap. */
+        val silentAfter: Int? = null,
+    )
+
+    /** Whether pieces of a request still wait for an answer. */
+    val inProgress: Boolean get() = request != null
+
+    /** Whether [chunk] was never split and no other request is being heard again. */
+    fun canSplit(chunk: ConversationDictationAudioChunk): Boolean = request == null && chunk.firstSample >= heardThrough
+
+    /** Until the audio of [request] is answered, its first transcript keeps its place in the text. */
+    fun started(request: Request) = ConversationDictationSecondHearing(request, heardThrough = request.throughSample)
+
+    /** Whether [chunk] already is a piece, whose limits must stay as they are in every further attempt. */
+    fun isPiece(chunk: ConversationDictationAudioChunk): Boolean = chunk.lastSampleExclusive <= heardThrough
+
+    /**
+     * Marks the place after [spans] as a piece that never returned a word. Null means that the first transcript has
+     * no words for that place, or that nothing shows which of its words belong there. Nothing shows it for the second
+     * of two such pieces in a row, because the words may all belong to the one before.
+     */
+    fun missedPiece(spans: List<Span>): ConversationDictationSecondHearing? {
+        val gap = spans.size - (request?.spansBefore ?: 0)
+        val missed = request?.takeIf { gap !in it.gaps && gap != it.silentAfter }?.run { copy(gaps = gaps + gap) }
+        val filled =
+            missed
+                ?.takeIf { conversationDictationLetterCount(it.firstTranscript) > 0f }
+                ?.filled(spans, endNeedsWords = true)
+        return filled?.let { copy(request = missed) }
+    }
+
+    /** The texts of the pieces among [spans] with every gap filled, or null when the place of one is unknown. */
+    private fun Request.filled(
+        spans: List<Span>,
+        endNeedsWords: Boolean = false,
+    ): String? {
+        val pieces = spans.drop(spansBefore).map(Span::text)
+        return fillConversationDictationGaps(firstTranscript, pieces, gaps, endNeedsWords)
+    }
+
+    /** Records a released silent piece that supplied no words for the next piece to match. */
+    fun skippedSilence(spanCount: Int): ConversationDictationSecondHearing {
+        val active = request ?: return this
+        return copy(request = active.copy(silentAfter = spanCount - active.spansBefore))
+    }
+
+    /** Whether audio settled up to [sample] includes the last piece. */
+    fun endsAt(sample: Long): Boolean = request != null && sample >= request.throughSample
+
+    /** The second hearing is over, and its audio stays marked as heard. */
+    fun ended() = copy(request = null)
+
+    /**
+     * The pieces replace the first transcript of the same audio only when they hold at least as much text, together
+     * with what the first transcript fills in for the ones that missed a voice. Before the last piece settles,
+     * recovery keeps the first transcript unless the partial replacement already contains its words.
+     */
+    fun bestOf(
+        spans: List<Span>,
+        unusedSpanId: Long,
+        complete: Boolean = false,
+    ): List<Span> {
+        if (request == null) return spans
+        val before = spans.take(request.spansBefore)
+        val pieces = spans.drop(request.spansBefore)
+        val filled = if (request.gaps.isEmpty()) null else request.filled(spans)
+        val text = filled ?: pieces.joinedDictation()
+        val first = Span(pieces.lastOrNull()?.id ?: unusedSpanId, request.firstTranscript)
+        return when {
+            !complete && !conversationDictationKeepsWords(text, first.text) -> before + first
+            conversationDictationLetterCount(text) < conversationDictationLetterCount(first.text) -> before + first
+            filled != null -> before + first.copy(text = filled)
+            else -> spans
+        }
+    }
+}
+
+/**
+ * Whether this audio is as loud from start to end as a fan is, so that not even one short word can be in it. Audio that
+ * could not be measured is not.
+ */
+internal fun ConversationDictationAudioChunk.isSteadyNoise() = conversationDictationVoice(pcm)?.steady == true
+
+/** Sends the chunk of [session] again in smaller requests, at most once for any audio. */
+internal fun ConversationDictationRecognitionCoordinator.hearAgainInPieces(
+    session: ConversationDictationRecognitionSession,
+    firstTranscript: String,
+): Boolean {
+    val chunk = session.callerAudioRequest()?.chunk?.takeIf(secondHearing::canSplit)
+    if (chunk == null || !session.retryCallerAudioInPieces()) return false
+    secondHearing =
+        secondHearing.started(
+            ConversationDictationSecondHearing.Request(
+                firstTranscript,
+                chunk.lastSampleExclusive,
+                recognizedSpans.size,
+            ),
+        )
+    resetFailure()
+    return true
+}
+
+/** A long request with much voice but no words, for which no time is left. Only its audio can still show the words. */
+internal fun ConversationDictationRecognitionCoordinator.lacksSecondHearing(input: FailureInput): Boolean {
+    val chunk = input.session?.callerAudioRequest()?.chunk
+    return !input.allowsSecondHearing &&
+        chunk?.takeIf(secondHearing::canSplit)?.let { conversationDictationVoice(it.pcm)?.saysMoreThan("") } == true
+}
+
+/** The spans in order, as one text. */
+internal fun List<Span>.joinedDictation() = fold("") { all, span -> appendConversationDictationSegment(all, span.text) }

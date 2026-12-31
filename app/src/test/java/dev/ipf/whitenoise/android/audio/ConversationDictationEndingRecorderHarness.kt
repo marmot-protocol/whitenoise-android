@@ -26,6 +26,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     protected val drafts = mutableMapOf<String, TextFieldValue>()
     protected val sent = mutableListOf<String>()
     protected var lostMicrophone = false
+    protected var silencedMicrophone = false
 
     /** How often the recorder delivers [RECORDED] before it waits. Each time is one request to the service. */
     protected var phrases = 1
@@ -174,7 +175,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     /** Records [RECORDED] [phrases] times into a buffer that has no room for more. */
     private fun newCapture() =
         ConversationDictationCallerAudio(
-            device = EndingRecorder(phrases, lostMicrophone, recorderGoesOn),
+            device = EndingRecorder(phrases, lostMicrophone, silencedMicrophone, recorderGoesOn),
             buffer =
                 ConversationDictationAudioChunkBuffer(
                     sessionId = 2L,
@@ -194,6 +195,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
     private class EndingRecorder(
         private val phrases: Int,
         private val fails: Boolean,
+        override val silenced: Boolean,
         private val goesOn: CountDownLatch,
     ) : ConversationDictationAudioCaptureDevice {
         private var delivered = 0
@@ -208,7 +210,7 @@ internal abstract class ConversationDictationEndingRecorderHarness {
         ): Int {
             // The first read always delivers, so a Send right after the start still has something to recognize.
             if (!waitForSamples && delivered > 0) return 0
-            if (delivered == phrases && goesOn.count > 0L) {
+            if (delivered == phrases && (goesOn.count > 0L || silenced)) {
                 goesOn.await()
                 target.fill(0)
                 return target.size

@@ -63,6 +63,7 @@ dev/ipf/whitenoise/android/audio/AudioWaveformRetryTest	0.1
 dev/ipf/whitenoise/android/audio/ChatUpgradeRetryTest	0.3
 dev/ipf/whitenoise/android/audio/ConversationDictationAudioChunkBufferTest	0.4
 dev/ipf/whitenoise/android/audio/ConversationDictationAudioFocusLeaseTest	0.1
+dev/ipf/whitenoise/android/audio/ConversationDictationAudioPiecesTest	0.3
 dev/ipf/whitenoise/android/audio/ConversationDictationBackgroundSendCoverageTest	6.5
 dev/ipf/whitenoise/android/audio/ConversationDictationBoundaryCaptureTest	1.0
 dev/ipf/whitenoise/android/audio/ConversationDictationCallerAudioCompletionBarrierTest	0.1
@@ -99,6 +100,7 @@ dev/ipf/whitenoise/android/audio/ConversationDictationFollowUpTest	0.5
 dev/ipf/whitenoise/android/audio/ConversationDictationForegroundLeaseTest	0.1
 dev/ipf/whitenoise/android/audio/ConversationDictationForegroundServiceStartTest	3.0
 dev/ipf/whitenoise/android/audio/ConversationDictationForegroundServiceTest	5.5
+dev/ipf/whitenoise/android/audio/ConversationDictationHalfHeardRequestCoverageTest	0.6
 dev/ipf/whitenoise/android/audio/ConversationDictationKeptRecordingCardTest	0.6
 dev/ipf/whitenoise/android/audio/ConversationDictationKeptRecordingCoverageTest	0.3
 dev/ipf/whitenoise/android/audio/ConversationDictationKeptRecordingQueueTest	0.3
@@ -115,11 +117,14 @@ dev/ipf/whitenoise/android/audio/ConversationDictationProvidersTest	0.1
 dev/ipf/whitenoise/android/audio/ConversationDictationRecognitionCoordinatorTest	0.1
 dev/ipf/whitenoise/android/audio/ConversationDictationRecognitionDeadlinesTest	0.1
 dev/ipf/whitenoise/android/audio/ConversationDictationRemovedChatCoverageTest	1.1
+dev/ipf/whitenoise/android/audio/ConversationDictationRoomNoiseTailTest	1.0
 dev/ipf/whitenoise/android/audio/ConversationDictationScopedDisclosureTest	0.1
+dev/ipf/whitenoise/android/audio/ConversationDictationSecondHearingLimitsTest	0.6
 dev/ipf/whitenoise/android/audio/ConversationDictationSendLifetimeCoverageTest	0.3
 dev/ipf/whitenoise/android/audio/ConversationDictationSendRecallTest	0.1
 dev/ipf/whitenoise/android/audio/ConversationDictationServiceResolutionTest	0.4
 dev/ipf/whitenoise/android/audio/ConversationDictationSilenceKeepsRecordingCoverageTest	0.6
+dev/ipf/whitenoise/android/audio/ConversationDictationSpeechAmountTest	0.3
 dev/ipf/whitenoise/android/audio/ConversationDictationStartDeadlineTest	2.8
 dev/ipf/whitenoise/android/audio/ConversationDictationTeardownSettleTest	0.4
 dev/ipf/whitenoise/android/audio/DictationDiagnosticStoreTest	0.3

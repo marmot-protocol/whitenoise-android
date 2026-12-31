@@ -216,17 +216,25 @@ A voice note that records keeps its own card and its microphone type in the shar
 foreground service. A dictation recording that waits underneath gets its card back
 when the voice note ends.
 
-Silence does not end a manual dictation. A provider that hears only room noise answers with
-no words, again and again. Retrying or keeping that audio would use up the retry budget or
-fill the 10-minute buffer, and either would end the recording. While the microphone is open,
-a chunk that never reached the level the app counts as speech is therefore released once the
-provider has finished it without a word. When the words before it are still at hand, it is
-first heard once more together with them. When the buffer is full, White Noise leaves out
-only digital silence (samples that are all zero). Any other sound, even a quiet one, may be
-speech, so dictation ends visibly at that point and keeps its captured audio. White Noise
-never releases audible speech without a result. After Paste, Send or automatic completion
-nothing is released this way, because the last part may be a quiet word. The 65-minute limit
-of one dictation still applies.
+Silence does not end a manual dictation. A provider that hears only room noise answers
+with no words, again and again. Retrying or keeping that audio would use up the retry
+budget or fill the 10-minute buffer, and either would end the recording. While the
+microphone is open, a chunk that never reached the level the app counts as speech is
+therefore released once the provider has finished it without a word. When the words
+before it are still at hand, it is first heard once more together with them. When the
+buffer is full, White Noise leaves out only digital silence (samples that are all
+zero). Any other sound, even a quiet one, may be speech, so dictation ends visibly at
+that point and keeps its captured audio. Recorded audio that reaches the level White
+Noise counts as speech is kept until it has a result. There is only one exception:
+when a request is heard once more in pieces, White Noise can delete a single piece
+that gave no words, under the rules described further below. After Paste, Send or
+automatic completion, the rule is stricter because the last part may be a quiet word.
+A chunk is then released only if it is also at least ten times quieter than the voice
+in the same recording (comparing its loudest sample with the typical loudest sample of
+a tenth of a second of voice in the latest audio that produced words). This covers the
+pause before tapping the button and a long pause between two waiting chunks. If no
+audio in the recording with voice in it has produced words yet, nothing is released.
+The 65-minute limit of one dictation still applies.
 
 While recording with White Noise's own microphone, capture continues when the speech
 service falls behind or hits a retryable failure (network, disconnect, busy, no answer
@@ -336,6 +344,96 @@ own before that. When the recorder stops on its own in any of these cases, the e
 the message may be missing, so Send does not send it, even after a Retry: the words wait
 in the chat draft. A recording that is set aside keeps only captured audio without a
 result. White Noise wipes recognized audio that served as context for the next request.
+
+When the phone's speech recognition app receives live audio, dictation sends it
+recorded audio in requests of up to 60 seconds and deletes that audio after an
+accepted result. Before accepting a result, White Noise compares the number of letters
+with the seconds of voice in the audio. Voice is measured against the room noise of
+the same recording. The text counts as too short when the audio has at least 8 seconds
+of voice and produces fewer than 9 letters per second of voice. Chinese, Japanese and
+Korean characters count for more.
+
+When a request of at least 12 seconds gives a result that is too short, the audio is
+kept and heard once more in pieces of about 20 seconds, cut at pauses. A speech app's
+own report that a result is incomplete does not start a second hearing. A request of
+that length with 8 seconds of voice or more and no words gets the same second try
+before it counts as silence. Steady noise does not cause a second hearing. Whether it
+is let go then follows the ordinary rules for silence described above. The same audio
+is split at most once. Loud, varying background sound during a pause can count as
+voice and trigger a second hearing even if the first transcript captured all the
+words. If the second hearing cannot resolve that sound, the recognized text stays in
+the draft, the audio stays for Retry, and the chat receives no message.
+
+The transcript with more letters stays, either the first one or the one from the
+pieces. A piece is let go after one attempt only if it is steady noise from start to end
+(no tenth of a second is 1.5 times as loud as the background). Speech over a fan
+therefore keeps its attempts and its audio. Any other piece that gives no words is tried
+up to three times within its own limits, so the pieces are never joined back into the
+long request. A piece with even one short word counts as spoken. A result with only
+punctuation counts as no words for a piece and for a request with at least 8 seconds of
+voice. It also counts as no words when it would replace words already recognized from
+the same audio (the replay of a pause together with the words before it). A short replay
+of a span containing only punctuation can add a symbol, such as an emoji after a
+question mark. After three
+attempts without words, a piece is let go in two cases only. In the first case, the
+first transcript has words and the piece's place in it is known. The place is known only
+if the first transcript has at least one word left for the piece, and either the piece
+is the first one or both transcripts have the same words directly before it. Letters
+and digits count as words here. Emoji and punctuation can stay with recognized text.
+For the second of two pieces in a row without words, the place is never known. When the place is
+known, White Noise fills it with the first transcript's words from there. Everywhere
+else, the text from the pieces stays unless the first transcript has more words there.
+When the words after the filled place are heard differently in the two transcripts, they
+can appear twice. The join also keeps both copies of a single shared word next to the gap.
+Without reliable word timing for the gap, removing a copy could drop a dictated repeat.
+If the first transcript also
+skipped the words of a piece that gave no words, White Noise can take the following
+words for the missing ones, and the skipped words are then lost, after four attempts on
+that audio (one as part of the whole request, three as a piece). A filled text with
+fewer letters than the first transcript does not replace it. In the second case, the
+piece itself is as quiet as the rules for quiet audio described above allow at that
+moment. After Paste or Send, these are the stricter rules for an ended recording, even
+if the second hearing began before. The second case keeps a quiet television in the room
+from stopping dictation. In every other case, including when no word is left for the
+piece or it is the second of two pieces in a row without words, the audio of the piece
+stays for Retry. If a piece fails, the first text and the unfinished audio stay, and
+Retry is offered.
+
+After Paste or Send, every resolved piece renews the answer limit described above,
+just as any other request does. If capture reports a final piece of all-zero audio,
+the split settles at the end of that piece once the capture buffer releases it.
+This lets a longer, corrected transcript replace the shorter first transcript before
+delivery. No audio is split a second time, so each waiting
+request (at most 14 in a full 10-minute buffer) starts at most one second hearing.
+
+After Paste, Send, or the automatic finish after silence, White Noise starts no new
+second hearing once second hearings have taken five minutes since that moment. A
+second hearing already running may finish within the ordinary answer limits, and White
+Noise accepts the first text of each remaining request after those five minutes. Only
+time spent in second hearings counts; first hearings of waiting requests do not count,
+so a slow first pass does not use up the time, and no cap applies while the person
+still records. After the five minutes, a long request with at least 8 seconds of voice
+and no words has no first text and is never let go as quiet audio. It is tried again
+like any other request without words, and its audio then stays for Retry. The next
+recording and a Retry by the person start with a fresh five minutes.
+
+A speech app that hangs still ends in Retry. The pieces replace the request in the
+buffer, so a second hearing holds no more audio than before. If there is not enough
+memory to measure the voice, or to plan or cut the pieces, the first text is accepted.
+If the reply or the edited message disappears during a second hearing and the chat is
+still there, dictation ends before the next request, even after an answer without
+words. The text and the unheard audio stay for Retry. If the chat itself was removed,
+White Noise discards the recording, and only words that are not in any draft stay
+readable. The second hearing applies only to speech apps that receive live audio in
+requests of up to 60 seconds, and only to requests of at least 12 seconds; apps that
+receive 15-second requests keep their existing replay with context.
+
+When Android silences the microphone because another app took it, the recorder
+returns only zeros. After 2 seconds of zeros, White Noise checks with Android and
+stops the recording. It shows the "microphone in use" message and keeps the audio
+for Retry. The message and Retry apply only to a recording still being made in the
+current chat. A queued recording instead follows the earlier rule for a recorder
+that stops by itself.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while
