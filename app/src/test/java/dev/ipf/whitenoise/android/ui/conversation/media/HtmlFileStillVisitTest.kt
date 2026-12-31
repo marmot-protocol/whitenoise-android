@@ -24,7 +24,9 @@ import dev.ipf.whitenoise.android.state.InitialTimelineSnapshot
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
+import dev.ipf.whitenoise.android.state.PendingHtmlStill
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.publishInitialTimelineSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
@@ -48,6 +50,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** When a chat's cards show a stored still: after a cold start, a locked app, or an unreadable file. */
 @RunWith(RobolectricTestRunner::class)
@@ -113,6 +117,65 @@ class HtmlFileStillVisitTest {
         assertEquals(first, card().getBoundsInRoot())
     }
 
+    /** A cold index arriving after the first frame cannot grow a card recreated during that visit. */
+    @Test
+    fun aLateIndexKeepsTheCardPlainUntilTheNextVisit() {
+        save()
+        val reading = CountDownLatch(1)
+        try {
+            leaveChat()
+            compose.runOnIdle {
+                fixture.reopenThumbnails(prepareIndex = false) { reading.await(10, TimeUnit.SECONDS) }
+                fixture.state.clearInMemoryMediaCaches()
+            }
+            openChat()
+            await { cards() == 1 }
+            assertEquals(0, stills())
+            val plain = card().getBoundsInRoot()
+            reading.countDown()
+            scope.launch(Dispatchers.IO) { fixture.thumbnails.prepare() }
+            await { fixture.thumbnails.shapeOf(key) != null }
+            recreateCard()
+            assertEquals(0, stills())
+            assertEquals(plain, card().getBoundsInRoot())
+        } finally {
+            reading.countDown()
+        }
+        leaveChat()
+        openChat()
+        await { stills() == 1 }
+    }
+
+    /** A chat reopened before its capture is cropped stays plain until the next visit. */
+    @Test
+    fun aChatReopenedBeforeCroppingFinishesKeepsThePlainCard() {
+        val pending =
+            compose.runOnIdle {
+                val chat = checkNotNull(controller)
+                val source = checkNotNull(chat.displayThumbnailRequest(request.messageIdHex, 0, file))
+                PendingHtmlStill(source, chat.attachmentPresentation.visit).also {
+                    fixture.state.displayThumbnailWrites.pendingHtmlStills[key] = it
+                }
+            }
+        leaveChat()
+        openChat()
+        await { cards() == 1 }
+        assertEquals(0, stills())
+        val plain = card().getBoundsInRoot()
+        compose.runOnIdle {
+            fixture.state.displayThumbnailWrites.pendingHtmlStills
+                .remove(key, pending)
+            val bitmap = createBitmap(768, 512).apply { setPixel(0, 0, Color.BLUE) }
+            fixture.state.cacheMediaThumbnail(key, bitmap, HTML_STILL_EDGE_PX)
+        }
+        recreateCard()
+        assertEquals(0, stills())
+        assertEquals(plain, card().getBoundsInRoot())
+        leaveChat()
+        openChat()
+        await { stills() == 1 }
+    }
+
     /** Unlocking the app, or turning the phone, shows the same chat again, so the card stays as it was. */
     @Test
     fun unlockingTheAppIsNoNewVisit() {
@@ -133,6 +196,18 @@ class HtmlFileStillVisitTest {
         await { stills() == 1 }
     }
 
+    private fun leaveChat() {
+        compose.runOnIdle { controller = null }
+        compose.waitForIdle()
+    }
+
+    private fun recreateCard() {
+        compose.runOnIdle { unlocked = false }
+        compose.waitForIdle()
+        compose.runOnIdle { unlocked = true }
+        await { cards() == 1 }
+    }
+
     /** A file whose state cannot be read keeps the still's place, and is asked for again after ever longer waits. */
     @Test
     fun anUnreadableFileIsAskedForAgainEverMoreRarely() {
@@ -145,12 +220,12 @@ class HtmlFileStillVisitTest {
         val still =
             compose.runOnIdle {
                 fixture.state.clearInMemoryMediaCaches()
-                checkNotNull(controller).attachmentPresentation.newStills.clear()
+                checkNotNull(controller).attachmentPresentation.plainHtmlCards.clear()
                 HtmlFileStill(target(checkNotNull(controller)), scope)
             }
         assertNull(checkNotNull(still.frame).bitmap)
         scope.launch { still.follow() }
-        await { still.frame?.bitmap != null }
+        await { compose.runOnIdle { still.frame?.bitmap != null } }
         val waits = probes.zipWithNext { earlier, later -> later - earlier }
         assertTrue("waits: $waits", waits[0] >= 250 && waits[1] >= 500 && waits[2] >= 1_000)
     }

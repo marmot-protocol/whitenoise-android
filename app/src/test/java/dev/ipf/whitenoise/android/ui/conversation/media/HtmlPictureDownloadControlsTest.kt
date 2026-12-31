@@ -278,6 +278,35 @@ class HtmlPictureDownloadControlsTest {
     @Test
     fun cancellingASwipeReleasesTheCover() = assertCoverGestureEndsWith(MotionEvent.ACTION_CANCEL)
 
+    /** The downloaded picture can finish while a finger is down, but the original browser still gets the release. */
+    @Test
+    fun aDownloadFinishingMidSwipeKeepsTheOriginalBrowser() {
+        allowed.allow("account", listOf("a.example"))
+        answer = testPicture()
+        val state = show("a.example", onPageDrawn = { _, _ -> })
+        val (page, cover) = compose.runOnIdle { allBrowsers() }
+        val received = mutableListOf<Int>()
+        compose.runOnIdle {
+            page.setOnTouchListener { _, event ->
+                received += event.actionMasked
+                true
+            }
+            sendMotion(MotionEvent.ACTION_DOWN, InputDevice.SOURCE_TOUCHSCREEN, cover::dispatchTouchEvent)
+        }
+        compose.waitUntil(5_000) {
+            advanceReader()
+            compose.runOnIdle { state.page?.pictures?.isNotEmpty() == true && !state.downloading }
+        }
+        compose.runOnIdle {
+            assertSame(page, allBrowsers().first())
+            sendMotion(MotionEvent.ACTION_MOVE, InputDevice.SOURCE_TOUCHSCREEN, cover::dispatchTouchEvent)
+            sendMotion(MotionEvent.ACTION_UP, InputDevice.SOURCE_TOUCHSCREEN, cover::dispatchTouchEvent)
+        }
+        awaitBrowserCount(1)
+        assertTrue(compose.runOnIdle { allBrowsers().single() !== page })
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), received)
+    }
+
     private fun assertCoverGestureEndsWith(last: Int) {
         show("a.example", onPageDrawn = { _, _ -> })
         val (page, cover) = compose.runOnIdle { allBrowsers() }
@@ -522,7 +551,7 @@ class HtmlPictureDownloadControlsTest {
         vararg websites: String,
         before: String = "",
         onPageDrawn: HtmlPageDrawn? = null,
-    ) {
+    ): HtmlDocumentState {
         val actions = TextAttachmentNativeActions(sourceIsCurrent = { current }, shareSource = null, saveSource = null)
         val state =
             HtmlDocumentState(
@@ -578,6 +607,7 @@ class HtmlPictureDownloadControlsTest {
             advanceReader()
             state.page != null && root?.let(::browserIn) != null
         }
+        return state
     }
 
     /** A browser that has drawn whatever it was given, in its real size. */

@@ -372,11 +372,16 @@ class HtmlFileStillTest {
     /** A capture that has pixels but is waiting for its write still appears on a quick reopen. */
     @Test
     fun aChatReopenedBeforeTheWriteShowsTheStill() {
-        val permit = fixture.state.displayThumbnailWritePermit
+        val permit = fixture.state.displayThumbnailWrites.permit
         assertTrue(permit.tryAcquire())
         try {
             save()
-            await { compose.runOnIdle { controller.attachmentPresentation.pendingHtmlStills[key()]?.bitmap != null } }
+            await {
+                compose.runOnIdle {
+                    fixture.state.displayThumbnailWrites.pendingHtmlStills[key()]
+                        ?.bitmap != null
+                }
+            }
             assertFalse(stored())
             assertPlain()
             compose.runOnIdle { open = false }

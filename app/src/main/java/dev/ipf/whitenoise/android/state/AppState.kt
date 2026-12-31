@@ -620,8 +620,8 @@ class WhiteNoiseAppState private constructor(
     internal val attachmentRemovalJournal by lazy { createAttachmentRemovalJournal() }
     internal val displayAvatars = createDisplayAvatarCache(appContext)
 
-    /** Serializes presentation-owned encoders whose queued bitmap references are weak and cancellable. */
-    internal val displayThumbnailWritePermit = kotlinx.coroutines.sync.Semaphore(1)
+    /** Serializes thumbnail encoders and owns copied HTML frames while their writes finish. */
+    internal val displayThumbnailWrites = DisplayThumbnailWrites()
     internal val displayThumbnailReconciliationMutex = kotlinx.coroutines.sync.Mutex()
     internal var displayThumbnailReconciliationJob: Job? = null
     internal var displayThumbnailReconciliationRequested = false

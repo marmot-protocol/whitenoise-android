@@ -823,8 +823,11 @@ internal class MediaDownloadIntegrationFixture(
         return DiskByteCache(thumbnailRoot, maxBytes = limit, keyProvider = provider)
     }
 
-    /** As [reopenDisk] for the display thumbnails. Their index is read here only with an [onKeyRequest]. */
-    fun reopenThumbnails(onKeyRequest: (() -> Unit)? = null) {
+    /** As [reopenDisk] for display thumbnails. Skip [prepareIndex] to gate the first index read too. */
+    fun reopenThumbnails(
+        prepareIndex: Boolean = true,
+        onKeyRequest: (() -> Unit)? = null,
+    ) {
         var started = false
         val provider =
             DiskByteCacheKeyProvider {
@@ -832,7 +835,7 @@ internal class MediaDownloadIntegrationFixture(
                 keyProvider.getOrCreate()
             }
         thumbnails = PersistentDisplayThumbnails(openThumbnailDisk(provider))
-        if (onKeyRequest != null) thumbnails.prepare()
+        if (prepareIndex && onKeyRequest != null) thumbnails.prepare()
         started = true
         field("displayThumbnails").set(state, thumbnails)
     }

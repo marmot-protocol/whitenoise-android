@@ -2,17 +2,21 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeReply
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
+import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
@@ -49,6 +53,25 @@ class HtmlMissedPictureDeviceTest {
         assertEquals(0, checkNotNull(missed.page).pictures.size)
         assertNull(missed.openingPage)
 
+        IsolatedMediaDecoder.install(context)
+        assertEquals(1, checkNotNull(open(picture).openingPage).pictures.size)
+    }
+
+    /** Reopening during a watchdog cooldown cannot permanently lose the picture in the preview. */
+    @Test
+    fun aCooldownGivesNoStillUntilThePictureCanDecode() {
+        val key = "decode:2048:true:${MediaDecodeReply.sha256Hex(picture)}"
+        val cooldown = MediaRefusalLedger()
+        cooldown.refuse(key, SystemClock.elapsedRealtime() + 60_000)
+        try {
+            IsolatedMediaDecoder.installTestTransport(Busy)
+            val missed = open(picture)
+            assertTrue(cooldown.refused(key, SystemClock.elapsedRealtime()))
+            assertEquals(0, checkNotNull(missed.page).pictures.size)
+            assertNull(missed.openingPage)
+        } finally {
+            cooldown.refuse(key, SystemClock.elapsedRealtime())
+        }
         IsolatedMediaDecoder.install(context)
         assertEquals(1, checkNotNull(open(picture).openingPage).pictures.size)
     }

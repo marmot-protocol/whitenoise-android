@@ -408,14 +408,29 @@ internal class PersistentDisplayThumbnails(
             synchronized(sourceIndex) { sourceIndex.clear() }
         }
 
-    /** Keeps readers and encoders out while [block] empties memory and the store, so none brings a picture back. */
-    suspend fun <T> whileClosed(block: suspend () -> T): T {
-        synchronized(requestLock) { fence.beginGlobalInvalidation() }
+    /** Keeps matching readers and encoders out while [block] empties memory and the store. */
+    suspend fun <T> whileClosed(
+        keys: Set<String>? = null,
+        block: suspend () -> T,
+    ): T {
+        synchronized(requestLock) {
+            if (keys == null) {
+                fence.beginGlobalInvalidation()
+            } else {
+                keys.forEach(removingKeys::incrementFence)
+                fence.retireMatching { it.attachmentKey in keys }
+            }
+        }
         return try {
             block()
         } finally {
             synchronized(requestLock) {
-                fence.endGlobalInvalidation()
+                if (keys == null) {
+                    fence.endGlobalInvalidation()
+                } else {
+                    fence.retireMatching { it.attachmentKey in keys }
+                    keys.forEach(removingKeys::decrementFence)
+                }
                 removalsCompleted.value += 1L
             }
         }
@@ -550,20 +565,6 @@ internal class PersistentDisplayThumbnails(
         private const val QUALITY = 85
         private const val SHAPE = 'x'
     }
-}
-
-/** Outcome of reading one edge's slot: keep searching, stop because the slot is stale, or a verified hit. */
-private sealed interface StoredEdgeRead {
-    /** No usable slot at this edge. */
-    data object Miss : StoredEdgeRead
-
-    /** The slot was removed or invalidated underneath the read, so no sharper or softer edge may be trusted. */
-    data object Stale : StoredEdgeRead
-
-    /** A decoded, current derivative. */
-    class Hit(
-        val stored: StoredDisplayThumbnail,
-    ) : StoredEdgeRead
 }
 
 /**

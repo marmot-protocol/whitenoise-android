@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import kotlinx.coroutines.CoroutineScope
@@ -35,14 +35,11 @@ internal class ConversationAttachmentPresentation(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val transfers = AttachmentTransferCoordinator(scope)
 
-    /** Cache keys of the HTML files whose still was saved since this chat was opened. Their cards change next time. */
-    val newStills = mutableSetOf<String>()
+    /** Cache keys of HTML file cards first shown plain this visit. They can show a still on the next visit. */
+    val plainHtmlCards = mutableSetOf<String>()
 
-    /** Captures still being prepared or written, owned by this controller even if their original card closes. */
-    val pendingHtmlStills = mutableMapOf<String, PendingHtmlStill>()
-
-    /** Counts how often this chat was opened. A chat that is opened again while it still closes stays the same one. */
-    var visit by mutableIntStateOf(0)
+    /** Identifies this visit even across controllers for the same chat. */
+    var visit by mutableStateOf(Any())
         private set
 
     private var visited = false
@@ -54,8 +51,8 @@ internal class ConversationAttachmentPresentation(
     fun beginVisit() {
         if (visited) return
         visited = true
-        newStills.clear()
-        visit++
+        plainHtmlCards.clear()
+        visit = Any()
     }
 
     /** The user closed the chat. Opening it again starts a new visit, also while it still closes. */
@@ -377,14 +374,6 @@ internal class ConversationAttachmentPresentation(
         const val ATTACHMENT_REFERENCE_RESOLVE_ATTEMPTS = 3
         const val ATTACHMENT_REFERENCE_RESOLVE_BACKOFF_MILLIS = 150L
     }
-}
-
-/** A captured still may be shown by a later chat visit while its write is in flight. */
-internal class PendingHtmlStill(
-    val request: DisplayThumbnailRequest,
-    val visit: Int,
-) {
-    var bitmap: Bitmap? = null
 }
 
 /** Captures a pre-read body token from [request], or from the bound account only when [request] is absent. */

@@ -57,3 +57,17 @@ internal fun displayThumbnailEncodingFormat(bitmap: Bitmap): Bitmap.CompressForm
     }
     return Bitmap.CompressFormat.JPEG
 }
+
+/** Outcome of reading one edge's slot: keep searching, stop because the slot is stale, or a verified hit. */
+internal sealed interface StoredEdgeRead {
+    /** No usable slot at this edge. */
+    data object Miss : StoredEdgeRead
+
+    /** The slot was removed or invalidated underneath the read, so no sharper or softer edge may be trusted. */
+    data object Stale : StoredEdgeRead
+
+    /** A decoded, current derivative. */
+    class Hit(
+        val stored: StoredDisplayThumbnail,
+    ) : StoredEdgeRead
+}

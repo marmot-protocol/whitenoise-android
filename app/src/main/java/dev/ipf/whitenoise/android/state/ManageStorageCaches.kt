@@ -60,8 +60,9 @@ internal suspend fun WhiteNoiseAppState.evictAttachmentCopies(
     account: String,
     items: List<StoredAttachment>,
 ) {
-    val keys = items.map { mediaCacheKey(account, it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
-    displayThumbnails.whileClosed {
+    val keys =
+        items.mapTo(mutableSetOf()) { mediaCacheKey(account, it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
+    displayThumbnails.whileClosed(keys) {
         withContext(Dispatchers.Main.immediate) { keys.forEach(::removeMediaMemoryCacheEntry) }
         withContext(Dispatchers.IO) {
             keys.forEach { runCatchingCancellable { removeMediaDiskCacheEntry(it, retireShown = true) } }

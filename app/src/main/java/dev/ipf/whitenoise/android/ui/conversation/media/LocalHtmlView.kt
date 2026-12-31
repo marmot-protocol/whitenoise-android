@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.net.http.SslError
 import android.os.Message
 import android.view.ActionMode
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.webkit.ClientCertRequest
 import android.webkit.CookieManager
@@ -210,8 +211,8 @@ internal class HtmlPageBrowser(
     context: Context,
 ) : WebView(context) {
     /**
-     * True once the user touches or scrolls the page. It may move or zoom, also in ways that [getScrollY] does not
-     * tell, such as a part that scrolls by itself.
+     * True once the page receives input that can move it. A part of the page can scroll without changing the
+     * browser's own position.
      */
     var touched = false
         private set
@@ -235,6 +236,12 @@ internal class HtmlPageBrowser(
         val forward = forwardScroll ?: return super.dispatchGenericMotionEvent(event)
         forward(event)
         return true
+    }
+
+    /** A key can scroll or focus content inside the page before the browser updates its scroll position. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) touched = true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun startActionMode(callback: ActionMode.Callback?): ActionMode? = null

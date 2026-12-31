@@ -54,7 +54,7 @@ internal fun htmlStillSize(
 /**
  * Copies the top of the page in [page] from the reader's window, as the user sees it, into one picture of a bounded
  * size. The browser is never asked to draw a second time: outside its window it squeezes a page with margins. Null
- * when the user touched the page, so that it may be moved, or when it left the screen. Call on the main thread.
+ * when the page may have moved or left the screen. Call on the main thread.
  */
 internal suspend fun captureHtmlStill(page: WebView): Bitmap? {
     val (width, height) = htmlStillSize(page.width, page.height) ?: return null
@@ -74,7 +74,10 @@ internal suspend fun captureHtmlStill(page: WebView): Bitmap? {
 }
 
 /** False once the page may have moved, or left the reader, whose window then shows something else. */
-private fun WebView.showsItsTop() = isAttachedToWindow && scrollY == 0 && (this as? HtmlPageBrowser)?.touched != true
+private fun WebView.showsItsTop(): Boolean {
+    val touched = (this as? HtmlPageBrowser)?.touched == true
+    return isAttachedToWindow && scrollX == 0 && scrollY == 0 && !touched
+}
 
 /** Copies the first [height] of [width] parts of this view from its window, or gives null when that fails. */
 private suspend fun View.copyTop(

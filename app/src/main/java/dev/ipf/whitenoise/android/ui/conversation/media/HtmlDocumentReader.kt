@@ -147,15 +147,17 @@ private fun RenderedHtml(
             { view -> copy(view) { if (view.isAttachedToWindow) session.copiedPage = opening } }
         }
     val touch = remember(opening) { HtmlCoverTouch { session.copiedPage = opening } }
-    val cover = opening.takeIf { drawn != null && it !== page && (session.pageToCopy != null || touch.inProgress) }
+    val shown = touch.heldPage ?: page
+    val needsCover = drawn != null && (session.pageToCopy != null || touch.heldPage != null)
+    val cover = opening.takeIf { needsCover && it !== shown }
     Box(Modifier.fillMaxSize()) {
         LocalHtmlView(
-            page,
+            shown,
             Modifier.fillMaxSize(),
             onLink = { if (actions.isCurrent()) session.follow(it) },
             onUnavailable = { state.fail(HtmlReaderError.Unavailable) },
-            onBrowser = touch::attachReader,
-            onDrawn = drawn.takeIf { page === opening },
+            onBrowser = { touch.attachReader(it, shown) },
+            onDrawn = drawn.takeIf { shown === opening },
         )
         if (cover != null) {
             LocalHtmlView(
@@ -172,18 +174,23 @@ private fun RenderedHtml(
     }
 }
 
-/** Hides the cover on first touch but keeps forwarding the whole gesture to the reader it started on. */
+/** Hides the cover on first touch and keeps the browser it forwards to until the whole gesture ends. */
 private class HtmlCoverTouch(
     private val stopCopy: () -> Unit,
 ) {
-    var inProgress by mutableStateOf(false)
+    var heldPage by mutableStateOf<LocalHtmlDocument?>(null)
         private set
     private var reader: WebView? = null
+    private var readerPage: LocalHtmlDocument? = null
     private var receiving: WebView? = null
 
     /** The interactive page remains the touch target after the cover is removed. */
-    fun attachReader(view: WebView) {
+    fun attachReader(
+        view: WebView,
+        page: LocalHtmlDocument,
+    ) {
         reader = view
+        readerPage = page
     }
 
     /** Forward touch coordinates from the cover without exposing a second page to accessibility services. */
@@ -198,7 +205,7 @@ private class HtmlCoverTouch(
         view.forwardTouch = { event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 receiving = reader?.takeIf { it.isAttachedToWindow }
-                inProgress = true
+                heldPage = readerPage
                 view.alpha = 0f
                 stopCopy()
             }
@@ -206,7 +213,7 @@ private class HtmlCoverTouch(
             receiving?.takeIf { it.isAttachedToWindow }?.dispatchTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
                 receiving = null
-                inProgress = false
+                heldPage = null
             }
         }
     }

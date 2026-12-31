@@ -6,7 +6,6 @@ import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.decodeOwnedMedia
 import dev.ipf.whitenoise.android.media.displayThumbnailEncodingFormat
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeReply
 import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
@@ -108,25 +107,22 @@ internal class HtmlPictureDecoder(
         millisLeft: Long = Long.MAX_VALUE,
     ): ReencodedPicture? {
         if (encoded.isEmpty() || encoded.size > HTML_PICTURE_MAX_BYTES) return null
-        val before = nanosLeft
         var drawn = false
-        var refused = false
+        var rejected = false
         val picture =
             timed(millisLeft) {
                 val pixels = pixels(encoded, domain) ?: pixels(encoded, domain)
-                refused = pixels == null && encoded.isRefused()
+                rejected = pixels == null && encoded.wasRejected()
                 pixels?.let(::encode).also { drawn = pixels != null }
             }
-        // The isolated decoder also refuses a picture that took it too long, which can be quicker the next time.
-        val quick = TimeUnit.NANOSECONDS.toMillis(before - nanosLeft) < MediaDecodePolicy.WATCHDOG_MS
-        missed = missed || !(drawn || (refused && quick))
+        missed = missed || !(drawn || rejected)
         return picture
     }
 
     /** True when the isolated decoder had this picture and could not decode it. */
-    private fun ByteArray.isRefused(): Boolean {
+    private fun ByteArray.wasRejected(): Boolean {
         val hash = MediaDecodeReply.sha256Hex(this)
-        return MediaRefusalLedger.refusedAnywhere(hash, SystemClock.elapsedRealtime())
+        return MediaRefusalLedger.rejectedAnywhere(hash, SystemClock.elapsedRealtime())
     }
 
     /** Asks the isolated decoder once. */

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -236,6 +237,19 @@ class HtmlFileStillDeviceTest {
         })
         rule.waitUntil(WAIT_MILLIS) { stills.size == 1 }
         assertEquals("the page itself did not scroll", 0, onBrowser { it.scrollY })
+        assertNull(stills.single())
+    }
+
+    /** A key can move the page after the browser is asked for a still, even while it reports its original position. */
+    @Test
+    fun aPageThatReceivedAnArrowKeyGivesNoStill() {
+        val stills = CopyOnWriteArrayList<Bitmap?>()
+        read(page(TOP), { 1f }, stills::add, beforeCopy = { browser ->
+            assertEquals(0, browser.scrollX)
+            assertEquals(0, browser.scrollY)
+            browser.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        })
+        rule.waitUntil(WAIT_MILLIS) { stills.size == 1 }
         assertNull(stills.single())
     }
 

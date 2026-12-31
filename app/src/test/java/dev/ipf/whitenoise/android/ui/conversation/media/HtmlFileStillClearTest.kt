@@ -90,7 +90,53 @@ class HtmlFileStillClearTest {
 
     /** The same for files that were chosen in Manage storage. */
     @Test
-    fun removingAChosenFileLetsNoStillBackIntoMemory() {
+    fun removingAChosenFileLetsNoStillBackIntoMemory() = assertStaysRemoved(::removeChosenFile)
+
+    /** A write queued for a different file survives selective storage cleanup. */
+    @Test
+    fun removingOneFileKeepsTheOtherFilesPendingStill() = assertOtherStillFinishes(::removeChosenFile)
+
+    /** A copied frame can finish writing after the chat's old controller is disposed. */
+    @Test
+    fun closingTheChatKeepsTheCopiedStill() = assertOtherStillFinishes { controller.onCleared() }
+
+    private fun assertOtherStillFinishes(whileQueued: suspend () -> Unit) {
+        val other = reference(1).copy(mediaType = "text/html", fileName = "another.html")
+        val source = qualifiedRequest(1)
+        val otherKey = mediaCacheKey(account, source.groupIdHex, source.messageIdHex, 0)
+        fixture.retainNatively(1, "<h1>Another page</h1>".toByteArray())
+        applyProjection(
+            controller,
+            projectedMediaMessage(2uL, other).copy(
+                messageIdHex = source.messageIdHex,
+                sourceMessageIdHex = checkNotNull(source.sourceMessageIdHex),
+                groupIdHex = source.groupIdHex,
+                direction = "received",
+            ),
+        )
+        val next = FileCardTarget(controller, source.messageIdHex, 0, other, mine = false, "sender")
+        val permit = fixture.state.displayThumbnailWrites.permit
+        assertTrue(permit.tryAcquire())
+        try {
+            val picture = createBitmap(768, 512).apply { setPixel(0, 0, Color.BLUE) }
+            val page = WebView(ApplicationProvider.getApplicationContext<Context>())
+            HtmlFileStill(next, scope) { picture }.save(page, current = { true })
+            await {
+                fixture.state.displayThumbnailWrites.pendingHtmlStills[otherKey]
+                    ?.bitmap != null
+            }
+            val action = scope.launch { whileQueued() }
+            await { action.isCompleted }
+            assertNull(fixture.thumbnails.shapeOf(otherKey))
+        } finally {
+            permit.release()
+        }
+        await { fixture.thumbnails.shapeOf(otherKey) != null }
+        val reopened = next.copy(controller = fixture.groupController())
+        assertNotNull(HtmlFileStill(reopened, scope).frame)
+    }
+
+    private suspend fun removeChosenFile() {
         val chosen =
             StoredAttachment(
                 request.groupIdHex,
@@ -101,7 +147,7 @@ class HtmlFileStillClearTest {
                 mediaType = "text/html",
                 receivedAtSeconds = 1,
             )
-        assertStaysRemoved { fixture.state.evictAttachmentCopies(account, listOf(chosen)) }
+        fixture.state.evictAttachmentCopies(account, listOf(chosen))
     }
 
     /** Runs [remove], and reads the still back as an opening chat does right after memory has let go of it. */

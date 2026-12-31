@@ -219,6 +219,15 @@ internal object MediaDecodeReply {
         return (!requireSuccess || result.getBoolean("success")) && isolated && restricted
     }
 
+    /** A reply is evidence of rejection only for a still decode whose isolated worker returned an explicit failure. */
+    fun rejectedImage(
+        request: MediaDecodeRequest,
+        result: Bundle,
+    ): Boolean =
+        request.operation == MediaDecodePolicy.DECODE &&
+            !result.getBoolean("success") &&
+            validIsolation(result)
+
     /** Lends the fixed containment canary path to the worker in debug builds only, when the canary exists. */
     fun putDebugCanaryPath(
         bundle: Bundle,

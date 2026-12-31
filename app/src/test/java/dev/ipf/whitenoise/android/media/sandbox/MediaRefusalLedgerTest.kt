@@ -84,15 +84,18 @@ class MediaRefusalLedgerTest {
         assertTrue("a fresh failure quarantines it again", first.refused("decode:512:0:$retried", NOW))
     }
 
-    /** Content is found by its digest alone, in any session and for any request, until its last refusal ends. */
+    /** Only an explicit decoder rejection establishes that content is unusable, and only during its cooldown. */
     @Test
-    fun refusedContentIsFoundInEverySessionUntilItsExpiry() {
+    fun aTemporaryCooldownDoesNotCountAsARejection() {
         val content = "ef".repeat(32)
-        MediaRefusalLedger().refuse("0:512:0:" + "01".repeat(32), UNTIL)
-        assertFalse(MediaRefusalLedger.refusedAnywhere(content, NOW))
-        val session = MediaRefusalLedger().apply { refuse("0:512:0:$content", UNTIL) }
-        assertTrue(MediaRefusalLedger.refusedAnywhere(content, UNTIL - 1))
-        assertFalse(MediaRefusalLedger.refusedAnywhere(content, UNTIL))
+        val key = "0:512:0:$content"
+        val session = MediaRefusalLedger()
+        session.refuse(key, UNTIL)
+        assertTrue(session.refused(key, NOW))
+        assertFalse(MediaRefusalLedger.rejectedAnywhere(content, NOW))
+        session.refuse(key, UNTIL, rejected = true)
+        assertTrue(MediaRefusalLedger.rejectedAnywhere(content, UNTIL - 1))
+        assertFalse(MediaRefusalLedger.rejectedAnywhere(content, UNTIL))
         assertEquals("looking changes nothing", 1, session.size())
     }
 
