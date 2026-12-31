@@ -132,6 +132,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
     message: AppMessageRecordFfi,
     optimisticKeyOverride: String? = null,
     stopTransferAtOnce: Boolean = true,
+    capturedTarget: CollectionDiscardTarget? = null,
     beforeWithdrawal: () -> Boolean = { true },
 ): Result<Unit> {
     val account =
@@ -148,7 +149,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
     if (stopTransferAtOnce) retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
     val token = message.messageIdHex
-    val target = appState.attachmentCollections.discardTarget(account, group.groupIdHex, token)
+    val target = capturedTarget ?: appState.attachmentCollections.discardTarget(account, group.groupIdHex, token)
     val result =
         appState.withGroupCommitLock(account, group.groupIdHex) {
             val phase = optimisticSendPhases[optimisticKey]

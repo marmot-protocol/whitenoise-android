@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteAttempt
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationKind
+import dev.ipf.whitenoise.android.ui.conversation.BatchMessageActionItem
+import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
@@ -42,6 +46,57 @@ class AttachmentCollectionResumeRaceTest {
             assertEquals(previous + "note-1.txt", server.attempts.toList())
             assertEquals(listOf<String?>(CAPTION), server.publishes)
         }
+
+    /** Batch Delete captures both targets while its first deletion waits behind a handover. */
+    @Test
+    fun batchDeleteKeepsTheSecondTargetWhileItsTokenIsWithdrawn() =
+        withPausedFiles { fixture, sender, failed ->
+            val controller = sender.controller
+            val attachment = PendingAttachment(byteArrayOf(1), "text/plain", "earlier.txt")
+            val earlier = requireNotNull(controller.queueAttachments(listOf(attachment), null))
+            val messages = controller.optimisticMessages
+            val first = requireNotNull(messages[earlier.key]).copy(status = MessageStatus.Failed)
+            messages[earlier.key] = first
+            val id = requireNotNull(fixture.operation).id
+            fixture.state.withGroupCommitLock(fixture.account, fixture.group) {
+                sender.resumeCollection(id) { CollectionTokenStatus.NOT_ACCEPTED }
+                awaitUntil("pending handover") { fixture.operation?.captionHandover != null }
+                settleSend()
+                controller.submitBatchDelete(listOf(first.deleteAttempt(), failed.deleteAttempt()), null) {}
+                testScheduler.runCurrent()
+                assertTrue(controller.batchDeletePresentation.inFlight.value)
+            }
+            awaitUntil("batch complete") { !controller.batchDeletePresentation.inFlight.value }
+            assertEquals(null, controller.batchDeletePresentation.retryState.value)
+            awaitUntil("first upload failed again") { fixture.chunkState(0) == CollectionChunkState.FAILED }
+            awaitAttachmentCollectionJournal()
+            val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+            val saved = journal.read(fixture.account, fixture.group).single { it.id == id }
+            assertEquals(CollectionChunkState.SKIPPED, saved.chunks.last().state)
+            fixture.state.switchMediaSessionForTest("another")
+            fixture.state.switchMediaSessionForTest(fixture.account)
+            awaitUntil("paused after batch") { fixture.operation?.paused == true }
+            fixture.server.rejects.clear()
+            val fresh = fixture.server.openController(fixture.state)
+            try {
+                fresh.retryMembers()
+                val state = fixture.state
+                val resumed = ConversationMediaSender(state, fresh, state.appContext, fileBackedLimits = { null }) {}
+                resumed.resumeCollection(id) { CollectionTokenStatus.NOT_ACCEPTED }
+                awaitUntil("remaining file sent") { fixture.operation == null }
+                assertEquals(listOf("note-1.txt"), fixture.server.uploads)
+            } finally {
+                fresh.onCleared()
+            }
+        }
+
+    /** Build a selection from the failed bubble that the user saw. */
+    private fun TimelineMessage.deleteAttempt(): BatchDeleteAttempt {
+        val action =
+            BatchMessageActionItem(record.messageIdHex, record.sender, "me", null, null, canDeleteForEveryone = true)
+        val selection = BatchMessageSelection(action, record, status = status, timelineOrder = timelineOrder)
+        return BatchDeleteAttempt(selection, BatchDeleteOperationKind.DeleteForEveryone)
+    }
 
     /** The live collection owns the draft even when its carrier's bytes have already been evicted. */
     @Test

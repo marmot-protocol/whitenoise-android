@@ -1,5 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteAttempt
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationKind
+
+/** Keep the original file identity even when an earlier deletion outlasts its optimistic message. */
+internal fun ConversationController.captureBatchTarget(attempt: BatchDeleteAttempt): BatchDeleteAttempt {
+    val id = attempt.selection.action.messageId
+    val account = boundAccountRef
+    val localSend = attempt.operation == BatchDeleteOperationKind.DeleteForEveryone && isOptimisticMessageId(id)
+    if (account == null || !localSend || attempt.collectionTarget != null) return attempt
+    val target = appState.attachmentCollections.discardTarget(account, group.groupIdHex, id)
+    return attempt.copy(collectionTarget = target)
+}
+
 /** Stable identity of the file Delete targeted before waiting for an in-flight caption handover. */
 internal class CollectionDiscardTarget(
     val operationId: String,

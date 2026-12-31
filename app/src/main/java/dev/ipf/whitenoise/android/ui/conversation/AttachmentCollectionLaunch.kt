@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.LiveCollectionCaption
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
@@ -249,6 +250,7 @@ internal fun planCollectionOperation(
         createdAtMs = nowMs,
         updatedAtMs = nowMs,
         followUpAgentMentions = request.followUpAgentMentions,
+        liveCaption = request.caption?.let { LiveCollectionCaption(it, request.draftClear) },
     )
 }
 
