@@ -17,9 +17,6 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.rememberKnownAgents
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.withContext
 
 /**
  * Reads the chat's latest activity page and, for each agent on it or already [knownAgents], that agent's latest session
@@ -45,14 +42,11 @@ internal fun rememberAgentOverviews(
     val history = remember(controller, attempt) { ActivityHistoryWindow(removals) }
     history.CollectWhileStarted { open(account) }
     var page by remember(controller) { mutableStateOf(AgentPageTurns()) }
-    val items by produceState<List<AgentItem>?>(null, history, controller) {
-        val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
-        history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { shown ->
-            val shownItems =
-                withContext(Dispatchers.Default) { pageItems.items(shown.inputs.orEmpty(), shown.deleted) }
-            if (shown.inputs == null) return@collectLatest
-            page = page.next(shownItems, shown.gone + shown.deleted, shown.deadlines)
-            value = shownItems
+    val sessions = rememberConversationAgentSessions(controller)
+    val items by produceState<List<AgentItem>?>(null, history, sessions) {
+        history.followTurns(sessions, start = page) { turns, shown ->
+            page = turns
+            value = shown
         }
     }
     val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
@@ -69,8 +63,7 @@ internal fun rememberAgentOverviews(
     LaunchedEffect(account, senders) {
         if (!senders.isNullOrEmpty()) appState.rememberKnownAgents(account, senders)
     }
-    val sessions = rememberConversationAgentSessions(controller)
-    sessions.See(senders.orEmpty(), page)
+    sessions.See(senders.orEmpty())
     // Reads kept from an earlier read leave with their agent.
     val current = senders?.mapTo(HashSet()) { it.lowercase() }
     val reads = current?.let { keys -> sessions.reads.filterKeys { it in keys } }

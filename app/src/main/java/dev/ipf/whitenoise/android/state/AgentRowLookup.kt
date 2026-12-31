@@ -143,7 +143,7 @@ internal class AgentRowLookup(
     /** Rows a new search did not meet where they are, so they are older than [oldest] and not the newest. */
     private val olderRows = HashMap<String, AgentRowPlace>()
 
-    /** Rows that looks for open ones read as closed, until the change stream names them or a page holds them again. */
+    /** Session and turn rows last read as closed, until the change stream names them. */
     private val closedRows = HashSet<String>()
 
     /** How many pages were read back by looks for an open session or turn nearby. */
@@ -173,8 +173,11 @@ internal class AgentRowLookup(
         nearbyPages = 0
     }
 
-    /** Notes since when [messages] show the agent at work on each session and turn. */
+    /** Notes since when [messages] show the agent at work on each session and turn, and which of those are closed. */
     private fun note(messages: List<TimelineMessageRecordFfi>) {
+        for (row in messages.filter { it.isUsableAgentWork() }) {
+            if (row.isOpenWork()) closedRows -= row.messageIdHex else closedRows += row.messageIdHex
+        }
         for (place in messages.map { it.place() }) {
             place.work().forEach { work -> firstMessages.merge(work, place.timelineAt) { a, b -> minOf(a, b) } }
         }
@@ -195,6 +198,25 @@ internal class AgentRowLookup(
         if (!openOnly) return matching.firstOrNull()
         val latest = if (itemType == AGENT_TURN_ITEM) matching.distinctBy { it.session } else matching
         return latest.firstOrNull { it.messageIdHex !in closedRows }
+    }
+
+    /**
+     * The rows that ended each open turn met so far and each of the [known] ones, given by row ID with their session:
+     * the later turns of that session, or of any for a turn without one, and the session's newest row when it is
+     * closed. A known turn that is not among the rows met is older than all of them. Also gives the IDs of those rows.
+     */
+    fun endings(known: Map<String, String?>): Pair<Map<String, List<String>>, Set<String>> {
+        val turns = places.filter { it.itemType == AGENT_TURN_ITEM }
+        val met = turns.filter { it.messageIdHex !in closedRows }
+        val open = known + met.associate { it.messageIdHex to it.session?.takeIf(String::isNotBlank) }
+        val ends =
+            open.mapValues { (turn, session) ->
+                val later = turns.drop(turns.indexOfFirst { it.messageIdHex == turn } + 1)
+                val closed = session?.let { kept(AGENT_SESSION_ITEM, it) }?.takeIf { it.messageIdHex in closedRows }
+                val own = later.filter { session == null || it.session == session }
+                (own + listOfNotNull(closed)).map { it.messageIdHex }
+            }
+        return ends to places.mapTo(HashSet()) { it.messageIdHex }
     }
 
     /** The usable session and turn rows among [messages] that this lookup has not met, nor knows to be older. */
@@ -279,6 +301,9 @@ internal class AgentRowLookup(
         /** Whether this look goes on from kept places, rather than from rows it has read itself. */
         private var resumed = newest != null
         private var oldestChecked = !resumed
+
+        /** The lookup this look is part of, with all the rows met so far. */
+        val history: AgentRowLookup get() = this@AgentRowLookup
 
         /** Whether the agent's messages have been read back to the first one. */
         val complete: Boolean get() = reachedStart
@@ -454,7 +479,10 @@ internal class AgentRowLookup(
                 row = page.messages.firstOrNull { it.messageIdHex == place.messageIdHex }
                 before = page.messages.firstOrNull()?.place()
             } while (row == null && before != null && page.hasMoreBefore)
-            return row?.also { rows[place.messageIdHex] = it }
+            return row?.also {
+                note(listOf(it))
+                rows[place.messageIdHex] = it
+            }
         }
 
         /** Keeps the page's usable session and turn rows for this look and returns their places. */
@@ -464,7 +492,6 @@ internal class AgentRowLookup(
             val ids = usable.mapTo(HashSet()) { it.messageIdHex }
             usable.associateByTo(rows) { it.messageIdHex }
             olderRows -= ids
-            closedRows -= ids
             places.removeAll { it.messageIdHex in ids }
             return usable.map { it.place() }
         }

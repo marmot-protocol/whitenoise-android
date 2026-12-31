@@ -53,9 +53,6 @@ internal class ConversationAgentSessions(
     private var met by mutableStateOf(emptyList<String>())
     private val requests = Channel<Unit>(Channel.CONFLATED)
 
-    /** The turns last taken from an activity page. */
-    private var pageTurns = emptySet<AgentItem>()
-
     /** Agents with at least one finished read, successful or not, keyed by lowercase key. */
     val attempted: Set<String> get() = chatReads.attempted
 
@@ -90,23 +87,14 @@ internal class ConversationAgentSessions(
 
     /**
      * Takes what [turns], oldest first, such as those on an activity page, tell about the reads' own, and which turn
-     * rows are [gone] from the chat. Reads again when one of them is open and no read has told about it.
+     * rows are [gone] from the chat or [expiring]. Reads again when one of them is open and no read has told about it.
      */
     fun learn(
         turns: List<AgentItem>,
         gone: Set<String>,
+        expiring: Map<String, ULong> = emptyMap(),
     ) {
-        if (chatReads.learn(turns, gone)) refresh()
-    }
-
-    /**
-     * Takes what an activity [page] tells that it did not tell before. A page that lost its stream keeps its last copy
-     * of a turn, which must not bring back one the chat has since seen to leave.
-     */
-    fun learn(page: AgentPageTurns) {
-        val turns = page.turns.filterNot { it in pageTurns }
-        pageTurns = page.turns.toSet()
-        learn(turns, page.gone)
+        if (chatReads.learn(turns, gone, expiring)) refresh()
     }
 
     /** Asks for a read of every agent, such as after the viewer changes a setting. */
@@ -247,19 +235,10 @@ internal fun rememberSeenAgents(controller: ConversationController): State<List<
     return rememberUpdatedState(seen)
 }
 
-/**
- * Adds [found] to the chat's agents after this composition, and what the activity [page] tells about their turns, for
- * a surface that shows one.
- */
+/** Adds [found] to the chat's agents after this composition. */
 @Composable
-internal fun ConversationAgentSessions.See(
-    found: Collection<String>,
-    page: AgentPageTurns? = null,
-) {
-    SideEffect {
-        see(found)
-        page?.let(::learn)
-    }
+internal fun ConversationAgentSessions.See(found: Collection<String>) {
+    SideEffect { see(found) }
 }
 
 /**

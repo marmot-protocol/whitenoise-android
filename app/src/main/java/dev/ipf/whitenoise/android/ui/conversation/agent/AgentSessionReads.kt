@@ -185,6 +185,9 @@ internal class AgentSessionReads {
     /** Turn rows seen to leave the chat, with the [nextSerial] of that moment, until they are met again. */
     private var gone = emptyMap<String, Long>()
 
+    /** When each disappearing turn expires, by row ID, as the activity pages have told, wherever it is met itself. */
+    private var deadlines = emptyMap<String, ULong>()
+
     /**
      * Each agent's open turns that left the chat or had another take their place since its last full read, which tells
      * what became of them. Each row is here once, in its newest version.
@@ -310,12 +313,15 @@ internal class AgentSessionReads {
      * have left the chat or no longer count. A turn seen to end stays ended once its row leaves the loaded rows or the
      * page, also while the next read fails. True when a turn seen open is one that no read has told about, or when an
      * open one has left or been replaced: a row can also move to where the page does not reach, and only MDK can order
-     * turns of one moment, so a read has the last word.
+     * turns of one moment, so a read has the last word. Turns that [expiring] names expire at the unix second it gives,
+     * which a page can tell without showing the turn.
      */
     fun learn(
         seen: List<AgentItem>,
         left: Set<String> = emptySet(),
+        expiring: Map<String, ULong> = emptyMap(),
     ): Boolean {
+        deadlines = deadlines + expiring
         val newlyGone = left - gone.keys
         gone = gone - seen.mapTo(HashSet()) { it.rowId } + newlyGone.associateWith { nextSerial }
         val leaving =
@@ -326,11 +332,18 @@ internal class AgentSessionReads {
                 }.filterValues { it.isNotEmpty() }
         lose(leaving)
         val turns = seen.groupBy { it.agentPubkeyHex.lowercase() }
+        val told =
+            latest
+                .mapValues { (_, read) -> read.turns.filter { it.expiresAt == null && it.rowId in expiring } }
+                .filterValues { it.isNotEmpty() }
         val known =
-            (met.keys + turns.keys).associateWith { agent ->
+            (met.keys + turns.keys + told.keys).associateWith { agent ->
                 // Of two copies in one version the one seen now counts, since a turn can get its deadline later.
-                val all = turns[agent].orEmpty().withRowsOf(met[agent].orEmpty())
-                all.filterNot { it.rowId in gone }
+                val all = turns[agent].orEmpty().withRowsOf(met[agent].orEmpty()).withRowsOf(told[agent].orEmpty())
+                all.filterNot { it.rowId in gone }.map { turn ->
+                    val expiry = expiring[turn.rowId] ?: turn.expiresAt ?: deadlines[turn.rowId]
+                    if (expiry == turn.expiresAt) turn else turn.copy(expiresAt = expiry)
+                }
             }
         if (known != met) met = known
         known.forEach { (agent, turns) -> over.learn(turns, latest[agent]) }
@@ -389,7 +402,7 @@ private suspend fun runReleasing(
 internal suspend fun ConversationController.readAgentSession(agent: String): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
     val since = unixSecondsNow()
-    return lookUpAgentRows(agent) { native ->
+    return lookUpAgentRows(agent, known) { native ->
         resuming {
             val session = currentSession(nearby = true)
             val own = session?.openSessionName?.let { newestSoFar(AGENT_TURN_ITEM, it) }
@@ -423,7 +436,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
 ): AgentSelectorRead? {
     val known = agentTimeline.sessionReads.turnsToCheck(agent, agentTimeline.rows.usableTurns())
     val since = unixSecondsNow()
-    return lookUpAgentRows(agent) { native ->
+    return lookUpAgentRows(agent, known) { native ->
         val session = currentSession()
         runCatchingCancellable {
             val turn = shownTurn(session?.let { row -> ownTurn(row) }) { newest(AGENT_TURN_ITEM) }
@@ -432,10 +445,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
             val sessions = known.openSessionsWith(turn, behind.getOrNull())
             val looks =
                 sessions.associateWith { name ->
-                    runCatchingCancellable {
-                        noteOver(this@lookUpAgentRows, known.filter { it.namedSession == name }, name)
-                        runningTurn(name)?.takeUnless { isOver(native, it) }
-                    }
+                    runCatchingCancellable { runningTurn(name)?.takeUnless { isOver(native, it) } }
                 }
             val unread = looks.filterValues { it.isFailure }.keys
             val running = looks.values.mapNotNull { it.getOrNull() }
@@ -466,17 +476,25 @@ private fun shownTurn(
 
 /**
  * Runs [read], which gets the runtime too, over the chat's history off the main thread; null when it fails or the chat
- * has no account.
+ * has no account. Notes which open turns have ended, by the rows it met, of these and those of [known], since what
+ * ended one can be gone at the next look.
  */
 internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
     agent: String,
+    known: List<AgentItem>,
     read: AgentRowLookup.Look.(MarmotInterface) -> T,
 ): T? {
     val account = conversationAccountRef ?: return null
     return runCatchingCancellable {
         appState.marmotIo {
             val native = this
-            appState.lookUpAgent(native, account, group.groupIdHex, agent) { read(native) }
+            appState.lookUpAgent(native, account, group.groupIdHex, agent) {
+                read(native).also {
+                    val open = known.filter { it.state.isOpen }.associate { it.rowId to it.namedSession }
+                    val (ends, met) = history.endings(open)
+                    ends.forEach { (turn, rows) -> agentTimeline.sessionReads.over.learn(turn, rows, met) }
+                }
+            }
         }
     }.getOrNull()
 }

@@ -339,6 +339,29 @@ class AgentPageTurnsTest : AgentStopRoutesCase() {
         await { stops(claude) == 1 }
     }
 
+    /**
+     * Claude's turn, whose details are open, expires while its reads fail. The page tells its deadline only once that
+     * has passed, and never showed the turn itself.
+     */
+    @Test
+    fun aTurnWhoseDeadlineThePageTellsTooLateLosesItsStop() {
+        native.failingSenders += claude.sender
+        native.offPage = setOf(claudeTurn.messageIdHex)
+        open()
+        composeRule.onNodeWithTag(claudeTurn.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+        settle()
+
+        composeRule.runOnIdle {
+            load(native.records - claudeTurn)
+            native.records = native.records.map { if (it == claudeTurn) it.copy(retentionExpiresAt = 5uL) else it }
+            showWholePage()
+        }
+        await { stops(claude) == 0 }
+        settle()
+        assertEquals(0, stops(claude))
+    }
+
     /** Opens a chat where Claude has an older second session, and gives a later turn of that one, not yet sent. */
     private fun openOnTwoSessions(): TimelineMessageRecordFfi {
         native.records = listOf(claude.session("old", 0)) + native.records

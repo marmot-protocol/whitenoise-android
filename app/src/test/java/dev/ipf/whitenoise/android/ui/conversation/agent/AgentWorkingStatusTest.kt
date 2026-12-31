@@ -49,6 +49,14 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
         assertIdleAfter(claude.turn("n1", "new", 9).copy(retentionExpiresAt = 5uL))
     }
 
+    /** The rows in MDK alone tell as much. */
+    @Test
+    fun aTurnThatWasNeverLoadedIsNoWorkOnceALaterOneEnded() {
+        val later = claude.turn("n1", "new", 9).finished()
+        native.offPage = setOf(left.messageIdHex, later.messageIdHex)
+        assertIdleAfter(later, loaded = sessions)
+    }
+
     /** So does the end of its session, also once MDK no longer has the session's row and takes the turn for running. */
     @Test
     fun aTurnLeftOpenInAClosedSessionIsNoWorkOnceThatSessionExpired() {
@@ -153,11 +161,14 @@ class AgentWorkingStatusTest : AgentStopRoutesCase() {
 
     /**
      * Claude, whose session has [later] after the turn left open, is idle in its menu, button and details, and stays so
-     * once MDK no longer has [later].
+     * once MDK no longer has [later]. The chat has [loaded] these of the rows.
      */
-    private fun assertIdleAfter(later: TimelineMessageRecordFfi) {
+    private fun assertIdleAfter(
+        later: TimelineMessageRecordFfi,
+        loaded: List<TimelineMessageRecordFfi> = sessions + left,
+    ) {
         native.records = sessions + left + later
-        open(loaded = sessions + left)
+        open(loaded = loaded)
         await {
             activity.sessions
                 ?.read(claude.sender)

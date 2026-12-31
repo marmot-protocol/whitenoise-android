@@ -77,6 +77,8 @@ internal fun AgentActivityHistory(
     val reveal = remember(history, threadTaskId) { OlderPageReveal() }
     val scope = rememberCoroutineScope()
     history.CollectWhileStarted { openLatestAgentActivity(appState, controller, account) }
+    val agentSessions = rememberConversationAgentSessions(controller)
+    LaunchedEffect(history, agentSessions) { history.followTurns(agentSessions) }
 
     val page = history.page
     val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
@@ -93,7 +95,7 @@ internal fun AgentActivityHistory(
     subagentTask?.let { AgentSubagentThreadHeader(it, appState, controller, readOnly) }
     if (rows.isNotEmpty()) {
         val sessions =
-            if (threadTaskId == null) activeAgentSessions(history, controller) else emptyMap()
+            if (threadTaskId == null) activeAgentSessions(history, agentSessions) else emptyMap()
         key(threadTaskId) {
             AgentActivityList(
                 rows,
@@ -135,7 +137,7 @@ internal fun ActivityHistoryWindow.CollectWhileStarted(open: suspend () -> Conve
 @Composable
 private fun activeAgentSessions(
     history: ActivityHistoryWindow,
-    controller: ConversationController,
+    sessions: ConversationAgentSessions,
 ): Map<String, String> {
     val visible =
         history.page
@@ -144,7 +146,6 @@ private fun activeAgentSessions(
             .sessionRows()
     if (visible.isEmpty()) return emptyMap()
     val senders = remember(visible) { visible.map { it.first }.distinct() }
-    val sessions = rememberConversationAgentSessions(controller)
     sessions.See(senders)
     return senders.mapNotNull { sender -> sessions.read(sender)?.session?.let { sender to it.rowId } }.toMap()
 }

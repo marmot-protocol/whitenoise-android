@@ -52,7 +52,7 @@ internal fun currentAgentLineTurn(agentPubkeyHex: String): AgentLineTurn? =
  * read, or when it fails, the turn counts as running if its latest known copy does, nothing is known to have ended it
  * and the agent's latest read did not find it over; sending checks it once more. A turn seen to end or to be replaced
  * stays ended, wherever the rows go. The newest copy of this turn, like the agent's other turns, can be on the
- * activity [page] alone or in the agent's latest read.
+ * activity [page] alone, in the agent's latest read or among the turns met anywhere in the chat.
  */
 @Composable
 internal fun rememberAgentLineTurn(
@@ -80,10 +80,11 @@ internal fun rememberAgentLineTurn(
         }
     }
     val pageCopy = page.turns.firstOrNull { it.rowId == tapped.rowId }
-    val readCopies = latest.allTurns().filter { it.rowId == tapped.rowId }
+    val known = latest.allTurns() + sessions.metTurns[agent.lowercase()].orEmpty()
+    val knownCopies = known.filter { it.rowId == tapped.rowId }
     val seen = remember(tapped.rowId) { mutableStateOf(tapped) }
     // Of equal copies the first counts, and those on the screen are the ones that change.
-    val copies = listOfNotNull(row?.item, pageCopy) + readCopies + listOfNotNull(read.item, seen.value)
+    val copies = listOfNotNull(row?.item, pageCopy) + knownCopies + listOfNotNull(read.item, seen.value)
     val item = copies.maxWith(newestAgentCopy)
     if (item != seen.value) SideEffect { seen.value = item }
     val now = rememberForwardEligibilityNowSeconds(remember(item.expiresAt) { listOfNotNull(item.expiresAt) })
@@ -163,8 +164,7 @@ private suspend fun ConversationController.readTurn(
     shown: AgentItem,
     afterLeaving: Boolean,
 ): AgentTurnRead? =
-    lookUpAgentRows(shown.agentPubkeyHex) {
-        noteOver(this, listOf(shown), shown.namedSession)
+    lookUpAgentRows(shown.agentPubkeyHex, listOf(shown)) {
         currentTurn(shown) to newest(AGENT_TURN_ITEM, shown.namedSession)
     }?.let { (running, last) ->
         runCatchingCancellable {

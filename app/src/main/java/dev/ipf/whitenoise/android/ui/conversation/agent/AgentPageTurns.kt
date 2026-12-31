@@ -9,6 +9,9 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 
 /**
  * The [turns] the chat's latest activity page has held, oldest first, which can be outside the loaded rows, and the
@@ -23,17 +26,39 @@ internal data class AgentPageTurns(
      * The same after the page shows [items] and the rows [nowGone] have left the chat or no longer count. A turn that
      * newer messages push off the page is kept, so that one seen to end or to be replaced stays so while the agent's
      * reads fail. So is one that expired, in its place. One that left the chat goes, whether or not it was running.
-     * A kept turn takes its deadline from [deadlines], which can tell of it only once it has passed.
      */
     fun next(
         items: List<AgentItem>,
         nowGone: Set<String>,
-        deadlines: Map<String, ULong> = emptyMap(),
     ): AgentPageTurns {
         val onPage = items.filter { it.body is AgentItemBody.Turn }
         val left = gone + nowGone - onPage.mapTo(HashSet()) { it.rowId }
-        val kept = turns.filterNot { it.rowId in left }.map { it.copy(expiresAt = deadlines[it.rowId] ?: it.expiresAt) }
-        return AgentPageTurns(onPage.withRowsOf(kept), left)
+        return AgentPageTurns(onPage.withRowsOf(turns.filterNot { it.rowId in left }), left)
+    }
+}
+
+/**
+ * Tells [sessions] about the turns on each page this window shows, for as long as it runs, so that every agent surface
+ * knows them wherever the viewer met them. [onPage] gets the turns told so far, beginning with those of [start], and
+ * the page's items. A turn is told again only once its copy changes: a window that lost its stream keeps its last page,
+ * which must not bring back a turn the chat has since seen to leave.
+ */
+internal suspend fun ActivityHistoryWindow.followTurns(
+    sessions: ConversationAgentSessions,
+    start: AgentPageTurns = AgentPageTurns(),
+    onPage: (turns: AgentPageTurns, items: List<AgentItem>) -> Unit = { _, _ -> },
+) {
+    val controller = sessions.controller
+    val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
+    var told = start
+    observeOverviewInputs { controller.deletedMessageIds }.collectLatest { shown ->
+        val items = withContext(Dispatchers.Default) { pageItems.items(shown.inputs.orEmpty(), shown.deleted) }
+        if (shown.inputs == null) return@collectLatest
+        val turns = told.next(items, shown.gone + shown.deleted)
+        val new = turns.turns - told.turns.toSet()
+        told = turns
+        sessions.learn(new, turns.gone, shown.deadlines)
+        onPage(turns, items)
     }
 }
 

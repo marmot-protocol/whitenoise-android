@@ -171,6 +171,24 @@ class AgentSessionReadsTest {
         assertTrue(reads.learn(listOf(elsewhere.copy(version = 4))))
     }
 
+    /** A deadline that a page told without the turn counts for its copy from a read and for one met later. */
+    @Test
+    fun aDeadlineCountsWhereverItsTurnIsMet() {
+        fun working() = mergeAgentTurns(emptyList(), reads.latest, reads.met, nowSeconds = 5uL)
+        finish(running)
+        assertEquals(listOf(running), working())
+        reads.learn(emptyList(), expiring = mapOf(running.rowId to 5uL))
+        assertEquals("read", emptyList<AgentItem>(), working())
+
+        val next = turn("b", AgentItemState.Running)
+        reads.learn(emptyList(), expiring = mapOf(next.rowId to 5uL))
+        reads.learn(listOf(next))
+        assertEquals("met later", emptyList<AgentItem>(), working())
+        val later = turn("c", AgentItemState.Running)
+        reads.learn(listOf(later))
+        assertEquals("without a deadline", listOf(later), working())
+    }
+
     /** Rows missing from the middle of a page have left the chat, those missing at an end only when it ends there. */
     @Test
     fun onlyRowsThatCannotHaveBeenPushedOffAreRemoved() {
