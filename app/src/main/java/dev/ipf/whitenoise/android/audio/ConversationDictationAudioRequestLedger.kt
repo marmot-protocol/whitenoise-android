@@ -5,6 +5,7 @@ internal data class ConversationDictationAudioRequest(
     val chunk: ConversationDictationAudioChunk,
     val replayParts: List<ConversationDictationAudioChunk> = emptyList(),
     val replacedSpanId: Long? = null,
+    val allowsSplitting: Boolean = false,
 ) {
     val pcmParts: List<ConversationDictationAudioChunk> get() = replayParts + chunk
     val version: String get() = "${chunk.chunkId}:${chunk.pcm.size}:${replacedSpanId ?: 0L}"
@@ -58,7 +59,7 @@ internal class ConversationDictationAudioRequestLedger(
     /** Registers a live-streamed segment once capture seals it into inFlight. */
     fun attachLiveChunk(chunk: ConversationDictationAudioChunk): ConversationDictationAudioRequest =
         synchronized(buffer) {
-            ConversationDictationAudioRequest(chunk).also {
+            ConversationDictationAudioRequest(chunk, allowsSplitting = !buffer.retainAnchor).also {
                 contextChunkId = null
                 activeRequest = it
             }
@@ -73,7 +74,12 @@ internal class ConversationDictationAudioRequestLedger(
                     contextChunkId == chunk.chunkId && (followingBytes == 0 || it.continuesAt(chunk.firstSample))
                 }
             if (previous == null) contextChunkId = null
-            ConversationDictationAudioRequest(chunk, previous?.parts.orEmpty(), previous?.spanId).also {
+            ConversationDictationAudioRequest(
+                chunk,
+                replayParts = previous?.parts.orEmpty(),
+                replacedSpanId = previous?.spanId,
+                allowsSplitting = !buffer.retainAnchor,
+            ).also {
                 buffer.claimNext(chunk)
                 activeRequest = it
             }

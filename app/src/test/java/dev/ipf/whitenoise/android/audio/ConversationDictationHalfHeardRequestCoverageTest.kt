@@ -405,13 +405,30 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
     /** Continuous speech at the prospective boundary cannot drop a word the first pass captured. */
     @Test
     fun withoutAPauseAThinTranscriptKeepsItsBoundaryWord() {
-        val unbroken = dictationPcm(List(400) { if (it < 90) ROOM_AMPLITUDE else SPEECH_AMPLITUDE })
-        val f = recording(unbroken)
+        val amplitudes = List(400) { if (it < 90) ROOM_AMPLITUDE else SPEECH_AMPLITUDE }
+        assertBoundaryWordKept(amplitudes)
+    }
+
+    @Test
+    fun aBriefDropInVolumeKeepsTheBoundaryWord() =
+        assertBoundaryWordKept(
+            List(400) {
+                when {
+                    it < 90 -> ROOM_AMPLITUDE
+                    it in 199..201 -> 1_900
+                    else -> SPEECH_AMPLITUDE
+                }
+            },
+        )
+
+    private fun assertBoundaryWordKept(amplitudes: List<Int>) {
+        val text = "Keep the password near the console."
+        val f = recording(dictationPcm(amplitudes))
         f.controller.paste()
 
-        f.platform.listener.onResult("Keep the password near the console.")
+        f.platform.listener.onResult(text)
 
-        assertDelivered(f, "Keep the password near the console.")
+        assertDelivered(f, text)
         assertEquals(1, f.platform.sessions.size)
     }
 

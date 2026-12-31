@@ -140,6 +140,39 @@ class ConversationDictationRoomNoiseTailTest : ConversationDictationRecordedAudi
             assertEquals(3, f.platform.sessions.size)
         }
 
+    @Test
+    fun aBlankAnchoredRequestCanRecoverWordsWithThePreviousSpan() =
+        withPasteAndSend { mode ->
+            val f = recording(dictationSpeech(12), anchoredBuffer())
+            capture(f, dictationSpeech(15))
+            finish(f, mode)
+            f.platform.listener.onResult(dictationWords(18))
+
+            answerPieces(f, null)
+            f.scheduler.advanceBy(RESTART_MILLIS)
+            assertEquals(27, seconds(f))
+            val replay = checkNotNull(f.platform.session.callerAudioRequest())
+            assertTrue(replay.replacedSpanId != null)
+            f.platform.listener.onResult(dictationWords(34))
+
+            assertDelivered(f, dictationWords(34), mode)
+        }
+
+    @Test
+    fun aQuietBlankAnchoredRequestLetsTheOpenRecordingContinueAfterReplay() {
+        val f = recording(dictationSpeech(12), anchoredBuffer())
+        capture(f, dictationSpeech(15, voice = 500, room = ROOM))
+        f.platform.listener.onResult(dictationWords(18))
+
+        answerPieces(f, null, null)
+
+        assertTrue(f.controller.captureInProgress)
+        assertFalse(f.platform.audioBuffer!!.hasPending)
+        capture(f, dictationSpeech(15))
+        hearTheRest(f, dictationWords(20, 18))
+        assertDelivered(f, dictationWords(38))
+    }
+
     /** An unchanged replay of one pause must leave the preceding spoken audio as the reference for the next. */
     @Test
     fun anUnchangedReplayKeepsTheVoiceReferenceForTheNextPause() {

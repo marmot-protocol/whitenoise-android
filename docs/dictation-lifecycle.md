@@ -353,14 +353,14 @@ the same recording. The text counts as too short when the audio has at least 8 s
 of voice and produces fewer than 9 letters per second of voice. Chinese, Japanese and
 Korean characters count for more.
 
-When a request of at least 12 seconds gives a short or blank result, it can be heard
-again in pieces of about 20 seconds when quiet windows fall near the intended cuts.
-Without safe cuts, a short result keeps the first transcript. A long blank request
-with measured speech keeps its exact audio boundaries for ordinary retries, as it
-does after the five-minute cap. A speech app's
-own report that a result is incomplete does not start a second hearing. A request of
-that length with 8 seconds of voice or more and no words gets the same second try
-before it counts as silence. Steady noise does not cause a second hearing. Whether it
+In long live-audio mode, White Noise can give a request of at least 12 seconds a
+second hearing in pieces of about 20 seconds when the first result is short or blank.
+Each cut needs about three tenths of a second close to the estimated background
+level. If any cut lacks such a window, White Noise keeps the first transcript when
+it has words. A request with at least 8 seconds of measured voice and a blank result
+retries the same audio boundaries when it cannot be split or when the five-minute
+cap has elapsed. A speech app's own report that a result is incomplete does not
+start a second hearing. Steady noise does not cause a second hearing. Whether it
 is let go then follows the ordinary rules for silence described above. The same audio
 is split at most once. Loud, varying background sound during a pause can count as
 voice and trigger a second hearing even if the first transcript captured all the

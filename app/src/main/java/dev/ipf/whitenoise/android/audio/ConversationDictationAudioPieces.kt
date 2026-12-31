@@ -6,12 +6,14 @@ private const val PIECE_SECONDS = 20
 private const val CUT_SEARCH_SECONDS = 4
 private const val LEVEL_FRAMES_PER_SECOND = 10
 
-/** A cut needs this many quiet readings in a row, so it falls between words. */
+/** A cut needs this many consecutive readings near the estimated background level. */
 private const val CUT_QUIET_FRAMES = 3
 private const val CUT_VOICE_OVER_PAUSE = 1.5f
-private const val CUT_LOCAL_VOICE_SHARE = 4
+private const val CUT_NEARBY_VOICE_SHARE = 4
 private const val CUT_REQUEST_VOICE_SHARE = 8
 private const val CUT_QUIET_FLOOR = 1f / CALLER_AUDIO_SHORT_FULL_SCALE
+
+internal val ConversationDictationAudioChunk.isLongEnoughToSplit: Boolean get() = pcm.size >= MINIMUM_SPLIT_BYTES
 
 /**
  * Splits one chunk into consecutive pieces of about 20 seconds, each cut at the quietest moment near its end.
@@ -22,13 +24,11 @@ internal fun ConversationDictationAudioChunk.splitIntoPieces(
     memory: ConversationDictationAudioMemory,
     nextChunkId: () -> Long,
 ): List<ConversationDictationAudioChunk>? {
-    if (pcm.size < MINIMUM_SPLIT_BYTES) return null
+    if (!isLongEnoughToSplit) return null
     return try {
         val levels = memory.describe(conversationDictationFrameLevels(pcm))
         val ordered = memory.describe(levels.sortedArray())
-        val room = ordered.dictationRoomLevel()
-        val voice = ordered[ordered.lastIndex - ordered.size / CUT_REQUEST_VOICE_SHARE]
-        val quietLimit = minOf(room * CUT_VOICE_OVER_PAUSE, voice / CUT_VOICE_OVER_PAUSE)
+        val quietLimit = ordered.pauseLevelLimit(CUT_REQUEST_VOICE_SHARE)
         val pieceFrames = PIECE_SECONDS * LEVEL_FRAMES_PER_SECOND
         val count = maxOf(2, (levels.size + pieceFrames / 2) / pieceFrames)
         val cuts =
@@ -55,18 +55,28 @@ internal fun ConversationDictationAudioChunk.splitIntoPieces(
     }
 }
 
+/**
+ * Estimates a pause from the quieter frames only when they are distinct from the typical voice level.
+ * A drop in volume alone cannot raise the limit.
+ */
+private fun FloatArray.pauseLevelLimit(voiceShare: Int): Float {
+    val roomLimit = dictationRoomLevel() * CUT_VOICE_OVER_PAUSE
+    val voice = this[lastIndex - size / voiceShare]
+    if (roomLimit >= voice) return CUT_QUIET_FLOOR
+    return maxOf(CUT_QUIET_FLOOR, minOf(roomLimit, voice / CUT_VOICE_OVER_PAUSE))
+}
+
 /** The middle of the quietest pause within a few seconds of [frame], if one is audible. */
 private fun quietestCut(
     levels: FloatArray,
     frame: Int,
-    roomLimit: Float,
+    quietLimit: Float,
 ): Int? {
     val reach = minOf(CUT_SEARCH_SECONDS * LEVEL_FRAMES_PER_SECOND, levels.size / CUT_SEARCH_SECONDS)
     val first = (frame - reach).coerceAtLeast(0)
     val last = (frame + reach).coerceAtMost(levels.size - CUT_QUIET_FRAMES)
     val nearby = levels.copyOfRange(first, last + CUT_QUIET_FRAMES).apply { sort() }
-    val voice = nearby[nearby.lastIndex - nearby.size / CUT_LOCAL_VOICE_SHARE]
-    val limit = maxOf(CUT_QUIET_FLOOR, roomLimit, voice / CUT_VOICE_OVER_PAUSE)
+    val limit = maxOf(quietLimit, nearby.pauseLevelLimit(CUT_NEARBY_VOICE_SHARE))
     val quietest = (first..last).minBy { start -> (start until start + CUT_QUIET_FRAMES).maxOf { levels[it] } }
     val isPause = (quietest until quietest + CUT_QUIET_FRAMES).all { levels[it] < limit }
     return (quietest + CUT_QUIET_FRAMES / 2).takeIf { isPause }

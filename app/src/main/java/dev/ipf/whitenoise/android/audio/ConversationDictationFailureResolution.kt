@@ -12,14 +12,11 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
     input: FailureInput,
 ): FailureResolution {
     val session = input.session
-    val chunk = session?.callerAudioRequest()?.chunk
+    val request = session?.callerAudioRequest()
+    val chunk = request?.chunk
     val piece = chunk?.takeIf(secondHearing::isPiece)
     val heardInFull = input.heardInFull()
-    val unheardVoice =
-        heardInFull &&
-            chunk
-                ?.takeIf(secondHearing::canSplit)
-                ?.let { conversationDictationVoice(it.pcm)?.saysMoreThan("") } == true
+    val unheardVoice = heardInFull && hasUnheardVoice(request)
     val settled =
         session?.takeIf { heardInFull }?.let {
             settleWithoutWords(it, piece, split = unheardVoice && input.allowsSecondHearing)
@@ -46,6 +43,14 @@ internal fun ConversationDictationRecognitionCoordinator.resolveFailure(
         }
     }
 }
+
+/** Measures blank audio eligible for a second hearing as separate requests. */
+private fun ConversationDictationRecognitionCoordinator.hasUnheardVoice(request: ConversationDictationAudioRequest?) =
+    request
+        ?.takeIf { it.allowsSplitting }
+        ?.chunk
+        ?.takeIf { it.isLongEnoughToSplit && secondHearing.canSplit(it) }
+        ?.let { conversationDictationVoice(it.pcm)?.saysMoreThan("") } == true
 
 /**
  * The last attempt is spent. A piece goes when the first transcript can fill its place, or when it is as quiet as any
