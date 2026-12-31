@@ -116,6 +116,16 @@ internal fun ConversationController.optimisticSendKey(message: AppMessageRecordF
     return optimisticMessages.entries.firstOrNull { (_, item) -> item.record == message }?.key
 }
 
+/** A refused Delete must not leave a cancellation request for the failed file's next Retry. */
+private fun ConversationController.stopActiveTransfer(
+    key: String,
+    stopTransferAtOnce: Boolean,
+) {
+    if (stopTransferAtOnce && optimisticMessages[key]?.status != MessageStatus.Failed) {
+        retainedMediaUploads.get(key)?.requestTransferCancel()
+    }
+}
+
 /**
  * Competes with native admission under the group commit lock. Cancelling
  * before admission removes the optimistic row and wakes its sleeping retry.
@@ -150,7 +160,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
     val token = message.messageIdHex
     val target = capturedTarget ?: appState.attachmentCollections.discards.capture(account, group.groupIdHex, token)
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
-    if (stopTransferAtOnce) retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
+    stopActiveTransfer(optimisticKey, stopTransferAtOnce)
     val result =
         appState.withGroupCommitLock(account, group.groupIdHex) {
             val phase = optimisticSendPhases[optimisticKey]

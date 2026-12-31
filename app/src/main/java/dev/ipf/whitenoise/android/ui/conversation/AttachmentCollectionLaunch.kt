@@ -400,8 +400,11 @@ internal suspend fun ConversationController.skipCollectionChunk(
     if (chunk.state.isSettled) return
     // Withdrawal owns the skip. A refused Delete must never fall through and transfer its caption anyway.
     val queued = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
-    if (queued != null) return discardFailedSend(queued)
-    registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
+    if (queued != null) {
+        discardFailedSend(queued)
+    } else {
+        registry.update(operationId) { it.withoutFailedItems(chunk, registry.now()) }
+    }
 }
 
 /**

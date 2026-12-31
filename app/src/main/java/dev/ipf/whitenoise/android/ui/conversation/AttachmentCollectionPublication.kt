@@ -70,7 +70,9 @@ internal suspend fun ConversationController.canDeleteCaptionCarrier(
 ): Boolean {
     val row = optimisticMessages[key]
     val operation = target?.let { appState.attachmentCollections.operations.value[it.operationId] }
-    val carrier = operation?.liveCaption?.text?.isNotBlank() == true && operation.unsentChunk(target.token)?.carriesCaption == true
+    val carrier =
+        operation?.liveCaption?.text?.isNotBlank() == true &&
+            operation.unsentChunk(target.token)?.carriesCaption == true
     return !carrier || row?.status != MessageStatus.Failed || canHandOverCaption(operation.id, row)
 }
 
@@ -94,7 +96,8 @@ internal suspend fun ConversationController.canRetryCollectionRow(
 ): Boolean {
     val interrupted = row.mediaAdmissionDispatched && row.status == MessageStatus.Failed
     val operation = appState.attachmentCollections.operations.value[run.operationId]
-    return !interrupted || retainedMediaUploads.get(row.id) != null ||
+    return !interrupted ||
+        retainedMediaUploads.get(row.id) != null ||
         (operation != null && confirmNonAcceptance(operation, row))
 }
 

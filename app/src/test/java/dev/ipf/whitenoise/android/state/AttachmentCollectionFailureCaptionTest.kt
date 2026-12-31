@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.ownedByComposerDraft
+import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.conversation.retryFailedCollectionChunks
 import dev.ipf.whitenoise.android.ui.conversation.withTokenStatuses
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -75,6 +76,24 @@ class AttachmentCollectionFailureCaptionTest {
             val restored = decodeCollectionOperation(encodeCollectionOperation(paused, withUris = true))
             val absent = mapOf(original.record.messageIdHex to CollectionTokenStatus.NOT_ACCEPTED)
             assertTrue(restored.withTokenStatuses(absent, fixture.registry.now()).ownedByComposerDraft)
+        }
+
+    /** A refused Delete must not turn another publication failure after Resume into a successful Cancel. */
+    @Test
+    fun retryableAfterRefusedDeleteAndAnotherLostResponse() =
+        lostPublish({ error("status unavailable") }) { fixture, original ->
+            val paused = requireNotNull(fixture.operation)
+            fixture.controller.discardFailedSend(original)
+            val upload = requireNotNull(fixture.controller.retainedMediaUploads.get(original.id))
+            assertTrue(!upload.isTransferCancelRequested)
+            fixture.server.onPublish = { error("second admission response lost") }
+            fixture.sender.resumeCollection(paused.id) { CollectionTokenStatus.NOT_ACCEPTED }
+            awaitUntil("retry stopped") {
+                fixture.server.publishes.size >= 2 && fixture.operation?.phase != CollectionOperationPhase.RUNNING
+            }
+            assertTrue(fixture.operation?.paused == true)
+            assertEquals(original.id, fixture.failedMessage(0)?.id)
+            assertEquals(listOf(CAPTION, CAPTION), fixture.server.publishes)
         }
 
     /** A confirmed absence lets the second file carry the caption and the first retry without it. */
