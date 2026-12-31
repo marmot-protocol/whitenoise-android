@@ -39,13 +39,14 @@ internal class DetachedReplyRecovery(
     val notices: RetiredCollectionDictations,
     val target: CollectionRecoveryTarget,
     val words: String,
+    handoff: SelectedMessageDraftContentFfi? = null,
     val restoreDraft: (SelectedMessageDraftContentFfi) -> Unit = {},
 ) {
     /** Guarded by the notice registry lock, even after the person discards the recovered words. */
     var settled = false
 
-    /** Only the successful revision advance identifies the shelf that may regain its prior text. */
-    @Volatile var reserved: SelectedMessageDraftContentFfi? = null
+    /** Use the handoff until a successful revision advance replaces it with the post-save shelf. */
+    @Volatile var reserved: SelectedMessageDraftContentFfi? = handoff
 }
 
 /** Identity distinguishes successive refusals of the same retained upload. */

@@ -140,7 +140,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 }
             },
         ) {
-            if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(group.groupIdHex)
+            if (!retained.admissionDispatched) retained.detachedAlbum?.requireOriginal(group.groupIdHex, tempId)
             // Reuse uploaded references after a publish-only failure.
             requireOptimisticSendNotCancelled(key)
             val request = retained.inlineUploadRequest()

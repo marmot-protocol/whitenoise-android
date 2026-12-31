@@ -44,7 +44,7 @@ internal suspend fun ConversationController.uploadOutsideCommitLock(
             // A failed admission probe deferred the chat check. Only a confirmed miss permits a fresh transfer.
             if (retainedReply?.admissionDispatched == true && retainedReply.detachedAlbum != null) {
                 retainedReply.admissionDispatched = false
-                retainedReply.detachedAlbum?.requireOriginal(group.groupIdHex)
+                retainedReply.detachedAlbum?.requireOriginal(group.groupIdHex, key.removePrefix("msg:"))
                 requireOptimisticSendNotCancelled(key)
                 currentCoroutineContext().ensureActive()
             }

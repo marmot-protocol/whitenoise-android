@@ -210,12 +210,13 @@ class DetachedDictationDocumentTest {
         state: WhiteNoiseAppState,
         boundary: ReplyDraftAdmissionBoundary,
         prior: String,
+        events: MutableList<String> = mutableListOf(),
     ): ConversationDictationSendRequest {
         val bridge = state.composerDraftExpansionBridge
         state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(prior))
         bridge.flushText(ACCOUNT_REF, GROUP_ID)
         assertEquals(prior, boundary.currentDraft?.content)
-        val original = documentDictation(state, mutableListOf(), TARGET)
+        val original = documentDictation(state, events, TARGET)
         return original.copy(
             expectedDraftText = prior,
             payload = "$prior\nspoken",
@@ -314,7 +315,14 @@ class DetachedDictationDocumentTest {
     @Test
     fun uploadingPdfReplyCannotFollowTheReplacement() = upgradePdfReply(duringUpload = true)
 
-    private fun upgradePdfReply(duringUpload: Boolean) =
+    /** A failed transfer check leaves Retry available, then the replacement alone can reclaim the words. */
+    @Test
+    fun replacementAfterMissingTransferRead() = upgradePdfReply(duringUpload = false, firstReadMissing = true)
+
+    private fun upgradePdfReply(
+        duringUpload: Boolean,
+        firstReadMissing: Boolean = false,
+    ) =
         closedDocumentChat("ghostscript") { boundary, state ->
             val successor = group().copy(groupIdHex = "ba".repeat(16))
             val reads = state.detachedChatReads
@@ -324,26 +332,42 @@ class DetachedDictationDocumentTest {
             }
             if (duringUpload) boundary.onUploadStarted = upgrade
             val events = mutableListOf<String>()
-            val request = documentDictation(state, events, TARGET).translated("translation")
+            val prior = "already typed"
+            val request = prefilledRequest(state, boundary, prior, events).translated("translation")
             val queued =
                 request.copy(onPendingShown = {
                     request.onPendingShown()
-                    if (!duringUpload) upgrade()
+                    if (firstReadMissing) {
+                        state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> null }, reads.reply)
+                    } else if (!duringUpload) {
+                        upgrade()
+                    }
                 })
             state.sendDictationTranscriptIfOriginUnchanged(queued)
             joinMutations(state)
             assertTrue("reply was queued", "pending" in events)
             assertNull(boundary.admittedCaption)
             assertNull(boundary.admittedReplyTarget)
-            assertEquals(if (duringUpload) 1 else 0, boundary.uploadAttempts)
-            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
-            assertEquals("", boundary.currentDraft?.content)
-            assertNull(boundary.currentDraft?.replyToMessageIdHex)
-            assertEquals(successor.groupIdHex, boundary.currentDraft?.groupIdHex)
             val notices = state.attachmentCollections.retiredDictations
+            if (firstReadMissing) {
+                assertTrue(notices.words.value.isEmpty())
+                val refusal = notices.refused.value.single()
+                upgrade()
+                state.checkRefusedReply(refusal)
+                state.checkRefusedReply(refusal)
+                joinMutations(state)
+            }
             val notice = notices.words.value.single()
             assertEquals(successor.groupIdHex, notice.group)
-            assertEquals("spoken", notice.text)
+            assertEquals("$prior\nspoken", notice.text)
+            notices.discard(notice)
+            assertTrue(notices.words.value.isEmpty())
+            assertEquals(if (duringUpload) 1 else 0, boundary.uploadAttempts)
+            assertNull(boundary.admittedCaption)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+            assertEquals(prior, boundary.currentDraft?.content)
+            assertNull(boundary.currentDraft?.replyToMessageIdHex)
+            assertEquals(successor.groupIdHex, boundary.currentDraft?.groupIdHex)
         }
 
     /** A saved PDF whose metadata cannot be removed needs an answer nobody can give here, so nothing is sent. */

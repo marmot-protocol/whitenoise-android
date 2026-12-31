@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.media.editor.InlineBodies
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
@@ -554,6 +555,7 @@ internal class SavedDraftShape(
     val text: String,
     val redirected: Boolean = false,
     val revision: MessageDraftRevisionFfi? = null,
+    val selection: SelectedMessageDraftContentFfi? = null,
     val reply: String? = null,
 )
 
@@ -569,6 +571,7 @@ internal suspend fun WhiteNoiseAppState.readSavedDraft(
             draft?.mediaAttachments.orEmpty().mapTo(HashSet()) { row -> row.id },
             draft?.content.orEmpty(),
             revision = it.revision,
+            selection = it.selection,
             reply = draft?.replyToMessageIdHex,
             redirected = draft != null && !draft.groupIdHex.equals(groupIdHex, ignoreCase = true),
         )

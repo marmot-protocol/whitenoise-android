@@ -28,8 +28,15 @@ internal class DetachedAlbumDestination(
     }
 
     /** Check before transfer and publication. An unavailable lookup leaves the send retryable. */
-    suspend fun requireOriginal(current: String) {
-        val resolved = checkNotNull(resolve()) { "Cannot verify the original chat" }
+    suspend fun requireOriginal(
+        current: String,
+        token: String,
+    ) {
+        val resolved = resolve()
+        if (resolved == null) {
+            recovery?.let { it.notices.defer(it, token) }
+            error("Cannot verify the original chat")
+        }
         if (current != group || resolved.isStitchedSuccessorOf(group) || resolved.isRetired) {
             val successor = resolved.groupIdHex.takeIf { resolved.isStitchedSuccessorOf(group) }
             reject(successor, retired = resolved.isRetired || successor != null)

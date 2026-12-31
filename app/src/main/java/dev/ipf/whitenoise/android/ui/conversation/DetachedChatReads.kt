@@ -48,7 +48,12 @@ internal fun WhiteNoiseAppState.detachedReplyDestination(
     val generation = composerDraftGeneration(account, group)
     val prior = request.expectedDraftText
     val recovery =
-        DetachedReplyRecovery(attachmentCollections.retiredDictations, origin, request.recoveryText) { reserved ->
+        DetachedReplyRecovery(
+            attachmentCollections.retiredDictations,
+            origin,
+            request.recoveryText,
+            saved.selection,
+        ) { reserved ->
             if (prior.isNotEmpty() && saved.text.isEmpty()) {
                 launchMutation { restoreReservedReplyDraft(origin, prior, generation, reserved) }
             }
