@@ -76,9 +76,8 @@ internal class ChatRepairRequest {
     // Sent to MDK, and neither answered nor followed by any newer status yet.
     private var unanswered by mutableStateOf(false)
 
-    // Status checks that run or wait, the answers published so far, and whether a check ended without one since.
+    // Status checks that run or wait, and whether the latest read brought no status.
     private var checks by mutableIntStateOf(0)
-    private var answers = 0
     private var missed = false
 
     // No check is left that could still say what became of the repair.
@@ -117,15 +116,19 @@ internal class ChatRepairRequest {
 
     /** Runs [check], a status read with its retries. The result is unknown once the last one ends without an answer. */
     suspend fun checking(check: suspend () -> Unit) {
-        val before = answers
         checks++
         try {
             check()
-            if (answers == before) missed = true
         } finally {
             checks--
             noteUnchecked()
         }
+    }
+
+    /** The latest read finally failed or came too late to be shown, whatever an earlier one brought. */
+    fun missed() {
+        missed = true
+        noteUnchecked()
     }
 
     /** Remembers that nothing runs any more that could still answer the request. */
@@ -136,7 +139,6 @@ internal class ChatRepairRequest {
 
     /** A status was published with [latest]. */
     fun answered(latest: SiblingChatRecoveryStatusFfi?) {
-        answers++
         unanswered = false
         missed = false
         unchecked = false

@@ -28,9 +28,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatRepairNotice
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hasRepairableCopy
 import dev.ipf.whitenoise.android.state.isActive
 import dev.ipf.whitenoise.android.state.linkedDeviceRoster
+import dev.ipf.whitenoise.android.state.offersChatRepair
 import dev.ipf.whitenoise.android.state.recheckChatRepair
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
@@ -54,15 +54,14 @@ internal const val CHAT_REPAIR_NOTICE_TAG = "chat_info.repair_notice"
 internal fun ChatRepairSection(inputs: GroupDetailsOverviewInputs) {
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
-    val repairable = controller.hasRepairableCopy && !inputs.readOnlyInvite && !inputs.groupTerminal
-    if (!repairable || !rememberHasOtherDevices(appState, controller)) return
+    if (!controller.offersChatRepair || !rememberHasOtherDevices(appState, controller)) return
     val recovery = controller.groupRecovery
     ChatRepairCard(
         notice = recovery.chatRepairNotice,
         status = controller.groupRecoveryStatus,
         busy = controller.groupRecoveryMutationInFlight,
         ownerKey = Triple(controller, controller.conversationAccountRef, appState.runtimeGeneration),
-        onRepair = { appState.launchMutation { recovery.requestChatRepair() } },
+        onRepair = { appState.launchMutation { recovery.requestChatRepair { controller.offersChatRepair } } },
         onCheckAgain = { appState.launchMutation { recovery.recheckChatRepair() } },
         inviterName = appState::displayName,
         inviterIdentity = appState::npubForDisplay,

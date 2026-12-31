@@ -226,9 +226,10 @@ internal class ConversationGroupRecovery(
 
     /**
      * Asks the account's other linked devices for a working copy of this chat. MDK runs the repair and its own
-     * automatic attempts; this sends one request per tap, and later progress arrives with each group-state event.
+     * automatic attempts; this sends one request per tap, and later progress arrives with each group-state event. The
+     * request can wait for a read, so it is sent only if the chat is [stillOffered] a repair by then.
      */
-    suspend fun requestChatRepair() {
+    suspend fun requestChatRepair(stillOffered: () -> Boolean = { true }) {
         if (groupRecoveryMutationInFlight) return
         groupRecoveryMutationInFlight = true
         chatRepair.confirmed()
@@ -236,7 +237,7 @@ internal class ConversationGroupRecovery(
             recoveryLock.withLock {
                 val call = captureRecoveryCall() ?: return
                 // MDK can start or finish finding a copy on its own while the user confirms or this call waits.
-                if (groupRecoveryStatus?.siblingRecovery?.isActive == true) return
+                if (!stillOffered() || groupRecoveryStatus?.siblingRecovery?.isActive == true) return
                 chatRepair.sent()
                 runCatchingCancellable { host.marmotIo { requestSiblingChatResync(call.accountRef, call.groupIdHex) } }
                     .onSuccess { publishGroupRecoveryStatus(call, it) }
@@ -351,6 +352,7 @@ internal class ConversationGroupRecovery(
             publishReadFailure(call, failure)
         }
         val published = result.getOrNull()?.let { publishGroupRecoveryStatus(call, it) } == true
+        if (!published) chatRepair.missed()
         recoveryReadEnded = read
         return published
     }
@@ -360,14 +362,10 @@ internal class ConversationGroupRecovery(
         call: GroupRecoveryCall,
         failure: Throwable,
     ) {
+        chatRepair.missed()
+        val fresh = host.freshGroupCreations.isFresh(call.accountRef, call.groupIdHex, call.runtimeGeneration)
         publishRecovery(call) {
-            groupRecoveryReadFailed =
-                groupRecoveryReadFailureIsPresentable(
-                    lastConfirmedStatus = groupRecoveryStatus,
-                    freshlyCreated =
-                        host.freshGroupCreations.isFresh(call.accountRef, call.groupIdHex, call.runtimeGeneration),
-                    failure = failure,
-                )
+            groupRecoveryReadFailed = groupRecoveryReadFailureIsPresentable(groupRecoveryStatus, fresh, failure)
         }
     }
 

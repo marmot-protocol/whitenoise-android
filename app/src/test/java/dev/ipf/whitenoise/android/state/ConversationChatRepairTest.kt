@@ -201,6 +201,35 @@ class ConversationChatRepairTest {
             assertEquals(1, requests.size)
         }
 
+    /** A read that fails after an overlapping one succeeded still leaves the progress unknown. */
+    @Test
+    fun aLaterFailedReadIsNotHiddenByAnEarlierSuccess() =
+        runTest(UnconfinedTestDispatcher()) {
+            val recovery = controller().groupRecovery
+            val firstRead = holdNextRead()
+            repeat(2) { launch { recovery.refreshGroupRecoveryStatus() } }
+            readStatus = { error("MDK cannot answer") }
+            firstRead.complete(siblingRepair(SiblingChatRecoveryStateFfi.PROBING))
+            assertEquals(2, reads)
+            assertEquals(chatRepairUncheckedNotice(checking = false), recovery.chatRepairNotice)
+        }
+
+    /** A chat the user leaves while the confirmed request waits for a read is not asked about any more. */
+    @Test
+    fun aChatThatIsNoLongerOfferedTheRepairSendsNothing() =
+        runTest(UnconfinedTestDispatcher()) {
+            val controller = controller()
+            var offered = true
+            val slowRead = holdNextRead()
+            launch { controller.groupRecovery.refreshGroupRecoveryStatus() }
+            launch { controller.groupRecovery.requestChatRepair { offered } }
+            offered = false
+            slowRead.complete(null)
+            assertEquals(0, requests.size)
+            assertFalse(controller.groupRecoveryMutationInFlight)
+            assertNull(controller.groupRecovery.chatRepairNotice)
+        }
+
     /** Not every group update reads the status, so a stale answer is always followed by one read, shared if it can. */
     @Test
     fun aStaleAnswerIsFollowedByOneRead() =
