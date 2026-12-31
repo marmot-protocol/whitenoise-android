@@ -1,6 +1,7 @@
 """Real-file and Git-history regressions for independent manual-test inputs."""
 import json
 import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -107,6 +108,7 @@ class FragmentTest(ManualGuideTestCase):
     def test_historical_definitions_read_all_batches_from_the_requested_revision(self):
         """Keep exact historical contents across a batch boundary and a newer commit."""
         self.repo.init_git()
+        self.repo.git("config", "core.autocrlf", "input")
         self.repo.seed()
         expected = {"MSG-001": FIRST}
         for number in range(2, 131):
@@ -116,7 +118,11 @@ class FragmentTest(ManualGuideTestCase):
             if number == 129:
                 path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
             expected[test_id] = line
+        crlf_path = f"{fragments.CASE_DIR}/MSG-129.md"
+        self.repo.write(".gitattributes", f"{crlf_path} -text\n")
         revision = self.repo.commit("add more than a batch of cases")
+        committed = subprocess.check_output(["git", "show", f"{revision}:{crlf_path}"], cwd=self.root)
+        self.assertIn(b"\r\n", committed)
         self.repo.case_path("MSG-130").unlink()
         self.repo.commit("remove one case from the current revision")
 
@@ -124,6 +130,30 @@ class FragmentTest(ManualGuideTestCase):
             self.assertEqual(fragments.historical_definitions(self.root, revision), expected)
         batch_calls = [call for call in git.call_args_list if call.args[0][:3] == ["git", "cat-file", "--batch"]]
         self.assertEqual(len(batch_calls), 2)
+
+    def test_historical_blob_timeout_retries_each_blob_by_its_id(self):
+        """Keep the per-blob budget when fetching historical objects runs slowly."""
+        self.repo.init_git()
+        self.repo.seed()
+        self.repo.write_case("MSG-002", SECOND)
+        revision = self.repo.commit("add two historical fragments")
+        run = subprocess.run
+        reads = []
+
+        def simulate_lazy_fetch(args, **kwargs):
+            if args[:3] == ["git", "cat-file", "--batch"]:
+                ids = kwargs["input"].splitlines()
+                reads.append(ids)
+                if len(ids) > 1:
+                    raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+            return run(args, **kwargs)
+
+        with mock.patch.object(fragments.subprocess, "run", side_effect=simulate_lazy_fetch):
+            self.assertEqual(fragments.historical_definitions(self.root, revision), {
+                "MSG-001": FIRST, "MSG-002": SECOND,
+            })
+        self.assertEqual(len(reads[0]), 2)
+        self.assertEqual(reads[1:], [[object_id] for object_id in reads[0]])
 
     def test_case_continuations_cannot_add_a_second_checklist_item(self):
         self.repo.seed()

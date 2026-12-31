@@ -198,27 +198,38 @@ def historical_case_fragments(root: Path, revision: str):
     batch_size = 128
     for start in range(0, len(paths), batch_size):
         batch = paths[start:start + batch_size]
-        requests = b"".join(blobs[path] + b"\n" for path in batch)
-        result = subprocess.run(
-            ["git", "cat-file", "--batch"], cwd=root,
-            input=requests, capture_output=True, timeout=30,
-        )
-        if result.returncode:
-            raise FragmentError(f"cannot read case fragments at {revision}")
+        try:
+            yield from read_case_blob_batch(root, revision, blobs, batch)
+        except subprocess.TimeoutExpired:
+            # A partial clone may fetch each missing blob separately. Retain the
+            # original per-file timeout when those fetches exhaust the batch budget.
+            for path in batch:
+                yield from read_case_blob_batch(root, revision, blobs, [path])
 
-        output = io.BytesIO(result.stdout)
-        for path in batch:
-            header = re.fullmatch(rb"([0-9a-f]+) blob (\d+)\n", output.readline())
-            if header is None or header[1] != blobs[path]:
-                raise FragmentError(f"cannot read {path} at {revision}")
-            size = int(header[2])
-            blob = output.read(size)
-            if len(blob) != size or output.read(1) != b"\n":
-                raise FragmentError(f"incomplete read of {path} at {revision}")
-            fragment = blob.decode("utf-8")
-            yield path, fragment.replace("\r\n", "\n").replace("\r", "\n")
-        if output.read(1):
-            raise FragmentError(f"unexpected case fragment output at {revision}")
+
+def read_case_blob_batch(root: Path, revision: str, blobs: dict[str, bytes], paths: list[str]):
+    """Read exact blobs and reject incomplete or unexpected Git output."""
+    requests = b"".join(blobs[path] + b"\n" for path in paths)
+    result = subprocess.run(
+        ["git", "cat-file", "--batch"], cwd=root,
+        input=requests, capture_output=True, timeout=30,
+    )
+    if result.returncode:
+        raise FragmentError(f"cannot read case fragments at {revision}")
+
+    output = io.BytesIO(result.stdout)
+    for path in paths:
+        header = re.fullmatch(rb"([0-9a-f]+) blob (\d+)\n", output.readline())
+        if header is None or header[1] != blobs[path]:
+            raise FragmentError(f"cannot read {path} at {revision}")
+        size = int(header[2])
+        blob = output.read(size)
+        if len(blob) != size or output.read(1) != b"\n":
+            raise FragmentError(f"incomplete read of {path} at {revision}")
+        fragment = blob.decode("utf-8")
+        yield path, fragment.replace("\r\n", "\n").replace("\r", "\n")
+    if output.read(1):
+        raise FragmentError(f"unexpected case fragment output at {revision}")
 
 
 def assemble_guide(text: str, fragments: dict[str, str], *, check_legacy_hash: bool = True) -> str:
