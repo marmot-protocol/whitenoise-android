@@ -33,6 +33,13 @@ internal class HtmlDocumentState(
         private set
     var page by mutableStateOf<LocalHtmlDocument?>(null)
         private set
+
+    /**
+     * The [page] as the file opened, before any picture was downloaded for it, and without the buttons for that. The
+     * same as [page] when it has none. Null when it could not be made.
+     */
+    var openingPage: LocalHtmlDocument? = null
+        private set
     var error by mutableStateOf<HtmlReaderError?>(null)
         private set
 
@@ -60,6 +67,7 @@ internal class HtmlDocumentState(
     fun reset() {
         source = null
         page = null
+        openingPage = null
         error = null
         waiting = emptyList()
         rebuilt = null
@@ -233,12 +241,20 @@ internal class HtmlDocumentState(
         val names = stillWaiting.mapTo(mutableSetOf()) { it.name }
         val ready = withContext(Dispatchers.Default) { document.withPictures(shown, names, attempts.keys, labels) }
         val emptied = withContext(Dispatchers.Default) { ready.blank && !document.blank }
+        val opening = if (rebuilt == null) withContext(Dispatchers.Default) { ready.asOpened(names) } else openingPage
         if (!isCurrent()) return
         rebuilt = document
         pictures = shown
         waiting = stillWaiting
+        openingPage = opening
         page = ready
         if (emptied) fail(HtmlReaderError.Unavailable)
+    }
+
+    /** This page without its buttons for the pictures that are [waiting]. */
+    private fun LocalHtmlDocument.asOpened(waiting: Set<String>): LocalHtmlDocument? {
+        if (waiting.isEmpty()) return this
+        return runCatching { withoutButtons() }.getOrNull()
     }
 
     private companion object {

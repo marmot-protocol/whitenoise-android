@@ -64,7 +64,9 @@ class HtmlPictureDownloadControlsTest {
     private var current by mutableStateOf(true)
     private var locked by mutableStateOf(false)
     private var shown by mutableStateOf(true)
+    private var sourceTab by mutableStateOf(false)
     private var failing = false
+    private var answer: ByteArray? = null
     private val allowed = AllowedPictureWebsites()
     private val owner =
         object : LifecycleOwner {
@@ -154,6 +156,25 @@ class HtmlPictureDownloadControlsTest {
         locked = true
         show("a.example")
         assertTrue(requested.isEmpty())
+    }
+
+    /** The page as it opened covers the one with pictures only once, also after a look at the source. */
+    @Test fun theSourceTabDoesNotCoverThePageAgain() {
+        allowed.allow("account", listOf("a.example"))
+        answer = testPicture()
+        show("a.example", onPageDrawn = { _, _ -> })
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            requested.isNotEmpty() && browsers() == 1
+        }
+        sourceTab = true
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            browsers() == 0
+        }
+        sourceTab = false
+        compose.waitForIdle()
+        assertEquals("only the page with its pictures", 1, browsers())
     }
 
     /** Nothing but the page is on the screen, whatever was left out of it. */
@@ -275,6 +296,15 @@ class HtmlPictureDownloadControlsTest {
     /** The reader's browser. */
     private fun browser() = checkNotNull(root?.let(::browserIn))
 
+    /** How many pages lie on each other in the reader. */
+    private fun browsers(): Int {
+        val views =
+            generateSequence(listOfNotNull(root)) { level ->
+                level.filterIsInstance<ViewGroup>().flatMap { it.children }.takeIf { it.isNotEmpty() }
+            }
+        return views.flatten().count { it is WebView }
+    }
+
     /** The browser in [view]. */
     private fun browserIn(view: View): WebView? {
         if (view is WebView) return view
@@ -292,6 +322,7 @@ class HtmlPictureDownloadControlsTest {
     private fun show(
         vararg websites: String,
         before: String = "",
+        onPageDrawn: HtmlPageDrawn? = null,
     ) {
         val actions = TextAttachmentNativeActions(sourceIsCurrent = { current }, shareSource = null, saveSource = null)
         val state =
@@ -304,7 +335,7 @@ class HtmlPictureDownloadControlsTest {
                 allowed = allowed,
                 fetch = { request ->
                     requested += request.url
-                    if (failing) return@HtmlDocumentState null
+                    if (failing || answer != null) return@HtmlDocumentState answer
                     try {
                         awaitCancellation()
                     } catch (cancellation: CancellationException) {
@@ -326,7 +357,7 @@ class HtmlPictureDownloadControlsTest {
                             HtmlDocumentReader(
                                 session = session,
                                 name = "page.html",
-                                sourceTab = false,
+                                sourceTab = sourceTab,
                                 actions = actions,
                                 withHtmlBytes = {
                                     it(HtmlReaderBytes.of(AttachmentPlaintext.Bytes(html.toByteArray())))
@@ -334,6 +365,7 @@ class HtmlPictureDownloadControlsTest {
                                 retryLoad = { it() },
                                 locked = { locked },
                                 onOpenExternal = null,
+                                onPageDrawn = onPageDrawn,
                             )
                         }
                         HtmlReaderDialogs(session, actions)

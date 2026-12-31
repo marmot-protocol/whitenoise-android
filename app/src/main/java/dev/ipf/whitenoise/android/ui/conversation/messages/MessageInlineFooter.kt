@@ -13,10 +13,11 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.MessageStatus
 
-/** Bottom-end edited, timestamp, and outgoing-status chrome. */
+/** Bottom-end edited, timestamp, and outgoing-status chrome. The time is laid out in [timeDirection]. */
 @Composable
 internal fun MessageInlineFooter(
     timeText: String,
@@ -29,6 +30,7 @@ internal fun MessageInlineFooter(
     modifier: Modifier = Modifier,
     statusContainerColor: Color? = null,
     allowWrap: Boolean = true,
+    timeDirection: TextDirection = TextDirection.Unspecified,
 ) {
     val baselineIndex = footerBaselineIndex(showTime, editedLabel != null, showStatus)
     Layout(
@@ -43,6 +45,7 @@ internal fun MessageInlineFooter(
                 onEditedClick = onEditedClick,
                 showTime = showTime,
                 statusContainerColor = statusContainerColor,
+                timeDirection = timeDirection,
             )
         },
     ) { measurables, constraints ->
@@ -146,6 +149,7 @@ private fun MessageInlineFooterItems(
     onEditedClick: ((Rect?) -> Unit)?,
     showTime: Boolean,
     statusContainerColor: Color?,
+    timeDirection: TextDirection,
 ) {
     editedLabel?.let {
         Text(
@@ -159,7 +163,8 @@ private fun MessageInlineFooterItems(
         OutgoingMessageStatusIcon(status, tint = color, containerColor = statusContainerColor)
     }
     if (showTime) {
-        Text(timeText, style = MaterialTheme.typography.labelSmall, color = color)
+        val style = MaterialTheme.typography.labelSmall.copy(textDirection = timeDirection)
+        Text(timeText, style = style, color = color)
     }
 }
 

@@ -31,6 +31,9 @@ internal class ConversationAttachmentPresentation(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val transfers = AttachmentTransferCoordinator(scope)
 
+    /** Cache keys of the HTML files whose still was saved since this chat was opened. Their cards change next time. */
+    val newStills = mutableSetOf<String>()
+
     /** Releases UI waiters; explicit native cancellation is a separate user action. */
     fun dispose() = scope.cancel()
 

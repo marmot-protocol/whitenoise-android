@@ -59,6 +59,15 @@
         "test_ids": [
           "MED-130"
         ]
+      },
+      {
+        "surface": "RenderedHtml",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlDocumentReader.kt",
+        "anchor": "fun RenderedHtml(",
+        "test_ids": [
+          "MED-056",
+          "MED-130"
+        ]
       }
     ]
   },

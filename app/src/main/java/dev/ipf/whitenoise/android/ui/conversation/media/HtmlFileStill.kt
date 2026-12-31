@@ -1,0 +1,204 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import android.graphics.Bitmap
+import android.webkit.WebView
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.media.MediaThumbnail
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DisplayThumbnailRequest
+import dev.ipf.whitenoise.android.state.cachePersistedThumbnail
+import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
+import dev.ipf.whitenoise.android.state.displayThumbnailRequest
+import dev.ipf.whitenoise.android.state.displayThumbnailRequestCurrent
+import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.state.persistDisplayThumbnail
+import dev.ipf.whitenoise.android.state.readDisplayThumbnail
+import dev.ipf.whitenoise.android.state.removesDisplayThumbnail
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
+
+/** Tags the still on a file card. */
+internal const val HTML_FILE_STILL_TEST_TAG = "html_file_still"
+
+/** What a card shows of an opened page: its still, or only the still's place while [bitmap] is read. */
+internal data class HtmlStillFrame(
+    val bitmap: Bitmap?,
+    val aspect: Float = bitmap?.let { it.width.toFloat() / it.height } ?: HTML_STILL_ASPECT,
+)
+
+/**
+ * The still on one HTML file's card. Chat only shows it: [capture] copies it from the reader once, when the user opens
+ * the file.
+ */
+@Stable
+internal class HtmlFileStill(
+    private val target: FileCardTarget,
+    private val scope: CoroutineScope,
+    private val capture: suspend (WebView) -> Bitmap? = ::captureHtmlStill,
+) {
+    private val controller = target.controller
+    private val appState = controller.appState
+    private var saving: Job? = null
+
+    /** What the card shows of the page, or null for the plain card, which stays until the chat is opened again. */
+    var frame by mutableStateOf(initialFrame())
+        private set
+
+    /**
+     * A still already in memory shows on the card's first frame. A stored one gets its place then, in its own shape.
+     * One saved since the chat was opened, or stored without its shape, is not shown, so nothing on screen moves.
+     */
+    private fun initialFrame(): HtmlStillFrame? {
+        val key = key()?.takeUnless { it in controller.attachmentPresentation.newStills } ?: return null
+        val shape = appState.displayThumbnails.shapeOf(key)
+        return inMemory()?.let(::HtmlStillFrame) ?: shape?.let { HtmlStillFrame(null, it) }
+    }
+
+    /** The name of this file's still in memory and in the store, or null without an account. */
+    private fun key() =
+        controller.boundAccountRef?.let {
+            mediaCacheKey(it, controller.group.groupIdHex, target.messageIdHex, target.attachmentIndex)
+        }
+
+    /** The still that memory has now. */
+    private fun inMemory() = controller.thumbnailEntryFor(target.messageIdHex, target.attachmentIndex)?.bitmap
+
+    /**
+     * Reads a stored still into its place. As with a photo, what the card shows then stays, also when memory lets go of
+     * it or its old file is cleaned up. Clear cache, expiry, deletion and leaving the account end it.
+     */
+    suspend fun follow() {
+        val store = appState.displayThumbnails
+        val removed = target.stillRequest()?.let { store.watchRemoval(it.source) } ?: { true }
+        combine(appState.mediaThumbnailRevision, appState.mediaCacheRevision, store.removals) { _, _, _ -> }
+            .conflate()
+            .collect { if (frame != null) frame = if (removed()) forgotten() else currentFrame() }
+    }
+
+    /** Memory is cleared before the store is, so a card can read its still back in between. That copy goes here. */
+    private fun forgotten(): HtmlStillFrame? {
+        val key = key()
+        if (key != null && inMemory() != null && !target.hasStoredStill()) appState.removeMediaMemoryCacheEntry(key)
+        return null
+    }
+
+    /** The still, or its place for as long as nobody can tell yet whether the file may still be shown. */
+    private suspend fun currentFrame(): HtmlStillFrame? {
+        val request = target.stillRequest() ?: return null
+        val bitmap = frame?.bitmap ?: inMemory() ?: load(request)
+        val waits = bitmap == null && (phase() == null || !appState.displayThumbnailRequestCurrent(request))
+        return if (waits) frame else bitmap?.let(::HtmlStillFrame)
+    }
+
+    /** Reads the stored still, for as long as the file itself may be kept. */
+    private suspend fun load(request: DisplayThumbnailRequest): Bitmap? {
+        awaitInFlightDisplayThumbnailWarm(controller, target.messageIdHex, target.attachmentIndex)
+        if (inMemory() == null) {
+            phase()
+                ?.takeUnless { it.removesDisplayThumbnail() }
+                ?.let { appState.readDisplayThumbnail(request, 0, it) }
+                ?.let { publish(it, request) }
+        }
+        return inMemory()
+    }
+
+    /** What is known of the file itself, or null while that is unknown. */
+    private suspend fun phase() = target.run { controller.displayAttachmentNativeState(messageIdHex, attachmentIndex) }
+
+    /** What the reader does with the page it has drawn, or null when no still is needed. */
+    fun saver(current: () -> Boolean): HtmlPageDrawn? {
+        if (key() == null || target.hasStoredStill()) return null
+        return { page, copied -> save(page, current, copied) }
+    }
+
+    /**
+     * Keeps the top of the page the reader has just drawn, unless there already is a still or the file is no longer
+     * [current]. A page of one colour shows nothing, so its card stays plain. The card owns the work: once [copied],
+     * the still is saved even if the reader closes. Without one, the next opening tries again.
+     */
+    fun save(
+        page: WebView,
+        current: () -> Boolean,
+        copied: () -> Unit = {},
+    ) {
+        val key = key()
+        val wanted = saver(current) != null && current() && saving?.isActive != true
+        val request = if (wanted) target.stillRequest() else null
+        if (key == null || request == null) return copied()
+        saving =
+            scope.launch {
+                val still =
+                    try {
+                        capture(page)
+                    } finally {
+                        copied()
+                    }?.takeIf { current() } ?: return@launch
+                val finished =
+                    withContext(Dispatchers.Default) { still.takeUnless { it.isOneColour() }?.finished() }
+                        ?: return@launch
+                val plain = frame == null
+                if (plain) controller.attachmentPresentation.newStills += key
+                appState.persistDisplayThumbnail(request, WeakReference(finished), HTML_STILL_EDGE_PX)
+                // Memory follows the store, which refuses a file that was removed or belongs to another account. A card
+                // that still shows an earlier still keeps it.
+                if (plain && target.hasStoredStill() && appState.displayThumbnailRequestCurrent(request)) {
+                    publish(MediaThumbnail(finished, HTML_STILL_EDGE_PX), request)
+                }
+            }
+    }
+
+    /** Puts [still] into memory, where every card of this file finds it. */
+    private fun publish(
+        still: MediaThumbnail,
+        request: DisplayThumbnailRequest,
+    ) = controller.cachePersistedThumbnail(target.messageIdHex, target.attachmentIndex, still, request)
+}
+
+/** Names this file's entry in the encrypted store, or null when it has none to offer. */
+private fun FileCardTarget.stillRequest() = controller.displayThumbnailRequest(messageIdHex, attachmentIndex, reference)
+
+/** True when the store has a still, with its shape, for the card of this HTML file. Reads no disk. */
+internal fun ConversationController.hasStoredStill(
+    messageIdHex: String,
+    attachmentIndex: Int,
+): Boolean =
+    boundAccountRef?.let { account ->
+        appState.displayThumbnails.shapeOf(mediaCacheKey(account, group.groupIdHex, messageIdHex, attachmentIndex))
+    } != null
+
+/** See [ConversationController.hasStoredStill]. */
+private fun FileCardTarget.hasStoredStill() = controller.hasStoredStill(messageIdHex, attachmentIndex)
+
+/** The HTML files of [record], whose cards show a still once they were opened. */
+internal fun htmlFileFrames(record: TimelineMessageRecordFfi) =
+    MessageAttachments.accepted(record.media).asSequence().filter { (_, reference) ->
+        attachmentReaderTarget(reference.mediaType, reference.fileName)?.documentKind == DocumentAttachmentKind.Html
+    }
+
+/** The still of [target] when it is an HTML file, otherwise null, which keeps today's card. */
+@Composable
+internal fun rememberHtmlFileStill(
+    target: FileCardTarget,
+    kind: DocumentAttachmentKind?,
+): HtmlFileStill? {
+    if (kind != DocumentAttachmentKind.Html) return null
+    val scope = rememberCoroutineScope()
+    val still = remember(target) { HtmlFileStill(target, scope) }
+    LaunchedEffect(still) { still.follow() }
+    return still
+}

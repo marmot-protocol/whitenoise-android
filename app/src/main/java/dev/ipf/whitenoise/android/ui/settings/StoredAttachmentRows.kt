@@ -40,8 +40,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextOverflow.Companion.MiddleEllipsis
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
@@ -60,6 +58,7 @@ import dev.ipf.whitenoise.android.ui.chats.rememberGlobalAttachmentOpener
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.fileNameOverflow
 import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -192,31 +191,11 @@ private fun StoredAttachmentRow(
                 color = MaterialTheme.colorScheme.onSurface.dimmedUnless(enabled),
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                 maxLines = 1,
-                // The middle ellipsis keeps a name's extension, but Compose clips the run it keeps at the far end of a
-                // right-to-left name, so such a name ellipsizes at its end instead.
-                overflow = if (name?.startsRightToLeft() == true) TextOverflow.Ellipsis else MiddleEllipsis,
+                overflow = fileNameOverflow(name.orEmpty()),
             )
         },
     )
 }
-
-/** Whether the first letter with a direction reads right to left, as the paragraph laying out the name decides. */
-private fun String.startsRightToLeft(): Boolean {
-    val strong =
-        codePoints()
-            .map { Character.getDirectionality(it).toInt() }
-            .filter { it in StrongDirections }
-            .findFirst()
-    return strong.isPresent && strong.asInt != Character.DIRECTIONALITY_LEFT_TO_RIGHT.toInt()
-}
-
-/** Bidirectional classes that set a paragraph's direction. */
-private val StrongDirections =
-    setOf(
-        Character.DIRECTIONALITY_LEFT_TO_RIGHT.toInt(),
-        Character.DIRECTIONALITY_RIGHT_TO_LEFT.toInt(),
-        Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC.toInt(),
-    )
 
 /** The row's check mark: a full-size checkbox target of its own, so selecting never opens the attachment. */
 @Composable

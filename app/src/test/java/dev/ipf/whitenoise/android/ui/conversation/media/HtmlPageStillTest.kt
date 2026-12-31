@@ -1,0 +1,185 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.webkit.WebView
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The picture taken of an opened page: its size, and when there is none. The device test covers what it shows. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HtmlPageStillTest {
+    /** A still keeps the page's own pixels, and a large screen or a long page needs no more than a bounded size. */
+    @Test
+    fun theSizeIsThePagesOwnUpToABound() {
+        assertEquals("sharp at the width of a bubble", 1080 to 720, htmlStillSize(1080, 2000))
+        assertEquals(1280 to 853, htmlStillSize(4000, 30_000))
+        assertEquals("a reader wider than tall shows less", 1000 to 500, htmlStillSize(1000, 500))
+        assertEquals(1280 to 1, htmlStillSize(4000, 1))
+        assertNull(htmlStillSize(0, 800))
+        assertNull(htmlStillSize(800, 0))
+    }
+
+    /** A page that is not on screen gives no still, and the reader keeps its scroll bars. */
+    @Test
+    fun aPageWithoutAWindowGivesNoStill() =
+        runBlocking {
+            val page = WebView(ApplicationProvider.getApplicationContext<Context>())
+            assertNull(captureHtmlStill(page))
+            page.right = 400
+            page.bottom = 800
+            page.isHorizontalScrollBarEnabled = false
+
+            assertNull(captureHtmlStill(page))
+            assertTrue(page.isVerticalScrollBarEnabled)
+            assertFalse(page.isHorizontalScrollBarEnabled)
+        }
+
+    /** One pixel of another colour is enough for a page to count as drawn. */
+    @Test
+    fun onlyAPageOfOneColourCountsAsBlank() {
+        val still = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888)
+        still.eraseColor(Color.WHITE)
+        assertTrue(still.isOneColour())
+        still.setPixel(39, 29, Color.BLACK)
+        assertFalse(still.isOneColour())
+    }
+
+    /** A line of text cut by the lower edge is left out in the page's own colour, and whole lines stay. */
+    @Test
+    fun aLineCutByTheLowerEdgeIsLeftOut() {
+        val page = blue(30)
+        page.setPixel(5, 24, Color.WHITE)
+        (27..29).forEach { page.setPixel(5, it, Color.WHITE) }
+
+        val still = page.finished()
+
+        assertEquals("a margin below the whole line", 26, still.height)
+        assertEquals("the whole line stays", Color.WHITE, still.getPixel(5, 24))
+        assertEquals(Color.BLUE, still.getPixel(5, 25))
+    }
+
+    /** A line that ends right at the lower edge is whole, but looks cut, so it is left out too. */
+    @Test
+    fun aLineThatTouchesTheLowerEdgeIsLeftOut() {
+        val page = blue(48)
+        page.setPixel(5, 40, Color.WHITE)
+        page.setPixel(5, 47, Color.WHITE)
+
+        assertEquals("only the line above stays", 42, page.finished().height)
+    }
+
+    /** A page shorter than the still ends where its last line or picture does, so no empty band is left below it. */
+    @Test
+    fun aShortPageEndsWithItsContent() {
+        val page = blue(30)
+        page.setPixel(5, 12, Color.WHITE)
+        assertEquals(40 to 14, page.finished().run { width to height })
+
+        val line = blue(30)
+        line.setPixel(5, 1, Color.WHITE)
+        assertEquals("a photo's download control still fits", 8, line.finished().height)
+        assertEquals("a reader wider than tall shows less", 5, blue(5).also { it.setPixel(5, 1, 0) }.finished().height)
+    }
+
+    /** A page that goes on past the lower edge without a gap, or shows its first line only there, is not changed. */
+    @Test
+    fun aPageWithoutAGapStaysAsItIs() {
+        val still = blue(30)
+        (15..29).forEach { still.setPixel(it, it, Color.WHITE) }
+        assertSame(still, still.finished())
+
+        val late = blue(30)
+        (27..29).forEach { late.setPixel(5, it, Color.WHITE) }
+        assertSame(late, late.finished())
+        assertEquals(Color.WHITE, late.getPixel(5, 29))
+    }
+
+    /** Gaps count too where no line has one colour: in a card with borders, beside a sidebar and on a gradient. */
+    @Test
+    fun aGapIsFoundWhateverThePageStandsOn() {
+        for ((name, ground) in GROUNDS) {
+            val long = page(ground, lines = 40).finished()
+            val end = TOP + 17 * STEP + LINE
+            assertEquals("$name: whole lines and a margin", end + 33, long.height)
+            assertEquals("$name: the last whole line stays", Color.BLACK, long.getPixel(TEXT, end - 1))
+            for (y in end until long.height) {
+                assertTrue("$name: only the page below it", (0 until WIDE).all { long.getPixel(it, y) == ground(it) })
+            }
+            assertEquals("$name: no empty band", TOP + 5 * STEP + LINE + 33, page(ground, lines = 6).finished().height)
+        }
+    }
+
+    /** A box that the lower edge cuts through is left out where the page itself has a gap above it. */
+    @Test
+    fun aBoxCutByTheLowerEdgeIsLeftOut() {
+        val page = page({ Color.WHITE }, lines = 15)
+        for (y in 600 until page.height) (100..900).forEach { page.setPixel(it, y, Color.GRAY) }
+
+        assertEquals(TOP + 14 * STEP + LINE + 33, page.finished().height)
+    }
+
+    /** The browser varies a gradient's colours from line to line, which is not content. */
+    @Test
+    fun aGradientMayVaryALittle() {
+        val page = page(GROUNDS.getValue("gradient"), lines = 6)
+        for (y in 0 until page.height) {
+            val x = 600 + y * 7 % 400
+            page.setPixel(x, y, page.getPixel(x, y) + 1)
+        }
+
+        assertEquals(TOP + 5 * STEP + LINE + 33, page.finished().height)
+    }
+
+    /** A page as wide as a phone on [ground], with [lines] of text of which no two look the same. */
+    private fun page(
+        ground: (Int) -> Int,
+        lines: Int,
+    ): Bitmap {
+        val page = Bitmap.createBitmap(WIDE, 720, Bitmap.Config.ARGB_8888)
+        val row = IntArray(WIDE, ground)
+        for (y in 0 until page.height) page.setPixels(row, 0, WIDE, 0, y, WIDE, 1)
+        for (y in TOP until minOf(page.height, TOP + lines * STEP)) {
+            val (line, part) = (y - TOP) / STEP to (y - TOP) % STEP
+            if (part < LINE) (TEXT..TEXT + 100 + line * 7 + part * 5).forEach { page.setPixel(it, y, Color.BLACK) }
+        }
+        return page
+    }
+
+    /** A page 40 wide in one colour. */
+    private fun blue(height: Int): Bitmap {
+        val page = Bitmap.createBitmap(40, height, Bitmap.Config.ARGB_8888)
+        return page.apply { eraseColor(Color.BLUE) }
+    }
+
+    private companion object {
+        const val WIDE = 1080
+        const val TEXT = 300
+
+        /** Where the first line of text starts, how far the lines are apart, and how high each one is. */
+        const val TOP = 30
+        const val STEP = 36
+        const val LINE = 22
+
+        /** What a page stands on, from left to right. No line of it has one colour. */
+        val GROUNDS =
+            mapOf<String, (Int) -> Int>(
+                "bordered card" to { x -> if (x < 40 || x >= WIDE - 40) Color.LTGRAY else Color.WHITE },
+                "sidebar" to { x -> if (x < 250) Color.DKGRAY else Color.WHITE },
+                "gradient" to { x -> Color.rgb(200, 220, 100 + x / 10) },
+            )
+    }
+}

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.webkit.WebView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.openMarkdownLink
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -36,6 +38,9 @@ internal class HtmlReaderSession(
     var pendingLink by mutableStateOf<String?>(null)
     var namingWebsites by mutableStateOf(false)
     var requests by mutableIntStateOf(0)
+
+    /** The opening page that needs no more copying, also after a look at the source. */
+    var copiedPage by mutableStateOf<LocalHtmlDocument?>(null)
 }
 
 /** One session per opened file, ended with the reader. */
@@ -65,7 +70,13 @@ internal fun rememberHtmlReaderSession(
     }
 }
 
-/** The Rendered and Source bodies of an HTML file. */
+/** Gets the browser that has drawn a page, and calls the function it is given once it needs the page no more. */
+internal typealias HtmlPageDrawn = (WebView, () -> Unit) -> Unit
+
+/** The longest time that a page which never draws keeps the reader from its download buttons. */
+private const val COVER_MILLIS = 3_000L
+
+/** The Rendered and Source bodies of an HTML file. [onPageDrawn] gets the page as the file opened, once it is drawn. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun HtmlDocumentReader(
@@ -77,6 +88,7 @@ internal fun HtmlDocumentReader(
     retryLoad: ReaderLoadRetry,
     locked: () -> Boolean,
     onOpenExternal: (() -> Unit)?,
+    onPageDrawn: HtmlPageDrawn? = null,
 ) {
     val state = session.state
     var generation by remember(session) { mutableIntStateOf(0) }
@@ -98,16 +110,47 @@ internal fun HtmlDocumentReader(
                 onOpenExternal,
             )
         page == null -> DocumentLoading()
-        else ->
-            Box(Modifier.fillMaxSize()) {
-                LocalHtmlView(
-                    page,
-                    Modifier.fillMaxSize(),
-                    onLink = { if (actions.isCurrent()) session.follow(it) },
-                    onUnavailable = { state.fail(HtmlReaderError.Unavailable) },
-                )
-                if (state.downloading) HtmlPictureProgress(Modifier.align(Alignment.Center))
+        else -> RenderedHtml(session, page, actions, onPageDrawn)
+    }
+}
+
+/**
+ * The [page] in its browser. While [onPageDrawn] copies the page as the file opened, that page covers this one if it
+ * differs: it has no download buttons, which chat could not offer. Both have the same layout, so nothing moves.
+ */
+@Composable
+@Suppress("FunctionNaming")
+private fun RenderedHtml(
+    session: HtmlReaderSession,
+    page: LocalHtmlDocument,
+    actions: TextAttachmentNativeActions,
+    onPageDrawn: HtmlPageDrawn?,
+) {
+    val state = session.state
+    val opening = state.openingPage
+    val drawn: ((WebView) -> Unit)? =
+        onPageDrawn?.let { copy -> { view -> copy(view) { session.copiedPage = opening } } }
+    val covered = drawn != null && opening != null && opening !== page && session.copiedPage !== opening
+    val show: @Composable (LocalHtmlDocument, ((WebView) -> Unit)?) -> Unit = { document, onDrawn ->
+        LocalHtmlView(
+            document,
+            Modifier.fillMaxSize(),
+            onLink = { if (actions.isCurrent()) session.follow(it) },
+            onUnavailable = { state.fail(HtmlReaderError.Unavailable) },
+            onDrawn = onDrawn,
+        )
+    }
+    Box(Modifier.fillMaxSize()) {
+        show(page, drawn.takeIf { page === opening })
+        if (covered) {
+            show(checkNotNull(opening), drawn)
+            LaunchedEffect(opening) {
+                delay(COVER_MILLIS)
+                session.copiedPage = opening
             }
+        } else if (state.downloading) {
+            HtmlPictureProgress(Modifier.align(Alignment.Center))
+        }
     }
 }
 

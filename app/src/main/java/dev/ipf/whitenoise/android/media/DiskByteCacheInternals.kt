@@ -59,15 +59,30 @@ internal object DiskByteCacheInternals {
         val unresolvedAtStart: Boolean,
     )
 
-    /** Indexed entry: backing file, sizes, optional ciphertext tag, generation identity and last touch time. */
+    /**
+     * Indexed entry: backing file, sizes, optional ciphertext tag, generation identity and last touch time. The
+     * envelope's [label] is its tag, with a note behind it when [tagWithNote] made it.
+     */
     class Entry(
         val file: File,
         val size: Int,
         val plaintextSize: Long,
-        val tag: String?,
+        label: String?,
         val envelopeId: ByteArray,
         @Volatile var lastTouchedMs: Long = 0L,
-    )
+    ) {
+        val tag: String? = label?.substringBeforeLast(NOTE_SEPARATOR)
+        val note: String? = label?.substringAfterLast(NOTE_SEPARATOR, "")?.ifEmpty { null }
+    }
+
+    /**
+     * Joins [tag] and a short [note] that the index keeps with it. The note can be read without decrypting the entry,
+     * also after a restart. Entries written without one stay valid, and a pair that is too long loses its note.
+     */
+    fun tagWithNote(
+        tag: String,
+        note: String,
+    ): String = "$tag$NOTE_SEPARATOR$note".takeIf { it.toByteArray().size <= MAX_TAG_BYTES } ?: tag
 
     /** Snapshot built off the index monitor during startup hydration. */
     data class HydratedIndex(
@@ -84,6 +99,7 @@ internal object DiskByteCacheInternals {
     const val LEGACY_ENVELOPE_VERSION: Byte = 2
     const val CHUNKED_ENVELOPE_VERSION: Byte = 3
     const val MAX_TAG_BYTES = 255
+    private const val NOTE_SEPARATOR = '\u001F'
     const val METADATA_AUTH_BYTES = AES_GCM_IV_BYTES + AES_GCM_TAG_BYTES
     const val PAYLOAD_CRYPTO_OVERHEAD_BYTES = AES_GCM_IV_BYTES + AES_GCM_TAG_BYTES
     const val ENVELOPE_CRYPTO_OVERHEAD_BYTES = METADATA_AUTH_BYTES + PAYLOAD_CRYPTO_OVERHEAD_BYTES

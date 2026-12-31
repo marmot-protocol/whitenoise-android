@@ -19,16 +19,22 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnLayout
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The only browser entry point: receives a fresh-tree projection, never sender HTML. */
+/**
+ * The only browser entry point: receives a fresh-tree projection, never sender HTML. [onDrawn] gets the browser once it
+ * can draw the page, still at the top, before an earlier reading position is restored.
+ */
 @Suppress("DEPRECATION", "FunctionNaming")
 @Composable
 internal fun LocalHtmlView(
@@ -36,10 +42,12 @@ internal fun LocalHtmlView(
     modifier: Modifier = Modifier,
     onLink: (String) -> Unit,
     onUnavailable: () -> Unit,
+    onDrawn: ((WebView) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
     val reading = remember { ReadingPosition() }
+    val drawn by rememberUpdatedState(onDrawn)
     val view =
         remember(document, fontScale) {
             var created: WebView? = null
@@ -83,37 +91,17 @@ internal fun LocalHtmlView(
                     setOnLongClickListener { true }
                     isLongClickable = false
                     setDownloadListener { _, _, _, _, _ -> }
-                    webChromeClient =
-                        object : WebChromeClient() {
-                            override fun onPermissionRequest(request: PermissionRequest) = request.deny()
-
-                            override fun onGeolocationPermissionsShowPrompt(
-                                origin: String,
-                                callback: GeolocationPermissions.Callback,
-                            ) = callback.invoke(origin, false, false)
-
-                            override fun onCreateWindow(
-                                view: WebView?,
-                                isDialog: Boolean,
-                                isUserGesture: Boolean,
-                                resultMsg: Message?,
-                            ): Boolean = false
-
-                            override fun onShowFileChooser(
-                                webView: WebView?,
-                                filePathCallback: android.webkit.ValueCallback<Array<android.net.Uri>>?,
-                                fileChooserParams: FileChooserParams?,
-                            ): Boolean {
-                                filePathCallback?.onReceiveValue(null)
-                                return true
-                            }
-                        }
+                    webChromeClient = LocalHtmlChromeClient()
                     webViewClient =
                         object : WebViewClient() {
+                            /** Offers the page for its still, then returns to the last reading position. */
                             override fun onPageFinished(
                                 view: WebView,
                                 url: String?,
-                            ) = reading.restore(view)
+                            ) {
+                                drawn?.let(view::afterDrawing)
+                                reading.restore(view)
+                            }
 
                             override fun shouldInterceptRequest(
                                 view: WebView?,
@@ -188,6 +176,44 @@ internal fun LocalHtmlView(
     // A WebView can paint past its bounds until its first full frame, which would cover the viewer's controls.
     if (view != null) key(view) { AndroidView(factory = { view }, modifier = modifier.clipToBounds()) }
 }
+
+/** Refuses every permission, location, window and file that a page asks for. */
+private class LocalHtmlChromeClient : WebChromeClient() {
+    /** Denies camera, microphone and every other device access. */
+    override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+
+    override fun onGeolocationPermissionsShowPrompt(
+        origin: String,
+        callback: GeolocationPermissions.Callback,
+    ) = callback.invoke(origin, false, false)
+
+    override fun onCreateWindow(
+        view: WebView?,
+        isDialog: Boolean,
+        isUserGesture: Boolean,
+        resultMsg: Message?,
+    ): Boolean = false
+
+    override fun onShowFileChooser(
+        webView: WebView?,
+        filePathCallback: android.webkit.ValueCallback<Array<android.net.Uri>>?,
+        fileChooserParams: FileChooserParams?,
+    ): Boolean {
+        filePathCallback?.onReceiveValue(null)
+        return true
+    }
+}
+
+/** Calls [action] once this browser has a size and can draw the page it finished loading. */
+private fun WebView.afterDrawing(action: (WebView) -> Unit) =
+    doOnLayout {
+        postVisualStateCallback(
+            0,
+            object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) = action(this@afterDrawing)
+            },
+        )
+    }
 
 /** Ends this browser, which cannot be used again. */
 private fun WebView.release() {

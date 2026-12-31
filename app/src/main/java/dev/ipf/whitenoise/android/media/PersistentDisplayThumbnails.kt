@@ -4,7 +4,9 @@ package dev.ipf.whitenoise.android.media
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import dev.ipf.whitenoise.android.media.DiskByteCacheInternals.tagWithNote
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import java.io.ByteArrayInputStream
@@ -25,8 +27,12 @@ internal class PersistentDisplayThumbnails(
 ) {
     private val removalsCompleted = MutableStateFlow(0L)
 
+    /** Changes after each removal has finished on disk. */
+    val removals: StateFlow<Long> = removalsCompleted
+
     // Revision cells are weak so removed sources cannot accumulate as permanent generation tombstones.
     private val fence = WeakSourceRevisionFence<DisplayThumbnailSource>()
+    private val shown = WeakSourceRevisionFence<DisplayThumbnailSource>()
     private val requestLock = Any()
     private val publicationLock = Any()
 
@@ -204,6 +210,29 @@ internal class PersistentDisplayThumbnails(
         }
     }
 
+    /**
+     * Width over height of the sharpest stored picture of [key]. Reads no disk, so a first frame can ask. Null until
+     * the store was indexed, and for an entry written before shapes were kept.
+     */
+    fun shapeOf(key: String): Float? =
+        thumbnailDecodeBuckets.reversed().firstNotNullOfOrNull { edge ->
+            val note = disk.noteOf(slot(key, edge)).orEmpty()
+            val width = note.substringBefore(SHAPE).toFloatOrNull()
+            val height = note.substringAfter(SHAPE).toFloatOrNull()
+            if (width != null && height != null && height > 0) width / height else null
+        }
+
+    /**
+     * Turns true once Clear cache, expiry or the deletion of its message has removed [source] from the store. That ends
+     * a picture on screen too. Cleaning up an old file does not: what is on screen stays until it is left.
+     */
+    fun watchRemoval(source: DisplayThumbnailSource): () -> Boolean =
+        synchronized(requestLock) {
+            val revision = shown.revisionFor(source)
+            val seen = revision.get()
+            return { revision.get() != seen }
+        }
+
     /** Includes the encrypted envelopes in Manage Storage's temporary-copy accounting. */
     fun residentBytes(): Long = disk.residentBytes()
 
@@ -329,7 +358,8 @@ internal class PersistentDisplayThumbnails(
         synchronized(publicationLock) {
             if (isCurrent(token) && canPublish()) {
                 val key = slot(source.attachmentKey, entry.maxEdgePx)
-                disk.put(key, bytes, disk.capturePublicationToken(), source.ciphertextTag, bodyToken)
+                val label = tagWithNote(source.ciphertextTag, "${bitmap.width}$SHAPE${bitmap.height}")
+                disk.put(key, bytes, disk.capturePublicationToken(), label, bodyToken)
                 // Index the resolved source carried by the header, including after process restart.
                 synchronized(sourceIndex) { sourceIndex[key] = source.copy(sourceMessageIdHex = sourceMessageIdHex) }
                 if (!isCurrent(token) || !canPublish()) {
@@ -419,6 +449,7 @@ internal class PersistentDisplayThumbnails(
                     messagePrefixes.forEach(removingMessages::decrementFence)
                     tags.forEach(removingTags::decrementFence)
                 }
+                if (attachmentKey == null && sourcePredicate == null) shown.retireMatching { global || matches(it) }
                 removalsCompleted.value += 1L
             }
         }
@@ -505,6 +536,7 @@ internal class PersistentDisplayThumbnails(
         private const val MAGIC = 0x574e5402
         private const val MAGIC_WITH_DURATION = 0x574e5403
         private const val QUALITY = 85
+        private const val SHAPE = 'x'
     }
 }
 

@@ -24,3 +24,7 @@ internal fun BubbleMedia.transcriptFooterVoice(
     showReceivedVoice: Boolean,
     footerAvailable: Boolean,
 ): IndexedAttachment? = audio.lastOrNull()?.takeIf { showReceivedVoice && footerAvailable && rejected.isEmpty() }
+
+/** True when one file is all there is above the message's text, so its card may fill the bubble. */
+internal val BubbleMedia.isOneFile: Boolean
+    get() = files.size == 1 && visuals.isEmpty() && audio.isEmpty() && rejected.isEmpty()

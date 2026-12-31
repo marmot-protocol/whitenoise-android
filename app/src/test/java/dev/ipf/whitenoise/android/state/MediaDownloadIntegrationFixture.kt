@@ -91,10 +91,11 @@ internal class MediaDownloadIntegrationFixture(
             entryNamespace = diskNamespace,
         )
     val thumbnailRoot = java.io.File(root, "thumbnails")
-    val thumbnails =
+    var thumbnails =
         PersistentDisplayThumbnails(
             DiskByteCache(thumbnailRoot, maxBytes = 4L * 1024 * 1024, keyProvider = keyProvider),
         )
+        private set
 
     /** Bumped whenever a native job is admitted, so a fixture feed opened before admission can wait for it. */
     private val jobAdmissions = MutableStateFlow(0L)
@@ -814,6 +815,26 @@ internal class MediaDownloadIntegrationFixture(
                 keyProvider.getOrCreate()
             }
         field("diskMediaCache").set(state, DiskByteCache(diskRoot, maxBytes = 4L * 1024 * 1024, keyProvider = provider))
+    }
+
+    /** Another view of the encrypted files that hold the display thumbnails. */
+    fun openThumbnailDisk(provider: DiskByteCacheKeyProvider = keyProvider): DiskByteCache {
+        val limit = 4L * 1024 * 1024
+        return DiskByteCache(thumbnailRoot, maxBytes = limit, keyProvider = provider)
+    }
+
+    /** As [reopenDisk] for the display thumbnails, whose index is read here as it is when the app starts. */
+    fun reopenThumbnails(onKeyRequest: () -> Unit = {}) {
+        var started = false
+        val provider =
+            DiskByteCacheKeyProvider {
+                if (started) onKeyRequest()
+                keyProvider.getOrCreate()
+            }
+        thumbnails = PersistentDisplayThumbnails(openThumbnailDisk(provider))
+        thumbnails.prepare()
+        started = true
+        field("displayThumbnails").set(state, thumbnails)
     }
 
     /** Damages only the payload authentication tag of this fixture's single encrypted entry. */
