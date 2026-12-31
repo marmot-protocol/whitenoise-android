@@ -96,9 +96,10 @@ class NostrEventMediaLinkTest {
         composeRule.runOnIdle { assertEquals(listOf("video:$VIDEO_URL"), opened) }
     }
 
-    /** Keeps both link forms for a selected video out of image panes, even with an explicit HTTPS port. */
+    /** Opens the selected video with its explicit HTTPS port after confirmation. */
     @Test
     fun preparedArticleKeepsSelectedVideoOutOfCoverAndInlineImages() {
+        val opened = mutableListOf<String>()
         val card = typedVideoCard(kind = 30_023, videoUrl = VIDEO_PORT_URL)
         val document =
             MarkdownDocumentFfi(
@@ -111,14 +112,18 @@ class NostrEventMediaLinkTest {
             )
         composeRule.setContent {
             WhiteNoiseTheme {
-                NostrEventReaderDialog(
+                val prepared = rememberNostrReaderPreparation(card, { document })
+                NostrEventReaderScreen(
                     card = card,
-                    authoredReference = null,
+                    document = prepared.document,
+                    parsing = prepared.parsing,
                     authorDisplayName = { "Alex" },
                     mentionDisplayName = { null },
                     onNostrProfileTap = {},
-                    parseMarkdown = { document },
                     onDismiss = {},
+                    onViewImage = { opened += "image:$it" },
+                    onPlayVideo = { opened += "video:$it" },
+                    preparation = prepared,
                 )
             }
         }
@@ -129,7 +134,9 @@ class NostrEventMediaLinkTest {
         composeRule.onNodeWithText(string(R.string.nostr_event_play_video)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertDoesNotExist()
         composeRule.onNodeWithText(VIDEO_LABEL).performTouchInput { click(Offset(10f, center.y)) }
-        composeRule.onNodeWithText(string(R.string.link_confirm_open)).assertIsDisplayed()
+        composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
+        composeRule.onNodeWithText(string(R.string.link_confirm_open)).performClick()
+        composeRule.runOnIdle { assertEquals(listOf("video:$VIDEO_PORT_URL"), opened) }
     }
 
     /** Gives an extensionless typed video an overlapping image tag. */

@@ -362,7 +362,7 @@ class NostrEventReaderTest {
         }
     }
 
-    /** A narrow Markdown cell preserves the image description and the full Retry action on failure. */
+    /** A narrow Markdown cell shows the failure and description while preserving the full Retry action. */
     @Test
     @Config(qualifiers = "en-w360dp-h800dp-mdpi")
     fun tableImageFailureKeepsTheWholeRetryTarget() {
@@ -381,7 +381,8 @@ class NostrEventReaderTest {
             composeRule.waitUntil(10_000) {
                 composeRule.onAllNodesWithText(retryLabel).fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("Table photograph").assertIsDisplayed()
+            composeRule.onNodeWithText(string(R.string.nostr_event_image_failed), substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Table photograph", substring = true).assertIsDisplayed()
             val retry = composeRule.onNodeWithText(retryLabel).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             assertTrue(retry.fetchSemanticsNode().boundsInRoot.height >= 48f)
             retry.performTouchInput { click() }

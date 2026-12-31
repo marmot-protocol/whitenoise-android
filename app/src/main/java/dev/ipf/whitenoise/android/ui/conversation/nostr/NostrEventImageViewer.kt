@@ -317,13 +317,13 @@ private fun NostrImageFailure(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val description = altText?.takeUnless { compact }
             Text(
-                description ?: failure,
+                if (description == null) failure else "$failure\n$description",
                 modifier = if (compact) Modifier.heightIn(max = messageHeight) else Modifier,
                 style = if (compact) MaterialTheme.typography.labelMedium else LocalTextStyle.current,
                 maxLines = if (description == null) 2 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
             )
-            NostrImageAction(retry, actionHeight, onRetry, status = failure.takeIf { description != null })
+            NostrImageAction(retry, actionHeight, onRetry)
         }
     }
 }
