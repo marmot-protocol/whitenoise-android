@@ -13,13 +13,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.GroupMemberDetailsFfi
-import dev.ipf.marmotkit.GroupRosterFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupCreationFlow
@@ -28,7 +22,6 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageScreen
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.KNOWN
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.OLDER
-import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.PEOPLE
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.STRANGER
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.WARNING
 import dev.ipf.whitenoise.android.ui.common.DirectChatPeersFixture.Companion.directRow
@@ -39,9 +32,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.settings.AiAgentsDetailRoute
-import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
-import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
@@ -65,19 +56,15 @@ class KnownNamesScreensTest {
     private val arrival = CompletableDeferred<Unit>()
     private val fixture = DirectChatPeersFixture()
     private val selected = mutableStateListOf<RecipientSearch.Candidate>()
-    private var conversation: ConversationController? = null
     private var older = directRow(OLDER, KNOWN)
 
     @After
-    fun close() {
-        conversation?.onCleared()
-        fixture.close()
-    }
+    fun close() = fixture.close()
 
     /** Group details warn about the stranger among the members only. */
     @Test
     fun theMemberListKnowsAnOlderDirectChat() {
-        val controller = conversation(pending = false)
+        val controller = fixture.conversation(pending = false)
         show {
             LaunchedEffect(controller) { controller.retryMembers() }
             GroupDetailsScreen(fixture.state, controller, onBack = {}, onLeft = {}, autoOpenMembers = true)
@@ -136,7 +123,7 @@ class KnownNamesScreensTest {
     /** An invitation needs it for its card, which counts shared groups, and for the warning above its answers. */
     @Test
     fun anInvitationReadsTheListOnce() {
-        val controller = conversation(pending = true, KNOWN)
+        val controller = fixture.conversation(pending = true, KNOWN)
         show {
             ConversationScope(controller, ACCOUNT_REF, GROUP) {
                 Column {
@@ -171,7 +158,7 @@ class KnownNamesScreensTest {
     }
 
     private fun showInvitationFrom(person: String) {
-        val controller = conversation(pending = true, person)
+        val controller = fixture.conversation(pending = true, person)
         show { ConversationInviteActions(fixture.state, controller, onAccept = {}, onBack = {}) }
     }
 
@@ -207,44 +194,6 @@ class KnownNamesScreensTest {
             listOf(presentedRow(GROUP), older)
         }
         fixture.show(composeRule) { WhiteNoiseTheme { content() } }
-    }
-
-    /** The loaded group, or an invitation from [inviter] while [pending]. */
-    private fun conversation(
-        pending: Boolean,
-        inviter: String? = null,
-    ) = ConversationController(
-        appState = fixture.state,
-        initialGroup = group(GROUP).copy(pendingConfirmation = pending, welcomerAccountIdHex = inviter),
-        initialMemberSnapshot = GroupMemberSnapshot(roster(*PEOPLE.toTypedArray())),
-        accountRefOverride = ACCOUNT_REF,
-        groupRosterReader = { _, id -> groupRoster(id) },
-    ).also { conversation = it }
-
-    /** The user and the three people as current members. */
-    private fun groupRoster(id: String): GroupRosterFfi {
-        val members =
-            (PEOPLE + ACCOUNT_HEX).map { person ->
-                val self = person == ACCOUNT_HEX
-                GroupMemberDetailsFfi(
-                    memberIdHex = person,
-                    account = null,
-                    local = self,
-                    isAdmin = false,
-                    isSelf = self,
-                    npub = "npub-$person",
-                    displayName = null,
-                )
-            }
-        return GroupRosterFfi(
-            id,
-            members,
-            1uL,
-            1uL,
-            SelfMembershipFfi.MEMBER,
-            members.size.toUInt(),
-            GroupLifecycleStateFfi.STABLE,
-        )
     }
 
     /** Waits until [matcher] finds [count] nodes. */

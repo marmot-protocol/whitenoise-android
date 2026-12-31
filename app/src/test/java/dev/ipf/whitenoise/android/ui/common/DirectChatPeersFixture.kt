@@ -8,11 +8,17 @@ import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -49,6 +55,8 @@ internal class DirectChatPeersFixture(
 
     /** Everyone whose profile the relays were asked for. */
     val profileRequests = ConcurrentLinkedQueue<String>()
+
+    private val conversations = mutableListOf<ConversationController>()
 
     /** What reading the complete chat list returns. */
     @Volatile
@@ -113,6 +121,18 @@ internal class DirectChatPeersFixture(
         chats.applyLocalGroupDetails(group(id).copy(name = ""), roster(person))
     }
 
+    /** Opens the loaded [GROUP], or while [pending] an invitation to it from [inviter]; [close] ends it. */
+    fun conversation(
+        pending: Boolean,
+        inviter: String? = null,
+    ) = ConversationController(
+        appState = state,
+        initialGroup = group(GROUP).copy(pendingConfirmation = pending, welcomerAccountIdHex = inviter),
+        initialMemberSnapshot = GroupMemberSnapshot(roster(*PEOPLE.toTypedArray())),
+        accountRefOverride = ACCOUNT_REF,
+        groupRosterReader = { _, id -> groupRoster(id) },
+    ).also { conversations += it }
+
     /** Replaces the block list with one that holds [person]. */
     fun block(person: String) {
         val blocked = BlockedUserFfi(person, isPrivate = false, createdAtMs = 1L)
@@ -138,6 +158,7 @@ internal class DirectChatPeersFixture(
 
     /** Ends what the controller and the app state started. */
     fun close() {
+        conversations.forEach { it.onCleared() }
         chats.onCleared()
         state.runtimeMirrors.blocks.stop()
         state.mutationsScope.cancel()
@@ -158,6 +179,32 @@ internal class DirectChatPeersFixture(
         fun roster(vararg others: String): List<AppGroupMemberRecordFfi> {
             val self = member(ACCOUNT_HEX, local = true)
             return listOf(self) + others.map { member(it, local = false) }
+        }
+
+        /** The user and the three people as current members of [id], none of them named by the group. */
+        private fun groupRoster(id: String): GroupRosterFfi {
+            val members =
+                (PEOPLE + ACCOUNT_HEX).map { person ->
+                    val self = person == ACCOUNT_HEX
+                    GroupMemberDetailsFfi(
+                        memberIdHex = person,
+                        account = null,
+                        local = self,
+                        isAdmin = false,
+                        isSelf = self,
+                        npub = "npub-$person",
+                        displayName = null,
+                    )
+                }
+            return GroupRosterFfi(
+                id,
+                members,
+                1uL,
+                1uL,
+                SelfMembershipFfi.MEMBER,
+                members.size.toUInt(),
+                GroupLifecycleStateFfi.STABLE,
+            )
         }
 
         /** A row of the accepted direct chat [id] that may name [person]; [change] makes it another chat. */
