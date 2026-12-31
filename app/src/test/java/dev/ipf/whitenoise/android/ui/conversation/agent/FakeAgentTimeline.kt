@@ -24,6 +24,7 @@ import kotlinx.coroutines.channels.Channel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.reflect.Proxy
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -276,10 +277,15 @@ internal class AgentHistoryRows(
     private val session = recorded.first { it.agentItem?.itemType == "session" }.copy(sender = sender)
     private val turn = recorded.first { it.agentItem?.itemType == "turn" }.copy(sender = sender)
 
-    /** Makes ids of this sender's rows that no other sender's share, in MDK's form and sorted by [name]. */
+    /**
+     * Makes ids of this sender's rows that no other sender's share, in MDK's form however long [name] and the sender
+     * are, and sorted by the start of [name].
+     */
     private fun id(name: Any): String {
-        val bytes = "$name-${sender.take(8)}".encodeToByteArray()
-        return bytes.joinToString("") { "%02x".format(it) }.padEnd(64, '0').also { check(it.length == 64) }
+        val start = "$name-${sender.take(8)}".encodeToByteArray()
+        val whole = MessageDigest.getInstance("SHA-256").digest("$name-$sender".encodeToByteArray())
+        val (sorting, unique) = listOf(start, whole).map { bytes -> bytes.joinToString("") { "%02x".format(it) } }
+        return sorting.take(48).padEnd(48, '0') + unique.take(16)
     }
 
     /**

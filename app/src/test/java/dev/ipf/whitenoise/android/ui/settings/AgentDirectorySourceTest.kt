@@ -384,7 +384,7 @@ class AgentDirectorySourceTest {
     @Test
     fun moreAgentsThanTheBadgesRememberAreAllListed() {
         val agents = List(KnownAgentAccountsStore.MAX_ENTRIES_PER_ACCOUNT + 1) { "%064x".format(it + 1) }
-        agents.forEachIndexed { index, agent -> timeline.put(AgentHistoryRows(agent).session("s$index", at = 100)) }
+        agents.forEach { timeline.put(AgentHistoryRows(it).session("s$it", at = 100)) }
         val listed = AtomicReference<List<String>>(emptyList())
         openAgents("d3".repeat(32) to agents) {
             val directory = rememberAgentDirectory(state, findMore = true)
