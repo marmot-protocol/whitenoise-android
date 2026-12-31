@@ -154,12 +154,14 @@ private class NostrBodyImageCollector(
         return true
     }
 
+    /** Top-level reader items share the node budget; nested containers also have a sibling limit. */
     private fun blocks(
         values: List<MarkdownBlockFfi>,
         depth: Int,
     ) {
         if (depth >= MARKDOWN_MAX_BLOCK_DEPTH) return
-        for (block in values.take(MARKDOWN_MAX_CONTAINER_SIBLINGS)) {
+        val siblings = if (depth == 0) values else values.take(MARKDOWN_MAX_CONTAINER_SIBLINGS)
+        for (block in siblings) {
             if (!visit()) return
             block(block, depth)
         }
@@ -170,8 +172,8 @@ private class NostrBodyImageCollector(
         depth: Int,
     ) {
         when (value) {
-            is MarkdownBlockFfi.Paragraph -> inlines(value.inlines, 0)
-            is MarkdownBlockFfi.Heading -> inlines(value.inlines, 0)
+            is MarkdownBlockFfi.Paragraph -> inlines(value.inlines, 0, limitSiblings = depth != 0)
+            is MarkdownBlockFfi.Heading -> inlines(value.inlines, 0, limitSiblings = depth != 0)
             is MarkdownBlockFfi.BlockQuote -> blocks(value.blocks, depth + 1)
             is MarkdownBlockFfi.Details -> {
                 inlines(value.summary, 0)
@@ -212,9 +214,11 @@ private class NostrBodyImageCollector(
         values: List<MarkdownInlineFfi>,
         depth: Int,
         insideLink: Boolean = false,
+        limitSiblings: Boolean = true,
     ) {
         if (depth >= MARKDOWN_MAX_INLINE_DEPTH) return
-        for (inline in values.take(MARKDOWN_MAX_CONTAINER_SIBLINGS)) {
+        val siblings = if (limitSiblings) values.take(MARKDOWN_MAX_CONTAINER_SIBLINGS) else values
+        for (inline in siblings) {
             if (!visit()) return
             if (placeInlineImage(inline, insideLink)) continue
             when (inline) {

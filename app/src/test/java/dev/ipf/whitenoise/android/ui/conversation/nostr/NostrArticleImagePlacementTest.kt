@@ -9,8 +9,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -166,6 +168,31 @@ class NostrArticleImagePlacementTest {
         val before = composeRule.onNodeWithText("Before the cover").fetchSemanticsNode().boundsInRoot
         assertTrue(before.bottom <= panes[0].fetchSemanticsNode().boundsInRoot.top)
         composeRule.onAllNodesWithText(bodyCover).assertCountEquals(0)
+    }
+
+    /** A root cover appears once at its authored slash-form destination. */
+    @Test
+    fun rootCoverWithSlashRendersOnlyAtItsAuthoredPosition() {
+        val root = "https://images.example"
+        val lead = "The cover follows"
+        renderScreen(articleWithCover(root), mdDoc(mdParagraph(lead), mdParagraph(mdImage("$root/"))))
+
+        val panes = composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(1)
+        val before = composeRule.onNodeWithText(lead).fetchSemanticsNode().boundsInRoot
+        assertTrue(before.bottom <= panes[0].fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    /** Long articles keep inline images within the shared node budget. */
+    @Test
+    fun articleFindsImageBeyondTheNestedSiblingLimit() {
+        val url = "https://images.example/last-photo.png"
+        val filler = List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { mdParagraph("Paragraph $it") }
+        val tail = List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { mdText(" ") } + mdImage(url)
+        renderScreen(articleWithCover(null), mdDoc(filler + mdParagraph(tail)))
+
+        composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG).performScrollToIndex(filler.size + 1)
+        composeRule.onNodeWithText(string(R.string.nostr_event_view_image)).assertIsDisplayed()
+        composeRule.onNodeWithText(url).assertDoesNotExist()
     }
 
     /** Tagged photos follow the article when there is no explicit cover. */
@@ -369,6 +396,25 @@ class NostrArticleImagePlacementTest {
         val detailsBefore = composeRule.onNodeWithText("Details before").fetchSemanticsNode().boundsInRoot
         val detailsAfter = composeRule.onNodeWithText("Details after").fetchSemanticsNode().boundsInRoot
         assertTrue(detailsBefore.bottom <= detailsImage.top && detailsImage.bottom <= detailsAfter.top)
+    }
+
+    /** An image linked to itself presents one action while a separate destination keeps its label. */
+    @Test
+    fun selfLinkedImageDoesNotRepeatItsUrl() {
+        val image = "https://images.example/self.png"
+        val page = "https://example.com/photo"
+        val label = "Open source page"
+        renderScreen(
+            articleWithCover(null),
+            mdDoc(
+                mdParagraph(mdLink(image, listOf(mdImage(image)))),
+                mdParagraph(mdLink(page, listOf(mdImage("https://images.example/other.png", alt = label)))),
+            ),
+        )
+
+        composeRule.onAllNodesWithText(string(R.string.nostr_event_view_image)).assertCountEquals(2)
+        composeRule.onNodeWithText(image).assertDoesNotExist()
+        composeRule.onNodeWithText(label).assertIsDisplayed()
     }
 
     /** A paragraph link keeps its authored label and confirmation around the image. */

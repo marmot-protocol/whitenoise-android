@@ -97,8 +97,13 @@ internal fun nostrMediaComparisonUri(url: String): URI {
     return URI(url.replaceRange(start, start + authority.length, authority.substringBeforeLast(':')))
 }
 
-/** A raster image's URL fragment is not part of the HTTP resource request. */
-internal fun nostrImageComparisonUri(url: String): URI = nostrMediaComparisonUri(url.substringBefore('#'))
+/** Compares raster requests by treating an empty path as the root and ignoring fragments. */
+internal fun nostrImageComparisonUri(url: String): URI {
+    val uri = nostrMediaComparisonUri(url.substringBefore('#'))
+    if (uri.rawPath.isNotEmpty()) return uri
+    val root = uri.scheme.length + 3 + uri.rawAuthority.length
+    return URI(uri.toString().replaceRange(root, root, "/"))
+}
 
 private const val HTTPS_PORT = 443
 private val PLAYLIST_VIDEO_MIME_TYPES =

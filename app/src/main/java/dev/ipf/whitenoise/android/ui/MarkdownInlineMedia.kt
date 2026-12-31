@@ -12,6 +12,7 @@ import androidx.compose.ui.text.style.TextDirection
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
+import dev.ipf.whitenoise.android.core.webDestinationOrNull
 
 /** An opt-in image slot for the public post reader. Chat Markdown keeps its link-only rendering. */
 @Immutable
@@ -62,7 +63,7 @@ private fun splitInlineMedia(
         }
     }
 
-/** Preserves the linked label, including an alt-only label, around the image. */
+/** Preserves surrounding labels and links to a separate destination. */
 private fun splitLinkedImage(
     link: MarkdownInlineFfi.Link,
     resolve: (MarkdownInlineFfi) -> String?,
@@ -74,8 +75,10 @@ private fun splitLinkedImage(
     val parts = splitInlineMedia(link.children, imageOnly, depth)
     val images = parts.filter { it.url != null }
     val hasVisibleLabel = parts.any { it.url == null && it.inline.hasInlineMediaNeighborText() }
+    val linksToImage = images.singleOrNull()?.url?.let { it == link.webDestinationOrNull() } == true
     return when {
         images.isEmpty() -> listOf(InlineMediaPart(link))
+        !hasVisibleLabel && linksToImage -> images
         !hasVisibleLabel -> listOf(InlineMediaPart(link)) + images
         else -> parts.withStyle(link, link::withVisibleLabel)
     }
@@ -88,7 +91,7 @@ internal fun linkedImageFragments(
     depth: Int,
 ): List<MarkdownInlineFfi> {
     val parts = splitLinkedImage(link, resolve, depth + 1)
-    // Keep an image-only link intact so its authored alt text remains an action for the outer destination.
+    // Keep image-only links to separate destinations intact so the alt label remains actionable.
     return if (parts.any { it.inline === link }) listOf(link) else parts.map { it.inline }
 }
 
