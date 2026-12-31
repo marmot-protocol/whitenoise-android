@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
@@ -131,6 +132,7 @@ class DetachedDictationDocumentTest {
             val notices = state.attachmentCollections.retiredDictations
             val original = notices.words.value.single()
             assertEquals(GROUP_ID, original.group)
+            assertFalse("the chat ended with the same PDF", original.attachmentsChanged)
             boundary.moveDraftTo(successor.groupIdHex)
             state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
             state.followRetiredDictation(original)
@@ -140,6 +142,104 @@ class DetachedDictationDocumentTest {
             assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
             assertEquals("", boundary.currentDraft?.content)
             assertNull(boundary.currentDraft?.replyToMessageIdHex)
+        }
+
+    /** A failed read must not make the translated pending row the only surviving copy of the words. */
+    @Test
+    fun failedReadFollowsLaterRetirementWithoutRetry() =
+        closedDocumentChat("ghostscript") { boundary, state ->
+            val reads = state.detachedChatReads
+            val successor = group().copy(groupIdHex = "ba".repeat(16))
+            boundary.onAdmitReply = {
+                state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> null }, reads.reply)
+                throw MarmotKitException.GroupDisbanding(GROUP_ID)
+            }
+            val request = documentDictation(state, mutableListOf(), TARGET).translated("translation")
+            state.sendDictationTranscriptIfOriginUnchanged(request)
+            joinMutations(state)
+            val notices = state.attachmentCollections.retiredDictations
+            assertTrue(notices.words.value.isEmpty())
+            val refusal = notices.refused.value.single()
+            val retired = group().copy(reinitialized = true)
+            state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> retired }, reads.reply)
+            state.checkRefusedReply(refusal)
+            val original = notices.words.value.single()
+            assertFalse(original.attachmentsChanged)
+            boundary.moveDraftTo(successor.groupIdHex)
+            state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
+            state.followRetiredDictation(original)
+            state.checkRefusedReply(refusal)
+            val notice = notices.words.value.single()
+            assertEquals(successor.groupIdHex, notice.group)
+            assertEquals("spoken", notice.text)
+            assertEquals(1, boundary.uploadAttempts)
+            assertNull(boundary.admittedCaption)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+        }
+
+    /** Clearing the reserved text is real. Discard removes the notice, never the existing text or PDF. */
+    @Test
+    fun discardingTheWordsLeavesTheReservedDraftAndPdf() = reservedDraftAfterRetirement(migrate = false)
+
+    /** The successor joins before the first successful group read and inherits the reserved PDF. */
+    @Test
+    fun migratedPdfRegainsOnlyTheOriginalDraft() = reservedDraftAfterRetirement(migrate = true)
+
+    /** A concurrent edit to the same file shelf takes precedence over returning the reserved text. */
+    @Test
+    fun newerSuccessorDraftWins() = reservedDraftAfterRetirement(migrate = true, edit = "newer")
+
+    private fun reservedDraftAfterRetirement(
+        migrate: Boolean,
+        edit: String? = null,
+    ) =
+        closedDocumentChat("ghostscript") { boundary, state ->
+            val reads = state.detachedChatReads
+            val retired = group().copy(reinitialized = true).takeUnless { migrate }
+            val prior = "typed before speaking"
+            val bridge = state.composerDraftExpansionBridge
+            state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(prior))
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertEquals(prior, boundary.currentDraft?.content)
+            val original = documentDictation(state, mutableListOf(), TARGET)
+            val request =
+                original
+                    .copy(
+                        expectedDraftText = prior,
+                        payload = "$prior\nspoken",
+                        reserveDispatch = {
+                            val revision = original.expectedDraftRevision
+                            bridge.setDraftIfCurrent(ACCOUNT_REF, GROUP_ID, revision, TextFieldValue())
+                        },
+                    )
+                    .translated("translation")
+            boundary.onAdmitReply = {
+                assertEquals("", boundary.currentDraft?.content)
+                state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> retired }, reads.reply)
+                throw MarmotKitException.GroupDisbanding(GROUP_ID)
+            }
+            state.sendDictationTranscriptIfOriginUnchanged(request)
+            joinMutations(state)
+            val notices = state.attachmentCollections.retiredDictations
+            val expectedGroup = if (migrate) "ba".repeat(16) else GROUP_ID
+            if (migrate) {
+                val successor = group().copy(groupIdHex = expectedGroup)
+                boundary.moveDraftTo(expectedGroup)
+                edit?.let { boundary.saveConcurrentEdit(it) }
+                state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
+                state.checkRefusedReply(notices.refused.value.single())
+                joinMutations(state)
+            }
+            val notice = notices.words.value.single()
+            assertEquals(expectedGroup, notice.group)
+            assertEquals("$prior\nspoken", notice.text)
+            notices.discard(notice)
+            bridge.flushText(ACCOUNT_REF, GROUP_ID)
+            assertTrue(notices.words.value.isEmpty())
+            assertEquals(expectedGroup, boundary.currentDraft?.groupIdHex)
+            assertEquals(edit ?: prior, boundary.currentDraft?.content)
+            assertEquals(listOf(SHARED_DOC_ID), boundary.currentDraft?.mediaAttachments?.map { it.id })
+            assertNull(boundary.admittedCaption)
         }
 
     /** A replacement joining after a PDF reply queues must receive neither the file nor the words. */

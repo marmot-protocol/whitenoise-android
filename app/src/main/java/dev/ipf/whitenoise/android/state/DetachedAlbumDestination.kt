@@ -13,7 +13,7 @@ internal class DetachedAlbumDestination(
     private val revision: MessageDraftRevisionFfi?,
     private val savedText: String,
     private val reply: String?,
-    private val onMismatch: ((String?) -> Unit)? = null,
+    private val recovery: DetachedReplyRecovery? = null,
     private val resolve: suspend () -> AppGroupRecordFfi?,
 ) {
     /** A redirect found during preparation belongs to the pre-dispatch notice owner until the send is claimed. */
@@ -31,27 +31,42 @@ internal class DetachedAlbumDestination(
     suspend fun requireOriginal(current: String) {
         val resolved = checkNotNull(resolve()) { "Cannot verify the original chat" }
         if (current != group || resolved.isStitchedSuccessorOf(group) || resolved.isRetired) {
-            reject(resolved.groupIdHex.takeIf { resolved.isStitchedSuccessorOf(group) })
+            val successor = resolved.groupIdHex.takeIf { resolved.isStitchedSuccessorOf(group) }
+            reject(successor, retired = resolved.isRetired || successor != null)
         }
     }
 
     /** Disbanding can be temporary. Only a retired original or a joined replacement ends the send. */
-    suspend fun onConfirmedMiss(failure: MarmotKitException) {
+    suspend fun onConfirmedMiss(
+        failure: MarmotKitException,
+        token: String,
+    ) {
         when (failure) {
             is MarmotKitException.MessageDraftRevisionConflict -> reject()
             is MarmotKitException.GroupDisbanding -> {
-                val resolved = resolve() ?: return
-                if (resolved.isStitchedSuccessorOf(group)) reject(resolved.groupIdHex)
-                if (resolved.isRetired) reject()
+                val resolved = resolve()
+                if (resolved != null && resolved.isStitchedSuccessorOf(group)) {
+                    reject(resolved.groupIdHex, retired = true)
+                }
+                if (resolved?.isRetired == true) reject(retired = true)
+                recovery?.let { it.notices.defer(it, token) }
             }
             else -> Unit
         }
     }
 
     /** Albums have a journal watcher. Replies return their words directly after a definite refusal. */
-    fun reject(successor: String? = null): Nothing {
-        onMismatch?.invoke(successor)
+    private fun reject(
+        successor: String? = null,
+        retired: Boolean = false,
+    ): Nothing {
+        recovery?.let { it.notices.settle(it, retired, successor) }
         throw OptimisticSendCancelledException()
+    }
+
+    /** Abandon the pending check when the failed upload is discarded or the send is accepted. */
+    fun stopChecking() {
+        recovery?.let { it.notices.withdraw(it) }
     }
 
     /**
@@ -67,9 +82,11 @@ internal class DetachedAlbumDestination(
         account: String,
         publish: suspend (MessageDraftRevisionFfi) -> LocalSendAcceptanceFfi,
     ): LocalSendAcceptanceFfi {
+        recovery?.let { if (!it.notices.withdraw(it)) throw OptimisticSendCancelledException() }
         val original = checkNotNull(revision)
         try {
-            marmot.saveMessageDraftInputsIfRevision(account, original, savedText, reply, emptyList())
+            val saved = marmot.saveMessageDraftInputsIfRevision(account, original, savedText, reply, emptyList())
+            recovery?.reserved = saved.draft
         } catch (_: MarmotKitException.MessageDraftRevisionConflict) {
             // Already superseded. Never retry the save against a more recent draft.
         }
@@ -86,7 +103,7 @@ internal suspend fun MarmotInterface.admitPreparedSelection(
     publish: suspend (MessageDraftRevisionFfi?) -> LocalSendAcceptanceFfi,
 ): SendSummaryFfi {
     val destination = retained.detachedAlbum
-    return admitLocalSend(account, group, token, onConfirmedMiss = { destination?.onConfirmedMiss(it) }) {
+    return admitLocalSend(account, group, token, onConfirmedMiss = { destination?.onConfirmedMiss(it, token) }) {
         if (destination == null) publish(null) else destination.publishBound(this, account, publish)
     }
 }

@@ -58,6 +58,7 @@ internal fun ConversationController.discardOptimisticSend(
     messageById.remove(tempId)
     readAnchoredAtSeconds.remove(tempId)
     retentionAtSendByMessageId.remove(tempId)
+    withdrawRefusedReply(tempId)
     val discarded = retainedMediaUploads.get(optimisticKey)
     val ownedDraftAttachments = discarded != null && discarded.draftAttachmentIds.isNotEmpty()
     retainedMediaUploads.remove(optimisticKey)

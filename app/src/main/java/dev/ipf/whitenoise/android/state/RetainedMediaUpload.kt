@@ -182,6 +182,7 @@ internal class RetainedMediaUpload(
 
     /** MDK admitted this send, so its message owns the uploaded references' staging from now on. */
     fun markUploadAdmitted() {
+        detachedAlbum?.stopChecking()
         uploadedReferenceRelease = null
         stagedReplyDraft = null
         stagedReplyCanRollback = false

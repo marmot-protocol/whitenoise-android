@@ -2,6 +2,16 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
   "categories": {
+    "source_coverage": [
+      {
+        "surface": "Recheck a detached reply when its original chat retires or its successor joins",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "app.checkRefusedReply(refusal)",
+        "test_ids": [
+          "DIC-008"
+        ]
+      }
+    ],
     "composable_surfaces": [
       {
         "surface": "RetiredDictationActions",

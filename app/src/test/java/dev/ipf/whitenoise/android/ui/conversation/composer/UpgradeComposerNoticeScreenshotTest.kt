@@ -11,7 +11,9 @@ import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
 import dev.ipf.whitenoise.android.notifications.setAppLockScreenVisibleForTest
 import dev.ipf.whitenoise.android.state.CollectionAdmissionFence
 import dev.ipf.whitenoise.android.state.CollectionRecoveryTarget
+import dev.ipf.whitenoise.android.state.DetachedReplyRecovery
 import dev.ipf.whitenoise.android.state.RetiredCollectionDictation
+import dev.ipf.whitenoise.android.state.RetiredCollectionDictations
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.collectionLifecycleController
 import dev.ipf.whitenoise.android.state.finishMediaFixture
@@ -61,7 +63,11 @@ class UpgradeComposerNoticeScreenshotTest : ShotsComposeTest() {
     /** A retired chat exposes the words without hiding the action for a missing successor. */
     @Test fun recoveredDictation() {
         val target = CollectionRecoveryTarget("account", "group", CollectionAdmissionFence(Any()))
-        val entry = RetiredCollectionDictation(target, "unsent words")
+        val notices = RetiredCollectionDictations(Any())
+        val reply = DetachedReplyRecovery(notices, target, "unsent words")
+        notices.defer(reply, "token")
+        notices.retire(target.account, target.group)
+        val entry = notices.words.value.single()
         var discarded: RetiredCollectionDictation? = null
         composeRule.setContent {
             ShotsTheme(darkTheme = false) {
@@ -79,6 +85,8 @@ class UpgradeComposerNoticeScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Stop waiting").assertIsDisplayed()
         composeRule.onNodeWithText("Show text").performClick()
         composeRule.onNodeWithText(entry.text).assertIsDisplayed()
+        composeRule.onNodeWithText("You can no longer write in its chat. Copy the text if you still need it.")
+            .assertIsDisplayed()
         composeRule.onNodeWithText("Copy").performClick()
         composeRule.waitForIdle()
         assertEquals(null, discarded)

@@ -1,14 +1,22 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.audio.publishDraftRevision
+import dev.ipf.whitenoise.android.media.editor.withDraftLock
 import dev.ipf.whitenoise.android.state.CollectionRecoveryTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DetachedAlbumDestination
+import dev.ipf.whitenoise.android.state.DetachedReplyRecovery
+import dev.ipf.whitenoise.android.state.RefusedReply
 import dev.ipf.whitenoise.android.state.RetiredCollectionDictation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.isStitchedSuccessorOf
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.validRawMessage
@@ -36,18 +44,101 @@ internal fun WhiteNoiseAppState.detachedReplyDestination(
     if (request.replyToMessageIdHex.isNullOrBlank()) return null
     val account = request.accountRef
     val group = request.groupIdHex
-    val words = request.recoveryText
+    val generation = composerDraftGeneration(account, group)
+    val prior = request.expectedDraftText
+    val recovery =
+        DetachedReplyRecovery(attachmentCollections.retiredDictations, origin, request.recoveryText) { reserved ->
+            if (prior.isNotEmpty() && saved.text.isEmpty()) {
+                launchMutation { restoreReservedReplyDraft(origin, prior, generation, reserved) }
+            }
+        }
     return DetachedAlbumDestination(
         group,
         saved.revision,
         saved.text,
         saved.reply,
-        onMismatch = { successor ->
-            if (successor != null) origin.follow(successor)
-            attachmentCollections.retiredDictations.keepSeparate(origin, words)
-        },
+        recovery,
         resolve = { detachedChatReads.group(account, group) },
     )
+}
+
+/** An unconfirmed retirement stays private while Retry owns the failed send. A newer attempt revokes this read. */
+internal suspend fun WhiteNoiseAppState.checkRefusedReply(refusal: RefusedReply) {
+    val notices = attachmentCollections.retiredDictations
+    val account = refusal.account
+    val group = refusal.group
+
+    fun current() =
+        activeAccountRef == account &&
+            !appLock.screenVisible &&
+            !appLock.evaluationPending &&
+            refusal in notices.refused.value &&
+            !refusal.recovery.target.removed
+
+    var retryMs = INITIAL_DRAFT_RETRY_MS
+    while (current()) {
+        accountSession.teardownSuppression.awaitEnded(account)
+        if (!current()) return
+        val record = detachedChatReads.group(account, group)
+        if (record != null) {
+            val successor = record.groupIdHex.takeIf { record.isStitchedSuccessorOf(group) }
+            if (current() && (record.isRetired || successor != null)) notices.confirmRetirement(refusal, successor)
+            return
+        }
+        delay(retryMs)
+        retryMs = (retryMs * 2).coerceAtMost(MAX_DRAFT_RETRY_MS)
+    }
+}
+
+private const val PREFIX_RESTORE_ATTEMPTS = 3
+
+/** MDK may have carried the exact reserved shelf to a joined chat. Never replay an unconditional text write. */
+private suspend fun WhiteNoiseAppState.restoreReservedReplyDraft(
+    origin: CollectionRecoveryTarget,
+    text: String,
+    generation: Long,
+    reserved: SelectedMessageDraftContentFfi,
+) {
+    val account = origin.account
+    val original = reserved.groupIdHex
+    fun current() =
+        !origin.removed &&
+            !accountSession.teardownSuppression.isSuppressed(account) &&
+            composerDraftGeneration(account, original) == generation
+
+    repeat(PREFIX_RESTORE_ATTEMPTS) { attempt ->
+        if (attempt > 0) delay(INITIAL_DRAFT_RETRY_MS)
+        if (!current()) return
+        if (runCatchingCancellable { restoreCarriedPrefix(account, text, reserved, ::current) }.isSuccess) return
+    }
+}
+
+/** Only MDK's resolution of the original id may name a replacement. A concurrent move fails the revision check. */
+private suspend fun WhiteNoiseAppState.restoreCarriedPrefix(
+    account: String,
+    text: String,
+    reserved: SelectedMessageDraftContentFfi,
+    current: () -> Boolean,
+) {
+    val selected = marmotIo { selectedMessageDraft(account, reserved.groupIdHex) }
+    val destination = selected.draft?.groupIdHex ?: return
+    val stamp = draftWriter.generation(account, destination)
+    if (selected.draft != reserved.copy(groupIdHex = destination)) return
+    messageDraftRepository.withDraftLock(account, destination) {
+        if (!current() || draftWriter.generation(account, destination) != stamp) return@withDraftLock
+        if (!draftStore.get(account, destination).isNullOrEmpty()) return@withDraftLock
+        marmotIo {
+            val reply = reserved.replyToMessageIdHex
+            saveMessageDraftInputsIfRevision(account, selected.revision, text, reply, emptyList())
+        }
+        if (current()) {
+            draftWriter.runIfCurrent(account, destination, stamp) {
+                draftStore.set(account, destination, TextFieldValue(text, TextRange(text.length)))
+            }
+            shortcutSwitchWarmCache.invalidate(account)
+            conversationDictation.publishDraftRevision(account, destination)
+        }
+    }
 }
 
 /** A direct open of the replacement can miss the chat list's earlier upgrade event. */

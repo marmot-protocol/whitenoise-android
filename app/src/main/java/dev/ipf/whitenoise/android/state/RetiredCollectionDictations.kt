@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -33,6 +34,37 @@ internal class CollectionRecoveryTarget(
     }
 }
 
+/** One refused reply. A new attempt gets a fresh check, so a late read cannot take its caption. */
+internal class DetachedReplyRecovery(
+    val notices: RetiredCollectionDictations,
+    val target: CollectionRecoveryTarget,
+    val words: String,
+    val restoreDraft: (SelectedMessageDraftContentFfi) -> Unit = {},
+) {
+    /** Guarded by the notice registry lock, even after the person discards the recovered words. */
+    var settled = false
+
+    /** Only the successful revision advance identifies the shelf that may regain its prior text. */
+    @Volatile var reserved: SelectedMessageDraftContentFfi? = null
+}
+
+/** Identity distinguishes successive refusals of the same retained upload. */
+internal class RefusedReply(
+    val recovery: DetachedReplyRecovery,
+    val token: String,
+) {
+    val account = recovery.target.account
+    val group = recovery.target.group
+}
+
+/** A cache eviction releases files, but only removing the pending send relinquishes its recovery check. */
+internal fun ConversationController.withdrawRefusedReply(tempId: String) {
+    val notices = appState.attachmentCollections.retiredDictations
+    notices.refused.value
+        .firstOrNull { it.token == tempId && it.account == conversationAccountRef && it.group == group.groupIdHex }
+        ?.let { notices.withdraw(it.recovery) }
+}
+
 /** Holds copyable words separately when the original draft is unavailable or its attachments changed. */
 internal class RetiredCollectionDictations(
     private val lock: Any,
@@ -41,12 +73,68 @@ internal class RetiredCollectionDictations(
     private val pending = MutableStateFlow<List<RetiredCollectionDictation>>(emptyList())
     val words = pending.asStateFlow()
 
+    private val waiting = MutableStateFlow<List<RefusedReply>>(emptyList())
+    val refused = waiting.asStateFlow()
+
+    /** Keep the original words out of the UI until the destination is known to have ended. */
+    fun defer(
+        reply: DetachedReplyRecovery,
+        token: String,
+    ) {
+        synchronized(lock) {
+            val target = reply.target
+            if (reply.settled || target.removed) return
+            if ((target.account to target.group) in retired) {
+                settle(reply, retiredChat = true)
+            } else {
+                waiting.value = waiting.value.filterNot { it.recovery === reply } + RefusedReply(reply, token)
+            }
+        }
+    }
+
+    /** A Retry revokes the previous read before publication. A recovered caption cannot be sent a second time. */
+    fun withdraw(reply: DetachedReplyRecovery): Boolean =
+        synchronized(lock) {
+            waiting.value = waiting.value.filterNot { it.recovery === reply }
+            !reply.settled && !reply.target.removed
+        }
+
+    /** Only a read that still owns this refusal may settle it. An ordinary live chat keeps Retry. */
+    fun confirmRetirement(
+        refusal: RefusedReply,
+        successor: String? = null,
+    ) {
+        synchronized(lock) {
+            if (refusal in waiting.value) settle(refusal.recovery, retiredChat = true, successor)
+        }
+    }
+
+    /** Claim the words once and distinguish retirement from an attachment conflict on the original chat. */
+    fun settle(
+        reply: DetachedReplyRecovery,
+        retiredChat: Boolean,
+        successor: String? = null,
+    ) {
+        synchronized(lock) {
+            if (!withdraw(reply)) return
+            reply.settled = true
+            val target = reply.target
+            successor?.let(target::follow)
+            if (!target.removed) {
+                val changed = !retiredChat && !target.redirected
+                pending.update { it + RetiredCollectionDictation(target, reply.words, attachmentsChanged = changed) }
+                if (retiredChat) reply.reserved?.let(reply.restoreDraft)
+            }
+        }
+    }
+
     /** Called under the registry lock before retirement cancels any unfinished send. */
     fun retire(
         account: String,
         group: String,
     ) {
         retired += account to group
+        waiting.value.filter { it.account == account && it.group == group }.forEach { confirmRetirement(it) }
     }
 
     /**
@@ -120,6 +208,7 @@ internal class RetiredCollectionDictations(
         account: String,
         group: String? = null,
     ) {
+        waiting.value = waiting.value.filterNot { it.account == account && (group == null || it.group == group) }
         retired.removeAll { it.first == account && (group == null || it.second == group) }
         pending.update { words -> words.filterNot { it.account == account && (group == null || it.target.removed) } }
     }

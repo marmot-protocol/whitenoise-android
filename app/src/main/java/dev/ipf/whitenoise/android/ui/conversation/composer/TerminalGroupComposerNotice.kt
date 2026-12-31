@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.dismissMissingSuccessor
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.conversation.LocalSettingsLayerActive
+import dev.ipf.whitenoise.android.ui.conversation.checkRefusedReply
 import dev.ipf.whitenoise.android.ui.conversation.followRetiredDictation
 
 /**
@@ -83,13 +84,21 @@ private fun retiredDictationAction(controller: ConversationController): (@Compos
     val app = controller.appState
     val recoveries = app.attachmentCollections.retiredDictations
     val pending by recoveries.words.collectAsState()
+    val refusals by recoveries.refused.collectAsState()
     val account = controller.boundAccountRef
     val locked = app.appLock.screenVisible || app.appLock.evaluationPending
     val active = account != null && app.activeAccountRef == account
-    if (pending.isEmpty() || !active || locked) return null
+    val empty = pending.isEmpty() && refusals.isEmpty()
+    if (!active || locked || empty) return null
     val group = controller.group.groupIdHex
     val chats = app.attachedChatList.forAccount(account)
     val verified = chats?.upgrades?.verified
+    for (refusal in refusals.filter { it.account == account }) {
+        val successor = verified?.get(refusal.group)
+        LaunchedEffect(refusal, controller.group, successor) {
+            if (successor != null) recoveries.confirmRetirement(refusal, successor) else app.checkRefusedReply(refusal)
+        }
+    }
     val owned = pending.filter { it.account == account }
     for (notice in owned) {
         val successor = verified?.get(notice.group)

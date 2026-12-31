@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -67,11 +68,14 @@ class DetachedAlbumDestinationTest {
     @Test
     fun replyWithPreservedDraftCannotFollowUpgradeInsideAdmission() =
         runBlocking {
-            var refused = 0
+            val lock = Any()
+            val notices = RetiredCollectionDictations(lock)
+            val target = CollectionRecoveryTarget("account", "group", CollectionAdmissionFence(lock))
+            val recovery = DetachedReplyRecovery(notices, target, "original")
             val reply =
                 RetainedMediaUpload(emptyList(), "translation", replyTarget = "target").apply {
                     detachedAlbum =
-                        DetachedAlbumDestination("group", captured, "", null, onMismatch = { refused++ }) {
+                        DetachedAlbumDestination("group", captured, "", null, recovery) {
                             error("already checked")
                         }
                 }
@@ -96,7 +100,8 @@ class DetachedAlbumDestinationTest {
                     changed.publishRetainedMedia("account", "group", emptyList(), reply, admission)
                 }.exceptionOrNull()
             assertTrue(failure is OptimisticSendCancelledException)
-            assertEquals(1, refused)
+            val notice = notices.words.value.single()
+            assertTrue(notice.attachmentsChanged)
             assertEquals(original, engine.current)
         }
 
@@ -126,6 +131,43 @@ class DetachedAlbumDestinationTest {
                 DetachedAlbumDestination(GROUP_ID, captured, "", null) { group().copy(disbanding = true) }
             val result = disbandingAdmission { null }
             assertTrue(result.exceptionOrNull() is MarmotKitException.GroupDisbanding)
+        }
+
+    /** Automatic byte-budget eviction is not a user decision to discard the transcript. */
+    @Test
+    fun evictionLeavesTheRefusedWordsRecoverable() =
+        runBlocking {
+            val lock = Any()
+            val notices = RetiredCollectionDictations(lock)
+            val target = CollectionRecoveryTarget("account", "group", CollectionAdmissionFence(lock))
+            val recovery = DetachedReplyRecovery(notices, target, "original")
+            val destination = DetachedAlbumDestination("group", captured, "", null, recovery) { null }
+            album.detachedAlbum = destination
+            destination.onConfirmedMiss(MarmotKitException.GroupDisbanding("group"), "token")
+            album.releaseSource()
+            notices.retire("account", "group")
+            val notice = notices.words.value.single()
+            assertEquals("original", notice.text)
+            assertFalse(notice.attachmentsChanged)
+        }
+
+    /** A completed read from before Retry cannot take a later attempt's original caption. */
+    @Test
+    fun retrySupersedesTheRefusalBeforePublishing() =
+        runBlocking {
+            val lock = Any()
+            val notices = RetiredCollectionDictations(lock)
+            val target = CollectionRecoveryTarget("account", "group", CollectionAdmissionFence(lock))
+            val recovery = DetachedReplyRecovery(notices, target, "original")
+            val destination = DetachedAlbumDestination("group", captured, "", null, recovery) { null }
+            destination.onConfirmedMiss(MarmotKitException.GroupDisbanding("group"), "token")
+            val obsolete = notices.refused.value.single()
+            destination.publishBound(engine.marmot, "account") {
+                notices.confirmRetirement(obsolete, "replacement")
+                LocalSendAcceptanceFfi("token", "event")
+            }
+            assertTrue(notices.words.value.isEmpty())
+            assertTrue(notices.refused.value.isEmpty())
         }
 
     /** A token absent before the call can belong to MDK by the time the call fails. */

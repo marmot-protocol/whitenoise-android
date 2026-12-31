@@ -354,7 +354,7 @@ internal class ReplyDraftAdmissionBoundary(
         draftBodies.putAll(nextBodies)
         currentDraft =
             SelectedMessageDraftContentFfi(
-                MediaReplyDraftAdmissionFixture.GROUP_ID,
+                currentDraft?.groupIdHex ?: MediaReplyDraftAdmissionFixture.GROUP_ID,
                 text,
                 replyTo,
                 nextDescriptors,
@@ -404,7 +404,7 @@ internal class ReplyDraftAdmissionBoundary(
         currentRevision = mediaReplyRevisionStub()
         currentDraft =
             SelectedMessageDraftContentFfi(
-                MediaReplyDraftAdmissionFixture.GROUP_ID,
+                current?.groupIdHex ?: MediaReplyDraftAdmissionFixture.GROUP_ID,
                 content,
                 replyTo,
                 updatedDescriptors,
