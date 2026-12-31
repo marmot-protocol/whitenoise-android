@@ -73,17 +73,15 @@ private fun ConversationDictationController.discardFollowUpCapture(pending: Pend
  * The draft is read now, after the previous text was written or sent, so the recording lands at the
  * cursor as it stands and in order without any transcript stitching. A recording whose chat still has a
  * send beside the slot waits for that message. When no recording can take the slot, such a send comes back to it.
+ * Nothing takes the slot while the recorder of the session that left it is still closing: its service keeps the
+ * microphone type until then, and [takeSlotAfterCaptureClosed] goes on once it is closed.
  */
 @Suppress("ReturnCount")
 internal fun ConversationDictationController.promoteFollowUp(previousDelivered: Boolean) {
     if (state !is ConversationDictationState.Idle || followUp.held) return
     if (followUp.queue.isEmpty()) return returnAsideDelivery()
-    val finished = followUp.drainingKey
-    if (draftTargetRemoved) {
-        draftTargetRemoved = false
-        discardFollowUps("target_removed") { it.key == finished }
-    }
-    if (finished != null && !previousDelivered) followUp.undelivered += finished
+    settleFinishedForFollowUps(previousDelivered)
+    if (foregroundLease.releaseDeferred) return
     val pending = nextFollowUp() ?: return returnAsideDelivery()
     followUp.drainingKey = pending.key
     val queuedTarget = pending.target

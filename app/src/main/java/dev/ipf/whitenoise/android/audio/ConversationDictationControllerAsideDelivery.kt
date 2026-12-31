@@ -86,7 +86,8 @@ private fun ConversationDictationController.isPlainSend(
  * so, which leaves its words in the draft and shows the reason.
  */
 internal fun ConversationDictationController.returnAsideDelivery() {
-    if (state !is ConversationDictationState.Idle) return
+    // A recorder that is still closing keeps the slot until it reports that it is closed.
+    if (state !is ConversationDictationState.Idle || foregroundLease.releaseDeferred) return
     val delivery = asideDeliveries.takeNext() ?: return
     val resume = delivery.resume
     conversationDictationDiagnostic(
@@ -97,8 +98,7 @@ internal fun ConversationDictationController.returnAsideDelivery() {
     if (delivery.replyInvalidated) originReplyInvalidatedSessionId = delivery.sessionId
     if (delivery.translationInvalidated) originTranslationInvalidatedSessionId = delivery.sessionId
     finishRequested = true
-    // A recorder that is still closing keeps its microphone registration until it reports that it is closed.
-    if (!foregroundLease.releaseDeferred) foregroundMicrophoneRequired = false
+    foregroundMicrophoneRequired = false
     // A recording for this chat that still waits is judged by how this send ends.
     if (followUp.queue.isNotEmpty()) followUp.drainingKey = delivery.key
     notificationActionGeneration += 1L

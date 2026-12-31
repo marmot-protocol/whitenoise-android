@@ -56,6 +56,7 @@ internal object DictationDiagnosticSchema {
             "failure_reason",
             "failure_recovery",
             "finish_timing",
+            "follow_up",
             "foreground_notification_closed",
             "foreground_service_destroyed",
             "foreground_service_enqueue_failed",
@@ -153,6 +154,12 @@ internal object DictationDiagnosticSchema {
             "retries_after_tap",
             "settle_wait_ms",
             "audio_ms",
+            "follow_up_session",
+            "for_session",
+            "returned_session",
+            "aside_session",
+            "queued",
+            "count",
         )
     private val booleans =
         setOf(
@@ -187,6 +194,9 @@ internal object DictationDiagnosticSchema {
             "same_provider",
             "acquired",
             "reserved",
+            "started",
+            "ended",
+            "same_conversation",
         )
     private val categories =
         setOf(
@@ -208,6 +218,7 @@ internal object DictationDiagnosticSchema {
             "encoding",
             "chunk_seconds",
             "state",
+            "chosen",
         )
     private val allowedCategoryValues =
         setOf(
@@ -322,6 +333,17 @@ internal object DictationDiagnosticSchema {
             "not_dispatched",
             "stale_request",
             "stale_controls",
+            "discarded",
+            "requested",
+            "sealed",
+            "stepped_aside",
+            "returned",
+            "aside_ended",
+            "promotion",
+            "edit_ended",
+            "recovery_expired",
+            "target_removed",
+            "follow_up_previous_undelivered",
             "transcript_retained",
             "session_cancelled",
             "connection_restored",
