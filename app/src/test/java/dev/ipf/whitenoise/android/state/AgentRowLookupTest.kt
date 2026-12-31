@@ -494,7 +494,7 @@ class AgentRowLookupTest {
         val ended = rows.turn("c1", "c", 3).finished()
         for (newest in listOf(expired, ended)) {
             native.records = listOf(running, expired, ended).filter { it.timelineAt <= newest.timelineAt }
-            val behind = look { openTurnBehind(newest) { it.messageIdHex == expired.messageIdHex } }
+            val behind = look { openTurnBehind(newest, disappeared = { it.messageIdHex == expired.messageIdHex }) }
             assertEquals(running.messageIdHex, behind?.messageIdHex)
         }
     }
