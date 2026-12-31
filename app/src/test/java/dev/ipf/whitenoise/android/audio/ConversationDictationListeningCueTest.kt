@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
 /** The start cue sounds once per dictation, when its microphone starts to listen, and ends with that capture. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,11 +41,9 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         lateinit var clock: FakeTimeoutScheduler
         val platform =
             object : FakePlatform() {
-                override fun createSession(
-                    listener: ConversationDictationRecognitionListener,
-                ): ConversationDictationRecognitionSession {
+                override fun createSession(listener: ConversationDictationRecognitionListener): RecognitionSession {
                     val session = super.createSession(listener)
-                    return object : ConversationDictationRecognitionSession by session {
+                    return object : RecognitionSession by session {
                         override var recorderStartedAtMillis: Long? = null
                             private set
 
