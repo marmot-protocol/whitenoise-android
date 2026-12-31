@@ -308,7 +308,8 @@ internal class AgentSessionReads {
         val turns = seen.groupBy { it.agentPubkeyHex.lowercase() }
         val known =
             (met.keys + turns.keys).associateWith { agent ->
-                val all = met[agent].orEmpty().withRowsOf(turns[agent].orEmpty())
+                // Of two copies in one version the one seen now counts, since a turn can get its deadline later.
+                val all = turns[agent].orEmpty().withRowsOf(met[agent].orEmpty())
                 all.filterNot { it.rowId in gone }
             }
         if (known != met) met = known

@@ -296,6 +296,32 @@ class AgentLineTurnTest : AgentStopRoutesCase() {
     }
 
     /**
+     * Nor once the later one expires while no read of the agent has succeeded, also when the page updates after that or
+     * MDK takes the row out of the chat.
+     */
+    @Test
+    fun aReplacedTurnKeepsNoStopOnceItsSuccessorExpires() {
+        native.failingSenders += claude.sender
+        open()
+        composeRule.onNodeWithTag(older.messageIdHex).performClick()
+        await { stops(claude) == 1 }
+        val expiry = System.currentTimeMillis() / 1_000 + EXPIRY_SECONDS
+        val next = claude.turn("c2", "c", at = 7_300).copy(retentionExpiresAt = expiry.toULong())
+        composeRule.runOnIdle { putOnPage(next) }
+        await { stops(claude) == 0 }
+        waitPast(expiry)
+        val updates = listOf({ putOnPage(codex.turn("x2", "x", at = 7_400)) }, { takeFromChat(next) })
+        updates.forEach { update ->
+            composeRule.runOnIdle { update() }
+            settle()
+            assertEquals(0, stops(claude))
+            composeRule.onNodeWithText(status("Ended", older)).assertExists()
+        }
+        closeDetails()
+        await { working.filter { it.agentPubkeyHex == claude.sender }.map { it.rowId } == listOf(newer.messageIdHex) }
+    }
+
+    /**
      * Nor when both began while the reads failed and the later one was among the loaded messages alone, once the chat
      * shows other messages.
      */

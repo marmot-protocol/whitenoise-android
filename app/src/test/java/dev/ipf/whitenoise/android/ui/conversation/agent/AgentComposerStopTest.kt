@@ -307,7 +307,7 @@ class AgentComposerStopTest {
         val removed = seen.next(listOf(c), nowGone = setOf("a"))
         assertEquals(AgentPageTurns(listOf(b, c), gone = setOf("a")), removed)
         assertEquals("a removed row stays away", removed, removed.next(listOf(c), nowGone = emptySet()))
-        assertEquals("unless it is back", listOf(b, a, c), removed.next(listOf(a, c), nowGone = emptySet()).turns)
+        assertEquals("unless it is back", listOf(a, b, c), removed.next(listOf(a, c), nowGone = emptySet()).turns)
         val ended = a.copy(version = 2, state = AgentItemState.Done)
         assertEquals(listOf(ended, b), AgentPageTurns(listOf(a)).next(listOf(ended, b), nowGone = emptySet()).turns)
     }

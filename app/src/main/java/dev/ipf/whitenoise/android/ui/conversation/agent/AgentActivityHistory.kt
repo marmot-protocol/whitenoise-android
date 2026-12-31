@@ -326,7 +326,7 @@ internal class ActivityHistoryWindow(
             val usable = inputs.orEmpty().mapTo(HashSet()) { it.rowId }
             val turns = page?.messages.orEmpty().filter(TimelineMessageRecordFfi::isAgentTurn)
             val unusable = turns.map { it.messageIdHex }.filterNot { it in usable }
-            AgentOverviewPage(inputs, deleted(), removals.gone(nowMillis()) + unusable)
+            AgentOverviewPage(inputs, deleted(), removals.gone(unusable, nowMillis()))
         }
 
     /** Request confirmation also needs the ordinary rows that carry settlement tags. */

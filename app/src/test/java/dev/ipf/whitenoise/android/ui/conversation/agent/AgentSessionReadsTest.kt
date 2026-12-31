@@ -194,22 +194,23 @@ class AgentSessionReadsTest {
         assertEquals("a message is no turn", emptySet<String>(), before.turnsRemovedSince(withMessage))
     }
 
-    /** A disappearing turn that newer messages pushed off the page is gone once it expires, as is one still on it. */
+    /** A turn that left the chat or no longer counts is gone, but an expired one still came after others. */
     @Test
-    fun aTurnPushedOffThePageIsGoneOnceItExpires() {
+    fun anExpiredTurnIsNotGone() {
         val rows = AgentHistoryRows()
         val lasting = rows.turn("t1", "s", 1)
         val expiry = lasting.timelineAt + 60uL
         val expiring = rows.turn("t2", "s", 2).copy(retentionExpiresAt = expiry)
         val first = page(listOf(lasting, expiring))
         val shown = AgentTurnRemovals().next(null, first)
-        val pushedOff = shown.next(first, page(rows.messages(2, from = 9), more = true))
+        val left = shown.next(first, page(listOf(lasting)))
 
         val due = expiry.toLong() * 1_000L
-        listOf(shown, pushedOff).forEach { removals ->
-            assertEquals(emptySet<String>(), removals.gone(due - 1L))
-            assertEquals(setOf(expiring.messageIdHex), removals.gone(due))
-        }
+        val row = setOf(expiring.messageIdHex)
+        assertEquals("shown", emptySet<String>(), shown.gone(emptySet(), due - 1L))
+        assertEquals("unusable", row, shown.gone(row, due - 1L))
+        assertEquals("left", row, left.gone(emptySet(), due - 1L))
+        assertEquals("expired", emptySet<String>(), left.gone(row, due))
     }
 
     /** Publishes a new read of [turn] alone and returns it. */

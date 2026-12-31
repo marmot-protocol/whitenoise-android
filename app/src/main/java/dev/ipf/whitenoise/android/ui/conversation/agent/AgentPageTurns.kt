@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.core.agent.withRowsOf
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
 
@@ -21,16 +22,15 @@ internal data class AgentPageTurns(
     /**
      * The same after the page shows [items] and the rows [nowGone] have left the chat or no longer count. A turn that
      * newer messages push off the page is kept, so that one seen to end or to be replaced stays so while the agent's
-     * reads fail. One that left the chat goes, whether or not it was still running.
+     * reads fail. So is one that expired, in its place. One that left the chat goes, whether or not it was running.
      */
     fun next(
         items: List<AgentItem>,
         nowGone: Set<String>,
     ): AgentPageTurns {
         val onPage = items.filter { it.body is AgentItemBody.Turn }
-        val rows = onPage.mapTo(HashSet()) { it.rowId }
-        val left = gone + nowGone - rows
-        return AgentPageTurns(turns.filterNot { it.rowId in rows || it.rowId in left } + onPage, left)
+        val left = gone + nowGone - onPage.mapTo(HashSet()) { it.rowId }
+        return AgentPageTurns(onPage.withRowsOf(turns.filterNot { it.rowId in left }), left)
     }
 }
 
@@ -63,10 +63,16 @@ internal data class AgentTurnRemovals(
         return AgentTurnRemovals(removed + page.turnsRemovedSince(previous) - here, expiring)
     }
 
-    /** The turn rows that have left the chat or expired by [nowMillis]. */
-    fun gone(nowMillis: Long): Set<String> {
+    /**
+     * The turn rows that have left the chat, with the page's [unusable] ones. One that expired by [nowMillis] is not
+     * among them: it still replaced the turn before it in its session, and every Stop knows its deadline.
+     */
+    fun gone(
+        unusable: Collection<String>,
+        nowMillis: Long,
+    ): Set<String> {
         val now = (nowMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong()
-        return removed + deadlines.filterValues { it <= now }.keys
+        return removed + unusable - deadlines.filterValues { it <= now }.keys
     }
 }
 
