@@ -72,7 +72,7 @@ class ConversationChatRepairTest {
             assertEquals(R.string.chat_repair_looking, controller.groupRecovery.chatRepairNotice?.message)
 
             slowRead.complete(siblingRepair(SiblingChatRecoveryStateFfi.HEALED))
-            assertEquals("no old success", R.string.chat_repair_looking, controller.groupRecovery.chatRepairNotice?.message)
+            assertEquals(chatRepairRequestedNotice, controller.groupRecovery.chatRepairNotice)
             answer(siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
             assertEquals(R.string.chat_repair_running, controller.groupRecovery.chatRepairNotice?.message)
             assertEquals("the answer needs no further read", 1, reads)
@@ -114,7 +114,7 @@ class ConversationChatRepairTest {
             assertEquals(R.string.chat_repair_refused_not_linked, controller.groupRecovery.chatRepairNotice?.message)
         }
 
-    /** Nothing was known before the refusal, so a success read afterwards may be old. Only newer progress replaces it. */
+    /** Nothing was known before the refusal, so a success read afterwards may be old and does not replace it. */
     @Test
     fun aRefusalOutlivesAnOldSuccessThatWasNeverRead() =
         runTest(UnconfinedTestDispatcher()) {
@@ -343,7 +343,10 @@ class ConversationChatRepairTest {
 
     private fun takeWaiting() = checkNotNull(waiting) { "no repair request is waiting" }.also { waiting = null }
 
-    private fun recovery(repair: SiblingChatRecoveryStatusFfi?) = featureRecoveryStatus(groupIdHex = GROUP_ID).copy(siblingRecovery = repair)
+    private fun recovery(repair: SiblingChatRecoveryStatusFfi?): GroupRecoveryStatusFfi {
+        val status = featureRecoveryStatus(groupIdHex = GROUP_ID)
+        return status.copy(siblingRecovery = repair)
+    }
 
     /** A conversation whose stored status is [stored] and whose repair request waits for the test's answer. */
     private fun controller(events: suspend () -> RuntimeEventStream = { error("no event stream in this test") }) =

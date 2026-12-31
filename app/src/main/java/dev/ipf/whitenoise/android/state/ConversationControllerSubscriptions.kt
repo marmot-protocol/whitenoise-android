@@ -323,15 +323,13 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
                     // transcript consent and membership presentation retain their own gates.
                     // Otherwise a slow roster can leave background messages queued until
                     // well after the retained conversation's first foreground frame (#3178).
-                    coroutineScope {
+                    withRecoveryReads {
                         val initialGroup = initialGroupDeferred.await().getOrThrow()
                         val groupStream =
-                            settleInitialGroupMetadata(initialGroup, rosterPrefetch, this) ?: return@coroutineScope
+                            settleInitialGroupMetadata(initialGroup, rosterPrefetch, this) ?: return@withRecoveryReads
                         connected = true
                         initialMetadataReady.complete(Unit)
                         runGroupStateSubscriptionLoop(groupStream, this)
-                        // A recovery read that still waits must not hold up the next subscription, which reads again.
-                        coroutineContext.cancelChildren()
                     }
                 },
             )
@@ -505,6 +503,14 @@ private suspend fun ConversationController.runGroupStateSubscriptionLoop(
             conversationAccountRef?.let(::markActiveAccountRemovedFromMembers)
         }
         refreshRecoveryAndMembers(recoveryReads)
+    }
+}
+
+/** Runs [block] and then ends its recovery reads: the next subscription reads again and must not wait for them. */
+private suspend fun withRecoveryReads(block: suspend CoroutineScope.() -> Unit) {
+    coroutineScope {
+        block()
+        coroutineContext.cancelChildren()
     }
 }
 

@@ -46,7 +46,9 @@ class ChatRepairSectionScreenshotTest : ShotsComposeTest() {
     @Test fun doneLight() = capture("done", siblingRepair(SiblingChatRecoveryStateFfi.HEALED), FeatureShotTheme.LIGHT)
 
     /** A copy that waits for the user offers the restore review inside the result. */
-    @Test fun reviewDark() = capture("review", siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION), FeatureShotTheme.DARK)
+    @Test fun reviewDark() {
+        capture("review", siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION), FeatureShotTheme.DARK)
+    }
 
     /** A failed repair with missing messages, in the light theme. */
     @Test fun failedLight() = capture("failed", failed, FeatureShotTheme.LIGHT)

@@ -207,7 +207,7 @@ internal class ConversationGroupRecovery(
         try {
             recoveryLock.withLock {
                 val call = captureRecoveryCall() ?: return
-                val firstFailure = dismissHistoryNoticeIds(noticeIds) { id -> historyNoticeDismisser(call.accountRef, id) }
+                val firstFailure = dismissHistoryNoticeIds(noticeIds) { historyNoticeDismisser(call.accountRef, it) }
                 readGroupRecoveryStatus(call)
                 firstFailure?.let { failure ->
                     publishRecovery(call) {
@@ -274,10 +274,12 @@ internal class ConversationGroupRecovery(
                     }.getOrNull()
                         ?.takeIf { publishGroupRecoveryStatus(call, it) }
                         ?.let { call.accountRef }
-                } ?: return
-            host.presentConversationTransient(R.string.group_rejoin_success)
-            runCatchingCancellable { host.reloadMembers() }
-            runCatchingCancellable { host.reloadTimeline(rejoinedAccount) }
+                }
+            if (rejoinedAccount != null) {
+                host.presentConversationTransient(R.string.group_rejoin_success)
+                runCatchingCancellable { host.reloadMembers() }
+                runCatchingCancellable { host.reloadTimeline(rejoinedAccount) }
+            }
         } finally {
             groupRecoveryMutationInFlight = false
         }
@@ -393,6 +395,7 @@ internal class ConversationGroupRecovery(
                 GroupRecoveryCall(account, host.groupIdHex, host.runtimeGeneration, groupRecoveryLifetime.capture())
             }?.takeIf(::ownsRecovery)
 
+    @Suppress("MaxLineLength") // One call reads best as a single predicate.
     private fun ownsRecovery(call: GroupRecoveryCall): Boolean = with(call) { ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration) }
 
     /** Runs [publication] while the account, group, runtime and group state of [call] still apply. */
