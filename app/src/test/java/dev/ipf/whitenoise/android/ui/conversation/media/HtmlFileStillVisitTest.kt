@@ -166,7 +166,8 @@ class HtmlFileStillVisitTest {
             fixture.state.displayThumbnailWrites.pendingHtmlStills
                 .remove(key, pending)
             val bitmap = createBitmap(768, 512).apply { setPixel(0, 0, Color.BLUE) }
-            fixture.state.cacheMediaThumbnail(key, bitmap, HTML_STILL_EDGE_PX)
+            val bodyToken = pending.request.generation.bodyToken
+            assertTrue(fixture.state.cacheMediaThumbnail(key, bitmap, HTML_STILL_EDGE_PX, bodyToken))
         }
         recreateCard()
         assertEquals(0, stills())
