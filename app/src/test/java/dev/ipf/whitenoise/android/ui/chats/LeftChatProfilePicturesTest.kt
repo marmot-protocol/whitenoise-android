@@ -23,6 +23,7 @@ import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.LookedUpPictures
@@ -30,6 +31,7 @@ import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.loadedChats
+import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.BANNER_URL
@@ -152,6 +154,53 @@ class LeftChatProfilePicturesTest {
                 assertNotNull(picture?.load)
             }
         }
+
+    /** A DM reported while Chats is hidden still owns the picture of a separately opened profile. */
+    @Test
+    fun hiddenDirectRowOwnsTheLookedUpPicture() =
+        withChatList { chats ->
+            chats.setChatListVisible(false)
+            chats.reportHeld(invited.accepted(), "hidden")
+            assertEquals(0, invited.state.loadedChats(ACCOUNT_REF).size)
+            var picture: ProfileAvatar? = null
+            composeRule.setContent {
+                CompositionLocalProvider(LocalPicturePermission provides LookedUpPictures) {
+                    picture = rememberProfileAvatar(invited.state, PersonProfileOwner { true }, INVITER, PICTURE_URL)
+                }
+            }
+            composeRule.runOnIdle {
+                assertNull(picture?.url)
+                assertNotNull(picture?.load)
+            }
+            checks.await(PictureRequestRuntime.STORED_PICTURE_REQUEST)
+        }
+
+    /** Replace a URL-only DM with a held selection before the download slot opens. */
+    @Test
+    fun hiddenSelectionVetoesQueuedNotificationPicture() {
+        val stage = ChatPictureStage(composeRule)
+        try {
+            val chat = stage.open(image = stage.elsewhere::answer) { accepted() }
+            val chats = stage.attachChatList(chat.group)
+            val group = chat.group
+            val key = chats.chatRowKey(group.groupIdHex)
+            chats.setChatListVisible(false)
+            stage.checks.takeEverySlot()
+            chats.preWarmNotificationAvatars(stage.fixture.row(group))
+            stage.checks.settleUntil("the DM picture was queued") {
+                AvatarImageLoader.isPreWarmQueuedForTest(PICTURE_URL)
+            }
+            chats.selectedPresentationsByGroup += key to inviterHeader().header.selected
+            val held = inviterPicture(stored = false).copy(acquisition = AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
+            chats.selectedAvatarAssetsByGroup += key to held
+            chats.applyChatListRow(stage.fixture.chatListRow(group).copy(updatedAt = 1234uL))
+            assertEquals(held, chats.chatItemForGroup(group.groupIdHex)?.selectedAvatarAsset)
+            stage.checks.giveBackEverySlot()
+            assertEquals(emptySet<String>(), stage.checks.all() - HeldPictureDownloads.urls)
+        } finally {
+            stage.close()
+        }
+    }
 
     private fun ChatsController.reportHeld(
         group: AppGroupRecordFfi,

@@ -17,9 +17,9 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListAvatarFetchEligibility
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
 import dev.ipf.whitenoise.android.state.isPeerSourced
-import dev.ipf.whitenoise.android.state.loadedChats
 import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.retainedAvatarBytesReader
+import dev.ipf.whitenoise.android.state.retainedPeerPictureGroups
 import dev.ipf.whitenoise.android.state.selectedAvatarIsPersonPicture
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
@@ -52,8 +52,8 @@ private fun WhiteNoiseAppState.profilePicture(
     val fromChat = origin?.takeIf { it.accountRef == account }
     return live?.memberPicture(this, peer)
         ?: fromChat?.let { rowPicture(account, peer, it.groupIdHex) }
-        ?: loadedChats(account).firstNotNullOfOrNull {
-            if (it.isDm() && it.avatarAccount == peer) rowPicture(account, peer, it.group.groupIdHex) else null
+        ?: retainedPeerPictureGroups(account, peer).firstNotNullOfOrNull {
+            rowPicture(account, peer, it, directOnly = true)
         }
 }
 
@@ -61,8 +61,10 @@ private fun WhiteNoiseAppState.rowPicture(
     account: String,
     peer: String,
     groupId: String,
+    directOnly: Boolean = false,
 ): ProjectedProfilePicture? {
     val row = currentGroupAvatarItem(account, groupId) ?: return null
+    if (directOnly && (!row.isDm() || row.avatarAccount != peer)) return null
     val selected = row.selectedAvatarIsPersonPicture && row.selectedPresentation?.peerId == peer
     // An ended or pending chat cannot own a separate lookup. Its own profile still checks the origin permission.
     return row.selectedAvatarAsset
@@ -160,6 +162,7 @@ private fun rememberProfilePermission(
     remember(appState, account, peer, surface, page) {
         PicturePermission {
             appState.activeAccountRef == account &&
+                page?.ownsRetainedForegroundPresentation != false &&
                 !appState.profilePictureBlocked(account, peer, page) &&
                 surface?.allows(peer) != false
         }

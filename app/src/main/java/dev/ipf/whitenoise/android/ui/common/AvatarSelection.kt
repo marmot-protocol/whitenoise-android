@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.avatarRequestGuard
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
@@ -41,13 +42,7 @@ internal fun rememberAvatarSelection(
     val held = asset?.takeIf { it.canRequestExplicitly() }?.copy() ?: return AvatarSelection(asset)
     val owner = appState.captureHostPerformanceRuntimeOwner() ?: return AvatarSelection(asset)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
-    val current = {
-        appState.activeAccountRef == account &&
-            appState.ownsHostPerformanceRuntimeOwner(owner) &&
-            AvatarImageLoader.currentCacheLifetime() == lifetime &&
-            !appState.appLock.coversApp &&
-            mayLoad()
-    }
+    val current = appState.avatarRequestGuard(account, owner, lifetime, mayLoad)
     if (!current()) return AvatarSelection(asset)
     return key(appState, owner.generation, account, held, lifetime) {
         rememberPictureButton(held, current) { appState.requestHeldAvatar(account, held, owner, current) }
@@ -102,8 +97,8 @@ internal fun rememberChatAvatarSelection(
             controller.window.header?.selected ?: appState.currentGroupAvatarItem(account, group)?.selectedPresentation
         remote != null &&
             selected?.avatar == remote &&
-            controller.group.groupIdHex == group &&
-            !controller.controllerCleared &&
+            controller.acceptsConversationActionOwner(account, group) &&
+            controller.ownsRetainedForegroundPresentation &&
             !controller.headerRemoteAvatarFetchBlocked(peer) &&
             permission.allows(null) &&
             conversationGroupAvatarAsset(appState, controller) == asset &&

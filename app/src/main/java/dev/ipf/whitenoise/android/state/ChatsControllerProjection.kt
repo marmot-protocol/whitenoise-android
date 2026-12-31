@@ -477,8 +477,14 @@ internal fun ChatsController.preWarmNotificationAvatars(
 
 /** Whether neither the app lock nor [item]'s row as it is now holds a picture back that waited to be warmed. */
 private fun ChatsController.mayPreWarm(item: ChatListItem): Boolean {
-    val current = currentChatListItemForPreWarm(item.group.groupIdHex) ?: item
+    val group = item.group.groupIdHex
+    val retained = chatRowsByGroup.pictureRow(chatRowKey(group))
+    if (retained?.hasSelectedAvatar == true || retained?.withholdsPictures == true) return false
+    val current = currentChatListItemForPreWarm(group) ?: item
+    val peer = retained?.directPeer
+    if (peer != null && !peer.equals(item.avatarAccount, true)) return false
     return appState.appLock.notificationActionsAllowed &&
+        (peer == null || !appState.runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, peer)) &&
         appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
 }
 

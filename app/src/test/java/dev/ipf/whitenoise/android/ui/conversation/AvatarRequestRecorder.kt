@@ -14,6 +14,8 @@ internal class AvatarRequestRecorder(
 
     @Volatile var reply: AvatarAssetFfi? = null
 
+    @Volatile var beforeReply: suspend () -> Unit = {}
+
     init {
         val runtime = checkNotNull(state.captureHostPerformanceRuntimeOwner()).runtime
         val recording =
@@ -31,6 +33,7 @@ internal class AvatarRequestRecorder(
                     targets: List<String>,
                 ): List<AvatarAssetFfi> {
                     taps += accountRef to targets
+                    beforeReply()
                     return listOfNotNull(reply)
                 }
             }
