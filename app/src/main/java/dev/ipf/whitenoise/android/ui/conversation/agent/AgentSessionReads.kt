@@ -191,7 +191,11 @@ internal class AgentSessionReads {
     val over = AgentOverTurns()
 
     /** Turn rows seen to leave the chat, with the [nextSerial] of that moment, until they are met again. */
+    @Volatile
     private var gone = emptyMap<String, Long>()
+
+    /** Rows unavailable even if a background sender read still holds an old copy. */
+    val absentRows: Set<String> get() = gone.keys
 
     /** When each disappearing turn expires, by row ID, as the activity pages have told, wherever it is met itself. */
     private var deadlines = emptyMap<String, ULong>()
@@ -273,7 +277,8 @@ internal class AgentSessionReads {
     ): List<AgentItem> {
         val key = agent.lowercase()
         val own = loaded.filter { it.agentPubkeyHex.lowercase() == key }.withRowsOf(met[key].orEmpty())
-        val others = latest[key]?.turns.orEmpty() + lost[key].orEmpty()
+        val read = latest[key]
+        val others = read?.turns.orEmpty() + listOfNotNull(read?.turn) + lost[key].orEmpty()
         return others.fold(own) { rows, turn -> rows.withRowsOf(listOf(turn)) }
     }
 
@@ -319,13 +324,19 @@ internal class AgentSessionReads {
      * page, also while the next read fails. True when a turn seen open is one that no read has told about, or when an
      * open one has left or been replaced: a row can also move to where the page does not reach, and only MDK can order
      * turns of one moment, so a read has the last word. Turns that [expiring] names expire at the unix second it gives,
-     * which a page can tell without showing the turn.
+     * which a page can tell without showing the turn. [present] clears removals for rows the projection restored
+     * outside the visible windows.
      */
     fun learn(
         seen: List<AgentItem>,
         left: Set<String> = emptySet(),
         expiring: Map<String, ULong> = emptyMap(),
+        present: Set<String> = emptySet(),
     ): Boolean {
+        if (present.isNotEmpty()) {
+            gone = gone - present
+            if (left.isEmpty() && seen.isEmpty() && expiring.isEmpty()) return false
+        }
         deadlines = deadlines + expiring
         val newlyGone = left - gone.keys
         gone = gone - seen.mapTo(HashSet()) { it.rowId } + newlyGone.associateWith { nextSerial }
@@ -354,7 +365,8 @@ internal class AgentSessionReads {
         if (learned != latest) latest = learned
         over.drop(newlyGone)
         known.forEach { (agent, turns) ->
-            over.learn(turns.withRowsOf(latest[agent]?.turns.orEmpty()).filterNot { it.rowId in gone })
+            val candidates = turns.withRowsOf(latest[agent]?.turns.orEmpty()).withRowsOf(lost[agent].orEmpty())
+            over.learn(candidates.filterNot { it.rowId in gone })
         }
         val unread =
             latest.flatMap { (agent, read) ->
@@ -494,7 +506,7 @@ internal suspend fun <T : Any> ConversationController.lookUpAgentRows(
         appState.marmotIo {
             val native = this
             appState.lookUpAgent(native, account, group.groupIdHex, agent) {
-                noting(agentTimeline.sessionReads.over, known) { read(native) }
+                noting(agentTimeline.sessionReads, known) { read(native) }
             }
         }
     }.getOrNull()

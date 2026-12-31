@@ -35,7 +35,7 @@ internal fun mergeAgentTurns(
         (turns.keys + reads.keys).mapNotNull { agent ->
             val read = reads[agent]
             val latest = turns[agent].orEmpty().latestTurns(read).filter { it.state.isOpen }
-            val open = latest.filterNot { it.rowId in over || it.hasDisappeared(loaded, nowSeconds) }
+            val open = latest.filterNot { it in over || it.hasDisappeared(loaded, nowSeconds) }
             val shown = read?.shownSession?.let { name -> open.firstOrNull { it.session == name } }
             shown ?: open.lastOrNull()
         }

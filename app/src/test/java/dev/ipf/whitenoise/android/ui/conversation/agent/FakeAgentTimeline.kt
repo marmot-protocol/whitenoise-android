@@ -122,10 +122,13 @@ internal class FakeAgentTimeline(
         report(row, TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row))
     }
 
-    /** Takes [row] out of the history. */
-    fun remove(row: TimelineMessageRecordFfi) {
+    /** Takes [row] out of history and reports why it left. */
+    fun remove(
+        row: TimelineMessageRecordFfi,
+        reason: TimelineRemoveReasonFfi = TimelineRemoveReasonFfi.PRUNED,
+    ) {
         records = records.filterNot { it.messageIdHex == row.messageIdHex }
-        report(row, TimelineMessageChangeFfi.Remove(row.messageIdHex, TimelineRemoveReasonFfi.entries.first()))
+        report(row, TimelineMessageChangeFfi.Remove(row.messageIdHex, reason))
     }
 
     /** Sends one change to [row]'s chat to every open stream. */

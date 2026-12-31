@@ -206,10 +206,19 @@ abstract class AgentStopRoutesCase {
     }
 
     /** Makes [rows] the chat's loaded messages alone. The others stay in its history and on the activity page. */
-    internal fun load(rows: List<TimelineMessageRecordFfi>) {
+    internal fun load(
+        rows: List<TimelineMessageRecordFfi>,
+        authoritative: Boolean = false,
+    ) {
         controller.timeline =
-            rows.map {
-                TimelineMessage(it.messageIdHex, TimelineProjector.toAppMessageRecord(it), MessageStatus.Received, it)
+            rows.mapIndexed { index, row ->
+                TimelineMessage(
+                    row.messageIdHex,
+                    TimelineProjector.toAppMessageRecord(row),
+                    MessageStatus.Received,
+                    row,
+                    authoritativeOrder = index.toULong().takeIf { authoritative },
+                )
             }
     }
 

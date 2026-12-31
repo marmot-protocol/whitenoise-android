@@ -100,7 +100,7 @@ internal suspend fun ConversationController.sendAgentRequest(
                         if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
                             val turn =
                                 appState.lookUpAgent(this, account, groupId, target.agent) {
-                                    noting(agentTimeline.sessionReads.over, listOf(item)) { currentTurn(item) }
+                                    noting(agentTimeline.sessionReads, listOf(item)) { currentTurn(item) }
                                 }
                             // A failed read refuses this Stop, but the turn still offers it. The deadline comes
                             // last, since it can pass during either read.

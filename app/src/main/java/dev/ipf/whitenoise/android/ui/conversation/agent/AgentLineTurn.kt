@@ -90,7 +90,7 @@ internal fun rememberAgentLineTurn(
     val now = rememberForwardEligibilityNowSeconds(remember(item.expiresAt) { listOfNotNull(item.expiresAt) })
     // A row can also have moved to where the page does not reach. Its place in the chat or a later read tells.
     val gone = if (row != null) left else item.isExpired(now) || (left && !read.afterLeaving)
-    val over = item.rowId in sessions.overTurns || gone || latest?.hasChecked(item) == true
+    val over = item in sessions.overTurns || gone || latest?.hasChecked(item) == true
     val running = read.running && item.state.isOpen && !over
     return AgentLineTurn(
         item = item,

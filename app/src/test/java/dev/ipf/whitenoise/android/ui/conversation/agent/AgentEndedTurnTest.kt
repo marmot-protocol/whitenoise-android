@@ -4,6 +4,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.sendAgentRequest
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,53 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         native.records -= later
         sendStop(left)
         assertStopped()
+    }
+
+    @Test
+    fun aSameSecondTranscriptReplacementStaysEndedWhileHistoryFails() {
+        val first = claude.turn("n9", "new", 8).copy(sourceEpoch = 5uL)
+        val replacement =
+            claude.turn("n1", "new", 8).finished().copy(sourceEpoch = 5uL, retentionExpiresAt = 10uL)
+        native.records = sessions + first
+        native.failingSenders += claude.sender
+        open(loaded = native.records)
+        await { working.map { it.rowId } == listOf(first.messageIdHex) }
+        composeRule.runOnIdle { activity.show(claude.sender) }
+        settle()
+        assertEquals(1, stops(claude))
+
+        composeRule.runOnIdle {
+            native.put(replacement)
+            load(sessions + first + replacement, authoritative = true)
+        }
+        settle()
+        val item = checkNotNull(controller.agentTimeline.itemFor(first))
+        assertTrue(item in controller.agentTimeline.sessionReads.over)
+        assertEquals(0, stops(claude))
+        composeRule.runOnIdle {
+            takeFromChat(replacement)
+            load(sessions + first, authoritative = true)
+        }
+        settle()
+        assertTrue(item in controller.agentTimeline.sessionReads.over)
+        assertEquals(0, stops(claude))
+        recoverReads(claude)
+        assertOver(first)
+    }
+
+    @Test
+    fun aTurnFirstReadAfterItsKnownSameEpochSuccessorExpiresIsOver() {
+        val first = left.copy(sourceEpoch = 5uL)
+        val replacement = claude.turn("n1", "new", 902).copy(sourceEpoch = 5uL)
+        val recent = listOf(claude.session("new", 901), replacement)
+        native.records = listOf(first) + claude.messages(800, from = 100) + recent
+        native.offPage = setOf(first.messageIdHex)
+        openAndRead(loaded = recent)
+        assertEquals(listOf(replacement.messageIdHex), working.map { it.rowId })
+        assertEquals(0, native.olderPages(claude.sender))
+
+        change { takeFromChat(replacement) }
+        assertOver(first)
     }
 
     /** The turn that took its place expired. A third one that started then and was deleted does not bring it back. */
@@ -98,6 +146,49 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         assertOver(open)
     }
 
+    @Test
+    fun aTurnMovedToAnotherSessionCanBeStoppedAfterItsOldReplacementWasPruned() {
+        native.records = sessions + left + later
+        openAndRead(loaded = sessions + left)
+        change { takeFromChat(later) }
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+
+        val moved = claude.turn("n0", "old", 8, version = 2)
+        change {
+            native.put(moved)
+            load(sessions + moved)
+        }
+        assertWorks(moved)
+    }
+
+    @Test
+    fun aKeptReadThatFailsCannotRestoreADeletedReplacement() {
+        native.records = sessions + left + later
+        openAndRead(loaded = sessions)
+        native.failingWhen = { it.sender == claude.sender && it.since != null }
+        val before = native.failures
+        change {
+            val deleted = later.copy(deleted = true)
+            native.put(deleted)
+            load(sessions + left + deleted)
+        }
+        await { native.failures > before }
+        settle()
+        assertEquals(listOf(left.messageIdHex), working.map { it.rowId })
+        native.failingWhen = { false }
+        assertWorks(left)
+    }
+
+    @Test
+    fun aReplacementInvalidatedOutsideTheLoadedWindowStopsCounting() {
+        native.records = sessions + left + later
+        openAndRead(loaded = sessions + left)
+        assertEquals(emptyList<String>(), working.map { it.rowId })
+
+        change { native.remove(later, TimelineRemoveReasonFfi.INVALIDATED) }
+        assertWorks(left)
+    }
+
     /** A turn from before the chat's upgrade expired. Epochs started again since, so its own one is the higher. */
     @Test
     fun aTurnAfterAChatUpgradeIsStillStopped() {
@@ -129,7 +220,22 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
     /** A higher epoch on a pruned turn cannot end a post-upgrade turn from the same second. */
     @Test
     fun aTurnInTheSameSecondAsTheChatUpgradeIsStillStopped() {
-        val ended = claude.turn("n0", "new", 9).finished().copy(sourceEpoch = 40uL, retentionExpiresAt = 10uL)
+        assertWorksWhenOldTurnIsPruned(9)
+    }
+
+    /** A pre-upgrade turn whose clock reads later also cannot end the current turn. */
+    @Test
+    fun aTurnAfterAChatUpgradeAndClockRollbackIsStillStopped() {
+        assertWorksWhenOldTurnIsPruned(12)
+    }
+
+    /** Keeps reads unavailable until the pre-upgrade turn at [second] is pruned. */
+    private fun assertWorksWhenOldTurnIsPruned(second: Int) {
+        val ended =
+            claude.turn("n0", "new", second).finished().copy(
+                sourceEpoch = 40uL,
+                retentionExpiresAt = second.toULong() + 1uL,
+            )
         native.records = sessions + ended + upgraded
         native.failingSenders += claude.sender
         open(loaded = native.records)
@@ -255,7 +361,11 @@ class AgentEndedTurnTest : AgentStopRoutesCase() {
         native.records = sessions + left + later
         openAndRead(loaded = sessions + left)
         native.failingWhen = { query -> if (fails(query)) throw MarmotKitException.Runtime("busy") else false }
-        change { native.put(later.copy(deleted = true)) }
+        change {
+            // The chat sees another update while MDK's reads are its only evidence of the deletion.
+            native.records = native.records.map { if (it == later) it.copy(deleted = true) else it }
+            native.put(claude.session("new", 1, version = 2))
+        }
     }
 
     /**

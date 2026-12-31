@@ -120,6 +120,13 @@ internal class ConversationAgentSessions(
                 snapshotFlow { agentRowStamp(controller.agentTimeline.rows) }
                     .collect {
                         val rows = controller.agentTimeline.rows
+                        val ordered =
+                            rows
+                                .filter { it.source.authoritativeOrder != null }
+                                .sortedBy { it.source.authoritativeOrder }
+                        ordered.usableTurns().groupBy { it.agentPubkeyHex.lowercase() }.values.forEach { turns ->
+                            overTurns.learn(turns, inProjectionOrder = true)
+                        }
                         learn(rows.usableTurns(), rows.unusableTurnIds())
                         requests.trySend(Unit)
                     }
@@ -249,11 +256,12 @@ internal data class AgentRowVersion(
     val messageIdHex: String,
     val version: ULong,
     val usable: Boolean,
+    val authoritativeOrder: ULong?,
 )
 
 /** The loaded timeline's agent rows, in order. */
 internal fun agentRowStamp(timeline: List<AgentTimelineRow>): List<AgentRowVersion> =
     timeline.map { row ->
         val source = row.source
-        AgentRowVersion(source.messageId, source.item.version, source.usable)
+        AgentRowVersion(source.messageId, source.item.version, source.usable, source.authoritativeOrder)
     }

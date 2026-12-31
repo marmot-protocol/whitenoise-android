@@ -26,8 +26,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.ConversationOpenModeFfi
-import dev.ipf.marmotkit.MarmotEventFfi
-import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
@@ -50,7 +48,6 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -58,7 +55,6 @@ import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -151,83 +147,6 @@ private fun activeAgentSessions(
 }
 
 /**
- * Asks for a read on [changes] when the stream opens and whenever the runtime reports a change that could alter an
- * agent's latest session or turn in this chat, since the bounded loaded window can omit a newer one and its deletion.
- * While the stream is open the chat keeps its agent row lookups, which hear of each change here. [opened] completes
- * once the first attempt to open the stream has ended.
- */
-internal suspend fun observeAgentSessionChanges(
-    controller: ConversationController,
-    account: String,
-    group: String,
-    changes: Channel<Unit>,
-    opened: CompletableDeferred<Unit>,
-) = withContext(Dispatchers.IO) {
-    val history = controller.appState.retainedConversationStates.agentHistory(account, group)
-    while (true) {
-        val stream =
-            withContext(NonCancellable) {
-                runCatchingCancellable { controller.runtimeEventStreamOpener() }.getOrNull()
-            }
-        if (stream != null) history.streamOpened()
-        opened.complete(Unit)
-        try {
-            currentCoroutineContext().ensureActive()
-            if (stream != null) {
-                changes.trySend(Unit)
-                runCatchingCancellable {
-                    while (true) {
-                        val event = stream.next() ?: break
-                        if (event.affectsAgentSessions(account, group)) {
-                            history.changed(event)
-                            changes.trySend(Unit)
-                        }
-                    }
-                }
-            }
-        } finally {
-            if (stream != null) {
-                history.streamClosed()
-                withContext(NonCancellable) { runCatching { stream.destroy() } }
-            }
-        }
-        delay(AGENT_SESSION_STREAM_RETRY_MS)
-    }
-}
-
-/**
- * True when the event is a projection update for this account and group that adds, removes or upserts a row which could
- * be a session or turn item, so callers should re-read sessions and turns.
- */
-internal fun MarmotEventFfi.affectsAgentSessions(
-    account: String,
-    group: String,
-): Boolean {
-    val projection =
-        (this as? MarmotEventFfi.ProjectionUpdated)
-            ?.update
-            ?.takeIf { it.accountLabel == account && it.update.groupIdHex == group }
-            ?: return false
-    val update = projection.update
-    return update.messages.any(TimelineMessageRecordFfi::mayChangeAgentSession) ||
-        update.changes.any { change ->
-            when (change) {
-                is TimelineMessageChangeFfi.Remove -> true
-                is TimelineMessageChangeFfi.Upsert -> change.message.mayChangeAgentSession()
-            }
-        }
-}
-
-/**
- * True for agent item rows whose type is `session`, `turn` or not yet decoded, the only rows that can change an agent's
- * latest session or turn.
- */
-private fun TimelineMessageRecordFfi.mayChangeAgentSession(): Boolean {
-    val type = agentItem?.itemType
-    return kind == AgentItemReader.ITEM_KIND && (type == null || type == "session" || type == "turn")
-}
-
-/**
  * The sheet's non-list states through the shared state layout: a failure that says what went wrong with Retry,
  * a labelled spinner while the first page loads, and the empty note. Draws nothing once rows are showing.
  */
@@ -255,8 +174,6 @@ internal fun AgentActivityHistoryState(
         empty -> AgentActivityEmpty()
     }
 }
-
-private const val AGENT_SESSION_STREAM_RETRY_MS = 5_000L
 
 /** Lists each usable session row on the page as a (sender, message id) pair, in page order. */
 private fun List<TimelineMessageRecordFfi>.sessionRows(): List<Pair<String, String>> =

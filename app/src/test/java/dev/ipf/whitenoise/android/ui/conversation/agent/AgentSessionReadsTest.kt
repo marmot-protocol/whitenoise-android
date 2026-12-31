@@ -73,6 +73,19 @@ class AgentSessionReadsTest {
         assertEquals(running, reads.turnsToCheck(AGENT, emptyList()).first())
     }
 
+    /** A turn known only from history stays ended when its replacement vanishes during failed reads. */
+    @Test
+    fun aReplacedTurnKnownOnlyFromHistoryKeepsItsEnding() {
+        val unseenRunning = running.copy(timelineAt = 3uL, sourceEpoch = 1uL)
+        val replacement = turn("b", AgentItemState.Done).copy(timelineAt = 5uL, sourceEpoch = 1uL)
+        finish(unseenRunning)
+        reads.finish(AGENT, null)
+        reads.learn(listOf(replacement))
+        assertEquals(listOf(unseenRunning), reads.lost[AGENT])
+        assertTrue(unseenRunning in reads.over)
+        assertTrue(reads.over.isOver(unseenRunning.rowId, unseenRunning.namedSession) { _, _ -> false })
+    }
+
     /** A read that could not look into one session tells about the others, and leaves that one as it was. */
     @Test
     fun aSessionThatCouldNotBeReadStaysAsItWas() {

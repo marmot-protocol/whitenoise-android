@@ -15,28 +15,40 @@ import dev.ipf.whitenoise.android.state.hasTimelineRow
 
 /**
  * The turns of a chat that are over although their own rows still read as open, each with the rows that ended it: the
- * later turns of its session, and the closed session. They are over for every surface and for sending, also once one of
- * those rows has expired and MDK no longer has it, although MDK then takes the turn for running again.
+ * later turns of its session and the closed session. The status, details and Stop use this evidence after a row
+ * that ended the turn is pruned. Model prompts use the turn reported by MDK.
  *
- * Only proof counts, since a running turn taken for ended loses its Stop, while a late Stop for an ended one does
- * nothing. MDK's order in one look through its history is proof, and so are the [moments][AgentRowMoment] of two turns
- * when one is later for certain. An open chat keeps this while it lasts, also while an agent is away.
+ * A sender-history read supplies MDK's order. Across separate reads, [AgentRowMoment] uses timestamps within one
+ * epoch. Matching epoch numbers after a chat upgrade can still leave the order ambiguous.
  */
 @Stable
 internal class AgentOverTurns {
     /** The rows that ended each turn, and the second each of them landed. */
-    private val enders = mutableStateMapOf<String, Map<String, ULong>>()
+    private val enders = mutableStateMapOf<String, TurnEndings>()
 
-    /** Whether the turn [rowId] is over. */
-    operator fun contains(rowId: String): Boolean = rowId in enders
+    /** Whether there is evidence that [turn] is over in its currently named session. */
+    operator fun contains(turn: AgentItem): Boolean {
+        val endings = enders[turn.rowId] ?: return false
+        return endings.session == turn.namedSession
+    }
 
-    /** Takes what one agent's [turns] tell by their moments, wherever each of them was met. */
+    /** Takes what one agent's turns prove by their moments or by their order within one authoritative transcript. */
     @Synchronized
-    fun learn(turns: List<AgentItem>) {
-        for (turn in turns.filter { it.state.isOpen }) {
-            val own = turns.filter { it.namedSession == turn.namedSession && !it.firstEventMissing }
-            val later = own.filter { it.moment.isAfter(turn.moment) }
-            keep(turn.rowId, enders[turn.rowId].orEmpty() + later.associate { it.rowId to it.timelineAt })
+    fun learn(
+        turns: List<AgentItem>,
+        inProjectionOrder: Boolean = false,
+    ) {
+        for ((index, turn) in turns.withIndex()) {
+            if (!turn.state.isOpen || turn.firstEventMissing) continue
+            val following =
+                if (inProjectionOrder) {
+                    turns.drop(index + 1).filter { it.sourceEpoch != null && it.moment == turn.moment }
+                } else {
+                    turns.filter { it.moment.isAfter(turn.moment) }
+                }
+            val later = following.filter { it.namedSession == turn.namedSession && !it.firstEventMissing }
+            val ends = endingRows(turn.rowId, turn.namedSession) + later.associate { it.rowId to it.timelineAt }
+            keep(turn.rowId, TurnEndings(turn.namedSession, ends))
         }
     }
 
@@ -48,17 +60,22 @@ internal class AgentOverTurns {
     fun learn(
         history: AgentRowLookup,
         known: List<AgentItem>,
+        gone: () -> Set<String>,
     ) {
-        val met = history.met.mapTo(HashSet()) { it.messageIdHex }
-        for ((turn, ends) in history.endings(known.filter { it.state.isOpen })) {
-            keep(turn, enders[turn].orEmpty() - met + ends)
+        val excluded = gone()
+        val rows = history.met.filterNot { it.messageIdHex in excluded }
+        val met = rows.mapTo(HashSet()) { it.messageIdHex }
+        val usable = known.filterNot { it.rowId in excluded || it.firstEventMissing }
+        for ((turn, endings) in history.endings(rows, usable)) {
+            val ends = endingRows(turn, endings.session) - met + endings.rows
+            keep(turn, endings.copy(rows = ends))
         }
     }
 
     /** Takes that the turn rows [gone] no longer count, such as deleted ones, so they ended no turn. */
     @Synchronized
     fun drop(gone: Set<String>) {
-        for ((turn, ends) in enders.toMap()) keep(turn, ends - gone)
+        for ((turn, endings) in enders.toMap()) keep(turn, endings.copy(rows = endings.rows - gone))
     }
 
     /**
@@ -68,22 +85,37 @@ internal class AgentOverTurns {
      */
     fun isOver(
         rowId: String,
+        session: String?,
         isStored: (rowId: String, at: ULong) -> Boolean,
     ): Boolean {
-        val ends = enders[rowId] ?: return false
-        val over = ends.any { (end, at) -> !isStored(end, at) }
-        if (!over) synchronized(this) { if (enders[rowId] == ends) enders.remove(rowId) }
+        val endings = enders[rowId]?.takeIf { it.session == session } ?: return false
+        val over = endings.rows.any { (end, at) -> !isStored(end, at) }
+        if (!over) synchronized(this) { if (enders[rowId] == endings) enders.remove(rowId) }
         return over
     }
 
+    private fun endingRows(
+        rowId: String,
+        session: String?,
+    ): Map<String, ULong> = enders[rowId]?.takeIf { it.session == session }?.rows.orEmpty()
+
     private fun keep(
         turn: String,
-        ends: Map<String, ULong>,
+        endings: TurnEndings,
     ) {
-        if (ends == enders[turn].orEmpty()) return
-        if (ends.isEmpty()) enders -= turn else enders[turn] = ends
+        if (endings.rows.isEmpty()) {
+            enders -= turn
+        } else if (enders[turn] != endings) {
+            enders[turn] = endings
+        }
     }
 }
+
+/** The rows that ended a turn in its [session], and the second each of them landed. */
+private data class TurnEndings(
+    val session: String?,
+    val rows: Map<String, ULong>,
+)
 
 private val AgentItem.moment: AgentRowMoment get() = AgentRowMoment(sourceEpoch, timelineAt)
 
@@ -95,9 +127,13 @@ private val AgentRowPlace.namedSession: String? get() = session?.takeIf(String::
  * tells which turns are later. For a known turn that was not met, only the moments can: it may be older than the rows
  * met or have landed among them since.
  */
-private fun AgentRowLookup.endings(known: List<AgentItem>): Map<String, Map<String, ULong>> {
-    val rows = met
+private fun AgentRowLookup.endings(
+    rows: List<AgentRowPlace>,
+    known: List<AgentItem>,
+): Map<String, TurnEndings> {
     val turns = rows.filter { it.itemType == AGENT_TURN_ITEM }
+    val turnIds = turns.mapTo(HashSet()) { it.messageIdHex }
+    val absent = known.filterNot { it.rowId in turnIds }
 
     /** A row without its first event moves once that arrives, so it is no proof. */
     fun List<AgentRowPlace>.ending(session: String?): Map<String, ULong> {
@@ -107,13 +143,20 @@ private fun AgentRowLookup.endings(known: List<AgentItem>): Map<String, Map<Stri
         return ends.filterNot { it.firstEventMissing }.associate { it.messageIdHex to it.timelineAt }
     }
     val unmet =
-        known.filter { item -> turns.none { it.messageIdHex == item.rowId } }.associate { item ->
+        absent.filter { it.state.isOpen }.associate { item ->
             val later = turns.filter { AgentRowMoment(it.epoch, it.timelineAt).isAfter(item.moment) }
-            item.rowId to later.ending(item.namedSession)
+            item.rowId to TurnEndings(item.namedSession, later.ending(item.namedSession))
         }
     val open =
         turns.withIndex().filterNot { (_, turn) -> isClosed(turn) }.associate { (place, turn) ->
-            turn.messageIdHex to turns.drop(place + 1).ending(turn.namedSession)
+            val moment = AgentRowMoment(turn.epoch, turn.timelineAt)
+            val remembered =
+                absent.filter {
+                    !turn.firstEventMissing && it.namedSession == turn.namedSession && it.moment.isAfter(moment)
+                }
+            val ends =
+                turns.drop(place + 1).ending(turn.namedSession) + remembered.associate { it.rowId to it.timelineAt }
+            turn.messageIdHex to TurnEndings(turn.namedSession, ends)
         }
     return unmet + open
 }
@@ -123,7 +166,7 @@ private fun AgentRowLookup.endings(known: List<AgentItem>): Map<String, Map<Stri
  * so for a read that fails too, since a row that it did meet can be gone at the next look.
  */
 internal fun <T> AgentRowLookup.Look.noting(
-    over: AgentOverTurns,
+    reads: AgentSessionReads,
     known: List<AgentItem>,
     read: AgentRowLookup.Look.() -> T,
 ): T =
@@ -131,20 +174,20 @@ internal fun <T> AgentRowLookup.Look.noting(
         read()
     } finally {
         // Before that, a row that has moved can still be kept where it was.
-        if (caughtUp) over.learn(history, known)
+        if (caughtUp) reads.over.learn(history, known) { reads.absentRows }
     }
 
 /**
- * Whether the turn of [row], which MDK takes for running, is over all the same. MDK can do so only since a row that
- * ended it has expired and was pruned. Asks [native] which of those it still has, so it may block, and it fails when
- * that cannot be told.
+ * Whether the turn of [row] has a remembered ending in its current session. Asks [native] which ending rows
+ * it still has. A failed presence check fails the Stop request.
  */
 internal fun ConversationController.isOver(
     native: MarmotInterface,
     row: TimelineMessageRecordFfi,
 ): Boolean {
     val account = checkNotNull(conversationAccountRef)
-    return agentTimeline.sessionReads.over.isOver(row.messageIdHex) { end, at ->
+    val session = row.agentItem?.session?.takeIf(String::isNotBlank)
+    return agentTimeline.sessionReads.over.isOver(row.messageIdHex, session) { end, at ->
         native.hasTimelineRow(account, group.groupIdHex, end, at)
     }
 }
