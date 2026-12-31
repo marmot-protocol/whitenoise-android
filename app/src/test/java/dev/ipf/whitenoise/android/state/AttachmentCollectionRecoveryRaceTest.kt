@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import android.net.Uri
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
 import dev.ipf.whitenoise.android.ui.conversation.CollectionSetAside
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
@@ -8,11 +11,18 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
 import dev.ipf.whitenoise.android.ui.conversation.discardPausedCollection
+import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
+import dev.ipf.whitenoise.android.ui.profile.personTestGroup
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,12 +31,145 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** Probes failures without giving the runner permission to send a withdrawn file again. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentCollectionRecoveryRaceTest {
+    /** A restored early photo with no local row still needs a native answer before Discard can release it. */
+    @Test
+    fun discardKeepsRestoredEarlyPhotoUntilNativeRejection() {
+        val lookedUp = mutableListOf<String>()
+        var unavailable = true
+        val native =
+            nativeBoundary { method, arguments ->
+                check(method == "localSendStatus")
+                lookedUp += arguments.last() as String
+                if (unavailable) error("native token lookup unavailable")
+                null
+            }
+        withRaceServer(native) { fixture ->
+            val token = "early-photo-token"
+            val (operation, photo) = fixture.earlyPhotoUpload(token)
+            val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+            assertTrue(journal.write(operation))
+            fixture.state.restoreCollectionOperations(fixture.account, fixture.group, readable = { photo.isFile })
+            val restored = requireNotNull(fixture.operation)
+            assertTrue(restored.paused)
+            assertTrue(restored.canDiscard)
+            assertFalse(restored.chunks.single().admissionUnresolved)
+            assertTrue(fixture.controller.optimisticMessages.isEmpty())
+            fixture.state.clearToast()
+
+            fixture.controller.cancelCollection(operation.id, discardPausedOnly = true)
+            assertEquals(listOf(token, token), lookedUp)
+            assertEquals(AppText.Resource(R.string.error_try_again), fixture.state.toast?.title)
+            awaitAttachmentCollectionJournal()
+            val cancelled = journal.read(fixture.account, fixture.group).single()
+            assertTrue(cancelled.cancelRequested)
+            assertTrue(cancelled.paused)
+            assertFalse(requireNotNull(fixture.operation).canDiscard)
+            assertEquals(operation.chunks.single(), cancelled.chunks.single())
+            assertTrue(photo.isFile)
+
+            unavailable = false
+            fixture.sender.resumeCollection(operation.id)
+            awaitUntil("confirmed cancellation releases the stored photo") { fixture.operation == null }
+            awaitAttachmentCollectionJournal()
+            assertEquals(listOf(token, token, token), lookedUp)
+            assertFalse(photo.exists())
+            assertTrue(journal.read(fixture.account, fixture.group).isEmpty())
+            assertTrue(fixture.server.attempts.isEmpty())
+            assertTrue(fixture.server.publishes.isEmpty())
+        }
+    }
+
+    /** A definitive rejection lets Discard release a restored photo even though it has no optimistic row. */
+    @Test
+    fun discardReleasesRestoredEarlyPhotoAfterNativeRejection() {
+        val lookedUp = mutableListOf<String>()
+        val native =
+            nativeBoundary { method, arguments ->
+                check(method == "localSendStatus")
+                lookedUp += arguments.last() as String
+                null
+            }
+        withRaceServer(native) { fixture ->
+            val token = "rejected-early-photo-token"
+            val (operation, photo) = fixture.earlyPhotoUpload(token)
+            val journal = AttachmentCollectionJournal(fixture.state.appContext.noBackupFilesDir)
+            assertTrue(journal.write(operation))
+            fixture.state.restoreCollectionOperations(fixture.account, fixture.group, readable = { photo.isFile }) {
+                CollectionTokenStatus.UNRESOLVED
+            }
+            assertTrue(requireNotNull(fixture.operation).canDiscard)
+            assertTrue(fixture.controller.optimisticMessages.isEmpty())
+            fixture.state.clearToast()
+
+            fixture.controller.cancelCollection(operation.id, discardPausedOnly = true)
+            awaitUntil("confirmed discard releases the stored photo") { fixture.operation == null }
+            awaitAttachmentCollectionJournal()
+            assertEquals(listOf(token), lookedUp)
+            assertFalse(photo.exists())
+            assertTrue(journal.read(fixture.account, fixture.group).isEmpty())
+            assertNull(fixture.state.toast)
+            assertTrue(fixture.server.attempts.isEmpty())
+            assertTrue(fixture.server.publishes.isEmpty())
+        }
+    }
+
+    /** Resume reconciles the known acceptance and its draft even though another cancelled token is unknown. */
+    @Test
+    fun resumeCleansAcceptedDraftWhileOtherCancelledTokenStaysPaused() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val accepted = draftAttachment("accepted-original")
+            val unknown = draftAttachment("unresolved-original")
+            val engine = DraftUploadEngine(content("draft", accepted, unknown))
+            val app = storedDraftAcceptanceAppState(engine)
+            val group = personTestGroup("group", "Team", members = null).group
+            val controller = ConversationController(app, initialGroup = group)
+            val registry = app.attachmentCollections
+            val journal = AttachmentCollectionJournal(app.appContext.noBackupFilesDir)
+            val operation = cancelledDraftUpload(group.groupIdHex, registry.now(), listOf(accepted, unknown))
+            try {
+                assertTrue(journal.write(operation))
+                app.restoreCollectionOperations("acct", group.groupIdHex, readable = { true }) {
+                    CollectionTokenStatus.UNRESOLVED
+                }
+                assertTrue(controller.optimisticMessages.isEmpty())
+                val sender = ConversationMediaSender(app, controller, app.appContext, fileBackedLimits = { null }) {}
+                val lookedUp = mutableListOf<String>()
+                sender.resumeCollection(operation.id) {
+                    lookedUp += it
+                    if (it == "token-0") CollectionTokenStatus.ACCEPTED else CollectionTokenStatus.UNRESOLVED
+                }
+                awaitUntil("known acceptance cleans only its draft file") {
+                    val live = registry.operations.value[operation.id]
+                    live
+                        ?.items
+                        ?.first()
+                        ?.storedDraft
+                        ?.consumed == true
+                }
+                awaitAttachmentCollectionJournal()
+                val remaining = journal.read("acct", group.groupIdHex).single()
+                assertEquals(listOf("token-0", "token-1"), lookedUp)
+                assertTrue(remaining.cancelRequested)
+                assertTrue(remaining.paused)
+                assertEquals(CollectionChunkState.ACCEPTED, remaining.chunks.first().state)
+                assertEquals(operation.chunks.last(), remaining.chunks.last())
+                assertEquals(content("draft", unknown), engine.current)
+                assertFalse("admit" in engine.calls)
+                assertTrue(controller.optimisticMessages.isEmpty())
+            } finally {
+                finishMediaFixture(controller, app)
+                Dispatchers.resetMain()
+            }
+        }
+
     /** A paused Discard commits each withdrawal even if the next native token cannot be resolved. */
     @Test
     fun partialDiscardSkipsConfirmedFileBeforeResume() =
@@ -150,4 +293,66 @@ class AttachmentCollectionRecoveryRaceTest {
             waiting.second.await()
             assertTrue(fixture.operation?.paused == true)
         }
+}
+
+/** Stages the operation-owned photo and records where the process stopped, during upload before admission. */
+private fun RaceFixture.earlyPhotoUpload(token: String): Pair<AttachmentCollectionOperation, File> {
+    val now = registry.now()
+    val chunk = CollectionChunk("photo-chunk", 0, listOf("photo"), false, token, CollectionChunkState.UPLOADING)
+    val operation =
+        AttachmentCollectionOperation(
+            id = "early-photo-discard",
+            accountRef = account,
+            groupIdHex = group,
+            items = emptyList(),
+            chunks = listOf(chunk),
+            createdAtMs = now,
+            updatedAtMs = now,
+            sentEarly = true,
+        )
+    val context = state.appContext
+    val photo = CollectionDraftSourceFiles(context.cacheDir).fileFor(context, operation, 0, ".jpg")
+    photo.parentFile?.mkdirs()
+    photo.writeBytes(byteArrayOf(1))
+    val item =
+        CollectionItem(
+            "photo",
+            Uri.fromFile(photo).toString(),
+            CollectionItemKind.MEDIA,
+            CollectionItemState.UPLOADING,
+            heldMediaType = "image/jpeg",
+        )
+    return operation.copy(items = listOf(item)) to photo
+}
+
+/** A journaled cancellation of two independent native admissions backed by the same selected draft. */
+private fun cancelledDraftUpload(
+    groupIdHex: String,
+    now: Long,
+    files: List<SelectedMessageDraftAttachmentFfi>,
+): AttachmentCollectionOperation {
+    val items =
+        files.map { file ->
+            CollectionItem(
+                file.id,
+                "content://fixture/${file.id}",
+                CollectionItemKind.DOCUMENT,
+                CollectionItemState.UPLOADING,
+                CollectionStoredDraft(file.id, 900L, file.mediaType),
+            )
+        }
+    val chunks =
+        items.mapIndexed { index, item ->
+            CollectionChunk(
+                id = "document-$index",
+                index = index,
+                itemIds = listOf(item.id),
+                carriesCaption = false,
+                clientToken = "token-$index",
+                state = CollectionChunkState.UPLOADING,
+                admissionUnresolved = true,
+            )
+        }
+    val operation = AttachmentCollectionOperation("mixed-recovery", "acct", groupIdHex, items, chunks, now, now)
+    return operation.cancelUnaccepted(now)
 }

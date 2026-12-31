@@ -394,8 +394,7 @@ internal suspend fun ConversationController.performMediaUpload(
             retained.forgetUploadAfter(throwable)
             // A failed bubble offers Retry, not the bytes of the attempt that failed.
             retained.clearTransferProgress()
-            val failure = failedMediaItem(key, optimistic, order, pending)
-            optimisticMessages[key] = failure.copy(mediaAdmissionDispatched = retained.admissionDispatched)
+            optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
             optimisticSendPhases[key] = OptimisticSendPhase.FAILED
             failOptimisticChatListPreview(tempId)
             // Failed bubble shown but bytes are retained for a possible

@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,17 +22,21 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
+import dev.ipf.whitenoise.android.state.cancelUnaccepted
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionPanelActions
@@ -65,6 +70,16 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
 
     /** Large type in right-to-left layout wraps the panel actions instead of clipping them. */
     @Test fun collectionPanelsLargeRtl() = capturePanels("large_rtl", rtl = true, fontScale = 1.6f)
+
+    /** A cancelled collection with an unknown send result still offers Resume. */
+    @Test fun cancelledCollectionPanelLight() = captureCancelledPanel("light")
+
+    @Test fun cancelledCollectionPanelDark() = captureCancelledPanel("dark", dark = true)
+
+    @Test
+    fun cancelledCollectionPanelAmoledLargeRtl() {
+        captureCancelledPanel("amoled_large_rtl", dark = true, rtl = true, fontScale = 2f, amoled = true)
+    }
 
     /** Shows pending messages, their controls and the summary of a send that ended with failures, in light. */
     @Test fun pendingCollectionLight() = capturePendingRows("light")
@@ -187,6 +202,34 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_panels_$name.png")
+    }
+
+    private fun captureCancelledPanel(
+        name: String,
+        dark: Boolean = false,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
+        amoled: Boolean = false,
+    ) {
+        val running = running()
+        val journaled =
+            running.copy(
+                chunks =
+                    running.chunks.map {
+                        if (it.state == CollectionChunkState.UPLOADING) it.copy(clientToken = "pending") else it
+                    },
+            )
+        val cancelled = journaled.cancelUnaccepted(0L).copy(paused = true)
+        val actions = AttachmentCollectionPanelActions({}, {}, {}, {}, {}, {})
+        render(dark, rtl, fontScale, amoled) {
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(8.dp)) {
+                AttachmentCollectionProgress(cancelled, actions, Modifier.padding(4.dp))
+            }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.onNodeWithText(context.getString(R.string.attachment_collection_resume)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.discard)).assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_cancelled_panel_$name.png")
     }
 
     private fun running(): AttachmentCollectionOperation {

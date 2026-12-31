@@ -484,6 +484,7 @@ private class BackgroundInviteRuntimeFixture(
                 "listSharedMediaV2",
                 "listGroupChats",
                 "listChats",
+                "linkedDevices",
                 "timelineMessages",
                 -> emptyList<Any>()
                 "sharedMediaCounts",

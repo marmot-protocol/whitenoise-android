@@ -320,11 +320,7 @@ internal fun ConversationMediaSender.resumeCollection(
                 val paused = controller.reconcilePausedPublications(held, lookup) ?: return@launchMutation
                 val statuses = controller.missingCollectionRowStatuses(paused, lookup)
                 if (!appState.stillOwnsPausedCollection(paused, sessionEpoch)) return@launchMutation
-                if (CollectionTokenStatus.UNRESOLVED in statuses.values) {
-                    // Sending on could duplicate a chunk MDK may already hold, so the operation stays paused.
-                    appState.present(R.string.error_try_again)
-                    return@launchMutation
-                }
+                if (!appState.canApplyResumeStatuses(paused, statuses)) return@launchMutation
                 val reconciled = paused.withTokenStatuses(statuses, registry.now())
                 when {
                     paused.cancelRequested -> Unit
@@ -344,7 +340,7 @@ internal fun ConversationMediaSender.resumeCollection(
                     registry.update(operationId) { current ->
                         val recovered = current.withTokenStatuses(statuses, registry.now())
                         if (current.cancelRequested) {
-                            // A token still in the local queue was not probed. Keep its ownership paused.
+                            // Keep unresolved tokens paused, including any still owned by the local queue.
                             recovered
                         } else {
                             skipped = current.unrecoverableItemIds.size
@@ -358,6 +354,16 @@ internal fun ConversationMediaSender.resumeCollection(
         val resumed = updated ?: return@launchMutation
         original.driveAfterCollectionReconciliation(resumed, sessionEpoch, skipped, keepPdfMetadata)
     }
+}
+
+/** A cancelled Resume can settle confirmed tokens without sending on after an unknown result. */
+private fun WhiteNoiseAppState.canApplyResumeStatuses(
+    paused: AttachmentCollectionOperation,
+    statuses: Map<String, CollectionTokenStatus>,
+): Boolean {
+    if (CollectionTokenStatus.UNRESOLVED !in statuses.values) return true
+    present(R.string.error_try_again)
+    return paused.cancelRequested
 }
 
 /**

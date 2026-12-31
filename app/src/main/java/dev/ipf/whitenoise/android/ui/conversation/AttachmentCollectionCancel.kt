@@ -10,8 +10,8 @@ import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.withChunkState
 
 /**
- * Records Cancel before stopping local uploads. A dispatched token stays probeable until its native status is
- * known, including when a paused collection has no local row. A failed journal write leaves Cancel available.
+ * Records Cancel before stopping local uploads. An unsettled token with no local row stays probeable until its
+ * native status is known. A failed journal write leaves Cancel available.
  */
 internal suspend fun ConversationController.cancelCollection(
     operationId: String,
@@ -24,7 +24,7 @@ internal suspend fun ConversationController.cancelCollection(
             .onFailure { appState.present(R.string.error_try_again, R.string.share_import_storage) }
             .getOrNull() ?: return
     withdrawCollectionRows(before, cancelled)
-    reconcileCancelledCollection(cancelled)
+    if (probeCancelledTokens(cancelled)) appState.present(R.string.error_try_again)
     appState.finishCollectionDraftCleanup(operationId)
 }
 
@@ -60,19 +60,23 @@ private suspend fun ConversationController.withdrawCollectionRows(
     }
 }
 
-/** Probe dispatched tokens whose optimistic row vanished, retaining incomplete answers for the next recovery. */
-private suspend fun ConversationController.reconcileCancelledCollection(cancelled: AttachmentCollectionOperation) {
+/** Probe unsettled tokens with no optimistic row and report whether any still need another lookup. */
+private suspend fun ConversationController.probeCancelledTokens(cancelled: AttachmentCollectionOperation): Boolean {
     val registry = appState.attachmentCollections
-    appState.withGroupCommitLock(cancelled.accountRef, cancelled.groupIdHex) {
-        val current = registry.operations.value[cancelled.id] ?: return@withGroupCommitLock
-        val unresolved = current.chunks.filter { it.admissionUnresolved && !it.state.isSettled }
-        if (unresolved.isEmpty()) return@withGroupCommitLock
+    return appState.withGroupCommitLock(cancelled.accountRef, cancelled.groupIdHex) {
+        val current = registry.operations.value[cancelled.id] ?: return@withGroupCommitLock false
         val lookup = appState.mdkCollectionTokenStatus(current.accountRef, current.groupIdHex)
-        val statuses = missingCollectionRowStatuses(current.copy(chunks = unresolved), lookup)
+        val statuses = missingCollectionRowStatuses(current, lookup)
         registry.update(cancelled.id) { live ->
             val checked = live.withTokenStatuses(statuses, registry.now())
-            checked.copy(paused = checked.chunks.any { it.admissionUnresolved && !it.state.isSettled })
+            val mustPause =
+                checked.chunks.any { chunk ->
+                    val missingAnswer = statuses[chunk.clientToken] == CollectionTokenStatus.UNRESOLVED
+                    !chunk.state.isSettled && (chunk.admissionUnresolved || missingAnswer)
+                }
+            checked.copy(paused = mustPause)
         }
+        CollectionTokenStatus.UNRESOLVED in statuses.values
     }
 }
 

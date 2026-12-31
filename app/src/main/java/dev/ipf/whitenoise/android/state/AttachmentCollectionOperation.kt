@@ -372,11 +372,11 @@ internal data class AttachmentCollectionOperation(
     val mayNeedStoredDraftCleanup: Boolean
         get() = needsStoredDraftCleanup || hasUnresolvedDraftToken || hasUnresolvedCaptionToken
 
-    /** A paused stored draft or a cancelled native send must retain its token until ownership is resolved. */
+    /** A paused stored draft or cancelled collection must retain unsettled tokens until ownership is resolved. */
     val canDiscard: Boolean
         get() =
             (!paused || !hasUnresolvedDraftToken) &&
-                (!cancelRequested || chunks.none { it.admissionUnresolved && !it.state.isSettled })
+                (!cancelRequested || chunks.none { it.clientToken != null && !it.state.isSettled })
 
     /** Nothing else holds the photos Send took early, so they wait until the person resumes or discards them. */
     val outlivesExpiry: Boolean
