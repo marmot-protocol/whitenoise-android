@@ -34,6 +34,23 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
         assertEquals(f.scheduler.now(), f.platform.listeningCueAtElapsedMillis)
     }
 
+    /** Local capture keeps listening through a busy service, even if its first ready callback never arrived. */
+    @Test
+    fun busyBeforeReadinessAnnouncesListeningOnceBeforeTheRetry() {
+        val f = recordingFixture()
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.platform.listener.onError(ConversationDictationFailure.RecognizerBusy)
+        val listening = f.controller.state as ConversationDictationState.Listening
+        assertEquals(1, f.platform.listeningCues)
+        assertEquals(listening.startedAtElapsedMillis, f.platform.listeningCueAtElapsedMillis)
+
+        f.scheduler.advanceBy(1_000L)
+        assertEquals(2, f.platform.sessions.size)
+        f.platform.listener.onReady()
+        assertEquals(1, f.platform.listeningCues)
+        assertEquals(listening.startedAtElapsedMillis, f.platform.listeningCueAtElapsedMillis)
+    }
+
     /** Each recognized segment restarts the speech service, and its new ready signal plays no second cue. */
     @Test
     fun speechServiceRestartDoesNotPlayTheCueAgain() {
@@ -100,7 +117,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A dictation that fails right after it began to listen stops its cue as well. */
     @Test
     fun failureStopsACueThatStillSounds() {
-        val f = recordingFixture()
+        val f = fixture(TextFieldValue())
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
         f.platform.listener.onReady()
 
@@ -139,7 +156,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A service that reports an error instead of readiness fails the start without a sound. */
     @Test
     fun startThatFailsBeforeReadinessPlaysNoCue() {
-        val f = recordingFixture()
+        val f = fixture(TextFieldValue())
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
 
         f.platform.listener.onError(ConversationDictationFailure.Unknown)
@@ -151,7 +168,7 @@ class ConversationDictationListeningCueTest : ConversationDictationControllerHar
     /** A service that never becomes ready times out without a sound. */
     @Test
     fun startThatTimesOutPlaysNoCue() {
-        val f = recordingFixture()
+        val f = fixture(TextFieldValue())
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
 
         f.scheduler.advanceBy(ConversationDictationController.MAX_SESSION_MILLIS)

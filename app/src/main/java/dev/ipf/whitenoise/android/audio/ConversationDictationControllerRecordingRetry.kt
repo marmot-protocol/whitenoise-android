@@ -43,7 +43,7 @@ internal fun ConversationDictationController.recoverRecordingOrFail(
         "event=recognizer_restart_scheduled reason=recording failure=${failure.name} delay_ms=$delayMillis",
     )
     // The recording is still listening during the wait. Every new state posts the notification again, so only one.
-    state = ConversationDictationState.Listening(sessionId, target, startedAtElapsedMillis = elapsedRealtime())
+    enterListening(sessionId, target, elapsedRealtime())
     waitWhileRecording(sessionId, target, delayMillis)
     armSilenceDeadline(sessionId, target)
 }
