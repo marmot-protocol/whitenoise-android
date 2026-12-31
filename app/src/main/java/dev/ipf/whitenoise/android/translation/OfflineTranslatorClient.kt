@@ -44,13 +44,16 @@ internal class OfflineTranslatorClient(
         source: String,
         target: String,
     ): String =
-        withTimeoutOrNull(provider.requestTimeoutMs) {
-            when (provider) {
-                TranslationProvider.OFFLINE_TRANSLATOR -> translateRequest(text, source, target)
-                TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
+        when (provider) {
+            TranslationProvider.OFFLINE_TRANSLATOR ->
+                withTimeoutOrNull(provider.requestTimeoutMs) {
+                    translateRequest(text, source, target)
+                } ?: throw TranslationException(TranslationFailure.TIMEOUT)
+            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
+                withTimeoutOrNull(provider.requestTimeoutMs) {
                     perfectRequests.withPermit { translateRequest(text, source, target) }
-            }
-        } ?: throw TranslationException(TranslationFailure.TIMEOUT)
+                } ?: throw TranslationException(TranslationFailure.REQUEST_DEADLINE)
+        }
 
     /** Binds for this request only, submitting nothing the discovered release's own catalog cannot resolve. */
     private suspend fun translateRequest(

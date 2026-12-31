@@ -9,6 +9,7 @@ internal enum class TranslationFailure {
     CONNECTION,
     SERVICE_DIED,
     TIMEOUT,
+    REQUEST_DEADLINE,
     DETECTION,
     SOURCE_MODEL,
     MODEL_MISSING,

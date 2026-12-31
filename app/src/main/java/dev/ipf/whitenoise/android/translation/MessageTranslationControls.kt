@@ -318,6 +318,7 @@ internal fun translationFailureResource(
         TranslationFailure.INCOMPATIBLE_ENGINE -> R.string.translation_incompatible_engine
         TranslationFailure.CONNECTION -> R.string.translation_connection_failed
         TranslationFailure.SERVICE_DIED, TranslationFailure.TIMEOUT -> R.string.translation_service_stopped
+        TranslationFailure.REQUEST_DEADLINE -> R.string.translation_recovery_notice
         TranslationFailure.DETECTION -> R.string.translation_detection_failed
         TranslationFailure.SOURCE_MODEL -> R.string.translation_source_model_missing
         TranslationFailure.ENGINE_UPDATE_REQUIRED -> R.string.translation_engine_update_required
