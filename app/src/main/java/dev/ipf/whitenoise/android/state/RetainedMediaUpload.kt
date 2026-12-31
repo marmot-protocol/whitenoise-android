@@ -120,7 +120,7 @@ internal class RetainedMediaUpload(
     private var transferCancelRequested = false
 
     /** A waiting Delete keeps only this receipt when the stopped transfer releases the last collection file. */
-    val transferStoppedBeforeAdmission = AtomicBoolean(false)
+    val stoppedTransferSkippedChunk = AtomicBoolean(false)
 
     private val transferProgress = MutableStateFlow<FileUploadProgress?>(null)
 

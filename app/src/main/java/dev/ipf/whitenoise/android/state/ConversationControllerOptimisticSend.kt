@@ -146,18 +146,18 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
     if (optimisticSendPhases[optimisticKey] == OptimisticSendPhase.WAITING) {
         return withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
     }
+    val token = message.messageIdHex
+    val target = capturedTarget ?: appState.attachmentCollections.discardTarget(account, group.groupIdHex, token)
     // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
     val stopped =
         if (stopTransferAtOnce) {
             retainedMediaUploads.get(optimisticKey)?.run {
                 requestTransferCancel()
-                transferStoppedBeforeAdmission
+                stoppedTransferSkippedChunk
             }
         } else {
             null
         }
-    val token = message.messageIdHex
-    val target = capturedTarget ?: appState.attachmentCollections.discardTarget(account, group.groupIdHex, token)
     val result =
         appState.withGroupCommitLock(account, group.groupIdHex) {
             val phase = optimisticSendPhases[optimisticKey]
@@ -202,11 +202,12 @@ private fun ConversationController.settleCancelledDelete(
 internal fun ConversationController.settleStoppedTransfer(
     optimisticKey: String,
     tempId: String,
+    retained: RetainedMediaUpload,
 ) {
     optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
     optimisticCancellationGeneration.value += 1
     discardedDuringRetry.remove(optimisticKey)
-    skipDiscardedCollectionChunk(tempId)
+    retained.stoppedTransferSkippedChunk.set(skipDiscardedCollectionChunk(tempId))
     removeCancelledOptimisticSend(optimisticKey, tempId)
     trimCancelledSendTombstones()
 }

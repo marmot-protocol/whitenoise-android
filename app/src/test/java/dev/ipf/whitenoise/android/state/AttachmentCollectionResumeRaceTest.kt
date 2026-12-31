@@ -163,7 +163,14 @@ class AttachmentCollectionResumeRaceTest {
 
     /** A Delete that actually stopped the last transfer must still succeed after its operation is removed. */
     @Test
-    fun deleteSucceedsWhenItStopsTheLastTransferBeforeTakingTheLock() =
+    fun deleteSucceedsWhenItStopsTheLastTransferBeforeTakingTheLock() = checkLastTransfer(replaced = false)
+
+    /** A cancellation receipt for the old transfer does not prove its replacement was stopped. */
+    @Test
+    fun deleteFailsWhenTheStoppedTransferWasAlreadyReplaced() = checkLastTransfer(replaced = true)
+
+    /** Hold the lock until the old transfer sees cancellation and releases its row. */
+    private fun checkLastTransfer(replaced: Boolean) =
         withRaceServer { fixture ->
             val controller = fixture.controller
             val held = CompletableDeferred<Unit>()
@@ -171,7 +178,8 @@ class AttachmentCollectionResumeRaceTest {
             fixture.server.onAttempt = { if (it == "note-2.txt") held.await() }
             fixture.send(fixture.filesOnDisk(2))
             awaitUntil("last upload") { fixture.server.attempts.size == 2 }
-            val last = requireNotNull(fixture.operation).chunks.last()
+            val operation = requireNotNull(fixture.operation)
+            val last = operation.chunks.last()
             val token = requireNotNull(last.clientToken)
             val row = controller.optimisticMessages.getValue("msg:$token")
             val result =
@@ -181,11 +189,24 @@ class AttachmentCollectionResumeRaceTest {
                             controller.cancelOptimisticSendResult(row.record)
                         }
                     assertTrue(deletion.isActive)
+                    if (replaced) {
+                        fixture.registry.update(operation.id) {
+                            it
+                                .withChunkToken(last.id, "replacement", fixture.registry.now())
+                                .withChunkState(
+                                    last.id,
+                                    CollectionChunkState.ACCEPTED,
+                                    CollectionItemState.PUBLISHED,
+                                    fixture.registry.now(),
+                                )
+                        }
+                    }
                     held.complete(Unit)
+                    awaitUntil("old transfer stopped") { row.id !in controller.optimisticMessages }
                     awaitUntil("cancel settled before lock") { fixture.operation == null }
                     deletion
                 }
-            assertTrue(result.await().isSuccess)
+            assertEquals(!replaced, result.await().isSuccess)
             assertEquals(listOf("note-1.txt"), fixture.server.uploads)
         }
 
