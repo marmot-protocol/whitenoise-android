@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.GroupCommitRefusedRelayFfi
@@ -11,7 +12,6 @@ import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupRejoinInvitationFfi
 import dev.ipf.marmotkit.HistoryNoticeFfi
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.SiblingChatRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -109,21 +109,14 @@ internal class ConversationGroupRecovery(
     var groupConvergenceRetryFailure by mutableStateOf<Int?>(null)
         private set
 
-    // The last request MDK did not accept, with the repair status it left, so any newer status replaces it.
-    private var chatRepairFailure by mutableStateOf<Pair<ChatRepairNotice, SiblingChatRecoveryStatusFfi?>?>(null)
-    private var chatRepairRequested by mutableStateOf(false)
+    private val chatRepair = ChatRepairRequest()
 
     // Counts published statuses. A read or repair answer that another one overlapped may be older, so it is read again.
-    @Volatile private var recoveryPublications = 0L
+    private var recoveryPublications by mutableLongStateOf(0L)
 
     /** The latest repair from another linked device, or why it could not start. Null when none was ever tried. */
     val chatRepairNotice: ChatRepairNotice?
-        get() {
-            // An earlier repair's result must not read as the answer to the request MDK has yet to take.
-            if (chatRepairRequested) return chatRepairRequestedNotice
-            val latest = groupRecoveryStatus?.siblingRecovery
-            return chatRepairFailure?.takeIf { it.second == latest }?.first ?: latest?.repairNotice()
-        }
+        get() = chatRepair.notice(groupRecoveryStatus?.siblingRecovery, recoveryPublications)
 
     // Only the newest parked-flag read may publish, so a slow earlier read cannot overwrite a later answer.
     private val groupConvergenceReads = StalenessGuard()
@@ -248,8 +241,7 @@ internal class ConversationGroupRecovery(
         val owns = { ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration) }
         val publications = recoveryPublications
         groupRecoveryMutationInFlight = true
-        chatRepairRequested = true
-        chatRepairFailure = null
+        chatRepair.begin()
         try {
             val result =
                 runCatchingCancellable { host.marmotIo { requestSiblingChatResync(accountRef, groupIdHex) } }
@@ -258,13 +250,17 @@ internal class ConversationGroupRecovery(
                     publishGroupRecoveryStatus(it, accountRef, runtimeGeneration, recoveryEpoch, publications)
                 }
             // A failed request can still end an attempt, and any update meanwhile makes the answer stale.
-            if (published != true && owns()) refreshGroupRecoveryStatus()
+            if (published != true && owns()) {
+                val before = recoveryPublications
+                refreshGroupRecoveryStatus()
+                if (result.isSuccess) chatRepair.answerUnread(before)
+            }
             result.exceptionOrNull()?.takeIf { owns() }?.let { failure ->
                 Log.w("DMConversation", releaseFailureMarker("GROUP_CHAT_REPAIR", failure))
-                chatRepairFailure = chatRepairRefusal(failure) to groupRecoveryStatus?.siblingRecovery
+                chatRepair.refused(failure, groupRecoveryStatus?.siblingRecovery)
             }
         } finally {
-            chatRepairRequested = false
+            chatRepair.end()
             groupRecoveryMutationInFlight = false
         }
     }

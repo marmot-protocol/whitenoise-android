@@ -77,7 +77,7 @@ class ConversationChatRepairTest {
             )
         }
 
-    /** A slow status read that overlaps the repair never brings the old status back, whichever of them began first. */
+    /** A slow status read that overlaps the repair is read again, whichever of them began first. */
     @Test
     fun aSlowReadThatOverlapsTheRepairDoesNotReplaceItsAnswer() =
         runTest(UnconfinedTestDispatcher()) {
@@ -87,13 +87,46 @@ class ConversationChatRepairTest {
                 if (readFirst) launch { controller.groupRecovery.refreshGroupRecoveryStatus() }
                 launch { controller.groupRecovery.requestChatRepair() }
                 if (!readFirst) launch { controller.groupRecovery.refreshGroupRecoveryStatus() }
-                stored = siblingRepair(SiblingChatRecoveryStateFfi.GRANTED)
                 answer(siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+                stored = siblingRepair(SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION)
                 slowRead.complete(siblingRepair(SiblingChatRecoveryStateFfi.HEALED))
                 assertEquals(
                     "read first: $readFirst",
-                    R.string.chat_repair_running,
+                    R.string.chat_repair_needs_confirmation,
                     controller.groupRecovery.chatRepairNotice?.message,
+                )
+            }
+        }
+
+    /**
+     * MDK's answer was overlapped by an earlier status and cannot be read back. An old success is not shown for it, a
+     * restore offer that came first stays, and the next successful read shows the real state.
+     */
+    @Test
+    fun anAnswerThatCannotBeReadBackNeverShowsTheOldSuccess() =
+        runTest(UnconfinedTestDispatcher()) {
+            val shownMeanwhile =
+                mapOf(
+                    SiblingChatRecoveryStateFfi.HEALED to R.string.chat_repair_looking,
+                    SiblingChatRecoveryStateFfi.AWAITING_CONFIRMATION to R.string.chat_repair_needs_confirmation,
+                )
+            for ((overlapping, shown) in shownMeanwhile) {
+                stored = siblingRepair(overlapping)
+                readStatus = { stored }
+                val controller = controller()
+                launch { controller.groupRecovery.requestChatRepair() }
+                controller.groupRecovery.refreshGroupRecoveryStatus()
+                val before = controller.groupRecoveryStatus
+                readStatus = { error("MDK cannot answer") }
+                answer(siblingRepair(SiblingChatRecoveryStateFfi.GRANTED))
+                assertEquals(shown, controller.groupRecovery.chatRepairNotice?.message)
+                assertEquals("confirmed evidence stays", before, controller.groupRecoveryStatus)
+
+                readStatus = { stored }
+                controller.groupRecovery.refreshGroupRecoveryStatus()
+                assertEquals(
+                    siblingRepair(overlapping).repairNotice(),
+                    controller.groupRecovery.chatRepairNotice,
                 )
             }
         }
