@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaUploadAttachmentResultFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
@@ -465,26 +466,6 @@ internal class ReplyDraftAdmissionBoundary(
                         MediaReplyDraftAdmissionFixture.AGENT_NPUB
                     }
                 "uploadMediaWithClientToken" -> handleUpload(args!![2] as MediaUploadRequestFfi)
-                "sendPreparedMediaReplyWithClientToken" -> {
-                    onAdmitReply?.invoke()
-                    admittedReplyTarget = args!![2] as String
-                    admittedCaption = args[4] as String?
-                    if (expectedTarget.isNotEmpty()) {
-                        require(admittedReplyTarget == expectedTarget) {
-                            "Unexpected reply target $admittedReplyTarget"
-                        }
-                    }
-                    if (args[6] === currentRevision) {
-                        currentRevision = mediaReplyRevisionStub()
-                        currentDraft = null
-                        draftBodies.clear()
-                    }
-                    if (throwAfterAdmitReply) {
-                        throwAfterAdmitReply = false
-                        error("interrupted after native admission")
-                    }
-                    LocalSendAcceptanceFfi(args[5] as String, "confirmed-reply")
-                }
                 "mediaImetaTags" -> emptyList<Any>()
                 "clearMessageDraft", "deleteMessageDraft" -> {
                     currentRevision = mediaReplyRevisionStub()
@@ -497,6 +478,36 @@ internal class ReplyDraftAdmissionBoundary(
 
     val engine: MarmotInterface =
         object : MarmotInterface by proxyEngine {
+            // A Java proxy would wrap checked MarmotKit exceptions and hide the typed refusal from admission.
+            override suspend fun sendPreparedMediaReplyWithClientToken(
+                accountRef: String,
+                groupIdHex: String,
+                targetMessageId: String,
+                attachments: List<MediaAttachmentReferenceFfi>,
+                caption: String?,
+                clientToken: String,
+                consumingDraft: MessageDraftRevisionFfi?,
+            ): LocalSendAcceptanceFfi {
+                onAdmitReply?.invoke()
+                admittedReplyTarget = targetMessageId
+                admittedCaption = caption
+                if (expectedTarget.isNotEmpty()) {
+                    require(admittedReplyTarget == expectedTarget) {
+                        "Unexpected reply target $admittedReplyTarget"
+                    }
+                }
+                if (consumingDraft === currentRevision) {
+                    currentRevision = mediaReplyRevisionStub()
+                    currentDraft = null
+                    draftBodies.clear()
+                }
+                if (throwAfterAdmitReply) {
+                    throwAfterAdmitReply = false
+                    error("interrupted after native admission")
+                }
+                return LocalSendAcceptanceFfi(clientToken, "confirmed-reply")
+            }
+
             override fun selectedMessageDraft(
                 accountRef: String,
                 groupIdHex: String,
