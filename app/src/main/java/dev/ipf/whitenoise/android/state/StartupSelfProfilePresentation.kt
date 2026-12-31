@@ -16,10 +16,13 @@ internal suspend fun readLocalAccountProfileSeed(
     readProfile: suspend (String) -> UserProfileMetadataFfi?,
     readDisplayName: suspend (String) -> String?,
 ): AccountSwitchProfileSeed {
-    val profile = runCatchingCancellable { readProfile(id) }.getOrNull()
+    val profileRead = runCatchingCancellable { readProfile(id) }
+    val profile = profileRead.getOrNull()
     // A present profile already owns the name, so a second database read cannot improve it.
-    val rawDisplayName = if (profile == null) runCatchingCancellable { readDisplayName(id) }.getOrNull() else null
-    return accountSwitchProfileSeed(id, profile, rawDisplayName)
+    val nameRead = if (profile == null) runCatchingCancellable { readDisplayName(id) } else Result.success(null)
+    val seed = accountSwitchProfileSeed(id, profile, nameRead.getOrNull())
+    val failed = profileRead.isFailure || nameRead.isFailure
+    return if (failed && seed.displayName == null) seed.copy(nameUnread = true) else seed
 }
 
 /** Carries a local read and its starting revision until the account activation fence has passed. */

@@ -287,6 +287,8 @@ internal data class AccountSwitchProfileSeed(
     val profile: UserProfileMetadataFfi?,
     val displayName: String?,
     val avatarUrl: String?,
+    /** True when no name was found because a read failed, so the person may well have one. */
+    val nameUnread: Boolean = false,
 )
 
 internal fun accountSwitchProfileSeed(

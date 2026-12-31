@@ -51,7 +51,10 @@ internal class DirectChatPeersFixture(
     /** The chats whose members were read. */
     val rosterReads: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** Everyone without a name in the store who was looked up there, once per lookup. */
+    /** Names that this device has without a profile. */
+    val names = ConcurrentHashMap<String, String>()
+
+    /** Everyone without a stored profile whose name was looked up, once per lookup. */
     val nameReads = ConcurrentLinkedQueue<String>()
 
     /** Runs in every such lookup before it ends. */
@@ -74,7 +77,7 @@ internal class DirectChatPeersFixture(
             profileDisplayName = { person ->
                 nameReads.add(person)
                 duringNameRead(person)
-                null
+                names[person]
             },
             accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_REF, "b9".repeat(32))),
             accountIdHex = { it },
