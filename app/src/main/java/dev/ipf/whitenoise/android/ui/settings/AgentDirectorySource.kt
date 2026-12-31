@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.missingRetainedForwardTargetMemberGroupIds
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.readRetainedPickerMembersLocally
+import dev.ipf.whitenoise.android.ui.chats.newchat.rememberOffWindowRecipientRevision
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalMyAgents
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
@@ -81,12 +82,14 @@ private fun agentDirectoryOf(
 ): AgentDirectory {
     val viewer = appState.activeAccount?.accountIdHex
     val mine = LocalMyAgents.current
-    val holder = rememberProfileAccountWideGroups(appState, enabled = true)
+    val controller = appState.groupPresentationChatsController?.takeIf { it.accountRef == accountRef }
+    // A chat that is not loaded can be renamed, left or joined without a change to the loaded rows.
+    val offWindow = rememberOffWindowRecipientRevision(controller)
+    val holder = rememberProfileAccountWideGroups(appState, enabled = true, refreshRevision = offWindow)
     val accountWide = holder.current()
     val chatsRevision = appState.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
     val blocks = appState.runtimeMirrors.blocks.revision
-    val controller = appState.groupPresentationChatsController?.takeIf { it.accountRef == accountRef }
     val chats =
         remember(controller, chatsRevision, rosterRevision, accountWide, blocks) {
             controller?.agentDirectoryChats(accountWide.snapshot)

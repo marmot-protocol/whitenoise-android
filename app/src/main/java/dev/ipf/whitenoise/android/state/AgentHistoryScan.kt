@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -34,8 +35,8 @@ internal class AgentHistoryScan(
     /** Those whose whole history was read, or who turned out to be an agent. */
     private val settled = HashSet<AgentCandidate>()
 
-    /** Each chat as it was when the look at its people began, or when its new messages were last read. */
-    private val seen = HashMap<String, ChatListItem>()
+    /** What a chat's row said, and its latest time, when the look at its people began or its news were last read. */
+    private val seen = HashMap<String, Pair<ChatListRowFfi?, ULong?>>()
 
     /** Everyone found so far. The badges remember only a limited number of agents, and nobody here is dropped. */
     var agents by mutableStateOf(emptySet<String>())
@@ -71,8 +72,10 @@ internal class AgentHistoryScan(
         for ((group, people) in candidates.groupBy({ it.groupIdHex }, { it.accountIdHex })) {
             val chat = current[group] ?: continue
             val before = seen[group]
-            val changed = before != null && before.projection != chat.projection
-            if (before == null || changed && readNews(group, before.latestAt, people)) seen[group] = chat
+            val changed = before != null && before.first != chat.projection
+            if (before == null || changed && readNews(group, before.second, people)) {
+                seen[group] = chat.projection to chat.latestAt
+            }
         }
         val found = HashSet<String>()
         var open = candidates.filterNot { it in settled }

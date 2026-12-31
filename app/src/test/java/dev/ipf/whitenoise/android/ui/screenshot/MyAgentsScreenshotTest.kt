@@ -130,7 +130,7 @@ class MyAgentsScreenshotTest : ShotsComposeV2Test() {
         offline: Boolean,
     ) {
         val marked = if (mine) MyAgents(setOf(MINE)) else MyAgents.None
-        val chats = AgentStanding.entries.mapIndexed { index, _ -> chat("$index", STANDING_CHATS[index]) }
+        val chats = STANDING_CHATS.mapIndexed { index, title -> chat("$index", title) }
         Agents(state = null, marked) {
             AgentDetailsContent(
                 agentIdHex = MINE,

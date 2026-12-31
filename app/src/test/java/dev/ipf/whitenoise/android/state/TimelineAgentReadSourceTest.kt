@@ -41,21 +41,28 @@ class TimelineAgentReadSourceTest {
         assertEquals(AgentStanding.Ask, standing())
     }
 
-    /** An open session may be further back than this reads, so the finished row after it grants nothing. */
+    /** An open session may be further back than this reads, so the finished row after it settles nothing. */
     @Test
     fun aFinishedRowDoesNotSpeakForAnOpenSessionFarBehindIt() {
         timeline.put(rows.session("open", at = 100).mayPrompt("33".repeat(32)))
         rows.messages(count = 5_000, from = 1_000).forEach { timeline.records += it }
         timeline.put(rows.placeholder(at = 10_000).mayPrompt(AgentRecordingFixtures.VIEWER_ID))
-        assertEquals(AgentStanding.NotReported, standing())
+        assertEquals(AgentStanding.Unsettled, standing())
         assertTrue("${timeline.olderPages()}", timeline.olderPages() <= AGENT_CHECK_PAGES)
+    }
+
+    /** A chat with only a few messages is known to its start, so the agent really stated nothing. */
+    @Test
+    fun aShortHistoryWithoutASessionIsNotReported() {
+        rows.messages(count = 3, from = 1_000).forEach { timeline.records += it }
+        assertEquals(AgentStanding.NotReported, standing())
     }
 
     /** A chat without any session row is not read to its start, because the list asks for many chats at once. */
     @Test
     fun aLongHistoryWithoutASessionIsNotReadToItsStart() {
         rows.messages(count = 5_000, from = 1_000).forEach { timeline.records += it }
-        assertEquals(AgentStanding.NotReported, standing())
+        assertEquals(AgentStanding.Unsettled, standing())
         assertTrue("${timeline.olderPages()}", timeline.olderPages() <= AGENT_CHECK_PAGES)
     }
 
@@ -125,6 +132,17 @@ class TimelineAgentReadSourceTest {
         assertTrue("${timeline.olderPages()}", timeline.olderPages() < AGENT_CHECK_PAGES)
     }
 
+    /** An open screen asks again every minute, and a search with too many matches would only read the same pages. */
+    @Test
+    fun aSearchWithTooManyMatchesIsNotRepeated() {
+        timeline.records = saying("Still running", count = 5_000)
+        val source = source()
+        repeat(2) {
+            assertThrows(IllegalStateException::class.java) { liveness(source) }
+            assertEquals("words and pages", 11, timeline.queries.size)
+        }
+    }
+
     private fun directChat(id: String): ChatListItem {
         val members = List(2) { AppGroupMemberRecordFfi("$it".repeat(64), null, it == 0) }
         return ChatListItem(
@@ -144,10 +162,8 @@ class TimelineAgentReadSourceTest {
     }
 
     /** The agent's own report that the source finds in the chat. */
-    private fun liveness(): AgentLiveness? {
-        val source = source()
-        return runBlocking { source.liveness(AgentRecordingFixtures.AGENT_ID, AgentRecordingFixtures.GROUP_ID) }
-    }
+    private fun liveness(source: AgentReadSource = source()): AgentLiveness? =
+        runBlocking { source.liveness(AgentRecordingFixtures.AGENT_ID, AgentRecordingFixtures.GROUP_ID) }
 
     /** The source under test over [timeline]. */
     private fun source(): TimelineAgentReadSource {

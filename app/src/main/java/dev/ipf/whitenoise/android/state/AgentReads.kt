@@ -16,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 
 /** What the user may do with an agent in one chat, as that agent states it. Only the agent enforces it. */
 internal enum class AgentStanding {
@@ -24,8 +25,11 @@ internal enum class AgentStanding {
     Approve,
     ViewOnly,
 
-    /** No session that settles it was found nearby in the chat, or the agent's session states no rights. */
+    /** The agent never named a session in the chat, or its session states no rights. */
     NotReported,
+
+    /** The agent may have stated rights further back than the chat was read. */
+    Unsettled,
 }
 
 /** What [rights] let [viewerHex] do. Rights the agent does not state are never read as a permission. */
@@ -185,6 +189,9 @@ internal class TimelineAgentReadSource(
     private val accountRef: String,
     private val viewerHex: String,
 ) : AgentReadSource {
+    /** The direct chats where the search for a notice did not reach its end, by agent. More messages only add to it. */
+    private val endless: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
+
     /** A lookup of its own, so listing many chats never drops the history an open chat keeps. */
     override suspend fun standing(
         agentIdHex: String,
@@ -193,27 +200,31 @@ internal class TimelineAgentReadSource(
         appState.marmotIo {
             val native = this
             val caller = currentCoroutineContext()
-            val session =
-                AgentRowLookup(groupIdHex, agentIdHex).look(
-                    read = { query ->
-                        caller.ensureActive()
-                        native.timelineMessages(accountRef, query)
-                    },
-                ) { nearbySession() }
-            val item = session?.let(AgentItemReader::input)?.let(AgentItemReader::read)
-            agentStanding((item?.body as? AgentItemBody.Session)?.rights, viewerHex)
+            AgentRowLookup(groupIdHex, agentIdHex).look(
+                read = { query ->
+                    caller.ensureActive()
+                    native.timelineMessages(accountRef, query)
+                },
+            ) {
+                val session = nearbySession()
+                val item = session?.let(AgentItemReader::input)?.let(AgentItemReader::read)
+                val rights = (item?.body as? AgentItemBody.Session)?.rights
+                if (session == null && !complete) AgentStanding.Unsettled else agentStanding(rights, viewerHex)
+            }
         }
 
     /**
      * The notice is edited where it first stood, so it is searched by its text instead of paged back to. The search
      * also finds longer messages with that word. An agent can have several notices, and any of them may be the one it
      * edited last, so the state is only known once the searches for both words are done. A search that is not done
-     * after [AGENT_CHECK_PAGES] fails like any other read.
+     * after [AGENT_CHECK_PAGES] fails like any other read, and is not started again while the screen is open.
      */
     override suspend fun liveness(
         agentIdHex: String,
         groupIdHex: String,
     ): AgentLiveness? {
+        val chat = agentIdHex to groupIdHex
+        check(chat !in endless) { TOO_MANY_MATCHES }
         val reports = mutableListOf<AgentLiveness>()
         val open = AgentLiveness.NOTICE_TEXTS.associateWithTo(HashMap<String, TimelineMessageRecordFfi?>()) { null }
         repeat(AGENT_CHECK_PAGES) {
@@ -229,7 +240,8 @@ internal class TimelineAgentReadSource(
                 if (oldest == null) open -= text else open[text] = oldest
             }
         }
-        check(open.isEmpty()) { "A notice that was edited later may be further back" }
+        if (open.isNotEmpty()) endless += chat
+        check(open.isEmpty()) { TOO_MANY_MATCHES }
         return reports.maxByOrNull { it.updatedAt }
     }
 
@@ -245,5 +257,6 @@ internal class TimelineAgentReadSource(
 
     private companion object {
         const val NOTICE_SEARCH_ROWS = 100u
+        const val TOO_MANY_MATCHES = "A notice that was edited later may be further back"
     }
 }

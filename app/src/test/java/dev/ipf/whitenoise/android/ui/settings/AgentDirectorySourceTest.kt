@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -35,6 +36,7 @@ import dev.ipf.whitenoise.android.state.agentHistoryScan
 import dev.ipf.whitenoise.android.state.forgetAccountRuntimeMirrors
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
 import dev.ipf.whitenoise.android.state.myAgentsStore
+import dev.ipf.whitenoise.android.state.noteOffWindowChange
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.rememberAgentSender
 import dev.ipf.whitenoise.android.state.settingOwner
@@ -72,6 +74,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
@@ -81,6 +84,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** Where the agents in Settings come from: stored history, chats that could be read, and published pictures. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@Suppress("LargeClass")
 class AgentDirectorySourceTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -100,6 +104,9 @@ class AgentDirectorySourceTest {
     /** Holds the complete chat list back until it completes, when set. */
     @Volatile
     private var listArrival: CompletableDeferred<Unit>? = null
+
+    /** Titles in the complete chat list that differ from the chat's id. */
+    private val titles = ConcurrentHashMap<String, String>()
 
     /** Names of people that are on the device but not loaded. */
     private var storedNames = emptyMap<String, String>()
@@ -427,6 +434,26 @@ class AgentDirectorySourceTest {
         composeRule.onNodeWithTag(RETRY).performClick()
         composeRule.waitUntil(WAIT_MS) { shows("Not reported") && !exists(RETRY) }
         assertFalse(shows("Unavailable"))
+    }
+
+    /** A shared chat beyond the loaded ones that is renamed on another device gets its new name on the open page. */
+    @Test
+    fun aRenamedOlderChatGetsItsNewNameOnTheOpenPage() {
+        val chat = "ca".repeat(32)
+        val older = "cb".repeat(32)
+        rosters[older] = roster(AGENT)
+        titles[older] = "Night shift"
+        completeList = listOf(chat, older)
+        openAgents(chat to listOf(AGENT), setUp = { knownAgentAccountsStore.rememberAll(ACCOUNT, AGENTS) }) {
+            AgentPage()
+        }
+        composeRule.waitUntil(WAIT_MS) { shows("Night shift") }
+        settle()
+
+        titles[older] = "Release checks"
+        composeRule.runOnIdle { controller.noteOffWindowChange(older) }
+        composeRule.waitUntil(WAIT_MS) { shows("Release checks") }
+        assertFalse(shows("Night shift"))
     }
 
     /** Retry at the end of a long page also reads the rights in the failed chats above it, which are off screen. */
@@ -806,7 +833,13 @@ class AgentDirectorySourceTest {
 
     /** A row of the chat list, where only [DIRECT_CHAT] and [LOADED_DIRECT_CHAT] are direct chats. */
     private fun listedRow(id: String): PresentedChatRowFfi {
-        val listed = presentedRow(id)
+        val title = titles[id] ?: id
+        val plain = presentedRow(id)
+        val listed =
+            plain.copy(
+                row = plain.row.copy(title = title, groupName = title),
+                presentation = plain.presentation.copy(title = PresentationTextFfi.Literal(title)),
+            )
         if (id != DIRECT_CHAT && id != LOADED_DIRECT_CHAT) return listed
         return listed.copy(row = listed.row.copy(conversationKind = ChatConversationKindFfi.DIRECT))
     }

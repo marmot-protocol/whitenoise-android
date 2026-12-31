@@ -206,5 +206,6 @@ internal fun agentStandingLabel(standing: AgentStanding): String =
             AgentStanding.Approve -> R.string.agent_standing_approve
             AgentStanding.ViewOnly -> R.string.agent_view_only
             AgentStanding.NotReported -> R.string.agent_standing_not_reported
+            AgentStanding.Unsettled -> R.string.media_unavailable_short
         },
     )
