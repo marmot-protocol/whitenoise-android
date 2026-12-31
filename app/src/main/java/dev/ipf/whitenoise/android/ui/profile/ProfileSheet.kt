@@ -408,7 +408,7 @@ internal fun ProfileSheet(
             onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it) } },
             website = { PersonProfileWebsite(appState, owner, websiteSession, hex, page == ProfileSheetPage.PROFILE) },
             error = {
-                val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, personName, profile)
+                val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, personName, profile, accountWideGroups)
                 val errors =
                     ProfileSheetChatErrorActions(
                         messageAction.error,

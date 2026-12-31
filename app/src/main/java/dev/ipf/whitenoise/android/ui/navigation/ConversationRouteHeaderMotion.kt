@@ -113,15 +113,17 @@ internal fun MainShellStateHolder.conversationRoute(
 
 /**
  * The route for [item] restored after process death, owned by [accountRef], the account its saved key was just
- * validated against. It does not read the route owner, which a fresh holder may not have bound yet.
+ * validated against. It does not read the route owner, which a fresh holder may not have bound yet. The page of
+ * [openedFromAgent], when a chat came from one, is still the step before it.
  */
 internal fun restoredConversationRoute(
     item: ChatListItem,
     accountRef: String,
+    openedFromAgent: String? = null,
 ): ShellRoute.Conversation =
     ShellRoute.Conversation(
         accountRef = accountRef,
         groupIdHex = item.group.groupIdHex,
-        open = ConversationOpenContext(),
+        open = ConversationOpenContext(openedFromAgent = openedFromAgent),
         item = item,
     )

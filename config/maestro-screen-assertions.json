@@ -8933,6 +8933,15 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/MyAgentMarks.kt",
+      "symbol": "MyAgentConfirmDialog",
+      "bindings": [],
+      "remaining": "Marking an agent requires a chat with an agent on another installation. PRO-026 covers the full key, Cancel and Keys match from the agent page and the profile. MyAgentMarkTest and MyAgentsScreenshotTest cover the dialog.",
+      "second_device": [
+        "PRO-026"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/HtmlPictureDialog.kt",
       "symbol": "HtmlPictureWebsites",
       "bindings": [],

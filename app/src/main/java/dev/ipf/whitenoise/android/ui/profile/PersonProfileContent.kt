@@ -51,7 +51,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
-import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
+import dev.ipf.whitenoise.android.ui.common.AgentIdentityBadge
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
@@ -60,10 +60,11 @@ import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
+import dev.ipf.whitenoise.android.ui.common.ProfileMyAgentMark
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
-import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
+import dev.ipf.whitenoise.android.ui.common.showsAgentBadge
 import dev.ipf.whitenoise.android.ui.common.viewPictureName
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.settings.CopyablePublicKey
@@ -166,6 +167,7 @@ internal fun PersonProfileContent(
                     onOpenContactSettings = onOpenContactSettings,
                     onOpenGroupsHub = onOpenGroupsHub,
                 )
+                ProfileMyAgentMark(person.seed)
                 PersonProfileSafetySection(block = block, onBlock = onBlock, onTeamReport = onTeamReport)
             }
         }
@@ -340,8 +342,8 @@ private fun PersonProfileNames(
         nip05 = person.nip05,
         allowImpersonationWarning = !person.self && person.hasTarget,
     )
-    if (!person.self && isKnownAgentAccount(person.seed)) {
-        AgentAccountBadge()
+    if (!person.self && showsAgentBadge(person.seed)) {
+        AgentIdentityBadge(person.seed)
     }
 }
 

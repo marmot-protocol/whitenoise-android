@@ -82,6 +82,9 @@ internal enum class SettingsDetail {
     /** Checks an AI agent's public key before opening its profile, opened from AI Agents. */
     AgentKeyReview,
 
+    /** One agent's chats and mark; its argument is the agent's public key in hex. */
+    AgentDetails,
+
     /** The active account's defaults for its chats, opened from Account. */
     ChatDefaults,
 }

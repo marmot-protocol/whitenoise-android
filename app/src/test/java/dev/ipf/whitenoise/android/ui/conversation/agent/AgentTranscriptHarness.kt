@@ -24,12 +24,14 @@ internal class AgentTranscriptHarness {
 
     /**
      * An app state signed in as the viewer, with display names warmed for the agent and another member, reading native
-     * data from [marmot] when given. [moreNames] are the display names of more members by key.
+     * data from [marmot] when given. [moreNames] are the warmed display names of more members by key, and the names in
+     * [stored] are on the device but not loaded.
      */
     fun appState(
         agentName: String,
         marmot: MarmotInterface? = null,
         moreNames: Map<String, String> = emptyMap(),
+        stored: Map<String, String> = emptyMap(),
     ): WhiteNoiseAppState {
         val names = mapOf(AgentRecordingFixtures.AGENT_ID to agentName, OTHER_ID to "Jeff") + moreNames
         val state =
@@ -50,7 +52,7 @@ internal class AgentTranscriptHarness {
                         ),
                     ),
                 activeAccountRef = ACCOUNT_REF,
-                profileDisplayNameReader = { id -> names[id] },
+                profileDisplayNameReader = { id -> names[id] ?: stored[id] },
                 initialMarmotRuntime = marmot?.let { AppMarmotRuntime("test", it) },
             )
         state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
