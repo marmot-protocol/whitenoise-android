@@ -21,6 +21,16 @@
           "SET-033"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Outgoing language suggestion on opening composer translation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt",
+        "anchor": "session?.suggestedTarget(currentReplyId, provider = preferences.provider())",
+        "test_ids": [
+          "CON-045"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

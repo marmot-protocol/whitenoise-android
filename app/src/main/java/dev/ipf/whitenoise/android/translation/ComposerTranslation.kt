@@ -15,13 +15,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,13 +33,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
-import dev.ipf.whitenoise.android.audio.noteOriginTranslationChoiceInvalidated
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -327,52 +321,6 @@ internal class ComposerTranslationState(
     private companion object {
         const val TYPING_SETTLE_MS = 400L
     }
-}
-
-/**
- * The composer's translation owner for one chat. Like the conversation session, it clears on pause, resume,
- * app lock, runtime or account changes and engine package changes, so no late result reaches another chat. Only a
- * translation changed by hand stays, in [edits] of the same chat.
- */
-@Composable
-internal fun rememberComposerTranslation(
-    appState: WhiteNoiseAppState,
-    account: String?,
-    group: String?,
-    replyId: String? = null,
-    edits: ConversationUnsavedEdits = remember(account, group) { ConversationUnsavedEdits() },
-): ComposerTranslationState? {
-    if (account.isNullOrBlank() || group.isNullOrBlank()) return null
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val scope = rememberCoroutineScope()
-    val preferences = rememberTranslationPreferences()
-    val runtime = appState.runtimeGeneration
-    val session by rememberUpdatedState(LocalConversationTranslation.current)
-    SideEffect { session?.replyLanguage?.select(replyId) }
-    val currentReplyId by rememberUpdatedState(replyId)
-    val state =
-        remember(account, group, runtime, edits) {
-            ComposerTranslationState(
-                scope = scope,
-                engine = { selectedTranslationEngine(context) },
-                ownerCurrent = { appState.translationOwnerCurrent(account, runtime, lifecycle) },
-                initialTarget = preferences.outgoingTarget(account, group),
-                onTargetSaved = { preferences.setOutgoingTarget(account, group, it) },
-                noticeAccepted = preferences::providerNoticeAccepted,
-                onNoticeAccepted = preferences::acceptProviderNotice,
-                suggestedTarget = { session?.suggestedTarget(currentReplyId, provider = preferences.provider()) },
-                onChoiceInvalidated = {
-                    appState.initializedConversationDictation()?.noteOriginTranslationChoiceInvalidated(account, group)
-                },
-                edits = edits,
-            )
-        }
-    LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
-    val editOpen by remember(edits) { derivedStateOf { edits.translation?.open == true } }
-    LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
-    TranslationOwnerResetEffect(state, onReset = state::invalidate, onDispose = { state.close(userInitiated = false) })
-    return state
 }
 
 /** The one-time notice that Offline Translator may log text; nothing is translated until it is accepted. */

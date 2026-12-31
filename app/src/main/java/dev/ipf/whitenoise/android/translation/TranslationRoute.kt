@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +21,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.whitenoise.android.audio.noteOriginTranslationChoiceInvalidated
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -109,6 +112,52 @@ internal fun rememberConversationTranslation(
     }
     TranslationObservationEffect(session, controller)
     return session
+}
+
+/**
+ * The composer's translation owner for one chat. Like the conversation session, it clears on pause, resume,
+ * app lock, runtime or account changes and engine package changes, so no late result reaches another chat. Only a
+ * translation changed by hand stays, in [edits] of the same chat.
+ */
+@Composable
+internal fun rememberComposerTranslation(
+    appState: WhiteNoiseAppState,
+    account: String?,
+    group: String?,
+    replyId: String? = null,
+    edits: ConversationUnsavedEdits = remember(account, group) { ConversationUnsavedEdits() },
+): ComposerTranslationState? {
+    if (account.isNullOrBlank() || group.isNullOrBlank()) return null
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    val preferences = rememberTranslationPreferences()
+    val runtime = appState.runtimeGeneration
+    val session by rememberUpdatedState(LocalConversationTranslation.current)
+    SideEffect { session?.replyLanguage?.select(replyId) }
+    val currentReplyId by rememberUpdatedState(replyId)
+    val state =
+        remember(account, group, runtime, edits) {
+            ComposerTranslationState(
+                scope = scope,
+                engine = { selectedTranslationEngine(context) },
+                ownerCurrent = { appState.translationOwnerCurrent(account, runtime, lifecycle) },
+                initialTarget = preferences.outgoingTarget(account, group),
+                onTargetSaved = { preferences.setOutgoingTarget(account, group, it) },
+                noticeAccepted = preferences::providerNoticeAccepted,
+                onNoticeAccepted = preferences::acceptProviderNotice,
+                suggestedTarget = { session?.suggestedTarget(currentReplyId, provider = preferences.provider()) },
+                onChoiceInvalidated = {
+                    appState.initializedConversationDictation()?.noteOriginTranslationChoiceInvalidated(account, group)
+                },
+                edits = edits,
+            )
+        }
+    LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
+    val editOpen by remember(edits) { derivedStateOf { edits.translation?.open == true } }
+    LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
+    TranslationOwnerResetEffect(state, onReset = state::invalidate, onDispose = { state.close(userInitiated = false) })
+    return state
 }
 
 /** Whether translation work started for [account] in [runtime] may still change what is on screen. */
