@@ -2,13 +2,17 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteAttempt
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteFailureCategory
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationKind
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationOutcome
+import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteRetryState
 import dev.ipf.whitenoise.android.ui.conversation.BatchMessageActionItem
 import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.awaitUntil
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -88,6 +92,40 @@ class AttachmentCollectionResumeRaceTest {
             } finally {
                 fresh.onCleared()
             }
+        }
+
+    /** Retrying an interrupted batch must still skip the original file after caption handover. */
+    @Test
+    fun interruptedBatchCanRetryAfterTheRowIsWithdrawn() =
+        withPausedFiles { fixture, sender, failed ->
+            val controller = sender.controller
+            val pinned = controller.captureBatchTarget(failed.deleteAttempt())
+            val failure = BatchDeleteOperationOutcome(pinned, BatchDeleteFailureCategory.ResourceBusy)
+            val retry = BatchDeleteRetryState(listOf(pinned), listOf(failure))
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            fixture.server.onAttempt = { name ->
+                if (name == "note-1.txt") {
+                    started.complete(Unit)
+                    release.await()
+                }
+            }
+            sender.resumeCollection(requireNotNull(fixture.operation).id) { CollectionTokenStatus.NOT_ACCEPTED }
+            try {
+                awaitUntil("first upload after handover") { started.isCompleted }
+                assertFalse(failed.id in controller.optimisticMessages)
+                val target = requireNotNull(pinned.collectionTarget)
+                val refused = controller.cancelOptimisticSendResult(failed.record, capturedTarget = target) { false }
+                assertTrue(refused.isFailure)
+                assertEquals(CollectionChunkState.PLANNED, fixture.chunkState(1))
+                controller.submitBatchDelete(retry.failedAttempts, retry) {}
+                awaitUntil("batch retry complete") { !controller.batchDeletePresentation.inFlight.value }
+                assertEquals(CollectionChunkState.SKIPPED, fixture.chunkState(1))
+                assertEquals(null, controller.batchDeletePresentation.retryState.value)
+            } finally {
+                release.complete(Unit)
+            }
+            awaitUntil("resumed upload settled") { fixture.chunkState(0) == CollectionChunkState.FAILED }
         }
 
     /** Build a selection from the failed bubble that the user saw. */

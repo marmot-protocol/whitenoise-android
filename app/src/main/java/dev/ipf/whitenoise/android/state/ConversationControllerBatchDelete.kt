@@ -142,7 +142,8 @@ internal fun ConversationController.prepareBatchDelete(attempts: List<BatchDelet
                 record.messageIdHex == attempt.selection.action.messageId &&
                 group.groupIdHex == record.groupIdHex &&
                 when (attempt.operation) {
-                    BatchDeleteOperationKind.DeleteForEveryone -> capability.canDeleteForEveryone
+                    BatchDeleteOperationKind.DeleteForEveryone ->
+                        capability.canDeleteForEveryone || canRetryWithdrawnFile(attempt)
                     BatchDeleteOperationKind.HideLocally -> capability.canDeleteForMe
                 }
         }

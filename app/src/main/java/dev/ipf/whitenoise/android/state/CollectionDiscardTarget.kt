@@ -13,10 +13,25 @@ internal fun ConversationController.captureBatchTarget(attempt: BatchDeleteAttem
     return attempt.copy(collectionTarget = target)
 }
 
+/** A retry can follow only its cancelled local row, never a new send that has claimed the same file. */
+internal fun ConversationController.canRetryWithdrawnFile(attempt: BatchDeleteAttempt): Boolean {
+    val target = attempt.collectionTarget ?: return false
+    val op = appState.attachmentCollections.operations.value[target.operationId]
+    val token = attempt.selection.action.messageId
+    return target.token == token &&
+        isOptimisticMessageId(token) &&
+        optimisticSendPhases["msg:$token"] == OptimisticSendPhase.CANCELLED &&
+        op != null &&
+        op.accountRef == boundAccountRef &&
+        op.groupIdHex == group.groupIdHex &&
+        op.chunks.any { it.id == target.chunkId && it.clientToken == null && it.state != CollectionChunkState.ACCEPTED }
+}
+
 /** Stable identity of the file Delete targeted before waiting for an in-flight caption handover. */
 internal class CollectionDiscardTarget(
     val operationId: String,
     val chunkId: String,
+    val token: String,
 )
 
 /** Capture the original chunk while its timeline row still names the old upload. */
@@ -27,7 +42,7 @@ internal fun AttachmentCollectionRegistry.discardTarget(
 ): CollectionDiscardTarget? =
     operations.value.values
         .filter { it.accountRef == account && it.groupIdHex == groupId }
-        .firstNotNullOfOrNull { op -> op.unsentChunk(token)?.let { CollectionDiscardTarget(op.id, it.id) } }
+        .firstNotNullOfOrNull { op -> op.unsentChunk(token)?.let { CollectionDiscardTarget(op.id, it.id, token) } }
 
 /** Skip only an unqueued successor. A replacement send with its own token may already belong to MDK. */
 internal fun AttachmentCollectionRegistry.skipWithdrawnChunk(target: CollectionDiscardTarget): Result<Unit> {

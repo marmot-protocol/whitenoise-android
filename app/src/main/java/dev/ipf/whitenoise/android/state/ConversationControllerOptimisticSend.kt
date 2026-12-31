@@ -157,7 +157,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
                 // The upload this Cancel stopped ended first and removed the message, see [settleStoppedTransfer].
                 // Its file is skipped all the same, so no path leaves it for a paused send's Resume.
                 phase == OptimisticSendPhase.CANCELLED -> {
-                    settleCancelledDelete(token, target, stopTransferAtOnce)
+                    settleCancelledDelete(token, target, stopTransferAtOnce, beforeWithdrawal)
                 }
                 optimisticMessages[optimisticKey]?.status == MessageStatus.Failed || phase?.cancellable == true ->
                     withdrawUnadmittedSend(optimisticKey, message.messageIdHex, beforeWithdrawal)
@@ -173,7 +173,9 @@ private fun ConversationController.settleCancelledDelete(
     token: String,
     target: CollectionDiscardTarget?,
     userRequested: Boolean,
+    beforeWithdrawal: () -> Boolean,
 ): Result<Unit> {
+    if (userRequested && !beforeWithdrawal()) return Result.failure(IllegalStateException("Send ownership changed"))
     if (skipDiscardedCollectionChunk(token) || !userRequested || target == null) return Result.success(Unit)
     return appState.attachmentCollections.skipWithdrawnChunk(target)
 }
