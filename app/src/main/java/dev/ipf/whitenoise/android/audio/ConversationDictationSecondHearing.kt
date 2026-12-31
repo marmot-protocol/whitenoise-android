@@ -13,6 +13,7 @@ internal data class ConversationDictationSecondHearing(
         val firstTranscript: String,
         val throughSample: Long,
         val spansBefore: Int,
+        val preserveFirstWords: Boolean = false,
         /** How many pieces had words before each one with a voice in it that never returned a word. */
         val gaps: Set<Int> = emptySet(),
         /** A silent piece leaves no span to anchor the next gap. */
@@ -88,6 +89,8 @@ internal data class ConversationDictationSecondHearing(
         return when {
             !complete || unresolvedGap ->
                 before + first.copy(text = preserveConversationDictationWords(first.text, pieces.joinedDictation()))
+            request.preserveFirstWords ->
+                before + first.copy(text = preserveConversationDictationWords(first.text, text))
             shorter -> before + first
             filled != null -> before + first.copy(text = filled)
             else -> spans
@@ -106,14 +109,16 @@ internal fun ConversationDictationRecognitionCoordinator.hearAgainInPieces(
     session: ConversationDictationRecognitionSession,
     firstTranscript: String,
 ): Boolean {
-    val chunk = session.callerAudioRequest()?.chunk?.takeIf(secondHearing::canSplit)
-    if (chunk == null || !session.retryCallerAudioInPieces()) return false
+    val chunk = session.callerAudioRequest()?.chunk?.takeIf(secondHearing::canSplit) ?: return false
+    val evidence = session.retryCallerAudioInPieces() ?: return false
+    val nearbyPause = evidence == ConversationDictationPauseEvidence.NearbyBackground
     secondHearing =
         secondHearing.started(
             ConversationDictationSecondHearing.Request(
                 firstTranscript,
                 chunk.lastSampleExclusive,
                 recognizedSpans.size,
+                preserveFirstWords = nearbyPause && firstTranscript.isNotBlank(),
             ),
         )
     resetFailure()

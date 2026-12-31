@@ -142,10 +142,7 @@ private fun ConversationDictationController.startPromotedFollowUp(
     state = ConversationDictationState.Starting(sessionId, target)
     // A microphone taken by another app stays visible even if it happened while the recording waited.
     val captureEnd = takeCaptureEnd(sessionId)
-    if (captureEnd == ConversationDictationCallerAudioFailure.Silenced) {
-        failOrRetainTranscript(sessionId, target, captureEnd.recognitionFailure)
-        return
-    }
+    if (stopForSilencedCapture(sessionId, target, captureEnd)) return
     // Without its reply the message is not the one the person meant to send either, so Send leaves it for review.
     if (target.replyChangedSince) followUp.blockedSendSessionId = sessionId
     if (pending.phase == Phase.Capturing && captureEnd == null) {

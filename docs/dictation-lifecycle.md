@@ -355,11 +355,14 @@ Korean characters count for more.
 
 In long live-audio mode, White Noise can give a request of at least 12 seconds a
 second hearing in pieces of about 20 seconds when the first result is short or blank.
-Each cut needs about three tenths of a second close to the estimated background
-level. If any cut lacks such a window, White Noise keeps the first transcript when
-it has words. A request with at least 8 seconds of measured voice and a blank result
-retries the same audio boundaries when it cannot be split or when the five-minute
-cap has elapsed. A speech app's own report that a result is incomplete does not
+Each cut needs a window of about three tenths of a second close to the
+request-wide background estimate. When no window fits that estimate, audio of
+that length close to a nearby background estimate counts as a possible pause
+only when local speech reaches the required ratio above it. If any cut lacks a
+qualifying window, White Noise keeps the first transcript when it has words.
+A request with at least 8 seconds of measured voice and a blank result retries
+the same audio boundaries when it cannot be split or when the five-minute cap
+has elapsed. A speech app's own report that a result is incomplete does not
 start a second hearing. Steady noise does not cause a second hearing. Whether it
 is let go then follows the ordinary rules for silence described above. The same audio
 is split at most once. Loud, varying background sound during a pause can count as
@@ -367,8 +370,11 @@ voice and trigger a second hearing even if the first transcript captured all the
 words. If the second hearing cannot resolve that sound, the recognized text stays in
 the draft, the audio stays for Retry, and the chat receives no message.
 
-The transcript with more letters stays, either the first one or the one from the
-pieces. A piece is let go after one attempt only if it is steady noise from start to end
+When a cut relies on the nearby background estimate, the final draft keeps words
+from both hearings to guard against cutting through soft speech. It can keep
+overlapping readings when alignment is uncertain. For other cuts, the transcript
+with more letters stays, either the first one or the one from the pieces.
+A piece is let go after one attempt only if it is steady noise from start to end
 (no tenth of a second is 1.5 times as loud as the background). The comparison also
 checks a shorter final read without counting it as a full tenth of a second. Speech
 over a fan therefore keeps its attempts and its audio. Any other piece that gives no words is tried
@@ -439,7 +445,9 @@ When Android silences the microphone because another app took it, the recorder
 returns only zeros. After 2 seconds of zeros, White Noise checks with Android and
 stops the recording. It shows the "microphone in use" message and keeps the audio
 for Retry. When a queued recording silenced by Android starts its turn, it shows the
-same message and keeps its audio for Retry. Other queued capture endings still drain normally.
+same message and keeps its audio for Retry. Paste or Send during the wait for
+another recognition attempt still reports a silenced microphone. Other queued
+capture endings still drain normally.
 
 Android hides notifications of silent channels on the lock screen by default. The
 card's channel therefore has default importance, so that Cancel stays in reach while

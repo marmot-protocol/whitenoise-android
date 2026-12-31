@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.audio
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,7 +20,7 @@ class ConversationDictationAudioPiecesTest {
         val whole = checkNotNull(buffer.poll())
         val bytes = buffer.bufferedBytes
 
-        assertTrue(buffer.retryInPieces(whole.chunkId))
+        assertEquals(ConversationDictationPauseEvidence.RequestBackground, buffer.retryInPieces(whole.chunkId))
 
         assertEquals(bytes, buffer.bufferedBytes)
         val pieces = buffer.hearAll()
@@ -44,7 +46,7 @@ class ConversationDictationAudioPiecesTest {
         val whole = checkNotNull(buffer.poll())
         val later = dictationSpeech(5, voice = 1_234)
         assertTrue(buffer.append(later, later.size, hasSpeech = true))
-        assertTrue(buffer.retryInPieces(whole.chunkId))
+        assertNotNull(buffer.retryInPieces(whole.chunkId))
         buffer.finish()
 
         val order = buffer.hearAll()
@@ -62,7 +64,7 @@ class ConversationDictationAudioPiecesTest {
         buffer.finish()
         val whole = checkNotNull(buffer.poll())
 
-        assertTrue(buffer.retryInPieces(whole.chunkId))
+        assertNotNull(buffer.retryInPieces(whole.chunkId))
 
         assertEquals(listOf(true, false), buffer.hearAll().map { it.hasSpeech })
     }
@@ -76,8 +78,8 @@ class ConversationDictationAudioPiecesTest {
         buffer.finish()
         val chunk = checkNotNull(buffer.poll())
 
-        assertFalse(buffer.retryInPieces(chunk.chunkId))
-        assertFalse(buffer.retryInPieces(chunk.chunkId + 1L))
+        assertNull(buffer.retryInPieces(chunk.chunkId))
+        assertNull(buffer.retryInPieces(chunk.chunkId + 1L))
 
         assertArrayEquals(pcm, chunk.pcm)
         assertTrue(buffer.acknowledge(chunk.chunkId))
@@ -99,7 +101,7 @@ class ConversationDictationAudioPiecesTest {
         val chunk = checkNotNull(buffer.poll())
         full = true
 
-        assertFalse(buffer.retryInPieces(chunk.chunkId))
+        assertNull(buffer.retryInPieces(chunk.chunkId))
 
         assertArrayEquals(pcm, chunk.pcm)
         assertTrue(buffer.acknowledge(chunk.chunkId))

@@ -1,13 +1,35 @@
 package dev.ipf.whitenoise.android.audio
 
 /**
- * Takes the kept report that the recorder of [sessionId] ended by itself, so that the next request recognizes its
- * audio instead of failing. The message can lack its last words, so a Send keeps its text for review.
+ * Takes the kept report that the recorder of [sessionId] ended by itself. The message can lack its last words,
+ * so a Send keeps its text for review.
  */
 internal fun ConversationDictationController.takeCaptureEnd(sessionId: Long): ConversationDictationCallerAudioFailure? {
     val failure = runCatching(platform::acknowledgeRetainedCallerAudioFailure).getOrNull()
     if (failure != null) followUp.blockedSendSessionId = sessionId
     return failure
+}
+
+/** Reports Android's interruption and keeps any unheard audio for an explicit Retry. */
+internal fun ConversationDictationController.stopForSilencedCapture(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    failure: ConversationDictationCallerAudioFailure?,
+): Boolean {
+    if (failure != ConversationDictationCallerAudioFailure.Silenced) return false
+    val reason = failure.recognitionFailure
+    if (callerAudioHasPendingOr(false)) {
+        failWithRetainedCallerAudio(sessionId, target, reason)
+    } else {
+        fail(
+            sessionId,
+            target,
+            reason,
+            captureEnd = DictationFailureCapture.CancelIncomplete,
+            retainedTranscript = accumulatedTranscript.trim().ifBlank { null },
+        )
+    }
+    return true
 }
 
 /**
@@ -18,9 +40,7 @@ internal fun ConversationDictationController.finishRetainedCutShort(sessionId: L
     if (finishRequested || followUp.promotedRecordingSessionId != sessionId) return false
     val target = state.target?.takeIf { state.sessionId == sessionId } ?: return false
     val failure = takeCaptureEnd(sessionId) ?: return false
-    if (failure != ConversationDictationCallerAudioFailure.Silenced) return goOnWithoutRecorder(sessionId)
-    failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
-    return true
+    return stopForSilencedCapture(sessionId, target, failure) || goOnWithoutRecorder(sessionId)
 }
 
 /**

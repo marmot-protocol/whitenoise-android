@@ -171,12 +171,12 @@ internal class ConversationDictationCallerAudioStream(
     }
 
     /** Requeues a fully heard request as smaller ones when it is long enough to split. */
-    fun retryInPieces(): Boolean {
-        val owned = claim.request?.takeIf { fullyFed.get() }
+    fun retryInPieces(): ConversationDictationPauseEvidence? {
+        val owned = claim.request?.takeIf { fullyFed.get() } ?: return null
         // A refused split changes nothing, so this stream then still owns its request.
-        if (owned == null || !buffer.retryInPieces(owned.chunk.chunkId)) return false
+        val evidence = buffer.retryInPieces(owned.chunk.chunkId) ?: return null
         if (claim.release() != null) capture.streamSettled(this)
-        return true
+        return evidence
     }
 
     /** Closes the feeder and relinquishes its lease, retaining unacknowledged PCM by default. */

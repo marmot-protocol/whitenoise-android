@@ -93,6 +93,25 @@ internal class ConversationDictationEndedRecorderTest : ConversationDictationEnd
         assertSilencedRecordingWaitsForRetry()
     }
 
+    @Test
+    fun pasteDuringRetryBackoffReportsTheSilencedMicrophone() = assertSilencedDuringBackoff(Finish.Paste)
+
+    @Test
+    fun sendDuringRetryBackoffReportsTheSilencedMicrophone() = assertSilencedDuringBackoff(Finish.Send)
+
+    private fun assertSilencedDuringBackoff(finish: Finish) {
+        silencedMicrophone = true
+        promoteWhileRecording(lost = true)
+        controller.followUp.promotedRecordingSessionId = null
+        serviceIsBusy()
+        endRecorder(reported = false)
+        finish(finish)
+        shadowOf(Looper.getMainLooper()).idle()
+        passFirstRetry()
+
+        assertSilencedRecordingWaitsForRetry()
+    }
+
     /** The warning is still shown if Android took the microphone before the queued recording's turn. */
     @Test
     fun aRecordingSilencedBeforePromotionKeepsItsAudioForRetry() {

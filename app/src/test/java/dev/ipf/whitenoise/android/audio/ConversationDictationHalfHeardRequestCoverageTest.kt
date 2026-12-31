@@ -421,6 +421,29 @@ class ConversationDictationHalfHeardRequestCoverageTest : ConversationDictationR
             },
         )
 
+    @Test
+    fun aLongerDropInVolumeKeepsTheBoundaryWord() = assertBoundaryWordKept(speechWithSofterBoundary(1_900))
+
+    @Test
+    fun aSplitUsingTheLocalBackgroundKeepsTheBoundaryWord() {
+        val f = recording(dictationPcm(speechWithSofterBoundary(1_000)))
+        f.controller.paste()
+        f.platform.listener.onResult("Keep the password near the console.")
+
+        answerPieces(f, "Keep the", "near the console. Write down what happens next.")
+
+        assertDelivered(f, "Keep the password near the console. Write down what happens next.")
+    }
+
+    private fun speechWithSofterBoundary(amplitude: Int): List<Int> =
+        List(400) {
+            when {
+                it < 90 -> ROOM_AMPLITUDE
+                it in 190..209 -> amplitude
+                else -> SPEECH_AMPLITUDE
+            }
+        }
+
     private fun assertBoundaryWordKept(amplitudes: List<Int>) {
         val text = "Keep the password near the console."
         val f = recording(dictationPcm(amplitudes))

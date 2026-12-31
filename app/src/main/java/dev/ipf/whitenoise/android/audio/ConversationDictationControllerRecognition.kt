@@ -20,8 +20,7 @@ internal fun ConversationDictationController.startRecognition(
     // The target can go away during any wait before the next request of a finished recording.
     if (finishRequested && !canContinueInto(target)) return endWithoutTarget(sessionId, target)
     clearRecognitionGeneration(cancel = false)
-    // A finished recording only drains, so the end of its recorder is no failure of the request that starts here.
-    if (finishRequested) takeCaptureEnd(sessionId)
+    if (finishRequested && stopForSilencedCapture(sessionId, target, takeCaptureEnd(sessionId))) return
     if (!ensureDurableSession(sessionId, target)) return
     if (deferRecognitionUntilTeardownSettles(sessionId, target)) return
     if (!finishRequested && microphone.heldByOtherSession(sessionId)) {
@@ -298,8 +297,8 @@ private fun ConversationDictationController.reportCallerAudioFailure(
     failure: ConversationDictationCallerAudioFailure,
     report: (error: ConversationDictationFailure, providerEnded: Boolean) -> Unit,
 ) {
-    val silencedWhileRecording = failure == ConversationDictationCallerAudioFailure.Silenced && !finishRequested
-    if (!silencedWhileRecording && !failure.pipeOnly && goOnWithoutRecorder(sessionId)) return
+    if (stopForSilencedCapture(sessionId, target, failure)) return
+    if (!failure.pipeOnly && goOnWithoutRecorder(sessionId)) return
     if (failure.endsRecording) {
         failOrRetainTranscript(sessionId, target, failure.recognitionFailure)
         return

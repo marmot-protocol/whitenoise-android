@@ -9,7 +9,7 @@ private const val FRAMES_PER_SECOND = 10f
 
 /** A fifth of a recording is at most this loud, which is the room it was made in. */
 private const val ROOM_LEVEL_SHARE = 0.2f
-private const val VOICE_OVER_ROOM = 2.2f
+internal const val VOICE_OVER_ROOM = 2.2f
 
 /** Steady noise varies less than this. Speech over it can stay below the limit above and still be understood. */
 private const val STEADY_OVER_ROOM = 1.5f

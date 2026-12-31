@@ -21,6 +21,7 @@ internal fun ConversationDictationController.finalizeAccumulatedTranscript(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
+    if (state.sessionId != sessionId || stopForSilencedCapture(sessionId, target, takeCaptureEnd(sessionId))) return
     val transcript = accumulatedTranscript.trim()
     when {
         runCatching(platform::callerAudioHasPending).getOrDefault(true) ->
@@ -35,8 +36,6 @@ internal fun ConversationDictationController.finalizeAccumulatedTranscript(
             fail(sessionId, target, unresolvedRecognitionFailure ?: ConversationDictationFailure.NoSpeech)
         else -> {
             recognitionDeadlines.finishCallerAudioDrain(sessionId)
-            // The recorder ended by itself with no request open to tell, so the message can lack its last words.
-            takeCaptureEnd(sessionId)
             validateAndDeliverTranscript(sessionId, target, transcript)
         }
     }

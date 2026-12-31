@@ -116,8 +116,8 @@ internal interface ConversationDictationRecognitionSession {
     /** Elapsed time when the native recorder first reported recording, independent of provider setup or retries. */
     val recorderStartedAtMillis: Long? get() = null
 
-    /** Requeues the exact caller-audio chunk as smaller requests; false when it is too short to split. */
-    fun retryCallerAudioInPieces(): Boolean = false
+    /** Requeues the exact caller-audio chunk as smaller requests and returns the evidence for its cuts. */
+    fun retryCallerAudioInPieces(): ConversationDictationPauseEvidence? = null
 
     /** Whether this generation successfully started White Noise-owned microphone capture. */
     fun usesCallerAudioCapture(): Boolean = false

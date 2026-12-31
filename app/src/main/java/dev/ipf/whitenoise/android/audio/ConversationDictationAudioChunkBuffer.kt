@@ -441,16 +441,16 @@ internal class ConversationDictationAudioChunkBuffer(
      * anchor rules this out, because a split would separate an earlier span from its audio.
      */
     @Synchronized
-    fun retryInPieces(chunkId: Long): Boolean {
-        val chunk = inFlight[chunkId]?.takeUnless { retainAnchor } ?: return false
-        val pieces = chunk.splitIntoPieces(memory) { ++nextChunkId } ?: return false
+    fun retryInPieces(chunkId: Long): ConversationDictationPauseEvidence? {
+        val chunk = inFlight[chunkId]?.takeUnless { retainAnchor } ?: return null
+        val split = chunk.splitIntoPieces(memory) { ++nextChunkId } ?: return null
         inFlight.remove(chunkId)
         clearSealedLiveOwnership(chunkId)
         requests.cancelContext(chunkId)
-        pieces.asReversed().forEach(queued::addFirst)
+        split.pieces.asReversed().forEach(queued::addFirst)
         chunk.pcm.fill(0)
         notifyBuffer()
-        return true
+        return split.pauseEvidence
     }
 
     /** Borrow only contiguous, unclaimed PCM and keep a decodable successor even if Send follows immediately. */
