@@ -185,6 +185,14 @@ class DetachedDictationDocumentTest {
     @Test
     fun migratedPdfRegainsOnlyTheOriginalDraft() = reservedDraftAfterRetirement(migrate = true)
 
+    /** MDK resolves a joined replacement inside admission, after the original text has been reserved. */
+    @Test
+    fun conflictKeepsTheMigratedDraft() = reservedDraftAfterRetirement(migrate = true, atAdmission = true)
+
+    /** When the first lookup fails, only MDK's carried draft can regain its text before the chat is known. */
+    @Test
+    fun conflictBeforeLookup() = reservedDraftAfterRetirement(migrate = true, atAdmission = true, unavailable = true)
+
     /** A concurrent edit to the same file shelf takes precedence over returning the reserved text. */
     @Test
     fun newerSuccessorDraftWins() = reservedDraftAfterRetirement(migrate = true, edit = "newer")
@@ -197,54 +205,76 @@ class DetachedDictationDocumentTest {
     @Test
     fun failedClearWinsOverTheReservedPrefix() = reservedDraftAfterRetirement(migrate = true, edit = "", fail = true)
 
-    private fun reservedDraftAfterRetirement(
-        migrate: Boolean,
-        edit: String? = null,
-        fail: Boolean = false,
-    ) = closedDocumentChat("ghostscript") { boundary, state ->
-        val reads = state.detachedChatReads
-        val retired = group().copy(reinitialized = true).takeUnless { migrate }
-        val prior = "typed before speaking"
+    /** Reserve the actual prefilled text before the detached reply reaches MDK. */
+    private suspend fun prefilledRequest(
+        state: WhiteNoiseAppState,
+        boundary: ReplyDraftAdmissionBoundary,
+        prior: String,
+    ): ConversationDictationSendRequest {
         val bridge = state.composerDraftExpansionBridge
         state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(prior))
         bridge.flushText(ACCOUNT_REF, GROUP_ID)
         assertEquals(prior, boundary.currentDraft?.content)
         val original = documentDictation(state, mutableListOf(), TARGET)
-        val request =
-            original.copy(
-                expectedDraftText = prior,
-                payload = "$prior\nspoken",
-                reserveDispatch = {
-                    val revision = original.expectedDraftRevision
-                    bridge.setDraftIfCurrent(ACCOUNT_REF, GROUP_ID, revision, TextFieldValue())
-                },
-            )
+        return original.copy(
+            expectedDraftText = prior,
+            payload = "$prior\nspoken",
+            reserveDispatch = {
+                val revision = original.expectedDraftRevision
+                bridge.setDraftIfCurrent(ACCOUNT_REF, GROUP_ID, revision, TextFieldValue())
+            },
+        )
+    }
+
+    private fun reservedDraftAfterRetirement(
+        migrate: Boolean,
+        edit: String? = null,
+        fail: Boolean = false,
+        atAdmission: Boolean = false,
+        unavailable: Boolean = false,
+    ) = closedDocumentChat("ghostscript") { boundary, state ->
+        val reads = state.detachedChatReads
+        val retired = group().copy(reinitialized = true).takeUnless { migrate }
+        val prior = "typed before speaking"
+        val request = prefilledRequest(state, boundary, prior)
+        val expectedGroup = if (migrate) "ba".repeat(16) else GROUP_ID
+        val successor = group().copy(groupIdHex = expectedGroup)
+        val joined = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
+        val initial = DetachedChatReads(reads.sender, { _, _ -> retired }, reads.reply)
         boundary.onAdmitReply = {
             assertEquals("", boundary.currentDraft?.content)
-            state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> retired }, reads.reply)
+            state.detachedStagedSends.reads = initial
+            if (atAdmission) {
+                boundary.moveDraftTo(expectedGroup)
+                if (!unavailable) state.detachedStagedSends.reads = joined
+                throw MarmotKitException.MessageDraftRevisionConflict()
+            }
             throw MarmotKitException.GroupDisbanding(GROUP_ID)
         }
         state.sendDictationTranscriptIfOriginUnchanged(request.translated("translation"))
         joinMutations(state)
         val notices = state.attachmentCollections.retiredDictations
-        val expectedGroup = if (migrate) "ba".repeat(16) else GROUP_ID
-        if (migrate) {
-            val successor = group().copy(groupIdHex = expectedGroup)
+        if (unavailable) {
+            state.detachedStagedSends.reads = joined
+            state.followRetiredDictation(notices.words.value.single())
+        }
+        if (migrate && !atAdmission) {
             boundary.moveDraftTo(expectedGroup)
             if (edit == "") {
                 clearSuccessor(state, boundary, expectedGroup, fail)
             } else {
                 edit?.let { boundary.saveConcurrentEdit(it) }
             }
-            state.detachedStagedSends.reads = DetachedChatReads(reads.sender, { _, _ -> successor }, reads.reply)
+            state.detachedStagedSends.reads = joined
             state.checkRefusedReply(notices.refused.value.single())
             joinMutations(state)
         }
         val notice = notices.words.value.single()
         assertEquals(expectedGroup, notice.group)
+        assertFalse(notice.attachmentsChanged)
         assertEquals("$prior\nspoken", notice.text)
         notices.discard(notice)
-        bridge.flushText(ACCOUNT_REF, GROUP_ID)
+        state.composerDraftExpansionBridge.flushText(ACCOUNT_REF, expectedGroup)
         assertTrue(notices.words.value.isEmpty())
         assertEquals(expectedGroup, boundary.currentDraft?.groupIdHex)
         assertEquals(edit ?: prior, boundary.currentDraft?.content)

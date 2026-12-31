@@ -123,7 +123,9 @@ internal class RetiredCollectionDictations(
             if (!target.removed) {
                 val changed = !retiredChat && !target.redirected
                 pending.update { it + RetiredCollectionDictation(target, reply.words, attachmentsChanged = changed) }
-                if (retiredChat) reply.reserved?.let(reply.restoreDraft)
+                // A conflict can also mean migration while group details are unavailable. Restoration
+                // re-reads the original id and only writes to the exact, unchanged reserved shelf.
+                reply.reserved?.let(reply.restoreDraft)
             }
         }
     }

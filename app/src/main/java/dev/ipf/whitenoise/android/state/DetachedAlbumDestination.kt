@@ -42,17 +42,24 @@ internal class DetachedAlbumDestination(
         token: String,
     ) {
         when (failure) {
-            is MarmotKitException.MessageDraftRevisionConflict -> reject()
+            is MarmotKitException.MessageDraftRevisionConflict -> {
+                // The draft can move after the revision advance, inside native reply admission.
+                if (recovery != null) rejectIfRetired()
+                reject()
+            }
             is MarmotKitException.GroupDisbanding -> {
-                val resolved = resolve()
-                if (resolved != null && resolved.isStitchedSuccessorOf(group)) {
-                    reject(resolved.groupIdHex, retired = true)
-                }
-                if (resolved?.isRetired == true) reject(retired = true)
+                rejectIfRetired()
                 recovery?.let { it.notices.defer(it, token) }
             }
             else -> Unit
         }
+    }
+
+    /** Only the original chat's authoritative lookup can identify its joined successor. */
+    private suspend fun rejectIfRetired() {
+        val resolved = resolve() ?: return
+        if (resolved.isStitchedSuccessorOf(group)) reject(resolved.groupIdHex, retired = true)
+        if (resolved.isRetired) reject(retired = true)
     }
 
     /** Albums have a journal watcher. Replies return their words directly after a definite refusal. */

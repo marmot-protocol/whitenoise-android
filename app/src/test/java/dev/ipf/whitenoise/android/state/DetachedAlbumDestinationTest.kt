@@ -74,10 +74,7 @@ class DetachedAlbumDestinationTest {
             val recovery = DetachedReplyRecovery(notices, target, "original")
             val reply =
                 RetainedMediaUpload(emptyList(), "translation", replyTarget = "target").apply {
-                    detachedAlbum =
-                        DetachedAlbumDestination("group", captured, "", null, recovery) {
-                            error("already checked")
-                        }
+                    detachedAlbum = DetachedAlbumDestination("group", captured, "", null, recovery) { null }
                 }
             val changed =
                 object : MarmotInterface by engine.marmot {
