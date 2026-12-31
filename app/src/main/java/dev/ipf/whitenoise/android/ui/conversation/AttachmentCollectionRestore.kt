@@ -201,11 +201,19 @@ internal suspend fun seedPreparedChunk(
                     replyVersion = 0L,
                     presentationId = operation.presentationId(chunk),
                 ).singleOrNull()
+        seeded?.let { queued ->
+            val uploads = sender.controller.retainedMediaUploads
+            uploads.get(queued.key)?.detachedAlbum = operation.liveCaption?.destination
+        }
     } finally {
         withContext(NonCancellable) {
             val adopted = adoptedStagedSources(sender.controller, listOfNotNull(seeded))
             releaseUnadoptedStagedSources(prepared.staged, adopted)
         }
+    }
+    if (seeded == null) {
+        val collections = sender.appState.detachedStagedSends.collections
+        collections.releaseUnqueued(sender.appState, operation)
     }
     return seeded
 }

@@ -61,12 +61,16 @@ internal suspend fun MarmotInterface.sendComposerTextWithToken(
         }
     }
 
-/** Optionally recovers retained ownership, then resolves ambiguous admission without duplicating a send. */
+/**
+ * Resolve ambiguous admission without duplicating a send. [onConfirmedMiss] runs only after a failed admission
+ * and a successful lookup that found no submission. A failed lookup keeps ownership undecided.
+ */
 internal suspend fun MarmotInterface.admitLocalSend(
     account: String,
     group: String,
     token: String,
     probeExistingAdmission: Boolean = true,
+    onConfirmedMiss: suspend (MarmotKitException) -> Unit = {},
     admit: suspend () -> LocalSendAcceptanceFfi,
 ): SendSummaryFfi {
     if (probeExistingAdmission) recoveredLocalSend(account, group, token)?.let { return it }
@@ -78,6 +82,7 @@ internal suspend fun MarmotInterface.admitLocalSend(
         val recovery = recoverLocalSendResult(account, group, token)
         recovery.getOrNull()
             ?: run {
+                if (recovery.isSuccess) onConfirmedMiss(failure)
                 recovery.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
                 throw failure
             }

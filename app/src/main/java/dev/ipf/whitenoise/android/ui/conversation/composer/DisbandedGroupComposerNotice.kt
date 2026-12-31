@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -16,6 +17,7 @@ import dev.ipf.whitenoise.android.R
 internal fun DisbandedGroupComposerNotice(
     disbanded: Boolean,
     modifier: Modifier = Modifier,
+    recovery: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     ComposerNotice(
         text =
@@ -27,5 +29,6 @@ internal fun DisbandedGroupComposerNotice(
                 },
             ),
         modifier = modifier,
+        action = recovery,
     )
 }

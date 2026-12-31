@@ -61,6 +61,13 @@ internal class FileBackedDraftNative(
     /** Chats the store no longer knows: a selected read of one fails as MarmotKit's does after a local removal. */
     val removedGroups = mutableSetOf<String>()
 
+    /** Seeds the native view of an inline photo with the same identity, metadata and bytes as the composer. */
+    fun holdPhoto(photo: MessageDraftAttachmentFfi) {
+        descriptors += inlineDescriptor(photo)
+        bodies[photo.id] = photo.plaintext
+        moveRevision()
+    }
+
     /** Moves the draft to a new revision without changing what it holds, as a text save elsewhere would. */
     fun moveRevision() {
         revision = newRevision()

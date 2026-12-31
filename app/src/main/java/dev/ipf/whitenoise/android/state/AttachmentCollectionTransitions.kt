@@ -92,29 +92,9 @@ private fun List<CollectionChunk>.withCaptionHandedOff(): List<CollectionChunk> 
  * Cancels every chunk MDK has not accepted. A chunk still uploading stays as it is: if MDK accepts it after
  * all, [withChunkState] records it as sent; otherwise the runner settles it once its attempt ends.
  */
-internal fun AttachmentCollectionOperation.cancelUnaccepted(nowMs: Long): AttachmentCollectionOperation {
-    val cancelled =
-        chunks.map { chunk ->
-            val stoppable = !chunk.state.isSettled && chunk.state != CollectionChunkState.UPLOADING
-            if (stoppable) chunk.copy(state = CollectionChunkState.CANCELLED) else chunk
-        }
-    val cancelledIds =
-        cancelled.filter { it.state == CollectionChunkState.CANCELLED }.flatMapTo(mutableSetOf()) { it.itemIds }
-    return copy(
-        chunks = cancelled,
-        items =
-            items.map { item ->
-                if (item.id in cancelledIds && !item.state.isSettled) {
-                    item.copy(state = CollectionItemState.CANCELLED)
-                } else {
-                    item
-                }
-            },
-        cancelRequested = true,
-        paused = false,
-        updatedAtMs = nowMs,
-    )
-}
+internal fun AttachmentCollectionOperation.cancelUnaccepted(nowMs: Long): AttachmentCollectionOperation =
+    cancelChunks(nowMs) { it.state != CollectionChunkState.UPLOADING }
+        .copy(cancelRequested = true, paused = false)
 
 /**
  * Returns failed chunks to the queue, every one of them or only [chunkIds], with their unsent items waiting again.
