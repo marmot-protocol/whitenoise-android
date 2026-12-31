@@ -51,7 +51,7 @@
     <string name="explanation_message_action_select">Schaltet den Auswahlmodus ein, damit du mehrere Nachrichten auf einmal auswählen kannst.</string>
     <string name="explanation_message_action_select_text">Lässt dich einen Teil des Textes dieser Nachricht auswählen.</string>
     <string name="explanation_message_action_copy">Kopiert den Nachrichtentext in die Zwischenablage deines Telefons.</string>
-    <string name="explanation_message_action_translate">Öffnet ein Fenster mit einer Übersetzung. Die Übersetzung läuft auf deinem Gerät über die App Offline Translator.</string>
+    <string name="explanation_message_action_translate">Öffnet einen Bereich mit einer Übersetzung. Die in den Übersetzungseinstellungen gewählte App übersetzt auf diesem Gerät.</string>
     <string name="explanation_message_action_read_aloud">Liest diese Nachricht vor und macht dann mit den folgenden Nachrichten weiter.</string>
     <string name="explanation_message_action_read_code_literally">Liest diese Nachricht vor, wobei Code genau so gesprochen wird, wie er geschrieben ist, und macht dann mit den folgenden Nachrichten weiter.</string>
     <string name="explanation_message_action_forward">Öffnet eine Chat-Auswahl. Die gewählten Chats erhalten eine neue Kopie dieser Nachricht.</string>

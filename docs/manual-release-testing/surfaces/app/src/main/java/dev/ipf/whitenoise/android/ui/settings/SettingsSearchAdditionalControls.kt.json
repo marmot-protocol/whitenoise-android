@@ -876,6 +876,24 @@
         "test_ids": [
           "SET-042"
         ]
+      },
+      {
+        "surface": "R.string.translation_provider",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.translation_provider",
+        "test_ids": [
+          "SET-042",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_provider_perfect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.translation_provider_perfect",
+        "test_ids": [
+          "SET-042",
+          "SET-141"
+        ]
       }
     ],
     "composable_surfaces": [

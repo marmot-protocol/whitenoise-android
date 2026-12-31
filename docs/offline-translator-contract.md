@@ -32,7 +32,7 @@ verify against the pinned certificate.
 The F-Droid 0.8.5 arm64 APK (version code 302) has SHA256
 `e44fc1bf41a284692230a2666ba779808b4e1b810de8a206d933c8832d038000`
 and the same verified publisher certificate. The public test certificate in
-`app/src/test/resources/translation/offline-translator-public.pem` comes from
+`app/src/test/resources/translation/offline-translator-public.crt` comes from
 the verified 0.8.3 artifact and exercises the real certificate pin.
 
 Open Offline Translator launches the installed app without message text or
@@ -80,3 +80,15 @@ Real-engine execution with installed packs, Binder compatibility and device
 lifecycle behavior still require the candidate qualification recorded in the
 manual release guide. Source inspection and fake-provider tests do not certify
 those results.
+
+## Perfect Offline Translator Binder contract
+
+Before sending text, White Noise checks the `app.offlinetranslator` package, its pinned signing certificate, the exact service component, the `app.offlinetranslator.aidl.ITranslationService` Binder descriptor, and the v1 protocol. It requires a minimum package version of 1.5.8.
+
+The provider reports installed model availability and supported language codes. White Noise consults both before submitting text and enforces a limit of 8,000 UTF-16 code units. It matches callbacks to request IDs, requests cancellation when possible, and discards provider diagnostic messages.
+
+Download a model inside Perfect Offline Translator.
+
+[AIDL declarations at v1.7.1](https://github.com/wilderko/perfect-offline-translator/tree/8e4d02e1caff1cea8ac2a47ae3a551898a872cca/android/app/src/main/aidl/app/offlinetranslator/aidl)
+
+License: `app/src/main/assets/perfect-offline-translator-license.txt`. The pinned signing certificate from the arm64 v1.7.1 release is in `app/src/test/resources/translation/perfect-translator-public.crt`.

@@ -13,11 +13,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -97,6 +99,53 @@ class TranslationSettingsWarningTest {
             .performClick()
         awaitSaved { state.translationSettings().enabled.explicitValue == true }
         composeRule.awaitSavedSettingUi(hasTestTag("translation.automatic") and isOn())
+    }
+
+    /** Switching apps requires fresh confirmation and preserves the saved language even if Perfect cannot use it. */
+    @Test
+    fun perfectRequiresExplicitConfirmationAndPreservesAnUnsupportedSavedTarget() {
+        val preferences = TranslationPreferences(context)
+        preferences.acceptProviderNotice()
+        val state = appState()
+        state.save(SettingScope.Device, enabled = true, target = "be")
+        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(state) } }
+        val link = composeRule.onNodeWithTag("translation.provider")
+        val perfectChoice = composeRule.onNodeWithTag("translation.provider_choice.perfect_offline_translator")
+        link.assert(hasText("Offline Translator")).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.translation_provider_question)).assertIsDisplayed()
+        perfectChoice.performClick()
+        composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        assertEquals(TranslationProvider.OFFLINE_TRANSLATOR, preferences.provider())
+
+        link.performClick()
+        perfectChoice.performClick()
+        composeRule.onNodeWithText(context.getString(R.string.translation_perfect_switch_warning)).assertIsDisplayed()
+        assertEquals(TranslationProvider.OFFLINE_TRANSLATOR, preferences.provider())
+        composeRule.onNodeWithTag("translation.provider_switch").performClick()
+        link.assert(hasText("Perfect Offline Translator"))
+        assertEquals(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR, TranslationPreferences(context).provider())
+        assertEquals(TranslationChoice(true, "be"), state.translationSettings().choice)
+        composeRule.onNodeWithTag("translation.target_recovery").assertIsDisplayed()
+        composeRule.onNodeWithTag("translation.engine").assertDoesNotExist()
+        link.performClick()
+        perfectChoice
+            .assertIsSelected()
+            .assert(hasText(context.getString(R.string.translation_provider_perfect)))
+            .assertHasNoClickAction()
+        composeRule
+            .onNodeWithTag("translation.engine")
+            .assert(hasText(context.getString(R.string.translation_setup_install)))
+            .assert(hasContentDescription(context.getString(R.string.translation_install_perfect)))
+            .performClick()
+        perfectChoice.assertIsSelected()
+        composeRule.onNodeWithTag("translation.provider_switch").assertDoesNotExist()
+        assertEquals(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR, preferences.provider())
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        globalTarget().performClick()
+        searchLanguages("Belarusian")
+        composeRule.onNode(languageRow("Belarusian")).assertDoesNotExist()
+        searchLanguages("Slovak")
+        composeRule.onNode(languageRow("Slovak")).assertIsDisplayed()
     }
 
     /** The chat opt-in shows the same provider warning before enabling automatic translation. */
@@ -259,11 +308,12 @@ class TranslationSettingsWarningTest {
                 }
             }
         }
+        composeRule.onNodeWithTag("translation.provider").performScrollTo().performClick()
         composeRule
             .onNodeWithTag("translation.engine")
-            .performScrollTo()
             .assertIsDisplayed()
-            .assert(hasText(context.getString(R.string.translation_install_engine)))
+            .assert(hasContentDescription(context.getString(R.string.translation_install_engine)))
+        composeRule.onNodeWithText("Cancel").performClick()
         composeRule
             .onNodeWithTag("translation.automatic")
             .performScrollTo()

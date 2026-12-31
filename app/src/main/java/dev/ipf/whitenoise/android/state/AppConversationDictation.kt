@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorClient
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorLanguageCatalog
+import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.translation.isTranslationProviderNoticeAccepted
 import dev.ipf.whitenoise.android.translation.translateWithPrivacyGate
 import kotlinx.coroutines.CoroutineScope
@@ -197,8 +198,13 @@ internal class AppConversationDictation(
         val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
         val runtime = host.currentRuntimeGeneration
 
+        val preferences = TranslationPreferences(appContext)
+        val provider = preferences.providerSelection()
+
+        /** A detached draft can be sent only by its original account, runtime and provider selection. */
         fun originValid(): Boolean =
-            host.currentRuntimeGeneration == runtime &&
+            preferences.providerSelection() == provider &&
+                host.currentRuntimeGeneration == runtime &&
                 !host.appLockScreenVisible &&
                 !host.appLockEvaluationPending &&
                 isTranslationProviderNoticeAccepted(appContext) &&
@@ -212,7 +218,7 @@ internal class AppConversationDictation(
                     null
                 } else {
                     runCatchingCancellable {
-                        val engine = withContext(Dispatchers.IO) { OfflineTranslatorClient(appContext) }
+                        val engine = withContext(Dispatchers.IO) { OfflineTranslatorClient(appContext, provider) }
                         if (!originValid()) {
                             null
                         } else {

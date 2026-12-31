@@ -21,7 +21,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBuild
-import java.security.cert.CertificateFactory
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30, 36])
@@ -186,16 +185,45 @@ class TranslationEngineLaunchTest {
         assertEquals(GITHUB_RELEASE, multiSignerAttempts.single().dataString)
     }
 
+    @Test
+    fun perfectSelectionNeverOpensTheOtherEngineAndChecksItsOwnSigner() {
+        installLauncher()
+        val preferences = TranslationPreferences(context)
+        preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+        val launches = mutableListOf<Intent>()
+        val start: (Intent) -> Unit = { launches += it }
+
+        assertFalse(offlineTranslatorInstalled(context))
+        assertTrue(openOfflineTranslator(context, startActivity = start))
+        assertEquals(PERFECT_TRANSLATOR_RELEASE_URL, launches.removeAt(0).dataString)
+
+        installLauncher(Signature(byteArrayOf(9, 9, 9)), packageName = PERFECT_TRANSLATOR_PACKAGE)
+        assertFalse(offlineTranslatorInstalled(context))
+        assertTrue(openOfflineTranslator(context, startActivity = start))
+        assertEquals(PERFECT_TRANSLATOR_RELEASE_URL, launches.removeAt(0).dataString)
+
+        installLauncher(publisherSignature("perfect-translator-public.crt"), packageName = PERFECT_TRANSLATOR_PACKAGE)
+        assertTrue(offlineTranslatorInstalled(context))
+        assertTrue(openOfflineTranslator(context, startActivity = start))
+        val launch = launches.single()
+        assertEquals(PERFECT_TRANSLATOR_PACKAGE, launch.component?.packageName)
+        assertNull(launch.extras)
+        assertNull(launch.data)
+    }
+
     /** Registers a launcher activity for an engine release White Noise cannot translate with. */
-    private fun installLauncher(vararg signatures: Signature = arrayOf(publisherSignature())) {
+    private fun installLauncher(
+        vararg signatures: Signature = arrayOf(publisherSignature()),
+        packageName: String = OFFLINE_TRANSLATOR_PACKAGE,
+    ) {
         val application =
             ApplicationInfo().apply {
-                packageName = OFFLINE_TRANSLATOR_PACKAGE
+                this.packageName = packageName
                 enabled = true
             }
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
-                packageName = OFFLINE_TRANSLATOR_PACKAGE
+                this.packageName = packageName
                 versionName = "unsupported"
                 applicationInfo = application
                 if (signatures.isNotEmpty()) {
@@ -204,12 +232,12 @@ class TranslationEngineLaunchTest {
             },
         )
         shadowOf(context.packageManager).addResolveInfoForIntent(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(OFFLINE_TRANSLATOR_PACKAGE),
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName),
             ResolveInfo().apply {
                 activityInfo =
                     ActivityInfo().apply {
-                        packageName = OFFLINE_TRANSLATOR_PACKAGE
-                        name = "$OFFLINE_TRANSLATOR_PACKAGE.MainActivity"
+                        this.packageName = packageName
+                        name = "$packageName.MainActivity"
                         enabled = true
                         exported = true
                         applicationInfo = application
@@ -217,11 +245,6 @@ class TranslationEngineLaunchTest {
             },
         )
     }
-
-    private fun publisherSignature(): Signature =
-        checkNotNull(javaClass.getResourceAsStream("/translation/offline-translator-public.pem")).use {
-            Signature(CertificateFactory.getInstance("X.509").generateCertificate(it).encoded)
-        }
 
     private companion object {
         // Literal destinations, so an edited production constant cannot silently move either route.

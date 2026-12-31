@@ -16,6 +16,7 @@ class OfflineTranslatorPackageVisibilityTest {
     @Test
     fun discoveryLooksUpThePublishedPackage() {
         assertEquals("dev.davidv.translator", OFFLINE_TRANSLATOR_PACKAGE)
+        assertEquals("app.offlinetranslator", PERFECT_TRANSLATOR_PACKAGE)
     }
 
     /** On API 30 and later the app sees the translator only through a `<queries>` package entry. */
@@ -30,7 +31,9 @@ class OfflineTranslatorPackageVisibilityTest {
                     (0 until packages.length).map { (packages.item(it) as Element).getAttributeNS(ANDROID_NS, "name") }
                 }
             }
-        assertTrue("<queries> lacks $OFFLINE_TRANSLATOR_PACKAGE", OFFLINE_TRANSLATOR_PACKAGE in queriedPackages)
+        for (provider in TranslationProvider.entries) {
+            assertTrue("<queries> lacks ${provider.packageName}", provider.packageName in queriedPackages)
+        }
     }
 
     private companion object {

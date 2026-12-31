@@ -7,7 +7,7 @@
     <string name="translation_loading">Traduction sur l’appareil…</string>
     <string name="translation_open_engine">Ouvrir Offline Translator</string>
     <string name="translation_missing_engine">Installez Offline Translator pour traduire sur cet appareil.</string>
-    <string name="translation_unverified_engine">Ce moteur n’est pas vérifié ou compatible. Aucun texte n’a été envoyé.</string>
+    <string name="translation_unverified_engine">Impossible de vérifier cette application de traduction.</string>
     <string name="translation_detection_failed">Choisissez une langue source et réessayez.</string>
     <string name="translation_source_model_missing">Installez le pack de la langue source dans le moteur.</string>
     <string name="translation_engine_failed">La traduction a échoué. Vérifiez les packs de langues et réessayez.</string>
@@ -30,4 +30,22 @@
     <string name="translation_connection_failed">Impossible de joindre Offline Translator. Ouvrez-le une fois, puis réessayez.</string>
     <string name="translation_service_stopped">Offline Translator s’est arrêté ou a mis trop de temps. Réessayez.</string>
     <string name="translation_incompatible_engine">Cette version d’Offline Translator n’est pas prise en charge. Mettez-la à jour, puis réessayez.</string>
+    <string name="translation_provider">Application de traduction</string>
+    <string name="translation_provider_question">Quelle appli doit traduire ?</string>
+    <string name="translation_perfect_privacy_warning">White Noise partage le texte des messages de chat avec Perfect Offline Translator. Cette application distincte peut lire ce texte lorsque des traductions sont demandées, y compris les traductions automatiques.</string>
+    <string name="translation_open_perfect">Ouvrir Perfect Offline Translator</string>
+    <string name="translation_install_perfect">Installer Perfect Offline Translator</string>
+    <string name="translation_perfect_model_missing">Installez le modèle de langue dans Perfect Offline Translator.</string>
+    <string name="translation_perfect_unsupported_language">Choisissez une langue prise en charge par Perfect Offline Translator.</string>
+    <string name="translation_perfect_input_too_long">Le message est trop long. La limite de traduction est de 8 000 caractères.</string>
+    <string name="translation_perfect_busy">Perfect Offline Translator est occupé. Réessayez.</string>
+    <string name="translation_perfect_connection_failed">Impossible de se connecter à Perfect Offline Translator.</string>
+    <string name="translation_perfect_incompatible">Mettez à jour Perfect Offline Translator, puis réessayez.</string>
+    <string name="translation_perfect_stopped">Perfect Offline Translator s\'est arrêté. Réessayez.</string>
+    <string name="translation_perfect_open_failed">Impossible d\'ouvrir Perfect Offline Translator.</string>
+    <string name="translation_provider_switch_title">Passer à %1$s ?</string>
+    <string name="translation_provider_switch">Changer</string>
+    <string name="translation_perfect_switch_warning">Reçoit le texte des messages pour toute traduction.</string>
+    <string name="translation_setup_install">Installer</string>
+    <string name="translation_setup_open">Ouvrir</string>
 </resources>

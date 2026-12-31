@@ -186,14 +186,8 @@ internal fun ComposerTranslationEditNotice(
 ) {
     val cleared = (editing.text ?: return).isBlank()
     val problem = failure?.takeIf { !pending }
-    val canKeep = editing.outdated && !cleared
-    val message =
-        when {
-            pending -> R.string.translation_loading
-            problem != null -> composerFailureResource(problem)
-            canKeep -> R.string.translation_composer_outdated
-            else -> null
-        }
+    val canKeep = (editing.outdated || problem != null) && !cleared
+    val message = composerEditStatus(pending, problem, canKeep, rememberTranslationProvider())
     if (message == null && !cleared) return
     Column(Modifier.fillMaxWidth()) {
         if (message != null) {
@@ -212,6 +206,20 @@ internal fun ComposerTranslationEditNotice(
         }
     }
 }
+
+/** A pending retry takes precedence over a prior failure and the original's edit status. */
+private fun composerEditStatus(
+    pending: Boolean,
+    failure: TranslationFailure?,
+    canKeep: Boolean,
+    provider: TranslationProvider,
+): Int? =
+    when {
+        pending -> R.string.translation_loading
+        failure != null -> composerFailureResource(failure, provider)
+        canKeep -> R.string.translation_composer_outdated
+        else -> null
+    }
 
 /** Translate again, and Keep edit while [canKeep]. Long labels wrap onto a second line. */
 @OptIn(ExperimentalLayoutApi::class)

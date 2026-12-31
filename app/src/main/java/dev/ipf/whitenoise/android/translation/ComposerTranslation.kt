@@ -46,11 +46,9 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** One finished translation, valid only while the editor still holds exactly [source] and [target] is chosen. */
 internal data class ComposerTranslationResult(
@@ -237,15 +235,14 @@ internal class ComposerTranslationState(
     /**
      * What Send delivers for exactly [text]: the text itself outside translate mode, otherwise its current
      * translation, or null while that is missing, pending or stale. An edited translation goes out exactly as shown,
-     * and nothing does while it is empty or outdated. Blank text has nothing to translate, so an attachment can
-     * still go without a caption.
+     * and nothing does while it is empty, outdated or a retry failed. A blank caption still lets an attachment go.
      */
     fun outgoingFor(text: String): String? {
         val edited = edit
         return when {
             !active -> text
             edited != null ->
-                edited.text.takeIf { !pending && it.isNotBlank() && edited.matches(text, target) }
+                edited.text.takeIf { !pending && failure == null && it.isNotBlank() && edited.matches(text, target) }
             text.isBlank() -> text
             else ->
                 result
@@ -352,7 +349,7 @@ internal fun rememberComposerTranslation(
         remember(account, group, runtime, edits) {
             ComposerTranslationState(
                 scope = scope,
-                engine = { withContext(Dispatchers.IO) { OfflineTranslatorClient(context.applicationContext) } },
+                engine = { selectedTranslationEngine(context) },
                 ownerCurrent = { appState.translationOwnerCurrent(account, runtime, lifecycle) },
                 initialTarget = preferences.outgoingTarget(account, group),
                 onTargetSaved = { preferences.setOutgoingTarget(account, group, it) },
@@ -379,7 +376,7 @@ internal fun ComposerTranslationNotice(state: ComposerTranslationState) {
     val request = state.consentRequestId
     ConfirmDialog(
         title = stringResource(R.string.translation_composer_toggle),
-        message = stringResource(R.string.translation_privacy_warning),
+        message = stringResource(rememberTranslationProvider().disclosureResource()),
         confirmLabel = stringResource(R.string.accept),
         ownerKey = state to request,
         onConfirm = { state.acceptNotice(request) },
@@ -544,7 +541,7 @@ private fun ComposerTranslationContent(
             .testTag("composer.translation.text")
     if (failure != null) {
         Text(
-            stringResource(composerFailureResource(failure)),
+            stringResource(composerFailureResource(failure, rememberTranslationProvider())),
             modifier = lineModifier.clickable(onClick = onRetry),
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
@@ -564,11 +561,19 @@ private fun ComposerTranslationContent(
 }
 
 /** Composer status identifies the problem beside the relevant recovery action. */
-internal fun composerFailureResource(failure: TranslationFailure): Int =
+internal fun composerFailureResource(
+    failure: TranslationFailure,
+    provider: TranslationProvider,
+): Int =
     when (failure) {
         TranslationFailure.DETECTION -> R.string.translation_composer_detection_failed
-        TranslationFailure.MISSING_ENGINE -> R.string.translation_composer_missing_engine
-        else -> translationFailureResource(failure)
+        TranslationFailure.MISSING_ENGINE ->
+            if (provider == TranslationProvider.OFFLINE_TRANSLATOR) {
+                R.string.translation_composer_missing_engine
+            } else {
+                R.string.translation_install_perfect
+            }
+        else -> translationFailureResource(failure, provider)
     }
 
 /** Failures that opening or updating Offline Translator can fix, unlike a dropped connection or bad text. */
@@ -578,6 +583,7 @@ private fun needsEngine(failure: TranslationFailure): Boolean =
         TranslationFailure.UNVERIFIED_ENGINE,
         TranslationFailure.INCOMPATIBLE_ENGINE,
         TranslationFailure.SOURCE_MODEL,
+        TranslationFailure.MODEL_MISSING,
         TranslationFailure.ENGINE,
         TranslationFailure.ENGINE_UPDATE_REQUIRED,
         -> true

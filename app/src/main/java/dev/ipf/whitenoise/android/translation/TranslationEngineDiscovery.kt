@@ -21,66 +21,95 @@ internal data class VerifiedTranslationService(
 )
 
 /** Never uses another package or trusts a self-declared local capability. */
-internal fun discoverOfflineTranslator(context: Context): VerifiedTranslationService {
+internal fun discoverOfflineTranslator(
+    context: Context,
+    provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR,
+): VerifiedTranslationService {
     val manager = context.packageManager
-    val info = installedTranslatorPackage(manager)
-    validateTranslatorPackage(info)
-    val intent = Intent(OFFLINE_TRANSLATOR_ACTION).setPackage(OFFLINE_TRANSLATOR_PACKAGE)
+    val info = installedTranslatorPackage(manager, provider.packageName)
+    validateTranslatorPackage(info, provider)
+    val intent = Intent(provider.action).setPackage(provider.packageName)
     val service =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             manager.resolveService(intent, PackageManager.ResolveInfoFlags.of(0))?.serviceInfo
         } else {
             manager.resolveService(intent, 0)?.serviceInfo
         }
-    if (!compatibleTranslatorService(service)) {
+    if (!compatibleTranslatorService(service, provider)) {
         throw TranslationException(TranslationFailure.INCOMPATIBLE_ENGINE)
     }
     checkNotNull(service)
     return VerifiedTranslationService(
         ComponentName(service.packageName, service.name),
-        TranslationEngineIdentity(OFFLINE_TRANSLATOR_PACKAGE, OFFLINE_TRANSLATOR_SIGNER, info.longVersionCode),
+        TranslationEngineIdentity(provider.packageName, provider.signer, info.longVersionCode),
         checkNotNull(info.versionName),
     )
 }
 
-private fun installedTranslatorPackage(manager: PackageManager): PackageInfo =
+/** Read the package and its current signer using the platform API for this Android release. */
+private fun installedTranslatorPackage(
+    manager: PackageManager,
+    packageName: String,
+): PackageInfo =
     try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             manager.getPackageInfo(
-                OFFLINE_TRANSLATOR_PACKAGE,
+                packageName,
                 PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
             )
         } else {
-            manager.getPackageInfo(OFFLINE_TRANSLATOR_PACKAGE, PackageManager.GET_SIGNING_CERTIFICATES)
+            manager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         }
     } catch (_: PackageManager.NameNotFoundException) {
         throw TranslationException(TranslationFailure.MISSING_ENGINE)
     }
 
-/** True when [info] is signed solely by the pinned Offline Translator publisher certificate. */
-internal fun hasVerifiedOfflineTranslatorSigner(info: PackageInfo): Boolean {
+/** Match exactly one current signing certificate. */
+private fun hasTranslatorSigner(
+    info: PackageInfo,
+    signer: String,
+): Boolean {
     val signers = info.signingInfo?.apkContentsSigners.orEmpty()
-    return signers.size == 1 && certificateHash(signers.single().toByteArray()) == OFFLINE_TRANSLATOR_SIGNER
+    return signers.size == 1 && certificateHash(signers.single().toByteArray()) == signer
 }
 
-/** True when [OFFLINE_TRANSLATOR_PACKAGE] is installed and signed solely by [OFFLINE_TRANSLATOR_SIGNER]. */
-internal fun hasVerifiedOfflineTranslatorPackage(context: Context): Boolean =
-    runCatching { hasVerifiedOfflineTranslatorSigner(installedTranslatorPackage(context.packageManager)) }
-        .getOrDefault(false)
+/** True when the installed package is signed solely by the selected provider's pinned certificate. */
+internal fun hasVerifiedOfflineTranslatorPackage(
+    context: Context,
+    provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR,
+): Boolean =
+    runCatching {
+        hasTranslatorSigner(installedTranslatorPackage(context.packageManager, provider.packageName), provider.signer)
+    }.getOrDefault(false)
 
-/** Require the pinned publisher signer and the minimum compatible release. */
-private fun validateTranslatorPackage(info: PackageInfo) {
-    if (!hasVerifiedOfflineTranslatorSigner(info)) {
+/** Disallow unsigned, differently signed and pre-AIDL releases before resolving their service. */
+private fun validateTranslatorPackage(
+    info: PackageInfo,
+    provider: TranslationProvider,
+) {
+    if (!hasTranslatorSigner(info, provider.signer)) {
         throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
     }
-    if (OfflineTranslatorVersion.parseSupported(info.versionName) == null) {
+    val version = OfflineTranslatorVersion.parseSupported(info.versionName)
+    val minimum =
+        when (provider) {
+            TranslationProvider.OFFLINE_TRANSLATOR -> OfflineTranslatorVersion.minimum
+            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR -> OfflineTranslatorVersion(1, 5, 8)
+        }
+    if (version == null || version < minimum) {
         throw TranslationException(TranslationFailure.INCOMPATIBLE_ENGINE)
     }
 }
 
-private fun compatibleTranslatorService(service: ServiceInfo?): Boolean {
-    val declaredLocal = service?.packageName == OFFLINE_TRANSLATOR_PACKAGE && service.permission.isNullOrEmpty()
-    return declaredLocal && service?.exported == true && service.enabled
+/** Require an enabled public service inside the pinned package, and the known component for Perfect. */
+private fun compatibleTranslatorService(
+    service: ServiceInfo?,
+    provider: TranslationProvider,
+): Boolean {
+    if (service?.packageName != provider.packageName) return false
+    if (!service.permission.isNullOrEmpty() || !service.exported || !service.enabled) return false
+    return provider != TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ||
+        service.name == "app.offlinetranslator.service.OfflineTranslationService"
 }
 
 internal fun certificateHash(bytes: ByteArray): String =

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.translation
 
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.functionBody
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -235,9 +236,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         companion object {
             /** Parses the checked-in fixture, so the gate never needs the network. */
             fun load(): UpstreamFixture {
-                val stream =
-                    checkNotNull(UpstreamFixture::class.java.getResourceAsStream(FIXTURE)) { "Missing $FIXTURE" }
-                val json = JSONObject(stream.bufferedReader().use { it.readText() })
+                val json = JSONObject(appModuleFile(FIXTURE).readText())
                 val versions = json.getJSONArray("versions")
                 val releases =
                     (0 until versions.length()).map { index ->
@@ -262,7 +261,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
     }
 
     private companion object {
-        const val FIXTURE = "/translation/offline-translator-catalogs.json"
+        const val FIXTURE = "src/test/resources/translation/offline-translator-catalogs.json"
         const val SOURCE_DIRECTORY = "src/main/java/dev/ipf/whitenoise/android/translation"
         val GIT_OBJECT = Regex("[0-9a-f]{40}")
         val INDEX_PATH = Regex("app/src/main/assets/index_v[0-9]+\\.json")

@@ -90,8 +90,8 @@ internal class ConversationTranslationSession(
     // Requests the reader asked for, including a tap on automatic work that is already pending.
     private val explicit = mutableSetOf<TranslationSource>()
 
-    // Messages whose language the translator could not detect, so their rows do not ask again on their own.
-    private val undetectable = LinkedHashSet<TranslationAttempt>()
+    // Message-specific failures are remembered so these rows do not retry automatically.
+    private val untranslatable = LinkedHashSet<TranslationAttempt>()
     private val room = AutomaticTranslationRoom()
     private val slots = Semaphore(2)
     var epoch by mutableStateOf(0L)
@@ -108,8 +108,8 @@ internal class ConversationTranslationSession(
         // Automatic window work is limited by its requests, and what the reader asked for by its messages.
         val full = if (automatic) pending.size >= MAX_PENDING_REQUESTS - 1 else explicit.refuseTapOn(source.messageId)
         val occupied = source in pending || source in renditions || full
-        // Automatic work also stops while the translator is failing, and never repeats an undetectable message.
-        val declined = automatic && (translatorFailed || TranslationAttempt(source) in undetectable)
+        // Automatic work also stops while the translator is failing, and never repeats an untranslatable message.
+        val declined = automatic && (translatorFailed || TranslationAttempt(source) in untranslatable)
         val admitted = ownerCurrent() && !occupied && !declined
         if (!automatic && (admitted || source in pending)) explicit += source
         if (!admitted) return
@@ -119,14 +119,15 @@ internal class ConversationTranslationSession(
         job.start()
     }
 
-    private val translatorFailed: Boolean get() = failure != null && failure != TranslationFailure.DETECTION
+    private val translatorFailed: Boolean
+        get() = failure?.affectsOneMessage == false
 
     /**
      * Translates the [parts] of a message on screen without being asked, once the cache has [room] to keep all of
      * them beside what is on screen. Until then the whole message stays original and asks again when room is freed.
      */
     fun requestAutomatic(parts: List<TranslationSource>) {
-        val wanted = parts.filter { it !in renditions && it !in pending && TranslationAttempt(it) !in undetectable }
+        val wanted = parts.filter { it !in renditions && it !in pending && TranslationAttempt(it) !in untranslatable }
         if (wanted.isEmpty() || translatorFailed || !ownerCurrent()) return
         val onScreen = renditions.values.count { it.rowComposed }
         if (room.admit(wanted.toSet(), onScreen, pending.keys)) wanted.forEach { request(it, automatic = true) }
@@ -179,22 +180,26 @@ internal class ConversationTranslationSession(
         }
     }
 
-    /**
-     * Keeps a translator failure for the whole chat. An undetectable language concerns only [source]: it is
-     * remembered, and reported only to a reader who asked, never in place of a translator failure.
-     */
+    /** Keep other messages moving after a per-message failure. Report it when the reader explicitly asked. */
     private fun recordFailure(
         source: TranslationSource,
         cause: TranslationFailure,
     ) {
-        if (cause != TranslationFailure.DETECTION) {
+        if (!cause.affectsOneMessage) {
             failure = cause
             return
         }
-        undetectable.add(TranslationAttempt(source))
-        if (undetectable.size > MAX_UNDETECTABLE) undetectable.remove(undetectable.first())
-        if (source in explicit && failure == null) failure = cause
+        untranslatable.add(TranslationAttempt(source))
+        if (untranslatable.size > MAX_UNTRANSLATABLE) untranslatable.remove(untranslatable.first())
+        if (source in explicit && !translatorFailed) failure = cause
     }
+
+    /** Per-message failures preserve the rest of the automatic translation window. */
+    private val TranslationFailure.affectsOneMessage: Boolean
+        get() =
+            this == TranslationFailure.DETECTION ||
+                this == TranslationFailure.INPUT_TOO_LONG ||
+                this == TranslationFailure.ENGINE_BUSY
 
     val isCurrent: Boolean get() = ownerCurrent()
 
@@ -236,7 +241,7 @@ internal class ConversationTranslationSession(
         pending.values.toList().forEach(Job::cancel)
         pending.clear()
         explicit.clear()
-        undetectable.clear()
+        untranslatable.clear()
         room.clear()
         cache.clear()
         replyLanguage.clear()
@@ -244,7 +249,7 @@ internal class ConversationTranslationSession(
     }
 
     private companion object {
-        const val MAX_UNDETECTABLE = 256
+        const val MAX_UNTRANSLATABLE = 256
     }
 }
 

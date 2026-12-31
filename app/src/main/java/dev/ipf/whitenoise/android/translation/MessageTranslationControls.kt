@@ -297,7 +297,7 @@ internal fun MessageTranslationNotice(
 ) {
     ConfirmDialog(
         title = stringResource(R.string.translation_title),
-        message = stringResource(R.string.translation_privacy_warning),
+        message = stringResource(rememberTranslationProvider().disclosureResource()),
         confirmLabel = stringResource(R.string.accept),
         onConfirm = onAccept,
         onDismiss = onDismiss,
@@ -305,11 +305,16 @@ internal fun MessageTranslationNotice(
 }
 
 /** Sanitized, localized recovery copy for a failure; engine messages and languages are never shown. */
-internal fun translationFailureResource(failure: TranslationFailure): Int {
-    val unverified = R.string.translation_unverified_engine
+internal fun translationFailureResource(
+    failure: TranslationFailure,
+    provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR,
+): Int {
+    if (provider == TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
+        perfectFailureResource(failure)?.let { return it }
+    }
     return when (failure) {
         TranslationFailure.MISSING_ENGINE -> R.string.translation_missing_engine
-        TranslationFailure.UNVERIFIED_ENGINE -> unverified
+        TranslationFailure.UNVERIFIED_ENGINE -> R.string.translation_unverified_engine
         TranslationFailure.INCOMPATIBLE_ENGINE -> R.string.translation_incompatible_engine
         TranslationFailure.CONNECTION -> R.string.translation_connection_failed
         TranslationFailure.SERVICE_DIED, TranslationFailure.TIMEOUT -> R.string.translation_service_stopped
@@ -324,15 +329,28 @@ internal fun translationFailureResource(failure: TranslationFailure): Int {
  * The conversation notice for a failed translation. A missing engine, a missing source pack and an engine too old
  * for the language each name their own fix; anything else points to retrying or the engine in settings.
  */
-internal fun recoveryNotice(failure: TranslationFailure?): Int =
+internal fun recoveryNotice(
+    failure: TranslationFailure?,
+    provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR,
+): Int =
     when (failure) {
         TranslationFailure.ENGINE_UPDATE_REQUIRED -> R.string.translation_engine_update_required
-        TranslationFailure.MISSING_ENGINE -> R.string.translation_missing_engine
-        TranslationFailure.SOURCE_MODEL -> R.string.translation_source_model_missing
+        TranslationFailure.MISSING_ENGINE,
+        TranslationFailure.SOURCE_MODEL,
         TranslationFailure.INCOMPATIBLE_ENGINE,
         TranslationFailure.CONNECTION,
         TranslationFailure.SERVICE_DIED,
         TranslationFailure.TIMEOUT,
-        -> translationFailureResource(failure)
+        -> translationFailureResource(failure, provider)
+        TranslationFailure.MODEL_MISSING,
+        TranslationFailure.UNSUPPORTED_LANGUAGE,
+        TranslationFailure.INPUT_TOO_LONG,
+        TranslationFailure.ENGINE_BUSY,
+        ->
+            if (provider == TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
+                translationFailureResource(failure, provider)
+            } else {
+                R.string.translation_recovery_notice
+            }
         else -> R.string.translation_recovery_notice
     }

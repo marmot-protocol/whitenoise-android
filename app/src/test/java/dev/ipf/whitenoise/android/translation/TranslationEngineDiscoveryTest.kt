@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.appModuleFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -80,8 +81,42 @@ class TranslationEngineDiscoveryTest {
         assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE)
     }
 
-    private fun assertFailure(expected: TranslationFailure) {
-        val failure = assertThrows(TranslationException::class.java) { discoverOfflineTranslator(context) }
+    @Test
+    fun perfectUsesItsOwnSignerComponentAndReleaseFloor() {
+        val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        val signature = publisherSignature("perfect-translator-public.crt")
+        installEngine("1.5.7", 15L, signature, provider = provider)
+        assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE, provider)
+        installEngine("1.5.8", 16L, signature, provider = provider)
+        val service = discoverOfflineTranslator(context, provider)
+        assertEquals("app.offlinetranslator.service.OfflineTranslationService", service.component.className)
+        assertEquals(
+            TranslationEngineIdentity(PERFECT_TRANSLATOR_PACKAGE, PERFECT_TRANSLATOR_SIGNER, 16L),
+            service.identity,
+        )
+        assertFailure(TranslationFailure.MISSING_ENGINE)
+    }
+
+    @Test
+    fun davidSignerAndAnotherServiceInThePerfectPackageAreRejected() {
+        val provider = TranslationProvider.PERFECT_OFFLINE_TRANSLATOR
+        installEngine("1.7.1", 23L, provider = provider)
+        assertFailure(TranslationFailure.UNVERIFIED_ENGINE, provider)
+        installEngine(
+            "1.7.1",
+            23L,
+            publisherSignature("perfect-translator-public.crt"),
+            provider = provider,
+            serviceName = "app.offlinetranslator.OtherService",
+        )
+        assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE, provider)
+    }
+
+    private fun assertFailure(
+        expected: TranslationFailure,
+        provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR,
+    ) {
+        val failure = assertThrows(TranslationException::class.java) { discoverOfflineTranslator(context, provider) }
         assertEquals(expected, failure.failure)
     }
 
@@ -90,28 +125,38 @@ class TranslationEngineDiscoveryTest {
         code: Long,
         signature: Signature = publisherSignature(),
         exported: Boolean = true,
+        provider: TranslationProvider = TranslationProvider.OFFLINE_TRANSLATOR,
+        serviceName: String =
+            when (provider) {
+                TranslationProvider.OFFLINE_TRANSLATOR -> "$OFFLINE_TRANSLATOR_PACKAGE.AidlTranslationService"
+                TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
+                    "$PERFECT_TRANSLATOR_PACKAGE.service.OfflineTranslationService"
+            },
     ) {
         val application =
             ApplicationInfo().apply {
-                packageName = OFFLINE_TRANSLATOR_PACKAGE
+                packageName = provider.packageName
                 enabled = true
             }
-        shadowOf(context.packageManager).installPackage(
+        val packages = shadowOf(context.packageManager)
+        val intent = Intent(provider.action).setPackage(provider.packageName)
+        packages.installPackage(
             PackageInfo().apply {
-                packageName = OFFLINE_TRANSLATOR_PACKAGE
+                packageName = provider.packageName
                 versionName = version
                 setLongVersionCode(code)
                 applicationInfo = application
                 signingInfo = SigningInfo().also { shadowOf(it).setSignatures(arrayOf(signature)) }
             },
         )
-        shadowOf(context.packageManager).addResolveInfoForIntent(
-            Intent(OFFLINE_TRANSLATOR_ACTION).setPackage(OFFLINE_TRANSLATOR_PACKAGE),
+        packages.removeResolveInfosForIntent(intent, provider.packageName)
+        packages.addResolveInfoForIntent(
+            intent,
             ResolveInfo().apply {
                 serviceInfo =
                     ServiceInfo().apply {
-                        packageName = OFFLINE_TRANSLATOR_PACKAGE
-                        name = "$OFFLINE_TRANSLATOR_PACKAGE.AidlTranslationService"
+                        packageName = provider.packageName
+                        name = serviceName
                         enabled = true
                         this.exported = exported
                         applicationInfo = application
@@ -119,9 +164,10 @@ class TranslationEngineDiscoveryTest {
             },
         )
     }
-
-    private fun publisherSignature(): Signature =
-        checkNotNull(javaClass.getResourceAsStream("/translation/offline-translator-public.pem")).use {
-            Signature(CertificateFactory.getInstance("X.509").generateCertificate(it).encoded)
-        }
 }
+
+/** Use the actual public release certificate from the checked-in fixture. */
+internal fun publisherSignature(file: String = "offline-translator-public.crt"): Signature =
+    appModuleFile("src/test/resources/translation/$file").inputStream().use {
+        Signature(CertificateFactory.getInstance("X.509").generateCertificate(it).encoded)
+    }

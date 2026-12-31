@@ -7,7 +7,7 @@
     <string name="translation_loading">Перевод на устройстве…</string>
     <string name="translation_open_engine">Открыть Offline Translator</string>
     <string name="translation_missing_engine">Установите Offline Translator для перевода на этом устройстве.</string>
-    <string name="translation_unverified_engine">Переводчик не проверен или не поддерживается. Текст не отправлялся.</string>
+    <string name="translation_unverified_engine">Не удалось проверить это приложение для перевода.</string>
     <string name="translation_detection_failed">Выберите исходный язык и повторите попытку.</string>
     <string name="translation_source_model_missing">Установите пакет исходного языка в переводчике.</string>
     <string name="translation_engine_failed">Перевод не удался. Проверьте языковые пакеты и повторите попытку.</string>
@@ -30,4 +30,22 @@
     <string name="translation_connection_failed">Не удалось связаться с Offline Translator. Откройте его один раз и повторите попытку.</string>
     <string name="translation_service_stopped">Offline Translator остановился или отвечал слишком долго. Повторите попытку.</string>
     <string name="translation_incompatible_engine">Эта версия Offline Translator не поддерживается. Обновите её и повторите попытку.</string>
+    <string name="translation_provider">Приложение для перевода</string>
+    <string name="translation_provider_question">Каким приложением переводить?</string>
+    <string name="translation_perfect_privacy_warning">White Noise передает текст сообщений чата в Perfect Offline Translator. Это отдельное приложение может читать этот текст при запросе перевода, включая автоматический перевод.</string>
+    <string name="translation_open_perfect">Открыть Perfect Offline Translator</string>
+    <string name="translation_install_perfect">Установить Perfect Offline Translator</string>
+    <string name="translation_perfect_model_missing">Установите языковую модель в Perfect Offline Translator.</string>
+    <string name="translation_perfect_unsupported_language">Выберите язык, поддерживаемый Perfect Offline Translator.</string>
+    <string name="translation_perfect_input_too_long">Сообщение слишком длинное. Лимит перевода: 8 000 символов.</string>
+    <string name="translation_perfect_busy">Perfect Offline Translator занят. Повторите попытку.</string>
+    <string name="translation_perfect_connection_failed">Не удалось подключиться к Perfect Offline Translator.</string>
+    <string name="translation_perfect_incompatible">Обновите Perfect Offline Translator и повторите попытку.</string>
+    <string name="translation_perfect_stopped">Perfect Offline Translator прекратил работу. Повторите попытку.</string>
+    <string name="translation_perfect_open_failed">Не удалось открыть Perfect Offline Translator.</string>
+    <string name="translation_provider_switch_title">Переключиться на %1$s?</string>
+    <string name="translation_provider_switch">Переключиться</string>
+    <string name="translation_perfect_switch_warning">Получает текст из чатов для всех переводов.</string>
+    <string name="translation_setup_install">Установить</string>
+    <string name="translation_setup_open">Открыть</string>
 </resources>

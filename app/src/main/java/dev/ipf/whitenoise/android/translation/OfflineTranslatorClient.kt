@@ -10,6 +10,8 @@ import dev.davidv.translator.ITranslationService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ArrayBlockingQueue
@@ -18,24 +20,45 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resumeWithException
+import app.offlinetranslator.aidl.ITranslationService as PerfectTranslationService
+
+/** Capture the device choice once, then resolve only that package off the UI thread. */
+internal suspend fun selectedTranslationEngine(context: Context): TranslationEngine {
+    val selection = TranslationPreferences(context).providerSelection()
+    return withContext(Dispatchers.IO) { OfflineTranslatorClient(context.applicationContext, selection) }
+}
 
 /** One bound service per request. Cancellation invalidates its private callback and always unbinds. */
 internal class OfflineTranslatorClient(
     private val context: Context,
+    private val selection: TranslationProviderSelection = TranslationPreferences(context).providerSelection(),
 ) : TranslationEngine {
-    private val service = discoverOfflineTranslator(context)
+    private val provider = selection.provider
+    private val service = discoverOfflineTranslator(context, provider)
     override val identity = service.identity
     override val trust = TranslationTrust.LOCAL
 
-    /** Binds for this request only, submitting nothing the discovered release's own catalog cannot resolve. */
+    /** Keep Perfect's pending work inside White Noise so scrolling can cancel it before it reaches the provider. */
     override suspend fun translate(
+        text: String,
+        source: String,
+        target: String,
+    ): String =
+        when (provider) {
+            TranslationProvider.OFFLINE_TRANSLATOR -> translateRequest(text, source, target)
+            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
+                perfectRequests.withPermit { translateRequest(text, source, target) }
+        }
+
+    /** Binds for this request only, submitting nothing the discovered release's own catalog cannot resolve. */
+    private suspend fun translateRequest(
         text: String,
         source: String,
         target: String,
     ): String =
         withContext(Dispatchers.Main) {
             val connectionResult = CompletableDeferred<IBinder>()
-            val translationResult = AtomicReference(CompletableDeferred<String>())
+            val translationResult = AtomicReference<CompletableDeferred<*>>(CompletableDeferred<Unit>())
             val connection = translationServiceConnection(connectionResult) { translationResult.get() }
             var bound = false
             var binder: IBinder? = null
@@ -44,13 +67,11 @@ internal class OfflineTranslatorClient(
                     translationResult.get().completeExceptionally(TranslationException(TranslationFailure.SERVICE_DIED))
                 }
             try {
-                withTimeoutOrNull(TRANSLATOR_REQUEST_TIMEOUT_MS) {
-                    if (withContext(Dispatchers.IO) { discoverOfflineTranslator(context) } != service) {
-                        throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
-                    }
+                withTimeoutOrNull(provider.requestTimeoutMs) {
+                    verifyProvider()
                     bound =
                         context.bindService(
-                            Intent(OFFLINE_TRANSLATOR_ACTION).setComponent(service.component),
+                            Intent(provider.action).setComponent(service.component),
                             connection,
                             Context.BIND_AUTO_CREATE,
                         )
@@ -59,22 +80,17 @@ internal class OfflineTranslatorClient(
                     binder = connected
                     connected.linkToDeath(death, 0)
                     val descriptor = runTranslatorBinderCall { connected.interfaceDescriptor }
-                    if (descriptor != OFFLINE_TRANSLATOR_ACTION) {
+                    if (descriptor != provider.descriptor) {
                         throw TranslationException(TranslationFailure.INCOMPATIBLE_ENGINE)
                     }
-                    translateOnBoundTranslator(
-                        ITranslationService.Stub.asInterface(connected),
-                        service.engineVersion,
-                        text,
-                        source,
-                        target,
-                        prepareSubmission = {
-                            translationResult.getAndSet(it).cancel()
-                            if (withContext(Dispatchers.IO) { discoverOfflineTranslator(context) } != service) {
-                                throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
-                            }
-                        },
-                    )
+                    val prepareSubmission: suspend (CompletableDeferred<*>) -> Unit = {
+                        val previous = translationResult.getAndSet(it)
+                        if (previous !== it) previous.cancel()
+                        verifyProvider()
+                    }
+                    val translated = translateBoundService(connected, text, source, target, prepareSubmission)
+                    verifyProvider()
+                    translated
                 } ?: throw TranslationException(TranslationFailure.TIMEOUT)
             } catch (_: RemoteException) {
                 throw TranslationException(TranslationFailure.SERVICE_DIED)
@@ -85,7 +101,49 @@ internal class OfflineTranslatorClient(
                 if (bound) runCatching { context.unbindService(connection) }
             }
         }
+
+    /** Interpret the verified Binder using the selected provider's contract. */
+    private suspend fun translateBoundService(
+        binder: IBinder,
+        text: String,
+        source: String,
+        target: String,
+        prepareSubmission: suspend (CompletableDeferred<*>) -> Unit,
+    ): String =
+        when (provider) {
+            TranslationProvider.OFFLINE_TRANSLATOR ->
+                translateOnBoundTranslator(
+                    ITranslationService.Stub.asInterface(binder),
+                    service.engineVersion,
+                    text,
+                    source,
+                    target,
+                    prepareSubmission,
+                )
+            TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
+                translateOnBoundPerfectTranslator(
+                    PerfectTranslationService.Stub.asInterface(binder),
+                    text,
+                    source,
+                    target,
+                    prepareSubmission,
+                )
+        }
+
+    /** Stop before submission or display if the choice or reviewed installed service changed. */
+    private suspend fun verifyProvider() {
+        withContext(Dispatchers.IO) {
+            if (TranslationPreferences(context).providerSelection() != selection ||
+                discoverOfflineTranslator(context, provider) != service
+            ) {
+                throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
+            }
+        }
+    }
 }
+
+// Perfect runs one inference at a time and shares its short queue with other callers.
+private val perfectRequests = Semaphore(1)
 
 // Binder ignores coroutine cancellation while a synchronous transaction is stalled. A bounded
 // pool leaves deadline and unbind ownership with the caller without creating unlimited threads.
@@ -113,11 +171,19 @@ internal suspend fun <T> runTranslatorBinderCall(operation: () -> T): T =
         }
     }
 
-private const val TRANSLATOR_REQUEST_TIMEOUT_MS = 30_000L
+/** Cancellation must never hold up the deadline or unbind behind another synchronous transaction. */
+internal fun cancelTranslatorRequest(cancel: () -> Unit) {
+    try {
+        translatorBinderExecutor.execute { runCatching(cancel) }
+    } catch (_: RejectedExecutionException) {
+        // Unbinding still releases this request's service connection.
+    }
+}
 
+/** Complete both connection and active request waiters when Android disconnects the service. */
 private fun translationServiceConnection(
     connected: CompletableDeferred<IBinder>,
-    result: () -> CompletableDeferred<String>,
+    result: () -> CompletableDeferred<*>,
 ): ServiceConnection =
     object : ServiceConnection {
         override fun onServiceConnected(

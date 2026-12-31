@@ -55,9 +55,31 @@ class OfflineTranslatorAcquisitionCoverageTest {
     /** Translation settings hand off through the shared action and helper, and nothing else opens its own route. */
     @Test
     fun everyEntryPointUsesTheSharedAcquisitionRoute() {
-        val body = source("TranslationSettings.kt").functionBody("TranslationGlobalSettingsContent")
-        val call = "OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })"
-        assertTrue(body.mentions(call))
+        val settings = source("TranslationSettings.kt")
+        val composer = source("ComposerTranslation.kt")
+        val acquisition = source("OfflineTranslatorAcquisition.kt")
+        val open = "openOfflineTranslator(context)"
+        assertTrue(
+            settings.functionBody("TranslationGlobalSettingsContent").mentions("translationProviderRow(provider)"),
+        )
+        assertTrue(
+            settings.functionBody("TranslationGlobalSettingsContent").mentions("TranslationProviderChooser("),
+        )
+        assertTrue(
+            settings.functionBody("TranslationProviderChooser").mentions("TranslationProviderSetupAction(choice)"),
+        )
+        assertTrue(acquisition.functionBody("TranslationProviderSetupAction").mentions(open))
+        assertTrue(
+            settings
+                .functionBody("ScopedTranslationSettingsFooter")
+                .mentions("OfflineTranslatorEngineAction(onOpen = { $open })"),
+        )
+        assertTrue(composer.functionBody("ComposerTranslationPreview").mentions("onOpenEngine = { $open }"))
+        assertTrue(
+            composer
+                .functionBody("ComposerTranslationBar")
+                .mentions("OfflineTranslatorEngineAction(onOpen = onOpenEngine)"),
+        )
         for (file in translationSources().filter { it.name != "OfflineTranslatorAcquisition.kt" }) {
             val text = file.readText()
             assertFalse("${file.name} opens its own route", "ACTION_VIEW" in text || "startActivity(" in text)

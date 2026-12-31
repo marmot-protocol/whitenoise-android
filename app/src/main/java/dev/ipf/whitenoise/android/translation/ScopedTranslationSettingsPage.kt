@@ -94,7 +94,9 @@ internal fun ScopedTranslationSettingsPage(
         ) {
             SettingsList {
                 item("mode_heading") { SettingsSection(stringResource(R.string.translation_automatic)) }
-                item("privacy") { SettingsExplainer(stringResource(R.string.translation_privacy_warning)) }
+                item("privacy") {
+                    SettingsExplainer(stringResource(rememberTranslationProvider().disclosureResource()))
+                }
                 item("mode") { ScopedTranslationModeChoices(mode) }
                 item("language") {
                     SettingsGroup {

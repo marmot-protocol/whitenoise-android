@@ -46,6 +46,57 @@
           "SET-033",
           "SET-037"
         ]
+      },
+      {
+        "surface": "R.string.translation_install_perfect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
+        "anchor": "R.string.translation_install_perfect",
+        "test_ids": [
+          "SET-037",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_open_perfect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
+        "anchor": "R.string.translation_open_perfect",
+        "test_ids": [
+          "SET-037",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_open_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
+        "anchor": "R.string.translation_perfect_open_failed",
+        "test_ids": [
+          "SET-037",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_setup_install",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
+        "anchor": "R.string.translation_setup_install",
+        "test_ids": [
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_setup_open",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
+        "anchor": "R.string.translation_setup_open",
+        "test_ids": [
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "TranslationProviderSetupAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
+        "anchor": "internal fun TranslationProviderSetupAction(",
+        "test_ids": [
+          "SET-141"
+        ]
       }
     ],
     "source_coverage": [

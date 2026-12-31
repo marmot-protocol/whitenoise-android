@@ -103,7 +103,7 @@
       {
         "surface": "Settings engine install route",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })",
+        "anchor": "TranslationProviderSetupAction(choice)",
         "test_ids": [
           "SET-033",
           "SET-037"
@@ -126,6 +126,117 @@
         "test_ids": [
           "SET-103",
           "SET-124"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_privacy_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_perfect_privacy_warning",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_unsupported_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_perfect_unsupported_language",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_provider",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_provider",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_provider_question",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_provider_question",
+        "test_ids": [
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_provider_offline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_provider_offline",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_provider_perfect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_provider_perfect",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "TranslationProviderChooser",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "fun TranslationProviderChooser(",
+        "test_ids": [
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "ProviderChangeDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "fun ProviderChangeDialog(",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "testTag(\"translation.provider\")",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "testTag(\"translation.provider\")",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "TranslationProvider.displayName",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "fun TranslationProvider.displayName(",
+        "test_ids": [
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_provider_switch_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_provider_switch_title",
+        "test_ids": [
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_provider_switch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_provider_switch",
+        "test_ids": [
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_switch_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "R.string.translation_perfect_switch_warning",
+        "test_ids": [
+          "SET-141"
         ]
       }
     ]

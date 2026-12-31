@@ -5,7 +5,13 @@ package dev.ipf.whitenoise.android.translation
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,12 +25,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.openExternalStoreListing
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
  * The publisher's Zapstore app identity: kind 32267 app `dev.davidv.translator`, signed by the publisher key
@@ -81,15 +91,29 @@ internal fun offlineTranslatorRoute(
  * Whether a launchable, publisher-signed engine is installed, whatever its version; the manifest declares its
  * package visible.
  */
-internal fun offlineTranslatorInstalled(context: Context): Boolean =
-    hasVerifiedOfflineTranslatorPackage(context) &&
-        runCatching { context.packageManager.getLaunchIntentForPackage(OFFLINE_TRANSLATOR_PACKAGE) != null }
-            .getOrDefault(false)
+internal fun offlineTranslatorInstalled(context: Context): Boolean {
+    val provider = TranslationPreferences(context).provider()
+    return verifiedTranslatorLaunchIntent(context, provider) != null
+}
+
+/** Open the selected app only if its installed signer matches its reviewed release. */
+private fun verifiedTranslatorLaunchIntent(
+    context: Context,
+    provider: TranslationProvider,
+): Intent? {
+    if (!hasVerifiedOfflineTranslatorPackage(context, provider)) return null
+    return runCatching { context.packageManager.getLaunchIntentForPackage(provider.packageName) }
+        .getOrNull()
+        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+}
+
+internal const val PERFECT_TRANSLATOR_RELEASE_URL =
+    "https://github.com/wilderko/perfect-offline-translator/releases/tag/v1.7.1"
 
 /**
  * Opens the installed publisher-signed engine for model management, even a version White Noise cannot translate
  * with. If the package is absent or fails the pinned signer check, it refuses to launch the package and instead
- * opens [route] in a new task: the Zapstore app, then the same listing in a browser, then the GitHub release.
+ * opens the selected provider's reviewed release or store listing in a new task.
  * Every intent names only a package or a public page, never message text or translation arguments. Returns false
  * when no app could open any of them.
  */
@@ -98,15 +122,17 @@ internal fun openOfflineTranslator(
     route: OfflineTranslatorRoute = offlineTranslatorRoute(),
     startActivity: (Intent) -> Unit = context::startActivity,
 ): Boolean {
-    val launch =
-        if (hasVerifiedOfflineTranslatorPackage(context)) {
-            runCatching { context.packageManager.getLaunchIntentForPackage(OFFLINE_TRANSLATOR_PACKAGE) }
-                .getOrNull()
-                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        } else {
-            null
-        }
+    val provider = TranslationPreferences(context).provider()
+    val launch = verifiedTranslatorLaunchIntent(context, provider)
     if (launch != null && runCatching { startActivity(launch) }.isSuccess) return true
+    if (provider == TranslationProvider.PERFECT_OFFLINE_TRANSLATOR) {
+        return openExternalStoreListing(
+            context,
+            PERFECT_TRANSLATOR_RELEASE_URL,
+            preferPackage = null,
+            startActivity = startActivity,
+        )
+    }
     return when (route) {
         OfflineTranslatorRoute.ZAPSTORE ->
             openExternalStoreListing(
@@ -135,27 +161,78 @@ internal fun OfflineTranslatorEngineAction(
     modifier: Modifier = Modifier,
     installed: (Context) -> Boolean = ::offlineTranslatorInstalled,
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var refreshToken by remember { mutableIntStateOf(0) }
-    var openFailed by remember { mutableStateOf(false) }
-    val engineInstalled = remember(context, refreshToken, installed) { installed(context) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refreshToken++ }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    val label = if (engineInstalled) R.string.translation_open_engine else R.string.translation_install_engine
+    val provider = rememberTranslationProvider()
+    var openFailed by remember(provider) { mutableStateOf(false) }
+    val engineInstalled = rememberTranslatorInstallStatus(provider, installed)
     Column(modifier) {
         TextButton(onClick = { openFailed = !onOpen() }, modifier = Modifier.testTag("translation.engine")) {
-            Text(stringResource(label))
+            Text(stringResource(provider.acquisitionLabel(engineInstalled)))
         }
         if (openFailed) {
             Text(
-                stringResource(R.string.translation_install_open_failed),
+                stringResource(provider.acquisitionFailureLabel()),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
     }
 }
+
+/** Offer model setup beside the active provider and refresh the action when Android resumes the chooser. */
+@Composable
+internal fun TranslationProviderSetupAction(provider: TranslationProvider) {
+    val context = LocalContext.current
+    val installed = rememberTranslatorInstallStatus(provider)
+    val setupLabel = stringResource(provider.acquisitionLabel(installed))
+    val setupText =
+        stringResource(if (installed) R.string.translation_setup_open else R.string.translation_setup_install)
+    val setupIcon = if (installed) R.drawable.ic_open_in_new else R.drawable.ic_download
+    TextButton(
+        modifier =
+            Modifier.testTag("translation.engine").semantics {
+                contentDescription = setupLabel
+            },
+        onClick = {
+            if (!openOfflineTranslator(context)) {
+                Toast.makeText(context, provider.acquisitionFailureLabel(), Toast.LENGTH_SHORT).show()
+            }
+        },
+    ) {
+        Icon(painterResource(setupIcon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(Dimens.spaceXs))
+        Text(setupText)
+    }
+}
+
+/** Recheck package state after returning from the store or provider app. */
+@Composable
+internal fun rememberTranslatorInstallStatus(
+    provider: TranslationProvider,
+    installed: (Context) -> Boolean = ::offlineTranslatorInstalled,
+): Boolean {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var refreshToken by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refreshToken++ }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return remember(context, provider, refreshToken, installed) { installed(context) }
+}
+
+/** Use the provider's name in the action and its accessibility description. */
+internal fun TranslationProvider.acquisitionLabel(installed: Boolean): Int =
+    when (this) {
+        TranslationProvider.OFFLINE_TRANSLATOR ->
+            if (installed) R.string.translation_open_engine else R.string.translation_install_engine
+        TranslationProvider.PERFECT_OFFLINE_TRANSLATOR ->
+            if (installed) R.string.translation_open_perfect else R.string.translation_install_perfect
+    }
+
+/** A failed intent gives recovery instructions for the selected provider. */
+internal fun TranslationProvider.acquisitionFailureLabel(): Int =
+    when (this) {
+        TranslationProvider.OFFLINE_TRANSLATOR -> R.string.translation_install_open_failed
+        TranslationProvider.PERFECT_OFFLINE_TRANSLATOR -> R.string.translation_perfect_open_failed
+    }

@@ -51,7 +51,7 @@
     <string name="explanation_message_action_select">Включает режим выбора, чтобы отметить сразу несколько сообщений.</string>
     <string name="explanation_message_action_select_text">Позволяет выделить часть текста этого сообщения.</string>
     <string name="explanation_message_action_copy">Копирует текст сообщения в буфер обмена телефона.</string>
-    <string name="explanation_message_action_translate">Открывает панель с переводом. Перевод выполняется на вашем устройстве через приложение Offline Translator.</string>
+    <string name="explanation_message_action_translate">Открывает панель с переводом. Выбранное в настройках перевода приложение переводит на этом устройстве.</string>
     <string name="explanation_message_action_read_aloud">Озвучивает это сообщение, а затем продолжает со следующими.</string>
     <string name="explanation_message_action_read_code_literally">Озвучивает это сообщение, произнося код ровно так, как он написан, а затем продолжает со следующими.</string>
     <string name="explanation_message_action_forward">Открывает выбор чатов. Выбранные чаты получают новую копию этого сообщения.</string>

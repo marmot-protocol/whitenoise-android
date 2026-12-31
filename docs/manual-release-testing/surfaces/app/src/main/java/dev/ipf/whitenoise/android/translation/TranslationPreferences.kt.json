@@ -11,6 +11,15 @@
           "SET-033",
           "SET-103"
         ]
+      },
+      {
+        "surface": "selectProvider",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationPreferences.kt",
+        "anchor": "fun selectProvider(",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
       }
     ]
   },

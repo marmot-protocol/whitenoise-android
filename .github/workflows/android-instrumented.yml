@@ -169,6 +169,9 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData*.kt'
       # The translation owner reset test mounts this route across an authoritative group change.
       - 'app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt'
+      # The Perfect provider smoke test exercises the generated Binder transactions.
+      - 'app/src/main/aidl/app/offlinetranslator/aidl/**'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/translation/BoundPerfectTranslatorRequest.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
@@ -200,6 +203,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupProfileRecoveryAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupSelfProfilePresentationFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/translation/ConversationTranslationOwnerResetDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/translation/PerfectTranslatorBinderDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerImeEditSequenceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/ClocklessDropdownMenuAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/DropdownMenuAndroidTest.kt'

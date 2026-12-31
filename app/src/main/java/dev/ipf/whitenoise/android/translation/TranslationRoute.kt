@@ -35,6 +35,19 @@ internal fun rememberTranslationPreferences(): TranslationPreferences {
     return remember(context.applicationContext) { TranslationPreferences(context) }
 }
 
+/** Observe the current device provider while its settings or recovery are on screen. */
+@Composable
+internal fun rememberTranslationProvider(): TranslationProvider {
+    val preferences = rememberTranslationPreferences()
+    var provider by remember(preferences) { mutableStateOf(preferences.provider()) }
+    DisposableEffect(preferences) {
+        val stopObserving = preferences.observeProvider { provider = preferences.provider() }
+        provider = preferences.provider()
+        onDispose(stopObserving)
+    }
+    return provider
+}
+
 /**
  * The conversation's translation session for its account, group and runtime; it also observes the reply. Renditions
  * clear when this chat's effective automatic choice changes, not when another chat's or a source label does.
@@ -58,7 +71,7 @@ internal fun rememberConversationTranslation(
         remember(account, group, runtime) {
             ConversationTranslationSession(
                 scope,
-                { withContext(Dispatchers.IO) { OfflineTranslatorClient(context.applicationContext) } },
+                { selectedTranslationEngine(context) },
                 { active && account != null && appState.translationOwnerCurrent(account, runtime, lifecycle) },
                 detectIncoming = { text -> withContext(Dispatchers.Default) { detector.detect(text) } },
                 incomingChoice = { incoming.value },
@@ -74,7 +87,7 @@ internal fun rememberConversationTranslation(
                 appState.presentConversationTransient(
                     account,
                     group,
-                    recoveryNotice(session.failure),
+                    recoveryNotice(session.failure, TranslationPreferences(context).provider()),
                     kind = TransientNoticeKind.Information,
                 )
         }
@@ -99,8 +112,8 @@ internal fun WhiteNoiseAppState.translationOwnerCurrent(
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
 /**
- * Discards [owner]'s translation work when the screen pauses or resumes or Offline Translator is removed, replaced
- * or changed, because a result started before then may come from another engine or be shown to someone else.
+ * Discards [owner]'s translation work when the screen pauses or resumes, a provider package changes, or the user
+ * selects another provider. A callback from an earlier request cannot publish into the new session.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -128,15 +141,20 @@ internal fun TranslationOwnerResetEffect(
             }
         val filter =
             IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
                 addAction(Intent.ACTION_PACKAGE_REMOVED)
                 addAction(Intent.ACTION_PACKAGE_REPLACED)
                 addAction(Intent.ACTION_PACKAGE_CHANGED)
                 addDataScheme("package")
-                addDataSchemeSpecificPart(OFFLINE_TRANSLATOR_PACKAGE, android.os.PatternMatcher.PATTERN_LITERAL)
+                TranslationProvider.entries.forEach {
+                    addDataSchemeSpecificPart(it.packageName, android.os.PatternMatcher.PATTERN_LITERAL)
+                }
             }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         lifecycle.addObserver(observer)
+        val stopObservingProvider = TranslationPreferences(context).observeProvider { reset() }
         onDispose {
+            stopObservingProvider()
             lifecycle.removeObserver(observer)
             context.unregisterReceiver(receiver)
             onDispose.invoke()

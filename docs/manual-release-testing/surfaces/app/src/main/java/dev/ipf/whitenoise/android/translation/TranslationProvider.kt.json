@@ -1,0 +1,81 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.translation_install_perfect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_install_perfect",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_busy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_perfect_busy",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_connection_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_perfect_connection_failed",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_incompatible",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_perfect_incompatible",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_input_too_long",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_perfect_input_too_long",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_model_missing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_perfect_model_missing",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_stopped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_perfect_stopped",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      },
+      {
+        "surface": "R.string.translation_perfect_unsupported_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationProvider.kt",
+        "anchor": "R.string.translation_perfect_unsupported_language",
+        "test_ids": [
+          "SET-033",
+          "SET-141"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

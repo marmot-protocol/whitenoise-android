@@ -7,7 +7,7 @@
     <string name="translation_loading">正在裝置上翻譯…</string>
     <string name="translation_open_engine">開啟 Offline Translator</string>
     <string name="translation_missing_engine">請安裝 Offline Translator 以在此裝置上翻譯。</string>
-    <string name="translation_unverified_engine">此引擎未經驗證或不受支援。未傳送任何文字。</string>
+    <string name="translation_unverified_engine">無法驗證此翻譯應用程式。</string>
     <string name="translation_detection_failed">請選擇來源語言並重試。</string>
     <string name="translation_source_model_missing">請在引擎中安裝來源語言包。</string>
     <string name="translation_engine_failed">翻譯失敗。請檢查引擎中的語言包後重試。</string>
@@ -30,4 +30,22 @@
     <string name="translation_connection_failed">無法連線 Offline Translator。請先開啟一次，然後重試。</string>
     <string name="translation_service_stopped">Offline Translator 已停止或耗時過長。請重試。</string>
     <string name="translation_incompatible_engine">不支援此版本的 Offline Translator。請更新後重試。</string>
+    <string name="translation_provider">翻譯應用程式</string>
+    <string name="translation_provider_question">使用哪個應用程式翻譯？</string>
+    <string name="translation_perfect_privacy_warning">White Noise 會與 Perfect Offline Translator 分享聊天訊息文字。要求翻譯時（包括自動翻譯），此獨立應用程式可讀取該文字。</string>
+    <string name="translation_open_perfect">開啟 Perfect Offline Translator</string>
+    <string name="translation_install_perfect">安裝 Perfect Offline Translator</string>
+    <string name="translation_perfect_model_missing">在 Perfect Offline Translator 中安裝語言模型。</string>
+    <string name="translation_perfect_unsupported_language">選擇 Perfect Offline Translator 支援的語言。</string>
+    <string name="translation_perfect_input_too_long">訊息過長。翻譯上限為 8,000 個字元。</string>
+    <string name="translation_perfect_busy">Perfect Offline Translator 忙碌中。請再試一次。</string>
+    <string name="translation_perfect_connection_failed">無法連線至 Perfect Offline Translator。</string>
+    <string name="translation_perfect_incompatible">更新 Perfect Offline Translator，然後再試一次。</string>
+    <string name="translation_perfect_stopped">Perfect Offline Translator 已停止運作。請再試一次。</string>
+    <string name="translation_perfect_open_failed">無法開啟 Perfect Offline Translator。</string>
+    <string name="translation_provider_switch_title">切換至 %1$s？</string>
+    <string name="translation_provider_switch">切換</string>
+    <string name="translation_perfect_switch_warning">接收聊天文字，用於所有翻譯。</string>
+    <string name="translation_setup_install">安裝</string>
+    <string name="translation_setup_open">開啟</string>
 </resources>

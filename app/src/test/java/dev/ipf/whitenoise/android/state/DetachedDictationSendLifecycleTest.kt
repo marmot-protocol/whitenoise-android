@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.translation.TranslationProvider
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerDraft
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
@@ -451,6 +452,31 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(1, fixture.calls.tokenSend.get())
             assertEquals(2, fixture.calls.localSendStatusReads.get())
         }
+
+    /** Switching away and back still retires a detached request started before the first switch. */
+    @Test
+    fun switchingProvidersAndBackInvalidatesDetachedDictation() {
+        val appState = fixture(attachConversationController = false).appState
+        val target =
+            ConversationDictationTarget(
+                accountRef = ACCOUNT_REF,
+                groupIdHex = GROUP_ID,
+                capturedDraft = TextFieldValue(""),
+                capturedDraftRevision = 0L,
+                mode = ConversationDictationMode.InApp,
+            )
+        val choice = ConversationDictationTranslationChoice("de")
+        val preferences = TranslationPreferences(ApplicationProvider.getApplicationContext<Context>())
+        preferences.acceptProviderNotice()
+        preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+        val original = checkNotNull(appState.dictation.detachedDictationTranslation(target, choice))
+        assertTrue(original.currentEpoch() != null)
+        preferences.selectProvider(TranslationProvider.OFFLINE_TRANSLATOR)
+        assertNull(original.currentEpoch())
+        preferences.selectProvider(TranslationProvider.PERFECT_OFFLINE_TRANSLATOR)
+        assertNull(original.currentEpoch())
+        assertTrue(appState.dictation.detachedDictationTranslation(target, choice)?.currentEpoch() != null)
+    }
 
     /** Detached translation enforces privacy notice, unlocked state, runtime generation, and signed-in account. */
     @Test

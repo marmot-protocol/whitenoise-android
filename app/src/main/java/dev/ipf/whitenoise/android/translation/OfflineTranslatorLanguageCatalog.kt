@@ -134,7 +134,13 @@ internal object OfflineTranslatorLanguageCatalog {
             language("zh_hant", displayTag = "zh-Hant"),
         )
 
+    // The advertised v1 catalogs in v1.5.8 and v1.7.1 agree on these exclusions from White Noise's picker.
+    private val unavailableInPerfect = setOf("af", "az", "be", "bs", "eu", "gl", "ka", "ms", "nn", "sq", "ug")
+
     private val byCode = languages.associateBy { it.code }
+
+    /** Whether a shared catalog language is offered by the verified Perfect v1 releases. */
+    fun offeredByPerfect(code: String): Boolean = code !in unavailableInPerfect
 
     /** Every code a reviewed release can translate from, in catalog order. */
     val sources: List<String> = languages.map { it.code }
@@ -237,3 +243,7 @@ internal object OfflineTranslatorLanguageCatalog {
         targetSince: OfflineTranslatorVersion? = sourceSince,
     ): OfflineTranslatorLanguage = OfflineTranslatorLanguage(code, displayTag, sourceSince, targetSince)
 }
+
+/** Restrict choices to reviewed language codes for this provider. */
+internal fun TranslationProvider.showsLanguage(code: String): Boolean =
+    this != TranslationProvider.PERFECT_OFFLINE_TRANSLATOR || OfflineTranslatorLanguageCatalog.offeredByPerfect(code)

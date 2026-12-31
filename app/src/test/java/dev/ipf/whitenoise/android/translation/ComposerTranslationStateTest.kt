@@ -429,6 +429,27 @@ class ComposerTranslationStateTest {
             assertEquals("de:bye", state.outgoingFor("bye"))
         }
 
+    @Test
+    fun aFailedRetryKeepsAMatchingEditButBlocksSendUntilTheUserKeepsIt() =
+        runTest {
+            var installed = true
+            val state =
+                state(backgroundScope) { _, _ ->
+                    if (!installed) throw TranslationException(TranslationFailure.MODEL_MISSING)
+                    "guten Tag"
+                }
+            translated(state, "hello")
+            state.changeTranslation("moin")
+            installed = false
+            state.translateAgain("hello")
+            runCurrent()
+            assertEquals(TranslationFailure.MODEL_MISSING, state.failure)
+            assertEquals("moin", state.edit?.text)
+            assertNull(state.outgoingFor("hello"))
+            state.keepEdit("hello")
+            assertEquals("moin", state.outgoingFor("hello"))
+        }
+
     /** A request still running when the person edits, or edits further, cannot replace what they typed. */
     @Test
     fun aLateTranslationDoesNotReplaceAnEdit() =

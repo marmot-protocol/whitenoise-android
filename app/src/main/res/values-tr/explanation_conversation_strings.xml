@@ -51,7 +51,7 @@
     <string name="explanation_message_action_select">Aynı anda birden fazla mesaj seçmek için seçim modunu açar.</string>
     <string name="explanation_message_action_select_text">Bu mesajın metninin bir bölümünü seçmenizi sağlar.</string>
     <string name="explanation_message_action_copy">Mesaj metnini telefonun panosuna kopyalar.</string>
-    <string name="explanation_message_action_translate">Çeviri içeren bir panel açar. Çeviri, Offline Translator uygulaması aracılığıyla cihazınızda yapılır.</string>
+    <string name="explanation_message_action_translate">Çeviri içeren bir panel açar. Çeviri ayarlarında seçilen uygulama çeviriyi bu cihazda yapar.</string>
     <string name="explanation_message_action_read_aloud">Bu mesajı sesli okur, ardından sonraki mesajlarla devam eder.</string>
     <string name="explanation_message_action_read_code_literally">Bu mesajı, kodu tam yazıldığı gibi telaffuz ederek sesli okur, ardından sonraki mesajlarla devam eder.</string>
     <string name="explanation_message_action_forward">Bir sohbet seçici açar. Seçilen sohbetler bu mesajın yeni bir kopyasını alır.</string>
